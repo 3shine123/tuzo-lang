@@ -113,6 +113,68 @@ mismatched closer 的 consume 失败现在附带 clang 同形 note，指在开�
 （error-then-note 交替时 repeats_last 会漏，一个未闭合大括号只出一条）。
 EOF 场景（文件尾未闭合 `}`）与 `a[1 = 2;` 场景双侧核对一致。
 
+## unused_family（clang `-Wall` 族，2026-11-08 测量）
+
+jetic 的 `-Wall` 是**自有旗标**（`crates/jetic/src/main.rs` → `Pipeline::wall`
+→ `Checker::wall`），**不转发给 clang**：后端编译的是 jetic 生成的 C，其合成
+局部已清洗，clang 永远给不出这一族。默认静默。
+
+| # | 语句 | clang（`-Wall`） | jetic checker（`-Wall`） | 一致 |
+|---|------|------------------|--------------------------|------|
+| ① | `int x;`（从不出现） | warn `unused variable 'x'`，caret 覆盖名 | 同文同位 | ✓ |
+| ② | `int y = 0; y = 1;`（写不读） | warn `variable 'y' set but not used` | 同文同位 | ✓ |
+| ③ | `int z = 0;` 后 `z + 1;` | silent（读过） | silent | ✓ |
+| ④ | `&z` 取址传入 | silent（读） | silent | ✓ |
+| ⑤ | `for (int v in arr)` 不读 | warn `unused variable 'v'`（不是 set-but-not-used） | 同文（binding 标记） | ✓ |
+| ⑥ | 宏实参里的局部 | silent（jetic 不展开宏体，但实参算读） | silent | ✓ |
+| ⑦ | `a == b;`（丢弃位置裸相等比较） | warn `equality comparison result unused [-Wunused-comparison]`，caret `~~^~~~` 覆盖整条 | 同文 warning，span 覆盖整条（见缺口 3） | ✓ 措辞/行同 |
+| ⑧ | `a < b;` | warn `relational comparison result unused` | 同文 | ✓ |
+| ⑨ | `(a == b);` | warn `expression result unused [-Wunused-value]`（**另一族**） | silent（本族不接管） | ✓ |
+| ⑩ | `c = a == b;` / `if (a == b)` / `while (a == b)` | silent（值被用） | silent | ✓ |
+| ⑪ | `for (; ; a == b)`（丢弃的递增位） | warn 比较族 | 同文 | ✓ |
+| ⑫ | `a == b, c = 1;`（逗号非末位） | warn 比较族 | 本族不接管（漏报，见缺口 4） | 漏报 |
+
+语料：`unused_cmp_family.c` / `unused_cmp_family.jeti`；
+`/tmp/unused_probe.jeti`（变量族）、`/tmp/unused_cmp_probe.c`（比较族）。
+
+范围（刻意的豁免，均与 clang 行为一致或按"漏报可接受、误报不可"取舍）：
+ivar / property / 方法、结构体字段、枚举成员、头文件 `#define`、**形参**
+（clang 连 `-Wall` 都不报 `-Wunused-parameter`，需显式开启）。
+
+## unused_typedef_static（6.9 / 6.7.4 `-Wunused-local-typedef`、`-Wunused-function`，2026-11-08 测量）
+
+| # | 语句 | clang `-Wall` | jetic checker | 一致 |
+|---|------|--------------|---------------|------|
+| ① | `typedef int file_scope_t;`（文件作用域、未使用） | silent | silent | ✓ |
+| ② | `static int never_called(...)`（定义、无调用） | warn `unused function 'never_called'`，caret 在名 | 同文同位 | ✓ |
+| ③ | `static int proto_then_def(int);` + 定义 | warn 一次，位置在**定义** | 同文同位（登记升级到定义） | ✓ |
+| ④ | `static inline int inline_unused(...)` | warn `unused function 'inline_unused'` | 同文同位 | ✓ |
+| ⑤ | `int main(void) { int (*fp)(int) = via_ptr; ... fp(1) ... }` | silent（函数指针读数） | silent（`FuncCall` 的裸名按读取计入） | ✓ |
+| ⑥ | 块内 `typedef int inner_t;` 未使用 | warn `unused typedef 'inner_t'`，caret 单 `^` 在别名 | 同文同位 | ✓ |
+| ⑦ | 块外（函数体顶层）`typedef int local_t;`、`typedef unsigned long pt_t;` | 同 ⑥ | 同 ⑥ | ✓ |
+| ⑧ | `typedef struct Pair { ... } pair_t;`（聚合别名、未使用） | 同 ⑥，caret 在 `pair_t` | 同 ⑥ | ✓ |
+| ⑨ | `typedef long sz_t;` 经 `sizeof(sz_t)` 使用 | silent | silent（`Sizeof`/`Alignof` 的类型拼写计入使用） | ✓ |
+| ⑩ | `typedef short cast_t;` 经强转 `(short)(cast_t)1` 使用 | silent | silent（类型拼写走类型位置判定） | ✓ |
+| ⑪ | 定义内被宏调用（`#include "mac.h"` 里的 `#define CALL_IT(n) ...`） | 由宏展开决定，不能静态判定 | 整个单元抑制（出现未知被调用者即不出该族） | 漏报（按设计） |
+
+测量命令（clang 版本漂移请重测留档）：
+- `clang -Wall -fsyntax-only tests/negative/c_std/unused_typedef_static.c`
+- `./target/debug/jetic -Wall tests/negative/c_std/unused_typedef_static.jeti -rewrite-jeti -o /tmp/x.c`
+
+已冻结的细节：
+- 措辞与 clang 一致（`unused typedef 'x'` / `unused function 'x'`），jetic 侧不追加
+  `[-W...]` 标签（本族其它行同样不追加）。
+- caret 只是一个 `^`，但**必须**落在别名/函数名上，不能退化成整条声明起点。
+  别名位置由 parser 在 typedef 构造点记录 `alias_span`（`SourceSpan`），
+  elaborator 原样带到 AST，checker 只经 `SourceSpan` 取值，不自造位置。
+- `static` 函数"未使用"判定在**所有函数体走完**后才下定论；登记以定义为优先、
+  同名去重（原型 + 定义报定义处，仅原型报声明处）。
+- `static inline` 曾因 parser 把 `static inline int f(...)` 拆成 `static` /
+  `inline` / `int f(...)` 三段而丢失 `static` 标志（整族漏报）。修复点在
+  `parse_decl_qualifiers`：`inline` 必须被限定符循环吸收，不能留在原地。
+- 顺序差异：clang 按源码序输出，jetic 按诊断产生顺序（typedef 在块结束时判定、
+  函数在全部走完后判定），所以同一文件里两族的相对顺序可能不同；单族内部保序。
+
 ## 已知缺口（余量，按计划推进）
 
 1. 赋值值位调用的 caret 差 1 列（span 把 `;` 计入）。

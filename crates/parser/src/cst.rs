@@ -261,6 +261,9 @@ pub enum CstDeclData {
         params: Option<Box<CstParam>>,
         has_variadic: bool,
         body: Option<Box<CstStmt>>,
+        is_static: bool,
+        name_line: usize,
+        name_column: usize,
         /// Trailing `throws` / `throws(T)` annotation (declaration position).
         /// `None` = not annotated; `Some(T)` = `throws(T)`; `Some(void)` = bare
         /// `throws` ("declared to throw, type unstated"). Compile-time only —

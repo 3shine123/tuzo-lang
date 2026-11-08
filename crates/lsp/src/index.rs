@@ -527,7 +527,7 @@ impl SymbolIndex {
     /// `TagKind`, `union` included.
     fn extend_layouts_with_typedef_aggregates(&mut self, decls: &[AstDecl]) {
         for decl in decls {
-            let AstDeclData::Typedef { struct_fields, aliased_type } = &decl.data else {
+            let AstDeclData::Typedef { struct_fields, aliased_type, .. } = &decl.data else {
                 continue;
             };
             self.extend_layouts_with_typedef_aggregates(struct_fields);
@@ -1582,7 +1582,7 @@ impl SymbolIndex {
                     }
                     self.collect_field_positions(fields, source_map, lookup);
                 }
-                AstDeclData::Typedef { struct_fields, aliased_type } => {
+                AstDeclData::Typedef { struct_fields, aliased_type, .. } => {
                     // The layout engine keys a typedef'd aggregate by its alias
                     // (`extend_layouts_with_typedef_aggregates` installs that
                     // entry), so the fields answer under the same name.

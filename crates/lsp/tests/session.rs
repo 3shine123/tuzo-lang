@@ -186,7 +186,7 @@ int main(void) {
     let messages: Vec<&str> =
         diagnostics.iter().map(|d| d["message"].as_str().unwrap()).collect();
     assert!(
-        messages.iter().any(|m| m.contains("expected ';'")),
+        messages.iter().any(|m| m.contains("Expected ';'")),
         "the syntax error must be reported: {published}"
     );
     assert!(

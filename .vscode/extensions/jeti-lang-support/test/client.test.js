@@ -110,7 +110,9 @@ async function main() {
     const first = reported[0];
     assert.strictEqual(first.severity, 1, `expected an error, got ${JSON.stringify(first)}`);
     assert.deepStrictEqual(first.range.start, { line: 0, character: 25 });
-    assert.match(first.message, /expected ';'/);
+    // The editor shows a sentence: first letter uppercase. The terminal keeps
+    // clang's lowercase wording (see `sentence_case` in crates/lsp/src/lib.rs).
+    assert.match(first.message, /Expected ';'/);
     assert.strictEqual(first.source, 'jeti');
     console.log(`ok  didOpen → ${reported.length} diagnostic(s): ${first.message}`);
 

@@ -1014,7 +1014,7 @@ impl Elaborator {
                 }
                 base_ad
             }
-            CstDeclData::Function { return_type, params, has_variadic, body, throws, async_marker, .. } => {
+            CstDeclData::Function { return_type, params, has_variadic, body, throws, async_marker, is_static, name_line, name_column, .. } => {
                 let func_sym = cd.name.as_ref().and_then(|n| self.symtab.as_ref()?.lookup(n)).map(|s| s.name.clone());
                 let converted_body = body.as_ref().map(|b| {
                     self.push_local_scope();
@@ -1033,7 +1033,7 @@ impl Elaborator {
                     self.pop_local_scope();
                     ast
                 });
-                AstDecl { kind: AstDeclKind::Function, line, col, name: cd.name.clone(), data: AstDeclData::Function { func_sym, return_type: return_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), params: params.clone(), body: converted_body.and_then(|b| b.map(Box::new)), has_variadic: *has_variadic, throws: throws.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), async_marker: *async_marker }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column }
+                AstDecl { kind: AstDeclKind::Function, line, col, name: cd.name.clone(), data: AstDeclData::Function { func_sym, return_type: return_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), params: params.clone(), body: converted_body.and_then(|b| b.map(Box::new)), has_variadic: *has_variadic, is_static: *is_static, name_line: *name_line, name_col: *name_column, throws: throws.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), async_marker: *async_marker }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column }
             }
             CstDeclData::Class { superclass, ivars, properties, methods, impl_vars, protocols, type_params, type_bounds, category_name, .. } => {
                 // An `@interface` *names* a class, so only the enclosing block
@@ -1156,7 +1156,7 @@ impl Elaborator {
                 let prop_sym = cd.name.as_ref().and_then(|n| self.symtab.as_ref()?.lookup(n)).map(|s| s.name.clone());
                 AstDecl { kind: AstDeclKind::Property, line, col, name: cd.name.clone(), data: AstDeclData::Property { prop_sym, prop_type: prop_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), getter: getter.clone(), setter: setter.clone(), is_readonly: *is_readonly, is_weak: *is_weak, is_assign: *is_assign, is_retain: *is_retain, is_copy: *is_copy, is_nonatomic: *is_nonatomic, is_dynamic: *is_dynamic }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column }
             }
-            CstDeclData::Typedef { alias_type, struct_fields } => {
+            CstDeclData::Typedef { alias_type, struct_fields, alias_span } => {
                 // Store the fully-qualified name so codegen emits the flat name,
                 // making the typedef visible from outside the namespace.
                 let ty_fqn = cd.name.as_deref().map(|n| self.decl_name(n)).unwrap_or_default();
@@ -1165,7 +1165,7 @@ impl Elaborator {
                         st.declare(Symbol::new(SymbolKind::Type, &ty_fqn));
                     }
                 }
-                AstDecl { kind: AstDeclKind::Typedef, line, col, name: Some(ty_fqn.clone()).filter(|s| !s.is_empty()).or_else(|| cd.name.clone()), data: AstDeclData::Typedef { aliased_type: alias_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), struct_fields: struct_fields.iter().filter_map(|f| self.convert_decl(f)).collect() }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column }
+                AstDecl { kind: AstDeclKind::Typedef, line, col, name: Some(ty_fqn.clone()).filter(|s| !s.is_empty()).or_else(|| cd.name.clone()), data: AstDeclData::Typedef { aliased_type: alias_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), struct_fields: struct_fields.iter().filter_map(|f| self.convert_decl(f)).collect(), alias_span: *alias_span }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column }
             }
             CstDeclData::Aggregate { fields, is_union } => {
                 let is_union = *is_union;

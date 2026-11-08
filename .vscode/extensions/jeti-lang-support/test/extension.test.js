@@ -382,7 +382,7 @@ async function main() {
     assert.strictEqual(diagnostics[0].severity, vscode.DiagnosticSeverity.Error);
     assert.strictEqual(diagnostics[0].source, 'jeti');
     assert.deepStrictEqual(diagnostics[0].range.start, { line: 0, character: 25 });
-    assert.match(diagnostics[0].message, /expected ';'/);
+    assert.match(diagnostics[0].message, /Expected ';'/);
     console.log(`ok  didOpen → collection has ${diagnostics.length} diagnostic: ${diagnostics[0].message}`);
 
     // didChange (full text) → cleared.
@@ -416,7 +416,7 @@ async function main() {
       return entries && entries.length >= 2 ? entries : null;
     }, 'the syntax and the type diagnostic for one expression');
     const messages = both.map((diagnostic) => diagnostic.message);
-    assert.ok(messages.some((m) => /expected ';'/.test(m)), `syntax error dropped: ${JSON.stringify(messages)}`);
+    assert.ok(messages.some((m) => /Expected ';'/.test(m)), `syntax error dropped: ${JSON.stringify(messages)}`);
     assert.ok(messages.some((m) => /ARC mode/.test(m)), `type error dropped: ${JSON.stringify(messages)}`);
     console.log(`ok  nested diagnostics → collection has ${both.length}: syntax + type`);
     fire('close', documentFor(file, nested));
@@ -555,7 +555,7 @@ async function main() {
       const entries = collection().get(uri);
       return entries && entries.length ? entries : null;
     }, 'the range edit to be diagnosed');
-    assert.match(introduced[0].message, /expected ';'/);
+    assert.match(introduced[0].message, /Expected ';'/);
     assert.strictEqual(introduced[0].range.start.line, semicolon.line);
 
     fire('change', {
@@ -702,7 +702,7 @@ async function main() {
       const entries = collection().get(uri);
       return entries && entries.length ? entries : null;
     }, 'diagnostics after the restart');
-    assert.match(revived[0].message, /expected ';'/);
+    assert.match(revived[0].message, /Expected ';'/);
     console.log('ok  settings change → server revived and reporting again');
   } catch (error) {
     process.exitCode = 1;

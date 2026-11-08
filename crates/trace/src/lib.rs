@@ -1416,6 +1416,9 @@ mod tests {
                 func_sym: None,
                 return_type: None,
                 params: None,
+                is_static: false,
+                name_line: 0,
+                name_col: 0,
                 body: Some(Box::new(AstStmt {
                     kind: AstStmtKind::Compound,
                     line: 1,

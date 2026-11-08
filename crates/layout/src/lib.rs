@@ -702,7 +702,7 @@ mod tests {
         let td = AstDecl {
             kind: jeti_ast::AstDeclKind::Typedef,
             line: 1, col: 1, name: Some("In".into()),
-            data: AstDeclData::Typedef { aliased_type: Some(Box::new(alias_ty)), struct_fields: Vec::new() },
+            data: AstDeclData::Typedef { aliased_type: Some(Box::new(alias_ty)), struct_fields: Vec::new(), alias_span: None },
             attributes: Vec::new(),
             end_line: 0, end_col: 0,
         };

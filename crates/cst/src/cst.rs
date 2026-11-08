@@ -1,3 +1,5 @@
+use crate::SourceSpan;
+
 // Type primitives
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypePrim {
@@ -473,6 +475,9 @@ pub enum CstDeclData {
         params: Option<Box<CstParam>>,
         has_variadic: bool,
         body: Option<Box<CstStmt>>,
+        is_static: bool,
+        name_line: usize,
+        name_column: usize,
         /// Trailing `throws` / `throws(T)` annotation (declaration position).
         /// `None` = not annotated. Compile-time only — never emitted to C.
         throws: Option<Box<CstType>>,
@@ -493,6 +498,7 @@ pub enum CstDeclData {
     Typedef {
         alias_type: Option<Box<CstType>>,
         struct_fields: Vec<CstDecl>,
+        alias_span: Option<SourceSpan>,
     },
     Aggregate {
         fields: Vec<CstDecl>,

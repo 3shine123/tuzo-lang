@@ -451,8 +451,31 @@ pub fn diagnostic_to_json(
         "range": range_json(range),
         "severity": severity_code(diagnostic.severity),
         "source": "jeti",
-        "message": diagnostic.message,
+        "message": sentence_case(&diagnostic.message),
     })
+}
+
+/// The editor shows a message as a sentence — first letter uppercase
+/// (`Cast to 'char *' from smaller integer type 'int'`) — while the terminal
+/// keeps clang's lowercase wording verbatim, because that wording is the frozen
+/// baseline the `tests/negative/c_std` matrices and clang itself report.
+///
+/// The projection lives here, at the one place a message crosses into LSP:
+/// `Diagnostic.message` stays clang-exact, and nothing downstream re-derives a
+/// message of its own. A message opening with a quoted token
+/// (`'await' has no effect here`) is left alone — capitalizing inside the
+/// quotes would corrupt the identifier the message names.
+fn sentence_case(msg: &str) -> String {
+    let mut chars = msg.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_lowercase() => {
+            let mut out = String::with_capacity(msg.len());
+            out.push(first.to_ascii_uppercase());
+            out.extend(chars);
+            out
+        }
+        _ => msg.to_string(),
+    }
 }
 
 fn range_json(range: LspRange) -> Value {
@@ -2092,7 +2115,9 @@ mod tests {
         assert_eq!(json["range"]["end"], json!({"line": 0, "character": 18}));
         assert_eq!(json["severity"], 1);
         assert_eq!(json["source"], "jeti");
-        assert_eq!(json["message"], "example");
+        // The editor sentence-cases the first letter; see
+        // `editor_messages_are_sentence_cased` for the CLI side.
+        assert_eq!(json["message"], "Example");
     }
 
     #[test]
@@ -2121,7 +2146,7 @@ mod tests {
         assert_eq!(first["severity"], 1);
         assert_eq!(first["range"]["start"], json!({"line": 0, "character": 25}));
         assert!(
-            first["message"].as_str().unwrap().contains("expected ';'"),
+            first["message"].as_str().unwrap().contains("Expected ';'"),
             "unexpected message: {}",
             first["message"]
         );
@@ -5013,6 +5038,25 @@ int helper(int value, int other) {
     // These run the same analyze_for_editor path the editor sees — the whole
     // point of the families is that the terminal and the editor agree.
 
+    /// The editor sentence-cases a message's first letter (`sentence_case`),
+    /// while these matrices stay frozen against clang's lowercase wording — the
+    /// text the CLI prints and the `tests/negative/c_std` baselines record. Fold
+    /// that one letter back here so the assertions keep comparing clang's exact
+    /// text; the boundary itself is pinned by
+    /// `editor_messages_are_sentence_cased`.
+    fn clang_case(msg: &str) -> String {
+        let mut chars = msg.chars();
+        match chars.next() {
+            Some(first) if first.is_ascii_uppercase() => {
+                let mut out = String::with_capacity(msg.len());
+                out.push(first.to_ascii_lowercase());
+                out.extend(chars);
+                out
+            }
+            _ => msg.to_string(),
+        }
+    }
+
     fn diag_messages(src: &str) -> Vec<String> {
         let doc = analyze_for_editor(
             "/tmp/jeti_lsp_unit/family.jeti",
@@ -5021,8 +5065,29 @@ int helper(int value, int other) {
             &no_open_files(),
         );
         doc.diagnostics.iter()
-            .filter_map(|d| d["message"].as_str().map(String::from))
+            .filter_map(|d| d["message"].as_str().map(clang_case))
             .collect()
+    }
+
+    #[test]
+    fn editor_messages_are_sentence_cased() {
+        // Two sides of one contract: the editor capitalizes the first letter,
+        // the terminal keeps clang's lowercase wording verbatim.
+        let lower = Diagnostic::error("/x.jeti", 1, 1, "cast to 'char *' from smaller integer type 'int'");
+        let json = diagnostic_to_json(&lower, "/x.jeti", "int x;\n", &SourceMap::default(), &no_open_files());
+        assert_eq!(
+            json["message"],
+            "Cast to 'char *' from smaller integer type 'int'"
+        );
+        assert_eq!(
+            jeti_cst::diagnostic::render_plain(std::slice::from_ref(&lower)),
+            "/x.jeti:1:1: cast to 'char *' from smaller integer type 'int'"
+        );
+        // A quoted opening token is left alone: capitalizing inside the quotes
+        // would corrupt the identifier the message names.
+        let quoted = Diagnostic::warning("/x.jeti", 1, 1, "'await' has no effect here");
+        let json = diagnostic_to_json(&quoted, "/x.jeti", "int x;\n", &SourceMap::default(), &no_open_files());
+        assert_eq!(json["message"], "'await' has no effect here");
     }
 
     #[test]

@@ -1882,6 +1882,7 @@ fn desugar_method_m2(
             func_sym: None,
             return_type: Some(Box::new(AstType::new(TypePrim::Int))),
             params: Some(Box::new(entry_param)),
+            is_static: false, name_line: 0, name_col: 0,
             body: Some(Box::new(AstStmt {
                 kind: AstStmtKind::Compound, line: body.line, col: body.col,
                 end_line: body.end_line, end_col: body.end_col,
@@ -3934,6 +3935,7 @@ fn build_async_block_thunk(
             params: head,
             body: Some(Box::new(*driver_body)),
             has_variadic: false,
+            is_static: false, name_line: 0, name_col: 0,
             throws: None,
             async_marker: false,
         },

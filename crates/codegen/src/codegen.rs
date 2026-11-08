@@ -4233,7 +4233,7 @@ fn convert_decl(ad: &AstDecl, class_infos: &std::collections::BTreeMap<String, C
         }
         AstDeclKind::Typedef => {
             let (mut alias_type_str, struct_fields, has_declarator_name) = match &ad.data {
-                AstDeclData::Typedef { aliased_type, struct_fields } => {
+                AstDeclData::Typedef { aliased_type, struct_fields, .. } => {
                     let mut alias_type_str = "int".to_string();
                     let mut has_declarator_name = false;
                     if let Some(ref at) = aliased_type {

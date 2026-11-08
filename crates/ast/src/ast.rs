@@ -466,6 +466,9 @@ pub struct AstDecl {
         params: Option<Box<CstParam>>,
         body: Option<Box<AstStmt>>,
         has_variadic: bool,
+        is_static: bool,
+        name_line: usize,
+        name_col: usize,
         /// Trailing `throws` / `throws(T)` annotation from the declaration.
         /// `None` = not annotated; `Some(T)` = `throws(T)`; `Some(void)` = bare
         /// `throws` ("declared to throw, type unstated"). Compile-time only —
@@ -490,6 +493,7 @@ pub struct AstDecl {
     Typedef {
         aliased_type: Option<Box<AstType>>,
         struct_fields: Vec<AstDecl>,
+        alias_span: Option<jeti_cst::SourceSpan>,
     },
     Aggregate {
         fields: Vec<AstDecl>,

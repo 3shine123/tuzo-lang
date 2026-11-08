@@ -28,6 +28,52 @@ enum FormatArgKind {
 
 /// Type checker for Jeti programs.
 /// Validates types and reports type errors.
+/// One declared local, for the `-Wall` unused family (see `note_local_decl`).
+#[derive(Debug, Clone)]
+pub struct LocalUse {
+    pub name: String,
+    pub line: usize,
+    pub col: usize,
+    pub end_col: usize,
+    /// Read anywhere in the body: a value use, `&x`, or a block capture.
+    pub read: bool,
+    /// Assigned after its initializer → clang's `set but not used`.
+    pub written: bool,
+    /// A `for (T v in …)` binding: the loop itself assigns it, so an unread
+    /// binding is `unused variable`, never `set but not used`.
+    pub binding: bool,
+}
+
+/// One block-scope typedef, for `-Wall`'s `unused typedef` family (clang's
+/// `-Wunused-local-typedef`). File-scope typedefs are never recorded: clang
+/// only reports block-scope aliases.
+#[derive(Debug, Clone)]
+pub struct LocalTypedef {
+    pub name: String,
+    pub line: usize,
+    pub col: usize,
+    /// Referenced by any type spelling inside the alias's scope.
+    pub used: bool,
+}
+
+/// One function body's label bookkeeping, for `-Wall`'s `unused label`.
+/// C labels are FUNCTION-scoped, not block-scoped: a `goto` in a nested block
+/// targets a label declared anywhere in the same function, and a label cannot
+/// be re-declared per block — hence one frame per function/method body rather
+/// than the per-block frames the unused-variable family uses.
+#[derive(Debug, Default, Clone)]
+pub struct LabelFrame {
+    /// Labels declared by a written `ident:` statement, with their span
+    /// (`end_col` covers the trailing colon, exactly clang's caret extent).
+    pub labels: Vec<(String, usize, usize, usize)>,
+    /// Every name targeted by a `goto` in this body, `asm goto` label lists
+    /// included (those never appear as a `Goto` statement).
+    pub targeted: std::collections::HashSet<String>,
+    /// A `goto` whose target is not a plain identifier (a computed jump could
+    /// reach any label), so this body's labels are left unreported.
+    pub opaque: bool,
+}
+
 pub struct Checker {
     pub symtab: Option<SymbolTable>,
     pub current_class: Option<String>,
@@ -48,6 +94,40 @@ pub struct Checker {
     /// `diagnostics` on write.
     pub warnings: Vec<String>,
     pub scope_vars: Vec<Vec<(String, AstType)>>,
+    /// `-Wall` gate for the unused family — jetic's OWN flag, never forwarded
+    /// to the backend: clang compiles generated C, whose synthesized locals
+    /// Phase 0 deliberately cleaned of warnings, so the backend can never give
+    /// the user this family. Silent by default.
+    pub wall: bool,
+    /// Per-scope frames for the unused family, pushed/popped with the
+    /// `Compound` arm — exactly clang's "report when the scope ends" shape.
+    /// Reads are matched by NAME across the frame, so a shadowed
+    /// re-declaration reads as used and stays silent: a false negative, never
+    /// the reverse (漏报可接受, 误报不可).
+    pub local_uses: Vec<Vec<LocalUse>>,
+    /// Set while an assignment TARGET is walked, so `x = 1` counts as a write
+    /// rather than a read.
+    pub in_assign_target: bool,
+    /// True once the current body calls something unresolvable. A macro
+    /// invocation looks exactly like that, and a macro BODY may name a local
+    /// without passing it as an argument (`#define LOG() printf("%d", n)`),
+    /// which would make the read invisible — such a body is left alone.
+    pub body_saw_unknown_callee: bool,
+    /// True once ANY body in this unit calls something unresolvable. A macro
+    /// invocation is indistinguishable from that at the AST level, and a macro
+    /// BODY may call a static function — so the whole unit's `unused function`
+    /// verdict stands down rather than risk a false positive (漏报可接受).
+    pub unit_saw_unknown_callee: bool,
+    /// Per-block frames of local typedef aliases, pushed/popped with the
+    /// `Compound` arm (`unused typedef`, clang's `-Wunused-local-typedef`).
+    pub local_typedefs: Vec<Vec<LocalTypedef>>,
+    /// Static function definitions (name + span) and every name referenced
+    /// anywhere in the unit, for `unused function`. The 5th field is
+    /// `has_body` — a definition outranks a prototype-only sighting.
+    pub static_functions: Vec<(String, usize, usize, usize, bool)>,
+    pub referenced_names: std::collections::HashSet<String>,
+    /// Per-function-body label frames for `unused label` (see `LabelFrame`).
+    pub label_frames: Vec<LabelFrame>,
     /// Flow-sensitive narrowing: names proven non-null inside the current
     /// branch, innermost scope last. `if (s) { [s length]; }` — `s` is
     /// narrowed in the then-branch, so passing it to a `nonnull` parameter
@@ -426,6 +506,15 @@ impl Checker {
             error_msg: String::new(),
             warnings: Vec::new(),
             scope_vars: Vec::new(),
+            wall: false,
+            local_uses: Vec::new(),
+            in_assign_target: false,
+            body_saw_unknown_callee: false,
+            unit_saw_unknown_callee: false,
+            local_typedefs: Vec::new(),
+            static_functions: Vec::new(),
+            referenced_names: std::collections::HashSet::new(),
+            label_frames: Vec::new(),
             narrowed: Vec::new(),
             no_arc: false,
             in_noarc: false,
@@ -542,6 +631,264 @@ impl Checker {
     ) {
         let end = Self::span_end(line, col, end_line, end_col);
         self.record(Severity::Warning, line, col, end, msg);
+    }
+
+    // ─── unused family (`-Wall`) ────────────────────────────────────────
+    //
+    // clang-measured (tests/negative/c_std/unused_family, `-Wall`):
+    //   local never read        `unused variable 'a'`            caret on 'a'
+    //   written but never read  `variable 'b' set but not used`  caret on 'b'
+    //   for-in binding unread   `unused variable 'o'`            (fast
+    //                             enumeration: an unread binding is a variable,
+    //                             not a set-but-unused)
+    // All of these are `-Wall`-gated in clang; jetic keeps the same gate behind
+    // its OWN `-Wall` flag, which is never forwarded to the backend (the
+    // backend compiles generated C whose synthesized locals Phase 0 cleaned).
+    // Silent by default: 漏报可接受, 误报不可.
+
+    /// Record a declaration for the unused family. No-op outside a body (file
+    /// scope declarations are not locals) and for compiler-internal
+    /// `__`-prefixed names (`__jeti_eh_tmp_N` and friends are desugar
+    /// temporaries, never user code). Params are never recorded —
+    /// `-Wunused-parameter` is deliberately out of this family (clang does not
+    /// enable it under `-Wall` either).
+    fn note_local_decl(
+        &mut self,
+        name: &str,
+        line: usize,
+        col: usize,
+        end_col: usize,
+        binding: bool,
+    ) {
+        if self.local_uses.is_empty() || name.starts_with("__") { return; }
+        if let Some(frame) = self.local_uses.last_mut() {
+            frame.push(LocalUse {
+                name: name.to_string(),
+                line,
+                col,
+                end_col,
+                read: false,
+                written: false,
+                binding,
+            });
+        }
+    }
+
+    /// Mark every open block-scope typedef frame naming `name` as used.
+    fn mark_typedef_used(&mut self, name: &str) {
+        for frame in self.local_typedefs.iter_mut() {
+            for t in frame.iter_mut() {
+                if t.name == name { t.used = true; }
+            }
+        }
+    }
+
+    /// A type spelling in a declaration / cast / `sizeof`: every named type it
+    /// mentions counts as a use of a local typedef in scope. clang's
+    /// `-Wunused-local-typedef` fires only when the alias is never spelled.
+    fn note_type_use(&mut self, t: &AstType) {
+        if self.local_typedefs.is_empty() { return; }
+        let mut cur: Option<&AstType> = Some(t);
+        while let Some(n) = cur {
+            if let Some(ref name) = n.name { self.mark_typedef_used(name); }
+            if let Some(ref st) = n.subtype { self.note_type_use(st); }
+            if let Some(ref bp) = n.block_params { self.note_type_use(bp); }
+            for a in &n.type_args { self.note_type_use(a); }
+            cur = n.next.as_deref();
+        }
+    }
+
+    /// A value-position reference. Matched by NAME across every open frame on
+    /// purpose: with a shadowed re-declaration the outer record then reads as
+    /// used and stays silent — a false negative, which is the trade this
+    /// project makes everywhere.
+    fn mark_local_read(&mut self, name: &str) {
+        self.referenced_names.insert(name.to_string());
+        if name.starts_with("__") { return; }
+        for frame in self.local_uses.iter_mut() {
+            for l in frame.iter_mut() {
+                if l.name == name { l.read = true; }
+            }
+        }
+    }
+
+    /// `-Wall`: a comparison evaluated for its effect only (`a == b;`).
+    /// clang splits the wording by operator family (`relational` / `equality
+    /// comparison result unused`) and underlines the whole comparison — frozen
+    /// against clang in `/tmp/unused_cmp_probe.c`. Only a **bare** Binary in a
+    /// discarded position qualifies: a parenthesized or cast comparison is a
+    /// different family (`expression result unused`), and consumed positions
+    /// (`if` / `while` / `return` / initializer / comma's last operand) use the
+    /// value. Nothing is emitted for a synthesized node (`end_line == 0`) — the
+    /// shared position model gives it no source origin to blame.
+    fn finish_static_functions(&mut self) {
+        if !self.wall { return; }
+        // A macro body may call a static function, and an unknown callee is
+        // exactly what a macro invocation looks like at the AST level — the
+        // whole unit's verdict stands down rather than risk a false positive.
+        if self.unit_saw_unknown_callee { return; }
+        for (name, line, col, end_col, _) in self.static_functions.clone() {
+            if !self.referenced_names.contains(&name) {
+                self.check_warning_over(line, col, line, end_col, &format!("unused function '{}'", name));
+            }
+        }
+    }
+
+    /// Record a `static` function definition/declaration for `unused function`.
+    /// clang reports a prototype-only `static` at its declaration and the
+    /// declaration+definition pair ONCE, at the definition (measured:
+    /// /tmp/sd.c, /tmp/sd2.c) — so the definition's position wins and a second
+    /// sighting never adds an entry.
+    fn note_static_function(&mut self, name: &str, line: usize, col: usize, has_body: bool) {
+        if name.starts_with("__") { return; }
+        let end_col = col + name.len();
+        if let Some(e) = self.static_functions.iter_mut().find(|e| e.0 == name) {
+            if has_body && !e.4 {
+                e.1 = line; e.2 = col; e.3 = end_col; e.4 = true;
+            }
+            return;
+        }
+        self.static_functions.push((name.to_string(), line, col, end_col, has_body));
+    }
+
+    fn check_unused_comparison(&mut self, e: &AstExpr) {
+        if !self.wall || e.end_line == 0 { return; }
+        let AstExprData::Binary { op, .. } = &e.data else { return; };
+        let msg = match *op {
+            8 | 9 | 10 | 11 => "relational comparison result unused",
+            12 | 13 => "equality comparison result unused",
+            _ => return,
+        };
+        self.check_warning_over(e.line, e.col, e.end_line, e.end_col, msg);
+    }
+
+    /// Record the value reads inside a call's CALLEE subtree, and nothing else.
+    ///
+    /// Deliberately NOT `check_expr`: that would also stamp the callee's
+    /// `expr_type`, and codegen decides `.` vs `->` on struct field access from
+    /// that. The checker's `*p` keeps the operand's pointer-ness (C deref
+    /// semantics are not modelled), so type-checking a `(*s).member(...)`
+    /// callee flipped the generated `((*s)).member(...)` into
+    /// `((*s))->member(...)`. A read-only walk keeps the unused verdict honest
+    /// (`s->fp(1)` reads `s`, clang agrees) with zero effect on codegen.
+    fn register_callee_reads(&mut self, e: &AstExpr) {
+        match &e.data {
+            AstExprData::VarRef { name, .. } => self.mark_local_read(name),
+            AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
+                self.register_callee_reads(obj)
+            }
+            AstExprData::Unary { operand, .. } => self.register_callee_reads(operand),
+            AstExprData::Paren(inner) | AstExprData::Boxed(inner) | AstExprData::Await { inner } => {
+                self.register_callee_reads(inner)
+            }
+            AstExprData::Cast { expr, .. } => self.register_callee_reads(expr),
+            AstExprData::Subscript { object, key } => {
+                self.register_callee_reads(object);
+                self.register_callee_reads(key);
+            }
+            AstExprData::FuncCall { name, callee, args, .. } => {
+                self.mark_local_read(name);
+                if let Some(inner) = callee { self.register_callee_reads(inner); }
+                for a in args { self.register_callee_reads(a); }
+            }
+            AstExprData::Binary { left, right, .. } => {
+                self.register_callee_reads(left);
+                self.register_callee_reads(right);
+            }
+            AstExprData::Assign { target, value } => {
+                self.register_callee_reads(target);
+                self.register_callee_reads(value);
+            }
+            AstExprData::Ternary { cond, then, else_ } => {
+                self.register_callee_reads(cond);
+                self.register_callee_reads(then);
+                self.register_callee_reads(else_);
+            }
+            AstExprData::Comma(items) | AstExprData::ArrayLit(items) | AstExprData::InitList(items) => {
+                for item in items { self.register_callee_reads(item); }
+            }
+            _ => {}
+        }
+    }
+
+    /// An assignment target: a write. An otherwise-unread variable with a
+    /// write is clang's `set but not used`, not `unused variable`.
+    fn mark_local_written(&mut self, name: &str) {
+        self.referenced_names.insert(name.to_string());
+        if name.starts_with("__") { return; }
+        for frame in self.local_uses.iter_mut() {
+            for l in frame.iter_mut() {
+                if l.name == name { l.written = true; }
+            }
+        }
+    }
+
+    /// Report this scope's unread declarations, then pop the frame — clang's
+    /// "report when the scope ends" shape. A body that called something
+    /// unresolvable is left alone: a macro invocation looks exactly like that,
+    /// and a macro BODY may name a local without passing it as an argument
+    /// (`#define TRACE() printf("%d", counter)`), which would hide the read.
+    fn finish_local_scope(&mut self) {
+        let Some(frame) = self.local_uses.pop() else { return; };
+        // The typedef frame always pairs with this one — pop it even when the
+        // variable report stands down below.
+        let typedefs = self.local_typedefs.pop().unwrap_or_default();
+        if !self.wall || self.body_saw_unknown_callee { return; }
+        // `unused typedef 'x'` (`-Wunused-local-typedef`): clang underlines the
+        // alias name with a single `^` (measured: /tmp/td_probe.c line 8/9/13),
+        // so the caret is a point, not the name's width.
+        for t in typedefs {
+            if t.used { continue; }
+            self.check_warning(t.line, t.col, &format!("unused typedef '{}'", t.name));
+        }
+        for l in frame {
+            if l.read { continue; }
+            let msg = if l.written && !l.binding {
+                format!("variable '{}' set but not used", l.name)
+            } else {
+                format!("unused variable '{}'", l.name)
+            };
+            self.check_warning_over(l.line, l.col, l.line, l.end_col, &msg);
+        }
+    }
+
+    /// Register a `ident:` label declared in this function body. Labels are
+    /// function-scoped in C, so the frame is per body (not per block) and the
+    /// verdict waits for the whole body (a `goto` may precede its label).
+    fn note_label_def(&mut self, name: &str, line: usize, col: usize, end_line: usize, end_col: usize) {
+        let Some(frame) = self.label_frames.last_mut() else { return; };
+        // A node with no source extent (`end_line == 0`) is synthesized by a
+        // lowering pass (the pattern pass wraps arms in `goto`/label pairs).
+        // Those labels are compiler machinery, not the author's, and a `goto`
+        // of theirs is registered as a use below — reporting one would be
+        // noise about code nobody wrote.
+        if end_line == 0 { return; }
+        frame.labels.push((name.to_string(), line, col, end_col));
+    }
+
+    /// Register a label reference: `goto name;` or an `asm goto` label list.
+    fn note_label_use(&mut self, name: &str) {
+        let Some(frame) = self.label_frames.last_mut() else { return; };
+        if name.is_empty() {
+            // `goto *p;` — jetic does not parse computed gotos today, but a
+            // recovered/unsupported form must not turn every label in the body
+            // into an "unused" false positive.
+            frame.opaque = true;
+        } else {
+            frame.targeted.insert(name.to_string());
+        }
+    }
+
+    /// Report labels this body declared and nothing targeted. Same macro
+    /// hedge as [`Checker::finish_local_scope`]: an unresolvable callee may be
+    /// a macro whose body does the `goto`.
+    fn finish_label_scope(&mut self) {
+        let Some(LabelFrame { labels, targeted, opaque }) = self.label_frames.pop() else { return; };
+        if !self.wall || opaque || self.body_saw_unknown_callee { return; }
+        for (name, line, col, end_col) in labels {
+            if targeted.contains(&name) { continue; }
+            self.check_warning_over(line, col, line, end_col, &format!("unused label '{}'", name));
+        }
     }
 
     /// The single recording path. Resolves (file, line) through the SourceMap
@@ -1166,6 +1513,13 @@ impl Checker {
             return;
         }
         let Some(expected_types) = self.function_params.get(&name).cloned() else {
+            // Unused family: an unresolved callee is exactly what a macro
+            // invocation looks like, and a macro BODY may name a local without
+            // passing it as an argument — the read is then invisible in the
+            // AST. Record the hazard so this body's unused reports stand down
+            // (see finish_local_scope).
+            self.body_saw_unknown_callee = true;
+            self.unit_saw_unknown_callee = true;
             // Not a declared function → callee type/declaration checks.
             if name.starts_with("__") || name.starts_with("jeti_") || name.starts_with('&') {
                 return; // compiler-internal namespace, never diagnose
@@ -2894,7 +3248,9 @@ impl Checker {
                 // identifiers, ivar-in-class-method); the family reads the
                 // target type from the scope frames instead — snapshots of
                 // the loose chain are not trustworthy for conversions.
+                let was_target = std::mem::replace(&mut self.in_assign_target, true);
                 self.check_expr(&mut tclone);
+                self.in_assign_target = was_target;
                 let vt = self.check_expr(&mut vclone);
                 self.in_clone_eval -= 1;
                 // Call family inside assignment values: the clone eval runs
@@ -3518,6 +3874,15 @@ impl Checker {
             AstExprData::Char(_) => Some(AstType::new(TypePrim::Char)),
             AstExprData::Bool(_) => Some(AstType::new(TypePrim::Bool)),
             AstExprData::VarRef { name, .. } => {
+                // Unused family (`-Wall`): a value-position reference is a read
+                // — `&x` included, since taking the address is a use. An
+                // assignment TARGET is walked under `in_assign_target`, where
+                // the same reference is a write instead.
+                if self.in_assign_target {
+                    self.mark_local_written(name);
+                } else {
+                    self.mark_local_read(name);
+                }
                 // Real declarations win first: the -eh desugar declares its
                 // `__jeti_eh_tmp_N` hoist temporaries in scope_vars (their
                 // `__auto_type` init derives the true type). The `__` builtin
@@ -3985,7 +4350,20 @@ impl Checker {
                 };
                 Some(result_ty)
             }
-            AstExprData::FuncCall { name, args, .. } => {
+            AstExprData::FuncCall { name, callee, args, .. } => {
+                self.referenced_names.insert(name.clone());
+                // A callee spelled as a plain name may be a function POINTER
+                // variable (`fp(1)`), and calling it reads its value — without
+                // this, such a local was reported as `unused variable` (clang
+                // keeps silent). Harmless for real functions: no frame holds
+                // their name.
+                self.mark_local_read(name);
+                // Reads inside the callee also count (`s->fp(1)` reads `s`).
+                // A read-only walk, so this never re-types the callee — see
+                // `register_callee_reads`.
+                if let Some(callee) = callee {
+                    self.register_callee_reads(callee);
+                }
                 if name == "NPLog" {
                     match args.first().map(|a| &a.data) {
                         Some(AstExprData::AtString(fmt)) => {
@@ -4116,6 +4494,7 @@ impl Checker {
                 None
             }
             AstExprData::Cast { target_type, .. } => {
+                self.note_type_use(target_type);
                 Some(target_type.clone())
             }
 AstExprData::Subscript { object, key, .. } => {
@@ -4321,15 +4700,16 @@ AstExprData::Subscript { object, key, .. } => {
                 self.scope_vars.pop();
                 last
             }
-            AstExprData::Sizeof { .. } => {
-                let mut t = AstType::new(TypePrim::Long);
-                t.is_pointer = false;
+            AstExprData::Sizeof { type_expr, .. } => {
+                self.note_type_use(type_expr);
+                let t = AstType::new(TypePrim::Long);
                 Some(t)
             }
-            AstExprData::Alignof(_) => {
-                let mut t = AstType::new(TypePrim::Long);
-                t.is_pointer = false;
-                Some(t)
+            AstExprData::Alignof(t) => {
+                self.note_type_use(t);
+                let mut lt = AstType::new(TypePrim::Long);
+                lt.is_pointer = false;
+                Some(lt)
             }
             AstExprData::TypeLiteral(_) => Some(AstType::new(TypePrim::Int)),
             // `await e` has the type of `e` (suspension does not change the
@@ -4370,9 +4750,17 @@ AstExprData::Subscript { object, key, .. } => {
         // statement (see check_switch_family).
         let (s_line, s_col, s_end_line, s_end_col) = (s.line, s.col, s.end_line, s.end_col);
         match &mut s.data {
-            AstStmtData::Expr(e) => { self.check_expr(e); }
+            AstStmtData::Expr(e) => {
+                self.check_expr(e);
+                self.check_unused_comparison(e);
+            }
             AstStmtData::Compound(stmts) => {
                 self.scope_vars.push(Vec::new());
+                // Unused family frame. Empty means this is the body's outermost
+                // block, where the macro hazard flag is scoped to one body.
+                if self.local_uses.is_empty() { self.body_saw_unknown_callee = false; }
+                self.local_uses.push(Vec::new());
+                self.local_typedefs.push(Vec::new());
                 let mut i = 0;
                 while i < stmts.len() {
                     self.check_stmt(&mut stmts[i]);
@@ -4404,6 +4792,7 @@ AstExprData::Subscript { object, key, .. } => {
                     }
                 }
                 self.scope_vars.pop();
+                self.finish_local_scope();
             }
             AstStmtData::Return(expr) => {
                 if let Some(e) = expr { self.check_expr(&mut *e); }
@@ -4442,7 +4831,12 @@ AstExprData::Subscript { object, key, .. } => {
             AstStmtData::For { init, cond, incr, body } => {
                 if let Some(ref mut i) = init { self.check_stmt(&mut *i); }
                 if let Some(ref mut c) = cond { self.check_expr(&mut *c); }
-                if let Some(ref mut i) = incr { self.check_expr(&mut *i); }
+                if let Some(ref mut i) = incr {
+                    self.check_expr(&mut *i);
+                    // `for (; ; a == b)` — the increment's value is discarded
+                    // too, and clang reports it there as well.
+                    self.check_unused_comparison(i);
+                }
                 self.check_stmt(&mut *body);
             }
             AstStmtData::ForIn { var, collection, body } => {
@@ -4462,6 +4856,10 @@ AstExprData::Subscript { object, key, .. } => {
                                 scope.push((name.clone(), t.clone()));
                             }
                         }
+                        // Unused family: a binding, so an unread one is
+                        // `unused variable 'o'` — clang's own wording for the
+                        // fast-enumeration shape, never `set but not used`.
+                        self.note_local_decl(name, var.line, var.col, var.end_col, true);
                         Some(t)
                     }
                     AstExprData::Cast { target_type, expr } => {
@@ -4473,6 +4871,7 @@ AstExprData::Subscript { object, key, .. } => {
                                     scope.push((name.clone(), t.clone()));
                                 }
                             }
+                            self.note_local_decl(name, var.line, var.col, var.end_col, true);
                             Some(t)
                         } else {
                             None
@@ -4481,7 +4880,12 @@ AstExprData::Subscript { object, key, .. } => {
                     _ => None,
                 };
                 let _ = forin_var_ty;
+                // Unused family: the loop assigns the binding, so this visit is
+                // a WRITE — `for (id o in xs) { }` with `o` never read must
+                // report `unused variable 'o'`.
+                let was_target = std::mem::replace(&mut self.in_assign_target, true);
                 self.check_expr(&mut *var);
+                self.in_assign_target = was_target;
                 self.check_expr(&mut *collection);
                 self.check_stmt(&mut *body);
             }
@@ -4547,6 +4951,19 @@ AstExprData::Subscript { object, key, .. } => {
                 self.in_noarc = old;
             }
             AstStmtData::Decl(d) => { self.check_decl(d); }
+            // `unused label` bookkeeping. Both directions are needed because
+            // a `goto` may precede its label, so nothing can be decided until
+            // the whole function body has been walked.
+            AstStmtData::Label(name) => {
+                self.note_label_def(name, s_line, s_col, s_end_line, s_end_col);
+            }
+            AstStmtData::Goto(name) => { self.note_label_use(name); }
+            // `asm goto(... : : : : lbl1, lbl2)` targets its labels without a
+            // `Goto` statement — an unregistered list here would make every
+            // label reached only from inline asm report as unused.
+            AstStmtData::Asm { labels, .. } => {
+                for l in labels { self.note_label_use(l); }
+            }
             _ => {}
         }
     }
@@ -4710,7 +5127,15 @@ AstExprData::Subscript { object, key, .. } => {
 
     pub fn check_decl(&mut self, d: &mut AstDecl) {
         match &mut d.data {
-            AstDeclData::Function { body, params, throws, .. } => {
+            AstDeclData::Function { body, params, throws, is_static, name_line, name_col, .. } => {
+                // `unused function` candidate (`-Wall`). Static functions have
+                // internal linkage, so an un-called one is dead code within
+                // this TU; the verdict waits until every body is walked.
+                if *is_static {
+                    if let Some(ref name) = d.name {
+                        self.note_static_function(name, *name_line, *name_col, body.is_some());
+                    }
+                }
                 if let Some(ref mut b) = body {
                     let old = self.current_method.clone();
                     let old_ann = std::mem::replace(&mut self.throws_ann, Self::throws_state(throws.as_deref()));
@@ -4722,7 +5147,11 @@ AstExprData::Subscript { object, key, .. } => {
                     // after the body: nothing leaks into the next declaration.
                     self.scope_vars.push(Vec::new());
                     self.add_params_to_scope(params);
+                    // Labels are function-scoped, so the frame lives for the
+                    // whole body and is decided when it ends.
+                    self.label_frames.push(LabelFrame::default());
                     self.check_stmt(b);
+                    self.finish_label_scope();
                     self.scope_vars.pop();
                     self.reconcile_throws(d.name.as_deref(), d.line, d.col);
                     self.try_depth = old_depth;
@@ -4734,6 +5163,11 @@ AstExprData::Subscript { object, key, .. } => {
             }
             AstDeclData::Variable { var_type, init, next, is_const, .. } => {
                 let head_type = var_type.as_ref().map(|b| (**b).clone());
+                // Unused family: record BEFORE the initializer is walked, so a
+                // self-reference in a nested scope sees the record exist.
+                if let Some(ref name) = d.name {
+                    self.note_local_decl(name, d.line, d.col, d.end_col, false);
+                }
                 // Leading-qualifier const (`const int z`) lives on the DECL,
                 // not the type node — fold it into the scoped type below so
                 // the assignment family's const-target check sees what C sees.
@@ -4741,6 +5175,7 @@ AstExprData::Subscript { object, key, .. } => {
                 // Type arguments on a class that declares none are silently
                 // erased (no monomorphization, no element type checking).
                 if let Some(ref t) = head_type {
+                    self.note_type_use(t);
                     self.warn_if_erased_generics(t, d.line, d.col);
                     self.check_generic_bounds_instantiation(t, d.line, d.col);
                 }
@@ -4832,6 +5267,7 @@ AstExprData::Subscript { object, key, .. } => {
                     let mut tail: Option<&mut AstDecl> = None;
                     if let AstDeclData::Variable { var_type: vt, init: ni, next: nn, .. } = &mut nd.data {
                         if let Some(ref name) = nd.name {
+                            self.note_local_decl(name, nd.line, nd.col, nd.end_col, false);
                             if let Some(scope) = self.scope_vars.last_mut() {
                                 if !scope.iter().any(|(n, _)| n == name) {
                                     let t = vt.as_deref().cloned()
@@ -4845,6 +5281,38 @@ AstExprData::Subscript { object, key, .. } => {
                         tail = nn.as_deref_mut();
                     }
                     cur = tail;
+                }
+            }
+            AstDeclData::Typedef { alias_span, .. } => {
+                // `unused typedef` (`-Wunused-local-typedef`): clang reports
+                // block-scope aliases only, so a file-scope typedef (no open
+                // frame) is never a candidate. The verdict comes when the
+                // enclosing block ends (`finish_local_scope`).
+                if self.local_typedefs.is_empty() { return; }
+                let Some(ref name) = d.name else { return };
+                if name.starts_with("__") { return; }
+                // Columns are already source columns (the parser remaps them)
+                // and the line stays a flattened-buffer line for `record` to
+                // resolve. When the alias sits on a later source line than the
+                // `typedef` keyword (multi-line `struct {…} Alias;`), the
+                // declaration's LAST line is where the alias is.
+                let mut line = d.line;
+                let col = match alias_span {
+                    Some(sp) => {
+                        if let Some(ref sm) = self.source_map {
+                            if !sm.is_empty() {
+                                let (file, real) = sm.locate(d.line);
+                                if !file.is_empty() && sp.start_line != real {
+                                    line = d.end_line;
+                                }
+                            }
+                        }
+                        sp.start_col as usize
+                    }
+                    None => d.col,
+                };
+                if let Some(frame) = self.local_typedefs.last_mut() {
+                    frame.push(LocalTypedef { name: name.clone(), line, col, used: false });
                 }
             }
             AstDeclData::Class { methods, .. } => {
@@ -4898,7 +5366,9 @@ AstExprData::Subscript { object, key, .. } => {
                         }
                     }
                     Self::collect_decl_names_stmt(b, &mut self.shadowed_locals);
+                    self.label_frames.push(LabelFrame::default());
                     self.check_stmt(b);
+                    self.finish_label_scope();
                     self.scope_vars.pop();
                     self.reconcile_throws(d.name.as_deref(), d.line, d.col);
                     self.try_depth = old_depth;
@@ -5078,6 +5548,11 @@ AstExprData::Subscript { object, key, .. } => {
         for decl in &mut unit.decls {
             self.check_decl(decl);
         }
+        // `unused function`: decided once every body in the unit has been
+        // walked, when the reference set is complete (a call may follow the
+        // definition). Covers static definitions only — a non-static function
+        // has external linkage and may be used from another TU.
+        self.finish_static_functions();
         if !self.has_error {
             self.check_protocol_conformance(unit);
             self.check_generic_bounds_decls(unit);
@@ -5537,6 +6012,206 @@ mod tests {
         assert_eq!(prim("unsigned long"), Some(TypePrim::Long));
         assert_eq!(prim("id"), Some(TypePrim::Id));
         assert_eq!(prim("size_t"), None, "typedefs stay Named — the checker never guesses");
+    }
+
+    /// Build a bare binary comparison `1 <op> 2` carrying a real source span
+    /// (line 1, cols 5..10) so the unused-family checks can be exercised.
+    fn cmp_expr(op: i32) -> AstExpr {
+        let lhs = lit_int(1);
+        let rhs = lit_int(2);
+        AstExpr {
+            kind: AstExprKind::Binary, expr_type: None, line: 1, col: 5,
+            data: AstExprData::Binary { op, left: Box::new(lhs), right: Box::new(rhs) },
+            end_line: 1,
+            end_col: 10,
+        }
+    }
+
+    /// Check `expr;` as a statement and return the emitted diagnostics.
+    fn check_expr_stmt(e: AstExpr, wall: bool) -> Vec<Diagnostic> {
+        let mut c = Checker::new(None);
+        c.wall = wall;
+        let mut s = AstStmt {
+            kind: AstStmtKind::Expr, line: 1, col: 1,
+            data: AstStmtData::Expr(e),
+            end_line: 1,
+            end_col: 11,
+        };
+        c.check_stmt(&mut s);
+        c.warnings_as_diagnostics()
+    }
+
+    // Frozen against clang: `/tmp/unused_cmp_probe.c` reports the discarded
+    // comparison by operator family (`relational` / `equality comparison result
+    // unused`), underlining the whole comparison. Only a bare Binary in a
+    // discarded position qualifies — never a parenthesized one, never a
+    // non-comparison binary, and never without jetic's own `-Wall`.
+    #[test]
+    fn discarded_equality_comparison_warns() {
+        let w = check_expr_stmt(cmp_expr(12), true);
+        assert_eq!(w.len(), 1, "expected exactly one warning: {:?}", w);
+        assert_eq!(w[0].message, "equality comparison result unused");
+        assert_eq!(w[0].col, 5, "the annotation starts at the left operand");
+        assert_eq!(w[0].end_col, Some(10), "and covers the whole comparison");
+    }
+
+    #[test]
+    fn discarded_relational_comparison_warns() {
+        let w = check_expr_stmt(cmp_expr(8), true);
+        assert_eq!(w.len(), 1, "expected exactly one warning: {:?}", w);
+        assert_eq!(w[0].message, "relational comparison result unused");
+    }
+
+    #[test]
+    fn parenthesized_comparison_is_a_different_family() {
+        let inner = cmp_expr(12);
+        let paren = AstExpr {
+            kind: AstExprKind::Paren, expr_type: None, line: 1, col: 5,
+            data: AstExprData::Paren(Box::new(inner)),
+            end_line: 1,
+            end_col: 11,
+        };
+        let w = check_expr_stmt(paren, true);
+        assert!(w.is_empty(), "`(a == b);` is clang's -Wunused-value, not this family: {:?}", w);
+    }
+
+    #[test]
+    fn non_comparison_binary_is_silent() {
+        // `a + b;` — clang files this under `expression result unused`, which
+        // this family deliberately does not cover.
+        let w = check_expr_stmt(cmp_expr(0), true);
+        assert!(w.is_empty(), "only comparison operators belong here: {:?}", w);
+    }
+
+    #[test]
+    fn comparison_family_is_gated_on_wall() {
+        let w = check_expr_stmt(cmp_expr(12), false);
+        assert!(w.is_empty(), "the unused family must stay silent without -Wall: {:?}", w);
+    }
+
+    #[test]
+    fn synthesized_comparison_is_never_blamed() {
+        let mut e = cmp_expr(12);
+        e.end_line = 0;
+        let w = check_expr_stmt(e, true);
+        assert!(w.is_empty(), "a node without a source origin has no position to report: {:?}", w);
+    }
+
+    // ── `-Wall` unused label ────────────────────────────────────────────────
+    // C labels are FUNCTION-scoped: the verdict needs the whole body, because
+    // a `goto` may name a label declared later. Frozen against clang
+    // (`/tmp/unused_lbl_cmp.c`: `unused label 'back'` caret `^~~~~` covering
+    // the name AND its colon).
+
+    fn label_stmt(name: &str, line: usize, col: usize, end_col: usize) -> AstStmt {
+        AstStmt {
+            kind: AstStmtKind::Label, line, col,
+            data: AstStmtData::Label(name.into()),
+            end_line: line,
+            end_col,
+        }
+    }
+
+    fn goto_stmt(name: &str, line: usize, col: usize) -> AstStmt {
+        AstStmt {
+            kind: AstStmtKind::Goto, line, col,
+            data: AstStmtData::Goto(name.into()),
+            end_line: line,
+            end_col: col + "goto ".len() + name.len(),
+        }
+    }
+
+    /// Check `stmts` as one function body and return the warnings. The frame
+    /// push/pop lives in `check_decl`'s Function arm, so this goes through the
+    /// real path instead of calling `finish_label_scope` by hand.
+    fn check_fn_body(stmts: Vec<AstStmt>, wall: bool) -> Vec<Diagnostic> {
+        let body = AstStmt {
+            kind: AstStmtKind::Compound, line: 1, col: 1,
+            data: AstStmtData::Compound(stmts),
+            end_line: 0,
+            end_col: 0,
+        };
+        let mut f = AstDecl {
+            kind: AstDeclKind::Function, name: Some("f".into()), line: 1, col: 1,
+            data: AstDeclData::Function {
+                func_sym: None, return_type: None, params: None,
+                body: Some(Box::new(body)), has_variadic: false,
+                is_static: false, name_line: 0, name_col: 0,
+                throws: None, async_marker: false,
+            },
+            attributes: Vec::new(),
+            end_line: 0,
+            end_col: 0,
+        };
+        let mut c = Checker::new(None);
+        c.wall = wall;
+        c.check_decl(&mut f);
+        c.warnings_as_diagnostics()
+    }
+
+    #[test]
+    fn unused_label_warns_over_name_and_colon() {
+        // `nope:` at (5,5)..(5,10) — clang's caret is `^~~~~` (name + colon).
+        let w = check_fn_body(vec![label_stmt("nope", 5, 5, 10)], true);
+        assert_eq!(w.len(), 1, "expected exactly one warning: {:?}", w);
+        assert_eq!(w[0].message, "unused label 'nope'");
+        assert_eq!(w[0].col, 5);
+        assert_eq!(w[0].end_col, Some(10), "covers `nope:` including the colon");
+    }
+
+    #[test]
+    fn label_targeted_by_goto_is_silent() {
+        let w = check_fn_body(
+            vec![label_stmt("out", 2, 1, 5), goto_stmt("out", 3, 1)],
+            true,
+        );
+        assert!(w.is_empty(), "a `goto` names it: {:?}", w);
+    }
+
+    #[test]
+    fn goto_before_label_still_counts_as_use() {
+        // The verdict waits for the whole body — a forward `goto` is the
+        // common shape (`if (bad) goto cleanup;`), so ordering must not matter.
+        let w = check_fn_body(
+            vec![goto_stmt("out", 2, 1), label_stmt("out", 3, 1, 5)],
+            true,
+        );
+        assert!(w.is_empty(), "forward goto is a use: {:?}", w);
+    }
+
+    #[test]
+    fn asm_goto_labels_count_as_use() {
+        // `asm goto(... : : : : out)` targets a label with no `Goto` statement.
+        let asm = AstStmt {
+            kind: AstStmtKind::Asm, line: 2, col: 1,
+            data: AstStmtData::Asm {
+                is_volatile: false, is_goto: true,
+                template: String::new(), outputs: Vec::new(), inputs: Vec::new(),
+                clobbers: Vec::new(),
+                labels: vec!["out".into()],
+            },
+            end_line: 2,
+            end_col: 20,
+        };
+        let w = check_fn_body(vec![asm, label_stmt("out", 3, 1, 5)], true);
+        assert!(w.is_empty(), "an asm goto label list is a use: {:?}", w);
+    }
+
+    #[test]
+    fn label_family_is_gated_on_wall() {
+        let w = check_fn_body(vec![label_stmt("nope", 5, 5, 10)], false);
+        assert!(w.is_empty(), "the unused family must stay silent without -Wall: {:?}", w);
+    }
+
+    #[test]
+    fn synthesized_label_is_never_blamed() {
+        // The pattern pass wraps lowered arms in generated `goto`/label pairs;
+        // those carry no source extent and belong to nobody's source code.
+        let mut s = label_stmt("__pat_arm_0", 5, 5, 10);
+        s.end_line = 0;
+        s.end_col = 0;
+        let w = check_fn_body(vec![s], true);
+        assert!(w.is_empty(), "a node without a source origin has no position to report: {:?}", w);
     }
 
     #[test]

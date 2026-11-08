@@ -2169,7 +2169,7 @@ mod tests {
             data: AstDeclData::Function {
                 func_sym: None, return_type: Some(Box::new(AstType::new(TypePrim::Int))),
                 params: None, body: Some(Box::new(body)),
-                has_variadic: false, throws: None, async_marker: false,
+                has_variadic: false, is_static: false, name_line: 0, name_col: 0, throws: None, async_marker: false,
             },
             attributes: Vec::new(),
             end_line: 0,
@@ -2354,7 +2354,7 @@ mod tests {
             data: AstDeclData::Function {
                 func_sym: None, return_type: Some(Box::new(AstType::new(TypePrim::Int))),
                 params: None, body: Some(Box::new(body)),
-                has_variadic: false, throws: None, async_marker: false,
+                has_variadic: false, is_static: false, name_line: 0, name_col: 0, throws: None, async_marker: false,
             },
             attributes: Vec::new(),
             end_line: 0,

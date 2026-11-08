@@ -124,13 +124,31 @@
 ### G-tu 翻译单元（6.9）
 - 链接前同一标识符类型冲突（同 TU 重声明/重定义不一致）→ error `[测]`
 - 函数声明与外部定义签名冲突 → error
+- 局部 typedef 未使用（`-Wunused-local-typedef`）→ warning —— **已实现并双侧冻结**：
+  `tests/negative/c_std/unused_typedef_static.*`（2026-11-08）。文件作用域 typedef
+  静默（clang 同）；块内/函数体顶层别名判定在块结束时下定论，caret 单 `^` 落在别名，
+  位置由 parser 记录的 `alias_span` 经 AST 传到 checker（不得自造位置）。
+  类型拼写的使用面覆盖声明、强转、`sizeof`/`alignof` 的类型位。
+- static 函数未使用（`-Wunused-function`）→ warning —— 同批实现冻结。措辞固定
+  `unused function 'x'`；仅原型报声明处、原型+定义报定义处（登记按名去重、定义优先）；
+  `static inline` 同样在内。`static` 采用真实存储类元数据，**不**用
+  `internal_linkage` 属性替代（那会改变跨 TU 链接语义）。出现未知被调用者（宏）
+  时整单元抑制——漏报按设计，不误报。
 
 ### 明确不进 checker（保持后端透传 or 不做）
 - 内联 asm 指令体合法性（保留给目标后端，原样透传 error）
 - 链接层（重复符号/未定义符号——链接器已称职）
 - `[度]` 中后置候选：unsequenced（6.5 求值对面，clang `-Wunsequenced`
   非默认？→ 测后再排队）、溢出常量折叠族、别名
-- clang/GNU 扩展类警告（unused、「unused-parameter」等非标准要求项）：
+- clang/GNU 扩展类警告中的 `unused` 族：**已由 checker 自己实现**，默认静默，
+  由 jetic 自己的 `-Wall` 打开（不透传 clang 的 `-Wall`），措辞与 clang 冻结一致
+  并双侧对照冻结：`tests/negative/c_std/README.md` 的
+  `unused_family` / `unused_typedef_static` 两节（2026-10-18 / 2026-11-08 测量）。
+  覆盖：`unused variable 'x'`、`set but not used`、for-in 绑定、
+  `equality/relational comparison result unused`、`unused typedef 'x'`、
+  `unused function 'x'`。不接管：形参、ivar/property/方法、struct 字段/枚举成员、
+  头文件 `#define`、`unused-parameter`；static ivar 显式跳过。
+- clang/GNU 扩展类警告的其余项（`unused-parameter` 等非标准要求项）：
   后端 clang 原生已给，checker 不重造
 
 ## 3. 现状差距

@@ -61,6 +61,11 @@ pub struct Pipeline {
     pub search_dirs: Vec<String>,
     pub no_arc: bool,
     pub no_checker: bool,
+    /// `-Wall`: jetic's OWN unused family (unused variable, set but not used,
+    /// unused comparison / label / static function / local typedef). Silent
+    /// otherwise, and never forwarded to the backend — clang compiles generated
+    /// C, whose synthesized locals Phase 0 deliberately cleaned of warnings.
+    pub wall: bool,
     pub no_libc: bool,
     pub nostdinc: bool,
     pub verbose: bool,
@@ -136,6 +141,7 @@ impl Pipeline {
             search_dirs: vec!["include".into(), ".".into(), "include/Foundation".into()],
             no_arc: false,
             no_checker: false,
+            wall: false,
             no_libc: false,
             nostdinc: false,
             verbose: false,
@@ -409,6 +415,7 @@ impl Pipeline {
             checker.no_arc = self.no_arc;
             checker.source_map = Some(sm.clone());
             checker.eh_checked = self.eh_checked;
+            checker.wall = self.wall;
             // Passthrough includes gate the undeclared-function check (the
             // stdlib callee whitelist).
             checker.feed_included_headers(&pre.c_headers);
@@ -666,6 +673,7 @@ impl Pipeline {
             // bare `throws` "must really throw" rule cannot see the
             // statements it is meant to reconcile.
             checker.eh_checked = self.eh_checked;
+            checker.wall = self.wall;
             // Passthrough includes gate the undeclared-function check (the
             // stdlib callee whitelist).
             checker.feed_included_headers(&pre.c_headers);

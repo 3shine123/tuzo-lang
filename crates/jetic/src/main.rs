@@ -1139,6 +1139,7 @@ fn compile_to_binary(cc: &[String], c_code: &str, bin_path: &str, include_dirs: 
 fn jetic_flags() -> (Vec<(&'static str, &'static str)>, Vec<(&'static str, &'static str)>) {
     let single = vec![
         ("-Werror",       "promote warnings to errors"),
+        ("-Wall",         "report the unused family (unused variable, set but not used, unused comparison/label/static function/local typedef)"),
         ("-emit-bridge-header", "emit a C bridge header for calling Jeti from C"),
         ("-rewrite-jeti", "transpile to C only (no link)"),
         ("-fjeti-arc",    "enable ARC (default)"),
@@ -1236,6 +1237,7 @@ fn norm_flag(s: &str) -> &str {
             "--trace-max-iters" => "-trace-max-iters",
             "--trace-no-color" => "-trace-no-color",
             "--Werror" | "--werror" => "-Werror",
+            "--Wall" | "--wall" => "-Wall",
             "--emit-bridge-header" => "-emit-bridge-header",
             "--backend" => "-backend",
             "--arch" => "-arch",
@@ -1468,6 +1470,7 @@ fn main() {
     // opts out (freestanding and shared-library links skip it regardless).
     let mut dead_strip = true;
     let mut werror = false;
+    let mut wall = false;   // unused family (unused variable & friends)
     let mut verbose = false;
     let mut program_args = Vec::new();
     let mut arch: Option<String> = None;
@@ -1538,6 +1541,10 @@ fn main() {
                 dead_strip = false;
             } else if nj == "-Werror" {
                 werror = true;
+            } else if nj == "-Wall" {
+                // jetic's own flag, consumed here: it is NOT forwarded to the C
+                // compiler (the backend's generated C has its own warnings).
+                wall = true;
             } else if nj == "-arch" && j + 1 < pos {
                 arch = Some(args[j + 1].clone());
             } else if nj == "-backend" && j + 1 < pos {
@@ -1639,6 +1646,9 @@ fn main() {
             i += 1;
         } else if normalized == "-Werror" {
             werror = true;
+            i += 1;
+        } else if normalized == "-Wall" {
+            wall = true;
             i += 1;
         } else if normalized == "-trace-refcount" {
             trace_refcount = true;
@@ -1975,6 +1985,7 @@ fn main() {
     pipeline.nostdinc = nostdinc;
     pipeline.no_comments = no_comments;
     pipeline.werror = werror;
+    pipeline.wall = wall;
     pipeline.bridge_header = bridge_header;
     pipeline.verbose = verbose;
     pipeline.trace_refcount = trace_refcount;

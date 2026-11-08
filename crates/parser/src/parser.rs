@@ -538,6 +538,18 @@ impl<'a> Parser<'a> {
         );
     }
 
+    /// Source span of the token the parser is currently positioned on.
+    ///
+    /// Lines are the post-preprocessing flattened-buffer lines and columns were
+    /// already remapped to source columns, so this goes through
+    /// [`SourceMap::span_from_node`] (never `span_from_inline`).
+    fn current_token_span(&self) -> Option<SourceSpan> {
+        self.source_map.as_ref().map(|sm| sm.span_from_node(
+            (self.current.line as u32, self.current.column as u32),
+            (self.current.end_line as u32, self.current.end_col as u32),
+        ))
+    }
+
     /// Resolves a line to (file, source line) via the SourceMap; falls back
     /// to the raw line when no map is set (single-file parse).
     fn file_of_line_mapped(&self, line: usize) -> (String, usize) {
@@ -5026,8 +5038,8 @@ line: pri_line,
         }
     }
 
-    fn parse_function_decl_or_definition(&mut self, return_type: CstType, name: String, prefix_attrs: Vec<String>, top_level_async: bool, start: (usize, usize)) -> Option<CstDecl> {
-        self.parse_function_decl_with_params(return_type, name, prefix_attrs, top_level_async, start, None)
+    fn parse_function_decl_or_definition(&mut self, return_type: CstType, name: String, prefix_attrs: Vec<String>, top_level_async: bool, start: (usize, usize), is_static: bool, name_line: usize, name_column: usize) -> Option<CstDecl> {
+        self.parse_function_decl_with_params(return_type, name, prefix_attrs, top_level_async, start, None, is_static, name_line, name_column)
     }
 
     /// `pre_params` carries a parameter list the DECLARATOR already consumed:
@@ -5035,7 +5047,7 @@ line: pri_line,
     /// holds its own parameter list inside the declarator parens, so there is
     /// nothing left to read from the stream here (see the `returned_fnptr`
     /// shape in `parse_type_full`).
-    fn parse_function_decl_with_params(&mut self, return_type: CstType, name: String, prefix_attrs: Vec<String>, top_level_async: bool, start: (usize, usize), pre_params: Option<Vec<CstParam>>) -> Option<CstDecl> {
+    fn parse_function_decl_with_params(&mut self, return_type: CstType, name: String, prefix_attrs: Vec<String>, top_level_async: bool, start: (usize, usize), pre_params: Option<Vec<CstParam>>, is_static: bool, name_line: usize, name_column: usize) -> Option<CstDecl> {
         let mut params = Vec::new();
         let mut has_variadic = false;
 
@@ -5158,6 +5170,9 @@ line: pri_line,
                 params: head,
                 has_variadic,
                 body,
+                is_static,
+                name_line,
+                name_column,
                 throws,
                 // async_marker: true for a top-level `async T f(...)` function
                 // (§4.2); method-position async is set in parse_method.
@@ -5464,10 +5479,12 @@ line: pri_line,
                 // Continue to regular declaration parsing with struct_type as the return type
                 // (falls through to lines 1892+)
                 let qualifiers = self.parse_decl_qualifiers();
+                let name_line = self.current.line;
+                let name_column = self.current.column;
                 let name = self.parse_qualified_name_with_keywords()?;
                 // Function or variable?
                 if self.check(TokenKind::LParen) {
-                    return self.parse_function_decl_or_definition(struct_type, name, Vec::new(), top_level_async, (decl_line, decl_col));
+                    return self.parse_function_decl_or_definition(struct_type, name, Vec::new(), top_level_async, (decl_line, decl_col), qualifiers.0, name_line, name_column);
                 } else {
                     // Variable declaration
                     let mut var = CstDecl {
@@ -5612,6 +5629,7 @@ line: pri_line,
         // Mid-declaration attributes between return type and name:
         // `void *__attribute__((warn_unused_result)) f(void);`
         let mid_attrs = self.parse_attributes();
+        let (name_line, name_column) = (self.current.line, self.current.column);
         let name = if return_type.block_name.is_some() {
             // Block type consumed the name as block_name (e.g., int (^name)(params))
             return_type.block_name.clone().unwrap()
@@ -5647,12 +5665,12 @@ line: pri_line,
                 .map(|b| (**b).clone())
                 .unwrap_or_else(|| CstType::new(TypePrim::Int));
             return self.parse_function_decl_with_params(
-                ret, name, mid_attrs, top_level_async, (decl_line, decl_col), Some(params));
+                ret, name, mid_attrs, top_level_async, (decl_line, decl_col), Some(params), qualifiers.0, name_line, name_column);
         }
 
         // Function or variable?
         if self.check(TokenKind::LParen) {
-            self.parse_function_decl_or_definition(return_type, name, mid_attrs, top_level_async, (decl_line, decl_col))
+            self.parse_function_decl_or_definition(return_type, name, mid_attrs, top_level_async, (decl_line, decl_col), qualifiers.0, name_line, name_column)
         } else {
             // Variable declaration
             let mut var = CstDecl {
@@ -5827,6 +5845,13 @@ line: pri_line,
             else if self.match_keyword(KeywordKind::Const) { is_const = true; }
             else if self.match_keyword(KeywordKind::Block) { is_block = true; }
             else if self.match_keyword(KeywordKind::Weak) { is_weak = true; }
+            // `inline` (and its `__inline` / `__inline__` spellings) is a
+            // function hint with no declaration effect here — but it MUST be
+            // consumed. Left standing, the earlier qualifiers ended the
+            // declaration at `inline`, so `static inline int f(...)` was
+            // parsed as three fragments (`static` / `inline` / `int f(...)`)
+            // and the surviving function decl lost its `static` flag.
+            else if self.match_keyword(KeywordKind::Inline) { }
             else { break; }
         }
         (is_static, is_extern, is_const, is_block, is_weak)
@@ -5854,6 +5879,7 @@ line: pri_line,
                 self.advance();
                 if self.current.kind == TokenKind::Identifier {
                     let alias = self.current_text().to_string();
+                    let alias_span = self.current_token_span();
                     self.advance();
                     self.consume(TokenKind::Semicolon, "expected ';' after top level declarator");
                     self.add_type_name(&tag);
@@ -5872,6 +5898,7 @@ line: pri_line,
                                 ..CstType::new(TypePrim::Named)
                             })),
                             struct_fields: Vec::new(),
+                            alias_span,
                         },
                         attributes: Vec::new(),
                     });
@@ -5910,6 +5937,7 @@ line: pri_line,
                     // Parse typedef name
 if self.current.kind == TokenKind::Identifier {
                     let alias = self.current_text().to_string();
+                    let alias_span = self.current_token_span();
                     self.advance();
                     self.consume(TokenKind::Semicolon, "expected ';' after top level declarator");
                     self.add_type_name(&name);
@@ -5927,6 +5955,7 @@ if self.current.kind == TokenKind::Identifier {
                                     ..CstType::new(TypePrim::Named)
                                 })),
                                 struct_fields: struct_decl,
+                                alias_span,
                             },
                                                     attributes: Vec::new(),
 });
@@ -5950,6 +5979,7 @@ if self.current.kind == TokenKind::Identifier {
                 // the tag itself is emitted separately by consumers.
                 if self.current.kind == TokenKind::Identifier {
                     let alias = self.current_text().to_string();
+                    let alias_span = self.current_token_span();
                     self.advance();
                     self.consume(TokenKind::Semicolon, "expected ';' after top level declarator");
                     self.add_type_name(&alias);
@@ -5966,6 +5996,7 @@ if self.current.kind == TokenKind::Identifier {
                                 ..CstType::new(TypePrim::Named)
                             })),
                             struct_fields: Vec::new(),
+                            alias_span,
                         },
                         attributes: Vec::new(),
                     });
@@ -5989,6 +6020,7 @@ if self.current.kind == TokenKind::Identifier {
                 let fields = self.parse_struct_body(is_union)?;
                 if self.current.kind == TokenKind::Identifier {
                     let alias = self.current_text().to_string();
+                    let alias_span = self.current_token_span();
                     self.advance();
                     self.consume(TokenKind::Semicolon, "expected ';' after top level declarator");
                     self.add_type_name(&alias);
@@ -6000,6 +6032,7 @@ if self.current.kind == TokenKind::Identifier {
                         data: CstDeclData::Typedef {
                             alias_type: None,
                             struct_fields: fields,
+                            alias_span,
                         },
                                             attributes: Vec::new(),
 
@@ -6069,6 +6102,9 @@ if self.current.kind == TokenKind::Identifier {
                     data: CstDeclData::Typedef {
                         alias_type: Some(Box::new(at.clone())),
                         struct_fields: Vec::new(),
+                        // The alias name was consumed inside parse_type_annotated
+                        // (block declarator), so no token span is available here.
+                        alias_span: None,
                     },
                                     attributes: Vec::new(),
 
@@ -6079,6 +6115,7 @@ if self.current.kind == TokenKind::Identifier {
         }
         if self.current.kind == TokenKind::Identifier {
             let name = self.current_text().to_string();
+            let alias_span = self.current_token_span();
             self.advance();
             // typedef array: `typedef int Row4[4];` — the array size(s) follow
             // the typedef name and attach to the aliased type.
@@ -6107,6 +6144,7 @@ if self.current.kind == TokenKind::Identifier {
                 data: CstDeclData::Typedef {
                     alias_type: at.map(Box::new),
                     struct_fields: Vec::new(),
+                    alias_span,
                 },
                             attributes: Vec::new(),
 
