@@ -504,6 +504,13 @@ async function main() {
     assert.ok(npstring, `expected NPString in ${completions.map((c) => c.label)}`);
     assert.strictEqual(npstring.kind, vscode.CompletionItemKind.Class);
     assert.strictEqual(npstring.detail, '@interface:NPObject');
+    // The item carries the range it replaces: the typed name as the server sees
+    // it. Handing that to the editor is what makes the popup show at all inside
+    // a send (its own word rules swallow the `[`) and what stops an accepted
+    // label from being appended to what was typed (`TestGeneric::TestGeneric::`).
+    assert.ok(npstring.range, 'expected the completion item to carry a replacement range');
+    assert.strictEqual(npstring.range.start.character, prefixPosition.character - 3);
+    assert.strictEqual(npstring.range.end.character, prefixPosition.character);
     console.log(`ok  completion provider → ${completions.length} item(s), kinds and details converted`);
 
     // Member completion: inside a send, the local's class answers, so `[s UTF8S`

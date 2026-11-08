@@ -218,6 +218,19 @@ function toCompletionItems(items) {
   return (items || []).map((item) => {
     const converted = new vscode.CompletionItem(item.label, item.kind ?? vscode.CompletionItemKind.Text);
     if (item.detail) converted.detail = item.detail;
+    // The server decides what a candidate replaces: its range is the typed name,
+    // qualifier included. Handing it over matters twice — VS Code filters the
+    // list by that text, and it writes the label over that range. Left to its own
+    // word rules both go wrong here: `[` is a word character (so a typed
+    // `[TestG` filtered every candidate away and the popup stayed hidden) while
+    // `:` is not (so an accepted `TestGeneric::Max` was inserted after the
+    // namespace, writing `TestGeneric::TestGeneric::Max`).
+    const edit = item.textEdit;
+    if (edit && edit.range) {
+      const { start, end } = edit.range;
+      converted.range = new vscode.Range(start.line, start.character, end.line, end.character);
+      if (edit.newText && edit.newText !== item.label) converted.insertText = edit.newText;
+    }
     return converted;
   });
 }

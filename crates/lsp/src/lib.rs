@@ -34,7 +34,7 @@ use jeti_cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
 use jetic::pipeline::Pipeline;
 use serde_json::{json, Value};
 
-use crate::index::{typed_name_at, Resolved};
+use crate::index::{typed_name_at, typed_name_range, Resolved};
 
 pub mod cheader;
 pub mod config;
@@ -457,6 +457,27 @@ pub fn diagnostic_to_json(
 
 fn range_json(range: LspRange) -> Value {
     index::range_json(range)
+}
+
+/// One completion entry.
+///
+/// `replace` is the range of the name that has been typed: the candidate's label
+/// is written *in place of* it, and the editor also filters the list by that same
+/// text. The editor cannot work either out for itself — `[` counts as a word
+/// character in this language and `:` does not, which is why the popup never
+/// appeared inside a send and an accepted label was appended to the qualifier.
+fn completion_item(label: String, kind: u8, detail: &str, replace: Option<LspRange>) -> Value {
+    let mut item = json!({ "label": label, "kind": kind });
+    if !detail.is_empty() {
+        item["detail"] = json!(detail);
+    }
+    if let Some(range) = replace {
+        item["textEdit"] = json!({
+            "range": range_json(range),
+            "newText": item["label"].clone(),
+        });
+    }
+    item
 }
 
 fn severity_code(severity: Severity) -> u8 {
@@ -920,6 +941,14 @@ impl Server {
                 let position = request_position(message);
                 let uri = request_uri(message);
                 let mut entries: Vec<(String, u8, String)> = Vec::new();
+                // What a candidate replaces, and therefore what the editor must
+                // filter the list by: the whole typed name, qualifier included.
+                // It is decided here because the editor's own word rules cut it
+                // in the wrong places — `[` counts as a word character in this
+                // language and `:` does not, so `[TestG` filtered every
+                // candidate away and `TestGeneric::` accepted a label by
+                // inserting it after the namespace instead of replacing it.
+                let mut replace: Option<LspRange> = None;
                 // Clone path/text out first: `effective_options` borrows the
                 // server mutably, and the passthrough surface is reachable only
                 // through the document's own `-I` dirs (the same shape as the
@@ -931,10 +960,35 @@ impl Server {
                     // a bare `Game::` lists what the namespace holds instead of
                     // every name in the index.
                     let prefix = typed_name_at(&text, position).unwrap_or_default();
+                    replace = typed_name_range(&text, position);
                     // Members of the receiver come first: inside a send they are
                     // what the user is looking for, and the global names follow
                     // as a fallback (the same list, deduplicated by label).
                     if let Some(index) = self.indexes.get(uri) {
+                        // Half a keyword written (`[obj max:a b|`): the part still
+                        // to write is the answer, and the local names, the
+                        // receiver's selectors and the whole index would only
+                        // bury it. Answering with nothing here falls through to
+                        // the full list below.
+                        let (keyword_range, keyword) =
+                            index.send_keyword_completion(&text, position);
+                        if !keyword.is_empty() {
+                            let items: Vec<Value> = keyword
+                                .into_iter()
+                                .map(|completion| {
+                                    completion_item(
+                                        completion.label,
+                                        completion.kind,
+                                        &completion.detail,
+                                        Some(keyword_range),
+                                    )
+                                })
+                                .collect();
+                            return vec![response(
+                                id,
+                                json!({ "isIncomplete": false, "items": items }),
+                            )];
+                        }
                         // Locals first: a receiver, an argument or a value about
                         // to be used is usually a name declared in the enclosing
                         // body, and those live in the scopes — not in the
@@ -980,13 +1034,7 @@ impl Server {
                 }
                 let items: Vec<Value> = entries
                     .into_iter()
-                    .map(|(label, kind, detail)| {
-                        let mut item = json!({ "label": label, "kind": kind });
-                        if !detail.is_empty() {
-                            item["detail"] = json!(detail);
-                        }
-                        item
-                    })
+                    .map(|(label, kind, detail)| completion_item(label, kind, &detail, replace))
                     .collect();
                 vec![response(id, json!({ "isIncomplete": false, "items": items }))]
             }
@@ -3009,6 +3057,19 @@ int main(void) {
 }
 ";
 
+    const KEYWORDS: &str = "\
+@namespace Game
+@interface Max : jeti_root
++ (int)max:(int)a b:(int)b;
+@end
+@endnamespace
+
+int main(void) {
+    int result = [Game::Max max:1 b:2];
+    return 0;
+}
+";
+
     const NAMESPACES: &str = "\
 @namespace A
 @interface Player : jeti_root
@@ -4335,6 +4396,94 @@ int main() {
             .map(|item| item["label"].as_str().unwrap())
             .collect();
         assert_eq!(labels, vec!["A::Inner", "A::Inner::Player", "A::Player"], "{labels:?}");
+    }
+
+    /// A keyword send still being written completes the *next* keyword, not the
+    /// whole selector: the part already on the line must not be written twice.
+    #[test]
+    fn a_half_written_selector_completes_its_next_keyword() {
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/jeti_lsp_unit/keywords.jeti");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "jeti", "version": 1, "text": KEYWORDS,
+            }},
+        }));
+        let items = |server: &mut Server, needle: &str, column: usize| -> Vec<Value> {
+            request_result(
+                server,
+                32,
+                "textDocument/completion",
+                json!({ "textDocument": { "uri": uri },
+                        "position": position_json(position(KEYWORDS, needle, column)) }),
+            )["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        };
+
+        // `[Game::Max max:1 b|`: the `b:` being written, and only `b` is replaced.
+        let keyword = items(&mut server, "max:1 b", 7);
+        assert_eq!(keyword.len(), 1, "{keyword:?}");
+        assert_eq!(keyword[0]["label"], "b:");
+        assert_eq!(keyword[0]["detail"], "max:b:", "{keyword:?}");
+        assert_eq!(keyword[0]["textEdit"]["range"]["start"], position_json(position(KEYWORDS, "max:1 b", 6)));
+        assert_eq!(keyword[0]["textEdit"]["range"]["end"], position_json(position(KEYWORDS, "max:1 b", 7)));
+        assert_eq!(keyword[0]["textEdit"]["newText"], "b:");
+
+        // `max:1 |`: nothing of the keyword yet, so it is inserted at the caret.
+        let inserted = items(&mut server, "max:1 ", 6);
+        assert_eq!(inserted.len(), 1, "{inserted:?}");
+        assert_eq!(inserted[0]["label"], "b:");
+        assert_eq!(inserted[0]["textEdit"]["range"]["start"], inserted[0]["textEdit"]["range"]["end"]);
+
+        // `max:1|`: the caret is inside the argument, and the keyword that comes
+        // next belongs after the blank the typist has not pressed yet.
+        let argument = items(&mut server, "max:1", 5);
+        assert!(
+            !argument.iter().any(|item| item["label"] == "b:"),
+            "a keyword offered inside an argument: {argument:?}"
+        );
+
+        // The receiver is not a keyword position: the class answers, including
+        // one spelled through its namespace.
+        let receiver = items(&mut server, "Game::Ma", 7);
+        assert!(
+            receiver.iter().any(|item| item["label"] == "Game::Max"),
+            "{receiver:?}"
+        );
+    }
+
+    /// A candidate carries the range it replaces, so accepting it never appends
+    /// a second copy of what has already been typed.
+    #[test]
+    fn a_completion_item_replaces_the_typed_name() {
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/jeti_lsp_unit/replace.jeti");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "jeti", "version": 1, "text": QUALIFIED,
+            }},
+        }));
+        // The caret sits at the end of the `Core` segment of `Core::Player`.
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 31, "method": "textDocument/completion",
+            "params": { "textDocument": { "uri": uri },
+                        "position": position_json(position(QUALIFIED, "Core::Player", 4)) },
+        }));
+        let items = out[0]["result"]["items"].as_array().unwrap();
+        let namespace = items
+            .iter()
+            .find(|item| item["label"] == "Game::Core")
+            .unwrap_or_else(|| panic!("no namespace candidate: {items:?}"));
+        let range = &namespace["textEdit"]["range"];
+        assert_eq!(range["start"]["line"], 7, "{namespace}");
+        assert_eq!(range["start"]["character"], 4, "{namespace}");
+        assert_eq!(range["end"]["line"], 7, "{namespace}");
+        assert_eq!(range["end"]["character"], 8, "{namespace}");
+        assert_eq!(namespace["textEdit"]["newText"], "Game::Core");
     }
 
     #[test]

@@ -2138,7 +2138,10 @@ impl SymbolIndex {
                 type_args,
             });
         }
-        if !is_identifier(name) {
+        // A qualified spelling (`Game::Player`) names a class, not an
+        // expression: without this the class table below is never consulted and
+        // a namespaced class used as a receiver answers no members at all.
+        if !is_identifier(name) && !is_qualified_name(name) {
             return None;
         }
         if let Some(scope) = scope {
@@ -2213,6 +2216,102 @@ impl SymbolIndex {
                 detail: member.detail,
             })
             .collect()
+    }
+
+    /// The rest of the selector a keyword send still has to write.
+    ///
+    /// With `[obj max:a b|` the answer is `b:`: the keywords already written pick
+    /// the method out and the caret is typing the next one. The whole `max:b:`
+    /// spelling is useless here — writing it would repeat the `max:` already on
+    /// the line, which is exactly the spot where a selector is typed by hand and
+    /// the list used to answer with unrelated names.
+    ///
+    /// The buffer is scanned rather than the AST walked: a send whose selector is
+    /// half written does not parse, so there is no site to ask (signature help
+    /// answers nothing there either), but the `[` and the receiver in front of
+    /// the caret are right there in the text.
+    pub fn send_keyword_completion(
+        &self,
+        text: &str,
+        position: LspPosition,
+    ) -> (LspRange, Vec<Completion>) {
+        // Insert at the caret when nothing of a keyword is written yet.
+        let caret = LspRange {
+            start: position,
+            end: position,
+        };
+        let Some(offset) = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+            return (caret, Vec::new());
+        };
+        let Some(head) = send_head(text, offset) else {
+            return (caret, Vec::new());
+        };
+        let bytes = text.as_bytes();
+        let (receiver, written) = split_receiver(head);
+        // `Max<int>` spells the class and its arguments: the class is the name.
+        let receiver = receiver.split('<').next().unwrap_or(receiver);
+        let (parts, partial) = written_selector_parts(written);
+        if parts.is_empty() {
+            return (caret, Vec::new());
+        }
+        // With the caret right after an argument (`max:a|`) nothing of a keyword
+        // is written: the next one goes after the blank the typist is about to
+        // press, and offering it there would put the candidate inside the
+        // argument — `max:ab:` instead of `max:a b:`.
+        if partial.is_empty() && !(offset > 0 && is_blank(bytes[offset - 1])) {
+            return (caret, Vec::new());
+        }
+        // The candidate takes the place of the half-written keyword, which is
+        // all that has been typed of it.
+        let replace = if partial.is_empty() {
+            caret
+        } else {
+            LspRange {
+                start: offset_to_position(text, offset - partial.len()),
+                end: position,
+            }
+        };
+        let Some(receiver) = self.receiver_class(receiver, position) else {
+            return (replace, Vec::new());
+        };
+        let mut completions: Vec<Completion> = Vec::new();
+        for member in self.member_completion(
+            receiver.class.as_deref(),
+            &receiver.protocols,
+            receiver.is_class_receiver,
+            "",
+        ) {
+            let spelled = member.label.trim_end_matches(':');
+            let spelled_parts: Vec<&str> = if spelled.is_empty() {
+                Vec::new()
+            } else {
+                spelled.split(':').collect()
+            };
+            // Only a method that goes on past what is written can be the one
+            // being sent, and every keyword written must be its own.
+            if spelled_parts.len() <= parts.len()
+                || !spelled_parts
+                    .iter()
+                    .zip(parts.iter())
+                    .all(|(spelled_part, typed)| spelled_part == typed)
+                || !spelled_parts[parts.len()].starts_with(partial.as_str())
+            {
+                continue;
+            }
+            let next = format!("{}:", spelled_parts[parts.len()]);
+            // Overloads share their keywords: one candidate is enough.
+            if completions.iter().any(|completion| completion.label == next) {
+                continue;
+            }
+            completions.push(Completion {
+                label: next,
+                kind: member.kind,
+                // The whole spelling, so the popup still shows which method this
+                // continues.
+                detail: member.label.clone(),
+            });
+        }
+        (replace, completions)
     }
 
     // -- building ------------------------------------------------------------
@@ -3628,10 +3727,15 @@ fn active_parameter(args: &[LspRange], position: LspPosition, parameters: usize)
     before.min(parameters.saturating_sub(1))
 }
 
+/// A `::` chain of plain identifiers, as a namespace spells a class:
+/// `Game::Player`, `Game::Entities::Tile`.
+fn is_qualified_name(name: &str) -> bool {
+    !name.is_empty() && name.split("::").all(is_identifier)
+}
+
 /// True for a plain identifier (so `self.x`, `[a b]` or `1` never reach the
 /// scope/class lookups as if they were a name).
-fn is_identifier(name: &str) -> bool {
-    let mut bytes = name.bytes();
+fn is_identifier(name: &str) -> bool {    let mut bytes = name.bytes();
     match bytes.next() {
         Some(first) if first.is_ascii_alphabetic() || first == b'_' || first == b'$' => {}
         _ => return false,
@@ -3790,17 +3894,42 @@ fn compact(name: &str) -> String {
 pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
     let bytes = text.as_bytes();
     let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
-    // The identifier run that ends *at* the cursor. Blanks are not crossed:
-    // after `[arr ` nothing is being typed, so the answer is no prefix at all —
-    // reaching back over the space would offer `arr` as though it were half
-    // typed.
+    let (start, end) = typed_name_span(bytes, offset)?;
+    Some(compact(&text[start..end]))
+}
+
+/// The source range of the name being typed at `position`, for a completion
+/// item's `textEdit`.
+///
+/// Accepting a candidate has to replace what has been typed, and the editor
+/// filters the list by that same text. Left to the editor's own word rules both
+/// go wrong here: `[` is a word character in this language's word pattern, so
+/// the filter text became `[TestG` — no candidate matches it and the popup
+/// never showed — while `:` is not, so `TestGeneric::` was an *empty* word and
+/// the accepted label was inserted after it, writing the namespace twice.
+pub fn typed_name_range(text: &str, position: LspPosition) -> Option<LspRange> {
+    let bytes = text.as_bytes();
+    let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let (start, end) = typed_name_span(bytes, offset)?;
+    Some(LspRange {
+        start: offset_to_position(text, start),
+        end: offset_to_position(text, end),
+    })
+}
+
+/// The byte span of the name being typed: the identifier run that ends *at*
+/// `offset`, with its `::` qualifier chain, or a separator written just before
+/// it (`Game::`) whose right-hand side is not written yet.
+///
+/// Blanks are not crossed: after `[arr ` nothing is being typed, so the answer
+/// is no span at all — reaching back over the space would offer `arr` as though
+/// it were half typed.
+fn typed_name_span(bytes: &[u8], offset: usize) -> Option<(usize, usize)> {
     let mut start = offset;
     while start > 0 && is_ident_byte(bytes[start - 1]) {
         start -= 1;
     }
     if start == offset {
-        // Only a separator just written (`Game::`, blanks and all) is still a
-        // prefix to complete — its right-hand side is not written yet.
         let mut separator = offset;
         while separator > 0 && is_blank(bytes[separator - 1]) {
             separator -= 1;
@@ -3808,9 +3937,97 @@ pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
         if separator < 2 || &bytes[separator - 2..separator] != b"::" {
             return None;
         }
-        return Some(compact(&text[chain_start(bytes, separator)..separator]));
+        return Some((chain_start(bytes, separator), separator));
     }
-    Some(compact(&text[chain_start(bytes, start)..offset]))
+    Some((chain_start(bytes, start), offset))
+}
+
+/// The text between the `[` that opens the send the caret is in and the caret,
+/// or `None` when the caret is not inside one.
+///
+/// Brackets are balanced on the way back, so a subscript in the receiver
+/// (`[arr[i] addObject:` ) does not look like the opener; a newline with no `[`
+/// stops the scan, since the send being written is the one on this line.
+fn send_head(text: &str, offset: usize) -> Option<&str> {
+    let bytes = text.as_bytes();
+    let mut at = offset;
+    let mut depth = 0usize;
+    while at > 0 {
+        at -= 1;
+        match bytes[at] {
+            b']' => depth += 1,
+            b'[' if depth > 0 => depth -= 1,
+            b'[' => return Some(&text[at + 1..offset]),
+            b'\n' if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The receiver written in `head` — one token, up to the first blank outside
+/// brackets, so `Game::Max<int>` or `arr[i]` stay whole — and the selector text
+/// after it.
+fn split_receiver(head: &str) -> (&str, &str) {
+    let bytes = head.as_bytes();
+    let mut at = 0;
+    while at < bytes.len() && is_blank(bytes[at]) {
+        at += 1;
+    }
+    let start = at;
+    let mut depth = 0i32;
+    while at < bytes.len() {
+        match bytes[at] {
+            b'<' | b'[' | b'(' => depth += 1,
+            b'>' | b']' | b')' => depth -= 1,
+            b' ' | b'\t' if depth <= 0 => break,
+            _ => {}
+        }
+        at += 1;
+    }
+    (&head[start..at], &head[at..])
+}
+
+/// The selector keywords written in `written` (the text between a receiver and
+/// the caret), and what has been typed of the next one.
+///
+/// A keyword is an identifier followed by its colon. An identifier with no colon
+/// is the *argument* of the keyword before it — `max:a` is one keyword and one
+/// argument — so only a trailing identifier that does not sit right after a colon
+/// is a keyword still being typed: `max:a b` is `max:` and the `b:` starting.
+fn written_selector_parts(written: &str) -> (Vec<String>, String) {
+    let bytes = written.as_bytes();
+    let mut parts: Vec<String> = Vec::new();
+    let mut partial = String::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        if !is_ident_byte(bytes[at]) {
+            at += 1;
+            continue;
+        }
+        let start = at;
+        while at < bytes.len() && is_ident_byte(bytes[at]) {
+            at += 1;
+        }
+        let word = &written[start..at];
+        let mut colon = at;
+        while colon < bytes.len() && is_blank(bytes[colon]) {
+            colon += 1;
+        }
+        if colon < bytes.len() && bytes[colon] == b':' {
+            parts.push(word.to_string());
+            at = colon + 1;
+            continue;
+        }
+        let mut before = start;
+        while before > 0 && is_blank(bytes[before - 1]) {
+            before -= 1;
+        }
+        if at == bytes.len() && (before == 0 || bytes[before - 1] != b':') {
+            partial = word.to_string();
+        }
+    }
+    (parts, partial)
 }
 
 /// Walk left across `name ::` pairs, so the scan starts at the outermost
