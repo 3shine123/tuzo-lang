@@ -935,6 +935,16 @@ impl Server {
                     // what the user is looking for, and the global names follow
                     // as a fallback (the same list, deduplicated by label).
                     if let Some(index) = self.indexes.get(uri) {
+                        // Locals first: a receiver, an argument or a value about
+                        // to be used is usually a name declared in the enclosing
+                        // body, and those live in the scopes — not in the
+                        // declaration index, which is why a one-letter prefix
+                        // used to answer nothing at all.
+                        for local in index.complete_locals(&prefix, position) {
+                            if !entries.iter().any(|(label, _, _)| *label == local.label) {
+                                entries.push((local.label, local.kind, local.detail));
+                            }
+                        }
                         let receiver = index.send_receiver(position).or_else(|| {
                             access_receiver_at(&text, position)
                                 .and_then(|name| index.receiver_class(&name, position))
@@ -2317,12 +2327,12 @@ int use(void) { return add(1, 2); }
         // argument's own start, in the document's LSP coordinates.
         let line = "int main(void) { return add(1, 2); }";
         assert_eq!(hints[0]["kind"], 2);
-        assert_eq!(hints[0]["label"], "a: ");
+        assert_eq!(hints[0]["label"], "a:");
         assert_eq!(
             hints[0]["position"],
             json!({"line": 1, "character": line.find('1').unwrap() as u32})
         );
-        assert_eq!(hints[1]["label"], "b: ");
+        assert_eq!(hints[1]["label"], "b:");
         assert_eq!(
             hints[1]["position"],
             json!({"line": 1, "character": line.find('2').unwrap() as u32})
@@ -2384,7 +2394,7 @@ int use(void) { return add(1, 2); }
         }));
         let hints = out[0]["result"].as_array().expect("inlay array");
         assert!(
-            hints.iter().any(|h| h["label"] == "obj: "),
+            hints.iter().any(|h| h["label"] == "obj:"),
             "runtime parameter inlay missing: {hints:?}"
         );
     }
@@ -2425,6 +2435,41 @@ int use(void) { return add(1, 2); }
             release["detail"].as_str().unwrap_or_default().contains("jeti_release("),
             "prototype missing from detail: {release:?}"
         );
+    }
+
+    /// A one-letter prefix of a local's own name, at its use site.
+    ///
+    /// Locals are not in the declaration index — they belong to the edited
+    /// document's scopes — so this answered with an empty list, and an empty
+    /// answer is worse than none: VS Code shows no list at all rather than
+    /// falling back to the file's words. `[a` on the way to `[arr addObject:…]`
+    /// was therefore silent while the selector half of the same send popped.
+    #[test]
+    fn completion_offers_the_locals_visible_at_the_cursor() {
+        let mut server = Server::new(AnalysisOptions::default());
+        server.quiet_period = Duration::ZERO;
+
+        let uri = path_to_uri("/tmp/jeti_lsp_unit/local_complete.jeti");
+        let text = "int main(void) {\n    int arr = 0;\n    arr = 1;\n    return 0;\n}\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "jeti", "version": 1, "text": text,
+            }},
+        }));
+        // The `a` of the use site on line 3 (0-based line 2, column 5).
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
+            "params": { "textDocument": { "uri": uri },
+                        "position": { "line": 2, "character": 5 } },
+        }));
+        let items = out[0]["result"]["items"].as_array().expect("items");
+        let arr = items
+            .iter()
+            .find(|item| item["label"] == "arr")
+            .unwrap_or_else(|| panic!("local missing from completions: {items:?}"));
+        assert_eq!(arr["kind"], 6, "a local is a variable: {arr:?}");
+        assert_eq!(arr["detail"], "int", "the declared type is the detail: {arr:?}");
     }
 
     #[test]

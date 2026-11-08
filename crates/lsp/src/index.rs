@@ -1932,7 +1932,7 @@ impl SymbolIndex {
                 if let Some(name) = name {
                     hints.push(InlayHint {
                         position: arg.start,
-                        label: format!("{name}: "),
+                        label: format!("{name}:"),
                         kind: 2,
                     });
                 }
@@ -1986,6 +1986,56 @@ impl SymbolIndex {
     }
 
     // -- member completion ---------------------------------------------------
+
+    /// Every name visible at `position`: the enclosing scope's parameters,
+    /// `self`'s ivars and the body's locals, plus the file's globals.
+    ///
+    /// `Scope::locals` alone would leave scalars out (a plain `int i` is not
+    /// receiver-shaped), so both lists are read. The first scope that names
+    /// something keeps it, the innermost-first order `local_at` uses.
+    fn visible_locals(&self, position: LspPosition) -> Vec<ScopeLocal> {
+        let mut out: Vec<ScopeLocal> = Vec::new();
+        for scope in &self.scopes {
+            if let Some(range) = &scope.range {
+                if !(range.start <= position && position <= range.end) {
+                    continue;
+                }
+            }
+            for local in scope.locals.iter().chain(scope.hover_locals.iter()) {
+                if !out.iter().any(|existing| existing.name == local.name) {
+                    out.push(local.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// The names visible at `position` under `prefix`, as completion items.
+    ///
+    /// Locals are not in the declaration index, and a receiver or an argument
+    /// is usually named by one: a one-letter prefix that matches no declaration
+    /// (`a` on the way to `[arr addObject:…]`) still has to offer `arr`, or the
+    /// editor shows nothing at all.
+    pub fn complete_locals(&self, prefix: &str, position: LspPosition) -> Vec<Completion> {
+        let mut completions: Vec<Completion> = Vec::new();
+        for local in self.visible_locals(position) {
+            if !local.name.starts_with(prefix) {
+                continue;
+            }
+            if completions.iter().any(|completion| completion.label == local.name) {
+                continue;
+            }
+            completions.push(Completion {
+                label: local.name.clone(),
+                kind: completion_kind(kind::VARIABLE),
+                // The declared spelling is the detail column's content, the way
+                // the declaration list shows a function's prototype.
+                detail: local.type_spelling.clone(),
+            });
+        }
+        completions.sort_by(|a, b| a.label.cmp(&b.label));
+        completions
+    }
 
     /// The scope whose extent contains `position`, smallest first, falling back
     /// to the file scope (locals of the enclosing method, then globals).
@@ -4476,9 +4526,9 @@ int use(void) {
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 2, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "add(1", 4));
-        assert_eq!(hints[0].label, "a: ");
+        assert_eq!(hints[0].label, "a:");
         assert_eq!(hints[1].position, at(src, "2);", 0));
-        assert_eq!(hints[1].label, "b: ");
+        assert_eq!(hints[1].label, "b:");
     }
 
     #[test]
@@ -4517,9 +4567,9 @@ int main() {
         };
         assert_eq!(hints.len(), 2, "{hints:?}");
         assert_eq!(hints[0].position, pos_of("add(1", 4));
-        assert_eq!(hints[0].label, "a: ");
+        assert_eq!(hints[0].label, "a:");
         assert_eq!(hints[1].position, pos_of("2);", 0));
-        assert_eq!(hints[1].label, "b: ");
+        assert_eq!(hints[1].label, "b:");
     }
 
     #[test]
@@ -4539,7 +4589,7 @@ int main() {
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "known(1)", 6));
-        assert_eq!(hints[0].label, "x: ");
+        assert_eq!(hints[0].label, "x:");
 
         // An unnamed parameter has no name to show, so its argument stays
         // bare (the named call proves the pipeline ran again).
@@ -4554,7 +4604,7 @@ int main() {
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "known(3)", 6));
-        assert_eq!(hints[0].label, "x: ");
+        assert_eq!(hints[0].label, "x:");
     }
 
     #[test]
@@ -4571,7 +4621,7 @@ int main() {
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "logv(\"", 5));
-        assert_eq!(hints[0].label, "fmt: ");
+        assert_eq!(hints[0].label, "fmt:");
     }
 
     /// The chain base stays hint-free (that was #11's fix), but the member
@@ -4667,9 +4717,9 @@ int main() {
         let hints = parameter_hints(index.inlay_hints(&table));
         assert_eq!(hints.len(), 2, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "ext(1", 4));
-        assert_eq!(hints[0].label, "x: ");
+        assert_eq!(hints[0].label, "x:");
         assert_eq!(hints[1].position, at(src, "2);", 0));
-        assert_eq!(hints[1].label, "y: ");
+        assert_eq!(hints[1].label, "y:");
     }
 
     #[test]
@@ -4732,7 +4782,7 @@ int use(void) {
         );
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
-        assert_eq!(hints[0].label, "x: ");
+        assert_eq!(hints[0].label, "x:");
     }
 
     fn at(text: &str, needle: &str, inside: usize) -> LspPosition {

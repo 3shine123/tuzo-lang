@@ -452,7 +452,7 @@
     "objc-at-end": {
       "patterns": [
         {
-          "name": "storage.type.namespace",
+          "name": "storage.type.objc",
           "match": "@endnamespace\\b"
         },
         {
@@ -624,7 +624,8 @@
           "begin": "(@namespace)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
           "beginCaptures": {
             "1": {
-              "name": "storage.type.namespace"
+              "comment": "Same scope as @interface / @implementation / @end: one family, one color. `storage.type.namespace` matched no ObjC-specific theme rule, which left @namespace unlike every other directive.",
+              "name": "storage.type.objc"
             },
             "2": {
               "name": "entity.name.type.namespace"
@@ -633,7 +634,7 @@
           "end": "(@endnamespace)\\b",
           "endCaptures": {
             "1": {
-              "name": "storage.type.namespace"
+              "name": "storage.type.objc"
             }
           },
           "patterns": [
@@ -650,7 +651,8 @@
     "using-decl": {
       "patterns": [
         {
-          "name": "keyword.other.using",
+          "comment": "A directive, not a C keyword: the same scope as @interface / @implementation / @end / @namespace, so the whole @-family reads as one color.",
+          "name": "storage.type.objc",
           "match": "@using\\b"
         }
       ]
