@@ -710,8 +710,7 @@ static void sec4_control_runtime(void) {
     printf("4.12 pool %d\n", pooled);
 
     // 4.13 @defer：LIFO + 提前 return 触发 + 循环体每轮执行
-    int defer_log = 0;
-    {
+    int defer_log = 0; {
         @defer { defer_log += 1; }     // 后注册 → 先执行
         @defer { defer_log += 10; }
         defer_log += 100;
@@ -978,11 +977,11 @@ after:
     printf("5.10 ok %d\n", await [api load:3]);          // 30
     // 消息实参位与接收者位的强制括号形态
     printf("5.10b msgawait %d %d\n",
-           [api wrap:(await [api load:4])],              // 实参位 → 41
-           [(await [api box:2]) value]);                 // 接收者位 → 7
+            [api wrap:(await [api load:4])],              // 实参位 → 41
+            [(await [api box:2]) value]);                 // 接收者位 → 7
 }
 @end
-
+void a(int x) {  }  // 避免 clang warning: unused function
 // ─── main ─────────────────────────────────────────────────────────
 int main(void) {
     sec1_c_superset();
@@ -990,6 +989,7 @@ int main(void) {
     sec3_expressions();
     sec4_control_runtime();
     sec5_misc();
+    a(1);
     [NPTask blockOn:async ^ void { await [FsApi runAll10]; }];
     printf("ALL SECTIONS DONE\n");
     return 0;
