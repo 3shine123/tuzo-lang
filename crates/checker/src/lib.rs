@@ -616,6 +616,48 @@ impl Checker {
         t.name.as_ref().map(|n| n.split('<').next().unwrap_or(n).to_string())
     }
 
+    /// Builtin C/ObjC type spellings → their real prim, mirroring the parser's
+    /// type-specifier table. Generic arguments reach the checker as *source
+    /// text* on class-name receivers (`[Box<int> make]` →
+    /// `parse_generic_receiver_name`), and rendering `int` as `Named("int")`
+    /// made `arg_type_ok` compare `Named` against `Int`: a reject whose
+    /// message printed `'int' ... 'int'`. Unknown spellings (class names,
+    /// typedefs such as `size_t`) still fall through to `Named` — never guess.
+    fn builtin_prim_type(spelling: &str) -> Option<AstType> {
+        let words: Vec<&str> = spelling
+            .split_whitespace()
+            .filter(|w| !matches!(*w, "const" | "volatile" | "restrict" | "__restrict" | "__restrict__"))
+            .collect();
+        let unsigned = words.iter().any(|w| *w == "unsigned");
+        let bare: Vec<&str> = words
+            .iter()
+            .copied()
+            .filter(|w| *w != "unsigned" && *w != "signed")
+            .collect();
+        let prim = match bare.as_slice() {
+            // Bare `unsigned` / `signed` are their own prims, as in the parser.
+            [] if unsigned => TypePrim::Unsigned,
+            [] => TypePrim::Signed,
+            ["void"] => TypePrim::Void,
+            ["char"] => TypePrim::Char,
+            ["short"] | ["short", "int"] => TypePrim::Short,
+            ["int"] => TypePrim::Int,
+            ["long"] | ["long", "int"] => TypePrim::Long,
+            ["long", "long"] | ["long", "long", "int"] => TypePrim::LongLong,
+            ["float"] => TypePrim::Float,
+            ["double"] => TypePrim::Double,
+            ["BOOL"] | ["bool"] => TypePrim::Bool,
+            ["id"] => TypePrim::Id,
+            ["Class"] => TypePrim::Class,
+            ["SEL"] => TypePrim::Sel,
+            ["instancetype"] => TypePrim::Instancetype,
+            _ => return None,
+        };
+        let mut t = AstType::new(prim);
+        t.is_unsigned = unsigned;
+        Some(t)
+    }
+
     /// Parse a specialized class-name receiver spelling into its type:
     /// `Box<NPString *>` → Named "Box" with type_args [NPString *], pointer
     /// set (class-name receivers are class objects, but only the type_args
@@ -668,10 +710,18 @@ impl Checker {
                     t2
                 }
             } else {
-                let mut t2 = AstType::new(TypePrim::Named);
-                t2.name = Some(base);
-                t2.is_pointer = is_ptr;
-                t2
+                // Builtin spellings keep their real prim — as `Named` they
+                // compare unequal to the scalar they name (see
+                // builtin_prim_type).
+                match Self::builtin_prim_type(&base) {
+                    Some(mut t2) => { t2.is_pointer = is_ptr; t2 }
+                    None => {
+                        let mut t2 = AstType::new(TypePrim::Named);
+                        t2.name = Some(base);
+                        t2.is_pointer = is_ptr;
+                        t2
+                    }
+                }
             };
             t.class_ref = t.name.clone();
             t
@@ -1728,7 +1778,12 @@ impl Checker {
         {
             let src_w = width(src);
             if src_w >= 0 && src_w < 64 {
-                self.check_warning(*line, *col,
+                // Annotated over the cast expression, not a bare point: a
+                // zero-width range renders in the editor as a mark that reads
+                // as noise rather than a warning, while clang underlines the
+                // whole `(char *)x`. `check_warning_over` keeps a single caret
+                // when the node has no usable same-line end.
+                self.check_warning_over(*line, *col, end_line, end_col,
                     &format!("cast to '{}' from smaller integer type '{}'",
                              Self::cast_pointer_spelling(target),
                              Self::type_display(src)));
@@ -1736,7 +1791,7 @@ impl Checker {
         } else if is_ptr(src) && Self::is_integral_type(target) {
             let dst_w = width(target);
             if dst_w >= 0 && dst_w < 64 {
-                self.check_warning(*line, *col,
+                self.check_warning_over(*line, *col, end_line, end_col,
                     &format!("cast to smaller integer type '{}' from '{}'",
                              Self::type_display(target),
                              Self::cast_pointer_spelling(src)));
@@ -2765,8 +2820,12 @@ impl Checker {
             return true;
         }
         if param_obj != actual_obj { return false; }
-        // Both scalars: compatible when the same primitive family.
-        param.prim == actual.prim
+        // Both scalars: compatible when the same primitive family. Equal
+        // spelling also counts — a generic argument that arrived as source
+        // text (`Box<size_t>`) renders as `Named("size_t")` while the actual
+        // argument is the resolved scalar, and rejecting it would print the
+        // self-contradicting `'size_t' does not match ... 'size_t'`.
+        param.prim == actual.prim || Self::type_display(param) == Self::type_display(actual)
     }
 
     /// Named class pointer compatibility: name equality or superclass-chain
@@ -3645,7 +3704,21 @@ impl Checker {
                 // be a warning). Foundation sources stay silent: reports
                 // from that path were pure noise from our own inlining
                 // quirks. `id` receivers never reach here (recv_class None).
-                if let Some(ref cn) = recv_class {
+                // A send with an EMPTY selector: `[recv]`, or a `[` the parser
+                // never closed — recovery then builds a selector-less send.
+                // There is no name to look up, so the vtable wording below
+                // would send readers after the wrong cause. Probe: dropping the
+                // closing `]` from `[(await [api box:2]) value]);` printed
+                // `no visible method '' … vtable slot` next to the parser's
+                // `expected ']'` — the vtable sentence named a cause that does
+                // not exist. Report the shape itself instead; a parser sibling
+                // diagnostic stays the real error in the recovery case.
+                if selector.is_empty() {
+                    if !self.is_foundation_source(e.line) {
+                        self.check_error_over(e.line, e.col, e.end_line, e.end_col,
+                            "message send has no selector — write '[receiver selector]'");
+                    }
+                } else if let Some(ref cn) = recv_class {
                     if !*is_class_method {
                         if let Some(false) = self.class_declares_selector(cn, selector) {
                             // Two exemptions only: Foundation sources (their own
@@ -5430,5 +5503,51 @@ mod tests {
     fn nplog_percent_at_count_mismatch_warns() {
         let (_, w) = check_nplog("%@ %@", vec![lit_atstr("only")]);
         assert_eq!(w.len(), 1, "more %@ slots than args should warn once: {:?}", w);
+    }
+
+    /// Regression for the scalar-generic false positive:
+    /// `[Max<int> max:a b:b]` rendered the type argument as `Named("int")`,
+    /// which `arg_type_ok` compared against `TypePrim::Int` and rejected —
+    /// printing the self-contradicting "argument of type 'int' does not match
+    /// the container's declared element type 'int'". Variable receivers were
+    /// unaffected because their `<...>` is parsed by the real type parser.
+    #[test]
+    fn generic_class_receiver_scalar_type_arg_is_a_scalar() {
+        let ty = Checker::parse_generic_receiver_name("Max<int>").expect("specialized class receiver");
+        let arg = ty.type_args.first().expect("type argument").clone();
+        assert_eq!(arg.prim, TypePrim::Int, "`Max<int>` must carry Int, not Named");
+        // Follow the same path a method signature takes: substitute T → arg.
+        let mut param = AstType::new(TypePrim::Param);
+        param.name = Some("T".into());
+        let sub = Checker::substitute_type_args(&param, std::slice::from_ref(&arg), &["T".to_string()]);
+        assert_eq!(sub.prim, TypePrim::Int);
+        let c = Checker::new(None);
+        assert!(c.arg_type_ok(&sub, &AstType::new(TypePrim::Int)),
+            "an int argument into an int container must pass");
+        assert!(!c.arg_type_ok(&sub, &AstType::new(TypePrim::Float)),
+            "a float argument into an int container must still fail");
+    }
+
+    #[test]
+    fn builtin_prim_type_mirrors_parser_spellings() {
+        let prim = |s: &str| Checker::builtin_prim_type(s).map(|t| t.prim);
+        assert_eq!(prim("int"), Some(TypePrim::Int));
+        assert_eq!(prim("const float"), Some(TypePrim::Float));
+        assert_eq!(prim("long long"), Some(TypePrim::LongLong));
+        assert_eq!(prim("unsigned long"), Some(TypePrim::Long));
+        assert_eq!(prim("id"), Some(TypePrim::Id));
+        assert_eq!(prim("size_t"), None, "typedefs stay Named — the checker never guesses");
+    }
+
+    #[test]
+    fn same_spelling_scalar_is_accepted() {
+        // A type argument that arrived as source text may still be `Named`
+        // while the argument is the resolved scalar: equal spelling means
+        // equal type, and rejecting it would print `'int' does not match 'int'`.
+        let c = Checker::new(None);
+        let mut named = AstType::new(TypePrim::Named);
+        named.name = Some("int".into());
+        assert!(c.arg_type_ok(&named, &AstType::new(TypePrim::Int)));
+        assert!(!c.arg_type_ok(&named, &AstType::new(TypePrim::Char)));
     }
 }
