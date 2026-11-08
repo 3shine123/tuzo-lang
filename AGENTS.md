@@ -86,6 +86,7 @@ cargo test -p jeti-lsp           # server unit tests + a real subprocess stdio s
 
 node .vscode/extensions/jeti-lang-support/test/client.test.js     # extension transport ↔ jeti-lsp
 node .vscode/extensions/jeti-lang-support/test/extension.test.js  # VS Code glue, stubbed `vscode`
+node .vscode/extensions/jeti-lang-support/test/language-config.test.js  # Enter/indent rules
 ./tools/run-vscode-extension.sh  # Extension Development Host with the extension loaded
 
 ./tools/build-foundation-lib.sh  # build target/foundation/libjetifoundation.a once
