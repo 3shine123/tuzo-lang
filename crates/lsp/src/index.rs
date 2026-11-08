@@ -1974,7 +1974,13 @@ impl SymbolIndex {
     pub fn inlay_hints(&self, c_table: &crate::cheader::CSignatures) -> Vec<InlayHint> {
         let mut hints: Vec<InlayHint> = Vec::new();
         for call in &self.calls {
-            let parameter_names: Vec<Option<String>> = match self.functions.get(&call.name) {
+            // A label is a parameter NAME: that is what the hint means. The C
+            // headers spell most of their parameters without one
+            // (`int printf(const char * __restrict, ...)`), so the format
+            // families fall back to the name the standard gives them; every
+            // other unnamed parameter keeps its silence rather than borrowing a
+            // type or inventing a word.
+            let parameter_labels: Vec<Option<String>> = match self.functions.get(&call.name) {
                 Some(signature) => signature
                     .parameters
                     .iter()
@@ -1984,13 +1990,19 @@ impl SymbolIndex {
                     Some((crate::cheader::DeclKind::Function, decl)) => decl
                         .params
                         .iter()
-                        .map(|parameter| parameter_name(parameter))
+                        .enumerate()
+                        .map(|(position, parameter)| {
+                            parameter_name(parameter).or_else(|| {
+                                crate::cheader::standard_parameter_name(&call.name, position + 1)
+                                    .map(str::to_string)
+                            })
+                        })
                         .collect(),
                     _ => continue,
                 },
             };
-            for (arg, name) in call.args.iter().zip(&parameter_names) {
-                if let Some(name) = name {
+            for (arg, label) in call.args.iter().zip(&parameter_labels) {
+                if let Some(name) = label {
                     hints.push(InlayHint {
                         position: arg.start,
                         label: format!("{name}:"),
@@ -3034,7 +3046,10 @@ fn parameter_name(spelling: &str) -> Option<String> {
         && last
             .chars()
             .all(|c: char| c.is_ascii_alphanumeric() || c == '_');
-    if !is_identifier {
+    // A declaration's trailing dressing sits exactly where a name could: the
+    // qualifiers, the `__`-spelled ones, and the SDK's all-caps macros
+    // (`char * __restrict _LIBC_UNSAFE_INDEXABLE`). None of them is a name.
+    if !is_identifier || is_type_dressing(last) {
         return None;
     }
     const NOT_NAMES: &[&str] = &[
@@ -3045,6 +3060,27 @@ fn parameter_name(spelling: &str) -> Option<String> {
         return None;
     }
     Some(last.to_string())
+}
+
+/// Whether a word after a type's last real word is declaration dressing rather
+/// than part of the type: the C qualifiers and the compiler's `__`-spelled
+/// ones, the nullability annotations, and the SDK's all-caps macros
+/// (`_LIBC_UNSAFE_INDEXABLE`). `_Bool` is a type, not dressing — one word, no
+/// interior underscore — and so is a single-segment `_Nullable`, which the
+/// explicit list catches instead.
+fn is_type_dressing(word: &str) -> bool {
+    const DRESSING: &[&str] = &[
+        "const", "volatile", "restrict", "__restrict", "__restrict__", "register",
+        "_Nullable", "_Nonnull", "_Null_unspecified", "_Null_resettable",
+    ];
+    if DRESSING.contains(&word) {
+        return true;
+    }
+    word.starts_with('_')
+        && word.contains('_')
+        && word[1..].contains('_')
+        && word.chars().any(|c| c.is_ascii_uppercase())
+        && !word.chars().any(|c| c.is_ascii_lowercase())
 }
 
 /// A type as it reads in a signature. Display-only text: the checker's printer
@@ -5144,9 +5180,11 @@ int main() {
     }
 
     #[test]
-    fn an_attribute_tail_is_not_a_parameter_name() {
-        // `const char * __restrict` names no parameter: the attribute sits
-        // where a name could, and a type word is never an acceptable label.
+    fn an_unnamed_c_parameter_gets_no_label() {
+        // `const char * __restrict` names no parameter — that is how the SDK
+        // declares the C library (`int printf(const char * __restrict, ...)`).
+        // The label is a NAME, so a declaration that has none gets none: a type
+        // standing where a name goes would misrepresent the hint.
         let src = "int main() { return attr(1); }";
         let mut pipeline = jetic::pipeline::Pipeline::new();
         let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
@@ -5165,6 +5203,31 @@ int main() {
     }
 
     #[test]
+    fn a_format_parameter_takes_the_name_the_standard_gives_it() {
+        // macOS declares `printf` with no parameter names at all, so the
+        // declared name is empty. The format families get the name the standard
+        // gives the format parameter; the variadic tail after it still gets
+        // nothing.
+        let src = "int main() { return printf(\"hi\"); }";
+        let mut pipeline = jetic::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let index = SymbolIndex::build(
+            analysis.ast.as_ref().expect("ast"),
+            &analysis.source_map,
+            &|_| Some(src.to_string()),
+            "/tmp/y.jeti",
+        );
+        let table = crate::cheader::CSignatures::with_function(
+            "printf",
+            vec!["const char * __restrict".into(), "...".into()],
+        );
+        let hints = parameter_hints(index.inlay_hints(&table));
+        assert_eq!(hints.len(), 1, "{hints:?}");
+        assert_eq!(hints[0].label, "format:");
+        assert_eq!(hints[0].position, at(src, "printf(", 7));
+    }
+
+    #[test]
     fn a_declarator_that_hugs_the_star_keeps_its_name() {
         // The runtime headers spell pointers with the star hugging the name
         // (`NPObject *obj`), so the last whitespace-separated word is `*obj`.
@@ -5178,6 +5241,17 @@ int main() {
         assert_eq!(parameter_name("char *"), None);
         assert_eq!(parameter_name("const char *restrict"), None);
         assert_eq!(parameter_name("char *const"), None);
+        // The star may hug the qualifier (`const char *restrict`,
+        // `const char *__restrict`), and the SDK puts an all-caps punctuation
+        // macro where a name could (`sprintf(char * __restrict
+        // _LIBC_UNSAFE_INDEXABLE, ...)`). All of it is declaration dressing,
+        // never a name to label an argument with.
+        assert_eq!(parameter_name("char *restrict"), None);
+        assert_eq!(parameter_name("const char *__restrict"), None);
+        assert_eq!(
+            parameter_name("char * __restrict _LIBC_UNSAFE_INDEXABLE"),
+            None
+        );
     }
 
     #[test]

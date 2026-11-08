@@ -2404,6 +2404,39 @@ int use(void) { return add(1, 2); }
         );
     }
 
+    /// An `@"..."` argument is one literal that starts at the `@`: its hint goes
+    /// in front of it, not between the `@` and the quote.
+    #[test]
+    fn an_at_string_argument_takes_its_hint_at_the_at_sign() {
+        let mut server = Server::new(AnalysisOptions::default());
+        server.quiet_period = Duration::ZERO;
+        let uri = path_to_uri("/tmp/jeti_lsp_unit/at_string_inlay.jeti");
+        let text = "int warn(id message, int code) { return 0; }\n\
+                    int main(void) { return warn(@\"bad\", 3); }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "jeti", "version": 1, "text": text,
+            }},
+        }));
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint",
+            "params": { "textDocument": { "uri": uri } },
+        }));
+        let hints_all = out[0]["result"].as_array().expect("inlay array");
+        let hints: Vec<_> = hints_all.iter().filter(|h| h["kind"] == 2).collect();
+        let line = "int main(void) { return warn(@\"bad\", 3); }";
+        let message = hints
+            .iter()
+            .find(|hint| hint["label"] == "message:")
+            .unwrap_or_else(|| panic!("no `message:` hint: {hints:?}"));
+        assert_eq!(
+            message["position"],
+            json!({"line": 1, "character": line.find('@').unwrap() as u32}),
+            "{message}"
+        );
+    }
+
     #[test]
     fn inlay_hints_flag_answers_with_an_empty_set() {
         // `-fno-inlay-hints` — the project-wide switch (command line,

@@ -230,6 +230,42 @@ pub fn substitute_params(body: &str, params: &[String], args: &[String]) -> Stri
     out
 }
 
+/// The parameter the C standard calls the *format* string, keyed by function
+/// name with its 1-based position, for the functions whose declarations in the
+/// system headers carry no names at all — macOS spells `printf` as
+/// `int printf(const char * __restrict, ...)`, so the header has no name to
+/// show and every `printf` would go unlabeled while a Jeti function declared
+/// with names gets a hint. POSIX spells all of these
+/// `… , const char *format, …`, so the name is the standard's, not a guess; a
+/// function outside these families gets nothing rather than an invented label.
+const FORMAT_PARAMETER: &[(&str, usize)] = &[
+    ("printf", 1),
+    ("fprintf", 2),
+    ("sprintf", 2),
+    ("snprintf", 3),
+    ("dprintf", 2),
+    ("vprintf", 1),
+    ("vfprintf", 2),
+    ("vsprintf", 2),
+    ("vsnprintf", 3),
+    ("scanf", 1),
+    ("fscanf", 2),
+    ("sscanf", 2),
+    ("vscanf", 1),
+    ("vfscanf", 2),
+    ("vsscanf", 2),
+];
+
+/// The standard's name for one parameter of a C library function, for when the
+/// declaration itself gives none. `None` for every parameter the standard does
+/// not call the format — including the variadic tail, which names nothing.
+pub fn standard_parameter_name(function: &str, position: usize) -> Option<&'static str> {
+    FORMAT_PARAMETER
+        .iter()
+        .any(|(name, format_position)| *name == function && *format_position == position)
+        .then_some("format")
+}
+
 /// Extract (with a per-process cache keyed on the header set) the symbols for
 /// `headers` — names as written in `#include <...>`. Project and user headers
 /// do not belong here: this table is only the passthrough surface. The cache
@@ -871,6 +907,21 @@ fn scan_defines(text: &str, header: &str, table: &mut CSignatures) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_standard_names_the_format_parameter_of_the_format_families() {
+        assert_eq!(standard_parameter_name("printf", 1), Some("format"));
+        assert_eq!(standard_parameter_name("snprintf", 3), Some("format"));
+        assert_eq!(standard_parameter_name("sscanf", 2), Some("format"));
+        assert_eq!(standard_parameter_name("vfscanf", 2), Some("format"));
+        // Not the format: the stream, the buffer, the size, the variadic tail.
+        assert_eq!(standard_parameter_name("fprintf", 1), None);
+        assert_eq!(standard_parameter_name("snprintf", 2), None);
+        assert_eq!(standard_parameter_name("printf", 3), None);
+        // Nothing outside the families gets a borrowed name.
+        assert_eq!(standard_parameter_name("malloc", 1), None);
+        assert_eq!(standard_parameter_name("strlen", 1), None);
+    }
 
     #[test]
     fn prototypes_variables_and_macros_extract_from_preprocessed_text() {
