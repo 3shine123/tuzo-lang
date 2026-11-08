@@ -135,6 +135,23 @@ pub enum Resolved {
     Namespace(String),
 }
 
+/// Whether `lookup` answers what has been typed: the qualified name starts with
+/// it, or a segment at a `::` boundary does.
+///
+/// A namespace is written qualified (`Game::Core`) and its users write it short
+/// — `Core` inside the parent, `Core::Player` for what it holds, exactly what
+/// `@using Game;` makes available. Matching the whole `lookup` string alone
+/// answered nothing for every one of those spellings, which is how typing a
+/// namespace's name came to offer no candidates at all.
+fn answers_prefix(lookup: &str, prefix: &str) -> bool {
+    if lookup.starts_with(prefix) {
+        return true;
+    }
+    lookup
+        .match_indices("::")
+        .any(|(at, _)| lookup[at + 2..].starts_with(prefix))
+}
+
 /// `SymbolKind` → `CompletionItemKind`, so completions carry the icon kind the
 /// completion protocol expects.
 fn completion_kind(symbol_kind: u8) -> u8 {
@@ -384,6 +401,12 @@ pub struct SymbolIndex {
     /// hover cards read these for clangd-parity size/offset lines.
     pub layouts: HashMap<String, jeti_layout::StructLayout>,
     pub typedef_types: HashMap<String, AstType>,
+    /// C headers the jeti files inlined into this document bring in, from the
+    /// same run's source map. The buffer's own includes are read live from its
+    /// text — a keystroke can add one before the next analysis settles — while
+    /// these can only come from the analysis: an umbrella's
+    /// `#include <stdint.h>` is a line the buffer never writes.
+    pub imported_c_headers: Vec<String>,
     /// Field declaration positions keyed by field name: the hover surface for
     /// struct/union members, which the symbol tree does not index.
     pub field_positions: HashMap<String, Vec<FieldRef>>,
@@ -472,6 +495,22 @@ impl SymbolIndex {
         index.attach_namespaces(ast, source_map, &mut lookup);
         index.read_usings(&ast.usings);
         index.resolve_protocol_inheritance();
+        // The C surface the imports bring in: the source map's registry is every
+        // file this run inlined, so an umbrella import hands the buffer its own
+        // `#include <stdint.h>` without the buffer writing a line of its own.
+        for file in &source_map.registry().files {
+            if same_file(&file.path, document) {
+                continue;
+            }
+            let Some(text) = lookup(&file.path) else {
+                continue;
+            };
+            for header in SymbolIndex::c_headers_in(&text) {
+                if !index.imported_c_headers.contains(&header) {
+                    index.imported_c_headers.push(header);
+                }
+            }
+        }
         index
     }
 
@@ -789,6 +828,16 @@ impl SymbolIndex {
     /// a quoted `#include "..."` qualifies only when it names a C header (`.h`),
     /// which is how the runtime reaches generated code (`"jeti/runtime.h"`).
     /// Quoted `.hje`/`.jeti` are jeti sources and stay out of this table.
+    /// The C headers the buffer asks for, in source order — the surface the
+    /// completion list and the inlay hints answer from.
+    ///
+    /// `#import` counts here too: jetic hands a `.h` target straight to the C
+    /// compiler, so `#import <stdio.h>` is a buffer that calls `printf` and
+    /// compiles (probe: it does). The same word also spells jeti's own imports
+    /// (`#import <Foundation/Foundation.jeti>`, `#import "NPString.hje"`), and
+    /// those are inlined by the preprocessor rather than given to the C
+    /// compiler — a `.h` suffix is exactly the split the language draws between
+    /// the two, so it is the test applied here.
     pub fn c_headers_in(text: &str) -> Vec<String> {
         let mut headers = Vec::new();
         for line in text.lines() {
@@ -797,24 +846,33 @@ impl SymbolIndex {
                 continue;
             };
             let rest = rest.trim_start();
-            let Some(rest) = rest.strip_prefix("include") else {
-                continue;
+            let (rest, must_name_a_c_header) = match rest.strip_prefix("import") {
+                Some(rest) => (rest, true),
+                None => match rest.strip_prefix("include") {
+                    Some(rest) => (rest, false),
+                    None => continue,
+                },
             };
             let rest = rest.trim_start();
-            let name = if let Some(rest) = rest.strip_prefix('<') {
+            let (name, quoted) = if let Some(rest) = rest.strip_prefix('<') {
                 let Some(end) = rest.find('>') else { continue };
-                rest[..end].to_string()
+                (rest[..end].to_string(), false)
             } else if let Some(rest) = rest.strip_prefix('"') {
                 let Some(end) = rest.find('"') else { continue };
-                let quoted = &rest[..end];
-                if !quoted.ends_with(".h") {
-                    continue;
-                }
-                quoted.to_string()
+                (rest[..end].to_string(), true)
             } else {
                 continue;
             };
-            if !name.is_empty() && !headers.contains(&name) {
+            if name.is_empty() {
+                continue;
+            }
+            // A quoted target has always had to name a C header, and so does
+            // anything reached through `#import`; a system header in angle
+            // brackets is taken as written.
+            if (quoted || must_name_a_c_header) && !name.ends_with(".h") {
+                continue;
+            }
+            if !headers.contains(&name) {
                 headers.push(name);
             }
         }
@@ -1356,6 +1414,9 @@ impl SymbolIndex {
     /// Completion candidates whose name starts with `prefix` (case-sensitive, as
     /// the language is). An empty prefix offers everything the index knows.
     ///
+    /// A qualified name also answers for its tail segments, so the short
+    /// spelling of a namespace reaches it — see [`Self::answers_prefix`].
+    ///
     /// Names are deduplicated: a class declared in a header and implemented in
     /// this file is one entry, not two. Ordering is alphabetical so the editor's
     /// own ranking (and fuzzy matching) starts from a stable list.
@@ -1363,7 +1424,7 @@ impl SymbolIndex {
         let mut seen: Vec<(&str, u8)> = Vec::new();
         let mut completions: Vec<Completion> = Vec::new();
         for symbol in self.by_name.values().flatten() {
-            if !symbol.lookup.starts_with(prefix) {
+            if !answers_prefix(&symbol.lookup, prefix) {
                 continue;
             }
             let key = (symbol.lookup.as_str(), symbol.kind);
@@ -3713,13 +3774,43 @@ fn compact(name: &str) -> String {
     name.chars().filter(|c| !matches!(c, ' ' | '\t')).collect()
 }
 
-/// What has been typed of the name under the cursor, for filtering completion
-/// candidates: `Game::En` while the segment is being written, and `Game::`
-/// right after the separator, so a namespace completes to its contents instead
-/// of offering every name in the index.
+/// What has been typed of the name ending at `position`, for filtering
+/// completion candidates: `Game::En` while a segment is being written, and
+/// `Game::` right after the separator, so a namespace completes to its contents
+/// instead of offering every name in the index.
+///
+/// Deliberately not [`qualified_at`], which answers a different question — the
+/// name the cursor *touches*, so hover and definition read the whole word no
+/// matter where on it the mouse landed. Completion asks what has been typed, and
+/// the caret sits after it: reading the word the following character starts
+/// would filter the list with the very text being replaced. With the caret on
+/// the `a` of an already written `[arr addObject:…]`, that answered
+/// `addObject` — one candidate, the old selector — instead of everything the
+/// send could take.
 pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
-    let name = qualified_at(text, position)?;
-    Some(name.prefix().to_string())
+    let bytes = text.as_bytes();
+    let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    // The identifier run that ends *at* the cursor. Blanks are not crossed:
+    // after `[arr ` nothing is being typed, so the answer is no prefix at all —
+    // reaching back over the space would offer `arr` as though it were half
+    // typed.
+    let mut start = offset;
+    while start > 0 && is_ident_byte(bytes[start - 1]) {
+        start -= 1;
+    }
+    if start == offset {
+        // Only a separator just written (`Game::`, blanks and all) is still a
+        // prefix to complete — its right-hand side is not written yet.
+        let mut separator = offset;
+        while separator > 0 && is_blank(bytes[separator - 1]) {
+            separator -= 1;
+        }
+        if separator < 2 || &bytes[separator - 2..separator] != b"::" {
+            return None;
+        }
+        return Some(compact(&text[chain_start(bytes, separator)..separator]));
+    }
+    Some(compact(&text[chain_start(bytes, start)..offset]))
 }
 
 /// Walk left across `name ::` pairs, so the scan starts at the outermost
@@ -4250,6 +4341,119 @@ fn is_ident_start(byte: u8) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A buffer inherits the C surface of the jeti files it imports: the
+    /// umbrella's `#include` is a line the buffer never writes, and without it
+    /// the header's names stay invisible to completion.
+    #[test]
+    fn an_imported_jeti_file_brings_its_c_headers_in() {
+        let dir = std::path::Path::new("/tmp/jeti_lsp_unit/import_graph");
+        std::fs::create_dir_all(dir).expect("temp dir");
+        std::fs::write(
+            dir.join("Ember.hje"),
+            "@interface Ember\n- (int)warm;\n@end\n#include <stdint.h>\n",
+        )
+        .expect("header");
+        let path = dir.join("main.jeti");
+        let src = "#import \"Ember.hje\"\n\nint main(void) {\n    Ember *e = 0;\n    return 0;\n}\n";
+        let mut options = crate::AnalysisOptions::default();
+        options.search_dirs.push(dir.to_string_lossy().to_string());
+        let analyzed =
+            crate::analyze_for_editor(&path.to_string_lossy(), src, &options, &|_| None);
+        assert!(
+            analyzed
+                .index
+                .imported_c_headers
+                .iter()
+                .any(|header| header == "stdint.h"),
+            "the import's own include is part of the surface: {:?}",
+            analyzed.index.imported_c_headers
+        );
+        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+    }
+
+    /// `#import` is how a buffer spells a C header too — jetic hands a `.h`
+    /// target to the C compiler, so `#import <stdio.h>` compiles and calls
+    /// `printf`. The same word spells jeti's own imports, and those must stay
+    /// out of the C surface: a `.hje`/`.jeti` target is inlined by the
+    /// preprocessor, not compiled.
+    #[test]
+    fn c_headers_in_reads_both_directives_but_leaves_jeti_imports_alone() {
+        let text = "\
+#include <stdio.h>
+#import <stdlib.h>
+#import <Foundation/Foundation.jeti>
+#import \"NPString.hje\"
+#include \"jeti/runtime.h\"
+";
+        assert_eq!(
+            SymbolIndex::c_headers_in(text),
+            vec!["stdio.h", "stdlib.h", "jeti/runtime.h"]
+        );
+    }
+
+    /// The class's method count as the AST carries it, and the member labels the
+    /// index kept, for one source text.
+    fn class_methods_of(src: &str, class: &str) -> (Vec<usize>, Vec<String>) {
+        let mut pipeline = jetic::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/members.jeti");
+        let ast = analysis.ast.as_ref().expect("ast");
+        let declared: Vec<usize> = ast
+            .decls
+            .iter()
+            .filter_map(|decl| match &decl.data {
+                AstDeclData::Class { methods, .. } => Some(methods.len()),
+                _ => None,
+            })
+            .collect();
+        let index = SymbolIndex::build(
+            ast,
+            &analysis.source_map,
+            &|_| Some(src.to_string()),
+            "/tmp/members.jeti",
+        );
+        let indexed = index
+            .classes
+            .get(class)
+            .map(|info| info.members.iter().map(|m| m.label.clone()).collect())
+            .unwrap_or_default();
+        (declared, indexed)
+    }
+
+    /// Every method a class declares reaches the member table.
+    ///
+    /// The table is what a receiver's completion list is built from, and the
+    /// AST's class node carries the methods as a plain `Vec` — so a name missing
+    /// here is a name the editor can never offer.
+    #[test]
+    fn every_method_of_a_class_reaches_the_member_table() {
+        let shapes = [
+            (
+                "no superclass, no params",
+                "@interface C1\n- (void)alpha;\n- (void)beta;\n- (void)gamma;\n@end\n\nint main(void) {\n    C1 *r = 0;\n    return 0;\n}\n",
+                "C1",
+            ),
+            (
+                "unresolved superclass, one param each",
+                "@interface C1 : NPObject\n- (void)alpha:(id)o;\n- (void)beta:(id)o;\n- (void)gamma:(id)o;\n@end\n\nint main(void) {\n    C1 *r = 0;\n    return 0;\n}\n",
+                "C1",
+            ),
+            (
+                "with a send and an @\"…\" literal, as the editor probe wrote it",
+                "@interface Adder : NPObject\n- (void)addObject:(id)o;\n- (void)addAll:(id)o;\n- (void)bump:(id)o;\n@end\n\nint main(void) {\n    Adder *arr = 0;\n    [arr addObject:@\"one\"];\n    return 0;\n}\n",
+                "Adder",
+            ),
+        ];
+        for (tag, src, class) in shapes {
+            let (declared, indexed) = class_methods_of(src, class);
+            assert_eq!(declared, vec![3], "{tag}: the AST's class node lost methods");
+            assert_eq!(
+                indexed.len(),
+                3,
+                "{tag}: the member table lost methods the AST carries: {indexed:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_postfix_operator_keeps_its_hint_after_the_whole_expression() {
@@ -4890,6 +5094,24 @@ int use(void) {
         let name = qualified_at(text, at(text, "Game::Entities::Player", 6)).expect("a name");
         // On `Entities` the segment's own name stops after `Entities`.
         assert_eq!(name.prefix(), "Game::Entities");
+    }
+
+    #[test]
+    fn the_prefix_is_what_was_typed_not_the_word_after_the_caret() {
+        // Editing a send that is already written: the caret sits on the `a` of
+        // `addObject:`. Nothing has been typed there, so there is no prefix — the
+        // list must not be filtered by the old selector, which is the text the
+        // user is about to replace.
+        let text = "    [arr addObject:@\"one\"];\n";
+        assert_eq!(typed_name_at(text, at(text, "[arr ", 5)).as_deref(), None);
+        // One keystroke in: `a` is what has been typed, not `addObject`.
+        assert_eq!(typed_name_at(text, at(text, "[arr a", 6)).as_deref(), Some("a"));
+        // And the whole word once the caret is at its end, where an editor puts
+        // it while typing.
+        assert_eq!(
+            typed_name_at(text, at(text, "[arr addObject", 14)).as_deref(),
+            Some("addObject")
+        );
     }
 
     #[test]

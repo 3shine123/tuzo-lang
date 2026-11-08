@@ -645,8 +645,8 @@ async function main() {
       2,
       `expected two parameter inlays: ${JSON.stringify(inlayHints)}`,
     );
-    assert.strictEqual(parameterHints[0].label, 'a: ');
-    assert.strictEqual(parameterHints[1].label, 'b: ');
+    assert.strictEqual(parameterHints[0].label, 'a:');
+    assert.strictEqual(parameterHints[1].label, 'b:');
     const typeHints = inlayHints.filter((h) => h.kind === 1);
     assert.ok(
       typeHints.some((h) => h.label === ' -> int'),

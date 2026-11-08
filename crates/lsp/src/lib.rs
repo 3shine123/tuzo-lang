@@ -965,12 +965,13 @@ impl Server {
                             }
                         }
                     }
-                    // The C surface the document's own includes bring in, last:
+                    // The C surface the document's includes bring in, last:
                     // `prin` offers `printf` although no line of the buffer
-                    // declares it — the headers are the declaration.
+                    // declares it — the headers are the declaration, both the
+                    // ones the buffer names and the ones its imports carry.
                     let dirs = self.effective_options(&path).search_dirs;
                     let c_table =
-                        crate::cheader::signatures_for(&SymbolIndex::c_headers_in(&text), &dirs);
+                        crate::cheader::signatures_for(&self.c_headers_for(uri, &text), &dirs);
                     for item in c_table.surface(&prefix) {
                         if !entries.iter().any(|(label, _, _)| *label == item.label) {
                             entries.push((item.label, surface_completion_kind(item.kind), item.detail));
@@ -1044,7 +1045,7 @@ impl Server {
                         } else {
                         let dirs = self.effective_options(&path).search_dirs;
                         let c_table = crate::cheader::signatures_for(
-                            &SymbolIndex::c_headers_in(&text),
+                            &self.c_headers_for(uri, &text),
                             &dirs,
                         );
                         let hints: Vec<Value> = match self.indexes.get(uri) {
@@ -1285,6 +1286,22 @@ impl Server {
                 .find(|d| same_file(&d.path, path))
                 .map(|d| d.text.clone())
         }
+    }
+
+    /// The C headers a document answers from: the ones its own text includes,
+    /// plus those of every jeti file the analysis inlined into it. An umbrella
+    /// import (`#import <Foundation/Foundation.jeti>`) therefore reaches
+    /// `stdint.h` and `stdarg.h` without the buffer writing a line of its own.
+    fn c_headers_for(&self, uri: &str, text: &str) -> Vec<String> {
+        let mut headers = SymbolIndex::c_headers_in(text);
+        if let Some(index) = self.indexes.get(uri) {
+            for header in &index.imported_c_headers {
+                if !headers.contains(header) {
+                    headers.push(header.clone());
+                }
+            }
+        }
+        headers
     }
 
     /// URI for a path the compiler reported.
@@ -2977,6 +2994,21 @@ int helper(int value) { return value; }
     /// The same class name in three namespaces: before the cursor's qualified
     /// name was taken apart, all three collapsed into the short name `Player`
     /// and every reference resolved to all of them.
+    /// One namespace, written qualified: the spelling its users shorten to
+    /// `Core`, the way `@using Game;` lets them.
+    const QUALIFIED: &str = "\
+@namespace Game::Core
+@interface Player : jeti_root
+- (void)play;
+@end
+@endnamespace
+
+int main(void) {
+    Core::Player *p;
+    return 0;
+}
+";
+
     const NAMESPACES: &str = "\
 @namespace A
 @interface Player : jeti_root
@@ -4108,9 +4140,12 @@ int main(void) {
         }));
         assert_eq!(out[0]["result"].as_array().unwrap().len(), 1, "{}", out[0]["result"]);
 
-        // Completion is filtered by the qualified name in progress: with the
-        // cursor on `Inner` in `A::Inner::Player` the candidates are the
-        // namespace and what it holds, not every name in the index.
+        // Completion is filtered by the qualified name in progress. The carets
+        // below sit where a writer's caret sits — at the end of the run being
+        // typed — because the prefix is what has been typed, not the word the
+        // caret happens to touch (see `typed_name_at`). On `A::Inner::Player`
+        // after `A::Inner`, the candidates are the namespace and what it holds,
+        // not every name in the index.
         let mut items = |position: LspPosition| -> Vec<String> {
             let out = server.handle(&json!({
                 "jsonrpc": "2.0", "id": 23, "method": "textDocument/completion",
@@ -4124,10 +4159,10 @@ int main(void) {
                 .collect()
         };
         assert_eq!(
-            items(position(NAMESPACES, "A::Inner::Player", 3)),
+            items(position(NAMESPACES, "A::Inner::Player", 8)),
             vec!["A::Inner", "A::Inner::Player"]
         );
-        assert_eq!(items(position(NAMESPACES, "A::Player", 3)), vec!["A::Player"]);
+        assert_eq!(items(position(NAMESPACES, "A::Player", 9)), vec!["A::Player"]);
     }
 
     /// Namespaces written as blocks inside one another. Flattening loses the
@@ -4303,6 +4338,28 @@ int main() {
     }
 
     #[test]
+    fn a_qualified_name_completes_from_its_tail_segment() {
+        let analyzed = analyze(QUALIFIED);
+        let labels = |prefix: &str| -> Vec<String> {
+            analyzed
+                .index
+                .complete(prefix)
+                .into_iter()
+                .map(|c| c.label)
+                .collect()
+        };
+        // The short spelling of the namespace, and of what it holds.
+        assert_eq!(labels("Core"), vec!["Game::Core", "Game::Core::Player"]);
+        assert_eq!(labels("Player"), vec!["Game::Core::Player"]);
+        assert_eq!(labels("Core::"), vec!["Game::Core::Player"]);
+        // The qualified spelling still answers, from its own prefix as well.
+        assert_eq!(labels("Game::Cor"), vec!["Game::Core", "Game::Core::Player"]);
+        // A prefix that starts nowhere offers nothing: the rule looks at segment
+        // boundaries, not anywhere inside the name.
+        assert!(labels("ame").is_empty(), "{:?}", labels("ame"));
+    }
+
+    #[test]
     fn completion_offers_names_by_prefix() {
         let analyzed = analyze(PROGRAM);
         let label = |completions: Vec<index::Completion>| -> Vec<String> {
@@ -4357,10 +4414,12 @@ int main() {
         assert!(out[0]["result"].is_null());
 
         // Completion answers from the same cached index, and carries the
-        // completion kind (Class = 7).
+        // completion kind (Class = 7). The caret goes at the end of `Thing`,
+        // where an editor puts it while typing: the prefix is what has been
+        // typed, never the word that follows the caret.
         let out = server.handle(&json!({
             "jsonrpc": "2.0", "id": 8, "method": "textDocument/completion",
-            "params": { "textDocument": { "uri": uri }, "position": { "line": 2, "character": 11 } },
+            "params": { "textDocument": { "uri": uri }, "position": { "line": 2, "character": 16 } },
         }));
         let items = out[0]["result"]["items"].as_array().unwrap();
         assert_eq!(items.len(), 1, "{items:?}");
