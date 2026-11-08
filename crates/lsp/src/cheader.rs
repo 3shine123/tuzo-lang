@@ -43,6 +43,24 @@ pub enum DeclKind {
     Typedef,
 }
 
+/// What one passthrough completion candidate is. A declaration keeps the
+/// table's own [`DeclKind`]; a macro is its own thing — it has no type, only a
+/// body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SurfaceKind {
+    Decl(DeclKind),
+    Macro,
+}
+
+/// One candidate from the passthrough surface, shaped for a completion popup:
+/// the name, what it is, and the one line the editor prints beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SurfaceItem {
+    pub label: String,
+    pub kind: SurfaceKind,
+    pub detail: String,
+}
+
 /// The extracted passthrough surface: declarations by name, macro names, and
 /// the header each symbol came from.
 #[derive(Debug, Default)]
@@ -58,6 +76,47 @@ pub struct CSignatures {
 impl CSignatures {
     pub fn decl(&self, name: &str) -> Option<(DeclKind, &CDecl)> {
         self.decls.get(name).map(|(k, d)| (*k, d))
+    }
+
+    /// The passthrough surface under `prefix` — every declaration and every
+    /// macro whose name starts there, each with the one line a completion popup
+    /// prints beside the name (clangd's own right-hand column). `prin` finds
+    /// `printf` although no line of the buffer declares it: the headers the
+    /// document pulls in *are* the declaration.
+    ///
+    /// A missing candidate is acceptable, a wrong one is not — the rule the
+    /// inlay hints follow too — so only names the headers actually spelled come
+    /// back.
+    pub fn surface(&self, prefix: &str) -> Vec<SurfaceItem> {
+        let mut items: Vec<SurfaceItem> = Vec::new();
+        for (name, (kind, decl)) in &self.decls {
+            if !name.starts_with(prefix) {
+                continue;
+            }
+            let detail = match kind {
+                // The extracted spelling already reads as the prototype
+                // (`int printf(const char *restrict, ...)`).
+                DeclKind::Function => decl.label.clone(),
+                DeclKind::Variable => format!("{} {}", decl.type_spelling, name),
+                // clangd shows the resolved terminal, not the alias one hop
+                // away (`va_list` → `char *`).
+                DeclKind::Typedef => format!("type {}", self.resolve_type(&decl.type_spelling)),
+            };
+            items.push(SurfaceItem { label: name.clone(), kind: SurfaceKind::Decl(*kind), detail });
+        }
+        for (name, macro_def) in &self.macros {
+            if !name.starts_with(prefix) {
+                continue;
+            }
+            let detail = if macro_def.params.is_empty() {
+                "#define".to_string()
+            } else {
+                format!("#define({})", macro_def.params.join(", "))
+            };
+            items.push(SurfaceItem { label: name.clone(), kind: SurfaceKind::Macro, detail });
+        }
+        items.sort_by(|a, b| a.label.cmp(&b.label));
+        items
     }
 
     /// A table with one named function declaration (the index's inlay tests).
@@ -883,6 +942,86 @@ extern char *fsc_copy(char *, const char *);
         // A parameter name that is a prefix of another identifier stays put.
         let out = substitute_params("apa + ap", &["ap".to_string()], &["Z".to_string()]);
         assert_eq!(out, "apa + Z");
+    }
+
+    #[test]
+    /// The passthrough surface completes by prefix with the one line a popup
+    /// prints beside the name: a function's prototype, a variable's type, a
+    /// typedef's terminal, and `#define` for a macro.
+    fn surface_lists_declarations_and_macros_by_prefix() {
+        let mut table = CSignatures::default();
+        table.decls.insert(
+            "printf".into(),
+            (
+                DeclKind::Function,
+                CDecl {
+                    header: "stdio.h".into(),
+                    label: "int printf(const char *restrict, ...)".into(),
+                    type_spelling: "int".into(),
+                    params: vec!["const char *restrict".into(), "...".into()],
+                },
+            ),
+        );
+        table.decls.insert(
+            "errno".into(),
+            (
+                DeclKind::Variable,
+                CDecl {
+                    header: "errno.h".into(),
+                    label: "extern int errno".into(),
+                    type_spelling: "int".into(),
+                    params: Vec::new(),
+                },
+            ),
+        );
+        table.decls.insert(
+            "size_t".into(),
+            (
+                DeclKind::Typedef,
+                CDecl {
+                    header: "stddef.h".into(),
+                    label: String::new(),
+                    type_spelling: "unsigned long".into(),
+                    params: Vec::new(),
+                },
+            ),
+        );
+        table.macros.insert(
+            "PRIu64".into(),
+            CMacro { header: "inttypes.h".into(), params: Vec::new(), body: "\"lu\"".into() },
+        );
+        table.macros.insert(
+            "assert".into(),
+            CMacro {
+                header: "assert.h".into(),
+                params: vec!["expr".into()],
+                body: "((expr) ? (void)0 : abort())".into(),
+            },
+        );
+
+        // A prefix narrows to what actually starts there.
+        let printf = table.surface("pri");
+        assert_eq!(printf.len(), 1, "{printf:?}");
+        assert_eq!(printf[0].label, "printf");
+        assert_eq!(printf[0].kind, SurfaceKind::Decl(DeclKind::Function));
+        assert_eq!(printf[0].detail, "int printf(const char *restrict, ...)");
+
+        // Declarations and macros in one list, sorted by name.
+        let all: Vec<String> = table.surface("").into_iter().map(|item| item.label).collect();
+        assert_eq!(all, vec!["PRIu64", "assert", "errno", "printf", "size_t"]);
+
+        let detail = |name: &str| {
+            table
+                .surface(name)
+                .into_iter()
+                .find(|item| item.label == name)
+                .expect("candidate")
+                .detail
+        };
+        assert_eq!(detail("errno"), "int errno");
+        assert_eq!(detail("size_t"), "type unsigned long");
+        assert_eq!(detail("PRIu64"), "#define");
+        assert_eq!(detail("assert"), "#define(expr)");
     }
 
     #[test]

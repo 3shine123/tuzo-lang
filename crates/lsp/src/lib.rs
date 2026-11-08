@@ -920,32 +920,50 @@ impl Server {
                 let position = request_position(message);
                 let uri = request_uri(message);
                 let mut entries: Vec<(String, u8, String)> = Vec::new();
-                if let (Some(doc), Some(index)) = (self.docs.get(uri), self.indexes.get(uri)) {
+                // Clone path/text out first: `effective_options` borrows the
+                // server mutably, and the passthrough surface is reachable only
+                // through the document's own `-I` dirs (the same shape as the
+                // inlayHint handler below).
+                let document = self.docs.get(uri).map(|doc| (doc.path.clone(), doc.text.clone()));
+                if let Some((path, text)) = document {
                     // What has been typed is the prefix — including a namespace
                     // qualifier, so `Game::En` completes to `Game::Enemies` and
                     // a bare `Game::` lists what the namespace holds instead of
                     // every name in the index.
-                    let prefix = typed_name_at(&doc.text, position).unwrap_or_default();
+                    let prefix = typed_name_at(&text, position).unwrap_or_default();
                     // Members of the receiver come first: inside a send they are
                     // what the user is looking for, and the global names follow
                     // as a fallback (the same list, deduplicated by label).
-                    let receiver = index.send_receiver(position).or_else(|| {
-                        access_receiver_at(&doc.text, position)
-                            .and_then(|name| index.receiver_class(&name, position))
-                    });
-                    if let Some(receiver) = receiver {
-                        for member in index.member_completion(
-                            receiver.class.as_deref(),
-                            &receiver.protocols,
-                            receiver.is_class_receiver,
-                            &prefix,
-                        ) {
-                            entries.push((member.label, member.kind, member.detail));
+                    if let Some(index) = self.indexes.get(uri) {
+                        let receiver = index.send_receiver(position).or_else(|| {
+                            access_receiver_at(&text, position)
+                                .and_then(|name| index.receiver_class(&name, position))
+                        });
+                        if let Some(receiver) = receiver {
+                            for member in index.member_completion(
+                                receiver.class.as_deref(),
+                                &receiver.protocols,
+                                receiver.is_class_receiver,
+                                &prefix,
+                            ) {
+                                entries.push((member.label, member.kind, member.detail));
+                            }
+                        }
+                        for completion in index.complete(&prefix) {
+                            if !entries.iter().any(|(label, _, _)| *label == completion.label) {
+                                entries.push((completion.label, completion.kind, completion.detail));
+                            }
                         }
                     }
-                    for completion in index.complete(&prefix) {
-                        if !entries.iter().any(|(label, _, _)| *label == completion.label) {
-                            entries.push((completion.label, completion.kind, completion.detail));
+                    // The C surface the document's own includes bring in, last:
+                    // `prin` offers `printf` although no line of the buffer
+                    // declares it — the headers are the declaration.
+                    let dirs = self.effective_options(&path).search_dirs;
+                    let c_table =
+                        crate::cheader::signatures_for(&SymbolIndex::c_headers_in(&text), &dirs);
+                    for item in c_table.surface(&prefix) {
+                        if !entries.iter().any(|(label, _, _)| *label == item.label) {
+                            entries.push((item.label, surface_completion_kind(item.kind), item.detail));
                         }
                     }
                 }
@@ -1425,6 +1443,19 @@ fn request_position(message: &Value) -> LspPosition {
 /// qualified name, so the index learns a namespace from what it holds and has no
 /// `@namespace` line to quote. Saying that plainly is better than showing a
 /// member and pretending it is the namespace.
+/// LSP `CompletionItemKind` for one passthrough candidate. The protocol has no
+/// macro kind; `14` (Keyword) is the closest thing to what a macro is here — a
+/// name standing for a spelling rather than a value.
+fn surface_completion_kind(kind: crate::cheader::SurfaceKind) -> u8 {
+    use crate::cheader::{DeclKind, SurfaceKind};
+    match kind {
+        SurfaceKind::Decl(DeclKind::Function) => 3,
+        SurfaceKind::Decl(DeclKind::Variable) => 6,
+        SurfaceKind::Decl(DeclKind::Typedef) => 25,
+        SurfaceKind::Macro => 14,
+    }
+}
+
 fn namespace_markdown(name: &str) -> String {
     format!(
         "**namespace** `{name}`\n\n_Contents are indexed; the `@namespace` block itself is flattened \
@@ -2359,6 +2390,44 @@ int use(void) { return add(1, 2); }
     }
 
     #[test]
+    /// The headers a document pulls in are part of its completion list: a name
+    /// no line of the buffer declares still gets an item, with the prototype in
+    /// the detail column — the same passthrough table the inlay hints read.
+    fn completion_covers_the_included_header_surface() {
+        let include = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../include");
+        let mut server = Server::new(AnalysisOptions {
+            search_dirs: vec![include.to_string_lossy().to_string()],
+            ..AnalysisOptions::default()
+        });
+        server.quiet_period = Duration::ZERO;
+
+        let uri = path_to_uri("/tmp/jeti_lsp_unit/gen_complete.c");
+        let text = "#include \"jeti/runtime.h\"\nvoid f(void) { jeti_release(o); }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "c", "version": 1, "text": text,
+            }},
+        }));
+        // `jeti_rele` typed at the cursor: the prefix of a name the header
+        // declares and the buffer itself never spells in full.
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 8, "method": "textDocument/completion",
+            "params": { "textDocument": { "uri": uri },
+                        "position": { "line": 1, "character": 24 } },
+        }));
+        let items = out[0]["result"]["items"].as_array().expect("items");
+        let release = items
+            .iter()
+            .find(|item| item["label"] == "jeti_release")
+            .unwrap_or_else(|| panic!("header name missing from completions: {items:?}"));
+        assert!(
+            release["detail"].as_str().unwrap_or_default().contains("jeti_release("),
+            "prototype missing from detail: {release:?}"
+        );
+    }
+
+    #[test]
     fn incremental_changes_apply_in_the_editors_coordinates() {
         // A range replacement keeps the rest of the buffer.
         let mut text = String::from("let a = 1;\nlet b = 2;\n");
@@ -2781,6 +2850,33 @@ int helper(int value) { return value; }
 
     fn analyze(source: &str) -> AnalyzedDocument {
         analyze_for_editor("/tmp/jeti_lsp_unit/symbols.jeti", source, &AnalysisOptions::default(), &no_open_files())
+    }
+
+    #[test]
+    fn receiver_position_await_send_reports_no_false_syntax_error() {
+        // The editor analyzes with `AnalysisOptions::default()` — no C compiler
+        // configured — so the parser works from a non-authoritative type table.
+        // jetic's receiver-position form `[(await [api box:2]) value]` was read
+        // there as a cast `(type) operand`, which ate the receiver and reported
+        // "message send has no selector" on code the command line compiles
+        // clean. The editor's lenient path must never invent that error.
+        let analyzed = analyze(
+            "@interface A : NPObject\n\
+             - (int)value;\n\
+             - (NPTask *)box:(int)uid;\n\
+             @end\n\
+             int main(void) { A *api = 0; return [(await [api box:2]) value]; }\n",
+        );
+        let messages: Vec<&str> = analyzed
+            .diagnostics
+            .iter()
+            .filter_map(|d| d["message"].as_str())
+            .collect();
+        assert!(
+            !messages.iter().any(|m| m.contains("has no selector")),
+            "a receiver-position send is not a selector error: {:?}",
+            messages
+        );
     }
 
     #[test]
@@ -3930,6 +4026,7 @@ int main(void) {
         assert!(!selector_part_matches("Object", "addObject:"));
     }
 
+    #[test]
     fn hover_and_completion_speak_qualified_names() {
         let mut server = Server::new(AnalysisOptions::default());
         let uri = path_to_uri("/tmp/jeti_lsp_unit/namespaces.jeti");

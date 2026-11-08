@@ -115,6 +115,9 @@
       "include": "#c-operators"
     },
     {
+      "include": "#c-function-call"
+    },
+    {
       "include": "#block-syntax"
     },
     {
@@ -208,6 +211,10 @@
           "end": "\"",
           "patterns": [
             {
+              "name": "constant.other.placeholder.objc",
+              "match": "(?x) %\n(\\d+\\$)?\t\t\t\t\t\t   # field (argument #)\n[#0\\- +']*\t\t\t\t\t\t  # flags\n[,;:_]?\t\t\t\t\t\t\t  # separator character (AltiVec)\n((-?\\d+)|\\*(-?\\d+\\$)?)?\t\t  # minimum field width\n(\\.((-?\\d+)|\\*(-?\\d+\\$)?)?)?\t# precision\n(hh|h|ll|l|j|t|z|q|L|vh|vl|v|hv|hl)? # length modifier\n[diouxXDOUeEfFgGaACcSspn%]\t\t   # conversion type"
+            },
+            {
               "name": "constant.character.escape",
               "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2})"
             }
@@ -218,6 +225,10 @@
           "begin": "@\"",
           "end": "\"",
           "patterns": [
+            {
+              "name": "constant.other.placeholder.objc",
+              "match": "(?x) %\n(\\d+\\$)?\t\t\t\t\t\t   # field (argument #)\n[#0\\- +']*\t\t\t\t\t\t  # flags\n[,;:_]?\t\t\t\t\t\t\t  # separator character (AltiVec)\n((-?\\d+)|\\*(-?\\d+\\$)?)?\t\t  # minimum field width\n(\\.((-?\\d+)|\\*(-?\\d+\\$)?)?)?\t# precision\n(hh|h|ll|l|j|t|z|q|L|vh|vl|v|hv|hl)? # length modifier\n[diouxXDOUeEfFgGaACcSspn%]\t\t   # conversion type"
+            },
             {
               "name": "constant.character.escape",
               "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2})"
@@ -268,7 +279,7 @@
           "begin": "(@interface)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
           "beginCaptures": {
             "1": {
-              "name": "storage.type"
+              "name": "storage.type.objc"
             },
             "2": {
               "name": "entity.name.type"
@@ -283,7 +294,7 @@
           "end": "(@end)\\b",
           "endCaptures": {
             "1": {
-              "name": "storage.type"
+              "name": "storage.type.objc"
             }
           },
           "patterns": [
@@ -328,7 +339,7 @@
           "begin": "(@implementation)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
           "beginCaptures": {
             "1": {
-              "name": "storage.type"
+              "name": "storage.type.objc"
             },
             "2": {
               "name": "entity.name.type"
@@ -343,7 +354,7 @@
           "end": "(@end)\\b",
           "endCaptures": {
             "1": {
-              "name": "storage.type"
+              "name": "storage.type.objc"
             }
           },
           "patterns": [
@@ -441,11 +452,11 @@
     "objc-at-end": {
       "patterns": [
         {
-          "name": "keyword.other",
+          "name": "storage.type.namespace",
           "match": "@endnamespace\\b"
         },
         {
-          "name": "keyword.other",
+          "name": "storage.type.objc",
           "match": "@end\\b"
         }
       ]
@@ -457,7 +468,7 @@
           "begin": "(@property)\\s*",
           "beginCaptures": {
             "1": {
-              "name": "storage.modifier"
+              "name": "keyword.other.property.objc"
             }
           },
           "end": "(?=;|$)",
@@ -496,16 +507,16 @@
           "begin": "(@selector)\\s*(\\()",
           "beginCaptures": {
             "1": {
-              "name": "storage.type"
+              "name": "storage.type.objc"
             },
             "2": {
-              "name": "punctuation.definition.storage.type"
+              "name": "punctuation.definition.storage.type.objc"
             }
           },
           "end": "(\\))",
           "endCaptures": {
             "1": {
-              "name": "punctuation.definition.storage.type"
+              "name": "punctuation.definition.storage.type.objc"
             }
           },
           "patterns": [
@@ -520,7 +531,7 @@
     "objc-at-class-protocol": {
       "patterns": [
         {
-          "name": "storage.type",
+          "name": "storage.type.objc",
           "match": "@(?:class|protocol)\\b"
         }
       ]
@@ -528,7 +539,8 @@
     "objc-at-access-control": {
       "patterns": [
         {
-          "name": "storage.modifier",
+          "comment": "The visibility directives carry the same scope as @interface / @implementation / @end / @class / @protocol: one family, one color. `storage.modifier` is what plain C's static/const/volatile use (see #c-storage-modifiers) and themes color it as a C storage class, which left @public looking unlike every other @-directive in the file.",
+          "name": "storage.type.objc",
           "match": "@(?:public|package|protected|private)\\b"
         }
       ]
@@ -647,7 +659,11 @@
       "patterns": [
         {
           "name": "storage.type.id.objc",
-          "match": "\\b(?:id|Class|SEL|BOOL|IMP|instancetype|NPZone|IBOutlet|IBAction|unichar)\\b"
+          "match": "\\b(?:SEL|BOOL)\\b"
+        },
+        {
+          "name": "storage.type.id.objc",
+          "match": "\\b(?:id|Class|IMP|instancetype|NPZone|IBOutlet|IBAction|unichar)\\b"
         }
       ]
     },
@@ -688,7 +704,7 @@
     "c-types": {
       "patterns": [
         {
-          "name": "storage.type",
+          "name": "storage.type.built-in.primitive.objc",
           "match": "\\b(?:void|char|short|int|long|float|double|signed|unsigned|_Bool|bool)\\b"
         }
       ]
@@ -696,8 +712,22 @@
     "c-storage-struct-enum": {
       "patterns": [
         {
-          "name": "storage.type.$1",
+          "name": "storage.type.$1.objc",
           "match": "\\b(enum|struct|union)\\b"
+        }
+      ]
+    },
+    "c-function-call": {
+      "comment": "clang objective-c.tmLanguage.json: 调用名按 entity.name.function.objc 命名，整体 meta.function-call；排除表与控制关键字一致，另排除全大写宏名（宏名由预处理规则着红）。",
+      "patterns": [
+        {
+          "name": "meta.function-call.jeti",
+          "match": "(?<![\\w$])(?!(?:while|for|do|if|else|switch|catch|return|sizeof|typeof|__typeof__|alignof|__alignof__|asm|__asm__|case|default|goto|and|or|not)\\s*\\()(?![A-Z_][A-Z0-9_]*\\s*\\()([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": {
+            "1": {
+              "name": "entity.name.function.objc"
+            }
+          }
         }
       ]
     },
@@ -708,8 +738,12 @@
           "match": "\\btypedef\\b"
         },
         {
+          "name": "keyword.operator.sizeof.objc",
+          "match": "\\bsizeof\\b"
+        },
+        {
           "name": "keyword.other.typeof",
-          "match": "\\b(?:sizeof|typeof)\\b"
+          "match": "\\btypeof\\b"
         }
       ]
     },

@@ -38,6 +38,56 @@
         "path": "./syntaxes/jeti.tmLanguage.json"
       }
     ],
+    "semanticTokenScopes": [
+      {
+        "language": "jeti",
+        "scopes": {
+          "namespace": [
+            "entity.name.type.namespace",
+            "entity.name.namespace"
+          ],
+          "class": [
+            "entity.name.type",
+            "entity.name.type.class"
+          ],
+          "type": [
+            "storage.type.built-in.primitive.objc",
+            "storage.type.objc",
+            "entity.name.type"
+          ],
+          "enum": [
+            "entity.name.type.enum",
+            "storage.type.enum.objc",
+            "storage.type.objc"
+          ],
+          "function": [
+            "entity.name.function.objc",
+            "entity.name.function"
+          ],
+          "variable": [
+            "variable.other.readwrite",
+            "variable.other"
+          ],
+          "property": [
+            "variable.other.property",
+            "variable.other.member"
+          ],
+          "macro": [
+            "entity.name.function.preprocessor.jeti-foundation",
+            "entity.name.function.preprocessor",
+            "constant.other.macro"
+          ],
+          "enumMember": [
+            "variable.other.enummember",
+            "constant.other.enum-member"
+          ],
+          "keyword": [
+            "keyword",
+            "storage.type.objc"
+          ]
+        }
+      }
+    ],
     "configuration": {
       "title": "Jeti",
       "properties": {

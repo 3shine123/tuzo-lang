@@ -1374,7 +1374,18 @@ impl SymbolIndex {
             completions.push(Completion {
                 label: symbol.lookup.clone(),
                 kind: completion_kind(symbol.kind),
-                detail: symbol.detail.clone(),
+                // A function's own detail is its name, which the label already
+                // says. The signature is what a popup's right-hand column is
+                // for (clangd prints the prototype there), and the declaration
+                // the index walked already holds it.
+                detail: match symbol.kind {
+                    kind::FUNCTION => self
+                        .functions
+                        .get(&symbol.lookup)
+                        .map(|signature| signature.label.clone())
+                        .unwrap_or_else(|| symbol.detail.clone()),
+                    _ => symbol.detail.clone(),
+                },
             });
             if completions.len() >= COMPLETION_LIMIT {
                 break;
