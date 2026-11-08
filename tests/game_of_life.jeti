@@ -1,0 +1,459 @@
+// tests/game_of_life.jeti —— Conway 生命游戏 + 一维元胞自动机
+//
+// 规则只有三条（每个格子只看它周围 8 个邻居）：
+//   活格子，邻居活 2 或 3 个 → 继续活；否则死（<2 孤独死，>3 挤死）
+//   死格子，邻居活正好 3 个   → 复活
+//
+// 本程序不只把棋盘打出来，还会自动**判定演化形态**。做法是把活细胞集合
+// 平移到自身包围盒的原点再哈希（形态指纹），于是整体平移的图形（滑翔机）
+// 也能和早先的某一代对上。据此可以分辨：
+//   原地周期振荡   闪烁灯：周期 2
+//   稳定不动       方块：周期 1
+//   平移滑行       滑翔机：周期 4，每周期位移 (1,1)
+//   无限增长       高斯帕滑翔机枪：每 30 代多吐出一只滑翔机
+//   灭绝
+//
+// 另外跑三条一维元胞自动机：Rule 90（谢尔宾斯基三角）、Rule 30（混沌，
+// 曾被 Mathematica 用作随机数源）、Rule 110（已被证明图灵完备）。
+//
+// 用法:
+//   jetic run tests/game_of_life.jeti
+//   jetic tests/game_of_life.jeti -o /tmp/life && /tmp/life
+#include <stdio.h>
+#include <string.h>
+#import <Foundation/Foundation.hje>
+
+#define LIFE_MAX_W 100
+#define LIFE_MAX_H 64
+#define LIFE_HIST  64
+
+// 图案的摆放留白，必须留够。diehard 会向上、向左铺到起点之外（实测 130 代内
+// 包围盒 x −6..11、y −4..18），只留 2 格的话碎屑会被棋盘边缘截断，而截断后
+// 的样子会伪装成一个「静物」—— 那是一次假判定，不是图案真的稳定了。
+#define LIFE_MARGIN_X 24
+#define LIFE_MARGIN_Y 20
+#define LIFE_VIEW_PAD 3
+
+@interface Life : NPObject {
+@public
+    int _w;
+    int _h;
+    int _gen;
+    int _pop;
+    int _fpOx;                                  // 最近一次形态指纹的包围盒原点
+    int _fpOy;
+    int _cell[LIFE_MAX_H][LIFE_MAX_W];
+    int _next[LIFE_MAX_H][LIFE_MAX_W];
+}
+- (Life *)initWithWidth:(int)w height:(int)h;
+- (void)clear;
+- (void)placeRows:(const char **)rows count:(int)n atX:(int)x y:(int)y;
+- (int)population;
+- (void)step;
+- (unsigned)fingerprint;                        // 平移无关的形态指纹
+- (void)printRegionAtX:(int)ox y:(int)oy w:(int)pw h:(int)ph;
+@end
+
+@implementation Life
+
+- (Life *)initWithWidth:(int)w height:(int)h {
+    self = [super init];
+    if (self) {
+        _w = w;
+        _h = h;
+        _gen = 0;
+        [self clear];
+    }
+    return self;
+}
+
+- (void)clear {
+    for (int y = 0; y < _h; y++) {
+        for (int x = 0; x < _w; x++) {
+            _cell[y][x] = 0;
+            _next[y][x] = 0;
+        }
+    }
+    _gen = 0;
+    _pop = 0;
+}
+
+- (void)placeRows:(const char **)rows count:(int)n atX:(int)x y:(int)y {
+    // '#' 或 'O' 或 '*' 都算活细胞，'.' 和空格算死。
+    for (int r = 0; r < n; r++) {
+        const char *row = rows[r];
+        for (int c = 0; row[c] != '\0'; c++) {
+            char ch = row[c];
+            if (ch == '#' || ch == 'O' || ch == '*') {
+                int gy = y + r;
+                int gx = x + c;
+                if (gx >= 0 && gy >= 0 && gx < _w && gy < _h) {
+                    _cell[gy][gx] = 1;
+                }
+            }
+        }
+    }
+    _gen = 0;
+    _pop = [self population];
+}
+
+- (int)population {
+    int n = 0;
+    for (int y = 0; y < _h; y++) {
+        for (int x = 0; x < _w; x++) {
+            if (_cell[y][x]) { n++; }
+        }
+    }
+    return n;
+}
+
+- (void)step {
+    for (int y = 0; y < _h; y++) {
+        for (int x = 0; x < _w; x++) {
+            int n = 0;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dy == 0) { continue; }
+                    int nx = x + dx;
+                    int ny = y + dy;
+                    // 棋盘之外的格子一律当死细胞。所以图案要离边缘远一点，
+                    // 否则边界会像一堵墙一样改变演化结果。
+                    if (nx < 0 || ny < 0 || nx >= _w || ny >= _h) { continue; }
+                    if (_cell[ny][nx]) { n++; }
+                }
+            }
+            if (_cell[y][x]) {
+                _next[y][x] = (n == 2 || n == 3) ? 1 : 0;
+            } else {
+                _next[y][x] = (n == 3) ? 1 : 0;
+            }
+        }
+    }
+    for (int y = 0; y < _h; y++) {
+        for (int x = 0; x < _w; x++) {
+            _cell[y][x] = _next[y][x];
+        }
+    }
+    _gen++;
+}
+
+- (unsigned)fingerprint {
+    // 先求活细胞的包围盒，再只对盒内的相对构型做哈希 —— 于是「整体平移」
+    // 的图形指纹不变，只要它相对自身的形状没变。位移靠比较盒原点得出。
+    int minX = _w;
+    int minY = _h;
+    int maxX = -1;
+    int maxY = -1;
+    int pop = 0;
+    for (int y = 0; y < _h; y++) {
+        for (int x = 0; x < _w; x++) {
+            if (_cell[y][x]) {
+                if (x < minX) { minX = x; }
+                if (x > maxX) { maxX = x; }
+                if (y < minY) { minY = y; }
+                if (y > maxY) { maxY = y; }
+                pop++;
+            }
+        }
+    }
+    _pop = pop;
+    if (pop == 0) {                             // 全灭：指纹定死为 0
+        _fpOx = 0;
+        _fpOy = 0;
+        return 0u;
+    }
+    _fpOx = minX;
+    _fpOy = minY;
+    unsigned hsh = 2166136261u;                 // FNV-1a
+    // 包围盒的长宽也要进哈希。闪烁灯横躺是 3×1、竖起来是 1×3，如果只按
+    // 行序遍历活/死比特，两者会撞成同一个指纹，被误判成「整体平移了」。
+    hsh ^= (unsigned)(maxX - minX + 1);
+    hsh *= 16777619u;
+    hsh ^= (unsigned)(maxY - minY + 1);
+    hsh *= 16777619u;
+    for (int y = minY; y <= maxY; y++) {
+        for (int x = minX; x <= maxX; x++) {
+            hsh ^= (unsigned)(_cell[y][x] ? 1 : 0);
+            hsh *= 16777619u;
+        }
+    }
+    return hsh;
+}
+
+- (void)printRegionAtX:(int)ox y:(int)oy w:(int)pw h:(int)ph {
+    for (int y = oy; y < oy + ph; y++) {
+        printf("   ");
+        for (int x = ox; x < ox + pw; x++) {
+            if (x < 0 || y < 0 || x >= _w || y >= _h) {
+                printf(" ");
+            } else {
+                printf("%s", _cell[y][x] ? "#" : ".");
+            }
+        }
+        printf("\n");
+    }
+}
+
+@end
+
+// ────────────────────────────────────────────────────────────────
+// 内置图案（# / O / * 都算活细胞）
+// ────────────────────────────────────────────────────────────────
+static const char *kBlock[] = { "##", "##" };
+static const char *kBlinker[] = { "###" };
+static const char *kToad[] = { ".###", "###." };
+static const char *kBeacon[] = { "##..", "##..", "..##", "..##" };
+static const char *kGlider[] = { ".#.", "..#", "###" };
+static const char *kDiehard[] = { "......#.", "##......", ".#...###" };
+
+// 高斯帕滑翔机枪：36×9，36 个活细胞，周期 30，每周期吐出一只滑翔机（5 格）。
+static const char *kGun[] = {
+    "........................O...........",
+    "......................O.O...........",
+    "............OO......OO............OO",
+    "...........O...O....OO............OO",
+    "OO........O.....O...OO..............",
+    "OO........O...O.OO....O.O...........",
+    "..........O.....O.......O...........",
+    "...........O...O....................",
+    "............OO......................"
+};
+
+static int g_bad = 0;
+
+// analyze 的结果（避免按值返回结构体，用文件级变量传出来）
+static int g_period;
+static int g_dx;
+static int g_dy;
+static int g_pop0;
+static int g_popN;
+static int g_died;
+static int g_diedAt;
+
+static void fail(const char *what) {
+    printf("  FAIL: %s\n", what);
+    g_bad++;
+}
+
+// 跑一个图案，自动判定它是「原地振荡 / 平移滑行 / 无限增长 / 灭绝」。
+// viewW > 0 时把棋盘打出来（只打左上 viewW×viewH 区域）。
+static void analyze(const char *title, const char **rows, int n, int gens,
+                    int viewW, int viewH) {
+    printf("\n===== %s =====\n", title);
+
+    int wid = 0;
+    for (int i = 0; i < n; i++) {
+        int L = (int)strlen(rows[i]);
+        if (L > wid) { wid = L; }
+    }
+    printf("图案 %d×%d\n", wid, n);
+
+    Life *life = [[Life alloc] initWithWidth:LIFE_MAX_W height:LIFE_MAX_H];
+    [life clear];
+    [life placeRows:rows count:n atX:LIFE_MARGIN_X y:LIFE_MARGIN_Y];
+
+    unsigned fpHist[LIFE_HIST];
+    int oxHist[LIFE_HIST];
+    int oyHist[LIFE_HIST];
+    int genHist[LIFE_HIST];
+    int histN = 0;
+
+    unsigned fp = [life fingerprint];
+    fpHist[histN] = fp;
+    oxHist[histN] = life->_fpOx;
+    oyHist[histN] = life->_fpOy;
+    genHist[histN] = 0;
+    histN++;
+
+    g_pop0 = life->_pop;
+    printf("第 0 代：%d 个活细胞\n", g_pop0);
+    if (viewW > 0) {
+        [life printRegionAtX:LIFE_MARGIN_X - LIFE_VIEW_PAD y:LIFE_MARGIN_Y - LIFE_VIEW_PAD
+                           w:viewW h:viewH];
+    }
+
+    g_period = 0;
+    g_dx = 0;
+    g_dy = 0;
+    g_died = 0;
+    g_diedAt = 0;
+
+    for (int g = 1; g <= gens; g++) {
+        [life step];
+        fp = [life fingerprint];
+        if (life->_pop == 0) {                 // 先看灭绝，全死时指纹定死为 0
+            g_died = 1;
+            g_diedAt = g;
+            break;
+        }
+        int hit = -1;
+        for (int k = histN - 1; k >= 0; k--) {
+            if (fpHist[k] == fp) { hit = k; break; }
+        }
+        if (hit >= 0) {                        // 形态对上了：算周期与位移
+            g_period = g - genHist[hit];
+            g_dx = life->_fpOx - oxHist[hit];
+            g_dy = life->_fpOy - oyHist[hit];
+            break;
+        }
+        if (histN < LIFE_HIST) {
+            fpHist[histN] = fp;
+            oxHist[histN] = life->_fpOx;
+            oyHist[histN] = life->_fpOy;
+            genHist[histN] = g;
+            histN++;
+        }
+    }
+
+    g_popN = [life population];
+    printf("\n跑到第 %d 代：%d 个活细胞\n", life->_gen, g_popN);
+    if (viewW > 0 && !g_died) {
+        [life printRegionAtX:LIFE_MARGIN_X - LIFE_VIEW_PAD y:LIFE_MARGIN_Y - LIFE_VIEW_PAD
+                           w:viewW h:viewH];
+    }
+
+    if (g_died) {
+        printf("判定：灭绝 —— 第 %d 代全部死光\n", g_diedAt);
+    } else if (g_period > 0 && g_dx == 0 && g_dy == 0) {
+        printf("判定：原地周期振荡，周期 %d\n", g_period);
+    } else if (g_period > 0) {
+        printf("判定：平移滑行 —— 周期 %d，每周期位移 (%d, %d)\n", g_period, g_dx, g_dy);
+    } else {
+        printf("判定：%d 代内没收敛（还在变，或者一直在增长）\n", gens);
+    }
+}
+
+// ────────────────────────────────────────────────────────────────
+// 一维元胞自动机：每个格子的下一代由 (左, 自, 右) 三个格查表决定，
+// 规则编号就是这张 8 行真值表的二进制写法。
+// ────────────────────────────────────────────────────────────────
+static void rule1DStep(unsigned char *cur, unsigned char *nxt, int w, int rule) {
+    for (int i = 0; i < w; i++) {
+        int l = (i > 0) ? cur[i - 1] : 0;
+        int c = cur[i];
+        int r = (i < w - 1) ? cur[i + 1] : 0;
+        nxt[i] = (unsigned char)((rule >> (l * 4 + c * 2 + r)) & 1);
+    }
+    for (int i = 0; i < w; i++) { cur[i] = nxt[i]; }
+}
+
+static void rule1DPrint(int rule, int w, int gens) {
+    unsigned char cur[LIFE_MAX_W];
+    unsigned char nxt[LIFE_MAX_W];
+    for (int i = 0; i < w; i++) { cur[i] = 0; }
+    cur[w / 2] = 1;                             // 起始只有中间一格是活的
+    for (int g = 0; g < gens; g++) {
+        printf("   ");
+        for (int i = 0; i < w; i++) {
+            printf("%s", cur[i] ? "#" : " ");
+        }
+        printf("\n");
+        rule1DStep(cur, nxt, w, rule);
+    }
+}
+
+static int rule1DPop(int rule, int w, int gen) {
+    unsigned char cur[LIFE_MAX_W];
+    unsigned char nxt[LIFE_MAX_W];
+    for (int i = 0; i < w; i++) { cur[i] = 0; }
+    cur[w / 2] = 1;
+    for (int g = 0; g < gen; g++) { rule1DStep(cur, nxt, w, rule); }
+    int n = 0;
+    for (int i = 0; i < w; i++) {
+        if (cur[i]) { n++; }
+    }
+    return n;
+}
+
+static int popcountOf(int v) {
+    int n = 0;
+    while (v > 0) {
+        n += v & 1;
+        v >>= 1;
+    }
+    return n;
+}
+
+int main(void) {
+    @autoreleasepool {
+        printf("==========================================================\n");
+        printf(" Conway 生命游戏 —— 3 条规则，看简单规则怎么长出复杂行为\n");
+        printf(" 邻居 <2 孤独死，>3 挤死，死格子恰好 3 个邻居则复活\n");
+        printf("==========================================================\n");
+
+        analyze("方块 block（静物）", kBlock, 2, 6, 8, 7);
+        if (g_period != 1 || g_dx != 0 || g_dy != 0) {
+            fail("方块应当是周期 1、原地不动（静物）");
+        }
+
+        analyze("闪烁灯 blinker（振荡器）", kBlinker, 1, 6, 8, 7);
+        if (g_period != 2 || g_dx != 0 || g_dy != 0) {
+            fail("闪烁灯应当是周期 2、原地振荡");
+        }
+
+        analyze("蟾蜍 toad（周期 2）", kToad, 2, 8, 9, 7);
+        if (g_period != 2) { fail("蟾蜍的周期应当是 2"); }
+
+        analyze("信标 beacon（周期 2）", kBeacon, 4, 8, 9, 9);
+        if (g_period != 2) { fail("信标的周期应当是 2"); }
+
+        analyze("滑翔机 glider（平移滑行）", kGlider, 3, 16, 12, 12);
+        if (g_period != 4 || g_dx != 1 || g_dy != 1) {
+            fail("滑翔机应当是周期 4、每周期斜移 (1, 1)");
+        }
+
+        // 90 代 = 3 个周期，每周期多一只滑翔机（5 个活细胞）→ 共 +15
+        analyze("高斯帕滑翔机枪（无限增长）", kGun, 9, 90, 0, 0);
+        if (g_died) { fail("滑翔机枪不该灭绝"); }
+        if (g_pop0 != 36) {
+            fail("滑翔机枪初始应当是 36 个活细胞");
+        }
+        if (g_popN - g_pop0 != 15) {
+            printf("  FAIL: 90 代应当增长 15 个活细胞（3 只滑翔机），实际 %d\n",
+                   g_popN - g_pop0);
+            g_bad++;
+        } else {
+            printf("  → 90 代（3 个周期）净增 %d 个活细胞，每周期一只滑翔机\n", g_popN - g_pop0);
+        }
+
+        analyze("diehard（一度铺开，终归灭绝）", kDiehard, 3, 200, 0, 0);
+        if (!g_died) { fail("diehard 应当在 200 代内灭绝"); }
+
+        printf("\n==========================================================\n");
+        printf(" 一维元胞自动机（规则编号 = 8 行真值表的二进制写法）\n");
+        printf("==========================================================\n");
+        printf("\n----- Rule 90：谢尔宾斯基三角（分形）-----\n");
+        rule1DPrint(90, 63, 16);
+        printf("\n----- Rule 30：混沌（曾被 Mathematica 拿去做随机数）-----\n");
+        rule1DPrint(30, 63, 16);
+        printf("\n----- Rule 110：被证明图灵完备 -----\n");
+        rule1DPrint(110, 63, 16);
+
+        // Rule 90 从单格出发，第 n 行活细胞数 = 2^(n 的二进制里 1 的个数)。
+        // 这是谢尔宾斯基三角的已知性质，正好当独立校验量。
+        int rule90ok = 1;
+        for (int g = 0; g < 16; g++) {
+            int want = 1 << popcountOf(g);
+            int got = rule1DPop(90, 63, g);
+            if (got != want) {
+                printf("  FAIL: Rule 90 第 %d 行应有 %d 个活细胞，实际 %d\n", g, want, got);
+                g_bad++;
+                rule90ok = 0;
+            }
+        }
+        if (rule90ok) {
+            printf("\n自检通过：Rule 90 第 n 行活细胞数 = 2^(n 里 1 的个数)，与谢尔宾斯基三角一致\n");
+        }
+
+        printf("\n==========================================================\n");
+        if (g_bad > 0) {
+            printf(" 自检失败 %d 项\n", g_bad);
+        } else {
+            printf(" 自检全部通过\n");
+        }
+        printf(" 说明：滑翔机每 4 代斜移一格，所以它的指纹要靠「平移到自身包围盒\n");
+        printf(" 原点后再哈希」才认得出来 —— 直接比对棋盘快照是永远对不上的。\n");
+        printf("==========================================================\n");
+    }
+    return g_bad == 0 ? 0 : 1;
+}
