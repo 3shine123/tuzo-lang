@@ -931,6 +931,12 @@ impl<'a> Parser<'a> {
     /// the only sane parse; an operator or `(` keeps the expression reading
     /// (`(x) - y` is subtraction, `(f)(x)` is a call — C's own tie-break for
     /// names that are not typedefs).
+    ///
+    /// The group itself must be type-shaped: a bracket, a brace, a `;` or a
+    /// string/char literal inside it means the parenthesis holds an
+    /// *expression*, not a type — `[(await [api box:2]) value]` is jetic's
+    /// receiver-position parenthesized form, and taking it for a cast would
+    /// leave the send with no selector.
     fn scan_paren_operand_after_group(&self, from: usize) -> bool {
         let bytes = self.source.as_bytes();
         let mut i = from;
@@ -944,7 +950,22 @@ impl<'a> Parser<'a> {
                     if depth == 0 { break; }
                     depth -= 1;
                 }
-                Some(_) => { i += 1; }
+                // A cast's parenthesis holds a *type*, and no C/jeti type
+                // contains a bracket, a brace, a `;` or a string/char literal.
+                // An expression does — jetic's return-value send is the shape
+                // that matters: `[(await [api box:2]) value]` puts a message
+                // send in the receiver position's parentheses. Reading that
+                // group as a cast swallows the receiver and leaves the outer
+                // send with no selector, so a group holding any of these is
+                // never a tentative cast. The `*`-inside form is unaffected: a
+                // pointer-to-array type carries its own star and is decided by
+                // `scan_cast_star_paren` before this scan runs.
+                Some(c) => {
+                    if matches!(*c, b'[' | b']' | b'{' | b'}' | b';' | b'"' | b'\'') {
+                        return false;
+                    }
+                    i += 1;
+                }
             }
         }
         while matches!(bytes.get(i), Some(c) if c.is_ascii_whitespace()) {
@@ -6165,13 +6186,13 @@ if self.current.kind == TokenKind::Identifier {
                         let mut array_type = CstType::new(TypePrim::Named);
                         array_type.subtype = Some(Box::new(field_type));
                         array_type.is_array = true;
-                        if self.current.kind == TokenKind::Integer {
-                            array_type.array_size = self.current_text().parse().unwrap_or(0);
-                            self.advance();
-                        } else if self.current.kind == TokenKind::Identifier {
-                            array_type.array_size_name = Some(self.current_text().to_string());
-                            self.advance();
-                        }
+                        // Shared dimension parser: literal / bare name / any constant
+                        // expression, the last recorded as source text. An expression
+                        // size such as `int c[A * B];` used to fail here because only
+                        // Integer and Identifier tokens were accepted.
+                        let (size, size_name) = self.parse_array_dimension();
+                        array_type.array_size = size;
+                        array_type.array_size_name = size_name;
                         field_type = array_type;
                         self.consume(TokenKind::RBracket, "expected ']'");
                     }
@@ -6623,29 +6644,24 @@ if self.current.kind == TokenKind::Identifier {
                     while self.match_name() {
                         let ivar_name = self.previous_text().to_string();
                         let mut final_type = ivar_type.clone();
-                        // Check for array suffix: name[size]
-                        if self.match_token(TokenKind::LBracket) {
+                        // Array suffix: name[size1][size2]... — loop + the shared
+                        // `parse_array_dimension`, exactly like struct fields and local
+                        // declarations. The hand-rolled single-dimension version that
+                        // used to live here accepted only an integer literal or a bare
+                        // identifier, so two shapes of LEGAL C failed to parse:
+                        //   `int a[10][10];`      → "expected ';' after ivar" at the 2nd `[`
+                        //   `int a[(4 * 2 + 1)];` → "expected ']'" at the first `[`
+                        // A symbolic size still keeps its name (`array_size_name`), so
+                        // codegen emits `T[MAX_CHILDREN]` rather than a flexible `T[]`.
+                        while self.match_token(TokenKind::LBracket) {
                             let mut arr_type = CstType::new(TypePrim::Named);
                             arr_type.subtype = Some(Box::new(final_type));
                             arr_type.is_array = true;
-                            // Array size may be an integer literal OR a macro/enum
-                            // constant identifier (e.g. `FSNode *_children[MAX_CHILDREN];`).
-                            // The previous code only accepted Integer tokens, leaving the
-                            // identifier in place so `consume(RBracket)` failed with
-                            // `expected ']' after array size (got identifier)`.
-                            if self.current.kind == TokenKind::Integer {
-                                arr_type.array_size = self.current_text().parse().unwrap_or(0);
-                                self.advance();
-                            } else if self.current.kind == TokenKind::Identifier {
-                                // Symbolic size — record the identifier name so codegen
-                                // can emit `T[MAX_CHILDREN]` instead of `T[]` (flexible
-                                // array member, which C forbids for non-trailing fields).
-                                arr_type.array_size = 0;
-                                arr_type.array_size_name = Some(self.current_text().to_string());
-                                self.advance();
-                            }
-                            self.consume(TokenKind::RBracket, "expected ']'");
+                            let (size, size_name) = self.parse_array_dimension();
+                            arr_type.array_size = size;
+                            arr_type.array_size_name = size_name;
                             final_type = arr_type;
+                            self.consume(TokenKind::RBracket, "expected ']'");
                         }
                         ivars.push(CstDecl {
                             kind: CstDeclKind::Ivar,
@@ -6993,19 +7009,20 @@ if self.current.kind == TokenKind::Identifier {
         // Check for array suffix: name[size]
         if self.match_name() {
             let name = self.previous_text().to_string();
-            // Array suffix
-            if self.match_token(TokenKind::LBracket) {
+            // Array suffix: name[size1][size2]... — same loop and shared dimension
+            // parser as ivars/fields, so `@property int m[2][3];` and
+            // `@property char buf[BUF_LEN + 1];` both parse.
+            while self.match_token(TokenKind::LBracket) {
                 let mut arr_type = CstType::new(TypePrim::Named);
                 if let Some(ref pt) = prop_type {
                     arr_type.subtype = Some(Box::new(pt.clone()));
                 }
                 arr_type.is_array = true;
-                if self.current.kind == TokenKind::Integer {
-                    arr_type.array_size = self.current_text().parse().unwrap_or(0);
-                    self.advance();
-                }
-                self.consume(TokenKind::RBracket, "expected ']'");
+                let (size, size_name) = self.parse_array_dimension();
+                arr_type.array_size = size;
+                arr_type.array_size_name = size_name;
                 prop_type = Some(arr_type);
+                self.consume(TokenKind::RBracket, "expected ']'");
             }
             // Check for comma-separated names
             if self.match_token(TokenKind::Comma) {
@@ -7967,6 +7984,35 @@ mod tests {
         // The pointer shape `(T *)p` is unambiguous either way.
         let (text, ok) = parse("void *f(void *p) { return (WSADATA *)p; }");
         assert!(ok && text.contains("Cast {"), "`(T *)p` is a cast");
+    }
+
+    #[test]
+    fn receiver_parenthesized_send_is_not_a_tentative_cast() {
+        // The receiver position's parentheses hold an *expression*, not a type:
+        // `[(await [api box:2]) value]` is jetic's receiver-position form. The
+        // tentative-cast shape above (`(x) y`, the pass-through-typedef case)
+        // used to claim it — no type contains a `[` — which ate the receiver
+        // and left the outer send with no selector ("message send has no
+        // selector"). `Parser::new` is the non-authoritative table, i.e. the
+        // state the editor analyzes in when no C compiler was configured.
+        let parse = |src: &str| {
+            let mut p = Parser::new(src);
+            let unit = p.parse_translation_unit().unwrap();
+            (format!("{:?}", unit), p.last_error().is_empty())
+        };
+        let src = "@interface A : NPObject\n\
+                   - (int)value;\n\
+                   - (NPTask *)box:(int)uid;\n\
+                   @end\n\
+                   int main(void) { A *api = 0; return [(await [api box:2]) value]; }\n";
+        let (text, ok) = parse(src);
+        assert!(ok, "receiver-position parenthesized send must parse: {}", text);
+        assert!(!text.contains("Cast {"), "the group's `[` is a send, not a type: {}", text);
+
+        // The tentative cast itself is untouched: a pass-through typedef name
+        // has no bracket anywhere in its group.
+        let (text, ok) = parse("int f(int timeout) { return (DWORD)timeout * 1000; }");
+        assert!(ok && text.contains("Cast {"), "`(DWORD)x` is still a cast");
     }
 
     #[test]
