@@ -362,8 +362,11 @@ impl<'a> Lexer<'a> {
                 Some(b'"') => {
                     self.advance();
                     // `start` is the `@`; the body starts one byte past the
-                    // quote, and the column stays the quote's (historical).
-                    return self.read_at_string(start + 2, line, col + 1);
+                    // quote. The position is the `@`'s, not the quote's: a
+                    // node's span begins where its source begins, and anything
+                    // anchored to it — an inlay hint, a diagnostic — would
+                    // otherwise land inside the literal, right after the `@`.
+                    return self.read_at_string(start + 2, line, col);
                 }
                 Some(b'[') => {
                     self.advance(); // consume [
@@ -978,7 +981,9 @@ mod tests {
         assert_eq!(t.kind, TokenKind::AtString);
         assert_eq!(t.text(r#"@"test""#), "test");
         assert_eq!(t.line, 1);
-        assert_eq!(t.column, 2);
+        // The literal is one thing that starts at the `@`; the body is the text
+        // after the quote, but the position belongs to the `@`.
+        assert_eq!(t.column, 1);
     }
 
     /// A `"…"` left open at the end of a line stops there: scanning on for a
