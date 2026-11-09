@@ -804,8 +804,9 @@ impl<'a> Parser<'a> {
                         let is_ptr = self.match_token(TokenKind::Star);
                         if self.current.kind == TokenKind::Identifier {
                             let id = self.current_text().to_string();
+                            let name_span = self.current_token_span();
                             self.advance();
-                            return CstPattern::Bind { ty: Box::new(ty), name: id };
+                            return CstPattern::Bind { ty: Box::new(ty), name: id, name_span };
                         }
                         let _ = is_ptr;
                     }
@@ -4190,6 +4191,7 @@ line: pri_line,
                     t.name = Some("id".into());
                     t
                 });
+                let var_name_span = self.current_token_span();
                 let var_name = if self.is_name_token() {
                     let n = self.current_text().to_string();
                     self.advance();
@@ -4258,6 +4260,7 @@ line: pri_line,
                         name: Some(fi.to_string()),
                         next: None,
                         data: CstDeclData::Variable {
+                name_span: None,
                             var_type: Some(Box::new(CstType::new(TypePrim::Id))),
                             initializer: Some(Box::new(collection.clone())),
                             is_static: false, is_extern: false,
@@ -4305,6 +4308,7 @@ line: pri_line,
                         name: Some(var_name),
                         next: None,
                         data: CstDeclData::Variable {
+                            name_span: var_name_span,
                             var_type: Some(Box::new(var_type.clone())),
                             initializer: Some(Box::new(mk_msg(
                                 coll_ident(), "objectAtIndex:",
@@ -4349,6 +4353,7 @@ line: pri_line,
                         name: Some("__jeti_fi_i".to_string()),
                         next: None,
                         data: CstDeclData::Variable {
+                name_span: None,
                             var_type: Some(Box::new({
                                 let mut t = CstType::new(TypePrim::Long);
                                 t.is_unsigned = true; // size_t
@@ -5481,6 +5486,7 @@ line: pri_line,
                 let qualifiers = self.parse_decl_qualifiers();
                 let name_line = self.current.line;
                 let name_column = self.current.column;
+                let name_span = self.current_token_span();
                 let name = self.parse_qualified_name_with_keywords()?;
                 // Function or variable?
                 if self.check(TokenKind::LParen) {
@@ -5493,6 +5499,7 @@ line: pri_line,
                         name: Some(name.clone()),
                         next: None,
                         data: CstDeclData::Variable {
+                            name_span,
                             var_type: Some(Box::new(struct_type)),
                             initializer: None,
                             is_static: qualifiers.0,
@@ -5539,6 +5546,7 @@ line: pri_line,
                         loop {
                             if self.current.kind != TokenKind::Identifier { break; }
                             let n = self.current_text().to_string();
+                            let name_span = self.current_token_span();
                             self.advance();
                             let mut next_var = CstDecl {
                                 kind: CstDeclKind::Variable,
@@ -5546,6 +5554,7 @@ line: pri_line,
                                 name: Some(n),
                                 next: None,
                                 data: CstDeclData::Variable {
+                                    name_span,
                                     var_type: None,
                                     initializer: None,
                                     is_static: qualifiers.0,
@@ -5630,6 +5639,7 @@ line: pri_line,
         // `void *__attribute__((warn_unused_result)) f(void);`
         let mid_attrs = self.parse_attributes();
         let (name_line, name_column) = (self.current.line, self.current.column);
+        let name_span = if return_type.block_name.is_none() { self.current_token_span() } else { None };
         let name = if return_type.block_name.is_some() {
             // Block type consumed the name as block_name (e.g., int (^name)(params))
             return_type.block_name.clone().unwrap()
@@ -5679,6 +5689,7 @@ line: pri_line,
                 name: Some(name.clone()),
                 next: None,
                 data: CstDeclData::Variable {
+                    name_span,
                     var_type: Some(Box::new(return_type)),
                     initializer: None,
                     is_static: qualifiers.0,
@@ -5772,6 +5783,7 @@ line: pri_line,
                         break;
                     }
                     let n = self.current_text().to_string();
+                    let name_span = self.current_token_span();
                     self.advance();
                     let mut next_var = CstDecl {
                         kind: CstDeclKind::Variable,
@@ -5779,6 +5791,7 @@ line: pri_line,
                         name: Some(n),
                         next: None,
                         data: CstDeclData::Variable {
+                            name_span,
                             var_type: decl_type.map(Box::new), // None inherits type from first
                             initializer: None,
                             is_static: qualifiers.0,

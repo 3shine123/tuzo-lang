@@ -321,7 +321,7 @@ pub enum AstPattern {
     /// as the subject placeholder; spliced at lowering.
     Cond(Box<AstExpr>),
     /// Type test + binding — `case NSString *s:`.
-    Bind { ty: Box<AstType>, name: String },
+    Bind { ty: Box<AstType>, name: String, name_span: Option<jeti_cst::SourceSpan> },
 }
 
 #[derive(Debug, Clone)]
@@ -481,6 +481,7 @@ pub struct AstDecl {
         async_marker: bool,
     },
     Variable {
+        name_span: Option<jeti_cst::SourceSpan>,
         var_type: Option<Box<AstType>>,
         init: Option<Box<AstExpr>>,
         is_static: bool,

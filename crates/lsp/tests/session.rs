@@ -204,10 +204,9 @@ int main(void) {
         .collect();
     assert_eq!(
         positions,
-        // The missing `;` on line 2 points at the hole — just past the `1`
-        // (character 13), where clang's caret sits for `expected ';' at end
-        // of declaration`, not at the `1` itself.
-        vec![(1, 4), (2, 13)],
+        // The unused declaration on line 2 points at `a`; the missing `;`
+        // points at the hole just past the `1` (character 13).
+        vec![(1, 4), (2, 8), (2, 13)],
         "diagnostics must read in source order: {published}"
     );
 

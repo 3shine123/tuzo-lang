@@ -25,6 +25,8 @@ pub struct SourceFile {
     pub line_starts: Vec<usize>,
     /// Total byte length of the source text.
     pub len: usize,
+    /// Original source text, retained for exact token provenance checks.
+    pub text: String,
 }
 
 impl SourceFile {
@@ -206,6 +208,7 @@ impl SourceRegistry {
             path: path.to_string(),
             line_starts,
             len: text.len(),
+            text: text.to_string(),
         });
         id
     }
@@ -283,6 +286,25 @@ pub struct SourceSpan {
 impl SourceSpan {
     pub fn is_synthetic(&self) -> bool {
         self.origin == SpanOrigin::Synthetic
+    }
+
+    /// Return the exact original source slice when this span is real and its
+    /// recorded byte offsets agree with its line/column coordinates.
+    pub fn source_text<'a>(&self, map: &'a SourceMap) -> Option<&'a str> {
+        if self.is_synthetic() {
+            return None;
+        }
+        let file = map.registry.get(self.file)?;
+        let start = self.start_byte?;
+        let end = self.end_byte?;
+        if start > end || end > file.text.len() || !file.text.is_char_boundary(start)
+            || !file.text.is_char_boundary(end)
+            || file.line_col_to_offset(self.start_line, self.start_col) != Some(start)
+            || file.line_col_to_offset(self.end_line, self.end_col) != Some(end)
+        {
+            return None;
+        }
+        file.text.get(start..end)
     }
 
     /// A zero-width span at one position (what a line-level resolution can
@@ -393,6 +415,11 @@ impl SourceMap {
 
     pub fn registry(&self) -> &SourceRegistry {
         &self.registry
+    }
+
+    /// Return the exact source snapshot registered during preprocessing.
+    pub fn source_text(&self, path: &str) -> Option<&str> {
+        self.registry.files.iter().find(|file| file.path == path).map(|file| file.text.as_str())
     }
 
     /// Attach the column-provenance runs the macro expander reported.
@@ -810,12 +837,17 @@ mod tests {
         assert_eq!(s.end_byte, Some(19));
         assert_eq!(s.origin, SpanOrigin::Source);
         assert!(!s.is_synthetic());
+        assert_eq!(s.source_text(&sm), Some("aaa\nbb"));
+        let mut invalid = s;
+        invalid.end_byte = Some(usize::MAX);
+        assert_eq!(invalid.source_text(&sm), None);
 
         // An unmapped inline line degrades to a synthetic point (file 0).
         let s2 = sm.span_from_inline((9, 1), (9, 4));
         assert_eq!(s2.file, 0);
         assert!(s2.is_synthetic());
         assert_eq!(s2.start_byte, None);
+        assert_eq!(s2.source_text(&sm), None);
     }
 
     #[test]

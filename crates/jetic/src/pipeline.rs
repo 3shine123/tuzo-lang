@@ -4,7 +4,7 @@ use std::io::IsTerminal;
 use jeti_parser::parser::Parser;
 use jeti_binder::Binder;
 use jeti_elaborator::Elaborator;
-use jeti_codegen::{emit_unit_with_headers_mapped, emit_bridge_header};
+use jeti_codegen::{emit_unit_with_headers_provenance, emit_bridge_header};
 use jeti_preprocessor::Preprocessor;
 use jeti_symbol::SymbolTable;
 use jeti_ast::ast::*;
@@ -117,14 +117,16 @@ pub struct Pipeline {
     /// generated C (plan 阶段 2), so clang diagnostics point back at the
     /// `.jeti`/`.hje`. `-fno-line-directives` turns it off.
     pub line_directives: bool,
-    /// `-np-map` (plan 阶段 4): extract a versioned sidecar source map from
-    /// the FINAL generated C. The map is stashed in [`Pipeline::last_source_map`]
-    /// for the CLI driver, which decides where (and whether) it lands on disk.
+    /// Extract a source map from the final generated C when sidecar output is
+    /// requested or when line directives are disabled and clang needs location mapping.
     pub jeti_map: bool,
     /// Sidecar map extracted during the last [`Pipeline::transpile`] call
     /// (only when [`Pipeline::jeti_map`] is set). `generated.path` is left
     /// empty here — the CLI driver fills in the real `.c` output location.
     pub last_source_map: Option<jeti_cst::source_map_file::SourceMapFile>,
+    /// Exact source snapshots used during preprocessing, keyed by source path.
+    /// These are used for diagnostic remapping without rereading mutable files.
+    pub last_source_contents: Vec<(String, String)>,
     /// Generic specializations the last [`Pipeline::transpile`] demanded, as
     /// rendered `Base<Args>` spellings (sorted, deduped). Includes the
     /// transitive demands derived while cloning a template body, so a multi-TU
@@ -163,6 +165,7 @@ impl Pipeline {
             line_directives: true,
             jeti_map: false,
             last_source_map: None,
+            last_source_contents: Vec::new(),
             last_generic_demands: Vec::new(),
         }
     }
@@ -440,8 +443,13 @@ impl Pipeline {
     }
 
     pub fn transpile(&mut self, source: &str, filename: &str) -> Result<String, String> {
+        self.last_source_map = None;
+        self.last_source_contents.clear();
         let Prepared { pre, cst, parser_diags, parser_has_error } =
             self.prepare(source, filename)?;
+        self.last_source_contents = pre.source_map.registry().files.iter()
+            .map(|file| (file.path.clone(), file.text.clone()))
+            .collect();
         // A file that does not parse is never compiled — but it *is* analyzed the
         // rest of the way, so the terminal prints what the editor publishes: the
         // parse diagnostics plus whatever the recovered CST lets the later stages
@@ -750,20 +758,30 @@ impl Pipeline {
         // (mapped through the preprocessor's SourceMap) so clang diagnostics
         // point back at the .jeti/.hje. Off by default; -rewrite-jeti output
         // follows the same flag (a reviewer can inspect the directives).
-        let line_sm = if self.line_directives { Some(&pre.source_map) } else { None };
-        let c_code = emit_unit_with_headers_mapped(&cg, &pre.c_headers, &self.search_dirs, self.no_libc, self.backend, !self.no_comments, self.eh_checked, line_sm);
+        let emitted = emit_unit_with_headers_provenance(
+            &cg,
+            &pre.c_headers,
+            &self.search_dirs,
+            self.no_libc,
+            self.backend,
+            !self.no_comments,
+            self.eh_checked,
+            Some(&pre.source_map),
+            self.line_directives,
+        );
+        let c_code = emitted.code;
 
         // 阶段 4: `-np-map` extracts the sidecar source map from the FINAL
         // generated text — after every emission-time buffer surgery — so all
         // offsets are byte-exact against what reaches disk. The `#line` stream
         // is the shared ground truth of the C preprocessor and the extractor.
-        if self.jeti_map {
-            let src_pairs = vec![(filename.to_string(), source.to_string())];
+        if self.jeti_map || !self.line_directives {
             let opts = jeti_codegen::source_map_extract::ExtractOptions {
                 // The CLI driver knows the real `.c` output path and fills it in.
                 generated_path: String::new(),
                 primary_source: filename.to_string(),
-                source_contents: &src_pairs,
+                source_contents: &self.last_source_contents,
+                token_mappings: &emitted.token_mappings,
             };
             self.last_source_map = Some(jeti_codegen::source_map_extract::extract_source_map(&c_code, &opts));
         }

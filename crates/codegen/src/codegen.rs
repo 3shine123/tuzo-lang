@@ -20,6 +20,25 @@ struct LineCtx {
     sm: SourceMap,
     cur_file: String,
     cur_line: u32,
+    emit_lines: bool,
+    token_sources: Vec<(u64, String, u64, u64)>,
+    next_token_id: u64,
+    token_prefix: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct EmittedTokenMapping {
+    pub c_start: u64,
+    pub c_end: u64,
+    pub source_path: String,
+    pub src_start: u64,
+    pub src_end: u64,
+}
+
+#[derive(Debug, Clone)]
+pub struct EmittedC {
+    pub code: String,
+    pub token_mappings: Vec<EmittedTokenMapping>,
 }
 
 thread_local! {
@@ -45,6 +64,7 @@ fn maybe_emit_line(flat_line: usize, out: &mut String) {
     LINE_CTX.with(|c| {
         let mut c = c.borrow_mut();
         let Some(ctx) = c.as_mut() else { return };
+        if !ctx.emit_lines { return; }
         let (file, line) = ctx.sm.locate(flat_line);
         let (target_file, target_line) = if file.is_empty() {
             (SYNTHETIC_FILE.to_string(), 1)
@@ -642,6 +662,7 @@ pub struct CgExpr {
 #[derive(Debug, Clone)]
 pub enum CgExprData {
     Int(i64), Float(f64), FloatRaw(String), String(String), Char(u8), Ident(String),
+    SourceIdent { name: String, end_line: usize, end_col: usize },
     Unary { op_str: String, operand: Box<CgExpr>, is_postfix: bool },
     Binary { op_str: String, left: Box<CgExpr>, right: Box<CgExpr> },
     Assign { target: Box<CgExpr>, value: Box<CgExpr> },
@@ -2039,7 +2060,7 @@ fn convert_expr(ae: &AstExpr, class_infos: &std::collections::BTreeMap<String, C
         AstExprData::Char(val) => CgExpr { kind: CgExprKind::Char, type_str, line, col, data: CgExprData::Char(*val) },
         AstExprData::Bool(val) => CgExpr { kind: CgExprKind::Int, type_str, line, col, data: CgExprData::Int(if *val { 1 } else { 0 }) },
         AstExprData::VarRef { name, .. } => {
-            CgExpr { kind: CgExprKind::Ident, type_str, line, col, data: CgExprData::Ident(name.clone()) }
+            CgExpr { kind: CgExprKind::Ident, type_str, line, col, data: CgExprData::SourceIdent { name: name.clone(), end_line: ae.end_line, end_col: ae.end_col } }
         },
         AstExprData::IvarRef { ivar, obj, cls, .. } => {
             let field = ivar.clone().unwrap_or_default();
@@ -6956,7 +6977,7 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
     }
     fn rewrite_expr(e: &mut CgExpr, bv: &std::collections::HashSet<String>) {
         match &mut e.data {
-            CgExprData::Ident(name) => {
+            CgExprData::Ident(name) | CgExprData::SourceIdent { name, .. } => {
                 if bv.contains(name.as_str()) {
                     let name_clone = name.clone();
                     *e = CgExpr {
@@ -7400,6 +7421,37 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
             let _ = write!(out, "'{}'", escaped);
         }
         CgExprData::Ident(s) => { out.push_str(s); }
+        CgExprData::SourceIdent { name, end_line, end_col } => {
+            let mut marker = None;
+            LINE_CTX.with(|cell| {
+                let mut slot = cell.borrow_mut();
+                let Some(ctx) = slot.as_mut() else { return };
+                let span = ctx.sm.span_from_node(
+                    (e.line as u32, e.col as u32),
+                    (*end_line as u32, *end_col as u32),
+                );
+                if span.source_text(&ctx.sm) != Some(name.as_str()) {
+                    return;
+                }
+                let Some(src_start) = span.start_byte else { return };
+                let Some(src_end) = span.end_byte else { return };
+                let id = ctx.next_token_id;
+                ctx.next_token_id += 1;
+                ctx.token_sources.push((
+                    id,
+                    ctx.sm.registry().path_of(span.file).to_string(),
+                    src_start as u64,
+                    src_end as u64,
+                ));
+                marker = Some((ctx.token_prefix.clone(), id));
+            });
+            if let Some((prefix, id)) = marker {
+                let _ = write!(out, "{}{}__*/", prefix, id);
+                out.push_str(name);
+            } else {
+                out.push_str(name);
+            }
+        }
         CgExprData::Raw(s) => { out.push_str(s); }
         CgExprData::Unary { op_str, operand, is_postfix } => {
             if *is_postfix {
@@ -8641,16 +8693,29 @@ fn normalize_t_sentinels_text(c: &str) -> String {
 /// emission (RAII so nested or repeated emissions cannot leak state).
 struct LineCtxGuard;
 impl LineCtxGuard {
-    fn install(sm: Option<&SourceMap>) -> Option<Self> {
-        let sm = sm?;
+    fn install(sm: &SourceMap, emit_lines: bool, c_headers: &[String]) -> Self {
+        let mut generation = 0u64;
+        let token_prefix = loop {
+            let prefix = format!("/*__JETI_SOURCE_TOKEN_{}_", generation);
+            if !sm.registry().files.iter().any(|file| file.text.contains(&prefix))
+                && !c_headers.iter().any(|header| header.contains(&prefix))
+            {
+                break prefix;
+            }
+            generation += 1;
+        };
         LINE_CTX.with(|c| {
             *c.borrow_mut() = Some(LineCtx {
                 sm: sm.clone(),
                 cur_file: String::new(),
                 cur_line: 0,
+                emit_lines,
+                token_sources: Vec::new(),
+                next_token_id: 0,
+                token_prefix,
             });
         });
-        Some(LineCtxGuard)
+        LineCtxGuard
     }
 }
 impl Drop for LineCtxGuard {
@@ -8667,8 +8732,12 @@ pub fn emit_unit_with_headers(unit: &CgUnit, c_headers: &[String], search_dirs: 
 /// (plan 阶段 2): passing `Some(source_map)` makes every statement's mapped
 /// source position a `#line` directive in the generated C.
 pub fn emit_unit_with_headers_mapped(unit: &CgUnit, c_headers: &[String], search_dirs: &[String], freestanding: bool, backend: Backend, comments: bool, eh_checked: bool, source_map: Option<&SourceMap>) -> String {
+    emit_unit_with_headers_provenance(unit, c_headers, search_dirs, freestanding, backend, comments, eh_checked, source_map, true).code
+}
+
+pub fn emit_unit_with_headers_provenance(unit: &CgUnit, c_headers: &[String], search_dirs: &[String], freestanding: bool, backend: Backend, comments: bool, eh_checked: bool, source_map: Option<&SourceMap>, emit_line_directives: bool) -> EmittedC {
     CURRENT_BACKEND.store(backend as u8, Ordering::Relaxed);
-    let _line_guard = LineCtxGuard::install(source_map);
+    let _line_guard = source_map.map(|sm| LineCtxGuard::install(sm, emit_line_directives, c_headers));
     // Metadata linkage: the default is `weak`, so the
     // many per-TU copies of a class's vtable / meta-vtable / getClass coalesce
     // to one. Ownership (rule R2 — `CgUnit::owned_classes`) decides which
@@ -10015,11 +10084,96 @@ pub fn emit_unit_with_headers_mapped(unit: &CgUnit, c_headers: &[String], search
         }
     }
 
-    normalize_t_sentinels_text(&out)
+    let normalized = normalize_t_sentinels_text(&out);
+    let (token_sources, token_prefix) = LINE_CTX.with(|cell| {
+        cell.borrow().as_ref().map(|ctx| (ctx.token_sources.clone(), ctx.token_prefix.clone())).unwrap_or_default()
+    });
+    let (code, token_mappings) = if token_prefix.is_empty() {
+        (normalized, Vec::new())
+    } else {
+        strip_source_token_markers(&normalized, &token_sources, &token_prefix)
+    };
+    EmittedC { code, token_mappings }
+}
+
+fn strip_source_token_markers(
+    text: &str,
+    sources: &[(u64, String, u64, u64)],
+    prefix: &str,
+) -> (String, Vec<EmittedTokenMapping>) {
+    let mut code = String::with_capacity(text.len());
+    let mut mappings = Vec::new();
+    let mut rest = text;
+    while let Some(marker_start) = rest.find(prefix) {
+        let after_marker = &rest[marker_start..];
+        let Some(marker_end_rel) = after_marker.find("__*/") else {
+            code.push_str(rest);
+            return (code, mappings);
+        };
+        let marker_end = marker_start + marker_end_rel + 4;
+        let id_text = &rest[marker_start + prefix.len()..marker_end - 4];
+        let Ok(id) = id_text.parse::<u64>() else {
+            code.push_str(&rest[..marker_end]);
+            rest = &rest[marker_end..];
+            continue;
+        };
+        let Some((_, path, src_start, src_end)) = sources.iter().find(|entry| entry.0 == id) else {
+            code.push_str(&rest[..marker_end]);
+            rest = &rest[marker_end..];
+            continue;
+        };
+        let after = &rest[marker_end..];
+        let token_len = src_end.saturating_sub(*src_start) as usize;
+        let token = after.get(..token_len);
+        if token.is_none_or(|token| token.is_empty() || !token.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')) {
+            code.push_str(&rest[..marker_end]);
+            rest = after;
+            continue;
+        }
+        code.push_str(&rest[..marker_start]);
+        let token_start = code.len();
+        rest = after;
+        code.push_str(token.unwrap());
+        mappings.push(EmittedTokenMapping {
+            c_start: token_start as u64,
+            c_end: (token_start + token_len) as u64,
+            source_path: path.clone(),
+            src_start: *src_start,
+            src_end: *src_end,
+        });
+        rest = &rest[token_len..];
+    }
+    code.push_str(rest);
+    (code, mappings)
 }
 
 pub fn emit_unit(unit: &CgUnit) -> String {
     emit_unit_with_headers(unit, &[], &[], false, Backend::Portable, false, false)
+}
+
+#[cfg(test)]
+mod source_token_marker_tests {
+    use super::*;
+
+    #[test]
+    fn marker_prefix_avoids_imported_source_and_preserves_raw_text() {
+        let raw = "/*__JETI_SOURCE_TOKEN_0_0__*/raw";
+        let mut registry = jeti_cst::source_map::SourceRegistry::new();
+        registry.add("main.jeti", "int value;");
+        registry.add("imported.hje", raw);
+        let sm = SourceMap::from_regions(Vec::new(), registry);
+        let _guard = LineCtxGuard::install(&sm, false, &[]);
+        let prefix = LINE_CTX.with(|cell| cell.borrow().as_ref().unwrap().token_prefix.clone());
+        assert_eq!(prefix, "/*__JETI_SOURCE_TOKEN_1_");
+        let text = format!("{} {}0__*/value", raw, prefix);
+        let sources = vec![(0, "main.jeti".into(), 4, 9)];
+        let (code, mappings) = strip_source_token_markers(&text, &sources, &prefix);
+        assert_eq!(code, format!("{} value", raw));
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(&code[mappings[0].c_start as usize..mappings[0].c_end as usize], "value");
+        let unknown = format!("{}99__*/value", prefix);
+        assert_eq!(strip_source_token_markers(&unknown, &sources, &prefix).0, unknown);
+    }
 }
 
 /// Generate a C bridge header so plain C code can call Jeti methods without

@@ -1391,6 +1391,7 @@ mod tests {
             line: 1,
             col: 1,
             data: AstDeclData::Variable {
+                name_span: None,
                 var_type: None,
                 init: Some(Box::new(init)),
                 is_static: false,

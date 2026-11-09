@@ -599,7 +599,7 @@ static void sec4_control_runtime(void) {
         last = item;
     }
     printf("4.1 forin %d %s\n", seen, [last UTF8String]);
-
+    
     // 4.2 嵌套 for-in + 空数组（体不执行）
     NSArray *outer = @[ @1, @2 ];
     int pairs = 0;
@@ -695,6 +695,7 @@ static void sec4_control_runtime(void) {
         pooled += [p1 length];
     }
     printf("4.12 pool %d\n", pooled);
+    
 
     // （4.13–4.14 已删：@defer 是 jeti 专属；ObjC 对应惯用法是 @try/@finally）
     // （4.15 已删：@noarc 块是 jeti 专属；本文件面向 -fobjc-arc 编译）

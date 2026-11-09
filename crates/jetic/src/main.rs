@@ -1,8 +1,30 @@
 use std::env;
 use std::fs;
 use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static NEXT_CLANG_C_FILE: AtomicU64 = AtomicU64::new(0);
+
+fn write_clang_temp_file(contents: &str) -> std::io::Result<PathBuf> {
+    loop {
+        let id = NEXT_CLANG_C_FILE.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("jetic-{}-{}.c", std::process::id(), id));
+        match fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                if let Err(error) = file.write_all(contents.as_bytes()) {
+                    let _ = fs::remove_file(&path);
+                    return Err(error);
+                }
+                return Ok(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+}
+use jeti_cst::source_map_file::SourceMapFile;
 
 /// Collect concrete generic spellings from source text for a multi-TU build.
 /// This is deliberately conservative: only angle-bracket forms whose argument
@@ -860,7 +882,96 @@ fn foundation_impl_scan(
     false
 }
 
-fn compile_to_binary(cc: &[String], c_code: &str, bin_path: &str, include_dirs: &[String], lib_dirs: &[String], libs: &[String], asm_files: &[String], extra_c_files: &[String], extra_objects: &[String], frameworks: &[String], arch: Option<&str>, verbose: bool, no_libc: bool, nostdinc: bool, shared: bool, foundation_impl_inlined: bool, debug_symbols: bool, opt_level: Option<&str>, dead_strip: bool, eh_checked: bool) {
+fn clang_line_column_to_offset(text: &str, line_no: usize, column_no: usize) -> Option<usize> {
+    if line_no == 0 || column_no == 0 {
+        return None;
+    }
+    let line_start = text.split_inclusive('\n').take(line_no - 1).try_fold(0usize, |sum, line| sum.checked_add(line.len()))?;
+    let line = text.split_inclusive('\n').nth(line_no - 1)?;
+    let line = line.strip_suffix('\n').unwrap_or(line);
+    let line = line.strip_suffix('\r').unwrap_or(line);
+    let offset = column_no - 1;
+    (offset <= line.len() && line.is_char_boundary(offset)).then(|| line_start + offset)
+}
+
+fn remap_clang_diagnostics(
+    diagnostics: &str,
+    c_text: &str,
+    map: &SourceMapFile,
+    source_contents: &[(String, String)],
+) -> String {
+    let mut output = String::with_capacity(diagnostics.len());
+    for line in diagnostics.split_inclusive('\n') {
+        let physical_rest = (!map.generated.path.is_empty())
+            .then(|| line.strip_prefix(&format!("{}:", map.generated.path)))
+            .flatten();
+        let logical = map.sources.iter().find_map(|source| {
+            line.strip_prefix(&format!("{}:", source.path)).map(|rest| (source, rest))
+        });
+        let Some(rest) = physical_rest.or_else(|| logical.map(|(_, rest)| rest)) else {
+            output.push_str(line);
+            continue;
+        };
+        let Some((line_text, rest)) = rest.split_once(':') else {
+            output.push_str(line);
+            continue;
+        };
+        let Some((col_text, tail)) = rest.split_once(':') else {
+            output.push_str(line);
+            continue;
+        };
+        let (Ok(source_line), Ok(col_no)) = (line_text.parse::<u32>(), col_text.parse::<usize>()) else {
+            output.push_str(line);
+            continue;
+        };
+        let c_offset = if physical_rest.is_some() {
+            clang_line_column_to_offset(c_text, source_line as usize, col_no)
+        } else {
+            let mut candidates = map.mappings.iter().filter_map(|mapping| {
+                if mapping.synthetic || mapping.src_id != Some(logical?.0.id) {
+                    return None;
+                }
+                let start = mapping.src_line_start?;
+                let end = mapping.src_line_end?;
+                if source_line < start || source_line > end {
+                    return None;
+                }
+                let c_line = mapping.c_start_line.checked_add(source_line - start)?;
+                (c_line <= mapping.c_end_line).then_some(c_line)
+            });
+            let first = candidates.next();
+            if candidates.next().is_some() {
+                None
+            } else {
+                first.and_then(|line| clang_line_column_to_offset(c_text, line as usize, col_no))
+            }
+        };
+        let Some(c_offset) = c_offset else { output.push_str(line); continue };
+        let Some((src_id, src_offset)) = map.source_offset(c_offset as u64) else {
+            output.push_str(line);
+            continue;
+        };
+        let Some(source) = map.sources.iter().find(|entry| entry.id == src_id) else {
+            output.push_str(line);
+            continue;
+        };
+        let Some((_, source_text)) = source_contents.iter().find(|(path, _)| path == &source.path) else {
+            output.push_str(line);
+            continue;
+        };
+        let Ok(offset) = usize::try_from(src_offset) else { output.push_str(line); continue };
+        if offset > source_text.len() || !source_text.is_char_boundary(offset) {
+            output.push_str(line);
+            continue;
+        }
+        let source_line = source_text[..offset].bytes().filter(|byte| *byte == b'\n').count() + 1;
+        let source_col = offset - source_text[..offset].rfind('\n').map_or(0, |index| index + 1) + 1;
+        output.push_str(&format!("{}:{}:{}:{}", source.path, source_line, source_col, tail));
+    }
+    output
+}
+
+fn compile_to_binary(cc: &[String], c_code: &str, bin_path: &str, include_dirs: &[String], lib_dirs: &[String], libs: &[String], asm_files: &[String], extra_c_files: &[String], extra_objects: &[String], frameworks: &[String], arch: Option<&str>, verbose: bool, no_libc: bool, nostdinc: bool, shared: bool, foundation_impl_inlined: bool, debug_symbols: bool, opt_level: Option<&str>, dead_strip: bool, eh_checked: bool, source_map: Option<&SourceMapFile>, source_contents: &[(String, String)], sidecar_path: Option<&str>) {
     // Compiler may be multi-word (e.g. `zig cc`): program + leading args.
     let program = cc.first().map(|s| s.as_str()).unwrap_or("clang");
     let cc_extra: Vec<String> = cc.get(1..).unwrap_or(&[]).to_vec();
@@ -881,7 +992,27 @@ fn compile_to_binary(cc: &[String], c_code: &str, bin_path: &str, include_dirs: 
     // silence even this).
     let has_file_inputs =
         !extra_c_files.is_empty() || !extra_objects.is_empty() || !asm_files.is_empty();
-    let mut clang_args = vec!["-x".to_string(), "c".to_string(), "-".to_string()];
+    let clang_c = c_code.to_string();
+    let clang_c_path = match write_clang_temp_file(&clang_c) {
+        Ok(path) => path,
+        Err(e) => {
+            eprintln!("\x1b[1;31merror:\x1b[0m cannot write temporary C file: {}", e);
+            std::process::exit(1);
+        }
+    };
+    let clang_c_path = clang_c_path.to_string_lossy().to_string();
+    let mut compile_map = source_map.cloned();
+    if let Some(map) = compile_map.as_mut() {
+        map.generated.path = clang_c_path.clone();
+        if let Some(path) = sidecar_path {
+            if let Err(error) = fs::write(path, map.to_json()) {
+                let _ = fs::remove_file(&clang_c_path);
+                eprintln!("error: cannot write {}: {}", path, error);
+                std::process::exit(1);
+            }
+        }
+    }
+    let mut clang_args = vec!["-x".to_string(), "c".to_string(), clang_c_path.clone()];
     if has_file_inputs {
         clang_args.push("-x".to_string());
         clang_args.push("none".to_string());
@@ -1097,38 +1228,30 @@ fn compile_to_binary(cc: &[String], c_code: &str, bin_path: &str, include_dirs: 
     // the front end doesn't catch yet. The generated C must be warning-clean
     // for a clean .jeti — fix codegen at the source instead of silencing cc.
 
-    let mut child = match Command::new(program)
-        .args(&cc_extra)
-        .args(&clang_args)
-        .stdin(Stdio::piped())        .spawn()
-    {
-        Ok(c) => c,
+    let output = match Command::new(program).args(&cc_extra).args(&clang_args).output() {
+        Ok(output) => output,
         Err(e) => {
+            let _ = fs::remove_file(&clang_c_path);
             eprintln!("\x1b[1;31merror:\x1b[0m failed to execute clang: {}", e);
             std::process::exit(1);
         }
     };
-
-    if let Some(mut stdin) = child.stdin.take() {
-        if let Err(e) = stdin.write_all(c_code.as_bytes()) {
-            eprintln!("\x1b[1;31merror:\x1b[0m failed to write to clang stdin: {}", e);
-            std::process::exit(1);
-        }
-        if verbose { eprintln!("[jetic]   wrote {} bytes to clang", c_code.len()); }
-    }
-    if verbose { eprintln!("[jetic]   waiting for clang..."); }
-
-    let status = match child.wait() {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("\x1b[1;31merror:\x1b[0m clang failed: {}", e);
-            std::process::exit(1);
-        }
+    let render = |bytes: &[u8]| {
+        let Ok(diagnostics) = std::str::from_utf8(bytes) else { return bytes.to_vec() };
+        compile_map.as_ref().map_or_else(|| bytes.to_vec(), |map| {
+            remap_clang_diagnostics(diagnostics, &clang_c, map, source_contents).into_bytes()
+        })
     };
-
-    if verbose { eprintln!("[jetic]   clang finished with status: {}", status); }
-
-    if !status.success() {
+    let rendered_stdout = render(&output.stdout);
+    let rendered_stderr = render(&output.stderr);
+    let stdout_result = std::io::stdout().write_all(&rendered_stdout);
+    let stderr_result = std::io::stderr().write_all(&rendered_stderr);
+    let _ = fs::remove_file(&clang_c_path);
+    if let Err(error) = stdout_result.and(stderr_result) {
+        eprintln!("error: cannot forward compiler output: {}", error);
+        std::process::exit(1);
+    }
+    if !output.status.success() {
         eprintln!("Compilation failed");
         std::process::exit(1);
     }
@@ -2023,7 +2146,7 @@ fn main() {
     pipeline.line_directives = !args.iter().any(|a| a == "-fno-line-directives" || a == "--fno-line-directives");
     // `-np-map` (plan 阶段 4): the pipeline extracts the sidecar from the final
     // generated C; the CLI decides where (and whether) it lands on disk.
-    pipeline.jeti_map = jeti_map;
+    pipeline.jeti_map = jeti_map || mode != "rewrite";
 
     let c_code = match pipeline.transpile(&source, &input_path) {
         Ok(code) => code,
@@ -2101,24 +2224,22 @@ fn main() {
         }
     }
 
+    let compile_source_map = if mode != "rewrite" { pipeline.last_source_map.clone() } else { None };
+
     // Plan 阶段 4: write the versioned sidecar source map (.jeti.map) next to
     // the .jeti source. The generated C's location differs per mode:
-    // -rewrite-jeti writes a real .c; compile/run pipe the C to the compiler
-    // through stdin (recorded as "<stdin>" — the content hash still ties the
-    // map to the exact C bytes that were built).
-    if jeti_map {
-        if let Some(mut map) = pipeline.last_source_map.take() {
-            map.generated.path = if mode == "rewrite" {
-                output.clone().unwrap_or_else(|| {
-                    if input_path.ends_with(".jeti") {
-                        Path::new(&input_path).with_extension("c").display().to_string()
-                    } else {
-                        input_path.clone() + ".c"
-                    }
-                })
-            } else {
-                "<stdin>".to_string()
-            };
+    // -rewrite-jeti writes a real .c; compile/run use a temporary named C file
+    // so clang diagnostics have a stable file/line/column location.
+    let compile_sidecar_path = (jeti_map && mode != "rewrite").then(|| format!("{}.map", input_path));
+    if jeti_map && mode == "rewrite" {
+        if let Some(mut map) = pipeline.last_source_map.clone() {
+            map.generated.path = output.clone().unwrap_or_else(|| {
+                if input_path.ends_with(".jeti") {
+                    Path::new(&input_path).with_extension("c").display().to_string()
+                } else {
+                    input_path.clone() + ".c"
+                }
+            });
             let sidecar_path = format!("{}.map", input_path);
             if let Some(parent) = Path::new(&sidecar_path).parent() {
                 if !parent.as_os_str().is_empty() {
@@ -2173,7 +2294,7 @@ fn main() {
                 p.to_string_lossy().to_string()
             });
 
-            compile_to_binary(&cc, &c_code, &bin_path, &include_dirs, &lib_dirs, &libs, &asm_files, &extra_c_files, &extra_objects, &frameworks, arch.as_deref(), verbose, no_libc, nostdinc, false, foundation_impl_inlined, debug_symbols, opt_level.as_deref(), dead_strip, eh_checked);
+            compile_to_binary(&cc, &c_code, &bin_path, &include_dirs, &lib_dirs, &libs, &asm_files, &extra_c_files, &extra_objects, &frameworks, arch.as_deref(), verbose, no_libc, nostdinc, false, foundation_impl_inlined, debug_symbols, opt_level.as_deref(), dead_strip, eh_checked, compile_source_map.as_ref(), &pipeline.last_source_contents, compile_sidecar_path.as_deref());
 
             for t in &extra_c_files {
                 let _ = fs::remove_file(t);
@@ -2224,11 +2345,120 @@ fn main() {
                 || bin_path.ends_with(".so")
                 || bin_path.ends_with(".dll");
 
-            compile_to_binary(&cc, &c_code, &bin_path, &include_dirs, &lib_dirs, &libs, &asm_files, &extra_c_files, &extra_objects, &frameworks, arch.as_deref(), verbose, no_libc, nostdinc, shared, foundation_impl_inlined, debug_symbols, opt_level.as_deref(), dead_strip, eh_checked);
+            compile_to_binary(&cc, &c_code, &bin_path, &include_dirs, &lib_dirs, &libs, &asm_files, &extra_c_files, &extra_objects, &frameworks, arch.as_deref(), verbose, no_libc, nostdinc, shared, foundation_impl_inlined, debug_symbols, opt_level.as_deref(), dead_strip, eh_checked, compile_source_map.as_ref(), &pipeline.last_source_contents, compile_sidecar_path.as_deref());
 
             for t in &extra_c_files {
                 let _ = fs::remove_file(t);
             }
         }
+    }
+}
+#[cfg(test)]
+mod clang_diagnostic_mapping_tests {
+    use super::*;
+    use std::process::Stdio;
+    use jeti_cst::source_map_file::{ColumnMapping, GeneratedArtifact, SourceEntry};
+
+    #[test]
+    fn clang_columns_count_utf8_bytes_and_reject_non_boundary_offsets() {
+        let text = "int café; nope\n";
+        let column = text.find("nope").unwrap() + 1;
+        assert_eq!(clang_line_column_to_offset(text, 1, column), text.find("nope"));
+        assert_eq!(clang_line_column_to_offset("éx\n", 1, 2), None);
+        assert_eq!(clang_line_column_to_offset(text, 1, 0), None);
+        assert_eq!(clang_line_column_to_offset(text, 2, 1), None);
+    }
+
+    #[test]
+    fn remapper_uses_line_directives_and_exact_token_ranges() {
+        let source_path = "source.jeti";
+        let source_text = "/* é */ int nope;\n";
+        let c_text = "#line 40 \"source.jeti\"\n    int nope;\n";
+        let c_start = c_text.find("nope").unwrap() as u64;
+        let source_start = source_text.find("nope").unwrap() as u64;
+        let map = SourceMapFile {
+            version: 1,
+            generator: "test".into(),
+            primary_source: source_path.into(),
+            generated: GeneratedArtifact { path: "test.c".into(), hash: String::new() },
+            sources: vec![SourceEntry { id: 0, path: source_path.into(), hash: String::new() }],
+            mappings: vec![jeti_cst::source_map_file::Mapping {
+                c_start: 20,
+                c_end: c_text.len() as u64,
+                c_start_line: 2,
+                c_start_col: 1,
+                c_end_line: 3,
+                c_end_col: 1,
+                src_id: Some(0),
+                src_line_start: Some(40),
+                src_line_end: Some(40),
+                kind: "source".into(),
+                synthetic: false,
+            }],
+            column_mappings: vec![ColumnMapping {
+                c_start,
+                c_end: c_start + 4,
+                src_id: 0,
+                src_start: source_start,
+                src_end: source_start + 4,
+            }],
+        };
+        let sources = vec![(source_path.into(), source_text.into())];
+        let diagnostics = "source.jeti:40:10: error: bad\nsource.jeti:40:1: warning: synthetic\nexternal.c:1:1: error: external\n";
+        let expected = "source.jeti:1:15: error: bad\nsource.jeti:40:1: warning: synthetic\nexternal.c:1:1: error: external\n";
+        assert_eq!(remap_clang_diagnostics(diagnostics, c_text, &map, &sources), expected);
+        assert_eq!(remap_clang_diagnostics(diagnostics, c_text, &map, &[]), diagnostics);
+        let physical = "test.c:2:10: error: bad\n";
+        assert_eq!(remap_clang_diagnostics(physical, c_text, &map, &sources), "source.jeti:1:15: error: bad\n");
+        let mut ambiguous = map.clone();
+        ambiguous.mappings.push(map.mappings[0].clone());
+        assert_eq!(remap_clang_diagnostics(diagnostics, c_text, &ambiguous, &sources), diagnostics);
+    }
+
+    #[test]
+    fn clang_line_directives_preserve_logical_file_line_and_utf8_byte_column() {
+        let mut command = Command::new("clang");
+        command.args(["-x", "c", "-fsyntax-only", "-"]);
+        let source = "int main(void) {\n    const char *s = \"é\"; return missing;\n}\n";
+        let c_source = format!("#line 70 \"imported.hje\"\n{}", source);
+        let output = command.stdin(Stdio::piped()).stderr(Stdio::piped()).stdout(Stdio::null());
+        let mut child = output.spawn().unwrap();
+        child.stdin.take().unwrap().write_all(c_source.as_bytes()).unwrap();
+        let result = child.wait_with_output().unwrap();
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(stderr.contains("imported.hje:71:"), "{stderr}");
+        let physical_column = source.lines().nth(1).unwrap().find("missing").unwrap() + 1;
+        assert!(stderr.contains(&format!("imported.hje:71:{}:", physical_column)), "{stderr}");
+        assert!(stderr.contains("missing"), "{stderr}");
+    }
+
+    #[test]
+    fn emitted_c_diagnostic_maps_back_using_only_compilation_snapshot() {
+        let imported_text = "int imported(void) { /* é */ return missing; }\n";
+        let imported = std::env::temp_dir().join(format!(
+            "diagnostic-snapshot-{}-{}.jeti", std::process::id(), NEXT_CLANG_C_FILE.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::write(&imported, imported_text).unwrap();
+        let imported_path = imported.to_str().unwrap();
+        let source = format!("#import \"{}\"\nint main(void) {{ return imported(); }}\n", imported_path);
+        let mut pipeline = Pipeline::new();
+        pipeline.no_checker = true;
+        pipeline.jeti_map = true;
+        let result = pipeline.transpile(&source, "memory-only.jeti");
+        fs::remove_file(&imported).unwrap();
+        let c = result.unwrap();
+        let map = pipeline.last_source_map.as_ref().unwrap();
+        assert!(!map.column_mappings.is_empty());
+        let mut child = Command::new("clang")
+            .args(["-x", "c", "-fsyntax-only", "-"])
+            .stdin(Stdio::piped()).stderr(Stdio::piped()).stdout(Stdio::null())
+            .spawn().unwrap();
+        child.stdin.take().unwrap().write_all(c.as_bytes()).unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(!output.status.success());
+        let diagnostics = String::from_utf8(output.stderr).unwrap();
+        let remapped = remap_clang_diagnostics(&diagnostics, &c, map, &pipeline.last_source_contents);
+        let expected_column = imported_text.find("missing").unwrap() + 1;
+        assert!(remapped.contains(&format!("{}:1:{}:", imported_path, expected_column)), "raw: {diagnostics}\nmapped: {remapped}");
     }
 }

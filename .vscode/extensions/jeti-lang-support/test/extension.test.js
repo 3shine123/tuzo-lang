@@ -385,6 +385,20 @@ async function main() {
     assert.match(diagnostics[0].message, /Expected ';'/);
     console.log(`ok  didOpen → collection has ${diagnostics.length} diagnostic: ${diagnostics[0].message}`);
 
+    // A valid edit must surface unused locals as VS Code warning diagnostics.
+    const unused = 'int main(void) {\n    int new_value = 5;\n    return 0;\n}\n';
+    fire('change', { document: documentFor(file, unused) });
+    const unusedDiagnostics = await waitUntil(() => {
+      const entries = collection().get(uri);
+      return entries?.some((diagnostic) => diagnostic.message === "Unused variable 'new_value'")
+        ? entries
+        : null;
+    }, 'the unused-local warning');
+    const unusedDiagnostic = unusedDiagnostics.find((diagnostic) => diagnostic.message === "Unused variable 'new_value'");
+    assert.strictEqual(unusedDiagnostic.severity, vscode.DiagnosticSeverity.Warning);
+    assert.deepStrictEqual(unusedDiagnostic.range.start, { line: 1, character: 4 });
+    console.log('ok  didChange → unused local rendered as a VS Code warning');
+
     // didChange (full text) → cleared.
     fire('change', { document: documentFor(file, fixed) });
     await waitUntil(() => (collection().get(uri) || []).length === 0, 'cleared diagnostics');

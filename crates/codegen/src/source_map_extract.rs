@@ -22,8 +22,9 @@
 use std::fs;
 
 use jeti_cst::source_map_file::{
-    hash_tag, GeneratedArtifact, Mapping, SourceEntry, SourceMapFile,
+    hash_tag, ColumnMapping, GeneratedArtifact, Mapping, SourceEntry, SourceMapFile,
 };
+use crate::codegen::EmittedTokenMapping;
 
 use crate::codegen::SYNTHETIC_FILE;
 
@@ -36,6 +37,7 @@ pub struct ExtractOptions<'a> {
     /// In-memory contents for source hashing, preferred over disk re-reads:
     /// `(path as spelled in the #line stream, content)` pairs.
     pub source_contents: &'a [(String, String)],
+    pub token_mappings: &'a [EmittedTokenMapping],
 }
 
 struct DirEvent {
@@ -238,6 +240,7 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
         .iter()
         .filter(|e| !e.synthetic)
         .map(|e| e.file.as_str())
+        .chain(opts.token_mappings.iter().map(|mapping| mapping.source_path.as_str()))
         .collect();
     paths.sort_unstable();
     paths.dedup();
@@ -315,6 +318,34 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
     );
     f.sources = sources;
     f.mappings = mappings;
+    f.column_mappings = opts.token_mappings.iter().filter_map(|token| {
+        let src_id = paths.iter().position(|path| *path == token.source_path).map(|id| id as u64)?;
+        let c_start = usize::try_from(token.c_start).ok()?;
+        let c_end = usize::try_from(token.c_end).ok()?;
+        let src_start = usize::try_from(token.src_start).ok()?;
+        let src_end = usize::try_from(token.src_end).ok()?;
+        if c_start >= c_end || c_end > c_text.len() || src_start >= src_end
+            || c_end - c_start != src_end - src_start
+            || !c_text.is_char_boundary(c_start) || !c_text.is_char_boundary(c_end)
+        {
+            return None;
+        }
+        let source = opts.source_contents.iter().find(|(path, _)| path == &token.source_path)?.1.as_bytes();
+        if src_end > source.len()
+            || !std::str::from_utf8(source).ok()?.is_char_boundary(src_start)
+            || !std::str::from_utf8(source).ok()?.is_char_boundary(src_end)
+            || source.get(src_start..src_end)? != c_text.as_bytes().get(c_start..c_end)?
+        {
+            return None;
+        }
+        Some(ColumnMapping {
+            c_start: token.c_start,
+            c_end: token.c_end,
+            src_id,
+            src_start: token.src_start,
+            src_end: token.src_end,
+        })
+    }).collect();
     f
 }
 
@@ -329,7 +360,38 @@ mod tests {
             generated_path: "main.c".into(),
             primary_source: "main.jeti".into(),
             source_contents: contents,
+            token_mappings: &[],
         }
+    }
+
+    #[test]
+    fn token_mappings_are_attached_to_stable_source_ids() {
+        let c_text = "int value;\n";
+        let tokens = vec![EmittedTokenMapping {
+            c_start: 4,
+            c_end: 9,
+            source_path: "main.jeti".into(),
+            src_start: 4,
+            src_end: 9,
+        }];
+        let contents = vec![("main.jeti".to_string(), "int value;\n".to_string())];
+        let opts = ExtractOptions {
+            generated_path: "main.c".into(),
+            primary_source: "main.jeti".into(),
+            source_contents: &contents,
+            token_mappings: &tokens,
+        };
+        let map = extract_source_map(c_text, &opts);
+        assert_eq!(map.sources.len(), 1);
+        assert_eq!(map.sources[0].path, "main.jeti");
+        assert_eq!(map.column_mappings, vec![ColumnMapping {
+            c_start: 4,
+            c_end: 9,
+            src_id: 0,
+            src_start: 4,
+            src_end: 9,
+        }]);
+        assert_eq!(map.source_offset(6), Some((0, 6)));
     }
 
     #[test]

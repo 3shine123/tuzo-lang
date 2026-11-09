@@ -25,6 +25,7 @@ int main() {
     scanf("%d %d %f %f", &a, &b, &c, &d);
     int result = [TestGeneric::Max<int> max:a b:b];
     float resultFloat = [TestGeneric::Max<float> max:c b:d];
+    [TestGeneric::Max<int> max:a b:b];
     NPLog(@"Max of %d and %d is: %d", a, b, result);
     NPLog(@"Max of %.1f and %.1f is: %.1f", c, d, resultFloat);
     return 0;

@@ -32,6 +32,7 @@ enum FormatArgKind {
 #[derive(Debug, Clone)]
 pub struct LocalUse {
     pub name: String,
+    pub name_span: Option<jeti_cst::SourceSpan>,
     pub line: usize,
     pub col: usize,
     pub end_col: usize,
@@ -664,6 +665,7 @@ impl Checker {
         if let Some(frame) = self.local_uses.last_mut() {
             frame.push(LocalUse {
                 name: name.to_string(),
+                name_span: None,
                 line,
                 col,
                 end_col,
@@ -671,6 +673,13 @@ impl Checker {
                 written: false,
                 binding,
             });
+        }
+    }
+
+    fn note_local_decl_span(&mut self, name: &str, line: usize, col: usize, end_col: usize, span: Option<jeti_cst::SourceSpan>) {
+        self.note_local_decl(name, line, col, end_col, false);
+        if let Some(local) = self.local_uses.last_mut().and_then(|f| f.last_mut()) {
+            if local.name == name { local.name_span = span; }
         }
     }
 
@@ -848,7 +857,17 @@ impl Checker {
             } else {
                 format!("unused variable '{}'", l.name)
             };
-            self.check_warning_over(l.line, l.col, l.line, l.end_col, &msg);
+            if let Some((span, file)) = l.name_span.and_then(|span| {
+                self.source_map.as_ref()?.registry().get(span.file)
+                    .map(|file| (span, file.path.clone()))
+            }) {
+                let mut diagnostic = Diagnostic::warning(file, span.start_line as usize, span.start_col as usize, &msg);
+                diagnostic.end_col = Some(span.end_col as usize);
+                self.warnings.push(diagnostic.to_plain());
+                self.diagnostics.push(diagnostic);
+            } else {
+                self.check_warning_over(l.line, l.col, l.line, l.end_col, &msg);
+            }
         }
     }
 
@@ -1513,6 +1532,13 @@ impl Checker {
             return;
         }
         let Some(expected_types) = self.function_params.get(&name).cloned() else {
+            // Lowered runtime calls and known C-library functions cannot hide
+            // reads of caller locals the way an opaque user macro can.
+            if name.starts_with("__jeti") || name.starts_with("jeti_")
+                || Self::c_stdlib_declares(self, &name)
+            {
+                return;
+            }
             // Unused family: an unresolved callee is exactly what a macro
             // invocation looks like, and a macro BODY may name a local without
             // passing it as an argument — the read is then invisible in the
@@ -4961,8 +4987,24 @@ AstExprData::Subscript { object, key, .. } => {
             // `asm goto(... : : : : lbl1, lbl2)` targets its labels without a
             // `Goto` statement — an unregistered list here would make every
             // label reached only from inline asm report as unused.
-            AstStmtData::Asm { labels, .. } => {
+            AstStmtData::Asm { labels, outputs, inputs, .. } => {
                 for l in labels { self.note_label_use(l); }
+                for operand in inputs {
+                    self.register_callee_reads(&operand.expr);
+                }
+                for operand in outputs {
+                    if operand.constraint.contains('+') {
+                        self.register_callee_reads(&operand.expr);
+                    }
+                    let mut target = &operand.expr;
+                    while let AstExprData::Paren(inner) = &target.data { target = inner; }
+                    if let AstExprData::VarRef { name, .. } = &target.data {
+                        self.mark_local_written(name);
+                    } else {
+                        // Address computation for an indirect output reads its dependencies.
+                        self.register_callee_reads(target);
+                    }
+                }
             }
             _ => {}
         }
@@ -5161,12 +5203,14 @@ AstExprData::Subscript { object, key, .. } => {
                     self.current_method = old;
                 }
             }
-            AstDeclData::Variable { var_type, init, next, is_const, .. } => {
+            AstDeclData::Variable { name_span, var_type, init, next, is_const, .. } => {
                 let head_type = var_type.as_ref().map(|b| (**b).clone());
                 // Unused family: record BEFORE the initializer is walked, so a
                 // self-reference in a nested scope sees the record exist.
                 if let Some(ref name) = d.name {
-                    self.note_local_decl(name, d.line, d.col, d.end_col, false);
+                    if !d.attributes.iter().any(|a| matches!(a.trim(), "unused" | "__unused__")) {
+                        self.note_local_decl_span(name, d.line, d.col, d.end_col, *name_span);
+                    }
                 }
                 // Leading-qualifier const (`const int z`) lives on the DECL,
                 // not the type node — fold it into the scoped type below so
@@ -5265,9 +5309,11 @@ AstExprData::Subscript { object, key, .. } => {
                 let mut cur = next.as_deref_mut();
                 while let Some(nd) = cur {
                     let mut tail: Option<&mut AstDecl> = None;
-                    if let AstDeclData::Variable { var_type: vt, init: ni, next: nn, .. } = &mut nd.data {
+                    if let AstDeclData::Variable { name_span, var_type: vt, init: ni, next: nn, .. } = &mut nd.data {
                         if let Some(ref name) = nd.name {
-                            self.note_local_decl(name, nd.line, nd.col, nd.end_col, false);
+                            if !nd.attributes.iter().any(|a| matches!(a.trim(), "unused" | "__unused__")) {
+                                self.note_local_decl_span(name, nd.line, nd.col, nd.end_col, *name_span);
+                            }
                             if let Some(scope) = self.scope_vars.last_mut() {
                                 if !scope.iter().any(|(n, _)| n == name) {
                                     let t = vt.as_deref().cloned()

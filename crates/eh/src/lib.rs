@@ -410,6 +410,7 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
             name: Some(name.into()),
             line, col,
             data: AstDeclData::Variable {
+                name_span: None,
                 var_type: Some(Box::new(ty)),
                 init: init.map(Box::new),
                 is_static: false, is_extern: false, is_const: false,
@@ -1412,13 +1413,15 @@ fn catch_param_decl(param_type: &str, param_name: &str, init: Option<AstExpr>, l
             name: Some(param_name.into()),
             line, col,
             data: AstDeclData::Variable {
+                name_span: None,
                 var_type: Some(Box::new(vt)),
                 init: init.map(Box::new),
                 is_static: false, is_extern: false, is_const: false,
                 is_block_qual: false, is_weak: false,
                 next: None,
             },
-            attributes: Vec::new(),
+            // A lowered catch parameter retains parameter unused semantics.
+            attributes: vec!["unused".into()],
             end_line: 0,
             end_col: 0,
         }),

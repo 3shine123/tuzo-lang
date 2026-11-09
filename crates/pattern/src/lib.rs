@@ -200,23 +200,17 @@ fn lower_switch_pat(sw: AstStmt) -> AstStmt {
     //     just a pointer cast, so evaluating it for a non-matching arm is
     //     harmless; the type test remains the `isKindOfClass` call.
     //
-    //     A name bound by more than one arm (pathological, but parseable:
-    //     `case NPString *s:` + `case NPNumber *s:`) would be a C redeclaration
-    //     in this shared scope, so only the first is hoisted; the later arm
-    //     keeps its own in-body declaration. `hoisted[i]` records which arms got
-    //     the shared declaration, so the body pass below knows not to
-    //     re-declare it.
+    // Repeated binding names share the first alias so guards and arm bodies
+    // never observe a shadow declaration with different unused semantics.
     let mut hoisted_names: Vec<String> = Vec::new();
-    let mut hoisted: Vec<bool> = Vec::with_capacity(arms.len());
     for arm in &arms {
         match &arm.pattern {
-            AstPattern::Bind { ty, name } if !hoisted_names.iter().any(|n| n == name) => {
+            AstPattern::Bind { ty, name, name_span } if !hoisted_names.iter().any(|n| n == name) => {
                 hoisted_names.push(name.clone());
-                hoisted.push(true);
-                out.push(bind_alias_decl(ty, name, &subj, arm.line, arm.col));
+                out.push(bind_alias_decl(ty, name, &subj, arm.line, arm.col, *name_span));
             }
-            AstPattern::Bind { .. } => hoisted.push(false),
-            _ => hoisted.push(false),
+            AstPattern::Bind { .. } => {}
+            _ => {}
         }
     }
 
@@ -269,17 +263,9 @@ fn lower_switch_pat(sw: AstStmt) -> AstStmt {
         // redundant declaration. `hoisted[i]` is false only for a later arm
         // reusing an already-hoisted name, which would be a C redeclaration in
         // the shared scope and so needs its own in-body declaration.
-        if let AstPattern::Bind { ty, name } = &pattern {
-            if !hoisted[i] {
-                let alias = bind_alias_decl(ty, name, &subj, aline, acol);
-                if let AstStmtData::Compound(inner) = &mut body.data {
-                    inner.insert(0, alias);
-                } else {
-                    let inner = vec![alias, body.clone()];
-                    body = AstStmt { kind: AstStmtKind::Compound, line: aline, col: acol, data: AstStmtData::Compound(inner), end_line: 0, end_col: 0 };
-                }
-            }
-        }
+        // Every distinct binding name was hoisted before the dispatch chain.
+        // Re-declaring a repeated name here would shadow the binding already
+        // read by its `when` guard, creating a false unused-local warning.
         // Lower any pattern switch nested inside this arm body FIRST, so the
         // break rewrite below only ever sees plain C statements.
         lower_stmt(&mut body);
@@ -473,6 +459,7 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
             name: Some(name.into()),
             line, col,
             data: AstDeclData::Variable {
+                name_span: None,
                 var_type: Some(Box::new(ty)),
                 init: init.map(Box::new),
                 is_static: false, is_extern: false, is_const: false,
@@ -490,7 +477,7 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
 
 /// Bind-arm alias: `T *name = (T *)(NPObject *)__jeti_sw;` — declared inside
 /// the arm body so scoping stays block-local (no cross-arm leakage).
-fn bind_alias_decl(ty: &AstType, name: &str, subj: &str, line: usize, col: usize) -> AstStmt {
+fn bind_alias_decl(ty: &AstType, name: &str, subj: &str, line: usize, col: usize, name_span: Option<jeti_cst::SourceSpan>) -> AstStmt {
     let mut t = ty.clone();
     t.is_pointer = true;
     let subj_e = ident(subj, line, col);
@@ -500,7 +487,11 @@ fn bind_alias_decl(ty: &AstType, name: &str, subj: &str, line: usize, col: usize
         end_line: 0,
         end_col: 0,
     };
-    var_decl(name, t, Some(cast), line, col)
+    let mut decl = var_decl(name, t, Some(cast), line, col);
+    if let AstStmtData::Decl(d) = &mut decl.data {
+        if let AstDeclData::Variable { name_span: span, .. } = &mut d.data { *span = name_span; }
+    }
+    decl
 }
 
 /// Flatten a bound type to its class-metadata symbol segment: `NSString` →

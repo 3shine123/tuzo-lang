@@ -116,6 +116,27 @@ async function main() {
     assert.strictEqual(first.source, 'jeti');
     console.log(`ok  didOpen → ${reported.length} diagnostic(s): ${first.message}`);
 
+    // A syntactically valid buffer still publishes the editor's -Wall family.
+    const unused = 'int main(void) {\n    int new_value = 5;\n    return 0;\n}\n';
+    client.changeDocument(uri, [{ text: unused }]);
+    const warnings = await feed.waitFor(uri, (diagnostics) =>
+      diagnostics.some((diagnostic) => diagnostic.message === "Unused variable 'new_value'"),
+    );
+    const unusedDiagnostic = warnings.find((diagnostic) => diagnostic.message === "Unused variable 'new_value'");
+    assert.strictEqual(unusedDiagnostic.severity, 2, `expected a warning, got ${JSON.stringify(unusedDiagnostic)}`);
+    assert.deepStrictEqual(unusedDiagnostic.range.start, { line: 1, character: 4 });
+    console.log('ok  didChange → unused local published as a warning');
+
+    const multipleUnused = '#include <stdio.h>\nint main(void) {\n    int first_value, used_value = 1, last_value;\n    printf("%d", used_value);\n    return 0;\n}\n';
+    client.changeDocument(uri, [{ text: multipleUnused }]);
+    const multipleWarnings = await feed.waitFor(uri, (diagnostics) =>
+      diagnostics.some((d) => d.message === "Unused variable 'first_value'") &&
+      diagnostics.some((d) => d.message === "Unused variable 'last_value'"),
+    );
+    assert.ok(!multipleWarnings.some((d) => d.message === "Unused variable 'used_value'"));
+    assert.ok(multipleWarnings.every((d) => d.severity === 2));
+    console.log('ok  didChange → known C calls preserve unused checks for multiple locals');
+
     // didChange with the whole buffer (full sync) clears them: the same line,
     // with the `;` before the `}`.
     client.changeDocument(uri, [{ text: 'int main(void) { return 0; }\n' }]);

@@ -354,7 +354,7 @@ pub enum CstPattern {
     /// splices the subject into the dangling operand slots.
     Cond(Box<CstExpr>),
     /// Type test + binding — `case NSString *s:` (declaration-shaped).
-    Bind { ty: Box<CstType>, name: String },
+    Bind { ty: Box<CstType>, name: String, name_span: Option<SourceSpan> },
 }
 
 #[derive(Debug, Clone)]
@@ -487,6 +487,7 @@ pub enum CstDeclData {
         async_marker: bool,
     },
     Variable {
+        name_span: Option<SourceSpan>,
         var_type: Option<Box<CstType>>,
         initializer: Option<Box<CstExpr>>,
         is_static: bool,

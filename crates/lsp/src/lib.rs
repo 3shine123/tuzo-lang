@@ -334,6 +334,11 @@ pub fn analyze_for_editor(
     pipeline.no_arc = options.no_arc;
     pipeline.no_checker = options.no_checker;
     pipeline.eh_checked = options.eh_checked;
+    // The editor shows the `-Wall` family the way clangd does — an unused
+    // variable has to be visible while you type, so there is no flag to pass.
+    // This is the editor's own choice, not a compiler default: `jetic` on the
+    // command line stays silent without `-Wall`.
+    pipeline.wall = true;
     let analysis = pipeline.analyze_document(text, path);
 
     // Positions of imported files resolve from the open buffers or from disk —
@@ -2003,6 +2008,25 @@ fn error_response(id: Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
 
+/// Diagnostics without the `-Wall` unused family.
+///
+/// `analyze_for_editor` enables the wall family (an editor has no flags to
+/// pass), so a test fixture that deliberately declares a local it never reads
+/// now carries that warning. Assertions about symbols, sends and references
+/// read through this filter; the warning's own editor shape is covered by
+/// `the_editor_reports_the_unused_family`.
+#[cfg(test)]
+pub(crate) fn non_unused_diagnostics(produced: &[Value]) -> Vec<Value> {
+    produced
+        .iter()
+        .filter(|d| {
+            let msg = d["message"].as_str().unwrap_or("");
+            !(msg.starts_with("Unused ") || msg.contains("set but not used"))
+        })
+        .cloned()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3021,6 +3045,107 @@ int helper(int value) { return value; }
     }
 
     #[test]
+    fn the_editor_reports_the_unused_family() {
+        // `analyze_for_editor` turns the wall family on (see the comment there):
+        // an unused local must reach the editor as a warning, sentence-cased
+        // like every LSP message, pointing at the name.
+        let analyzed = analyze("int main(void) {\n    int x = 5;\n    return 0;\n}\n");
+        let msgs: Vec<&str> = analyzed
+            .diagnostics
+            .iter()
+            .filter_map(|d| d["message"].as_str())
+            .collect();
+        assert_eq!(msgs, vec!["Unused variable 'x'"], "{:?}", analyzed.diagnostics);
+        let diag = &analyzed.diagnostics[0];
+        assert_eq!(diag["severity"], 2, "warning, not error: {diag:?}");
+        assert_eq!(diag["range"]["start"]["line"], 1, "{diag:?}");
+    }
+
+    #[test]
+    fn known_calls_do_not_suppress_unused_locals() {
+        for call in ["printf(\"hello\");", "jeti_autoreleasepoolPush();"] {
+            let source = format!("#include <stdio.h>\nint main(void) {{\n    int alpha, beta, gamma;\n    {call}\n    return beta;\n}}\n");
+            let analyzed = analyze(&source);
+            let messages: Vec<_> = analyzed.diagnostics.iter()
+                .filter_map(|d| d["message"].as_str()).collect();
+            assert!(messages.contains(&"Unused variable 'alpha'"), "{call}: {messages:?}");
+            assert!(messages.contains(&"Unused variable 'gamma'"), "{call}: {messages:?}");
+            assert!(!messages.contains(&"Unused variable 'beta'"), "{call}: {messages:?}");
+        }
+    }
+
+    #[test]
+    fn comma_declarations_report_each_identifier_range() {
+        let source = "int main(void) {\n    int alpha, beta, gamma;\n    return 0;\n}\n";
+        let analyzed = analyze(source);
+        for (name, start, end) in [("alpha", 8, 13), ("beta", 15, 19), ("gamma", 21, 26)] {
+            let diagnostic = analyzed.diagnostics.iter().find(|d|
+                d["message"] == format!("Unused variable '{name}'"))
+                .unwrap_or_else(|| panic!("missing {name}: {:?}", analyzed.diagnostics));
+            assert_eq!(diagnostic["range"], json!({
+                "start": {"line": 1, "character": start},
+                "end": {"line": 1, "character": end}
+            }), "{diagnostic:?}");
+        }
+    }
+
+    #[test]
+    fn pattern_guard_reads_its_binding() {
+        let analyzed = analyze("@interface Sprite : jeti_root { @public int _id; } @end\nint main(void) { id value = 0; switch (value) { case Sprite *sprite when sprite->_id == 4: break; case Sprite *sprite when sprite->_id == 5: break; default: break; } return 0; }\n");
+        assert!(!analyzed.diagnostics.iter().any(|d|
+            d["message"].as_str().is_some_and(|m| m.contains("Unused variable 'sprite'"))),
+            "{:?}", analyzed.diagnostics);
+    }
+
+    #[test]
+    fn catch_parameters_keep_parameter_unused_semantics() {
+        let analyzed = analyze("int main(void) { @try { } @catch (id caught) { } return 0; }\n");
+        assert!(!analyzed.diagnostics.iter().any(|d|
+            d["message"].as_str().is_some_and(|m| m.contains("'caught'"))),
+            "{:?}", analyzed.diagnostics);
+    }
+
+    #[test]
+    fn asm_operands_count_as_reads_and_writes() {
+        let analyzed = analyze("int main(void) {\n    int input = 1, output = 0, rw = 2, unused = 3;\n    asm volatile (\"\" : \"=r\"(output), \"+r\"(rw) : \"r\"(input));\n    return 0;\n}\n");
+        let messages: Vec<_> = analyzed.diagnostics.iter()
+            .filter_map(|d| d["message"].as_str()).collect();
+        assert!(messages.contains(&"Unused variable 'unused'"), "{messages:?}");
+        assert!(messages.contains(&"Variable 'output' set but not used"), "{messages:?}");
+        for name in ["input", "rw"] {
+            assert!(!messages.iter().any(|m| m.contains(&format!("'{name}'"))), "{messages:?}");
+        }
+    }
+
+    #[test]
+    fn unknown_macros_still_protect_hidden_local_reads() {
+        let analyzed = analyze("#define READ_HIDDEN() hidden\nint main(void) { int hidden = 1; return READ_HIDDEN(); }\n");
+        assert!(!analyzed.diagnostics.iter().any(|d|
+            d["message"].as_str().is_some_and(|m| m.contains("Unused variable"))),
+            "{:?}", analyzed.diagnostics);
+    }
+
+    #[test]
+    fn full_syntax_runtime_body_reports_unused_locals() {
+        let source = include_str!("../../../tests/full_syntax_test.jeti").replace(
+            "static void sec4_control_runtime(void) {",
+            "static void sec4_control_runtime(void) {\n    int unused_runtime_a, unused_runtime_b;",
+        );
+        let options = AnalysisOptions {
+            search_dirs: vec![concat!(env!("CARGO_MANIFEST_DIR"), "/../../include").into()],
+            ..Default::default()
+        };
+        let analyzed = analyze_for_editor(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/full_syntax_test.jeti"),
+            &source, &options, &no_open_files());
+        for name in ["unused_runtime_a", "unused_runtime_b"] {
+            assert!(analyzed.diagnostics.iter().any(|d|
+                d["message"] == format!("Unused variable '{name}'")),
+                "missing {name}: {:?}", analyzed.diagnostics);
+        }
+    }
+
+    #[test]
     fn receiver_position_await_send_reports_no_false_syntax_error() {
         // The editor analyzes with `AnalysisOptions::default()` — no C compiler
         // configured — so the parser works from a non-authoritative type table.
@@ -3050,7 +3175,7 @@ int helper(int value) { return value; }
     #[test]
     fn outline_comes_from_the_index_with_exact_ranges() {
         let analyzed = analyze(PROGRAM);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         let symbols = analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti");
         let names: Vec<&str> = symbols.iter().map(|s| s["name"].as_str().unwrap()).collect();
@@ -3158,7 +3283,7 @@ int main() {
     #[test]
     fn a_qualified_name_resolves_one_segment_at_a_time() {
         let analyzed = analyze(NAMESPACES);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         // On `Player` in `A::Player`: that class, and only it.
         let on_player = position(NAMESPACES, "A::Player", 3);
@@ -3230,7 +3355,7 @@ int main() {
     #[test]
     fn find_references_lists_one_symbol_s_occurrences_only() {
         let analyzed = analyze(NAMESPACES);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         // Cursor on the `Player` segment of `A::Player` in main.
         let on_player = position(NAMESPACES, "A::Player", 3);
@@ -3255,7 +3380,7 @@ int main() {
     #[test]
     fn selector_and_class_references_are_found_the_same_way() {
         let analyzed = analyze(PROGRAM);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         // Cursor on `run:` in the declaration.
         let references = analyzed
@@ -3288,7 +3413,7 @@ int main() {
 }
 ";
         let analyzed = analyze(SRC);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         let references = analyzed
             .index
@@ -3305,7 +3430,7 @@ int main() {
     #[test]
     fn rename_replaces_the_name_not_the_qualifier() {
         let analyzed = analyze(NAMESPACES);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         // Cursor on the `Player` segment of `A::Player` in main
         // (`    A::Player *p;`: the segment is characters 7..13).
@@ -3328,7 +3453,7 @@ int main() {
     #[test]
     fn rename_a_selector_keeps_its_colon() {
         let analyzed = analyze(PROGRAM);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         let on_run = position(PROGRAM, "- (void)run:", 8);
         let range = analyzed.index.rename_range_at(PROGRAM, on_run).expect("renameable");
@@ -4305,7 +4430,7 @@ int main() {
     #[test]
     fn nested_namespace_blocks_nest_in_the_outline_and_resolve_to_their_line() {
         let analyzed = analyze(NESTED_NAMESPACES);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
         let text = NESTED_NAMESPACES;
 
         // Each segment answers with the block that declared it, clangd-style:
@@ -4365,7 +4490,7 @@ int main() {
 }
 ";
         let analyzed = analyze(SRC);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
         let text = SRC;
 
         let symbols = analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti");
@@ -4412,7 +4537,7 @@ int main() {
             &AnalysisOptions::default(),
             &no_open_files(),
         );
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         let definitions = analyzed
             .index
@@ -4700,7 +4825,7 @@ int main() {
 @end
 "#;
         let analyzed = analyze(SRC);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         // An `id<Task>` local: the receiver is a protocol, not a class.
         let receiver = analyzed.index.send_receiver(position(SRC, "[t taskAction", 3));
@@ -4759,7 +4884,7 @@ int main() {
 }
 ";
         let analyzed = analyze(SRC);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
 
         // Inside `[box value]`: the declared `T *` return is the receiver's
         // argument.
@@ -4784,7 +4909,7 @@ int main() {
     #[test]
     fn member_completion_follows_the_class_chain() {
         let analyzed = analyze(MEMBERS);
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
         let labels = |members: Vec<index::Completion>| -> Vec<String> {
             members.into_iter().map(|m| m.label).collect()
         };
@@ -5167,8 +5292,8 @@ int main(void) {
         assert!(msgs.iter().any(|m| m.contains(
             "assigning to 'struct S' from incompatible type 'struct T'")), "{msgs:?}");
         // Zero/int literals stay silent: exactly the six shapes above.
-        let loud = msgs.iter().filter(|m| m.contains("assigning")
-            || m.contains("conversion")).count();
+        let loud = msgs.iter().filter(|m| (m.contains("assigning")
+            || m.contains("conversion")) && !m.contains("set but not used")).count();
         assert_eq!(loud, 6, "silent shapes must not fire: {msgs:?}");
     }
 
@@ -5192,7 +5317,8 @@ int main(void) {
             "cannot assign to variable 'w' with const-qualified type 'int'")), "{msgs:?}");
         assert!(msgs.iter().any(|m| m.contains(
             "cannot assign to variable 'cp' with const-qualified type 'int *const'")), "{msgs:?}");
-        assert_eq!(msgs.len(), 3, "reading a const pointer must stay silent: {msgs:?}");
+        let not_unused = msgs.iter().filter(|m| !m.contains("set but not used")).count();
+        assert_eq!(not_unused, 3, "reading a const pointer must stay silent: {msgs:?}");
     }
 
     #[test]

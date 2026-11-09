@@ -861,7 +861,7 @@ impl Elaborator {
                 let mut conv_arms = Vec::with_capacity(arms.len());
                 for a in arms {
                     let bind_cst: Option<(String, CstType)> = match &a.pattern {
-                        CstPattern::Bind { ty, name } => {
+                        CstPattern::Bind { ty, name, name_span } => {
                             let mut rt = (**ty).clone();
                             Self::resolve_cst_type_name(&mut rt, &self.ns_prefix, &self.symtab);
                             let mut pt = rt;
@@ -877,12 +877,12 @@ impl Elaborator {
                     let pattern = match &a.pattern {
                         CstPattern::Const(e) => AstPattern::Const(Box::new(self.convert_expr(e).unwrap_or_else(make_int_expr))),
                         CstPattern::Cond(e) => AstPattern::Cond(Box::new(self.convert_expr(e).unwrap_or_else(make_int_expr))),
-                        CstPattern::Bind { ty, name } => {
+                        CstPattern::Bind { ty, name, name_span } => {
                             let mut rt = ty.clone();
                             Self::resolve_cst_type_name(&mut rt, &self.ns_prefix, &self.symtab);
                             let at = self.convert_type(&rt)
                                 .unwrap_or_else(|| AstType::new(TypePrim::Id));
-                            AstPattern::Bind { ty: Box::new(at), name: name.clone() }
+                            AstPattern::Bind { ty: Box::new(at), name: name.clone(), name_span: *name_span }
                         }
                     };
                     let guard = a.guard.as_ref().map(|g| Box::new(self.convert_expr(g).unwrap_or_else(make_int_expr)));
@@ -977,7 +977,7 @@ impl Elaborator {
     fn convert_decl_with_type(&mut self, cd: &CstDecl, override_type: Option<Box<CstType>>) -> Option<AstDecl> {
         let line = cd.line; let col = cd.column;
         let ad = match &cd.data {
-            CstDeclData::Variable { var_type, initializer, is_static, is_extern, is_const, is_block_qual, is_weak, .. } => {
+            CstDeclData::Variable { name_span, var_type, initializer, is_static, is_extern, is_const, is_block_qual, is_weak, .. } => {
                 let effective_type = override_type.or_else(|| var_type.clone());
                 // Register local variable types so dot-expr resolution sees the
                 // declared type even when the symbol-table lookup is shadowed.
@@ -985,15 +985,18 @@ impl Elaborator {
                 if let (Some(ref ty), Some(ref name)) = (effective_type.as_ref(), cd.name.as_ref()) {
                     self.register_local_type(name, ty);
                 }
-                let mut base_ad = AstDecl { kind: AstDeclKind::Variable, line, col, name: cd.name.clone(), data: AstDeclData::Variable { var_type: effective_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), init: initializer.as_ref().map(|i| Box::new(self.convert_expr(i).unwrap_or_else(make_int_expr))), is_static: *is_static, is_extern: *is_extern, is_const: *is_const, is_block_qual: *is_block_qual, is_weak: *is_weak, next: None }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column };
+                let mut base_ad = AstDecl { kind: AstDeclKind::Variable, line, col, name: cd.name.clone(), data: AstDeclData::Variable { name_span: *name_span, var_type: effective_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), init: initializer.as_ref().map(|i| Box::new(self.convert_expr(i).unwrap_or_else(make_int_expr))), is_static: *is_static, is_extern: *is_extern, is_const: *is_const, is_block_qual: *is_block_qual, is_weak: *is_weak, next: None }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column };
                 // Build the next chain (comma-separated declarators) from cd.next
                 let base_type = effective_type.clone();
                 let mut chain_names: Vec<String> = Vec::new();
                 let mut chain_inits: Vec<Option<Box<CstExpr>>> = Vec::new();
+                let mut chain_origins = Vec::new();
                 {
                     let mut cur = cd.next.as_ref();
                     while let Some(ncd) = cur {
                         chain_names.push(ncd.name.clone().unwrap_or_default());
+                        let span = match &ncd.data { CstDeclData::Variable { name_span, .. } => *name_span, _ => None };
+                        chain_origins.push((ncd.line, ncd.column, ncd.end_line, ncd.end_column, span));
                         chain_inits.push(match &ncd.data {
                             CstDeclData::Variable { initializer, .. } => initializer.clone(),
                             _ => None,
@@ -1006,7 +1009,8 @@ impl Elaborator {
                 for i in (0..chain_names.len()).rev() {
                     let next_type = base_type.clone();
                     let n_init = chain_inits[i].as_ref().map(|i| Box::new(self.convert_expr(i).unwrap_or_else(make_int_expr)));
-                    let ad = AstDecl { kind: AstDeclKind::Variable, line, col, name: Some(chain_names[i].clone()), data: AstDeclData::Variable { var_type: next_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), init: n_init, is_static: *is_static, is_extern: *is_extern, is_const: *is_const, is_block_qual: *is_block_qual, is_weak: *is_weak, next: chain_head.take() }, attributes: cd.attributes.clone(), end_line: cd.end_line, end_col: cd.end_column };
+                    let (line, col, end_line, end_col, name_span) = chain_origins[i];
+                    let ad = AstDecl { kind: AstDeclKind::Variable, line, col, name: Some(chain_names[i].clone()), data: AstDeclData::Variable { name_span, var_type: next_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new), init: n_init, is_static: *is_static, is_extern: *is_extern, is_const: *is_const, is_block_qual: *is_block_qual, is_weak: *is_weak, next: chain_head.take() }, attributes: cd.attributes.clone(), end_line, end_col };
                     chain_head = Some(Box::new(ad));
                 }
                 if let AstDeclData::Variable { ref mut next, .. } = base_ad.data {

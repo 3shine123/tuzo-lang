@@ -533,6 +533,7 @@ fn make_tmp_decl(name: &str, init: AstExpr) -> AstStmt {
             name: Some(name.to_string()),
             line: 0, col: 0,
             data: AstDeclData::Variable {
+                name_span: None,
                 var_type: Some(Box::new(ty)),
                 init: Some(Box::new(init)),
                 is_static: false, is_extern: false, is_const: false,

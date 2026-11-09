@@ -4622,7 +4622,7 @@ mod tests {
             "the import's own include is part of the surface: {:?}",
             analyzed.index.imported_c_headers
         );
-        assert!(analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
     }
 
     /// `#import` is how a buffer spells a C header too — jetic hands a `.h`

@@ -1745,6 +1745,7 @@ fn desugar_method_m2(
             name: Some("__jeti_f".to_string()),
             line: body.line, col: body.col,
             data: AstDeclData::Variable {
+                name_span: None,
                 var_type: Some(Box::new({
                     let mut st = AstType::new(TypePrim::Named);
                     st.name = Some(ftname.clone());
@@ -1995,6 +1996,7 @@ fn desugar_method_m2(
         name: Some("__jeti_task".to_string()),
         line: body.line, col: body.col,
         data: AstDeclData::Variable {
+                name_span: None,
             var_type: Some(Box::new(jeti_task_ptr_type())),
             init: Some(Box::new(create_call)),
             is_static: false, is_extern: false, is_const: false,
@@ -2063,6 +2065,7 @@ fn desugar_method_m2(
                 name: Some("__jeti_r".to_string()),
                 line: body.line, col: body.col,
                 data: AstDeclData::Variable {
+                name_span: None,
                     var_type: Some(Box::new(AstType::new(TypePrim::Long))),
                     init: Some(Box::new(AstExpr {
                         kind: AstExprKind::Cast, expr_type: None, line: body.line, col: body.col,

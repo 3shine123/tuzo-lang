@@ -120,7 +120,38 @@ pub struct SourceMapFile {
     pub sources: Vec<SourceEntry>,
     /// Sorted by `c_start` at serialization (stable: equal starts keep order).
     pub mappings: Vec<Mapping>,
+    /// Exact token-level ranges. Unlike line mappings, these are emitted only
+    /// when codegen can prove a one-to-one byte correspondence.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub column_mappings: Vec<ColumnMapping>,
 }
+
+/// A byte-for-byte token correspondence between generated C and source text.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ColumnMapping {
+    pub c_start: u64,
+    pub c_end: u64,
+    pub src_id: u64,
+    pub src_start: u64,
+    pub src_end: u64,
+}
+
+impl ColumnMapping {
+    /// Translate a generated-C byte offset only when it lies inside this exact
+    /// half-open token range. The source and generated ranges must be equal in
+    /// length; rewritten or synthetic text is never representable here.
+    pub fn source_offset(&self, c_offset: u64) -> Option<u64> {
+        if self.c_end <= self.c_start
+            || self.src_end.saturating_sub(self.src_start) != self.c_end - self.c_start
+            || c_offset < self.c_start
+            || c_offset >= self.c_end
+        {
+            return None;
+        }
+        Some(self.src_start + (c_offset - self.c_start))
+    }
+}
+
 
 impl SourceMapFile {
     pub fn new(generator: &str, primary_source: &str, generated: GeneratedArtifact) -> Self {
@@ -131,6 +162,7 @@ impl SourceMapFile {
             generated,
             sources: Vec::new(),
             mappings: Vec::new(),
+            column_mappings: Vec::new(),
         }
     }
 
@@ -154,6 +186,16 @@ impl SourceMapFile {
             ));
         }
         Ok(doc)
+    }
+
+    /// Resolve a generated-C byte offset only when exactly one proven token
+    /// mapping covers it. Overlaps are ambiguous and intentionally fail closed.
+    pub fn source_offset(&self, c_offset: u64) -> Option<(u64, u64)> {
+        let mut matches = self.column_mappings.iter().filter_map(|mapping| {
+            mapping.source_offset(c_offset).map(|offset| (mapping.src_id, offset))
+        });
+        let found = matches.next()?;
+        if matches.next().is_some() { None } else { Some(found) }
     }
 }
 
@@ -183,6 +225,57 @@ mod tests {
         assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
         assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
         assert_eq!(hash_tag(b"a"), "fnv1a64:af63dc4c8601ec8c");
+    }
+
+    #[test]
+    fn column_mapping_translates_only_inside_equal_length_ranges() {
+        let mapping = ColumnMapping {
+            c_start: 100,
+            c_end: 103,
+            src_id: 7,
+            src_start: 20,
+            src_end: 23,
+        };
+        assert_eq!(mapping.source_offset(100), Some(20));
+        assert_eq!(mapping.source_offset(102), Some(22));
+        assert_eq!(mapping.source_offset(103), None);
+        assert_eq!(mapping.source_offset(99), None);
+
+        let rewritten = ColumnMapping { src_end: 24, ..mapping };
+        assert_eq!(rewritten.source_offset(101), None);
+
+        let mut doc = SourceMapFile::new(
+            "jetic",
+            "main.jeti",
+            GeneratedArtifact { path: "main.c".into(), hash: String::new() },
+        );
+        doc.column_mappings.push(mapping);
+        let json = doc.to_json();
+        let parsed = SourceMapFile::from_json(&json).unwrap();
+        assert_eq!(parsed.column_mappings, doc.column_mappings);
+
+        let empty = SourceMapFile::new(
+            "jetic",
+            "main.jeti",
+            GeneratedArtifact { path: "main.c".into(), hash: String::new() },
+        );
+        assert!(!empty.to_json().contains("column_mappings"));
+    }
+
+    #[test]
+    fn document_column_lookup_refuses_ambiguous_overlaps() {
+        let mut map = SourceMapFile::new(
+            "jetic",
+            "main.jeti",
+            GeneratedArtifact { path: "main.c".into(), hash: String::new() },
+        );
+        map.column_mappings = vec![
+            ColumnMapping { c_start: 5, c_end: 8, src_id: 0, src_start: 10, src_end: 13 },
+            ColumnMapping { c_start: 7, c_end: 9, src_id: 1, src_start: 30, src_end: 32 },
+        ];
+        assert_eq!(map.source_offset(6), Some((0, 11)));
+        assert_eq!(map.source_offset(7), None);
+        assert_eq!(map.source_offset(9), None);
     }
 
     /// Paths and hashes with quotes / backslashes / newlines survive a
