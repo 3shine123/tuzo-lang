@@ -828,6 +828,7 @@ impl Binder {
                 if let CstDeclData::Enum {
                     ref members,
                     ref mut values,
+                    ..
                 } = d.data
                 {
                     for (i, member) in members.iter().enumerate() {

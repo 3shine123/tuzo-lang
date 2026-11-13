@@ -586,6 +586,29 @@ fn collect_into(
                     collect_into(fields, structs, typedefs);
                 }
             }
+            AstDeclData::Enum {
+                underlying: Some(ut),
+                ..
+            } => {
+                // A C23 fixed-underlying enum has the size and alignment of
+                // its underlying type (6.7.3.3), so it participates in field
+                // layout exactly like an integer of that type. Plain enums are
+                // left out (their legacy handling is unchanged).
+                if let Some(name) = &d.name {
+                    let l = {
+                        let engine = Engine { structs, typedefs };
+                        engine.type_layout(ut, 0)
+                    };
+                    structs.entry(name.clone()).or_insert(StructLayout {
+                        name: name.clone(),
+                        is_union: false,
+                        size: l.size,
+                        alignment: l.alignment,
+                        fields: Vec::new(),
+                        is_packed: false,
+                    });
+                }
+            }
             AstDeclData::Typedef {
                 aliased_type: Some(at),
                 ..
@@ -1000,5 +1023,145 @@ mod tests {
         let l = &m["UseHolder"];
         assert_eq!(l.fields[0].size, 8);
         assert_eq!(m["Inner"].size, 8);
+    }
+}
+
+#[cfg(test)]
+mod c23_enum_layout_tests {
+    use super::*;
+
+    fn enum_type(name: &str) -> AstType {
+        let mut t = AstType::new(TypePrim::Named);
+        t.is_struct = true;
+        t.tag = tuzo_cst::TagKind::Enum;
+        t.name = Some(name.into());
+        t
+    }
+
+    fn fixed_enum(name: &str, underlying: AstType) -> AstDecl {
+        AstDecl {
+            kind: tuzo_ast::AstDeclKind::Enum,
+            line: 1,
+            col: 1,
+            name: Some(name.into()),
+            data: AstDeclData::Enum {
+                members: vec!["A".into()],
+                values: Vec::new(),
+                underlying: Some(Box::new(underlying)),
+                underlying_line: 1,
+                underlying_col: 10,
+                underlying_end_line: 1,
+                underlying_end_col: 20,
+            },
+            std_attributes: Vec::new(),
+            attributes: Vec::new(),
+            end_line: 0,
+            end_col: 0,
+        }
+    }
+
+    fn aggr(name: &str, fields: Vec<AstDecl>) -> AstDecl {
+        AstDecl {
+            kind: tuzo_ast::AstDeclKind::Struct,
+            line: 1,
+            col: 1,
+            name: Some(name.into()),
+            data: AstDeclData::Aggregate {
+                fields,
+                is_union: false,
+                is_forward: false,
+            },
+            std_attributes: Vec::new(),
+            attributes: Vec::new(),
+            end_line: 0,
+            end_col: 0,
+        }
+    }
+
+    fn ivar(name: &str, ty: AstType) -> AstDecl {
+        AstDecl {
+            kind: tuzo_ast::AstDeclKind::Ivar,
+            line: 1,
+            col: 1,
+            name: Some(name.into()),
+            data: AstDeclData::Ivar {
+                ivar_sym: None,
+                ivar_type: Some(Box::new(ty)),
+                is_weak: false,
+            },
+            std_attributes: Vec::new(),
+            attributes: Vec::new(),
+            end_line: 0,
+            end_col: 0,
+        }
+    }
+
+    #[test]
+    fn fixed_enum_takes_the_underlying_type_abi() {
+        // `enum E : unsigned char { A };` — clang: 1 byte, align 1.
+        let mut uc = AstType::new(TypePrim::Char);
+        uc.is_unsigned = true;
+        let (m, _) = collect_layouts(&[fixed_enum("E", uc)]);
+        let l = &m["E"];
+        assert_eq!((l.size, l.alignment), (1, 1));
+    }
+
+    #[test]
+    fn fixed_enum_field_layout_matches_clang() {
+        // `struct S { char c; enum E e; };` with `enum E : unsigned long long`
+        // — clang: size 16, align 8, e@8.
+        let long = AstType::new(TypePrim::LongLong);
+        let s = aggr(
+            "S",
+            vec![
+                ivar("c", AstType::new(TypePrim::Char)),
+                ivar("e", enum_type("E")),
+            ],
+        );
+        let (m, _) = collect_layouts(&[fixed_enum("E", long), s]);
+        let l = &m["S"];
+        assert_eq!((l.size, l.alignment), (16, 8));
+        assert_eq!(l.fields[1].offset, 8);
+
+        // A short underlying type packs: `struct N { char c; enum F f; }` with
+        // `enum F : short` — size 4, align 2, f@2.
+        let mut short = AstType::new(TypePrim::Short);
+        short.is_unsigned = true;
+        let n = aggr(
+            "N",
+            vec![
+                ivar("c", AstType::new(TypePrim::Char)),
+                ivar("f", enum_type("F")),
+            ],
+        );
+        let (m, _) = collect_layouts(&[fixed_enum("F", short), n]);
+        let l = &m["N"];
+        assert_eq!((l.size, l.alignment), (4, 2));
+        assert_eq!(l.fields[1].offset, 2);
+    }
+
+    #[test]
+    fn plain_enum_layout_is_unchanged() {
+        let plain = AstDecl {
+            kind: tuzo_ast::AstDeclKind::Enum,
+            line: 1,
+            col: 1,
+            name: Some("P".into()),
+            data: AstDeclData::Enum {
+                members: vec!["A".into()],
+                values: Vec::new(),
+                underlying: None,
+                underlying_line: 0,
+                underlying_col: 0,
+                underlying_end_line: 0,
+                underlying_end_col: 0,
+            },
+            std_attributes: Vec::new(),
+            attributes: Vec::new(),
+            end_line: 0,
+            end_col: 0,
+        };
+        let (m, _) = collect_layouts(&[plain]);
+        assert!(!m.contains_key("P"), "plain enums register no layout entry");
     }
 }

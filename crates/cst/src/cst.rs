@@ -686,6 +686,16 @@ pub enum CstDeclData {
     Enum {
         members: Vec<String>,
         values: Vec<CstExpr>,
+        /// C23 fixed underlying type (`enum E : unsigned char { ... }`,
+        /// ISO/IEC 9899:2024 6.7.3.3). `None` for a plain enum. Whether the
+        /// spelling names an integer type is decided after parsing.
+        underlying: Option<Box<CstType>>,
+        /// Span of the underlying type spelling (all zero when `None`), so the
+        /// checker can report a non-integral type where it was written.
+        underlying_line: usize,
+        underlying_col: usize,
+        underlying_end_line: usize,
+        underlying_end_col: usize,
     },
     Class {
         superclass: Option<String>,

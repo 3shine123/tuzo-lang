@@ -2425,7 +2425,15 @@ impl Elaborator {
                     end_col: cd.end_column,
                 }
             }
-            CstDeclData::Enum { members, values } => AstDecl {
+            CstDeclData::Enum {
+                members,
+                values,
+                underlying,
+                underlying_line,
+                underlying_col,
+                underlying_end_line,
+                underlying_end_col,
+            } => AstDecl {
                 kind: AstDeclKind::Enum,
                 line,
                 col,
@@ -2433,6 +2441,14 @@ impl Elaborator {
                 data: AstDeclData::Enum {
                     members: members.clone(),
                     values: values.iter().filter_map(|v| self.convert_expr(v)).collect(),
+                    underlying: underlying
+                        .as_ref()
+                        .and_then(|t| self.convert_type(t))
+                        .map(Box::new),
+                    underlying_line: *underlying_line,
+                    underlying_col: *underlying_col,
+                    underlying_end_line: *underlying_end_line,
+                    underlying_end_col: *underlying_end_col,
                 },
                 attributes: cd.attributes.clone(),
                 std_attributes: cd.std_attributes.clone(),

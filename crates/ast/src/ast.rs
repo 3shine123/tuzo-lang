@@ -867,6 +867,14 @@ pub enum AstDeclData {
     Enum {
         members: Vec<String>,
         values: Vec<AstExpr>,
+        /// C23 fixed underlying type (6.7.3.3). It decides the enumerators'
+        /// type and the enumeration's ABI (size/alignment), so it must survive
+        /// to codegen instead of being dropped as enum spelling.
+        underlying: Option<Box<AstType>>,
+        underlying_line: usize,
+        underlying_col: usize,
+        underlying_end_line: usize,
+        underlying_end_col: usize,
     },
     Namespace(Vec<AstDecl>),
     ForwardClass {

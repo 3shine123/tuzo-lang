@@ -296,6 +296,17 @@ pub struct Checker {
     /// variable's type node carries, so the exhaustiveness check resolves
     /// `Alias` through this map to the member table keyed by the tag.
     pub enum_alias_tags: HashMap<String, String>,
+    /// Enum tag → C23 fixed underlying type (`enum E : unsigned char`). The
+    /// enumerators of such an enum have this type, and the enum's size and
+    /// alignment follow it (ISO/IEC 9899:2024 6.7.3.3).
+    pub enum_underlyings: HashMap<String, AstType>,
+    /// Enumerator name → its C23 fixed underlying type. Plain enums are absent
+    /// and keep the historical `int` modeling below.
+    pub enum_const_types: HashMap<String, AstType>,
+    /// Enum tags seen without a fixed underlying type. Used only to reject the
+    /// mixed redeclarations 6.7.3.3p8 forbids: `enum E;` followed by
+    /// `enum E : short;` (and the reverse).
+    pub enum_plain_tags: std::collections::HashSet<String>,
     /// `throws` annotation of the declaration whose body is being checked.
     /// `None` = not annotated; `Some(None)` = bare `throws` ("declares it
     /// throws, type unstated"); `Some(Some(T))` = `throws(T)`. Saved and
@@ -964,6 +975,9 @@ impl Checker {
             enum_members: HashMap::new(),
             enum_member_values: HashMap::new(),
             enum_alias_tags: HashMap::new(),
+            enum_underlyings: HashMap::new(),
+            enum_const_types: HashMap::new(),
+            enum_plain_tags: std::collections::HashSet::new(),
             throws_ann: None,
             thrown: Vec::new(),
             uncaught_throws: Vec::new(),
@@ -2179,6 +2193,84 @@ impl Checker {
             TypePrim::Int | TypePrim::Bool | TypePrim::Signed | TypePrim::Unsigned => 32,
             TypePrim::Long | TypePrim::LongLong => 64,
             _ => -1,
+        }
+    }
+
+    /// C23 enum underlying types must name an integer type (6.7.3.3). A
+    /// typedef name (`Named`) is accepted on trust: this checker has no
+    /// typedef-target table, so rejecting it would break `typedef unsigned
+    /// char uc; enum E : uc { ... };`. Aggregates/enums/pointers/floats are
+    /// rejected with Clang's wording.
+    fn is_integral_underlying(t: &AstType) -> bool {
+        if t.is_pointer || t.is_fn_ptr || t.is_block || t.is_array || t.is_struct {
+            return false;
+        }
+        // 6.7.3.3p5: the underlying type may not be a bit-precise integer type.
+        if t.is_bitint {
+            return false;
+        }
+        match t.prim {
+            TypePrim::Char
+            | TypePrim::Short
+            | TypePrim::Int
+            | TypePrim::Long
+            | TypePrim::LongLong
+            | TypePrim::Bool
+            | TypePrim::Signed
+            | TypePrim::Unsigned => true,
+            // Typedef spelling: assume integer (documented limitation).
+            TypePrim::Named => true,
+            _ => false,
+        }
+    }
+
+    /// Width used for the enumerator representability rule. Clang accepts a
+    /// value iff it fits the underlying type's N-bit two's-complement range
+    /// (`-128..255` for `unsigned char`); `None` for an unresolved typedef.
+    fn underlying_bit_width(t: &AstType) -> Option<u32> {
+        Some(match t.prim {
+            TypePrim::Char => 8,
+            TypePrim::Short => 16,
+            TypePrim::Int | TypePrim::Signed | TypePrim::Unsigned => 32,
+            TypePrim::Long | TypePrim::LongLong => 64,
+            TypePrim::Bool => 1,
+            _ => return None,
+        })
+    }
+
+    fn enum_value_fits(value: i64, bits: u32) -> bool {
+        let v = value as i128;
+        let min = -(1i128 << (bits - 1));
+        let max = (1i128 << bits) - 1;
+        v >= min && v <= max
+    }
+
+    /// C spelling of an enum underlying type for diagnostics. `type_display`
+    /// drops the `unsigned` prefix from primitive spellings, which would turn
+    /// `unsigned char` into `char` in these messages.
+    fn underlying_display(t: &AstType) -> String {
+        if t.is_bitint {
+            let width = t
+                .bitint_width_text
+                .clone()
+                .or_else(|| t.bitint_width.map(|w| w.to_string()))
+                .unwrap_or_default();
+            return format!("_BitInt({})", width);
+        }
+        let base = match t.prim {
+            TypePrim::Char => "char",
+            TypePrim::Short => "short",
+            TypePrim::Int => "int",
+            TypePrim::Long => "long",
+            TypePrim::LongLong => "long long",
+            // C23 spells the type `bool`; clang reports it that way.
+            TypePrim::Bool => "bool",
+            _ => return Self::type_display(t),
+        };
+        if t.is_unsigned && t.prim != TypePrim::Bool {
+            format!("unsigned {}", base)
+        } else {
+            base.to_string()
         }
     }
 
@@ -5617,6 +5709,12 @@ impl Checker {
                         }
                     }
                 }
+                // A C23 fixed-underlying enum's enumerators have the
+                // underlying type, not `int` (6.7.3.3): this is what makes
+                // `_Generic(A, unsigned char: ...)` select the right arm.
+                if let Some(t) = self.enum_const_types.get(name) {
+                    return Some(t.clone());
+                }
                 if name == "self"
                     || name == "_cmd"
                     || name == "super"
@@ -7870,9 +7968,131 @@ impl Checker {
     /// participates in exhaustiveness.
     fn collect_enums(&mut self, decl: &AstDecl) {
         match &decl.data {
-            AstDeclData::Enum { members, values } => {
+            AstDeclData::Enum {
+                members,
+                values,
+                underlying,
+                underlying_line,
+                underlying_col,
+                underlying_end_line,
+                underlying_end_col,
+            } => {
                 if let Some(tag) = &decl.name {
                     self.enum_members.insert(tag.clone(), members.clone());
+                }
+                if let Some(ut) = underlying {
+                    if ut.is_atomic || ut.is_atomic_type {
+                        self.check_error_over(
+                            *underlying_line,
+                            *underlying_col,
+                            *underlying_end_line,
+                            *underlying_end_col,
+                            "'_Atomic' qualifier ignored; operations involving the enumeration type will be non-atomic",
+                        );
+                    } else if ut.is_bitint {
+                        // 6.7.3.3p5: a bit-precise integer type is integral but
+                        // explicitly excluded; clang words this separately from
+                        // the non-integral case.
+                        let msg = format!(
+                            "'{}' is an invalid underlying type",
+                            Self::underlying_display(ut)
+                        );
+                        self.check_error_over(
+                            *underlying_line,
+                            *underlying_col,
+                            *underlying_end_line,
+                            *underlying_end_col,
+                            &msg,
+                        );
+                    } else if !Self::is_integral_underlying(ut) {
+                        let msg = format!(
+                            "non-integral type '{}' is an invalid underlying type",
+                            Self::type_display(ut)
+                        );
+                        self.check_error_over(
+                            *underlying_line,
+                            *underlying_col,
+                            *underlying_end_line,
+                            *underlying_end_col,
+                            &msg,
+                        );
+                    } else {
+                        // `const` / `volatile` are ignored on the underlying
+                        // type (clang warns, then proceeds); drop them so the
+                        // stored type is the real integer type.
+                        let mut clean = (**ut).clone();
+                        clean.is_const = false;
+                        clean.is_volatile = false;
+                        if let Some(tag) = &decl.name {
+                            // 6.7.3.3p8: an enumeration either has a fixed
+                            // underlying type throughout or never does.
+                            if self.enum_plain_tags.contains(tag) {
+                                self.check_error_over(
+                                    decl.line,
+                                    decl.col,
+                                    decl.end_line,
+                                    decl.end_col,
+                                    "enumeration previously declared with nonfixed underlying type",
+                                );
+                            } else if let Some(prev) = self.enum_underlyings.get(tag).cloned() {
+                                if Self::underlying_display(&prev)
+                                    != Self::underlying_display(&clean)
+                                {
+                                    let msg = format!(
+                                        "enumeration redeclared with different underlying type '{}' (was '{}')",
+                                        Self::underlying_display(&clean),
+                                        Self::underlying_display(&prev)
+                                    );
+                                    self.check_error_over(
+                                        decl.line,
+                                        decl.col,
+                                        decl.end_line,
+                                        decl.end_col,
+                                        &msg,
+                                    );
+                                }
+                            } else {
+                                self.enum_underlyings.insert(tag.clone(), clean.clone());
+                            }
+                        }
+                        for m in members {
+                            self.enum_const_types.insert(m.clone(), clean.clone());
+                        }
+                        // Enumerator values must be representable in the
+                        // underlying type (6.7.3.3). Only folded values can be
+                        // judged here; `sizeof`-dependent members stay opaque.
+                        if let Some(bits) = Self::underlying_bit_width(&clean) {
+                            for v in values.iter() {
+                                if let AstExprData::Int(val) = &v.data {
+                                    if !Self::enum_value_fits(*val, bits) {
+                                        let msg = format!(
+                                            "enumerator value {} is not representable in the underlying type '{}'",
+                                            val,
+                                            Self::underlying_display(&clean)
+                                        );
+                                        self.check_error_over(
+                                            v.line, v.col, v.end_line, v.end_col, &msg,
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if let Some(tag) = &decl.name {
+                    // Plain enum: record the tag so a later fixed form is
+                    // rejected, and reject it here if an earlier declaration
+                    // fixed the underlying type.
+                    if self.enum_underlyings.contains_key(tag) {
+                        self.check_error_over(
+                            decl.line,
+                            decl.col,
+                            decl.end_line,
+                            decl.end_col,
+                            "enumeration previously declared with fixed underlying type",
+                        );
+                    } else {
+                        self.enum_plain_tags.insert(tag.clone());
+                    }
                 }
                 // Fold member values (parser guarantees a value per member —
                 // explicit `= N` or the implicit increment). Only integer

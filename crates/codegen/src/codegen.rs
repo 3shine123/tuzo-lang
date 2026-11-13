@@ -1034,6 +1034,12 @@ pub enum CgDeclData {
     },
     Enum {
         members: Vec<(String, String)>,
+        /// C23 fixed underlying type spelling (`unsigned char`), emitted back
+        /// verbatim: it decides the enumerators' type and the enum's ABI.
+        underlying: Option<String>,
+        /// `enum E : short;` — a forward declaration. Legacy `enum E;`
+        /// (no underlying type) keeps its historical empty-body output.
+        is_forward: bool,
     },
     ForwardClass {
         names: Vec<String>,
@@ -6785,32 +6791,46 @@ fn convert_decl(
             }
         }
         AstDeclKind::Enum => {
-            let members: Vec<(String, String)> = match &ad.data {
-                AstDeclData::Enum { members, values } => members
-                    .iter()
-                    .zip(values.iter())
-                    .map(|(m, v)| {
-                        let val = match &v.data {
-                            AstExprData::Int(i) => format!("{}", i),
-                            // A layout-dependent value (`sizeof(struct S)`,
-                            // CoreServices/hfs headers) is kept as the source
-                            // expression; emit it instead of silently falling
-                            // back to the auto-increment value.
-                            _ => {
-                                let mut text = String::new();
-                                emit_expr(&convert_expr(v, class_infos), &mut text);
-                                text
-                            }
-                        };
-                        (m.clone(), val)
-                    })
-                    .collect(),
-                _ => Vec::new(),
+            let (members, underlying) = match &ad.data {
+                AstDeclData::Enum {
+                    members,
+                    values,
+                    underlying,
+                    ..
+                } => {
+                    let members: Vec<(String, String)> = members
+                        .iter()
+                        .zip(values.iter())
+                        .map(|(m, v)| {
+                            let val = match &v.data {
+                                AstExprData::Int(i) => format!("{}", i),
+                                // A layout-dependent value (`sizeof(struct S)`,
+                                // CoreServices/hfs headers) is kept as the source
+                                // expression; emit it instead of silently falling
+                                // back to the auto-increment value.
+                                _ => {
+                                    let mut text = String::new();
+                                    emit_expr(&convert_expr(v, class_infos), &mut text);
+                                    text
+                                }
+                            };
+                            (m.clone(), val)
+                        })
+                        .collect();
+                    let underlying = underlying.as_ref().map(|t| ast_type_to_c_str(t.as_ref()));
+                    (members, underlying)
+                }
+                _ => (Vec::new(), None),
             };
+            let is_forward = members.is_empty() && underlying.is_some();
             result.push(CgDecl {
                 kind: CgDeclKind::Enum,
                 name,
-                data: CgDeclData::Enum { members },
+                data: CgDeclData::Enum {
+                    members,
+                    underlying,
+                    is_forward,
+                },
                 attributes: ad.attributes.clone(),
                 std_attributes: ad.std_attributes.clone(),
             });
@@ -12402,6 +12422,62 @@ fn emit_std_attrs_prefix(groups: &[CstAttributeGroup], out: &mut String) {
     }
 }
 
+/// Section 4 hoists enums ahead of typedef declarations (an ivar list may name
+/// the enum type), but a fixed underlying type spelled with a local typedef
+/// (`enum E : uc`) would then name an alias the C compiler has not seen yet.
+/// Substitute the typedef's own spelling (`unsigned char`); the underlying type
+/// is the unqualified version of the named type, so the two are equivalent
+/// (ISO/IEC 9899:2024 6.7.3.3p5). Chains resolve transitively; anything that is
+/// not a bare identifier (or has no local typedef) is left untouched.
+fn enum_underlying_spelling(spelling: &str, typedefs: &HashMap<&str, &str>) -> String {
+    let mut current = spelling.trim().to_string();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    while current
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && seen.insert(current.clone())
+    {
+        match typedefs.get(current.as_str()) {
+            Some(next) => current = next.trim().to_string(),
+            None => break,
+        }
+    }
+    current
+}
+
+/// Emit an enum declaration. `underlying` renders the C23 fixed type as
+/// `enum Name : underlying { ... }`; a forward declaration emits only the
+/// fixed-type header and no body.
+fn emit_enum_decl(
+    name: &str,
+    members: &[(String, String)],
+    underlying: Option<&str>,
+    is_forward: bool,
+    attributes: &[String],
+    std_attributes: &[CstAttributeGroup],
+    out: &mut String,
+) {
+    emit_attrs_prefix(attributes, out);
+    out.push_str("enum ");
+    emit_std_attrs_prefix(std_attributes, out);
+    let _ = write!(out, "{}", name);
+    if let Some(u) = underlying {
+        let _ = write!(out, " : {}", u);
+    }
+    if is_forward {
+        out.push_str(";\n");
+        return;
+    }
+    out.push_str(" {\n");
+    for (i, (m, v)) in members.iter().enumerate() {
+        if i > 0 {
+            out.push_str(",\n");
+        }
+        let _ = write!(out, "    {} = {}", m, v);
+    }
+    out.push_str("\n};\n");
+}
+
 pub fn emit_decl(d: &CgDecl, out: &mut String) {
     // Function bodies re-emit their statements via emit_stmt (which carries
     // the source mapping); everything else is generated structure. Reset to
@@ -12695,18 +12771,20 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
                 "",
             );
         }
-        CgDeclData::Enum { members } => {
-            emit_attrs_prefix(&d.attributes, out);
-            out.push_str("enum ");
-            emit_std_attrs_prefix(&d.std_attributes, out);
-            let _ = write!(out, "{} {{\n", d.name);
-            for (i, (m, v)) in members.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(",\n");
-                }
-                let _ = write!(out, "    {} = {}", m, v);
-            }
-            out.push_str("\n};\n");
+        CgDeclData::Enum {
+            members,
+            underlying,
+            is_forward,
+        } => {
+            emit_enum_decl(
+                &d.name,
+                members,
+                underlying.as_deref(),
+                *is_forward,
+                &d.attributes,
+                &d.std_attributes,
+                out,
+            );
             // typedef alias so that `GameState var;` (source uses typedef-enum
             // form `typedef enum {...} GameState;`) resolves. Without this,
             // C only sees `enum GameState` but not the bare `GameState` name,
@@ -13094,23 +13172,45 @@ pub fn emit_unit_with_headers_provenance(
         }
     }
 
+    // Local typedef spellings, so a hoisted enum can spell its underlying type
+    // without depending on a typedef declared later in this section.
+    let mut local_typedefs: HashMap<&str, &str> = HashMap::new();
+    for decl in &unit.decls {
+        if let CgDeclData::Typedef {
+            alias,
+            type_str,
+            struct_fields,
+        } = &decl.data
+        {
+            if struct_fields.is_empty() && alias != type_str {
+                local_typedefs.insert(alias.as_str(), type_str.as_str());
+            }
+        }
+    }
+
     // Forward declarations for enums (must come BEFORE struct/class metadata
     // so that `GameState var;` inside an ivar list resolves. Without this,
     // the enum decl is emitted near the end of the file (after structs that
     // reference it), causing `unknown type name 'GameState'` errors.
     for decl in &unit.decls {
-        if let CgDeclData::Enum { members } = &decl.data {
-            emit_attrs_prefix(&decl.attributes, &mut out);
-            out.push_str("enum ");
-            emit_std_attrs_prefix(&decl.std_attributes, &mut out);
-            let _ = write!(out, "{} {{\n", decl.name);
-            for (i, (m, v)) in members.iter().enumerate() {
-                if i > 0 {
-                    out.push_str(",\n");
-                }
-                let _ = write!(out, "    {} = {}", m, v);
-            }
-            out.push_str("\n};\n");
+        if let CgDeclData::Enum {
+            members,
+            underlying,
+            is_forward,
+        } = &decl.data
+        {
+            let underlying = underlying
+                .as_deref()
+                .map(|u| enum_underlying_spelling(u, &local_typedefs));
+            emit_enum_decl(
+                &decl.name,
+                members,
+                underlying.as_deref(),
+                *is_forward,
+                &decl.attributes,
+                &decl.std_attributes,
+                &mut out,
+            );
             if !decl.name.is_empty() {
                 let _ = write!(out, "typedef enum {} {};\n", decl.name, decl.name);
             }

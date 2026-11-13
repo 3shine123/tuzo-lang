@@ -8436,9 +8436,14 @@ impl<'a> Parser<'a> {
                 let tag_lex = self.lexer.save_pos();
                 let tag_tok = self.current.clone();
                 self.advance();
+                // A `:` can never continue a legal declaration, so both
+                // dialects route it to the stand-alone path: C23 parses the
+                // fixed underlying type there, C17 reports the dialect
+                // requirement. Treating it as a specifier (the pre-C23
+                // behaviour) lost the whole declaration without a diagnostic.
                 specifier = !matches!(
                     self.current.kind,
-                    TokenKind::LBrace | TokenKind::Semicolon | TokenKind::Eof
+                    TokenKind::LBrace | TokenKind::Semicolon | TokenKind::Colon | TokenKind::Eof
                 );
                 self.lexer.restore_pos(tag_lex);
                 self.current = tag_tok;
@@ -9876,28 +9881,122 @@ impl<'a> Parser<'a> {
         if self.current.kind == TokenKind::Identifier {
             name = Some(self.current_text().to_string());
             self.advance();
-            // For a tagged enum that is NOT followed by `{`, treat as forward
-            // declaration: `enum Foo;` — register the tag and return an empty
-            // enum decl so the name resolves.
-            if !self.check(TokenKind::LBrace) {
-                if let Some(ref n) = name {
-                    self.add_type_name(n);
+        }
+        // C23 fixed underlying type (`enum E : unsigned char { ... }`,
+        // `enum E : short;`) — ISO/IEC 9899:2024 6.7.3.3. Opt-in: the default
+        // dialect reports the `:` as a C23 extension and recovers at the end of
+        // the declaration.
+        let mut underlying: Option<Box<CstType>> = None;
+        let (mut ul_line, mut ul_col, mut ul_end_line, mut ul_end_col) = (0, 0, 0, 0);
+        if self.check(TokenKind::Colon) {
+            let colon_tok = self.current.clone();
+            self.advance();
+            if !self.c23 {
+                // Default dialect: C23 syntax, rejected with a targeted
+                // diagnostic instead of the pre-C23 silent loss of the whole
+                // declaration.
+                self.error_at(
+                    &colon_tok,
+                    "enumeration types with a fixed underlying type are a C23 extension; pass -std=c23",
+                );
+                // Recover at the end of this declaration: skip the type
+                // spelling and, if present, the balanced `{ ... }` list.
+                let mut depth = 0usize;
+                loop {
+                    match self.current.kind {
+                        TokenKind::LBrace => depth += 1,
+                        TokenKind::RBrace => depth = depth.saturating_sub(1),
+                        TokenKind::Semicolon if depth == 0 => {
+                            self.advance();
+                            break;
+                        }
+                        TokenKind::Eof => break,
+                        _ => {}
+                    }
+                    self.advance();
                 }
-                self.consume(TokenKind::Semicolon, "expected ';' after enum");
-                return Some(CstDecl {
-                    kind: CstDeclKind::Enum,
-                    line: en_line,
-                    column: en_col,
-                    name,
-                    next: None,
-                    data: CstDeclData::Enum { members, values },
-                    attributes: Vec::new(),
-                    std_attributes: Vec::new(),
-
-                    end_line: self.previous.end_line,
-                    end_column: self.previous.end_col,
-                });
+                return None;
             }
+            let type_tok = self.current.clone();
+            // `parse_type_full`, not `parse_type_name`: the applied form
+            // `_Atomic(short)` is only recognised by the former, and it must
+            // reach the checker so the '*_Atomic* is ignored' diagnostic fires
+            // instead of a bogus "expected a type name" parse error.
+            match self.parse_type_full() {
+                Some(t) => {
+                    ul_line = type_tok.line;
+                    ul_col = type_tok.column;
+                    ul_end_line = self.previous.end_line;
+                    ul_end_col = self.previous.end_col;
+                    underlying = Some(Box::new(t));
+                }
+                None => {
+                    self.error_at(&type_tok, "expected a type name after ':' in enum");
+                    while self.current.kind != TokenKind::Semicolon
+                        && self.current.kind != TokenKind::Eof
+                    {
+                        self.advance();
+                    }
+                    self.match_token(TokenKind::Semicolon);
+                    return None;
+                }
+            }
+        }
+        // For a tagged enum that is NOT followed by `{`, treat as forward
+        // declaration: `enum Foo;` / `enum Foo : short;`.
+        if name.is_some() && !self.check(TokenKind::LBrace) {
+            if let Some(ref n) = name {
+                self.add_type_name(n);
+            }
+            // A fixed-underlying type may not be followed by a declarator
+            // (`enum E : int x;`): the grammar only allows the standalone
+            // forms. Report and recover at the next `;` instead of silently
+            // dropping the enumerator list into the following declaration.
+            if underlying.is_some() && !self.check(TokenKind::Semicolon) {
+                let tok = self.current.clone();
+                self.error_at(
+                    &tok,
+                    "non-defining declaration of enumeration with a fixed underlying type is only permitted as a standalone declaration; missing list of enumerators?",
+                );
+                while self.current.kind != TokenKind::Semicolon
+                    && self.current.kind != TokenKind::Eof
+                {
+                    self.advance();
+                }
+            }
+            self.consume(TokenKind::Semicolon, "expected ';' after enum");
+            return Some(CstDecl {
+                kind: CstDeclKind::Enum,
+                line: en_line,
+                column: en_col,
+                name,
+                next: None,
+                data: CstDeclData::Enum {
+                    members,
+                    values,
+                    underlying,
+                    underlying_line: ul_line,
+                    underlying_col: ul_col,
+                    underlying_end_line: ul_end_line,
+                    underlying_end_col: ul_end_col,
+                },
+                attributes: Vec::new(),
+                std_attributes: Vec::new(),
+
+                end_line: self.previous.end_line,
+                end_column: self.previous.end_col,
+            });
+        }
+        // An anonymous fixed-underlying enum still needs a body.
+        if underlying.is_some() && name.is_none() && !self.check(TokenKind::LBrace) {
+            let tok = self.current.clone();
+            self.error_at(&tok, "expected '{' after the enum's underlying type");
+            while self.current.kind != TokenKind::Semicolon && self.current.kind != TokenKind::Eof
+            {
+                self.advance();
+            }
+            self.match_token(TokenKind::Semicolon);
+            return None;
         }
         // Body: `{ member = value, ... }` — tagged or anonymous
         if self.check(TokenKind::LBrace) {
@@ -9998,7 +10097,15 @@ impl<'a> Parser<'a> {
                 column: en_col,
                 name,
                 next: None,
-                data: CstDeclData::Enum { members, values },
+                data: CstDeclData::Enum {
+                    members,
+                    values,
+                    underlying,
+                    underlying_line: ul_line,
+                    underlying_col: ul_col,
+                    underlying_end_line: ul_end_line,
+                    underlying_end_col: ul_end_col,
+                },
                 attributes: Vec::new(),
                 std_attributes: Vec::new(),
 
