@@ -1,4 +1,4 @@
-Tuzo — a C-superset systems language with Objective-C-style message dispatch
+Tuzo — a systems language with C interoperability and Objective-C-style message dispatch
 Copyright 2026 3shine123
 
 This product includes the Tuzo compiler (tuzoc), the Tuzo runtime

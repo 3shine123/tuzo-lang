@@ -108,8 +108,8 @@
   `enumeration types with a fixed underlying type are a C23 extension; pass -std=c23`，
   并在声明末尾恢复（跳过类型拼写与配平的 `{…}`），不静默丢弃声明。
 - 修复前（本切片之前）默认方言会把 `enum E : T { … };` 当成声明说明符路径，
-  静默丢掉整条 enum 声明且不报错；这是 C superset 铁律与契约“不得静默误解析”
-  都不允许的行为，本切片一并修正。
+  静默丢掉整条 enum 声明且不报错；即使兼容性允许经决策引入语法差异，静默误解析
+  仍不可接受，本切片一并修正。
 - 生成 C 原样保留 `enum E : T`，后端在 `-std=c23` 时以 `-std=c23` 编译
   （`crates/tuzoc/src/main.rs` 的方言开关已经如此），属于 **passthrough**，
   不是私有扩展变通。

@@ -68,8 +68,8 @@ tuzo-lang/
 - tuzoc always defines `__TUZO__`; headers shared with plain C compilers guard
   tuzo-only syntax with `#ifdef __TUZO__` / `#else`.
 - A `.htu` consumed in multi-TU mode must keep **full struct layouts** (ivar section) —
-  Tuzo is a C superset, so `@public` ivars, struct fields, and member function pointers
-  require clients to see the layout. Do not treat opaque structs as the default rule.
+  Tuzo prioritizes C interoperability, so `@public` ivars, struct fields, and member
+  function pointers require clients to see the layout. Do not treat opaque structs as the default rule.
 
 ## Build & Test Commands
 
@@ -164,12 +164,15 @@ tuzoc map to-c    app.tuzo.map src/main.tuzo:42    # Tuzo breakpoint   -> every 
 
 - **ASCII paths and commands:** Do not use Cyrillic characters in source text, test fixtures,
   shell commands, or file paths. Spell Tuzo source extensions using ASCII letters only.
-- **C superset iron law:** Tuzo must remain a C superset. Never break legal C or
-  existing tuzo syntax while adding checks; C-level warnings only add diagnostics,
-  never change parsing paths. C23 scope, semantic boundaries, phase gates, and
-  provenance requirements are frozen in `docs/plans/c23_frontend_contract.md`;
-  consult it before C23 implementation. In particular, translated/adapted pycparser
-  code requires per-file provenance and BSD-3-Clause review before merging.
+- **C compatibility principle:** Tuzo prioritizes compatibility and interoperability with C,
+  while allowing deliberate language extensions, including names that may overlap with
+  C identifiers. Before changing an established C interpretation, define the scope,
+  dialect behavior, diagnostics, and migration path; prefer contextual recognition when
+  it preserves clarity without compromising the feature. Never silently misparse or
+  discard a declaration. C23 scope, semantic boundaries, phase gates, and provenance
+  requirements are frozen in `docs/plans/c23_frontend_contract.md`; consult it before
+  C23 implementation. In particular, translated/adapted pycparser code requires
+  per-file provenance and BSD-3-Clause review before merging.
 - **Verify before claiming done:** judge "feature works / not implemented" with a
   minimal probe first (past "not implemented" verdicts were disproven by probes);
   before reporting success run the regression baselines (`cargo test --workspace`,

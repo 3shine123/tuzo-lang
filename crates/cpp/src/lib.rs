@@ -1,6 +1,6 @@
 //! Tuzo-side macro expansion.
 //!
-//! Tuzo is a C superset: plain C `#define`s are passed through verbatim to the
+//! Tuzo preserves C preprocessing interoperability: plain C `#define`s are passed through verbatim to the
 //! C compiler, which expands them as usual. But a macro whose body contains
 //! tuzo-specific syntax (`[receiver msg]`, `@keyword`, `^{...}`) cannot be
 //! expanded by any C compiler — the body is not C. For those macros tuzoc

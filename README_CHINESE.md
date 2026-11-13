@@ -23,7 +23,7 @@
 
 ## **概述**
 
-Tuzo 是一门**纯静态**的 Objective-C 方言（C 超集语言）。Tuzo 源码被转译为 C99，再由 Clang 编译为原生机器码。没有运行时消息转发，没有 GC 暂停，没有 JIT 预热——所有方法派发、内存管理、多态都在编译期完成。目前能跑，有小游戏和工具在里面跑着。如果你觉得有意思，可以拿来试试。
+Tuzo 是一门**纯静态**的 Objective-C 方言，强调与 C 的互操作性。Tuzo 源码被转译为 C99，再由 Clang 编译为原生机器码。它尽量保留熟悉的 C 语法和行为，同时在确有价值时加入经过明确设计的语言特性。没有运行时消息转发，没有 GC 暂停，没有 JIT 预热——所有方法派发、内存管理、多态都在编译期完成。目前能跑，有小游戏和工具在里面跑着。如果你觉得有意思，可以拿来试试。
 
 我不是想替代 ObjC 或 Swift，只是单纯怀念 ObjC 的语法，想在静态编译的世界里让它再活一次。☺️
 
@@ -43,7 +43,7 @@ Tuzo 还是一门年轻的语言，尚不能用于生产环境。它想回答的
 
 ### 设计目标
 
-- **C 兼容**：C 超集，合法的 C 就是合法的 Tuzo
+- **C 互操作**：尽量保留熟悉的 C 语法和语义；有设计依据的扩展需明确其冲突行为
 - **可读**：生成的 C 代码是给人看的
 - **轻量**：只有一个静态的迷你运行时
 
@@ -572,7 +572,7 @@ Tuzo 在 Objective-C 语法基础上，加入了一些 ObjC 本身没有的语�
 - **谓词 / KVC（`NPPredicate`）** — 格式串解析器与求值引擎**全在 Foundation 库的 C 里**（`age > 18 AND name BEGINSWITH[c] 'A'`、`ANY tags LIKE '*dev*'`），底层是编译期发射的 KVC 访问表（`TUZO_KVC_$_X`，owner TU 出强表），并带宿主过滤 API（`filteredArrayUsingPredicate:` / `indexOfObjectMatchingPredicate:` / `filterUsingPredicate:`；`nil` 谓词 = 恒等不过滤）。编译器从不解析格式串 —— 见 `docs/plans/architecture.md` §12。
 - **集合（`NPSet` / `NPMutableSet` / `NPOrderedSet`）** — Foundation 库里的哈希桶集合容器（元素唯一，`containsObject:` / `anyObject` / `setWithObjects:count:`），`NPOrderedSet` 额外保持插入顺序；全部容器方法走静态 vtable 派发，跨 TU 安全。
 - **原生裸机支持（`-ffreestanding`）** — 编译为自包含 C，无 libc、无 Foundation、无 TLS；`@try/@catch` 走默认的 `-eh checked` 后端（纯旗标 + 守卫，**完全不用 `setjmp/longjmp`**，这正是裸机可用的前提；`-eh legacy` 才回退到 `__builtin_setjmp/longjmp`），零样板的 `runtime_freestanding.c` 提供 bump allocator、`TUZO_CLASS_$_tuzo_root`、异常状态和 `memcpy`。
-- **C 超集** — `@protocol` + 一致性检查、`@property` + `@synthesize`、`instancetype`、`@public` ivar、点语法、struct + 函数指针、内联汇编、C 风格类型转换。
+- **C 互操作** — `@protocol` + 一致性检查、`@property` + `@synthesize`、`instancetype`、`@public` ivar、点语法、struct + 函数指针、内联汇编、C 风格类型转换。
 - **类型化 `@catch`** — 每个 catch 块现在检查 `isa == &TUZO_CLASS_$_Class`，只有匹配的类才进入该处理器；多个 catch 正确隔离。
 - **ARC 修复** — 作用域栈模型不再在嵌套作用域结束时释放父作用域变量；`for` 初始化对象提升修复了泄漏和非法 `for` 头。
 - **`@noarc` 块** — 块级 MRC：在 ARC 模式下，`@noarc { }` 块内允许手动 `retain`/`release`/`dealloc`/`autorelease`；是 `-fno-tuzo-arc` 和 clang `-fno-objc-arc` 的块级等价物。

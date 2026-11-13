@@ -5,7 +5,7 @@
 > `await [f …]` 是唯一挂起点形态。编译器内部仍归一化为任务句柄 `NPTask<int> *`
 > （`crates/async` `normalize_async_signatures`）。
 
-`async`/`await` 都是**软关键字**（C 超集：`int await = 1;`、`int async = 1;` 必须编过；
+`async`/`await` 都是**软关键字**（本特性的标识符兼容决策：`int await = 1;`、`int async = 1;` 必须编过；
 软关键字矩阵见 `49_soft_keywords/`）。
 
 | 文件 | 期望 |
@@ -85,4 +85,4 @@ __attribute__((weak)) int tuzo_async_state_compute_(NPTask * __tuzo_task) {
 
 `tests/negative/async_call_must_await.tuzo`（规则 2 五形态）、
 `tests/negative/async_nptask_*.tuzo`（旧拼法迁移错误 / 上下文关键字冲突——
-`int async = 3;` 必须编过，C 超集铁律）。
+`int async = 3;` 必须编过，这是本特性的标识符兼容测试。

@@ -75,9 +75,8 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     ("for", KeywordKind::For),
     // `in` is deliberately NOT a keyword: ObjC/clang treat it as a contextual
     // keyword recognised only inside a for-in header (position-based), so C
-    // identifiers named `in` (variables, struct fields, `x.in` member access)
-    // stay legal — tuzo is a C superset. The parser matches the token TEXT
-    // `in` at the for-header position instead.
+    // identifiers named `in` remain usable in the supported identifier contexts.
+    // The parser matches the token TEXT `in` at the for-header position instead.
     ("break", KeywordKind::Break),
     ("continue", KeywordKind::Continue),
     ("goto", KeywordKind::Goto),
@@ -156,7 +155,7 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     // C23 `_BitInt` (ISO/IEC 9899:2024 6.7.3.1). Listed here but only
     // classified when the opt-in C23 dialect is on: in C17 `_BitInt` is a
     // legal identifier, and reclassifying it unconditionally would break the
-    // C-superset guarantee.
+    // C-compatibility behavior.
     ("_BitInt", KeywordKind::BitInt),
     // C23 predefined constant `nullptr` (ISO/IEC 9899:2024 6.4.4.6). Same
     // opt-in rule as `_BitInt`: in C17 it stays a legal identifier.

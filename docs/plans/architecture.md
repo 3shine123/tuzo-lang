@@ -16,7 +16,7 @@ Tuzo 是 Objective-C 风格语法转译到 C99 的静态语言。`tuzoc` 的流�
   → lexer / parser → CST
   → elaborator（@interface/impl 匹配、协议合并）
   → binder（符号表、selector 注册、协议方法传播）
-  → 各降级 pass（eh desugar → defer splice → pattern-switch → ARC 注入 → checker）
+  → 各降级 pass（eh desugar → defer splice → pattern-switch → autotype 解析 → ARC 注入 → checker）
   → codegen → C99
   → C 编译器（clang/gcc）→ .o → 链接 libtuzo.a (+ libtuzofoundation.a)
 ```
@@ -37,7 +37,7 @@ Tuzo 是 Objective-C 风格语法转译到 C99 的静态语言。`tuzoc` 的流�
 
 `#import` 支持 Tuzo 与 C 头文件：`.htu`/`.tuzo` 在主源预处理中递归内联；C 头文件的 `#include`/`#import` 指令保留给生成的 C，同时由 Rust header 预处理器递归读取，交给 Tuzo parser 建立部分声明索引——typedef 名进入 parser 的类型名表，外部函数原型、非 static 对象与枚举常量进入 checker 的已声明集合（替代对 `-I` 头文件逐个维护白名单）。header 预处理器中的 `#import` 按规范化路径只导入一次，并支持与 `#include` 混用；从 `.htu` 收集的本地引号 C 头文件保留其实际查找路径。宏展开产生的输出保留行/列来源映射，`#line`/`# <n> "file"` 行标记会重编号后续行。当前尚未覆盖所有系统头文件扩展，也未把完整声明类型（参数表、结构布局）注入 checker，索引不标记为完整。tuzoc 总是定义 `__TUZO__` 宏，供需要同时被纯 C 编译器使用的头文件做 `#ifdef` 分支。
 
-`.htu` 头文件在 multi-TU 模式下**必须保留完整 struct 布局**（ivar 区）——因为 Tuzo 是 C 超集，`@public` ivar 直访、struct 字段访问、成员函数指针调用都是合法用户代码，客户端 TU 需要完整布局，不能把 opaque struct 当默认规则。
+`.htu` 头文件在 multi-TU 模式下**必须保留完整 struct 布局**（ivar 区）——因为 Tuzo 面向 C 互操作，`@public` ivar 直访、struct 字段访问、成员函数指针调用都是受支持的用户代码，客户端 TU 需要完整布局，不能把 opaque struct 当默认规则。
 
 ## 3. self-contained 与 multi-TU 的区别
 

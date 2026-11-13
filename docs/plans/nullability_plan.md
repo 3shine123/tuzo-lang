@@ -45,7 +45,7 @@ NP_ASSUME_NONNULL_END
 ### 1.2 关键约束：**必须是上下文关键词**
 
 ObjC 里 `nullable` / `nonnull` 是宏（展开成 `_Nullable`），所以 `int nullable = 5;` 在 ObjC 里能编译。
-但 Tuzo 若把它们登记进 `KW_TABLE` 当硬关键词，`int nullable = 5;` 就会炸 —— **违反 C 超集铁律**。
+当前决定不把它们登记进 `KW_TABLE` 当硬关键词，否则 `int nullable = 5;` 会改变既有 C 声明的解释；这是该特性的兼容性选择，并非所有新特性的绝对禁令。
 
 → 复用项目既有先例（`in` / `when` / `copy` / `retain` 全部是上下文关键词，lexer 不硬编码，只在类型位识别）。
 这是 Tuzo 相对 ObjC 的一个真实优势：**同一语义，两套拼写，且不破坏 C 标识符可用性**。
@@ -170,7 +170,7 @@ for (kstr, kw) in KW_TABLE { if *kstr == s { return *kw; } }
 
 ### 5.5 实施要点
 
-- **lexer**：作为**标识符**识别（不是关键词，守 C 超集铁律）—— 两条路径都要在，且**必须原样透传进生成的 C**（clang 需要它们生效），故走既有 `RawLine` 通道
+- **lexer**：作为**标识符**识别（不是关键词，保持本特性的既定兼容决策）—— 两条路径都要在，且**必须原样透传进生成的 C**（clang 需要它们生效），故走既有 `RawLine` 通道
 - **parser**：声明列表维护 `nonnull_region: bool`；在区内，每个**指针类型缺省标注**改为 `Nonnull`
 - **区域状态按文件作用域**：进入新文件（`#import` 边界）清零，`Foundation.htu` 内部不受用户的区域状态影响
 - **未闭合即 `#import`**：报 warning（`assume_nonnull region left open at #import`）
@@ -190,7 +190,7 @@ for (kstr, kw) in KW_TABLE { if *kstr == s { return *kw; } }
 | 负例 | `tests/negative/null_to_nonnull.tuzo` | nullable → nonnull 传参，报错 |
 | 负例 | `tests/negative/nonnull_on_int.tuzo` | `nonnull int` 误用 |
 | 负例 | `tests/negative/assume_unclosed.tuzo` | 区域未闭合就 `#import` |
-| C 超集 | `tests/nullable_c_superset_test.tuzo` | `int nullable = 5;` / `int nonnull = 6;` / `struct { int nullable; }` 全部照常编译（**守护上下文关键词决策不被回退**） |
+| C 标识符兼容 | `tests/nullable_c_superset_test.tuzo` | `int nullable = 5;` / `int nonnull = 6;` / `struct { int nullable; }` 均保持可用（守护本特性的上下文识别决策） |
 | 回归 | — | `cargo test` + `test_all` + multi_tu + stress 四套基线 |
 
 ## 8. 实施切分

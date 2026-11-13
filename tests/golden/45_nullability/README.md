@@ -26,7 +26,7 @@ NP_ASSUME_NONNULL_END
 
 ### 1. 上下文关键词，**不进 KW_TABLE**
 
-硬关键词会让 `int nullable = 5;` 变成语法错误 —— **违反 C 超集铁律**（AGENTS.md）。与项目既有的 `in` / `when` / `copy` / `retain` 同一套处理。
+硬关键词会让 `int nullable = 5;` 改变解释；本特性因此采用上下文识别，与项目既有的 `in` / `when` / `copy` / `retain` 一致。
 
 **歧义消解（两 token 前瞻，纯形状、不查类型表）**：`nullable` / `nonnull` 在两个位置可以是**名字**而非注解：
 - 声明符位：`int nullable = 5;`（词后紧跟 `=` / `;` / `,`）
@@ -101,7 +101,7 @@ if (s != nil) { ... }                  // 显式 != nil（nil/NULL/0/NO 都算�
 ## 测试
 
 - `nullability.tuzo`（17 段）—— 正例：两种拼写 × 各落点、属性位、区域默认/例外/`_Null_unspecified` opt-out、6 种窄化形态、nullable 返回值流入局部、**NPError out-param（双指针中间层）、带注解 block（typedef + 字面量 × 两种拼写）、ARC 释放 nullable 局部（nil-safe 白名单）**。`.out` 验证：重跑 STABLE、ARC/MRC 输出 SAME。
-- `tests/nullable_c_superset_test.tuzo` —— **C 超集守护**：`int nullable = 5;` / `struct nullable_s { int nonnull; }` / 形参名 / typedef 名 / 嵌套作用域遮蔽
+- `tests/nullable_c_superset_test.tuzo` —— **标识符兼容回归**：`int nullable = 5;` / `struct nullable_s { int nonnull; }` / 形参名 / typedef 名 / 嵌套作用域遮蔽
 - `crates/parser/tests/nullability_probe.rs`（**16 项**）—— CST 层精确断言（含双指针层级、双指针前缀拒绝、block 参数/返回两种拼写）。**端到端跑通证明不了任何事**：codegen 从不读 `nulls`，注解丢了照样编译运行
 - 负例（均 exit=1，头注释记录期望报错文案）：
   - `tests/negative/null_to_nonnull.tuzo` —— nullable 变量传 nonnull 参数

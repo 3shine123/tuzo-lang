@@ -8,14 +8,14 @@
 >
 > - `docs/plans/architecture.md`：当前 Tuzo 语义、vtable、owner、multi-TU 和 ABI 规则。
 > - `docs/plans/source_locations_debug_lsp_plan.md`：SourceSpan、source map、`#line` 和调试适配现状。
-> - `AGENTS.md`：C 超集约束、pipeline 顺序、跨平台和验证纪律。
+> - `AGENTS.md`：C 兼容性原则、pipeline 顺序、跨平台和验证纪律。
 - `docs/plans/tuir_spec.md`：TUIR schema、来源模型、verifier、dump 和 lowering 边界；实现前必须先冻结。
 
 ## 1. 目标与非目标
 
 ### 1.1 目标
 
-1. 保留 Tuzo 是 C 超集这一语言承诺：C 代码仍由 Tuzo 自己的 lexer/parser/semantic pipeline 解析和检查，不把 C 代码重新交给 clang 作为唯一语义前端。
+1. 保留 Tuzo 的 C 互操作目标：C 代码仍由 Tuzo 自己的 lexer/parser/semantic pipeline 解析和检查，不把 C 代码重新交给 clang 作为唯一语义前端；语言扩展与兼容边界按明确决策记录。
 2. 保留 Objective-C 风格语法和 Tuzo 自己的静态语义：消息发送继续在编译期解析为静态 vtable 槽位，不引入 `objc_msgSend`。
 3. 增加一个以 Tuzo 语义为中心的中间表示，供 C99 和 LLVM 两个后端使用。C 前端参考实现与 TUIR lowering 分离：chibicc 可帮助校对 C declarator/type/表达式规则，但不提供可直接复用的 Tuzo IR；从 Tuzo AST/HIR 到 TUIR 的适配器、来源信息和 verifier 由 Tuzo 独立实现。
 4. 增加 LLVM IR 后端，最终支持：

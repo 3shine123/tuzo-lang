@@ -34,7 +34,7 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 2. **保留多文件来源**：`#import` 展开后的节点必须继续关联最初的 `.tuzo` / `.htu` 文件，不能只保存主文件名或展开行号。
 3. **映射生成代码片段**：codegen 的可归属输出应携带 `SourceSpan`；纯生成辅助代码标记为 synthetic，并可关联触发它的 Tuzo span。
 4. **一个事实源，多种消费者**：诊断格式化、JSON source map、LSP、断点/栈帧映射都消费同一份位置模型。Clang 的 `#line` 是兼容 C 工具链的投影，不是另一份独立映射真相。
-5. **不改变语言语义**：位置改造不改变解析路径、C 超集行为、vtable/owner 规则和 ARC/EH 语义。
+5. **不改变语言语义**：位置改造不改变解析路径、既定 C 兼容行为、vtable/owner 规则和 ARC/EH 语义。
 6. **诚实处理降级**：一段 C 对应多个 Tuzo 位置时，source map 可记录多个来源/生成种类；第一版 debugger 显示语句级位置，不承诺表达式级单步。
 
 ## 分阶段实施
@@ -505,7 +505,7 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 - C compiler error 和 warning 的文件行号；`-rewrite-tuzo` 输出的 `#line` 检查。
 - ARC、checked EH、defer、pattern switch、async lowering 对源位置的保留。
 - Clang `-g -O0` 下 LLDB/GDB 的文件定位；C 代码断点和 Tuzo 断点映射。
-- 现有 checker/parser 诊断、C superset 与 golden 输出语义不变。
+- 现有 checker/parser 诊断、既定 C 兼容行为与 golden 输出语义不变。
 - 后端能力要明示：`#line` 属于 C 预处理器；DWARF 首先验证 Clang。GCC/其他后端分别验收，不默认推断兼容。
 
 ## 非目标与限制

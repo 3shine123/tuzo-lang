@@ -165,7 +165,7 @@ extern void Dog_bark(Dog *self) __attribute__((weak));   /* 弱 extern */
 | R2 owner 强元数据 | 类别不改元数据归属，只动 vtable 槽的符号强度 | 不变 |
 | R3 `__sig` 盖公共段 | 类别方法在公共段内，自动被签名覆盖，双 TU 方法集分歧照旧 abort | 增强（覆盖面更全） |
 | 无 msgSend、静态派发 | 链接期弱符号吸收 = 静态模型的「运行期合并」等价物 | 不违背 |
-| C 超集铁律 | `__attribute__((weak))` 是标准 GNU 扩展，clang/zig cc 皆支持 | 不违背 |
+| C 兼容性 | `__attribute__((weak))` 是标准 GNU 扩展，clang/zig cc 皆支持 | 与现有工具链兼容 |
 | ObjC 语义对齐 | ivar 禁令、extension 合并、required/optional 与 ObjC 一致；唯一偏离是同名方法从「静默覆盖」改为「编译期/链接期报错」——静态模型无法复刻查找顺序语义，显式拒绝优于错误复刻（§2.3 共性结论） | 有意偏离，已记录 |
 
 ## 7. 实施修订（2026-10-07 评审后定案）

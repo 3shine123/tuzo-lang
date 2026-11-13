@@ -414,7 +414,7 @@ fn clap_command() -> ClapCommand {
         .arg(Arg::new("nostdinc").long("nostdinc")
             .help("pass -nostdinc to the C compiler (orthogonal; -ffreestanding does NOT imply it)"))
         .arg(Arg::new("std").long("std").value_name("c17|c23")
-            .help("source dialect (`-std=c23`, clang-style joined value): c23 enables C23-only syntax (_BitInt, attributes); default c17-compatible"))
+            .help("source dialect (`-std=c23`, clang-style joined value): c23 enables C23-only syntax (_BitInt, attributes); default c17-oriented"))
         .arg(Arg::new("no-comments").long("no-comments")
             .help("omit readability comments in generated C (default: on)"))
         .arg(Arg::new("trace-refcount").long("trace-refcount")
@@ -1571,7 +1571,7 @@ fn tuzoc_flags() -> (
         ),
         (
             "-std=c23",
-            "source dialect: c23 enables C23-only syntax (_BitInt); default c17-compatible",
+            "source dialect: c23 enables C23-only syntax (_BitInt); default c17-oriented",
         ),
         (
             "-no-comments",

@@ -27,7 +27,7 @@
 
 > **Tuzo = Objective-C 语法 + C++ 式静态编译（转译为 C99）+ ARC。** 动态派发的缺席是特性而非缺失：所有消息在编译期解析为 vtable 槽位，`id` 上的鸭子派发靠**全程序统一 vtable 布局**实现。
 
-Tuzo is a **purely static** Objective-C dialect (C superset language). Tuzo source is transpiled to C99, then compiled to native machine code by Clang. No runtime message forwarding, no GC pauses, no JIT warm-up — all method dispatch, memory management, and polymorphism are resolved at compile time. It currently works — there are games and tools running in it. If you find it interesting, feel free to give it a try.
+Tuzo is a **purely static** Objective-C dialect with strong C interoperability. Tuzo source is transpiled to C99, then compiled to native machine code by Clang. It aims to preserve familiar C syntax and behavior while adding deliberate language features where they provide value. No runtime message forwarding, no GC pauses, no JIT warm-up — all method dispatch, memory management, and polymorphism are resolved at compile time. It currently works — there are games and tools running in it. If you find it interesting, feel free to give it a try.
 
 I don't intend to replace ObjC or Swift. I just miss ObjC's syntax and wanted to let it live again in a statically compiled world. ☺️
 
@@ -47,7 +47,7 @@ Tuzo is a young language and not yet production-ready. The question it explores:
 
 ### Design Goals
 
-- **C-compatible**: a C superset — legal C is legal Tuzo
+- **C interoperability**: preserve familiar C syntax and semantics where practical, with deliberate extensions and documented conflict behavior
 - **Readable**: generated C is meant to be read by humans
 - **Lightweight**: just one small static runtime
 
@@ -667,7 +667,7 @@ Tuzo adds features on top of Objective-C syntax that ObjC itself doesn't have.
 - **Predicates / KVC (`NPPredicate`)** — a runtime format-string parser + evaluation engine living entirely in the Foundation library (`age > 18 AND name BEGINSWITH[c] 'A'`, `ANY tags LIKE '*dev*'`), backed by compile-time KVC accessor tables (`TUZO_KVC_$_X`, strong in the owner TU) and a host filtering API (`filteredArrayUsingPredicate:` / `indexOfObjectMatchingPredicate:` / `filterUsingPredicate:`; a `nil` predicate is the identity). The compiler never parses the format string — see `docs/plans/architecture.md` §12.
 - **Sets (`NPSet` / `NPMutableSet` / `NPOrderedSet`)** — hash-bucket set containers in the Foundation library (unique elements, `containsObject:` / `anyObject` / `setWithObjects:count:`), with `NPOrderedSet` preserving insertion order; all container methods dispatch through the static vtable, so they are safe across TUs.
 - **Native bare-metal support (`-ffreestanding`)** — compiles to self-contained C with no libc, no Foundation, no TLS; `@try/@catch` uses `__builtin_setjmp/longjmp`, and a zero-boilerplate `runtime_freestanding.c` provides the bump allocator, `TUZO_CLASS_$_tuzo_root`, exception state, and `memcpy`.
-- **C superset** — `@protocol` + conformance, `@property` + `@synthesize`, `instancetype`, `@public` ivars, dot syntax, structs + function pointers, inline asm, C-style casts.
+- **C interoperability** — `@protocol` + conformance, `@property` + `@synthesize`, `instancetype`, `@public` ivars, dot syntax, structs + function pointers, inline asm, C-style casts.
 - **Typed `@catch`** — catch arms match via `__tuzo_eh_isa` (isKindOf: superclass-chain semantics, like ObjC): a parent-class arm catches subclass instances, and the first matching arm consumes the exception so later arms never double-catch.
 - **ARC fixes** — scope-stack model no longer releases parent-scope variables at nested scope end; `for`-init object hoisting stops leaks and invalid `for` headers.
 - **`@noarc` block** — block-level MRC: in ARC mode, manual `retain`/`release`/`dealloc`/`autorelease` inside `@noarc { }` is allowed; the block-level analogue of `-fno-tuzo-arc` and clang's `-fno-objc-arc`.
@@ -1621,7 +1621,7 @@ Options:
   -fno-tuzo-arc     Disable ARC (manual MRC mode)
   -fno-checker      Skip type checking
   -std=<dialect>    Source dialect: c23 enables C23-only syntax (_BitInt, attributes);
-                    default c17-compatible (does not change C compiler flags)
+                    default c17-oriented (does not change C compiler flags)
   -eh <mode>        Exception backend: checked (default) or legacy (alias sjlj)
   -ffreestanding    Bare-metal/freestanding output (no libc, no TLS)
   -backend <mode>   C compiler backend: clang (default), ptuzoble, or gcc

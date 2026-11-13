@@ -250,7 +250,7 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
 
 - **Tuzo 扩展与 C 约束冲突点**（对象 switch、@ 前缀、typed container、
   `@'c'`、算子语义）：约束检查先过「Tuzo 扩展形态识别」，只在 C 形态
-  分支触警报，绝不让检查改变已合法的 parsing 路径（C 超集铁律）。
+  分支触警报，不让诊断阶段意外改变既有 parsing 路径；若有意改变，须由语言设计决策明确记录。
 - **新诊断不得改变可编译性**：全部新条目默认 warning（除标准明确必须
   error 的类别），默认线在温和区间，`-Werror` 才提升，等用户 opt-in。
 - **Foundation 头文件需零诊断自洁**：`is_foundation_source` 过滤需
