@@ -32,6 +32,21 @@ use std::path::Path;
 /// remains a complete, faithful rollback.
 pub const DEFAULT_EH_CHECKED: bool = true;
 
+/// Target `BITINT_MAXWIDTH` for the C23 `_BitInt` dialect, mirroring clang.
+///
+/// Verified limits (clang 21.0.0) are in `docs/plans/c23_bitint_evidence.md`
+/// §3.1: aarch64 caps bit-precise integers at 128 bits, x86_64 allows
+/// 8 388 608. The width is only a front-end check — the layout model covers
+/// N ≤ 128 on every target, and wider spellings are diagnosed as unmodeled.
+fn bitint_max_width_for(arch: Option<&str>) -> u32 {
+    match arch {
+        Some("x86_64") | Some("amd64") | Some("x86-64") => 8_388_608,
+        Some(_) => 128,
+        None if cfg!(target_arch = "x86_64") => 8_388_608,
+        None => 128,
+    }
+}
+
 /// Preprocess + parse result, shared by `transpile` and `analyze`.
 pub struct Prepared {
     /// Preprocessor state: the inlined buffer, the line map and the columns.
@@ -71,6 +86,10 @@ pub struct Pipeline {
     pub search_dirs: Vec<String>,
     pub no_arc: bool,
     pub no_checker: bool,
+    /// Opt-in C23 dialect (`-std=c23`). Default off keeps C17-compatible
+    /// parsing byte-identical (contract D3). See
+    /// `docs/plans/c23_bitint_evidence.md`.
+    pub c23: bool,
     /// `-Wall`: tuzoc's OWN unused family (unused variable, set but not used,
     /// unused comparison / label / static function / local typedef). Silent
     /// otherwise, and never forwarded to the backend — clang compiles generated
@@ -153,6 +172,7 @@ impl Pipeline {
             search_dirs: vec!["include".into(), ".".into(), "include/Foundation".into()],
             no_arc: false,
             no_checker: false,
+            c23: false,
             wall: false,
             no_libc: false,
             nostdinc: false,
@@ -278,6 +298,10 @@ impl Pipeline {
         }
         let mut parser =
             Parser::with_c_type_names(&pre.resolved_tuzo, &c_type_names, c_types_complete);
+        parser.set_c23_mode(self.c23);
+        if self.c23 {
+            parser.set_bitint_max_width(bitint_max_width_for(self.c_arch.as_deref()));
+        }
         // The parser reads one inlined buffer, so it has no `#include` boundary
         // of its own. The line→file map is the only way it can scope an
         // `NP_ASSUME_NONNULL` region to the file that opened it — without this

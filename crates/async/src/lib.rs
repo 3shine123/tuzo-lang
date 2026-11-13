@@ -2037,6 +2037,7 @@ fn desugar_method_m2(
                 is_weak: false,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: body.end_line,
             end_col: body.end_col,
         })
@@ -2052,6 +2053,7 @@ fn desugar_method_m2(
             is_forward: false,
         },
         attributes: Vec::new(),
+        std_attributes: Vec::new(),
         end_line: body.end_line,
         end_col: body.end_col,
     };
@@ -2198,6 +2200,7 @@ fn desugar_method_m2(
                 next: None,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: body.end_line,
             end_col: body.end_col,
         }),
@@ -2393,6 +2396,7 @@ fn desugar_method_m2(
             async_marker: false,
         },
         attributes: Vec::new(),
+        std_attributes: Vec::new(),
     };
     top_decls.push(entry_decl);
 
@@ -2502,6 +2506,7 @@ fn desugar_method_m2(
             next: None,
         },
         attributes: Vec::new(),
+        std_attributes: Vec::new(),
         end_line: body.end_line,
         end_col: body.end_col,
     };
@@ -2618,6 +2623,7 @@ fn desugar_method_m2(
                     next: None,
                 },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
                 end_line: body.end_line,
                 end_col: body.end_col,
             }),
@@ -4913,6 +4919,7 @@ fn build_async_block_thunk(
             async_marker: false,
         },
         attributes: Vec::new(),
+        std_attributes: Vec::new(),
         end_line: 0,
         end_col: 0,
     };

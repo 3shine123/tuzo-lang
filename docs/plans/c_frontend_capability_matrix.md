@@ -24,6 +24,8 @@
 | `_Generic` | 是；CST/AST 保留控制表达式与关联列表（`type-name : expr` / `default : expr`），关联类型支持指针、struct/union 与函数指针 | 部分；按 Clang 同文拒绝重复 `default` 与完全相同类型名的关联；完整 C 类型兼容性（typedef 别名、`signed int` 与 `int`）交由生成 C 的编译器判定 | 是，`_Generic(...)` 原样发射，控制表达式不求值（6.5.1p3）由 C 语义保证 | 否 | 否 | 是（C11 语法透传） | `crates/parser/tests/generic_selection.rs` 5 项、`crates/tuzoc/tests/generic_selection.rs` 4 项通过；`tests/generic_selection_test.tuzo` 运行输出 `int long double other char` / `10 42 0` / `1 2` |
 | `restrict` | 是，CST/AST 各指针层有 `is_restrict`；参数数组括号内限定符按 C99 6.7.5.2 退化为限定指针 | 是，按 C99 6.7.3p2 只允许指针类型，并拒绝函数指针与数组 typedef（参照 Clang 探针）；括号限定符只允许最外层 | 是，合法拼写透传（`int * restrict`、`int (*restrict a)[3]`） | 否 | 否 | 是 | `07_restrict.tuzo` run 成功；`crates/tuzoc/tests/restrict_qualifiers.rs` 覆盖指针接受、非指针/函数指针拒绝、数组参数接受与原型外/非最外层拒绝；`crates/parser/tests/restrict_types.rs` 覆盖层级；`crates/parser/tests/restrict_array_params.rs` 覆盖 `[restrict]`、`[static restrict N]`、`[restrict static N]`、`[restrict][N]`、`[restrict *]` |
 | `_Alignas` / `_Alignof` | 是；`_Alignas(type-name\|constant-expression)` 作为声明说明符在基类型前/后及 struct 字段解析；指针星号后的声明符位置报语法错误；`_Alignof` 复用 `Alignof` 关键字 | 部分；拒绝 typedef、函数、参数、bit-field、`register` 组合；支持整型常量表达式子集、枚举常量与 typedef type-name；检查非零对齐为正 2 的幂、不得弱于已知自然对齐；自然对齐目前使用 checker 内置类型规则，尚非完整 target-aware ABI 查询 | 是，降级为既有 attribute 管线（`aligned(N)` / `aligned(__alignof__(T))`）；`_Alignas(0)` 不生成 attribute | 否 | 否 | 否 | `crates/parser/tests/alignas.rs` 覆盖指针后语法错误；`crates/tuzoc/tests/alignas.rs` 13 项覆盖常量表达式、枚举/type-name、字段、逗号声明符及约束；与 Clang C11 对照仍需扩展跨 target ABI fixture |
+| C23 标准属性 `[[...]]` | 是；CST/AST 结构化保留 attribute group → attribute → namespace → 参数 token tree，group/item 各带 SourceSpan；声明前、函数后、声明符后及语句起始位置均可解析；GNU `__attribute__` 保持独立路径 | 否；不解释任何标准属性语义（`deprecated`/`nodiscard`/`gnu::packed` 等），无属性名/参数形状诊断；尚无方言开关（当前无条件解析，合法 C 不与其冲突） | 是，按 C23 位置重发射：tag 属性置于 `struct`/`union`/`enum` 关键字后，声明属性置于声明前缀；语义与拒绝由最终 C 编译器判定 | 否 | 否 | 否（结构化表示，不是 RawLine） | `crates/parser/tests/c23_attributes.rs` 10 项；`crates/tuzoc/tests/c23_attributes.rs` 覆盖函数/struct/typedef/局部声明的重发射位置；`tuzoc -rewrite-tuzo` 探针生成 `struct [[gnu::packed]]` 与 `[[deprecated]]`，经 `clang -std=c2x -Iinclude -fsyntax-only` 通过 |
+| C23 `_BitInt(N)` | 是；仅 `-std=c23` 下为关键字（默认方言仍是普通标识符），CST/AST 保留 `is_bitint`、折叠宽度与原始拼写，`unsigned _BitInt(N)` 与 `_BitInt(N) unsigned` 两种顺序均接受 | 部分；宽度按 6.7.3.1 要求整数常量表达式（复用 enum-const 折叠，`sizeof` 类保留原文），unsigned N≥1、signed N≥2，拒绝与其它类型说明符组合，并按目标 `BITINT_MAXWIDTH`（arm64=128，x86_64=8388608，见取证文档 §3.1）与 layout 建模上限 128 诊断；宽度属于类型身份，但 checker 尚未按宽度做赋值兼容诊断 | 否，C99 无对应拼写：`_BitInt(N)` 显式透传（clang 在默认 gnu17 下按扩展接受，无需改 C 方言）；layout crate 对 N≤128 按 `next_pow2(ceil(N/8))` 建模 | 否 | 否 | 是（显式透传，非降级） | `crates/parser/tests/c23_bitint.rs` 8 项、`crates/tuzoc/tests/c23_bitint.rs` 3 项；`tuzoc -std=c23 run` 探针输出与 Clang 21 的 `sizeof(_BitInt(17))=4`、`sizeof(_BitInt(33))=8` 一致；取证见 `docs/plans/c23_bitint_evidence.md` |
 | computed goto / `&&label` | 否 | 否 | 否 | 否 | 否 | 否 | `10_computed_goto.tuzo` parse failed |
 | RawLine / pragma | 特定形式可解析 | 原始文本不做 C 语义分析 | 原位发射 | 否 | 否 | 是 | Rust codegen 测试覆盖 raw text / source-token marker；不是通用 passthrough |
 
@@ -48,7 +50,7 @@
 
 - Parser 中声明符递归可表达 pointer/array/function/function-pointer 等组合；AST 使用结构化 `AstType` 字段。函数指针、variadic function pointer、数组和匿名 aggregate 均有测试或专门测试文件。
 - typedef 声明进入 AST；parser 的 type-name 登记存在全局/累积式管理迹象。本次只验证了 block 内 typedef shadow 的运行成功，不足以判定完整 C 作用域、遮蔽、复合声明和声明符结合顺序。
-- struct/union/enum 有 AST 表示；部分匿名 aggregate/attribute 内容以文本保留。layout crate 有 struct/union、packed、bit-field 等单测，但 attribute 的解析、语义、布局和 codegen 覆盖范围不同。本次证明 attribute-before-tag 这条常见写法仍会破坏定义。
+- struct/union/enum 有 AST 表示；部分匿名 aggregate 内容以文本保留。layout crate 有 struct/union、packed、bit-field 等单测，但 attribute 的解析、语义、布局和 codegen 覆盖范围不同。GNU `__attribute__` 仍是原始字符串列表；C23 `[[...]]` 已有独立的 group/namespace/参数 token tree 结构化模型（见上表），但两者都不进入 layout/ABI 计算。
 - 复合字面量通过 cast/init-list 形态进入 AST；本次组合探针成功。VLA、`va_arg` 属于“生成 C 仍可用”，而不是 tuzoc 已建立完整语义模型。
 
 ### Blocks 与 `__block`
@@ -101,6 +103,9 @@
 | `10_computed_goto.tuzo` run | 拒绝，parse failed |
 | `_Alignas` 近期测试（tuzoc） | `cargo test -p tuzoc --test alignas`：13 项通过；覆盖常量表达式/移位、枚举与 typedef type-name、自然对齐下限、字段、逗号声明符及非法声明位置 |
 | `_Alignas` 近期测试（parser） | `cargo test -p tuzo-parser --test alignas`：12 项通过；新增指针星号后声明符位置语法错误回归 |
+| `c23_bitint.rs`（parser） | `cargo test -p tuzo-parser --test c23_bitint`：8 项通过；宽度/符号/两种说明符顺序、枚举与 `8 + 9` 折叠、`sizeof` 宽度保留原文、unsigned 1 位与 signed 1 位、非整型常量表达式、组合拒绝、`BITINT_MAXWIDTH` 与超 128 未建模、默认方言标识符回退 |
+| `c23_bitint.rs`（tuzoc） | `cargo test -p tuzoc --test c23_bitint`：3 项通过；typedef/struct 字段/局部变量/`sizeof` 操作数全部按 `_BitInt(N)` 重发射，默认方言拒绝该拼写，约束诊断经 analyze 路径可见 |
+| `_BitInt` 运行探针 | `tuzoc -std=c23 run` 输出 `-3 300 5 511 4 8`：`sizeof(_BitInt(17))=4`、`sizeof(_BitInt(33))=8`，与 Clang 21 arm64 `-std=c23` 一致；`-arch x86_64` 时 129 位报“未建模”，arm64 时 129 位报 `BITINT_MAXWIDTH (128)` |
 | `_Alignas` 发射边界 | `_Alignas(0)` 不生成 `aligned(0)`；合法值降级为 GNU `aligned` attribute；完整 target-aware 自然对齐及完整 C 整数常量表达式语义仍未实现 |
 | `atomic_forms.tuzo` run | 覆盖 `_Atomic(type)`、`type _Atomic`、atomic pointer 与 pointer-to-atomic；生成 C 经 Clang C11 编译并运行通过；原子操作语义仍未由 tuzoc 实现 |
 | `atomic_applied_types.rs` | `cargo test -p tuzoc --test atomic_applied_types`：7 项通过；wrapper/qualifier 的 array、qualified、atomic、incomplete、function 拒绝与指针/数组接受形式均覆盖 |

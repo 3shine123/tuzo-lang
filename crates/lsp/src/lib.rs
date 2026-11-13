@@ -192,6 +192,9 @@ pub struct AnalysisOptions {
     pub no_inlay_hints: bool,
     /// `-eh checked` (the default) vs `-eh legacy`/`-eh sjlj`.
     pub eh_checked: bool,
+    /// `-std=c23`: analyze the C23 dialect (`_BitInt`, view attributes).
+    /// Default off keeps the C17-compatible front end.
+    pub c23: bool,
 }
 
 impl Default for AnalysisOptions {
@@ -203,6 +206,7 @@ impl Default for AnalysisOptions {
             no_checker: false,
             no_inlay_hints: false,
             eh_checked: tuzoc::pipeline::DEFAULT_EH_CHECKED,
+            c23: false,
         }
     }
 }
@@ -217,9 +221,10 @@ impl Default for AnalysisOptions {
 /// which is why the server passes `None`).
 ///
 /// Understood: `-I DIR` / `-IDIR` / `--include DIR`, `-eh <checked|legacy|sjlj>`,
-/// `-fno-tuzo-arc`, `-fno-checker`, `-fno-inlay-hints`. Everything else is
-/// ignored — including the value of `-o`, so an output path can never be
-/// mistaken for a directory.
+/// `-std=<c17|c23>` (joined, clang-style), `-fno-tuzo-arc`, `-fno-checker`,
+/// `-fno-inlay-hints`.
+/// Everything else is ignored — including the value of `-o`, so an output path
+/// can never be mistaken for a directory.
 pub fn apply_flags(
     args: &[String],
     base: Option<&std::path::Path>,
@@ -271,6 +276,12 @@ pub fn apply_flags(
                     if !dir.is_empty() {
                         options.search_dirs.push(resolve(dir));
                     }
+                } else if let Some(dialect) = arg
+                    .strip_prefix("-std=")
+                    .or_else(|| arg.strip_prefix("--std="))
+                {
+                    // Joined form, the usual spelling in a flags file.
+                    options.c23 = is_c23_dialect(dialect);
                 }
                 // Any other flag, and any bare word (a file name), is not
                 // something this server acts on.
@@ -278,6 +289,16 @@ pub fn apply_flags(
         }
         index += 1;
     }
+}
+
+/// Whether a `-std` value selects the C23 front end. Unknown values keep the
+/// C17-compatible default: the editor must not reject a project file over a
+/// flag tuzoc itself would diagnose.
+fn is_c23_dialect(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "c23" | "c2x" | "gnu23" | "gnu2x"
+    )
 }
 
 /// Whether an argument names the file being compiled. Databases spell it
@@ -345,6 +366,7 @@ pub fn analyze_for_editor(
     pipeline.no_arc = options.no_arc;
     pipeline.no_checker = options.no_checker;
     pipeline.eh_checked = options.eh_checked;
+    pipeline.c23 = options.c23;
     // The editor shows the `-Wall` family the way clangd does — an unused
     // variable has to be visible while you type, so there is no flag to pass.
     // This is the editor's own choice, not a compiler default: `tuzoc` on the

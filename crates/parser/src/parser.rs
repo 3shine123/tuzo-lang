@@ -138,9 +138,20 @@ pub struct Parser<'a> {
     /// `None` marks a constant that is legal but layout-dependent
     /// (`sizeof(struct S)` was its value).
     enum_consts: std::collections::HashMap<String, Option<i64>>,
+    /// Opt-in C23 dialect (contract D3: the default stays C17-compatible).
+    /// Enables C23-only keywords such as `_BitInt`; see
+    /// `docs/plans/c23_bitint_evidence.md` §2.
+    c23: bool,
+    /// Target `BITINT_MAXWIDTH` for `_BitInt(N)` constraint checks. The driver
+    /// sets this from the selected target (`tuzoc -std=c23 -arch x86_64`), so
+    /// the parser never invents target data; the default is the probed arm64
+    /// value (128).
+    bitint_max_width: u32,
 }
 
 impl<'a> Parser<'a> {
+    const BITINT_COMBINE_MSG: &'static str = "cannot combine '_BitInt' with other type specifiers";
+
     pub fn new(source: &'a str) -> Self {
         let mut lexer = Lexer::new(source);
         let current = lexer.next_token();
@@ -244,7 +255,49 @@ impl<'a> Parser<'a> {
             pending_thread_local: false,
             pending_register: false,
             enum_consts: std::collections::HashMap::new(),
+            c23: false,
+            bitint_max_width: 128,
         }
+    }
+
+    /// Opt in to the C23 dialect (default C17-compatible). Only C23-only
+    /// keywords are affected; common C syntax is identical in both modes.
+    pub fn set_c23_mode(&mut self, on: bool) {
+        if self.c23 == on {
+            return;
+        }
+        self.c23 = on;
+        self.lexer.c23 = on;
+        // Tokens are read on demand, so only `current` can be stale. Dialect
+        // changes only reclassify identifiers/keywords, and the re-lex needs
+        // the token's start position — reliable for single-line tokens (every
+        // keyword spelling is one). Anything else keeps its already-read kind.
+        let reclassifiable = matches!(
+            self.current.kind,
+            TokenKind::Identifier | TokenKind::Keyword
+        ) && self.current.line == self.current.end_line;
+        if reclassifiable {
+            self.lexer
+                .restore_pos((self.current.start, self.current.line, self.current.column));
+            self.current = self.lexer.next_token();
+        }
+    }
+
+    /// Dialect-selecting constructor: lets the driver enable C23 before the
+    /// first token is read, so no re-lex is needed.
+    pub fn with_dialect(source: &'a str, c23: bool) -> Self {
+        let mut p = Self::new(source);
+        if c23 {
+            // `new` already consumed the first token; re-read it under C23.
+            p.set_c23_mode(true);
+        }
+        p
+    }
+
+    /// Target `BITINT_MAXWIDTH`; the driver passes the value for the selected
+    /// target ABI (see `docs/plans/c23_bitint_evidence.md` §3.1).
+    pub fn set_bitint_max_width(&mut self, max: u32) {
+        self.bitint_max_width = max;
     }
 
     /// Give the parser the pipeline's line→file map so an `NP_ASSUME_NONNULL`
@@ -1494,6 +1547,10 @@ impl<'a> Parser<'a> {
         let mut saw_short = false;
         let mut saw_signed = false;
         let mut base: Option<TypePrim> = None;
+        // C23 `_BitInt`: the keyword token (for diagnostics) and whether the
+        // width was folded to a value. Validation runs after the loop because
+        // C lets `unsigned` follow `_BitInt(N)` in the specifier list.
+        let mut bitint_kw: Option<Token> = None;
         loop {
             if self.match_keyword(KeywordKind::Unsigned) {
                 t.is_unsigned = true;
@@ -1501,21 +1558,56 @@ impl<'a> Parser<'a> {
                 t.is_unsigned = false;
                 saw_signed = true;
             } else if self.match_keyword(KeywordKind::Long) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 long_count += 1;
             } else if self.match_keyword(KeywordKind::Short) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 saw_short = true;
             } else if self.match_keyword(KeywordKind::Char) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 base = Some(TypePrim::Char);
             } else if self.match_keyword(KeywordKind::Int) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 base = Some(TypePrim::Int);
             } else if self.match_keyword(KeywordKind::Float) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 base = Some(TypePrim::Float);
             } else if self.match_keyword(KeywordKind::Double) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 base = Some(TypePrim::Double);
             } else if self.match_keyword(KeywordKind::Void) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 base = Some(TypePrim::Void);
             } else if self.match_keyword(KeywordKind::Bool) {
+                if bitint_kw.is_some() {
+                    self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
+                }
                 base = Some(TypePrim::Bool);
+            } else if self.match_keyword(KeywordKind::BitInt) {
+                let kw = self.previous.clone();
+                if bitint_kw.is_some() {
+                    self.error_at(&kw, "duplicate '_BitInt' type specifier");
+                }
+                if base.is_some() || long_count > 0 || saw_short {
+                    self.error_at(&kw, Self::BITINT_COMBINE_MSG);
+                }
+                base = Some(TypePrim::Int);
+                self.parse_bitint_width(&mut t);
+                bitint_kw = Some(kw);
             } else {
                 break;
             }
@@ -1534,6 +1626,10 @@ impl<'a> Parser<'a> {
             None if t.is_unsigned => t.prim = TypePrim::Unsigned,
             None if saw_signed => t.prim = TypePrim::Signed,
             None => {}
+        }
+
+        if let Some(kw) = bitint_kw {
+            self.validate_bitint_width(&kw, &t);
         }
 
         // Only when the loop consumed no base type keyword is a primary type
@@ -2706,6 +2802,104 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Parse the `( constant-expression )` after `_BitInt` and record the
+    /// width on the type (ISO/IEC 9899:2024 6.7.3.1). The sign-dependent
+    /// minimum is checked later — `unsigned` may follow the width in the
+    /// specifier list (`_BitInt(8) unsigned` is valid C).
+    fn parse_bitint_width(&mut self, t: &mut CstType) {
+        t.is_bitint = true;
+        t.prim = TypePrim::Int;
+        if !self.check(TokenKind::LParen) {
+            let tok = self.current.clone();
+            self.error_at(&tok, "expected '(' after '_BitInt'");
+            return;
+        }
+        self.advance(); // '('
+        let start = self.current.start;
+        let width_tok = self.current.clone();
+        // The grammar is `_BitInt ( constant-expression )`: a
+        // conditional-expression, so no top-level comma.
+        let expr = self.parse_conditional();
+        let end = (self.previous.start + self.previous.length).max(start);
+        if self.check(TokenKind::RParen) {
+            self.advance();
+        } else {
+            let tok = self.current.clone();
+            self.error_at(&tok, "expected ')' after the '_BitInt' width");
+        }
+        let Some(expr) = expr else { return };
+        let text = self.source.get(start..end).unwrap_or("").trim().to_string();
+        if !text.is_empty() {
+            t.bitint_width_text = Some(text);
+        }
+        match Self::fold_enum_const(&expr, &self.enum_consts) {
+            Folded::Value(v) => {
+                if v < 0 {
+                    self.error_at(&width_tok, "width of '_BitInt' must be positive");
+                } else if let Ok(n) = u32::try_from(v) {
+                    t.bitint_width = Some(n);
+                } else {
+                    self.error_at(
+                        &width_tok,
+                        &format!(
+                            "width {} of '_BitInt' exceeds BITINT_MAXWIDTH ({})",
+                            v, self.bitint_max_width
+                        ),
+                    );
+                }
+            }
+            // Legal integer constant expression whose value needs type layout
+            // (`sizeof(int) * 8`): the spelling is kept and passed through.
+            Folded::Opaque => {}
+            Folded::NotConstant => {
+                self.error_at(
+                    &width_tok,
+                    "bit-precise width must be an integer constant expression",
+                );
+            }
+        }
+    }
+
+    /// Enforce the sign-dependent minimum and the target limits once the whole
+    /// specifier list is known.
+    fn validate_bitint_width(&mut self, kw: &Token, t: &CstType) {
+        let Some(n) = t.bitint_width else { return };
+        let min = if t.is_unsigned { 1 } else { 2 };
+        if n < min {
+            self.error_at(
+                kw,
+                if t.is_unsigned {
+                    "width of 'unsigned _BitInt' must be at least 1"
+                } else {
+                    "width of signed '_BitInt' must be at least 2"
+                },
+            );
+            return;
+        }
+        if n > self.bitint_max_width {
+            self.error_at(
+                kw,
+                &format!(
+                    "width {} of '_BitInt' exceeds BITINT_MAXWIDTH ({}) for this target",
+                    n, self.bitint_max_width
+                ),
+            );
+            return;
+        }
+        // The layout model in `tuzo-layout` covers the range where arm64 and
+        // x86_64 agree (N <= 128). Wider types are not laid out by this front
+        // end, so refuse rather than guess (contract §3.4).
+        if n > 128 {
+            self.error_at(
+                kw,
+                &format!(
+                    "bit-precise layout for width {} is not modeled for this target (supported maximum is 128)",
+                    n
+                ),
+            );
+        }
+    }
+
     fn parse_primary(&mut self) -> Option<CstExpr> {
         let (pri_line, pri_col) = (self.current.line, self.current.column);
         // Soft keyword `await` — suspension-point operator
@@ -3344,6 +3538,7 @@ impl<'a> Parser<'a> {
                             | KeywordKind::Union
                             | KeywordKind::Enum
                             | KeywordKind::Atomic
+                            | KeywordKind::BitInt
                     )
                 } else if self.current.kind == TokenKind::Identifier {
                     let tname = self.current_text().to_string();
@@ -4617,6 +4812,7 @@ impl<'a> Parser<'a> {
                             | "unsigned"
                             | "bool"
                             | "_Bool"
+                            | "_BitInt"
                             | "const"
                             | "volatile"
                             | "id"
@@ -4635,6 +4831,7 @@ impl<'a> Parser<'a> {
                         if self.match_token(TokenKind::RParen) {
                             // Only accept as sizeof(type) if it's a real type (struct, or known type name)
                             let is_real_type = ty.is_struct
+                                || ty.is_bitint
                                 || matches!(
                                     ty.prim,
                                     TypePrim::Void
@@ -5849,6 +6046,7 @@ impl<'a> Parser<'a> {
                             is_weak: false,
                         },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -5915,6 +6113,7 @@ impl<'a> Parser<'a> {
                             is_weak: false,
                         },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -5977,6 +6176,7 @@ impl<'a> Parser<'a> {
                             is_weak: false,
                         },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -6577,6 +6777,10 @@ impl<'a> Parser<'a> {
     }
 
     fn is_declaration_start(&mut self) -> bool {
+        // A C23 attribute specifier can only begin a declaration.
+        if self.at_c23_attribute_specifier() {
+            return true;
+        }
         if self.current.kind == TokenKind::Keyword {
             match self.current.keyword {
                 KeywordKind::Int
@@ -6609,7 +6813,11 @@ impl<'a> Parser<'a> {
                 | KeywordKind::Typeof
                 | KeywordKind::Extension
                 | KeywordKind::Atomic
-                | KeywordKind::Alignas => true,
+                | KeywordKind::Alignas
+                // C23-only keywords are classified only in the C23 dialect
+                // (see `set_c23_mode`), so listing them here cannot change
+                // C17 parsing.
+                | KeywordKind::BitInt => true,
                 // id/Class/Sel/Instancetype are type keywords that can also be variable names
                 // Peek at next non-space char to disambiguate:
                 //   id obj = ... → next char is identifier → declaration
@@ -7002,6 +7210,9 @@ impl<'a> Parser<'a> {
         // Trailing attributes: `int f(int) __attribute__((pure));`
         let mut trailing_attrs = self.parse_attributes();
         trailing_attrs.splice(0..0, prefix_attrs);
+        // C23 standard attributes in the same trailing position:
+        // `int f(int) [[deprecated]];`
+        let mut trailing_std_attrs = self.parse_c23_attribute_specifiers();
 
         // GNU asm label: `int wait(int *) __asm("_" "wait");` — Apple's system
         // headers pin symbol names this way. It renames the emitted symbol
@@ -7011,6 +7222,7 @@ impl<'a> Parser<'a> {
         while self.check_keyword(KeywordKind::Asm) {
             self.parse_asm_label();
             trailing_attrs.extend(self.parse_attributes());
+            trailing_std_attrs.extend(self.parse_c23_attribute_specifiers());
         }
 
         // Trailing declaration annotation: bare `throws` / `throws(T *)` before
@@ -7077,6 +7289,7 @@ impl<'a> Parser<'a> {
                 async_marker: top_level_async,
             },
             attributes: trailing_attrs,
+            std_attributes: trailing_std_attrs,
         })
     }
 
@@ -7108,6 +7321,7 @@ impl<'a> Parser<'a> {
             next: None,
             data: CstDeclData::RawLine(text),
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -7177,6 +7391,7 @@ impl<'a> Parser<'a> {
             next: None,
             data: CstDeclData::RawLine(text),
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -7233,6 +7448,7 @@ impl<'a> Parser<'a> {
                         "_Pragma(\"clang assume_nonnull end\")".to_string()
                     }),
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
 
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
@@ -7251,10 +7467,20 @@ impl<'a> Parser<'a> {
         while self.check_keyword(KeywordKind::Alignas) {
             self.parse_alignas_specifier();
         }
+        let mut std_attrs = self.parse_c23_attribute_specifiers();
         let mut attrs = self.parse_attributes();
-        while self.check_keyword(KeywordKind::Alignas) {
-            self.parse_alignas_specifier();
-            attrs.extend(self.parse_attributes());
+        loop {
+            if self.at_c23_attribute_specifier() {
+                std_attrs.extend(self.parse_c23_attribute_specifiers());
+                continue;
+            }
+            if self.check_keyword(KeywordKind::Alignas) {
+                self.parse_alignas_specifier();
+                attrs.extend(self.parse_attributes());
+                std_attrs.extend(self.parse_c23_attribute_specifiers());
+                continue;
+            }
+            break;
         }
         let mut decl = match self.parse_declaration_inner() {
             Some(d) => d,
@@ -7283,6 +7509,11 @@ impl<'a> Parser<'a> {
         let mut merged = attrs;
         merged.append(&mut decl.attributes);
         decl.attributes = merged;
+        if !std_attrs.is_empty() {
+            let mut merged = std_attrs;
+            merged.append(&mut decl.std_attributes);
+            decl.std_attributes = merged;
+        }
         Some(decl)
     }
 
@@ -7346,6 +7577,215 @@ impl<'a> Parser<'a> {
             self.match_token(TokenKind::RParen);
         }
         attrs
+    }
+
+    /// True when the current `[` begins a C23 attribute specifier `[[`.
+    /// Token-based syntax allows whitespace between the brackets, so the check
+    /// skips whitespace textually (the parser only has one token of lookahead).
+    /// True for a C23 `[[...]]` attribute specifier, false for a nested
+    /// message send (`[[NPRunLoop mainRunLoop] run]`). Both start with `[[`;
+    /// C23 only continues with `,`, `(`, or `]` after the attribute name,
+    /// while a message send continues with a selector token.
+    fn at_c23_attribute_specifier(&self) -> bool {
+        if self.current.kind != TokenKind::LBracket {
+            return false;
+        }
+        let rest = self.source[self.current.start + self.current.length..].trim_start();
+        let Some(rest) = rest.strip_prefix('[') else {
+            return false;
+        };
+        let Some(after_name) = Self::skip_attribute_name(rest.trim_start()) else {
+            return false;
+        };
+        let after_name = after_name.trim_start();
+        let after_name = match after_name.strip_prefix("::") {
+            Some(after_colons) => {
+                let Some(after_second) = Self::skip_attribute_name(after_colons.trim_start())
+                else {
+                    return false;
+                };
+                after_second.trim_start()
+            }
+            None => after_name,
+        };
+        matches!(after_name.chars().next(), Some(',') | Some('(') | Some(']'))
+    }
+
+    fn skip_attribute_name(text: &str) -> Option<&str> {
+        let end = text
+            .char_indices()
+            .find(|(_, c)| !(c.is_ascii_alphanumeric() || *c == '_'))
+            .map(|(i, _)| i)
+            .unwrap_or(text.len());
+        (end > 0).then(|| &text[end..])
+    }
+
+    /// C23 6.7.13 attribute specifier: `[[ attribute-list ]]`.
+    ///
+    /// Groups are preserved structurally (namespace, name, argument token
+    /// tree) and kept apart from GNU `__attribute__` spellings. No standard
+    /// attribute is interpreted here; codegen re-emits the structure.
+    fn parse_c23_attribute_specifiers(&mut self) -> Vec<CstAttributeGroup> {
+        let mut groups = Vec::new();
+        while self.at_c23_attribute_specifier() {
+            match self.parse_c23_attribute_group() {
+                Some(group) => groups.push(group),
+                None => break,
+            }
+        }
+        groups
+    }
+
+    fn parse_c23_attribute_group(&mut self) -> Option<CstAttributeGroup> {
+        let start_line = self.current.line;
+        let start_col = self.current.column;
+        let opener = self.current.clone();
+        self.advance(); // first '['
+        if !self.match_token(TokenKind::LBracket) {
+            self.error_at(&opener, "expected '[[' to begin an attribute specifier");
+            return None;
+        }
+        let mut items = Vec::new();
+        loop {
+            if self.check(TokenKind::RBracket) || self.check(TokenKind::Eof) {
+                break;
+            }
+            let item_line = self.current.line;
+            let item_col = self.current.column;
+            if self.current.kind != TokenKind::Identifier
+                && self.current.kind != TokenKind::Keyword
+            {
+                let bad = self.current.clone();
+                self.error_at(&bad, "expected an attribute name");
+                break;
+            }
+            let mut name = self.current_text().to_string();
+            self.advance();
+            let mut namespace = None;
+            if self.match_token(TokenKind::ColonColon) {
+                namespace = Some(name);
+                if self.current.kind != TokenKind::Identifier
+                    && self.current.kind != TokenKind::Keyword
+                {
+                    let bad = self.current.clone();
+                    self.error_at(&bad, "expected an attribute name after '::'");
+                    break;
+                }
+                name = self.current_text().to_string();
+                self.advance();
+            }
+            let arguments = if self.check(TokenKind::LParen) {
+                Some(self.parse_attribute_argument_tree())
+            } else {
+                None
+            };
+            let span = self.span_from_positions(
+                item_line,
+                item_col,
+                self.previous.end_line,
+                self.previous.end_col,
+            );
+            items.push(CstAttribute {
+                namespace,
+                name,
+                arguments,
+                span,
+            });
+            if self.match_token(TokenKind::Comma) {
+                continue;
+            }
+            break;
+        }
+        self.consume(
+            TokenKind::RBracket,
+            "expected ']' closing the attribute list",
+        );
+        self.consume(
+            TokenKind::RBracket,
+            "expected ']]' closing the attribute specifier",
+        );
+        let span = self.span_from_positions(
+            start_line,
+            start_col,
+            self.previous.end_line,
+            self.previous.end_col,
+        );
+        Some(CstAttributeGroup { items, span })
+    }
+
+    /// `( balanced-token-seq_opt )`: the parentheses are implied by the
+    /// attribute grammar, so only their contents are stored.
+    fn parse_attribute_argument_tree(&mut self) -> Vec<CstAttributeToken> {
+        let opener = self.current.clone();
+        self.advance(); // '('
+        let mut tokens = Vec::new();
+        while !self.check(TokenKind::RParen) && !self.check(TokenKind::Eof) {
+            tokens.push(self.parse_attribute_token_or_group());
+        }
+        if self.check(TokenKind::RParen) {
+            self.advance();
+        } else {
+            self.error_at(&opener, "expected ')' closing the attribute arguments");
+        }
+        tokens
+    }
+
+    fn parse_attribute_token_or_group(&mut self) -> CstAttributeToken {
+        let (delimiter, closer) = match self.current.kind {
+            TokenKind::LParen => (CstAttributeDelimiter::Parenthesis, TokenKind::RParen),
+            TokenKind::LBracket => (CstAttributeDelimiter::Bracket, TokenKind::RBracket),
+            TokenKind::LBrace => (CstAttributeDelimiter::Brace, TokenKind::RBrace),
+            _ => {
+                let text = self.attribute_token_text();
+                let kind = self.current.kind;
+                self.advance();
+                return match kind {
+                    TokenKind::Identifier | TokenKind::Keyword => {
+                        CstAttributeToken::Identifier(text)
+                    }
+                    TokenKind::Integer
+                    | TokenKind::Float
+                    | TokenKind::String
+                    | TokenKind::Char => CstAttributeToken::Literal(text),
+                    _ => CstAttributeToken::Punct(text),
+                };
+            }
+        };
+        let opener = self.current.clone();
+        self.advance();
+        let mut tokens = Vec::new();
+        while !self.check(closer) && !self.check(TokenKind::Eof) {
+            tokens.push(self.parse_attribute_token_or_group());
+        }
+        if self.check(closer) {
+            self.advance();
+        } else {
+            self.error_at(&opener, "unterminated group in attribute arguments");
+        }
+        CstAttributeToken::Group { delimiter, tokens }
+    }
+
+    fn attribute_token_text(&self) -> String {
+        match self.current.kind {
+            // The lexer stores a string literal's body without its quotes.
+            TokenKind::String => format!("\"{}\"", self.current_text()),
+            _ => self.current_text().to_string(),
+        }
+    }
+
+    fn span_from_positions(
+        &self,
+        start_line: usize,
+        start_col: usize,
+        end_line: usize,
+        end_col: usize,
+    ) -> Option<SourceSpan> {
+        self.source_map.as_ref().map(|sm| {
+            sm.span_from_node(
+                (start_line as u32, start_col as u32),
+                (end_line as u32, end_col as u32),
+            )
+        })
     }
 
     /// C11 6.7.5 alignment specifier: `_Alignas ( type-name | constant-expression )`.
@@ -7438,6 +7878,7 @@ impl<'a> Parser<'a> {
                     | KeywordKind::Bool
                     | KeywordKind::Signed
                     | KeywordKind::Unsigned
+                    | KeywordKind::BitInt
                     | KeywordKind::Struct
                     | KeywordKind::Union
                     | KeywordKind::Enum
@@ -7559,6 +8000,7 @@ impl<'a> Parser<'a> {
                     labels,
                 },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
 
                 end_line: self.previous.end_line,
                 end_column: self.previous.end_col,
@@ -7590,6 +8032,8 @@ impl<'a> Parser<'a> {
             td_attrs.splice(0..0, leading_attrs);
             let mut td = self.parse_typedef((decl_line, decl_col))?;
             td.attributes.splice(0..0, td_attrs);
+            td.std_attributes
+                .splice(0..0, self.parse_c23_attribute_specifiers());
             return Some(td);
         }
 
@@ -7598,7 +8042,9 @@ impl<'a> Parser<'a> {
         let agg_saved_tok = self.current.clone();
         if self.match_keyword(KeywordKind::Struct) || self.match_keyword(KeywordKind::Union) {
             let is_union = self.previous.keyword == KeywordKind::Union;
+            let mut aggregate_std_attrs = self.parse_c23_attribute_specifiers();
             let mut aggregate_attrs = self.parse_attributes();
+            aggregate_std_attrs.extend(self.parse_c23_attribute_specifiers());
             if self.current.kind == TokenKind::Identifier {
                 let name = self.current_text().to_string();
                 let name_start = self.current.start;
@@ -7610,6 +8056,7 @@ impl<'a> Parser<'a> {
                 if self.check(TokenKind::LBrace) {
                     let fields = self.parse_struct_body(is_union)?;
                     aggregate_attrs.extend(self.parse_attributes());
+                    aggregate_std_attrs.extend(self.parse_c23_attribute_specifiers());
                     if !self.check(TokenKind::Semicolon) {
                         let body_end = self.previous.start + self.previous.length;
                         if body_end >= name_start && body_end <= self.source.len() {
@@ -7629,6 +8076,7 @@ impl<'a> Parser<'a> {
                                 is_forward: false,
                             },
                             attributes: aggregate_attrs,
+                            std_attributes: aggregate_std_attrs,
 
                             end_line: self.previous.end_line,
                             end_column: self.previous.end_col,
@@ -7649,6 +8097,7 @@ impl<'a> Parser<'a> {
                             is_forward: true,
                         },
                         attributes: aggregate_attrs,
+                        std_attributes: aggregate_std_attrs,
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -7689,6 +8138,9 @@ impl<'a> Parser<'a> {
                     is_atomic_type: false,
                     is_atomic: false,
                     is_restrict: false,
+                    is_bitint: false,
+                    bitint_width: None,
+                    bitint_width_text: None,
                     nulls: Nullability::Unspecified,
                     anon_struct_body: named_body,
                     is_variadic: false,
@@ -7765,12 +8217,16 @@ impl<'a> Parser<'a> {
                             is_weak: qualifiers.4,
                         },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
                     };
-                    // Array suffix
-                    if self.match_token(TokenKind::LBracket) {
+                    // Array suffix. A `[[` here opens a C23 attribute
+                    // specifier, never an array dimension.
+                    if !self.at_c23_attribute_specifier()
+                        && self.match_token(TokenKind::LBracket)
+                    {
                         let mut array_type = CstType::new(TypePrim::Named);
                         if let CstDeclData::Variable {
                             ref mut var_type, ..
@@ -7793,6 +8249,8 @@ impl<'a> Parser<'a> {
                     // Declarator attributes before the initializer:
                     // `struct S obj __attribute__((unused)) = {…};`
                     var.attributes.extend(self.parse_attributes());
+                    var.std_attributes
+                        .extend(self.parse_c23_attribute_specifiers());
                     // Initializer
                     if self.match_token(TokenKind::Assign) {
                         let init = self.required_expression(|p| p.parse_assignment());
@@ -7836,6 +8294,7 @@ impl<'a> Parser<'a> {
                                     is_weak: qualifiers.4,
                                 },
                                 attributes: Vec::new(),
+                                std_attributes: Vec::new(),
 
                                 end_line: self.previous.end_line,
                                 end_column: self.previous.end_col,
@@ -7843,6 +8302,9 @@ impl<'a> Parser<'a> {
                             // Attribute on this declarator: `struct S a
                             // __attribute__((x)), b __attribute__((y));`.
                             next_var.attributes.extend(self.parse_attributes());
+                            next_var
+                                .std_attributes
+                                .extend(self.parse_c23_attribute_specifiers());
                             if self.match_token(TokenKind::Assign) {
                                 if let CstDeclData::Variable {
                                     ref mut initializer,
@@ -7872,6 +8334,7 @@ impl<'a> Parser<'a> {
             if let Some(fields) = self.parse_struct_body(is_union) {
                 let mut body_attrs = aggregate_attrs;
                 body_attrs.extend(self.parse_attributes());
+                aggregate_std_attrs.extend(self.parse_c23_attribute_specifiers());
                 if !self.check(TokenKind::Semicolon) {
                     // `union { … } __u;` / `struct { … } *p;` — a declarator
                     // follows the body, so this is a VARIABLE declaration whose
@@ -7895,6 +8358,7 @@ impl<'a> Parser<'a> {
                             is_forward: false,
                         },
                         attributes: body_attrs,
+                        std_attributes: aggregate_std_attrs,
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -8070,14 +8534,18 @@ impl<'a> Parser<'a> {
                     is_weak: qualifiers.4,
                 },
                 attributes: mid_attrs.clone(),
+                std_attributes: Vec::new(),
 
                 end_line: self.previous.end_line,
                 end_column: self.previous.end_col,
             };
 
             // Array suffix: name[size] — loop so multi-dimensional arrays
-            // (`int m[2][3];`) nest exactly like struct fields do.
-            while self.match_token(TokenKind::LBracket) {
+            // (`int m[2][3];`) nest exactly like struct fields do. `[[` starts
+            // a C23 attribute specifier instead.
+            while !self.at_c23_attribute_specifier()
+                && self.match_token(TokenKind::LBracket)
+            {
                 let mut array_type = CstType::new(TypePrim::Named);
                 if let CstDeclData::Variable {
                     ref mut var_type, ..
@@ -8101,6 +8569,8 @@ impl<'a> Parser<'a> {
             // `static const uuid_t id __attribute__((unused)) = {…};`
             // (Apple uuid/uuid.h UUID_DEFINE). They belong to this declarator.
             var.attributes.extend(self.parse_attributes());
+            var.std_attributes
+                .extend(self.parse_c23_attribute_specifiers());
 
             // Initializer
             if self.match_token(TokenKind::Assign) {
@@ -8124,6 +8594,8 @@ impl<'a> Parser<'a> {
             while self.check_keyword(KeywordKind::Asm) {
                 self.parse_asm_label();
                 var.attributes.extend(self.parse_attributes());
+                var.std_attributes
+                    .extend(self.parse_c23_attribute_specifiers());
             }
 
             // Comma-separated declarations
@@ -8222,6 +8694,7 @@ impl<'a> Parser<'a> {
                             is_weak: qualifiers.4,
                         },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -8229,7 +8702,9 @@ impl<'a> Parser<'a> {
                     // Array suffix on this declarator: `T a[2], b[3];` — loop
                     // for multi-dimensional (`b[2][3]`) and expression
                     // dimensions, same as the single-declarator path.
-                    while self.match_token(TokenKind::LBracket) {
+                    while !self.at_c23_attribute_specifier()
+                        && self.match_token(TokenKind::LBracket)
+                    {
                         let mut array_type = CstType::new(TypePrim::Named);
                         array_type.is_array = true;
                         let (size, name) = self.parse_array_dimension();
@@ -8255,6 +8730,9 @@ impl<'a> Parser<'a> {
                     // __attribute__((x)), b __attribute__((y));`
                     // (Security/oidsalg.h).
                     next_var.attributes.extend(self.parse_attributes());
+                    next_var
+                        .std_attributes
+                        .extend(self.parse_c23_attribute_specifiers());
                     if self.match_token(TokenKind::Assign) {
                         if let CstDeclData::Variable {
                             ref mut initializer,
@@ -8378,6 +8856,7 @@ impl<'a> Parser<'a> {
                             alias_span,
                         },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
                     });
                 }
                 // Not the alias form (`enum Tag {` or `enum Tag;`) — rewind.
@@ -8463,6 +8942,7 @@ impl<'a> Parser<'a> {
                             is_forward: false,
                         },
                         attributes: aggregate_attrs,
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -8492,6 +8972,7 @@ impl<'a> Parser<'a> {
                         is_forward: true,
                     },
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
 
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
@@ -8556,6 +9037,7 @@ impl<'a> Parser<'a> {
                             alias_span,
                         },
                         attributes: aggregate_attrs,
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -8574,6 +9056,7 @@ impl<'a> Parser<'a> {
                         is_forward: false,
                     },
                     attributes: aggregate_attrs,
+                    std_attributes: Vec::new(),
 
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
@@ -8662,6 +9145,7 @@ impl<'a> Parser<'a> {
                         alias_span: None,
                     },
                     attributes: decl_attrs,
+                    std_attributes: Vec::new(),
 
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
@@ -8825,6 +9309,7 @@ impl<'a> Parser<'a> {
                     alias_span,
                 },
                 attributes: decl_attrs,
+                std_attributes: Vec::new(),
                 end_line: self.previous.end_line,
                 end_column: self.previous.end_col,
             });
@@ -9169,6 +9654,7 @@ impl<'a> Parser<'a> {
                             is_weak: false,
                         },
                         attributes: field_attrs,
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -9252,6 +9738,7 @@ impl<'a> Parser<'a> {
                                 is_weak: false,
                             },
                             attributes: field_attrs,
+                            std_attributes: Vec::new(),
 
                             end_line: self.previous.end_line,
                             end_column: self.previous.end_col,
@@ -9351,6 +9838,7 @@ impl<'a> Parser<'a> {
                     next: None,
                     data: CstDeclData::Enum { members, values },
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
 
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
@@ -9458,6 +9946,7 @@ impl<'a> Parser<'a> {
                 next: None,
                 data: CstDeclData::Enum { members, values },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
 
                 end_line: self.previous.end_line,
                 end_column: self.previous.end_col,
@@ -9701,6 +10190,7 @@ impl<'a> Parser<'a> {
                                 is_weak,
                             },
                             attributes: Vec::new(),
+                            std_attributes: Vec::new(),
 
                             end_line: self.previous.end_line,
                             end_column: self.previous.end_col,
@@ -9743,6 +10233,7 @@ impl<'a> Parser<'a> {
                                     is_weak,
                                 },
                                 attributes: Vec::new(),
+                                std_attributes: Vec::new(),
 
                                 end_line: self.previous.end_line,
                                 end_column: self.previous.end_col,
@@ -9935,6 +10426,7 @@ impl<'a> Parser<'a> {
                 impl_vars: Vec::new(),
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -10082,6 +10574,7 @@ impl<'a> Parser<'a> {
                 impl_vars,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -10205,6 +10698,7 @@ impl<'a> Parser<'a> {
                         is_dynamic: false,
                     },
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
 
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
@@ -10231,6 +10725,7 @@ impl<'a> Parser<'a> {
                             is_dynamic: false,
                         },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -10269,6 +10764,7 @@ impl<'a> Parser<'a> {
                     is_dynamic: false,
                 },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
 
                 end_line: self.previous.end_line,
                 end_column: self.previous.end_col,
@@ -10621,6 +11117,7 @@ impl<'a> Parser<'a> {
                 async_marker,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -10686,6 +11183,7 @@ impl<'a> Parser<'a> {
                 is_optional,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -10721,6 +11219,7 @@ impl<'a> Parser<'a> {
             next: None,
             data: CstDeclData::Forward(names),
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -10756,6 +11255,7 @@ impl<'a> Parser<'a> {
             next: None,
             data: CstDeclData::Namespace(decls),
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
@@ -10787,6 +11287,7 @@ impl<'a> Parser<'a> {
                         next: None,
                         data: CstDeclData::Using { fqn, alias: None },
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -10849,6 +11350,7 @@ impl<'a> Parser<'a> {
             next: None,
             data: CstDeclData::Using { fqn, alias },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,

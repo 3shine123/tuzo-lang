@@ -712,6 +712,7 @@ fn make_tmp_decl(name: &str, init: AstExpr) -> AstStmt {
                 next: None,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         }),

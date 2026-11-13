@@ -472,6 +472,7 @@ mod tests {
                 end_line: 2,
                 end_col: 16,
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
                 data: AstDeclData::Function {
                     func_sym: None,
                     return_type: Some(Box::new(int_type())),
@@ -520,6 +521,7 @@ mod tests {
                 end_line: 1,
                 end_col: 1,
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
                 data: AstDeclData::Function {
                     func_sym: None,
                     return_type: Some(Box::new(int_type())),

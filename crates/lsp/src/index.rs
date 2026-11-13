@@ -553,6 +553,7 @@ impl SymbolIndex {
                     is_forward: struct_fields.is_empty(),
                 },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
                 end_line: decl.end_line,
                 end_col: decl.end_col,
             };
@@ -2827,6 +2828,19 @@ fn strip_to_aggregate_name(spelling: &str) -> Option<String> {
         .then(|| name.to_string())
 }
 
+/// `_BitInt(N)` spelling for hover/outline text (C23 6.7.3.1).
+fn bitint_spell(is_unsigned: bool, width: Option<u32>, text: Option<&str>) -> String {
+    let w = width
+        .map(|n| n.to_string())
+        .or_else(|| text.map(str::to_string))
+        .unwrap_or_else(|| "2".to_string());
+    if is_unsigned {
+        format!("unsigned _BitInt({w})")
+    } else {
+        format!("_BitInt({w})")
+    }
+}
+
 fn ast_type_spell(ty: &AstType) -> String {
     let mut s = String::new();
     if ty.is_const && !ty.is_pointer {
@@ -2852,30 +2866,39 @@ fn ast_type_spell(ty: &AstType) -> String {
         }
         TypePrim::Param => s.push_str(ty.name.as_deref().unwrap_or("T")),
         other => {
-            // `unsigned int`, `unsigned char`, … — the qualifier rides on the
-            // integer base as `is_unsigned`, not on a prim of its own; spell
-            // it out (clangd shows `unsigned int`, never a bare `int`).
-            if ty.is_unsigned && !matches!(other, TypePrim::Unsigned | TypePrim::Signed) {
-                s.push_str("unsigned ");
+            if ty.is_bitint {
+                s.push_str(&bitint_spell(
+                    ty.is_unsigned,
+                    ty.bitint_width,
+                    ty.bitint_width_text.as_deref(),
+                ));
+            } else {
+                // `unsigned int`, `unsigned char`, … — the qualifier rides on
+                // the integer base as `is_unsigned`, not on a prim of its own;
+                // spell it out (clangd shows `unsigned int`, never a bare
+                // `int`).
+                if ty.is_unsigned && !matches!(other, TypePrim::Unsigned | TypePrim::Signed) {
+                    s.push_str("unsigned ");
+                }
+                s.push_str(match other {
+                    TypePrim::Void => "void",
+                    TypePrim::Char => "char",
+                    TypePrim::Short => "short",
+                    TypePrim::Int => "int",
+                    TypePrim::Long => "long",
+                    TypePrim::LongLong => "long long",
+                    TypePrim::Float => "float",
+                    TypePrim::Double => "double",
+                    TypePrim::Bool => "BOOL",
+                    TypePrim::Signed => "signed",
+                    TypePrim::Unsigned => "unsigned",
+                    TypePrim::Id => "id",
+                    TypePrim::Class => "Class",
+                    TypePrim::Sel => "SEL",
+                    TypePrim::Instancetype => "instancetype",
+                    _ => "int",
+                });
             }
-            s.push_str(match other {
-                TypePrim::Void => "void",
-                TypePrim::Char => "char",
-                TypePrim::Short => "short",
-                TypePrim::Int => "int",
-                TypePrim::Long => "long",
-                TypePrim::LongLong => "long long",
-                TypePrim::Float => "float",
-                TypePrim::Double => "double",
-                TypePrim::Bool => "BOOL",
-                TypePrim::Signed => "signed",
-                TypePrim::Unsigned => "unsigned",
-                TypePrim::Id => "id",
-                TypePrim::Class => "Class",
-                TypePrim::Sel => "SEL",
-                TypePrim::Instancetype => "instancetype",
-                _ => "int",
-            });
         }
     }
     if ty.is_pointer {
@@ -2915,24 +2938,34 @@ fn cst_type_spell(ty: &CstType) -> String {
             }
         }
         TypePrim::Param => s.push_str(ty.name.as_deref().unwrap_or("T")),
-        other => s.push_str(match other {
-            TypePrim::Void => "void",
-            TypePrim::Char => "char",
-            TypePrim::Short => "short",
-            TypePrim::Int => "int",
-            TypePrim::Long => "long",
-            TypePrim::LongLong => "long long",
-            TypePrim::Float => "float",
-            TypePrim::Double => "double",
-            TypePrim::Bool => "BOOL",
-            TypePrim::Signed => "signed",
-            TypePrim::Unsigned => "unsigned",
-            TypePrim::Id => "id",
-            TypePrim::Class => "Class",
-            TypePrim::Sel => "SEL",
-            TypePrim::Instancetype => "instancetype",
-            _ => "int",
-        }),
+        other => {
+            if ty.is_bitint {
+                s.push_str(&bitint_spell(
+                    ty.is_unsigned,
+                    ty.bitint_width,
+                    ty.bitint_width_text.as_deref(),
+                ));
+            } else {
+                s.push_str(match other {
+                    TypePrim::Void => "void",
+                    TypePrim::Char => "char",
+                    TypePrim::Short => "short",
+                    TypePrim::Int => "int",
+                    TypePrim::Long => "long",
+                    TypePrim::LongLong => "long long",
+                    TypePrim::Float => "float",
+                    TypePrim::Double => "double",
+                    TypePrim::Bool => "BOOL",
+                    TypePrim::Signed => "signed",
+                    TypePrim::Unsigned => "unsigned",
+                    TypePrim::Id => "id",
+                    TypePrim::Class => "Class",
+                    TypePrim::Sel => "SEL",
+                    TypePrim::Instancetype => "instancetype",
+                    _ => "int",
+                });
+            }
+        }
     }
     if ty.is_pointer {
         s.push_str(" *");

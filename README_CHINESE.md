@@ -325,7 +325,7 @@ signature help 显示光标所在调用的签名并高亮正在填的参数（`:
 | `compile_flags.txt` | 整棵树 | 一行一个 flag，对所有文档生效。 |
 
 两者都从文档所在目录向**上**搜索，到工作区根为止；同一目录里 `compile_commands.json` 优先。
-认得的 flag：`-I DIR` / `-IDIR` / `--include DIR`、`-fno-tuzo-arc`、`-fno-checker`、`-eh checked|legacy|sjlj`；
+认得的 flag：`-I DIR` / `-IDIR` / `--include DIR`、`-fno-tuzo-arc`、`-fno-checker`、`-eh checked|legacy|sjlj`、`-std=c17|c23`；
 其它（`-o`、`-g`…）忽略——编辑器不链接、不运行代码。`compile_flags.txt` 里以 `#` 开头的行是注释，
 于是某个 flag 可以先注释着、需要时再启用——这是 tuzoc 的扩展：clangd 读同一个文件并把每一行都交给编译器，
 所以与 clangd 共用的目录不要在里面写注释。项目配置**细化**编辑器设置：目录相加、
@@ -1475,6 +1475,8 @@ tuzoc [options] <input.tuzo>
   -ftuzo-arc        启用 ARC（默认）
   -fno-tuzo-arc     禁用 ARC（手动 MRC 模式）
   -fno-checker      跳过类型检查
+  -std=<dialect>    源方言：c23 启用 C23 专有语法（_BitInt、属性）；
+                    默认 c17 兼容（不改变 C 编译器 flag）
   -eh <mode>        异常后端：checked（默认）或 legacy（别名 sjlj）
   -ffreestanding    裸机/freestanding 输出（无 libc、无 TLS）
   -backend <mode>   C 编译器后端：clang（默认）、ptuzoble、gcc

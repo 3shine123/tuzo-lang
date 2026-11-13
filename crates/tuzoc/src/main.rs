@@ -119,6 +119,9 @@ struct TuPass<'a> {
     no_libc: bool,
     nostdinc: bool,
     no_comments: bool,
+    /// Opt-in C23 source dialect (`-std=c23`); child TUs must parse with the
+    /// same dialect as the main one or a C23 spelling could disagree.
+    c23: bool,
     verbose: bool,
 }
 
@@ -183,6 +186,9 @@ impl TuPass<'_> {
         }
         if self.no_comments {
             cmd.push("-no-comments".into());
+        }
+        if self.c23 {
+            cmd.push("-std=c23".into());
         }
         if self.verbose {
             cmd.push("-v".into());
@@ -407,6 +413,8 @@ fn clap_command() -> ClapCommand {
             .help("bare-metal/freestanding output"))
         .arg(Arg::new("nostdinc").long("nostdinc")
             .help("pass -nostdinc to the C compiler (orthogonal; -ffreestanding does NOT imply it)"))
+        .arg(Arg::new("std").long("std").value_name("c17|c23")
+            .help("source dialect (`-std=c23`, clang-style joined value): c23 enables C23-only syntax (_BitInt, attributes); default c17-compatible"))
         .arg(Arg::new("no-comments").long("no-comments")
             .help("omit readability comments in generated C (default: on)"))
         .arg(Arg::new("trace-refcount").long("trace-refcount")
@@ -462,6 +470,7 @@ const DOUBLE_TO_SINGLE: &[(&str, &str)] = &[
     ("--eh", "-eh"),
     ("--ffreestanding", "-ffreestanding"),
     ("--nostdinc", "-nostdinc"),
+    ("--std", "-std"),
     ("--no-comments", "-no-comments"),
     ("--trace-refcount", "-trace-refcount"),
     ("--trace-max-iters", "-trace-max-iters"),
@@ -1561,6 +1570,10 @@ fn tuzoc_flags() -> (
             "pass -nostdinc to the C compiler (headers come from your -I dirs)",
         ),
         (
+            "-std=c23",
+            "source dialect: c23 enables C23-only syntax (_BitInt); default c17-compatible",
+        ),
+        (
             "-no-comments",
             "omit readability comments in generated C (default: on)",
         ),
@@ -1656,6 +1669,7 @@ fn norm_flag(s: &str) -> &str {
             "--eh" => "-eh",
             "--ffreestanding" => "-ffreestanding",
             "--nostdinc" => "-nostdinc",
+            "--std" => "-std",
             "--no-comments" => "-no-comments",
             "--trace-refcount" => "-trace-refcount",
             "--trace-max-iters" => "-trace-max-iters",
@@ -1690,6 +1704,34 @@ fn is_opt_flag(a: &str) -> bool {
         a,
         "-O" | "-O0" | "-O1" | "-O2" | "-O3" | "-Og" | "-Os" | "-Oz" | "-Ofast"
     )
+}
+
+/// `-std=<dialect>`: selects the tuzoc source dialect.
+///
+/// The value is joined with `=`, as in clang; `-std c23` is not a spelling
+/// either compiler accepts. Only the two ends of the range are modeled: `c23`
+/// opts into C23-only syntax (`_BitInt`, structured attributes) and everything
+/// else keeps the historical C17-compatible default, byte-identical (contract
+/// D3). The generated C is still compiled with the backend's own default
+/// dialect — clang accepts `_BitInt` as an extension there — so this switch
+/// never changes C flags.
+fn std_dialect(value: &str) -> bool {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "c23" | "c2x" | "gnu23" | "gnu2x" => true,
+        "c17" | "c18" | "gnu17" | "gnu18" => false,
+        other => {
+            eprintln!(
+                "error: unsupported -std= value '{}' (tuzoc models c17 and c23)",
+                other
+            );
+            std::process::exit(1);
+        }
+    }
+}
+
+fn missing_std_value() -> ! {
+    eprintln!("error: -std requires its value joined with '=' (e.g. -std=c23)");
+    std::process::exit(1);
 }
 
 fn split_flag_value(arg: &str) -> (&str, Option<&str>) {
@@ -1920,6 +1962,7 @@ fn main() {
                                    // (the C compiler's own default applies).
     let mut opt_level: Option<String> = None;
     let mut nostdinc = false; // strip system include paths (orthogonal flag)
+    let mut c23 = false; // -std=c23: opt-in C23 source dialect (default C17)
     let mut no_comments = false; // readability comments in generated C (on by default)
     let mut tuzo_map = false; // -np-map: emit a .tuzo.map sidecar source map
     let mut shared = false; // dynamic library output (-shared/-dynamiclib)
@@ -1961,12 +2004,15 @@ fn main() {
     let mut generic_demands_out: Option<String> = None;
 
     // Check for "run" subcommand: look for `run` that is not preceded by a flag
-    // (i.e. not `-o run` or `-I run`)
+    // taking the next word as its value (i.e. not `-o run` or `-I run`). A flag
+    // whose value is joined (`-std=c23`, `-arch=x86_64`) cannot own it, so
+    // `tuzoc -std=c23 run file` still finds the subcommand.
     let mut run_pos = None;
     for (pos, arg) in args.iter().enumerate() {
         if arg == "run" && pos > 0 {
             if pos > 1
                 && args[pos - 1].starts_with('-')
+                && !args[pos - 1].contains('=')
                 && !matches!(args[pos - 1].as_str(), "-v" | "--verbose")
             {
                 continue;
@@ -1997,6 +2043,11 @@ fn main() {
                 opt_level = Some(nj.to_string());
             } else if nj == "-nostdinc" {
                 nostdinc = true;
+            } else if nj == "-std" {
+                match inline_val {
+                    Some(v) => c23 = std_dialect(v),
+                    None => missing_std_value(),
+                }
             } else if nj == "-no-comments" {
                 no_comments = true;
             } else if nj == "-fdead-strip" {
@@ -2126,6 +2177,12 @@ fn main() {
             i += 1;
         } else if normalized == "-nostdinc" {
             nostdinc = true;
+            i += 1;
+        } else if normalized == "-std" {
+            match inline_val {
+                Some(v) => c23 = std_dialect(v),
+                None => missing_std_value(),
+            }
             i += 1;
         } else if normalized == "-no-comments" {
             no_comments = true;
@@ -2450,6 +2507,7 @@ fn main() {
             no_libc,
             nostdinc,
             no_comments,
+            c23,
             verbose,
         };
         let tmp_base = |tag: &str| {
@@ -2551,6 +2609,9 @@ fn main() {
     // preprocessor, so it needs the same program and target arch.
     pipeline.c_cc = cc.clone();
     pipeline.c_arch = arch.clone();
+    // C23 source dialect (default off, see contract D3). The parser decides the
+    // target's BITINT_MAXWIDTH from the same `-arch` handed to the probe.
+    pipeline.c23 = c23;
     // Escape hatch, same spirit as `$TUZO_CC`: skip the probe entirely (no
     // compiler is spawned, no header is read). The parser then falls back to
     // the builtin type list and its shape heuristics.
@@ -2636,6 +2697,7 @@ fn main() {
                     no_libc,
                     nostdinc,
                     no_comments,
+                    c23,
                     verbose,
                 };
                 extra_c_files.extend(instantiate_shipped_templates(&pass, &manifests, &demands));

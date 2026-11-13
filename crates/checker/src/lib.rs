@@ -9047,6 +9047,7 @@ mod tests {
                 body: Some(Box::new(body)),
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         };
@@ -9510,6 +9511,7 @@ mod tests {
                 body: Some(Box::new(body)),
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         };
@@ -9800,6 +9802,7 @@ mod tests {
                 async_marker: false,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         };

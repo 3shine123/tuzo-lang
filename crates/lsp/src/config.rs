@@ -35,6 +35,8 @@ pub struct ConfigFlags {
     pub no_checker: bool,
     /// `Some(true)` = `-eh checked`, `Some(false)` = a legacy backend.
     pub eh_checked: Option<bool>,
+    /// `-std=c23` in the project file.
+    pub c23: bool,
 }
 
 impl ConfigFlags {
@@ -47,6 +49,7 @@ impl ConfigFlags {
         options.search_dirs.extend(self.search_dirs.iter().cloned());
         options.no_arc |= self.no_arc;
         options.no_checker |= self.no_checker;
+        options.c23 |= self.c23;
         if let Some(eh_checked) = self.eh_checked {
             options.eh_checked = eh_checked;
         }
@@ -100,6 +103,7 @@ impl ConfigCache {
                         no_arc: options.no_arc,
                         no_checker: options.no_checker,
                         eh_checked: Some(options.eh_checked),
+                        c23: options.c23,
                     });
                 }
             }
@@ -158,6 +162,7 @@ impl ConfigCache {
             no_arc: options.no_arc,
             no_checker: options.no_checker,
             eh_checked: Some(options.eh_checked),
+            c23: options.c23,
         })
     }
 }

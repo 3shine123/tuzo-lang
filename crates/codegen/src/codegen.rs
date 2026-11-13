@@ -1,7 +1,9 @@
 use attrs::Backend;
 use tuzo_ast::*;
 use tuzo_cst::source_map::SourceMap;
-use tuzo_cst::{CstParam, TagKind, TypePrim};
+use tuzo_cst::{
+    CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstParam, TagKind, TypePrim,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -940,6 +942,7 @@ pub enum CgStmtData {
         is_block: bool,
         next: Vec<(String, String, Option<Box<CgExpr>>)>,
         attributes: Vec<String>,
+        std_attributes: Vec<CstAttributeGroup>,
     },
     Asm {
         is_volatile: bool,
@@ -978,6 +981,8 @@ pub struct CgDecl {
     pub data: CgDeclData,
     /// User `__attribute__((...))` spellings to emit before the declaration.
     pub attributes: Vec<String>,
+    /// C23 standard attribute groups to emit before the declaration.
+    pub std_attributes: Vec<CstAttributeGroup>,
 }
 
 #[derive(Debug, Clone)]
@@ -1823,6 +1828,19 @@ fn mangle_one_arg(arg: &str) -> String {
     s
 }
 
+/// `_BitInt(N)` spelling. Prefers the original width text so an expression
+/// like `sizeof(int) * 8` is not rewritten; the folded width is the fallback.
+/// The parser rejects `_BitInt` types that reach codegen without either.
+fn bitint_spelling(is_unsigned: bool, width: Option<u32>, text: Option<&str>) -> String {
+    if let Some(t) = text {
+        return format!("_BitInt({t})");
+    }
+    if let Some(n) = width {
+        return format!("_BitInt({n})");
+    }
+    format!("_BitInt({})", if is_unsigned { 1 } else { 2 })
+}
+
 fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
     // Anonymous inline struct/union — see `ast_type_to_c_str` above.
     if let Some(ref body) = ct.anon_struct_body {
@@ -2003,7 +2021,17 @@ fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
         TypePrim::Void => s.push_str("void"),
         TypePrim::Char => s.push_str("char"),
         TypePrim::Short => s.push_str("short"),
-        TypePrim::Int => s.push_str("int"),
+        TypePrim::Int => {
+            if ct.is_bitint {
+                s.push_str(&bitint_spelling(
+                    ct.is_unsigned,
+                    ct.bitint_width,
+                    ct.bitint_width_text.as_deref(),
+                ));
+            } else {
+                s.push_str("int");
+            }
+        }
         TypePrim::Long => s.push_str("long"),
         TypePrim::LongLong => s.push_str("long long"),
         TypePrim::Float => {
@@ -2277,7 +2305,17 @@ pub fn ast_type_to_c_str(t: &AstType) -> String {
         TypePrim::Void => s.push_str("void"),
         TypePrim::Char => s.push_str("char"),
         TypePrim::Short => s.push_str("short"),
-        TypePrim::Int => s.push_str("int"),
+        TypePrim::Int => {
+            if t.is_bitint {
+                s.push_str(&bitint_spelling(
+                    t.is_unsigned,
+                    t.bitint_width,
+                    t.bitint_width_text.as_deref(),
+                ));
+            } else {
+                s.push_str("int");
+            }
+        }
         TypePrim::Long => s.push_str("long"),
         TypePrim::LongLong => s.push_str("long long"),
         TypePrim::Float => {
@@ -5229,6 +5267,7 @@ fn convert_stmt(
                                 is_block,
                                 next,
                                 attributes: decl_cg.attributes,
+                                std_attributes: decl_cg.std_attributes,
                             },
                         }
                     }
@@ -5285,6 +5324,7 @@ fn convert_stmt(
                     is_block: false,
                     next: vec![],
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                 },
             });
             stmts.extend(body_stmts);
@@ -5376,6 +5416,7 @@ fn convert_stmt(
                     is_block: false,
                     next: vec![],
                     attributes: vec!["cleanup(tuzo_syncAutoCleanup)".into()],
+                    std_attributes: Vec::new(),
                 },
             });
             match body_cg.data {
@@ -5499,6 +5540,7 @@ fn convert_stmt(
                                     is_block: false,
                                     next: vec![],
                                     attributes: Vec::new(),
+                                    std_attributes: Vec::new(),
                                 },
                             });
                         } else {
@@ -5516,6 +5558,7 @@ fn convert_stmt(
                                     is_block: false,
                                     next: vec![],
                                     attributes: Vec::new(),
+                                    std_attributes: Vec::new(),
                                 },
                             });
                             catch_stmts.push(CgStmt {
@@ -5717,6 +5760,7 @@ fn convert_stmt(
                     is_block: false,
                     next: vec![],
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                 },
             });
 
@@ -5790,6 +5834,7 @@ fn convert_stmt(
                     is_block: false,
                     next: vec![],
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                 },
             });
 
@@ -6356,6 +6401,7 @@ fn convert_decl(
                     body,
                 },
                 attributes: ad.attributes.clone(),
+                std_attributes: ad.std_attributes.clone(),
             });
         }
         AstDeclKind::Variable => {
@@ -6504,6 +6550,7 @@ fn convert_decl(
                     next: next_decls,
                 },
                 attributes: ad.attributes.clone(),
+                std_attributes: ad.std_attributes.clone(),
             });
         }
         AstDeclKind::Typedef => {
@@ -6613,6 +6660,7 @@ fn convert_decl(
                     struct_fields,
                 },
                 attributes: ad.attributes.clone(),
+                std_attributes: ad.std_attributes.clone(),
             });
         }
         AstDeclKind::Struct => {
@@ -6637,6 +6685,7 @@ fn convert_decl(
                         next: vec![],
                     },
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                 });
             } else {
                 let mut fields_simple: Vec<(String, String, Vec<String>)> = Vec::new();
@@ -6673,6 +6722,7 @@ fn convert_decl(
                         is_union,
                     },
                     attributes: ad.attributes.clone(),
+                    std_attributes: ad.std_attributes.clone(),
                 });
             }
         }
@@ -6704,6 +6754,7 @@ fn convert_decl(
                 name,
                 data: CgDeclData::Enum { members },
                 attributes: ad.attributes.clone(),
+                std_attributes: ad.std_attributes.clone(),
             });
         }
         AstDeclKind::Class | AstDeclKind::Protocol => {
@@ -6721,6 +6772,7 @@ fn convert_decl(
                     next: vec![],
                 },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
             });
         }
         AstDeclKind::Asm => {
@@ -6780,6 +6832,7 @@ fn convert_decl(
                     labels,
                 },
                 attributes: ad.attributes.clone(),
+                std_attributes: ad.std_attributes.clone(),
             });
         }
         AstDeclKind::Ivar
@@ -6801,6 +6854,7 @@ fn convert_decl(
                     next: vec![],
                 },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
             });
         }
         AstDeclKind::ForwardClass => {
@@ -6813,6 +6867,7 @@ fn convert_decl(
                 name: String::new(),
                 data: CgDeclData::ForwardClass { names },
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
             });
         }
         AstDeclKind::RawLine => {
@@ -6825,6 +6880,7 @@ fn convert_decl(
                 name: String::new(),
                 data: CgDeclData::RawLine(text),
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
             });
         }
     }
@@ -7041,6 +7097,7 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
         is_union: bool,
         alias: String,
         attributes: Vec<String>,
+        std_attributes: Vec<CstAttributeGroup>,
         fields: Vec<(String, String, Vec<String>)>,
         /// Index into `unit.decls` — i.e. the position in the source, which is
         /// what pass-through lines have to line up with.
@@ -7061,6 +7118,7 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
                     is_union: false,
                     alias: alias.clone(),
                     attributes: decl.attributes.clone(),
+                    std_attributes: decl.std_attributes.clone(),
                     fields: struct_fields.clone(),
                     decl_idx: idx,
                 });
@@ -7072,6 +7130,7 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
                     is_union: *is_union,
                     alias: String::new(),
                     attributes: decl.attributes.clone(),
+                    std_attributes: decl.std_attributes.clone(),
                     fields: fields.clone(),
                     decl_idx: idx,
                 });
@@ -7141,13 +7200,16 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
             out.push_str("typedef ");
             let _ = write!(out, "{} ", agg_keyword(d.is_union));
             emit_attrs_prefix(&d.attributes, out);
+            emit_std_attrs_prefix(&d.std_attributes, out);
             let _ = write!(out, "{} {{\n", d.tag);
             for (ft, fn_, fattrs) in &d.fields {
                 emit_struct_field(ft, fn_, fattrs, out);
             }
             let _ = write!(out, "}} {};\n", d.alias);
         } else {
-            let _ = write!(out, "{} {} {{\n", agg_keyword(d.is_union), d.tag);
+            let _ = write!(out, "{} ", agg_keyword(d.is_union));
+            emit_std_attrs_prefix(&d.std_attributes, out);
+            let _ = write!(out, "{} {{\n", d.tag);
             for (ft, fn_, fattrs) in &d.fields {
                 emit_struct_field(ft, fn_, fattrs, out);
             }
@@ -8019,6 +8081,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 name: String::new(),
                                 data: CgDeclData::RawLine(t),
                                 attributes: Vec::new(),
+                                std_attributes: Vec::new(),
                             })
                             .collect();
                         if let Some(pos) = decls.iter().position(|d| d.name == fn_name) {
@@ -8144,6 +8207,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                         body: Some(Box::new(body_val.clone())),
                                     },
                                     attributes: Vec::new(),
+                                    std_attributes: Vec::new(),
                                 });
                             }
                         } else if !decls.iter().any(|d| d.name == fn_name) {
@@ -8167,6 +8231,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                     body: None,
                                 },
                                 attributes: Vec::new(),
+                                std_attributes: Vec::new(),
                             });
                         }
                     } else {
@@ -8192,6 +8257,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 body: body.map(Box::new),
                             },
                             attributes: Vec::new(),
+                            std_attributes: Vec::new(),
                         });
                     }
                 }
@@ -8332,6 +8398,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 body: Some(Box::new(convert_stmt(&getter_body, &class_infos))),
                             },
                             attributes: Vec::new(),
+                            std_attributes: Vec::new(),
                         });
                         let info = class_infos.get_mut(&flat).unwrap();
                         if !info.method_names.contains(&getter_sel) {
@@ -8619,6 +8686,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                     })),
                                 },
                                 attributes: Vec::new(),
+                                std_attributes: Vec::new(),
                             });
                         } else {
                             decls.push(CgDecl {
@@ -8633,6 +8701,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                     body: Some(Box::new(convert_stmt(&setter_body, &class_infos))),
                                 },
                                 attributes: Vec::new(),
+                                std_attributes: Vec::new(),
                             });
                         }
                         let info = class_infos.get_mut(&flat).unwrap();
@@ -9323,6 +9392,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                         is_static: false,
                     },
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                 });
             }
             class_infos.insert(mangled_flat, sub_info);
@@ -9428,6 +9498,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                 // body-carrying function that isn't internal_linkage — cross-TU
                 // duplicate markers fold at link time. No explicit attribute.
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
             });
         }
     }
@@ -10694,6 +10765,7 @@ fn build_weak_assign_stmts(name: &str, value: Box<CgExpr>, line: usize, col: usi
                     is_block: false,
                     next: vec![],
                     attributes: vec![],
+                    std_attributes: Vec::new(),
                 },
             },
             // 2. Detach the slot from its previous target.
@@ -11850,6 +11922,7 @@ pub fn emit_stmt(s: &CgStmt, out: &mut String, indent: usize) {
             is_block,
             next,
             attributes,
+            std_attributes,
         } => {
             if *is_block {
                 let byref_name = format!("__tuzo_byref_{}", name);
@@ -11880,9 +11953,10 @@ pub fn emit_stmt(s: &CgStmt, out: &mut String, indent: usize) {
                 let _ = write!(out, "{}}};\n", ind);
                 return;
             }
-            if !attributes.is_empty() {
+            if !attributes.is_empty() || !std_attributes.is_empty() {
                 out.push_str(&ind);
                 emit_attrs_prefix(attributes, out);
+                emit_std_attrs_prefix(std_attributes, out);
             }
             // Detect alloc+init pattern: vtable dispatch call where the receiver is a complex expression
             // (like another function call). Emit a temp variable to avoid double evaluation.
@@ -12213,6 +12287,56 @@ fn emit_attrs_prefix(attrs: &[String], out: &mut String) {
     }
 }
 
+fn emit_std_attr_tokens(tokens: &[CstAttributeToken], out: &mut String) {
+    let mut first = true;
+    for token in tokens {
+        if !first {
+            out.push(' ');
+        }
+        first = false;
+        match token {
+            CstAttributeToken::Identifier(text)
+            | CstAttributeToken::Literal(text)
+            | CstAttributeToken::Punct(text) => out.push_str(text),
+            CstAttributeToken::Group { delimiter, tokens } => {
+                let (open, close) = match delimiter {
+                    CstAttributeDelimiter::Parenthesis => ('(', ')'),
+                    CstAttributeDelimiter::Bracket => ('[', ']'),
+                    CstAttributeDelimiter::Brace => ('{', '}'),
+                };
+                out.push(open);
+                emit_std_attr_tokens(tokens, out);
+                out.push(close);
+            }
+        }
+    }
+}
+
+/// C23 `[[...]]` groups. Placement follows C23: an attribute of a tag type
+/// belongs after the `struct`/`union`/`enum` keyword, while declaration
+/// attributes (`deprecated`, `nodiscard`, …) stay in the prefix position.
+fn emit_std_attrs_prefix(groups: &[CstAttributeGroup], out: &mut String) {
+    for group in groups {
+        out.push_str("[[");
+        for (i, item) in group.items.iter().enumerate() {
+            if i > 0 {
+                out.push_str(", ");
+            }
+            if let Some(namespace) = &item.namespace {
+                out.push_str(namespace);
+                out.push_str("::");
+            }
+            out.push_str(&item.name);
+            if let Some(arguments) = &item.arguments {
+                out.push('(');
+                emit_std_attr_tokens(arguments, out);
+                out.push(')');
+            }
+        }
+        out.push_str("]] ");
+    }
+}
+
 pub fn emit_decl(d: &CgDecl, out: &mut String) {
     // Function bodies re-emit their statements via emit_stmt (which carries
     // the source mapping); everything else is generated structure. Reset to
@@ -12245,6 +12369,7 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
             ..
         } => {
             emit_attrs_prefix(&d.attributes, out);
+            emit_std_attrs_prefix(&d.std_attributes, out);
             let has_internal_linkage =
                 *is_static || d.attributes.iter().any(|a| a.contains("internal_linkage"));
             if *is_static {
@@ -12337,6 +12462,7 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
                 return;
             }
             emit_attrs_prefix(&d.attributes, out);
+            emit_std_attrs_prefix(&d.std_attributes, out);
             // `extern` is a declaration, not a definition: emitting it as a
             // plain `char **environ;` created a zero-initialized tentative
             // definition that shadowed libc's symbol.
@@ -12401,6 +12527,7 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
                             let (nbase, nsuffix) = split_array_type(t);
                             out.push_str(";\n");
                             emit_attrs_prefix(&d.attributes, out);
+                            emit_std_attrs_prefix(&d.std_attributes, out);
                             if *is_extern {
                                 out.push_str("extern ");
                             }
@@ -12438,6 +12565,7 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
             // them here to avoid duplicates.
             if struct_fields.is_empty() {
                 emit_attrs_prefix(&d.attributes, out);
+                emit_std_attrs_prefix(&d.std_attributes, out);
                 // Array typedefs: `typedef int Row4[4];` — the array suffix
                 // belongs after the alias name, not the base type.
                 let (base, suffix) = split_array_type(type_str);
@@ -12449,7 +12577,9 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
             }
         }
         CgDeclData::Struct { fields, is_union } => {
-            let _ = write!(out, "{} {} {{\n", agg_keyword(*is_union), d.name);
+            let _ = write!(out, "{} ", agg_keyword(*is_union));
+            emit_std_attrs_prefix(&d.std_attributes, out);
+            let _ = write!(out, "{} {{\n", d.name);
             for (ft, fn_, fattrs) in fields {
                 emit_struct_field(ft, fn_, fattrs, out);
             }
@@ -12502,7 +12632,9 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
         }
         CgDeclData::Enum { members } => {
             emit_attrs_prefix(&d.attributes, out);
-            let _ = write!(out, "enum {} {{\n", d.name);
+            out.push_str("enum ");
+            emit_std_attrs_prefix(&d.std_attributes, out);
+            let _ = write!(out, "{} {{\n", d.name);
             for (i, (m, v)) in members.iter().enumerate() {
                 if i > 0 {
                     out.push_str(",\n");
@@ -12904,7 +13036,9 @@ pub fn emit_unit_with_headers_provenance(
     for decl in &unit.decls {
         if let CgDeclData::Enum { members } = &decl.data {
             emit_attrs_prefix(&decl.attributes, &mut out);
-            let _ = write!(out, "enum {} {{\n", decl.name);
+            out.push_str("enum ");
+            emit_std_attrs_prefix(&decl.std_attributes, &mut out);
+            let _ = write!(out, "{} {{\n", decl.name);
             for (i, (m, v)) in members.iter().enumerate() {
                 if i > 0 {
                     out.push_str(",\n");
@@ -12952,7 +13086,10 @@ pub fn emit_unit_with_headers_provenance(
                 if *alias == *type_str {
                     continue;
                 }
-                // Attributes go after `typedef` (C: `typedef __attribute__(...) type alias;`)
+                // GNU attributes go after `typedef`
+                // (`typedef __attribute__(...) type alias;`); a C23 `[[...]]`
+                // specifier must lead the declaration-specifiers.
+                emit_std_attrs_prefix(&decl.std_attributes, &mut out);
                 out.push_str("typedef ");
                 emit_attrs_prefix(&decl.attributes, &mut out);
                 // Array typedefs: `typedef int Row4[4];` — the array suffix
@@ -13021,6 +13158,7 @@ pub fn emit_unit_with_headers_provenance(
                 continue;
             }
             emit_attrs_prefix(&decl.attributes, &mut out);
+            emit_std_attrs_prefix(&decl.std_attributes, &mut out);
             if is_static {
                 out.push_str("static ");
             }
@@ -13095,6 +13233,7 @@ pub fn emit_unit_with_headers_provenance(
                 continue;
             }
             emit_attrs_prefix(&decl.attributes, &mut out);
+            emit_std_attrs_prefix(&decl.std_attributes, &mut out);
             if is_extern {
                 out.push_str("extern ");
             }
@@ -13135,6 +13274,7 @@ pub fn emit_unit_with_headers_provenance(
                             let (nbase, nsuffix) = split_array_type(t);
                             out.push_str(";\n");
                             emit_attrs_prefix(&decl.attributes, &mut out);
+                            emit_std_attrs_prefix(&decl.std_attributes, &mut out);
                             if is_extern {
                                 out.push_str("extern ");
                             }
@@ -15023,6 +15163,7 @@ mod function_linkage_tests {
                 })),
             },
             attributes: vec![],
+            std_attributes: Vec::new(),
         };
         let mut emitted = String::new();
         emit_decl(&function, &mut emitted);
@@ -15041,6 +15182,7 @@ mod function_linkage_tests {
                 body: None,
             },
             attributes: vec![],
+            std_attributes: Vec::new(),
         };
         let mut emitted = String::new();
         emit_decl(&prototype, &mut emitted);

@@ -399,7 +399,7 @@ way clangd reads them, and the server finds them by itself:
 Both are searched from the document's directory upwards, stopping at the
 workspace root; a directory holding both uses `compile_commands.json`.
 Recognized flags: `-I DIR` / `-IDIR` / `--include DIR`, `-fno-tuzo-arc`,
-`-fno-checker`, `-eh checked|legacy|sjlj`. Everything else (`-o`, `-g`, …) is
+`-fno-checker`, `-eh checked|legacy|sjlj`, `-std=c17|c23`. Everything else (`-o`, `-g`, …) is
 ignored, because the editor neither links nor runs code. In `compile_flags.txt`
 a line starting with `#` is a comment, so a flag can sit there commented out
 until it is wanted — a tuzoc extension: clangd reads the same file and passes
@@ -1620,6 +1620,8 @@ Options:
   -ftuzo-arc        Enable ARC (default)
   -fno-tuzo-arc     Disable ARC (manual MRC mode)
   -fno-checker      Skip type checking
+  -std=<dialect>    Source dialect: c23 enables C23-only syntax (_BitInt, attributes);
+                    default c17-compatible (does not change C compiler flags)
   -eh <mode>        Exception backend: checked (default) or legacy (alias sjlj)
   -ffreestanding    Bare-metal/freestanding output (no libc, no TLS)
   -backend <mode>   C compiler backend: clang (default), ptuzoble, or gcc

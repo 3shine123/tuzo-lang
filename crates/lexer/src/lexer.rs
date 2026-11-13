@@ -153,11 +153,19 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     // verbatim; the controlling expression's type is resolved by the C
     // compiler, not by tuzoc.
     ("_Generic", KeywordKind::Generic),
+    // C23 `_BitInt` (ISO/IEC 9899:2024 6.7.3.1). Listed here but only
+    // classified when the opt-in C23 dialect is on: in C17 `_BitInt` is a
+    // legal identifier, and reclassifying it unconditionally would break the
+    // C-superset guarantee.
+    ("_BitInt", KeywordKind::BitInt),
 ];
 
-fn lookup_keyword(s: &str) -> KeywordKind {
+fn lookup_keyword(s: &str, c23: bool) -> KeywordKind {
     for (kstr, kw) in KW_TABLE {
         if *kstr == s {
+            if !c23 && *kw == KeywordKind::BitInt {
+                return KeywordKind::None;
+            }
             return *kw;
         }
     }
@@ -169,17 +177,24 @@ pub struct Lexer<'a> {
     pos: usize,
     line: usize,
     column: usize,
+    /// Opt-in C23 dialect: C23-only keywords (`_BitInt`) are recognised.
+    /// Default off keeps C17-compatible parsing byte-identical.
+    pub c23: bool,
 }
 
 impl<'a> Lexer<'a> {
     pub fn new(source: &'a str) -> Self {
-        let lexer = Lexer {
+        Self::with_dialect(source, false)
+    }
+
+    pub fn with_dialect(source: &'a str, c23: bool) -> Self {
+        Lexer {
             source,
             pos: 0,
             line: 1,
             column: 1,
-        };
-        lexer
+            c23,
+        }
     }
 
     // Snapshot the full lexer position so a parser can try a speculative parse
@@ -428,7 +443,7 @@ impl<'a> Lexer<'a> {
                 }
             }
             let token_text = &self.source[start..self.pos];
-            let kw = lookup_keyword(token_text);
+            let kw = lookup_keyword(token_text, self.c23);
             let kind = if kw != KeywordKind::None {
                 TokenKind::Keyword
             } else {
@@ -525,7 +540,7 @@ impl<'a> Lexer<'a> {
                         }
                     }
                     let token_text = &self.source[start..self.pos];
-                    let kw = lookup_keyword(token_text);
+                    let kw = lookup_keyword(token_text, self.c23);
                     if kw == KeywordKind::None {
                         // `@YES` / `@NO` / `@true` / `@false` — boxed BOOL
                         // literal. Any other `@Ident` stays a loud Error token
@@ -666,7 +681,7 @@ impl<'a> Lexer<'a> {
                 }
             }
             let token_text = &self.source[start..self.pos];
-            let kw = lookup_keyword(token_text);
+            let kw = lookup_keyword(token_text, self.c23);
             let kind = if kw != KeywordKind::None {
                 TokenKind::Keyword
             } else {

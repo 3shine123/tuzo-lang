@@ -256,6 +256,11 @@ impl Elaborator {
         // travels as raw text so codegen can re-emit the layout verbatim.
         at.anon_struct_body = ct.anon_struct_body.clone();
         at.is_variadic = ct.is_variadic;
+        // C23 bit-precise integer identity (width + signedness) must survive
+        // elaboration, or every `_BitInt(N)` local collapses to plain `int`.
+        at.is_bitint = ct.is_bitint;
+        at.bitint_width = ct.bitint_width;
+        at.bitint_width_text = ct.bitint_width_text.clone();
         // Resolve class/protocol refs from symbol table (like C's convert_type_node)
         if let Some(ref st) = self.symtab {
             let raw_name = at.name.clone();
@@ -1916,6 +1921,7 @@ impl Elaborator {
                         next: None,
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 };
@@ -1974,6 +1980,7 @@ impl Elaborator {
                             next: chain_head.take(),
                         },
                         attributes: cd.attributes.clone(),
+                        std_attributes: cd.std_attributes.clone(),
                         end_line,
                         end_col,
                     };
@@ -2042,6 +2049,7 @@ impl Elaborator {
                         async_marker: *async_marker,
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2153,6 +2161,7 @@ impl Elaborator {
                         is_category: category_name.is_some(),
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 };
@@ -2256,6 +2265,7 @@ impl Elaborator {
                         async_marker: *async_marker,
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2282,6 +2292,7 @@ impl Elaborator {
                         is_weak: *is_weak,
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2326,6 +2337,7 @@ impl Elaborator {
                         is_dynamic: *is_dynamic,
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2366,6 +2378,7 @@ impl Elaborator {
                         alias_span: *alias_span,
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2388,6 +2401,7 @@ impl Elaborator {
                         is_forward,
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2402,6 +2416,7 @@ impl Elaborator {
                     values: values.iter().filter_map(|v| self.convert_expr(v)).collect(),
                 },
                 attributes: cd.attributes.clone(),
+                std_attributes: cd.std_attributes.clone(),
                 end_line: cd.end_line,
                 end_col: cd.end_column,
             },
@@ -2422,6 +2437,7 @@ impl Elaborator {
                     name: None,
                     data: AstDeclData::Namespace(ast_decls),
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2459,6 +2475,7 @@ impl Elaborator {
                         labels: labels.clone(),
                     },
                     attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2470,6 +2487,7 @@ impl Elaborator {
                 name: None,
                 data: AstDeclData::RawLine(text.clone()),
                 attributes: Vec::new(),
+                std_attributes: Vec::new(),
                 end_line: cd.end_line,
                 end_col: cd.end_column,
             },
@@ -2482,6 +2500,7 @@ impl Elaborator {
                     name: None,
                     data: AstDeclData::ForwardClass { names: fqns },
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }
@@ -2523,6 +2542,7 @@ impl Elaborator {
                         optional_methods: opt,
                     },
                     attributes: Vec::new(),
+                    std_attributes: cd.std_attributes.clone(),
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 }

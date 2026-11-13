@@ -482,6 +482,7 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
                 next: None,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         }),
@@ -1683,6 +1684,7 @@ fn catch_param_decl(
             },
             // A lowered catch parameter retains parameter unused semantics.
             attributes: vec!["unused".into()],
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         }),
@@ -2639,6 +2641,7 @@ mod tests {
                 async_marker: false,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         };
@@ -2865,6 +2868,7 @@ mod tests {
                 async_marker: false,
             },
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         };

@@ -119,6 +119,18 @@ pub struct CstType {
     /// signature-inexact (AGENTS.md iron law 6) and the call "too many
     /// arguments".
     pub is_variadic: bool,
+    /// C23 bit-precise integer type `_BitInt(N)` (ISO/IEC 9899:2024 6.7.3.1).
+    /// `prim` stays `Int`; signedness lives in `is_unsigned`, and the width is
+    /// part of the type identity (6.2.5p5: each N is a distinct type).
+    pub is_bitint: bool,
+    /// Constant-folded N. `None` means the width is a legal integer constant
+    /// expression the parser cannot fold without type layout (e.g.
+    /// `sizeof(int) * 8`); `bitint_width_text` still preserves the spelling.
+    pub bitint_width: Option<u32>,
+    /// Original width spelling, for lossless re-emission (the folded value can
+    /// come from a macro or constant expression the source did not spell as a
+    /// decimal literal).
+    pub bitint_width_text: Option<String>,
 }
 
 impl CstType {
@@ -153,6 +165,9 @@ impl CstType {
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
             is_variadic: false,
+            is_bitint: false,
+            bitint_width: None,
+            bitint_width_text: None,
         }
     }
 }
@@ -570,6 +585,38 @@ pub struct CstAsmOperand {
     pub expr: Box<CstExpr>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CstAttributeGroup {
+    pub items: Vec<CstAttribute>,
+    pub span: Option<SourceSpan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CstAttribute {
+    pub namespace: Option<String>,
+    pub name: String,
+    pub arguments: Option<Vec<CstAttributeToken>>,
+    pub span: Option<SourceSpan>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CstAttributeToken {
+    Identifier(String),
+    Literal(String),
+    Punct(String),
+    Group {
+        delimiter: CstAttributeDelimiter,
+        tokens: Vec<CstAttributeToken>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CstAttributeDelimiter {
+    Parenthesis,
+    Bracket,
+    Brace,
+}
+
 // Declaration node
 #[derive(Debug, Clone)]
 pub struct CstDecl {
@@ -585,6 +632,10 @@ pub struct CstDecl {
     pub data: CstDeclData,
     /// Raw `__attribute__((...))` spellings (e.g. `packed`, `format(printf, 1, 2)`).
     pub attributes: Vec<String>,
+    /// C23 standard attribute groups (`[[deprecated]]`, `[[gnu::packed]]`) in
+    /// source order. Kept apart from the GNU spelling so migrating one never
+    /// changes the other.
+    pub std_attributes: Vec<CstAttributeGroup>,
 }
 
 #[derive(Debug, Clone)]

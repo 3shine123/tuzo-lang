@@ -81,6 +81,47 @@ fn primitive_align(prim: TypePrim) -> u64 {
     primitive_size(prim)
 }
 
+/// `_BitInt(N)` spelling for the hover card. Prefers the folded width; the
+/// original text covers widths the parser kept unresolved (`sizeof(int) * 8`).
+fn bitint_spelling(t: &AstType) -> String {
+    let width = t
+        .bitint_width
+        .map(|n| n.to_string())
+        .or_else(|| t.bitint_width_text.clone())
+        .unwrap_or_else(|| "2".to_string());
+    if t.is_unsigned {
+        format!("unsigned _BitInt({width})")
+    } else {
+        format!("_BitInt({width})")
+    }
+}
+
+/// Layout of a bit-precise integer type in the width range where arm64 and
+/// x86_64 agree: `size = align = next_power_of_two(ceil(N/8))` for N <= 128
+/// (probed with clang 21 — see `docs/plans/c23_bitint_evidence.md` §3.2).
+/// Wider widths use a different x86_64 rule and are rejected by the front end
+/// before layout, so they report "unknown" here.
+fn bitint_layout(width: Option<u32>) -> TypeLayout {
+    let Some(n) = width else {
+        return TypeLayout {
+            size: 0,
+            alignment: 0,
+        };
+    };
+    if n == 0 || n > 128 {
+        return TypeLayout {
+            size: 0,
+            alignment: 0,
+        };
+    }
+    let bytes = (n as u64).div_ceil(8);
+    let size = bytes.next_power_of_two();
+    TypeLayout {
+        size,
+        alignment: size,
+    }
+}
+
 /// Size/alignment of one type in bytes. `layout` resolves user-defined
 /// aggregates and typedefs (recursion guarded by the visitor — a struct may
 /// only contain pointers to itself, so the direct-reference cycle C forbids
@@ -113,6 +154,9 @@ impl<'a> Engine<'a> {
                 size: 8,
                 alignment: 8,
             };
+        }
+        if t.is_bitint {
+            return bitint_layout(t.bitint_width);
         }
         // Arrays: element size × count (first array dimension only — the AST
         // models `[2][3]` as array-of-array through `subtype`, which the
@@ -213,36 +257,41 @@ pub fn type_spelling(t: &AstType) -> String {
     if t.is_const && !t.is_pointer {
         s.push_str("const ");
     }
-    let kw = match t.prim {
-        TypePrim::Void => "void",
-        TypePrim::Char => "char",
-        TypePrim::Short => "short",
-        TypePrim::Int => "int",
-        TypePrim::Long => "long",
-        TypePrim::LongLong => "long long",
-        TypePrim::Float => "float",
-        TypePrim::Double => "double",
-        TypePrim::Bool => "BOOL",
-        TypePrim::Signed => "signed",
-        TypePrim::Unsigned => "unsigned",
-        TypePrim::Id => "id",
-        TypePrim::Class => "Class",
-        TypePrim::Sel => "SEL",
-        TypePrim::Instancetype => "instancetype",
-        TypePrim::Named => {
-            let name = t.name.as_deref().unwrap_or("");
-            if t.is_struct {
-                let tag = t.tag.keyword();
-                s.push_str(tag);
-                s.push(' ');
-                name
-            } else {
-                name
+    let kw = if t.is_bitint {
+        bitint_spelling(t)
+    } else {
+        match t.prim {
+            TypePrim::Void => "void",
+            TypePrim::Char => "char",
+            TypePrim::Short => "short",
+            TypePrim::Int => "int",
+            TypePrim::Long => "long",
+            TypePrim::LongLong => "long long",
+            TypePrim::Float => "float",
+            TypePrim::Double => "double",
+            TypePrim::Bool => "BOOL",
+            TypePrim::Signed => "signed",
+            TypePrim::Unsigned => "unsigned",
+            TypePrim::Id => "id",
+            TypePrim::Class => "Class",
+            TypePrim::Sel => "SEL",
+            TypePrim::Instancetype => "instancetype",
+            TypePrim::Named => {
+                let name = t.name.as_deref().unwrap_or("");
+                if t.is_struct {
+                    let tag = t.tag.keyword();
+                    s.push_str(tag);
+                    s.push(' ');
+                    name
+                } else {
+                    name
+                }
             }
+            TypePrim::Param => t.name.as_deref().unwrap_or("T"),
         }
-        TypePrim::Param => t.name.as_deref().unwrap_or("T"),
+        .to_string()
     };
-    s.push_str(kw);
+    s.push_str(&kw);
     if !t.type_args.is_empty() {
         let args = t
             .type_args
@@ -565,6 +614,7 @@ fn collect_into(
                         is_forward: false,
                     },
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                     end_line: d.end_line,
                     end_col: d.end_col,
                 };
@@ -645,6 +695,7 @@ mod tests {
                 ivar_type: Some(Box::new(ty)),
                 is_weak: false,
             },
+            std_attributes: Vec::new(),
             attributes: attrs,
             end_line: 0,
             end_col: 0,
@@ -662,6 +713,7 @@ mod tests {
                 is_union,
                 is_forward: false,
             },
+            std_attributes: Vec::new(),
             attributes: attrs,
             end_line: 0,
             end_col: 0,
@@ -922,6 +974,7 @@ mod tests {
                 struct_fields: Vec::new(),
                 alias_span: None,
             },
+            std_attributes: Vec::new(),
             attributes: Vec::new(),
             end_line: 0,
             end_col: 0,

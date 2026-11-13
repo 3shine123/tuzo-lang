@@ -1,4 +1,4 @@
-use tuzo_cst::{CstParam, CstType, Nullability, TagKind, TypePrim};
+use tuzo_cst::{CstAttributeGroup, CstParam, CstType, Nullability, TagKind, TypePrim};
 
 // ─── Type node ───────────────────────────────────────────────────────────────
 
@@ -53,6 +53,14 @@ pub struct AstType {
     /// Function-pointer type whose parameter list ends in `...` — see
     /// [`tuzo_cst::CstType::is_variadic`]. Codegen must emit the ellipsis.
     pub is_variadic: bool,
+    /// C23 bit-precise integer type `_BitInt(N)` (ISO/IEC 9899:2024 6.7.3.1).
+    /// `prim` stays `Int`; signedness is `is_unsigned`, width is part of the
+    /// type identity. See `docs/plans/c23_bitint_evidence.md`.
+    pub is_bitint: bool,
+    /// Constant-folded width; `None` when the width needs type layout.
+    pub bitint_width: Option<u32>,
+    /// Original width spelling for lossless re-emission.
+    pub bitint_width_text: Option<String>,
 }
 
 impl AstType {
@@ -87,6 +95,9 @@ impl AstType {
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
             is_variadic: false,
+            is_bitint: false,
+            bitint_width: None,
+            bitint_width_text: None,
         }
     }
 
@@ -108,6 +119,9 @@ impl AstType {
         t.is_fn_ptr = ct.is_fn_ptr;
         t.is_function_type = ct.is_function_type;
         t.is_variadic = ct.is_variadic;
+        t.is_bitint = ct.is_bitint;
+        t.bitint_width = ct.bitint_width;
+        t.bitint_width_text = ct.bitint_width_text.clone();
         t.next = ct
             .next
             .as_ref()
@@ -166,6 +180,9 @@ impl AstType {
         ct.is_fn_ptr = self.is_fn_ptr;
         ct.is_function_type = self.is_function_type;
         ct.is_variadic = self.is_variadic;
+        ct.is_bitint = self.is_bitint;
+        ct.bitint_width = self.bitint_width;
+        ct.bitint_width_text = self.bitint_width_text.clone();
         ct.next = self.next.as_ref().map(|next| Box::new(next.to_cst_type()));
         ct.is_complex = self.is_complex;
         ct.is_atomic = self.is_atomic;
@@ -711,6 +728,9 @@ pub struct AstDecl {
     pub data: AstDeclData,
     /// Raw `__attribute__((...))` spellings carried from CST.
     pub attributes: Vec<String>,
+    /// C23 standard attribute groups carried from CST. Preserved verbatim;
+    /// no standard attribute is interpreted yet.
+    pub std_attributes: Vec<CstAttributeGroup>,
 }
 
 #[derive(Debug, Clone)]

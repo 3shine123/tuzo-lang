@@ -216,6 +216,10 @@ pub enum KeywordKind {
     Alignas,
     /// C11 `_Generic` generic selection (§6.5.1).
     Generic,
+    /// C23 bit-precise integer keyword `_BitInt` (ISO/IEC 9899:2024 6.7.3.1).
+    /// Only classified as a keyword in the opt-in C23 dialect; in the default
+    /// C17-compatible mode `_BitInt` stays an ordinary identifier.
+    BitInt,
 
     None,
 }

@@ -150,6 +150,64 @@ fn the_arc_switch_reaches_the_analysis() {
     assert_eq!(child.wait().expect("wait").code(), Some(0));
 }
 
+/// `-std=c23` reaches the editor's analysis, so `_BitInt` is not a phantom
+/// error while typing. Without the flag the same buffer is a plain C17
+/// identifier and the declaration is reported as a parse error.
+#[test]
+fn the_c23_dialect_reaches_the_analysis() {
+    let dir = std::env::temp_dir().join("tuzo_lsp_session_test");
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("bitint.tuzo");
+    let bitint = "\
+unsigned _BitInt(9) add9(unsigned _BitInt(9) a, unsigned _BitInt(9) b) {
+    return a + b;
+}
+";
+    std::fs::write(&path, bitint).expect("write probe file");
+    let uri = format!("file://{}", path.display());
+
+    let (mut child, mut stdin, mut stdout) = spawn(&["-std=c23"]);
+    stdin
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {},
+            }))
+            .as_bytes(),
+        )
+        .expect("write initialize");
+    stdin.flush().expect("flush");
+    read_frame(&mut stdout);
+
+    stdin
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": bitint,
+                }},
+            }))
+            .as_bytes(),
+        )
+        .expect("write didOpen");
+    stdin.flush().expect("flush");
+    let published = read_frame(&mut stdout);
+    assert_eq!(
+        published["params"]["diagnostics"],
+        json!([]),
+        "C23 mode must accept _BitInt: {published}"
+    );
+
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "id": 9, "method": "shutdown"})).as_bytes())
+        .expect("write shutdown");
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
+        .expect("write exit");
+    stdin.flush().expect("flush");
+    drop(stdin);
+    assert_eq!(child.wait().expect("wait").code(), Some(0));
+}
+
 /// A syntax error must not hide the diagnostics *after* it.
 ///
 /// One forgotten `;` used to stop the descent at the parser: the type errors

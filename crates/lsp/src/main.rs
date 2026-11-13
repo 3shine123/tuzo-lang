@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! tuzo-lsp [--include DIR]... [-fno-tuzo-arc] [-fno-checker] [-eh checked|legacy]
-//!          [--debounce-ms N]
+//!          [-std=c17|c23] [--debounce-ms N]
 //! ```
 //!
 //! The switches are the CLI's own, and only the ones that change *diagnostics*
