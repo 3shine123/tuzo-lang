@@ -53,7 +53,19 @@
 49_soft_keywords/   软关键字矩阵：async/await/throws/when/in/nullable/nonnull 七词 × 字段/局部/ivar/方法名/选择子位 + 关键字位 + `id` 各名字位（README 含三列消歧表）
 50_blockon_paren_async/ 括号包裹的 blockOn 实参：`[NPTask blockOn:(async ^…)]` 三种拼写（裸/括号/括号+体内 await）均过桥执行（2026-10-15 M3 回归）
 51_block_return_suffix/ 整数后缀返回类型推导：块字面量省略返回时 `7L`/`7LL`/`7U`/十六进制后缀落正确宽度（2026-10-15 P0 回归，lexer int_suffix → parser expr_type → checker 保留）
+52_async_sel_scope/ async 选择子作用域（async 方法选择子位与调用点纪律）
+53_array_dims/      数组维度表达式（`N`/`N*M`/`N+1`/`sizeof` 与多维下标往返）
+54_c23_attributes/  C23 标准属性 `[[...]]`（声明前缀 / `struct` 后 / `typedef` / 语句位；`packed` 布局经 clang 验证，2026-11 修复 typedef 吞下一条声明属性的解析 Bug）
+55_c23_bitint/      C23 `_BitInt(N)` / `unsigned _BitInt(N)`（宽度与符号性为类型身份，尺寸对齐 clang 布局）
+56_c23_lexical/     C23 词法：`0b` 二进制、数字分隔符 `'`、`u8'c'`（生成 C 降级为 C17 拼写）
+57_c23_nullptr/     C23 `nullptr` / `nullptr_t`（独立类型，`_Generic` 不匹配 `void *`）
+58_c23_enum_underlying/ C23 `enum E : T` 固定底层类型（宽度/对齐/枚举常量类型）
+59_c23_conditional_directives/ C23 `#elifdef` / `#elifndef`（完整标识符匹配、单标识符操作数、不做宏展开）
+60_autotype/        `autotype` 局部类型推导（标量/指针/数组退化/函数指示符/block 捕获/字符串/instancetype，无回退）
 ```
+
+> 需要编译方言或其它 tuzoc 选项的目录放一个 `tuzoc.flags`（空白分隔，例如
+> `-std=c23`）；`test_all.py` 在 `run` 时附加这些选项，C23 目录都靠它选择方言。
 
 > 每个目录的 `README.md` 记录该特性的**实现要点、判据表、M1 限制与踩过的坑**——排查问题时先看它，比读 `.tuzo` 快得多。
 >

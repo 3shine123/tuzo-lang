@@ -1,0 +1,35 @@
+// C23 fixed underlying type enumerations (`enum E : T`): the underlying type
+// decides the enum's width, alignment and the enumerators' type, and the
+// spelling is re-emitted for a C23 C compiler.
+//
+// Differential origin: crates/tuzoc/tests/c23_enum.rs.
+#include <stdio.h>
+
+enum E : unsigned char { A = 1, B = 255 };
+struct S { char c; enum E e; };
+enum W : unsigned long long { WA = 1ULL };
+typedef enum E E2;
+
+int main(void) {
+    enum E e = B;
+    E2 e2 = A;
+    int g1 = _Generic(A, unsigned char: 10, int: 20, default: 30);
+    int g2 = _Generic(WA, unsigned long long: 10, default: 30);
+
+    int fails = 0;
+    if (g1 != 10) fails |= 1;
+    if (g2 != 10) fails |= 2;
+    if (sizeof(enum E) != 1) fails |= 4;
+    if (sizeof(enum W) != 8) fails |= 8;
+    if ((int)e != 255 || (int)e2 != 1) fails |= 16;
+
+    printf("g1=%d g2=%d szE=%d szS=%d alignW=%d szW=%d e=%d e2=%d\n",
+           g1, g2,
+           (int)sizeof(enum E), (int)sizeof(struct S),
+           (int)_Alignof(enum W), (int)sizeof(enum W),
+           (int)e, (int)e2);
+    if (fails == 0) {
+        printf("enum_underlying: ALL OK\n");
+    }
+    return fails;
+}

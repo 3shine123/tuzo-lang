@@ -1,0 +1,55 @@
+// C23 conditional directives `#elifdef` / `#elifndef`: they share the `#if`
+// condition stack with `#elif`, match directive names as whole identifiers and
+// take an identifier operand (no macro expansion). Only the selected branch
+// reaches the generated C.
+//
+// No `-std=c23` flag: tuzoc accepts these directives in both modeled dialects
+// (Clang only warns with -Wc23-extensions), matching its preprocessor contract.
+#include <stdio.h>
+
+#define ALPHA 1
+#define GAMMA 1
+
+int main(void) {
+    int first = 0;
+#ifdef BETA
+    first = 1;
+#elifdef ALPHA
+    first = 2;
+#elifdef GAMMA
+    first = 3;
+#else
+    first = 4;
+#endif
+
+    int second = 0;
+#ifdef BETA
+    second = 1;
+#elifndef ALPHA
+    second = 2;
+#else
+    second = 3;
+#endif
+
+    int nested = 0;
+#ifdef BETA
+    nested = 1;
+#else
+#ifdef GAMMA
+    nested = 2;
+#else
+    nested = 3;
+#endif
+#endif
+
+    int fails = 0;
+    if (first != 2) fails |= 1;
+    if (second != 3) fails |= 2;
+    if (nested != 2) fails |= 4;
+
+    printf("first=%d second=%d nested=%d\n", first, second, nested);
+    if (fails == 0) {
+        printf("conditional_directives: ALL OK\n");
+    }
+    return fails;
+}

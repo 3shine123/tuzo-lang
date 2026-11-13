@@ -1,0 +1,32 @@
+// C23 lexical additions: binary constants (`0b`), digit separators (`'` in
+// integer and floating literals) and `u8'c'` character constants (type
+// `unsigned char`). All lower to C17-equivalent spellings in the generated C.
+//
+// Differential origin: crates/tuzoc/tests/c23_lexical.rs (same fixture, whose
+// output is compared against clang -std=c23 there).
+#include <stdio.h>
+
+int main(void) {
+    int dec = 1'000'000;
+    int bin = 0b1010'0101;
+    int hex = 0x1'FF;
+    double d = 1'234.5;
+    char utf8 = u8'q';
+    int is_uchar = _Generic(u8'q', unsigned char: 1, default: 0);
+
+    int fails = 0;
+    if (dec != 1000000) fails |= 1;
+    if (bin != 165) fails |= 2;
+    if (hex != 511) fails |= 4;
+    if (d < 1234.4 || d > 1234.6) fails |= 8;
+    if ((int)utf8 != 113) fails |= 16;
+    if (is_uchar != 1) fails |= 32;
+    if (sizeof(u8'q') != 1) fails |= 64;
+
+    printf("dec=%d bin=%d hex=%d d=%.1f utf8=%d is_uchar=%d sz=%d\n",
+           dec, bin, hex, d, (int)utf8, is_uchar, (int)sizeof(u8'q'));
+    if (fails == 0) {
+        printf("lexical: ALL OK\n");
+    }
+    return fails;
+}

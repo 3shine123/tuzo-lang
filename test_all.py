@@ -214,7 +214,7 @@ def _is_expected_fail(gm_path: Path) -> bool:
 
 
 def _compile_only(gm_path: Path, asm_args: list[str], inc_args: list[str],
-                  tmpdir: Path) -> tuple[bool, str]:
+                  extra_flags: list[str], tmpdir: Path) -> tuple[bool, str]:
     """Alternative acceptance for a test that cannot be RUN in this harness
     (interactive programs block on stdin and hit the timeout). Transpile +
     compile + link into a real binary must still succeed; that is the strongest
@@ -222,7 +222,8 @@ def _compile_only(gm_path: Path, asm_args: list[str], inc_args: list[str],
     the runner applies to `tuzoc run`)."""
     for extra, label in (([], "ARC"), (["-fno-tuzo-arc"], "MRC")):
         bin_path = Path(tmpdir) / (gm_path.stem + ".compileonly")
-        cmd = [str(TUZOC), str(gm_path), "-o", str(bin_path)] + asm_args + inc_args + extra
+        cmd = ([str(TUZOC), str(gm_path), "-o", str(bin_path)]
+               + asm_args + inc_args + extra_flags + extra)
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True,
                                   timeout=60, cwd=str(gm_path.parent))
@@ -268,13 +269,20 @@ def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
             asm_args += ["-asm", str(sibling_c)]
     # Add the test's directory to the include path so `#include "header.h"` works
     inc_args = ["-I", str(gm_path.parent)]
+    # Opt-in per-directory flags (`tuzoc.flags`, whitespace-separated). Golden
+    # directories that exercise C23-only syntax carry `-std=c23`; the default
+    # dialect rejects that syntax on purpose. No file = no extra flags.
+    flags_file = gm_path.parent / "tuzoc.flags"
+    extra_flags: list[str] = []
+    if flags_file.exists():
+        extra_flags = flags_file.read_text(encoding="utf-8").split()
 
     # Try with ARC first
-    cmd = [str(TUZOC), "run", str(gm_path)] + asm_args + inc_args
+    cmd = [str(TUZOC), "run", str(gm_path)] + asm_args + inc_args + extra_flags
     stdout, stderr, rc, timed_out = _run_np(cmd, gm_path, RUN_TIMEOUT + 2)
 
     if timed_out:
-        ok, mode = _compile_only(gm_path, asm_args, inc_args, tmpdir)
+        ok, mode = _compile_only(gm_path, asm_args, inc_args, extra_flags, tmpdir)
         if ok:
             return rel, True, [
                 f"CANCELED (interactive — run needs a TTY); alternative acceptance: "
@@ -289,11 +297,12 @@ def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
         return rel, True, out_lines, "PASS"
 
     # ARC failed — retry with MRC
-    mrc_cmd = [str(TUZOC), "run", str(gm_path), "-fno-tuzo-arc"] + asm_args + inc_args
+    mrc_cmd = ([str(TUZOC), "run", str(gm_path), "-fno-tuzo-arc"]
+               + asm_args + inc_args + extra_flags)
     mrc_stdout, mrc_stderr, mrc_rc, mrc_timed_out = _run_np(mrc_cmd, gm_path, RUN_TIMEOUT + 2)
 
     if mrc_timed_out:
-        ok, mode = _compile_only(gm_path, asm_args, inc_args, tmpdir)
+        ok, mode = _compile_only(gm_path, asm_args, inc_args, extra_flags, tmpdir)
         if ok:
             return rel, True, [
                 f"CANCELED (interactive — run needs a TTY); alternative acceptance: "

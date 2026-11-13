@@ -1,0 +1,30 @@
+// C23 `nullptr` and its distinct `nullptr_t` type: converts to every pointer
+// type and `_Bool`, lowers to a C17 null pointer constant, and participates in
+// `_Generic` as `nullptr_t` (it must not match `void *`).
+//
+// Differential origin: crates/tuzoc/tests/c23_nullptr.rs.
+#include <stdio.h>
+
+int main(void) {
+    void *p = nullptr;
+    int *q = nullptr;
+    _Bool b = nullptr;
+
+    int fails = 0;
+    if (sizeof nullptr != sizeof(void *)) fails |= 1;
+    if ((int)(p == nullptr) != 1) fails |= 2;
+    if ((int)(q != nullptr) != 0) fails |= 4;
+    if ((int)b != 0) fails |= 8;
+    if (_Generic(nullptr, void *: 1, default: 0) != 0) fails |= 16;
+
+    printf("sz=%d p_is_null=%d q_is_null=%d as_bool=%d generic=%d\n",
+           (int)sizeof nullptr,
+           (int)(p == nullptr),
+           (int)(q != nullptr),
+           (int)b,
+           _Generic(nullptr, void *: 1, default: 0));
+    if (fails == 0) {
+        printf("nullptr: ALL OK\n");
+    }
+    return fails;
+}

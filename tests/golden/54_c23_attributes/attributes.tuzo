@@ -1,0 +1,38 @@
+// C23 standard attributes (`[[...]]`): the structured attribute model keeps
+// each attribute group and re-emits it at a legal C23 position. `gnu::packed`
+// still changes layout (the C compiler applies it), and `deprecated` survives
+// on a typedef and a function.
+//
+// Differential origin: crates/tuzoc/tests/c23_attributes.rs.
+#include <stdio.h>
+
+[[gnu::packed]] struct Packed {
+    char c;
+    int i;
+};
+
+[[deprecated]] typedef int OldWidth;
+
+[[deprecated]] static int legacy_double(int v) { return v * 2; }
+
+int main(void) {
+    int fails = 0;
+    OldWidth w = 21;
+    int doubled = legacy_double(w);
+
+    if (sizeof(struct Packed) != 5) {
+        printf("FAIL packed sizeof=%d\n", (int)sizeof(struct Packed));
+        fails |= 1;
+    }
+    if (doubled != 42) {
+        printf("FAIL doubled=%d\n", doubled);
+        fails |= 2;
+    }
+
+    printf("packed=%d width=%d doubled=%d\n",
+           (int)sizeof(struct Packed), (int)w, doubled);
+    if (fails == 0) {
+        printf("attributes: ALL OK\n");
+    }
+    return fails;
+}

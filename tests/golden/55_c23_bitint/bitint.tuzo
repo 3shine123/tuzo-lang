@@ -1,0 +1,41 @@
+// C23 bit-precise integers `_BitInt(N)`: width and signedness are part of the
+// type identity and are re-emitted verbatim (there is no C99 equivalent).
+// Sizes are checked against Clang's layout rules (17 bits -> 4 bytes,
+// 33 bits -> 8 bytes, 9 bits -> 2 bytes).
+//
+// Differential origin: crates/tuzoc/tests/c23_bitint.rs.
+#include <stdio.h>
+
+typedef unsigned _BitInt(9) u9;
+
+struct Pair {
+    _BitInt(12) lo;
+    _BitInt(12) hi;
+};
+
+int main(void) {
+    _BitInt(17) a = -3;
+    unsigned _BitInt(1) b = 1;
+    u9 c = (u9)300;
+    struct Pair p;
+
+    p.lo = 100;
+    p.hi = -100;
+
+    int fails = 0;
+    if ((int)a != -3) fails |= 1;
+    if ((int)b != 1) fails |= 2;
+    if ((unsigned)c != 300u) fails |= 4;
+    if ((int)p.lo != 100 || (int)p.hi != -100) fails |= 8;
+    if (sizeof(_BitInt(17)) != 4) fails |= 16;
+    if (sizeof(_BitInt(33)) != 8) fails |= 32;
+    if (sizeof(u9) != 2) fails |= 64;
+
+    printf("a=%d b=%d c=%u lo=%d hi=%d sz17=%d sz33=%d szu9=%d\n",
+           (int)a, (int)b, (unsigned)c, (int)p.lo, (int)p.hi,
+           (int)sizeof(_BitInt(17)), (int)sizeof(_BitInt(33)), (int)sizeof(u9));
+    if (fails == 0) {
+        printf("bitint: ALL OK\n");
+    }
+    return fails;
+}
