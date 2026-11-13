@@ -735,10 +735,15 @@ fn if_tokenize(s: &str) -> Result<Vec<IfTok>, String> {
                 (10, i)
             };
             let mut j = dig_start;
-            while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
+            while j < b.len()
+                && (b[j].is_ascii_alphanumeric() || b[j] == b'_' || b[j] == b'\'')
+            {
                 j += 1;
             }
-            let digits: String = s[dig_start..j].chars().filter(|ch| *ch != '_').collect();
+            let digits: String = s[dig_start..j]
+                .chars()
+                .filter(|ch| *ch != '_' && *ch != '\'')
+                .collect();
             let digits = digits.trim_end_matches(|ch| matches!(ch, 'u' | 'U' | 'l' | 'L'));
             let val = if digits.is_empty() {
                 0
@@ -1387,6 +1392,14 @@ mod directive_tests {
     fn if_expands_function_like_macro_calls() {
         let src = "#define ADD(a, b) a + b\n#if ADD(1, 2) == 3\nA\n#endif\n";
         assert_eq!(body(src), "A");
+    }
+
+    #[test]
+    fn if_accepts_c23_binary_constants_and_digit_separators() {
+        assert_eq!(body("#if 0b1010 == 10\nA\n#endif\n"), "A");
+        assert_eq!(body("#if 1'0 == 10\nA\n#endif\n"), "A");
+        assert_eq!(body("#if 0x1'F == 31\nA\n#endif\n"), "A");
+        assert_eq!(body("#if 0b1'0u == 2\nA\n#endif\n"), "A");
     }
 
     #[test]

@@ -2653,17 +2653,23 @@ impl<'a> Parser<'a> {
     /// which rejects every `0x` literal, and its `unwrap_or` fallback then
     /// silently substituted the auto-increment value.
     fn parse_int_literal_text(text: &str) -> i64 {
-        if text.len() > 2 && (text.starts_with("0x") || text.starts_with("0X")) {
-            i64::from_str_radix(&text[2..], 16)
-                .unwrap_or_else(|_| u64::from_str_radix(&text[2..], 16).unwrap_or(0) as i64)
-        } else if text.len() > 1
-            && text.starts_with('0')
-            && text[1..].bytes().all(|c| (b'0'..=b'7').contains(&c))
+        // C23 digit separators (`1'000`) never change the value.
+        let clean: String = text.chars().filter(|c| *c != '\'').collect();
+        if clean.len() > 2 && (clean.starts_with("0b") || clean.starts_with("0B")) {
+            i64::from_str_radix(&clean[2..], 2)
+                .unwrap_or_else(|_| u64::from_str_radix(&clean[2..], 2).unwrap_or(0) as i64)
+        } else if clean.len() > 2 && (clean.starts_with("0x") || clean.starts_with("0X")) {
+            i64::from_str_radix(&clean[2..], 16)
+                .unwrap_or_else(|_| u64::from_str_radix(&clean[2..], 16).unwrap_or(0) as i64)
+        } else if clean.len() > 1
+            && clean.starts_with('0')
+            && clean[1..].bytes().all(|c| (b'0'..=b'7').contains(&c))
         {
-            i64::from_str_radix(&text[1..], 8).unwrap_or(0)
+            i64::from_str_radix(&clean[1..], 8).unwrap_or(0)
         } else {
-            text.parse::<i64>()
-                .unwrap_or_else(|_| text.parse::<u64>().unwrap_or(0) as i64)
+            clean
+                .parse::<i64>()
+                .unwrap_or_else(|_| clean.parse::<u64>().unwrap_or(0) as i64)
         }
     }
 
@@ -3013,6 +3019,25 @@ impl<'a> Parser<'a> {
             });
         }
 
+        // A literal the lexer refused to value (`0b102`, `1''000`, `u8'ab'`).
+        // Reported once at its own span; its value never reaches the AST.
+        if matches!(
+            self.current.kind,
+            TokenKind::InvalidNumber | TokenKind::InvalidCharConstant
+        ) {
+            let invalid_number = self.current.kind == TokenKind::InvalidNumber;
+            self.advance();
+            let token = self.previous.clone();
+            let text = self.previous_text().to_string();
+            let message = if invalid_number {
+                format!("invalid numeric literal `{}`", text)
+            } else {
+                format!("invalid character constant `{}`", text)
+            };
+            self.error_at(&token, &message);
+            return None;
+        }
+
         if self.current.kind == TokenKind::Keyword {
             let kw = self.current.keyword;
             if kw == KeywordKind::Id
@@ -3154,6 +3179,9 @@ impl<'a> Parser<'a> {
             // Imaginary suffix (§6.4.4.2): preserve the literal verbatim — an
             // f64 parse would silently drop the imaginary part (`2.0i` -> 2.0).
             if raw.ends_with(|c: char| c == 'i' || c == 'I' || c == 'j' || c == 'J') {
+                // The imaginary part is preserved verbatim; C23 separators are
+                // still folded so no `'` leaks into the C17 output.
+                let raw: String = raw.chars().filter(|c| *c != '\'').collect();
                 return Some(CstExpr {
                     kind: CstExprKind::Float,
                     expr_type: None,
@@ -3166,6 +3194,8 @@ impl<'a> Parser<'a> {
                 });
             }
             let text = raw.trim_end_matches(|c: char| c == 'f' || c == 'F');
+            // C23 digit separators (`1'000.5`) never change the value.
+            let text: String = text.chars().filter(|c| *c != '\'').collect();
             let val = text.parse::<f64>().unwrap_or(0.0);
             return Some(CstExpr {
                 kind: CstExprKind::Float,
@@ -3311,9 +3341,18 @@ impl<'a> Parser<'a> {
             });
         }
         if self.match_token(TokenKind::Char) {
+            // C23 `u8'c'` has type `unsigned char` (`char8_t`). The lexer
+            // folds prefix and quotes into one token, so the spelling decides.
+            let expr_type = if self.previous_text().starts_with("u8'") {
+                let mut t = CstType::new(TypePrim::Char);
+                t.is_unsigned = true;
+                Some(Box::new(t))
+            } else {
+                None
+            };
             return Some(CstExpr {
                 kind: CstExprKind::Char,
-                expr_type: None,
+                expr_type,
                 line: pri_line,
                 col: pri_col,
                 data: CstExprData::Char(self.previous.char_val),

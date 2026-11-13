@@ -432,7 +432,13 @@ impl Elaborator {
             },
             CstExprData::Char(val) => AstExpr {
                 kind: AstExprKind::Char,
-                expr_type: None,
+                // C23 `u8'c'` arrives pre-typed as `unsigned char`; plain
+                // character constants keep the checker's `char` inference.
+                expr_type: ce
+                    .expr_type
+                    .as_ref()
+                    .and_then(|t| self.convert_type(t))
+                    .map(Box::new),
                 line,
                 col,
                 data: AstExprData::Char(*val),

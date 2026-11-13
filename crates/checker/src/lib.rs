@@ -5484,7 +5484,16 @@ impl Checker {
                 t.is_pointer = true;
                 Some(t)
             }
-            AstExprData::Char(_) => Some(AstType::new(TypePrim::Char)),
+            AstExprData::Char(_) => {
+                // A C23 `u8'c'` constant arrives pre-typed as `unsigned char`
+                // (`char8_t`); plain `'c'` is `int` in C but this checker has
+                // always modelled it as `char`, so keep that default.
+                let utf8 = e
+                    .expr_type
+                    .clone()
+                    .filter(|t| t.prim == TypePrim::Char && t.is_unsigned);
+                Some(*utf8.unwrap_or_else(|| Box::new(AstType::new(TypePrim::Char))))
+            }
             AstExprData::Bool(_) => Some(AstType::new(TypePrim::Bool)),
             AstExprData::VarRef { name, .. } => {
                 // Unused family (`-Wall`): a value-position reference is a read

@@ -359,6 +359,141 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    /// The body of a character constant; the opening `'` is already consumed
+    /// and `start` points at the literal's first byte (`u` for `u8'c'`).
+    ///
+    /// A C23 UTF-8 constant holds exactly one c-char (6.4.4.4), so anything
+    /// else becomes an invalid-constant token: the value of a packed
+    /// multi-character constant would silently change the program's type and
+    /// value. Plain `'ntlm'` keeps its packed-value behavior.
+    fn scan_char_literal(&mut self, start: usize, line: usize, col: usize, utf8: bool) -> Token {
+        let mut val = 0i64;
+        let mut count = 0;
+        while self.pos < self.source.len() {
+            let next = self.peek();
+            if next == Some(b'\'') {
+                self.advance();
+                break;
+            }
+            // Unterminated literal: stop at the end of the line like
+            // read_string does, rather than eating the rest of the file.
+            if next == Some(b'\n') {
+                break;
+            }
+            let ch = self.read_char_value();
+            val = if count == 0 {
+                ch
+            } else {
+                (val << 8) | (ch & 0xff)
+            };
+            count += 1;
+        }
+        let kind = if utf8 && count != 1 {
+            TokenKind::InvalidCharConstant
+        } else {
+            TokenKind::Char
+        };
+        Token {
+            kind,
+            keyword: KeywordKind::None,
+            start,
+            length: self.pos - start,
+            line,
+            column: col,
+            char_val: val,
+            end_line: self.line,
+            end_col: self.column,
+            int_suffix: 0,
+        }
+    }
+
+    /// Consume the rest of a malformed literal so the invalid token covers the
+    /// whole spelling and the next token starts where the literal really ends.
+    /// The shape is C's preprocessing number (6.4.4): alphanumerics, `_`, `'`,
+    /// `.`, and a sign right after an exponent marker.
+    fn consume_pp_number_tail(&mut self) {
+        loop {
+            match self.peek() {
+                Some(c) if c.is_ascii_alphanumeric() || c == b'_' || c == b'\'' || c == b'.' => {
+                    self.advance();
+                }
+                Some(b'+') | Some(b'-')
+                    if self
+                        .source
+                        .as_bytes()
+                        .get(self.pos.wrapping_sub(1))
+                        .map_or(false, |p| matches!(*p | 32, b'e' | b'p')) =>
+                {
+                    self.advance();
+                }
+                _ => break,
+            }
+        }
+    }
+
+    /// The literal's digits with C23 `'` separators removed, ready for a radix
+    /// parse.
+    fn without_separators(text: &str) -> String {
+        text.chars().filter(|c| *c != '\'').collect()
+    }
+
+    /// C's octal spelling (`0` followed by digits) allows only 0-7. `08` used
+    /// to parse as decimal 8 through the old value fallback.
+    fn octal_spelling_is_valid(text: &str) -> bool {
+        let clean = Self::without_separators(text);
+        let mut chars = clean.chars();
+        match chars.next() {
+            Some('0') => chars.all(|c| ('0'..='7').contains(&c)),
+            _ => true,
+        }
+    }
+
+    /// Consume the `u`/`U`/`l`/`L` run after a number and return (byte count,
+    /// [`Token`] suffix bits). Shared by every integer spelling so hex, binary
+    /// and decimal keep identical suffix handling.
+    fn scan_int_suffix(&mut self) -> (usize, u8) {
+        let mut count = 0;
+        let mut bits: u8 = 0;
+        while let Some(n) = self.peek() {
+            match n {
+                b'u' | b'U' => {
+                    self.advance();
+                    count += 1;
+                    bits |= INT_SUFFIX_U;
+                }
+                b'l' | b'L' => {
+                    self.advance();
+                    count += 1;
+                    if bits & (INT_SUFFIX_L | INT_SUFFIX_LL) != 0 {
+                        bits |= INT_SUFFIX_LL;
+                    } else {
+                        bits |= INT_SUFFIX_L;
+                    }
+                }
+                _ => break,
+            }
+        }
+        (count, bits)
+    }
+
+    /// A digit separator is legal only between two digits of the same digit
+    /// sequence: `1'000` yes, `1'`, `1''0`, `1.'5`, `0x'F` no. `in_digit` is
+    /// the digit predicate of the sequence being scanned (decimal, hex or
+    /// binary).
+    fn separator_is_legal(&self, in_digit: fn(u8) -> bool) -> bool {
+        let prev_is_digit = self
+            .source
+            .as_bytes()
+            .get(self.pos.wrapping_sub(1))
+            .map_or(false, |c| in_digit(*c));
+        let next_is_digit = self
+            .source
+            .as_bytes()
+            .get(self.pos + 1)
+            .map_or(false, |c| in_digit(*c));
+        prev_is_digit && next_is_digit
+    }
+
     /// One character (or escape sequence) of a character constant, decoded to
     /// its value. Shared by single-character literals and ObjC's `@'c'`; the
     /// multi-character path in `next_token` builds its packed value from these.
@@ -431,6 +566,20 @@ impl<'a> Lexer<'a> {
 
         // Identifier or keyword
         if c.is_ascii_alphabetic() || c == b'_' || c == b'$' {
+            // C23 UTF-8 character constant `u8'c'` (6.4.4.4): the prefix and
+            // the quotes form ONE token, whose type is `unsigned char`
+            // (`char8_t`). Only the C23 dialect gives `u8` this meaning; in
+            // C17 `u8` stays an identifier and the old parse error stands.
+            if self.c23
+                && c == b'u'
+                && self.peek_next() == Some(b'8')
+                && self.source.as_bytes().get(self.pos + 2) == Some(&b'\'')
+            {
+                self.advance(); // u
+                self.advance(); // 8
+                self.advance(); // '
+                return self.scan_char_literal(start, line, col, true);
+            }
             while self.pos < self.source.len() {
                 let nc = self.source.as_bytes()[self.pos];
                 // `$` is accepted mid-identifier (GNU C extension, and the
@@ -702,75 +851,97 @@ impl<'a> Lexer<'a> {
         // (`'ntlm'` == 0x6e746c6d, same as clang).
         if c == b'\'' {
             self.advance();
-            let mut val = 0i64;
-            let mut count = 0;
-            while self.pos < self.source.len() {
-                let next = self.peek();
-                if next == Some(b'\'') {
-                    self.advance();
-                    break;
-                }
-                // Unterminated literal: stop at the end of the line like
-                // read_string does, rather than eating the rest of the file.
-                if next == Some(b'\n') {
-                    break;
-                }
-                let ch = self.read_char_value();
-                val = if count == 0 {
-                    ch
-                } else {
-                    (val << 8) | (ch & 0xff)
-                };
-                count += 1;
-            }
-            return Token {
-                kind: TokenKind::Char,
-                keyword: KeywordKind::None,
-                start,
-                length: self.pos - start,
-                line,
-                column: col,
-                char_val: val,
-                end_line: self.line,
-                end_col: self.column,
-                int_suffix: 0,
-            };
+            return self.scan_char_literal(start, line, col, false);
         }
 
         // Number
         if c.is_ascii_digit()
             || (c == b'.' && self.peek_next().map_or(false, |d| d.is_ascii_digit()))
         {
-            let mut is_float = c == b'.';
+            // C23 binary constants (6.4.4.1): `0b1010`, `0B11`, `'` digit
+            // separators and the usual uUlL suffixes. The default dialect keeps
+            // the old lexing (`0` then an identifier), so C17 behavior does not
+            // change.
+            if self.c23 && c == b'0' && matches!(self.peek_next(), Some(b'b') | Some(b'B')) {
+                self.advance();
+                self.advance();
+                let mut digits_ok = false;
+                let mut bad = false;
+                loop {
+                    match self.peek() {
+                        Some(b'0') | Some(b'1') => {
+                            digits_ok = true;
+                            self.advance();
+                        }
+                        Some(b'\'') if self.c23 => {
+                            if self.separator_is_legal(|d| d == b'0' || d == b'1') {
+                                self.advance();
+                            } else {
+                                bad = true;
+                                break;
+                            }
+                        }
+                        Some(n) if n.is_ascii_digit() => {
+                            // `0b102`: a digit outside the base.
+                            bad = true;
+                            break;
+                        }
+                        _ => break,
+                    }
+                }
+                if !digits_ok || bad {
+                    self.consume_pp_number_tail();
+                    return self.make_token(
+                        TokenKind::InvalidNumber,
+                        start,
+                        self.pos - start,
+                        KeywordKind::None,
+                    );
+                }
+                let (suf, suf_bits) = self.scan_int_suffix();
+                let mut tok = self.make_token(
+                    TokenKind::Integer,
+                    start,
+                    self.pos - start - suf,
+                    KeywordKind::None,
+                );
+                tok.int_suffix = suf_bits;
+                return tok;
+            }
 
             // Detect 0x / 0X prefix
             if c == b'0' && self.peek_next().map_or(false, |n| n == b'x' || n == b'X') {
                 self.advance();
                 self.advance();
-                while self.peek().map_or(false, |n| n.is_ascii_hexdigit()) {
-                    self.advance();
-                }
-                let mut suf = 0;
-                let mut suf_bits: u8 = 0;
-                while let Some(n) = self.peek() {
-                    match n {
-                        b'u' | b'U' => {
+                let mut digits_ok = false;
+                let mut bad = false;
+                loop {
+                    match self.peek() {
+                        Some(n) if n.is_ascii_hexdigit() => {
+                            digits_ok = true;
                             self.advance();
-                            suf += 1;
-                            suf_bits |= INT_SUFFIX_U;
                         }
-                        b'l' | b'L' => {
-                            self.advance();
-                            suf += 1;
-                            if suf_bits & (INT_SUFFIX_L | INT_SUFFIX_LL) != 0 {
-                                suf_bits |= INT_SUFFIX_LL;
+                        Some(b'\'') if self.c23 => {
+                            if self.separator_is_legal(|d| d.is_ascii_hexdigit()) {
+                                self.advance();
                             } else {
-                                suf_bits |= INT_SUFFIX_L;
+                                bad = true;
+                                break;
                             }
                         }
                         _ => break,
                     }
                 }
+                if !digits_ok || bad {
+                    self.consume_pp_number_tail();
+                    return self.make_token(
+                        TokenKind::InvalidNumber,
+                        start,
+                        self.pos - start,
+                        KeywordKind::None,
+                    );
+                }
+                let (suf, suf_bits) = self.scan_int_suffix();
                 let end = self.pos;
                 let mut tok = self.make_token(
                     TokenKind::Integer,
@@ -782,14 +953,28 @@ impl<'a> Lexer<'a> {
                 return tok;
             }
 
+            let mut is_float = c == b'.';
+
             if c == b'.' {
                 self.advance();
             }
 
+            let mut bad_separator = false;
+            let mut suf = 0;
+            let mut suf_bits: u8 = 0;
+            let mut int_suffix = false;
             loop {
                 match self.peek() {
                     Some(n) if n.is_ascii_digit() => {
                         self.advance();
+                    }
+                    Some(b'\'') if self.c23 => {
+                        if self.separator_is_legal(|d| d.is_ascii_digit()) {
+                            self.advance();
+                        } else {
+                            bad_separator = true;
+                            break;
+                        }
                     }
                     Some(b'.') if !is_float => {
                         is_float = true;
@@ -803,36 +988,9 @@ impl<'a> Lexer<'a> {
                         }
                     }
                     Some(b'u') | Some(b'U') | Some(b'l') | Some(b'L') => {
-                        let mut suf = 0;
-                        let mut suf_bits: u8 = 0;
-                        while let Some(n) = self.peek() {
-                            match n {
-                                b'u' | b'U' => {
-                                    self.advance();
-                                    suf += 1;
-                                    suf_bits |= INT_SUFFIX_U;
-                                }
-                                b'l' | b'L' => {
-                                    self.advance();
-                                    suf += 1;
-                                    if suf_bits & (INT_SUFFIX_L | INT_SUFFIX_LL) != 0 {
-                                        suf_bits |= INT_SUFFIX_LL;
-                                    } else {
-                                        suf_bits |= INT_SUFFIX_L;
-                                    }
-                                }
-                                _ => break,
-                            }
-                        }
-                        let end = self.pos;
-                        let mut tok = self.make_token(
-                            TokenKind::Integer,
-                            start,
-                            end - start - suf,
-                            KeywordKind::None,
-                        );
-                        tok.int_suffix = suf_bits;
-                        return tok;
+                        (suf, suf_bits) = self.scan_int_suffix();
+                        int_suffix = true;
+                        break;
                     }
                     Some(b'f') | Some(b'F') => {
                         // Float suffix: the token kind is already known, so the
@@ -862,6 +1020,37 @@ impl<'a> Lexer<'a> {
                     }
                     _ => break,
                 }
+            }
+            if bad_separator {
+                self.consume_pp_number_tail();
+                return self.make_token(
+                    TokenKind::InvalidNumber,
+                    start,
+                    self.pos - start,
+                    KeywordKind::None,
+                );
+            }
+            let digits_end = self.pos - suf;
+            if !is_float
+                && !Self::octal_spelling_is_valid(&self.source[start..digits_end])
+            {
+                self.consume_pp_number_tail();
+                return self.make_token(
+                    TokenKind::InvalidNumber,
+                    start,
+                    self.pos - start,
+                    KeywordKind::None,
+                );
+            }
+            if int_suffix {
+                let mut tok = self.make_token(
+                    TokenKind::Integer,
+                    start,
+                    digits_end - start,
+                    KeywordKind::None,
+                );
+                tok.int_suffix = suf_bits;
+                return tok;
             }
             let kind = if is_float {
                 TokenKind::Float
@@ -1417,5 +1606,84 @@ mod tests {
         assert_eq!(l.next_token().kind, TokenKind::Keyword);
         assert_eq!(l.next_token().kind, TokenKind::Identifier);
         assert_eq!(l.next_token().kind, TokenKind::RParen);
+    }
+
+    #[test]
+    fn c23_binary_and_separator_literals_lex() {
+        let src = "0b1010 0B11 1'000'000 0x1'FF 0'7 1'000.5 1e1'0 0b1'0u";
+        let mut l = Lexer::with_dialect(src, true);
+        let expected = [
+            ("0b1010", TokenKind::Integer),
+            ("0B11", TokenKind::Integer),
+            ("1'000'000", TokenKind::Integer),
+            ("0x1'FF", TokenKind::Integer),
+            ("0'7", TokenKind::Integer),
+            ("1'000.5", TokenKind::Float),
+            ("1e1'0", TokenKind::Float),
+            ("0b1'0", TokenKind::Integer),
+        ];
+        for (text, kind) in expected {
+            let t = l.next_token();
+            assert_eq!(t.kind, kind, "{text}: {:?}", t.kind);
+            assert_eq!(t.text(src), text);
+        }
+    }
+
+    #[test]
+    fn separators_and_binary_stay_c17_lexing_without_the_dialect() {
+        // `0b…` is `0` + identifier and `1'000` is `1` + a char constant;
+        // both then fail to parse loudly. Nothing is silently re-valued.
+        let mut l = Lexer::new("0b1010 1'000");
+        let t = l.next_token();
+        assert_eq!((t.kind, t.text("0b1010 1'000")), (TokenKind::Integer, "0"));
+        let t = l.next_token();
+        assert_eq!(t.kind, TokenKind::Identifier);
+        assert_eq!(t.text("0b1010 1'000"), "b1010");
+        let t = l.next_token();
+        assert_eq!((t.kind, t.text("0b1010 1'000")), (TokenKind::Integer, "1"));
+        let t = l.next_token();
+        assert_eq!(t.kind, TokenKind::Char);
+    }
+
+    #[test]
+    fn malformed_c23_literals_are_invalid_tokens() {
+        for (src, expected) in [
+            ("0b102", "0b102"),
+            ("0b", "0b"),
+            ("1''000", "1''000"),
+            ("1'000'", "1'000'"),
+            ("1.'5", "1.'5"),
+            ("0x'FF", "0x'FF"),
+            ("08", "08"),
+        ] {
+            let mut l = Lexer::with_dialect(src, true);
+            let t = l.next_token();
+            assert_eq!(t.kind, TokenKind::InvalidNumber, "{src}");
+            assert_eq!(t.text(src), expected);
+        }
+    }
+
+    #[test]
+    fn c23_utf8_character_constants_are_one_token() {
+        let mut l = Lexer::with_dialect("u8'a' u8'\\x41'", true);
+        let t = l.next_token();
+        assert_eq!(t.kind, TokenKind::Char);
+        assert_eq!(t.text("u8'a' u8'\\x41'"), "u8'a'");
+        assert_eq!(t.char_val, b'a' as i64);
+        let t = l.next_token();
+        assert_eq!(t.kind, TokenKind::Char);
+        assert_eq!(t.char_val, 0x41);
+
+        for src in ["u8'ab'", "u8''"] {
+            let mut l = Lexer::with_dialect(src, true);
+            assert_eq!(l.next_token().kind, TokenKind::InvalidCharConstant, "{src}");
+        }
+    }
+
+    #[test]
+    fn utf8_character_prefix_needs_the_c23_dialect() {
+        let mut l = Lexer::new("u8'a'");
+        assert_eq!(l.next_token().kind, TokenKind::Identifier);
+        assert_eq!(l.next_token().kind, TokenKind::Char);
     }
 }

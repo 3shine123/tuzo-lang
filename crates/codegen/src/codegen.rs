@@ -10983,7 +10983,14 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
                 c if (32..=126).contains(&c) => format!("{}", c as u8 as char),
                 c => format!("\\x{:02X}", c),
             };
-            let _ = write!(out, "'{}'", escaped);
+            // C23 `u8'c'` is `unsigned char`; a bare `'c'` would compile as
+            // `int` and change `sizeof`/`_Generic` in the generated C. The
+            // cast keeps the static type and stays C17-valid.
+            if e.type_str.as_deref().map(str::trim) == Some("unsigned char") {
+                let _ = write!(out, "(unsigned char)'{}'", escaped);
+            } else {
+                let _ = write!(out, "'{}'", escaped);
+            }
         }
         CgExprData::Ident(s) => {
             out.push_str(s);

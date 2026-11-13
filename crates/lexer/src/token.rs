@@ -21,6 +21,13 @@ pub enum TokenKind {
     AtBool,
     Char,
     Bool,
+    /// A malformed numeric literal the lexer refused to give a value
+    /// (`0b101201`, `1''000`, `0x`, an out-of-range octal digit). The parser
+    /// reports it at its own span instead of letting a wrong value through.
+    InvalidNumber,
+    /// A malformed character constant (`u8'ab'`, a `u8` constant with no
+    /// content). Same contract as [`TokenKind::InvalidNumber`].
+    InvalidCharConstant,
 
     // Operators
     Plus,
@@ -273,6 +280,8 @@ impl fmt::Display for TokenKind {
             TokenKind::AtNumber => write!(f, "at-number"),
             TokenKind::Char => write!(f, "char"),
             TokenKind::Bool => write!(f, "bool"),
+            TokenKind::InvalidNumber => write!(f, "invalid number"),
+            TokenKind::InvalidCharConstant => write!(f, "invalid character constant"),
             TokenKind::Plus => write!(f, "'+'"),
             TokenKind::Minus => write!(f, "'-'"),
             TokenKind::Star => write!(f, "'*'"),
