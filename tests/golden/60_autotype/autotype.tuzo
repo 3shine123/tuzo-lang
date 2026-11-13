@@ -1,0 +1,83 @@
+// `autotype` local deduction: the marker is recognized only in a declaration's
+// type position, the deduced static type is the initializer's checker type
+// (never a fallback guess), and every lowering pass downstream sees the
+// resolved type — no `autotype` placeholder survives into generated C.
+//
+// Covers scalars, const pointee, array decay, function designators (including
+// the C 6.7.6.3p7 array-parameter adjustment), block literals with capture,
+// string literals, message sends and `instancetype` initializers.
+//
+// Spec: docs/plans/autotype_design.md. Unit coverage:
+// crates/tuzoc/tests/autotype.rs.
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+#include <string.h>
+
+static int add_one(int v) { return v + 1; }
+static int sum3(int a[3]) { return a[0] + a[1] + a[2]; }
+
+@interface Counter : NPObject {
+    int _value;
+}
+- (instancetype)initWithValue:(int)v;
+- (int)value;
+@end
+
+@implementation Counter
+- (instancetype)initWithValue:(int)v {
+    self = [super init];
+    if (self) { _value = v; }
+    return self;
+}
+- (int)value { return _value; }
+@end
+
+int main(void) {
+    int fails = 0;
+
+    autotype i = 42;
+    autotype d = 2.5;
+
+    const int ci = 7;
+    autotype cp = &ci;
+
+    int arr[3] = {1, 2, 3};
+    autotype ap = arr;
+
+    autotype fp = add_one;
+    autotype fsum = sum3;
+
+    autotype blk = ^(int v){ return v * 3; };
+    autotype base = 10;
+    autotype add = ^(int v){ return base + v; };
+
+    autotype s = @"hello";
+    autotype len = [s length];
+    autotype c = [[Counter alloc] initWithValue:9];
+
+    int loop_sum = 0;
+    for (autotype k = 0; k < 3; k++) {
+        loop_sum += k;
+    }
+
+    if (i != 42) fails |= 1;
+    if (d <= 2.0 || d >= 3.0) fails |= 2;
+    if (*cp != 7) fails |= 4;
+    if (ap[2] != 3) fails |= 8;
+    if (fp(4) != 5) fails |= 16;
+    if (fsum(arr) != 6) fails |= 32;
+    if (blk(5) != 15) fails |= 64;
+    if (add(5) != 15) fails |= 128;
+    if ((int)len != 5) fails |= 256;
+    if ([c value] != 9) fails |= 512;
+    if (loop_sum != 3) fails |= 1024;
+    if (strcmp([s UTF8String], "hello") != 0) fails |= 2048;
+
+    printf("i=%d d=%.1f cp=%d ap2=%d fp=%d fsum=%d blk=%d add=%d len=%d c=%d loop=%d\n",
+           i, d, *cp, ap[2], fp(4), fsum(arr), blk(5), add(5),
+           (int)len, [c value], loop_sum);
+    if (fails == 0) {
+        printf("autotype: ALL OK\n");
+    }
+    return fails;
+}

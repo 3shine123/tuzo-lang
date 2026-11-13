@@ -457,6 +457,23 @@ impl Pipeline {
         }
         tuzo_pattern::desugar_unit(&mut ast);
 
+        // `autotype` deduction runs before the async pre-pass and the checker,
+        // matching `transpile`'s order: every later consumer reads the real
+        // deduced type, never the marker.
+        if pre.resolved_tuzo.contains("autotype") {
+            let mut autotype_checker = Checker::new(Some(symtab_for_checker.clone()));
+            autotype_checker.no_arc = self.no_arc;
+            autotype_checker.source_map = Some(sm.clone());
+            autotype_checker.eh_checked = self.eh_checked;
+            autotype_checker.wall = self.wall;
+            autotype_checker.feed_included_headers(&pre.c_headers);
+            autotype_checker.feed_header_declarations(header_externs);
+            if autotype_checker.resolve_autotype(&mut ast) != 0 {
+                diags.extend(autotype_checker.errors_as_diagnostics());
+                return Self::stopped(diags, sm);
+            }
+        }
+
         // Step 4.8: Async pre-pass (validate placement, then desugar the bodies
         // the checker would otherwise see in their pre-desugar form).
         let async_diags = tuzo_async::check_unit(&ast);
@@ -659,6 +676,35 @@ impl Pipeline {
                 eprintln!("[tuzoc] pattern-switch lowering...");
             }
             tuzo_pattern::desugar_unit(&mut ast);
+        }
+
+        // Step 3.97: `autotype` local type deduction — BEFORE ARC, whose
+        // retain/release decisions read the DECLARED type of a local. A
+        // placeholder left until the checker would make ARC treat an object
+        // initializer as a non-object. Runs regardless of `-fno-checker`: no
+        // stage may consume a placeholder as if it were a real type.
+        if pre.resolved_tuzo.contains("autotype") {
+            if self.verbose {
+                eprintln!("[tuzoc] resolving autotype...");
+            }
+            let mut autotype_checker = Checker::new(Some(symtab_for_checker.clone()));
+            autotype_checker.no_arc = self.no_arc;
+            autotype_checker.source_map = Some(pre.source_map.clone());
+            autotype_checker.eh_checked = self.eh_checked;
+            autotype_checker.wall = self.wall;
+            autotype_checker.feed_included_headers(&pre.c_headers);
+            autotype_checker.feed_header_declarations(&header_externs);
+            if autotype_checker.resolve_autotype(&mut ast) != 0 {
+                self.has_error = true;
+                self.error_msg = format!(
+                    "Autotype resolution failed:\n{}",
+                    render_checker_diags(
+                        &autotype_checker.errors_as_diagnostics(),
+                        &pre.source_map
+                    )
+                );
+                return Err(self.error_msg.clone());
+            }
         }
 
         // Step 4: ARC analysis (skipped when -fno-tuzo-arc is set)

@@ -131,6 +131,81 @@ fn scalar_conversions_are_rejected_with_clang_wording() {
 }
 
 #[test]
+fn return_and_argument_conversions_match_clang() {
+    // 6.3.2.3p2: `nullptr_t` reaches pointer and `_Bool` contexts only.
+    for (src, expected) in [
+        (
+            "int f(void) { return nullptr; }",
+            "returning 'nullptr_t' from a function with incompatible result type 'int'",
+        ),
+        (
+            "void f(void) { return nullptr; }",
+            "void function 'f' should not return a value",
+        ),
+        (
+            "void g(int x); int main(void) { g(nullptr); return 0; }",
+            "passing 'nullptr_t' to parameter of incompatible type 'int'",
+        ),
+        (
+            "int main(void) { int (^b)(int) = ^int(int x) { return x; }; return b(nullptr); }",
+            "passing 'nullptr_t' to parameter of incompatible type 'int'",
+        ),
+        (
+            "int main(void) { int (^b)(void) = ^int(void) { return nullptr; }; return b(); }",
+            "returning 'nullptr_t' from a function with incompatible result type 'int'",
+        ),
+        (
+            "@interface Foo\n+ (void)takeInt:(int)x;\n@end\n\
+             @implementation Foo\n+ (void)takeInt:(int)x {}\n@end\n\
+             int main(void) { [Foo takeInt:nullptr]; return 0; }",
+            "sending 'nullptr_t' to parameter of incompatible type 'int'",
+        ),
+    ] {
+        let errors = c23_errors(src);
+        assert!(
+            errors.iter().any(|m| m == expected),
+            "missing `{expected}` in {errors:?}"
+        );
+    }
+
+    // Pointer, function/block pointer and `_Bool` targets stay legal. A
+    // typedef-to-pointer target is unresolved by the front end and must not be
+    // guessed incompatible; message sends use the same rule.
+    let accepted = c23_errors(
+        "typedef void *Handle; \
+         void g(int *p); void h(void *p); void k(_Bool b); \
+         @interface Foo\n+ (void)takePtr:(int *)p;\n@end\n\
+         @implementation Foo\n+ (void)takePtr:(int *)p {}\n@end\n\
+         int *f(void) { return nullptr; } \
+         void *m(void) { return nullptr; } \
+         _Bool n(void) { return nullptr; } \
+         int main(void) { \
+             void (^b)(void) = nullptr; \
+             void (*fp)(void) = nullptr; \
+             Handle hd = nullptr; hd = (Handle)nullptr; \
+             g(nullptr); h(nullptr); k(nullptr); [Foo takePtr:nullptr]; \
+             b = nullptr; fp = nullptr; \
+             return hd != nullptr || b == nullptr || fp == nullptr || f() != nullptr || m() != nullptr || n(); \
+         }",
+    );
+    assert!(accepted.is_empty(), "{accepted:?}");
+
+    // `struct S` parameters are values; clang rejects them too. (`type_display`
+    // prints the bare tag name, so our message says 'S'.)
+    let struct_param = c23_errors(
+        "struct S { int x; }; void take(struct S s); \
+         void take(struct S s) { (void)s; } \
+         int main(void) { take(nullptr); return 0; }",
+    );
+    assert!(
+        struct_param
+            .iter()
+            .any(|m| m == "passing 'nullptr_t' to parameter of incompatible type 'S'"),
+        "{struct_param:?}"
+    );
+}
+
+#[test]
 fn generic_selection_without_a_matching_association_is_rejected() {
     let errors = c23_errors("int main(void) { return _Generic(nullptr, void *: 1); }");
     assert!(

@@ -71,7 +71,7 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
 
 - `nullptr` 仅在 `-std=c23` 下是关键字；默认方言（gnu17）中它是普通标识符，
   `void *p = nullptr;` 仍由 checker 报 `use of undeclared identifier 'nullptr'`。
-  这与 C superset 铁律（默认方言行为不变，D3）一致。
+  这是该切片选择的方言策略（D3）：默认模式保留既有解释，C23 模式显式启用新语义。
 - `_BitInt` 与 `nullptr` 共用同一条关键字门控：`lookup_keyword(s, c23)` 只在 C23
   方言返回关键字，否则按标识符处理。
 
@@ -89,6 +89,10 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
 | `(int)nullptr` | 未声明标识符 | `cannot cast an object of type 'nullptr_t' to 'int'` |
 | `(void *)nullptr` | 未声明标识符 | 通过 |
 | `take_int(nullptr)`（`int` 形参） | 未声明标识符 | `passing 'nullptr_t' to parameter of incompatible type 'int'` |
+| `[Foo takeInt:nullptr]`（`int` 形参） | 未声明标识符 | `sending 'nullptr_t' to parameter of incompatible type 'int'` |
+| `int f(void) { return nullptr; }` | 未声明标识符 | `returning 'nullptr_t' from a function with incompatible result type 'int'` |
+| `void f(void) { return nullptr; }` | 未声明标识符 | `void function 'f' should not return a value` |
+| `typedef void *Handle; Handle h = nullptr;` | 未声明标识符 | 通过（typedef 目标按指针接受） |
 | `_Generic(nullptr, void *: 1, default: 0)` | 未声明标识符 | 值 `0`（`void *` 不匹配） |
 | `_Generic(nullptr, nullptr_t: 2, default: 0)` | 未声明标识符 | 值 `2` |
 | `_Generic(nullptr, void *: 1)` | 未声明标识符 | `controlling expression type 'nullptr_t' not compatible with any generic association type` |
@@ -125,7 +129,20 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
     标量目标报 `assigning to 'T' from incompatible type 'nullptr_t'`。
   - 强制转换：`check_cast_types` 只放行指针与 `_Bool`；否则报
     `cannot cast an object of type 'nullptr_t' to 'T'`。
-  - `arg_type_ok` 接受 `nullptr_t` 实参到指针/`_Bool` 形参。
+  - 统一判定：`nullptr_converts_to`（指针类、Block、`_Bool`）与
+    `nullptr_incompatible_with`（前者之外，且目标拼写可判定）。`nullptr_t`
+    目标为未解析的 `Named`（可能是指向指针的 typedef，如
+    `typedef void *Handle;`）或泛型 `Param` 时不诊断——前端无法判定，按
+    clang 的接受行为放行，避免误报。
+  - 返回值：函数/方法/Block 字面量检查时记录 `current_return_type`；
+    `check_nullptr_return` 对不兼容目标报
+    `returning 'nullptr_t' from a function with incompatible result type 'T'`，
+    `void` 目标报 `void function 'f' should not return a value`（Clang 同文）。
+  - 实参：C 函数调用与 Block 调用对不兼容形参报
+    `passing 'nullptr_t' to parameter of incompatible type 'T'`；Objective-C
+    消息发送报 `sending 'nullptr_t' to parameter of incompatible type 'T'`
+    （Clang 同文）。泛型容器形参（`Param`）与未知 typedef 同上放行。
+  - `arg_type_ok` 接受 `nullptr_t` 实参到指针/Block/`_Bool` 形参。
   - `type_display` 渲染 `nullptr_t`（诊断不再显示 `void *`）。
   - `_Generic`：控制表达式为 `nullptr`（可带括号）且既无 `default` 也无
     未限定 `nullptr_t` 关联时，按 Clang 同文报错。
@@ -151,7 +168,10 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
 - **`_Generic` 编译期选择**：`nullptr_t` 是 C17 无法命名的类型，原样透传会
   改变选中分支。tuzoc 在 codegen 阶段按源语义选择关联并只发射结果表达式；
   C 语义保证未选中分支不求值（6.5.2.1p3），因此这是等价降级。
-- **前端拒绝**（不生成 C）：标量初始化/赋值、标量强制转换、无匹配 `_Generic`。
+- **前端拒绝**（不生成 C）：标量初始化/赋值、标量强制转换、不兼容的返回值
+  （含 `void` 目标）、不兼容的函数/Block 形参与消息发送实参、无匹配
+  `_Generic`。目标拼写为无法解析的 typedef/泛型 `Param` 时不诊断，交给
+  生成 C 的编译器判定。
 - **已知不建模**：`nullptr_t` 作为类型名（`(nullptr_t)nullptr`、
   `nullptr_t x` 形参/变量）——`nullptr_t` 由 `<stddef.h>` 定义为 typedef，
   本仓库尚未把该 typedef 接入类型系统；写了会按普通 typedef 名/未声明类型
@@ -166,12 +186,17 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
   - `nullptr_keeps_its_kind_inside_larger_expressions`：`_Generic` 控制表达式、
     `sizeof` 操作数、二元运算左操作数、cast 操作数。
 - `crates/tuzoc/tests/c23_nullptr.rs`（`cargo test -p tuzoc --test c23_nullptr`，
-  5 passed）：
+  6 passed）：
   - `nullptr_lowers_to_a_c17_null_pointer_constant`：静态/局部初始化、
     `sizeof`、`_Generic` 选择（0/2/0）与 `_Generic` 不残留；
   - `default_dialect_does_not_accept_nullptr`；
   - `scalar_conversions_are_rejected_with_clang_wording`：初始化/赋值/转换三条
     诊断逐字匹配，指针与 `_Bool` 接受；
+  - `return_and_argument_conversions_match_clang`：返回值（含 `void` 目标）、
+    C 函数实参、Block 实参与消息发送实参的诊断逐字匹配；指针/函数指针/
+    Block/`_Bool` 目标、typedef 指针目标（`Handle h = nullptr;`）与
+    `(Handle)nullptr` 接受；`struct S` 值形参拒绝（诊断拼写为 `'S'`，
+    见 §7）；
   - `generic_selection_without_a_matching_association_is_rejected`；
   - `c23_nullptr_run_matches_clang`：`tuzoc -std=c23 run` 与
     `clang -std=c23` 可执行文件 stdout 逐字节比较（无 clang 时显式跳过并打印原因）。
@@ -182,9 +207,13 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
   `_Generic(v, nullptr_t: ...)` 中 `v` 为 `nullptr_t` 变量的情况不在本切片。
   `_Generic(nullptr, nullptr_t: ...)` 按**拼写**匹配 `nullptr_t` 关联；若用户
   自己 typedef 了同名类型，会被当作同一类型。
-- 返回值/实参转换族没有 checker 诊断（既有缺口）：`int f(void) { return nullptr; }`
-  仍由后端 C17 报 `incompatible pointer to integer conversion returning 'void *' ...`，
-  措辞含 `void *` 而非 `nullptr_t`。程序不会被静默误编译。
+- 无法解析的目标拼写按“已知可接受”放行：`typedef void *Handle;` 的
+  `Handle h = nullptr;`、泛型容器形参 `T` 不产生前端诊断。若别名实际是
+  标量，错误由生成 C 的编译器报告（措辞含 `void *`），不会被静默误编译。
+- 间接调用（经函数指针变量的 `fp(nullptr)`）尚未按被调类型检查形参，
+  由生成 C 的编译器报告。
+- 诊断中的类型拼写沿用 `type_display`：`_Bool` 显示为 `BOOL`，`struct S`
+  显示为 `S`，与 Clang 原文不完全一致；诊断种类与触发条件一致。
 - `_Bool b = nullptr;` 不发射 clang 的 `-Wnull-conversion` 警告；语义值 0 正确。
 - 未建模 `nullptr_t` 对象的“唯一值”不变量（7.21.2p2 的默认初始化为 `nullptr`），
   因为尚不能声明该类型对象。
@@ -195,9 +224,9 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
 
 ## 8. 回归基线（2026-11-13）
 
-- `cargo test --workspace`：90 个 test target 全部 `ok`，634 passed，0 failed。
-- `./test_all.sh -j8`：881/896 passed，0 failed，10 canceled、5 expected-fail、
-  34 ARC→MRC retry（与基线一致）。
+- `cargo test --workspace`：92 个 test target 全部 `ok`，650 passed，0 failed。
+- `./test_all.sh -j8`：897/912 passed，0 failed，10 canceled、5 expected-fail、
+  34 ARC→MRC retry。
 - `./tests/multi_tu/run_multi_tu.sh`：19 passed，0 failed。
 - 专项：`cargo test -p tuzo-parser --test c23_nullptr` 3 passed、
-  `cargo test -p tuzoc --test c23_nullptr` 5 passed（含 clang 差分）。
+  `cargo test -p tuzoc --test c23_nullptr` 6 passed（含 clang 差分与转换族诊断）。

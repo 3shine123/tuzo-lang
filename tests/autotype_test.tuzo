@@ -1,0 +1,105 @@
+// autotype end-to-end: local type deduction across C primitives, pointers,
+// array decay, function pointers, blocks (including captures), Foundation
+// message sends, generic specialization and instancetype. Every deduction is
+// checked at runtime; any mismatch sets a bit in the exit status.
+#import <Foundation/Foundation.htu>
+#include <string.h>
+
+static int add_one(int v) { return v + 1; }
+static int sum3(int a[3]) { return a[0] + a[1] + a[2]; }
+
+@interface Counter : NPObject
+{
+    int _value;
+}
+- (instancetype)initWithValue:(int)v;
+- (int)value;
+@end
+
+@implementation Counter
+- (instancetype)initWithValue:(int)v {
+    self = [super init];
+    if (self) { _value = v; }
+    return self;
+}
+- (int)value { return _value; }
+@end
+
+@interface Box<T> : NPObject
+{
+    T _storage;
+}
+- (instancetype)initWithItem:(T)v;
+- (T)item;
+@end
+
+@implementation Box<T>
+- (instancetype)initWithItem:(T)v { self = [super init]; if (self) { _storage = v; } return self; }
+- (T)item { return _storage; }
+@end
+
+int main() {
+    int fails = 0;
+
+    // primitives
+    autotype i = 42;
+    autotype d = 2.5;
+    if (i != 42) fails |= 1;
+    if (d <= 2.0 || d >= 3.0) fails |= 2;
+
+    // pointer; the `const` on the pointee must survive deduction
+    const int ci = 7;
+    autotype cp = &ci;
+    if (*cp != 7) fails |= 4;
+
+    // array-to-pointer decay
+    int arr[3] = {1, 2, 3};
+    autotype ap = arr;
+    if (ap[2] != 3) fails |= 8;
+
+    // function designator-to-pointer decay
+    autotype fp = add_one;
+    if (fp(4) != 5) fails |= 16;
+    // an array parameter contributes a pointer to the deduced signature
+    autotype fsum = sum3;
+    if (fsum(arr) != 6) fails |= 16384;
+
+    // block literal, return type inferred from the body
+    autotype blk = ^(int v){ return v * 3; };
+    if (blk(5) != 15) fails |= 32;
+
+    // block capture
+    autotype base = 10;
+    autotype add = ^(int v){ return base + v; };
+    if (add(5) != 15) fails |= 64;
+
+    // string literal and message send on the deduced receiver
+    autotype s = @"hello";
+    autotype up = [s UTF8String];
+    if (strcmp(up, "hello") != 0) fails |= 128;
+    autotype len = [s length];
+    if (len != 5) fails |= 256;
+
+    // instancetype initializer and a message send returning a class pointer
+    autotype c = [[Counter alloc] initWithValue:9];
+    if ([c value] != 9) fails |= 512;
+    // generic specialization: the method keeps the type argument
+    autotype gb = [[Box<NPString *> alloc] initWithItem:@"elem"];
+    autotype ge = [gb item];
+    if (strcmp([ge UTF8String], "elem") != 0) fails |= 1024;
+
+    // `for` init position, nested scope shadowing
+    for (autotype k = 0; k < 3; k++) {
+        autotype inner = k;
+        if (inner != k) fails |= 2048;
+    }
+    autotype shadow = 1;
+    if (shadow != 1) fails |= 4096;
+    {
+        autotype shadow = 2.5;
+        if (shadow <= 2.0) fails |= 8192;
+    }
+
+    if (fails != 0) NPLog(@"autotype failures: %d", fails);
+    return fails;
+}
