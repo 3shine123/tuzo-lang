@@ -16,10 +16,18 @@ fn c23_attributes_are_re_emitted_at_valid_positions() {
 
 [[deprecated]] typedef int T;
 
+typedef int OldWidth;
+
+typedef int Width [[deprecated]];
+
+[[gnu::packed]] struct P2 { char c; int i; };
+
 int main(void) {
     [[deprecated]] int local = old_value();
     T t = local;
-    return t + (int)sizeof(struct Packed);
+    OldWidth w = t;
+    Width width = w;
+    return width + (int)sizeof(struct Packed) + (int)sizeof(struct P2);
 }
 ";
     let c = Pipeline::new()
@@ -42,9 +50,27 @@ int main(void) {
         c.contains("[[deprecated]]") && c.contains("int local"),
         "statement-local attribute lost:\n{c}"
     );
+    assert!(
+        c.contains("[[deprecated]] typedef int Width;"),
+        "trailing declarator attribute must normalize to the prefix:\n{c}"
+    );
     assert_eq!(
         c.matches("[[deprecated]]").count(),
-        4,
+        5,
         "attribute counts changed:\n{c}"
+    );
+
+    // A typedef's terminating `;` ends the declaration: the attribute group
+    // that follows belongs to the next declaration. Parsing specifiers after
+    // the `;` used to duplicate the typedef's attribute and strip the next
+    // struct's (a silent `packed` ABI change).
+    assert!(
+        c.contains("struct [[gnu::packed]] P2 {"),
+        "the struct after the typedef lost its attribute:\n{c}"
+    );
+    assert_eq!(
+        c.matches("[[gnu::packed]]").count(),
+        2,
+        "attribute duplicated or lost:\n{c}"
     );
 }

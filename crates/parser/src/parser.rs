@@ -73,7 +73,7 @@ pub struct Parser<'a> {
     /// annotation (method return type, method/function parameter, ivar).
     /// Those positions unambiguously expect a type, so `nullable` / `nonnull`
     /// can be read as annotations with **no lookahead** — which is what keeps
-    /// `int nullable = 5;` compiling, per the C-superset rule. Gated by a flag
+    /// `int nullable = 5;` compiling under the C-compatibility policy. Gated by a flag
     /// rather than guessed, so a declaration whose *name* is `nullable` is
     /// never misread.
     annotating: bool,
@@ -1352,7 +1352,7 @@ impl<'a> Parser<'a> {
     /// clang be used verbatim.
     ///
     /// Deliberately NOT in `KW_TABLE` — a hard keyword would make
-    /// `int nullable = 5;` a parse error, breaking the C-superset rule
+    /// `int nullable = 5;` a parse error, breaking the C-compatibility policy
     /// (AGENTS.md). Identifiers keep working everywhere else; only the
     /// `annotating` positions consult this.
     fn nullability_prefix(&mut self) -> Option<Nullability> {
@@ -1383,7 +1383,7 @@ impl<'a> Parser<'a> {
         // declarator can put one:
         //   1. declarator position:  `int nullable = 5;`   (word then `=`)
         //   2. type position:         `nullable foo = 5;`   (word, name, then `=`)
-        // Both are legal C and must keep working (the C-superset rule).
+        // Both are legal C and remain supported by the current compatibility policy.
         //
         // Shape only — deliberately NOT consulting the type table, because a
         // type may be declared LATER in the file (forward reference) and
@@ -1916,7 +1916,7 @@ impl<'a> Parser<'a> {
         // C17 6.7.2: a qualifier BETWEEN the base type and the declarator
         // stars (`int const *p`, `int const w`) qualifies the BASE type —
         // it never names a variable. `const`/`volatile` are contextual
-        // keywords (legal variable names by the C-superset rule), so they
+        // keywords (with supported identifier uses), so they
         // must be consumed HERE, before the star loop misreads them as the
         // declarator name and the whole declaration fell out.
         while {
@@ -7059,7 +7059,7 @@ impl<'a> Parser<'a> {
     /// handled in expression position); anything else (`= ; ) .` …) = a plain
     /// C identifier. Raw-source scan (same style as `peek_colon_colon`), so a
     /// user typedef/variable named `async` keeps working everywhere else —
-    /// C superset iron law. `require_nptask_async` (old NPTask-only rule) is
+    /// C-compatibility policy. `require_nptask_async` (old NPTask-only rule) is
     /// gone: `async` may precede ANY legal return type, including `void`.
     /// `async` immediately followed by `^` (whitespace skipped): the async
     /// block literal start, per §5.1's `async ^…` form. Distinct from
@@ -7132,7 +7132,7 @@ impl<'a> Parser<'a> {
     /// (`await + 1`, `await * p` keep `await` an identifier; `++`/`--` are in
     /// the start set). Raw-source scan, same style as `at_async_modifier`, so
     /// a user variable/function named `await` keeps working in every other
-    /// position — C superset iron law. Judgment table: doc §3.4.
+    /// position — C-compatibility policy. Judgment table: doc §3.4.
     fn at_await_operator(&self) -> bool {
         if self.current.kind != TokenKind::Identifier || self.current_text() != "await" {
             return false;
@@ -8086,8 +8086,9 @@ impl<'a> Parser<'a> {
             td_attrs.splice(0..0, leading_attrs);
             let mut td = self.parse_typedef((decl_line, decl_col))?;
             td.attributes.splice(0..0, td_attrs);
-            td.std_attributes
-                .splice(0..0, self.parse_c23_attribute_specifiers());
+            // Trailing C23 attributes belong to the NEXT declaration once the
+            // `;` is consumed — `parse_typedef_declarators` reads the ones that
+            // really trail this declarator, before the terminator.
             return Some(td);
         }
 
@@ -9185,6 +9186,7 @@ impl<'a> Parser<'a> {
                 // `typedef krb5_error_code (*cb)(...) __attribute__((deprecated));`
                 // (krb5.h) — clang accepts them after the parameter list.
                 decl_attrs.extend(self.parse_attributes());
+                let trailing_std_attrs = self.parse_c23_attribute_specifiers();
                 self.consume(
                     TokenKind::Semicolon,
                     "expected ';' after top level declarator",
@@ -9204,7 +9206,7 @@ impl<'a> Parser<'a> {
                         alias_span: None,
                     },
                     attributes: decl_attrs,
-                    std_attributes: Vec::new(),
+                    std_attributes: trailing_std_attrs,
 
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
@@ -9335,8 +9337,10 @@ impl<'a> Parser<'a> {
                 ty = ptr;
             }
             // Array suffix binds tighter than the stars: `typedef int *A[3];`
-            // is an array of three pointers.
-            while self.match_token(TokenKind::LBracket) {
+            // is an array of three pointers. A C23 attribute's `[[` is not a
+            // subscript — without this guard `typedef int T [[deprecated]];`
+            // became the array type `int[[deprecated]]`.
+            while !self.at_c23_attribute_specifier() && self.match_token(TokenKind::LBracket) {
                 let (size, size_name) = self.parse_array_dimension();
                 self.consume(TokenKind::RBracket, "expected ']'");
                 let mut arr = CstType::new(TypePrim::Named);
@@ -9374,6 +9378,16 @@ impl<'a> Parser<'a> {
             });
             if !self.match_token(TokenKind::Comma) {
                 break;
+            }
+        }
+        // C23 attributes may trail the declarator list
+        // (`typedef int T [[deprecated]];`). They bind to the last declarator
+        // and are parsed BEFORE the `;` so the next declaration keeps its own
+        // leading attribute specifiers.
+        let trailing_std_attrs = self.parse_c23_attribute_specifiers();
+        if !trailing_std_attrs.is_empty() {
+            if let Some(last) = decls.last_mut() {
+                last.std_attributes.extend(trailing_std_attrs);
             }
         }
         self.consume(
