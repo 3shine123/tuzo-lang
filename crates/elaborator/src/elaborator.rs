@@ -381,6 +381,19 @@ impl Elaborator {
                 end_line: ce.end_line,
                 end_col: ce.end_col,
             },
+            // C23 `nullptr`: the value payload is 0 so the existing null
+            // pointer constant tests still see a null value, while the type
+            // stays the distinct `nullptr_t` the checker enforces conversions
+            // against (ISO/IEC 9899:2024 6.4.4.6, 6.3.2.3).
+            CstExprData::Integer(val) if ce.kind == CstExprKind::Nullptr => AstExpr {
+                kind: AstExprKind::Nullptr,
+                expr_type: Some(Box::new(AstType::nullptr_t())),
+                line,
+                col,
+                data: AstExprData::Int(*val),
+                end_line: ce.end_line,
+                end_col: ce.end_col,
+            },
             CstExprData::Integer(val) => AstExpr {
                 kind: AstExprKind::Int,
                 expr_type: ce

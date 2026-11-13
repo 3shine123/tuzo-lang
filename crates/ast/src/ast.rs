@@ -61,6 +61,11 @@ pub struct AstType {
     pub bitint_width: Option<u32>,
     /// Original width spelling for lossless re-emission.
     pub bitint_width_text: Option<String>,
+    /// C23 `nullptr_t` (ISO/IEC 9899:2024 6.4.4.6): pointer-sized and
+    /// distinct from `void *`. Conversion rules (pointers and `_Bool` only)
+    /// are applied by the checker; codegen lowers `nullptr` to a C17 null
+    /// pointer constant.
+    pub is_nullptr_t: bool,
 }
 
 impl AstType {
@@ -98,7 +103,17 @@ impl AstType {
             is_bitint: false,
             bitint_width: None,
             bitint_width_text: None,
+            is_nullptr_t: false,
         }
+    }
+
+    /// The type of the C23 `nullptr` constant: pointer-sized, pointer-like
+    /// for conversions, but a distinct type (not `void *`).
+    pub fn nullptr_t() -> Self {
+        let mut t = AstType::new(TypePrim::Void);
+        t.is_pointer = true;
+        t.is_nullptr_t = true;
+        t
     }
 
     /// Convert a CST type into an AST type, resolving the class reference for
@@ -342,6 +357,11 @@ pub enum AstExprKind {
     Bool,
     Nil,
     Null,
+    /// C23 `nullptr` (ISO/IEC 9899:2024 6.4.4.6): a predefined null pointer
+    /// constant of type `nullptr_t`, distinct from the integer `0`. The payload
+    /// is `AstExprData::Int(0)` so null-pointer-constant tests keep working;
+    /// `expr_type` carries the `nullptr_t` marker.
+    Nullptr,
     Self_,
     Super,
     Selector,

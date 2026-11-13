@@ -158,12 +158,15 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     // legal identifier, and reclassifying it unconditionally would break the
     // C-superset guarantee.
     ("_BitInt", KeywordKind::BitInt),
+    // C23 predefined constant `nullptr` (ISO/IEC 9899:2024 6.4.4.6). Same
+    // opt-in rule as `_BitInt`: in C17 it stays a legal identifier.
+    ("nullptr", KeywordKind::Nullptr),
 ];
 
 fn lookup_keyword(s: &str, c23: bool) -> KeywordKind {
     for (kstr, kw) in KW_TABLE {
         if *kstr == s {
-            if !c23 && *kw == KeywordKind::BitInt {
+            if !c23 && matches!(*kw, KeywordKind::BitInt | KeywordKind::Nullptr) {
                 return KeywordKind::None;
             }
             return *kw;

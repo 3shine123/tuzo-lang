@@ -227,6 +227,9 @@ pub enum KeywordKind {
     /// Only classified as a keyword in the opt-in C23 dialect; in the default
     /// C17-compatible mode `_BitInt` stays an ordinary identifier.
     BitInt,
+    /// C23 predefined constant `nullptr` (ISO/IEC 9899:2024 6.4.4.6). Also
+    /// C23-only: in the default dialect it remains an ordinary identifier.
+    Nullptr,
 
     None,
 }

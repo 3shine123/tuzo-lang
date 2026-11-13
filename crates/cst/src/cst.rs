@@ -192,6 +192,11 @@ pub enum CstExprKind {
     Bool,
     Nil,
     Null,
+    /// C23 predefined constant `nullptr` (ISO/IEC 9899:2024 6.4.4.6). Its
+    /// payload is `CstExprData::Integer(0)`; the type (`nullptr_t`) is attached
+    /// by the elaborator so the checker can apply pointer, not integer,
+    /// conversions.
+    Nullptr,
     Self_,
     Super,
     Cmd,

@@ -2558,6 +2558,25 @@ impl Checker {
             return;
         }
         let v_is_zero_literal = Self::is_nil_or_zero(value);
+        // C23 `nullptr` is not an integer: pointer and `_Bool` targets accept
+        // it, everything else is clang's "assigning to 'T' from incompatible
+        // type 'nullptr_t'" rather than the integer-conversion wording below.
+        if vty.is_nullptr_t {
+            if Self::is_pointer_like(&tty) || tty.prim == TypePrim::Bool {
+                return;
+            }
+            self.check_error_over(
+                e.line,
+                e.col,
+                e.end_line,
+                e.end_col,
+                &format!(
+                    "assigning to '{}' from incompatible type 'nullptr_t'",
+                    Self::type_display(&tty)
+                ),
+            );
+            return;
+        }
         // Both pointer-like: the incompatible-pointer sub-family. `void *`
         // joins implicitly (C17 6.3.2.3p1-2 — probe2 ⑫⑬ silent), and the
         // ObjC wildcards mirror codegen's obj_wildcard_cast.
@@ -3065,6 +3084,22 @@ impl Checker {
         src: Option<&AstType>,
     ) {
         let Some(src) = src else { return };
+        // C23 6.3.2.3p2: `nullptr_t` casts to pointers and `_Bool` only.
+        if src.is_nullptr_t {
+            if !Self::is_pointer_like(target) && target.prim != TypePrim::Bool {
+                self.check_error_over(
+                    *line,
+                    *col,
+                    end_line,
+                    end_col,
+                    &format!(
+                        "cannot cast an object of type 'nullptr_t' to '{}'",
+                        Self::type_display(target)
+                    ),
+                );
+            }
+            return;
+        }
         // Source-span iron law: synthesized nodes carry `end == 0`
         // (`docs/plans/source_locations_debug_lsp_plan.md`).
         if end_line == 0 || end_col == 0 {
@@ -3152,6 +3187,9 @@ impl Checker {
     /// must read `int` (not `Int`) — these messages quote the user's code back
     /// at them (`illegal type 'int' in a dictionary literal`).
     fn type_display(t: &AstType) -> String {
+        if t.is_nullptr_t {
+            return "nullptr_t".into();
+        }
         // Function-pointer / block declarators embed their base type in the
         // SUBTYPE (`binop (*g)(int)`), so the `_` arm below — which reads
         // `t.name` — had nothing to print and fell back to the bare `Debug` of
@@ -3588,6 +3626,17 @@ impl Checker {
             AstExprData::VarRef { name, .. } => name == "nil" || name == "NULL",
             AstExprData::Paren(inner) => Self::is_nil_or_zero(inner),
             _ => false,
+        }
+    }
+
+    /// C23 `nullptr`, possibly parenthesized (`_Generic` control matching).
+    fn is_nullptr_operand(e: &AstExpr) -> bool {
+        match e.kind {
+            AstExprKind::Nullptr => true,
+            _ => match &e.data {
+                AstExprData::Paren(inner) => Self::is_nullptr_operand(inner),
+                _ => false,
+            },
         }
     }
 
@@ -4499,6 +4548,26 @@ impl Checker {
         }
         let v_ptr = Self::is_object_type(vt) || vt.is_pointer;
         let i_ptr = Self::is_object_type(it) || it.is_pointer;
+        // C23 6.3.2.3p2: `nullptr_t` converts to pointer types and `_Bool`
+        // only — the integer path below would have read it as a missing
+        // object type and stayed silent.
+        if it.is_nullptr_t {
+            // An aggregate initializer types as its first element; the
+            // element-level conversion is the struct/array's own business.
+            if matches!(
+                init.data,
+                AstExprData::InitList(_) | AstExprData::DesignatedInit { .. }
+            ) {
+                return None;
+            }
+            if v_ptr || vt.prim == TypePrim::Bool {
+                return None;
+            }
+            return Some(format!(
+                "initializing '{}' with an expression of incompatible type 'nullptr_t'",
+                Self::type_display(vt)
+            ));
+        }
         if v_ptr == i_ptr {
             // Both object-typed: two *named* class pointers must be name-equal
             // or superclass-related (`NPNumber *bad = [strArray
@@ -4565,6 +4634,11 @@ impl Checker {
             return param.prim == TypePrim::Param
                 && actual.prim == TypePrim::Param
                 && param.name == actual.name;
+        }
+        // `nullptr` is accepted wherever a pointer or `_Bool` is expected,
+        // independent of the pointee spelling (6.3.2.3p2).
+        if actual.is_nullptr_t {
+            return Self::is_pointer_like(param) || param.prim == TypePrim::Bool;
         }
         let param_obj = Self::is_object_type(param);
         let actual_obj = Self::is_object_type(actual);
@@ -5449,6 +5523,12 @@ impl Checker {
     }
 
     fn check_expr_inner(&mut self, e: &mut AstExpr) -> Option<AstType> {
+        // C23 `nullptr` (6.4.4.6): a distinct type, not the literal `0`. Its
+        // payload is 0 so the shared null-constant helpers still see a null
+        // value; the type is what the conversion rules below judge.
+        if e.kind == AstExprKind::Nullptr {
+            return Some(AstType::nullptr_t());
+        }
         // An integer literal may arrive with a suffix-derived type (`7L` ->
         // long, annotated by the parser) — do not downgrade it to int.
         let int_pre_typed = match &e.data {
@@ -6602,6 +6682,30 @@ impl Checker {
             // compiler from the controlling expression's type.
             AstExprData::Generic { control, assocs } => {
                 self.check_expr(control);
+                // C23 6.5.1: a `nullptr` control matches the unqualified
+                // `nullptr_t` association or `default`; with neither, the
+                // selection is a constraint violation (clang's wording).
+                if Self::is_nullptr_operand(control) {
+                    let has_default = assocs.iter().any(|a| a.type_name.is_none());
+                    let has_nullptr = assocs.iter().any(|a| {
+                        a.type_name.as_ref().is_some_and(|t| {
+                            t.prim == TypePrim::Named
+                                && t.name.as_deref() == Some("nullptr_t")
+                                && !t.is_pointer
+                                && !t.is_const
+                        })
+                    });
+                    if !has_default && !has_nullptr {
+                        let (l, c, el, ec) = (control.line, control.col, control.end_line, control.end_col);
+                        self.check_error_over(
+                            l,
+                            c,
+                            el,
+                            ec,
+                            "controlling expression type 'nullptr_t' not compatible with any generic association type",
+                        );
+                    }
+                }
                 for a in assocs.iter_mut() {
                     if let Some(t) = &a.type_name {
                         self.note_type_use(t);

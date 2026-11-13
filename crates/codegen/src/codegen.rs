@@ -2099,6 +2099,11 @@ fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
 }
 
 pub fn ast_type_to_c_str(t: &AstType) -> String {
+    // C23 `nullptr_t` has no C17 name; generated C spells it `void *`, which
+    // preserves pointer size and the allowed conversions.
+    if t.is_nullptr_t {
+        return "void *".into();
+    }
     // An anonymous inline struct/union (`static struct { … } t[N];`): there is
     // no tag to name, so re-emit the body verbatim. Without this the type
     // rendered as `int` and every field access on it failed to compile.
@@ -2861,6 +2866,40 @@ fn nplog_format_arg(fmt: String, has_npstring: bool, line: usize, col: usize) ->
     }
 }
 
+/// A C23 `nullptr` controlling a `_Generic`, possibly parenthesized.
+fn is_nullptr_control(e: &AstExpr) -> bool {
+    match e.kind {
+        AstExprKind::Nullptr => true,
+        _ => match &e.data {
+            AstExprData::Paren(inner) => is_nullptr_control(inner),
+            _ => false,
+        },
+    }
+}
+
+/// The association a `nullptr` controlling expression selects: the
+/// unqualified `nullptr_t` association, else `default`. C17 cannot name
+/// `nullptr_t`, so the lowered `(void *)0` would otherwise pick a `void *`
+/// association — the choice has to be made here.
+fn select_nullptr_assoc(assocs: &[AstGenericAssoc]) -> Option<&AstExpr> {
+    let mut fallback = None;
+    for a in assocs {
+        match &a.type_name {
+            None => fallback = Some(&a.expr),
+            Some(t)
+                if t.prim == TypePrim::Named
+                    && t.name.as_deref() == Some("nullptr_t")
+                    && !t.is_pointer
+                    && !t.is_const =>
+            {
+                return Some(&a.expr);
+            }
+            Some(_) => {}
+        }
+    }
+    fallback
+}
+
 fn convert_expr(
     ae: &AstExpr,
     class_infos: &std::collections::BTreeMap<String, ClassInfo>,
@@ -2885,6 +2924,18 @@ fn convert_expr(
             line,
             col,
             data: CgExprData::Ident("NULL".into()),
+        };
+    }
+    // C23 `nullptr` has no C17 spelling, so it lowers to a `void *` null
+    // pointer constant: the same conversions apply, and `sizeof` still yields
+    // the pointer size the checker gave it.
+    if ae.kind == AstExprKind::Nullptr {
+        return CgExpr {
+            kind: CgExprKind::Ident,
+            type_str,
+            line,
+            col,
+            data: CgExprData::Ident("((void *)0)".into()),
         };
     }
     if ae.kind == AstExprKind::Self_ {
@@ -4680,6 +4731,13 @@ fn convert_expr(
             data: CgExprData::TypeLiteral(ast_type_to_c_str(&ty)),
         },
         AstExprData::Generic { control, assocs } => {
+            // C23 `nullptr`: the selection is fixed by the source, but the
+            // lowered C17 spelling cannot express it — resolve here.
+            if is_nullptr_control(control) {
+                if let Some(selected) = select_nullptr_assoc(assocs) {
+                    return convert_expr(selected, class_infos);
+                }
+            }
             let cg_assocs: Vec<(Option<String>, CgExpr)> = assocs
                 .iter()
                 .map(|a| {

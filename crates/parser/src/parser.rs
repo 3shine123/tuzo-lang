@@ -3121,6 +3121,21 @@ impl<'a> Parser<'a> {
                 end_col: self.previous.end_col,
             });
         }
+        // C23 `nullptr` (6.4.4.6): the lexer only classifies it as a keyword in
+        // the C23 dialect. The payload is 0 so null-pointer-constant tests see
+        // a null value; the elaborator attaches the distinct `nullptr_t` type.
+        if self.match_keyword(KeywordKind::Nullptr) {
+            return Some(CstExpr {
+                kind: CstExprKind::Nullptr,
+                expr_type: None,
+                line: pri_line,
+                col: pri_col,
+                data: CstExprData::Integer(0),
+
+                end_line: self.previous.end_line,
+                end_col: self.previous.end_col,
+            });
+        }
         if self.match_keyword(KeywordKind::Yes) || self.match_keyword(KeywordKind::No) {
             let val = self.previous.keyword == KeywordKind::Yes;
             return Some(CstExpr {

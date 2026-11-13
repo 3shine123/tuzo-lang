@@ -78,7 +78,8 @@ pub fn ownership_for_expr(e: &AstExpr) -> Ownership {
         | AstExprKind::Float
         | AstExprKind::Bool
         | AstExprKind::Nil
-        | AstExprKind::Null => Ownership::Unretained,
+        | AstExprKind::Null
+        | AstExprKind::Nullptr => Ownership::Unretained,
         AstExprKind::MsgSend => {
             if let AstExprData::MsgSend {
                 ref selector,
