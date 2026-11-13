@@ -1,14 +1,14 @@
-//! Jeti-side macro expansion.
+//! Tuzo-side macro expansion.
 //!
-//! Jeti is a C superset: plain C `#define`s are passed through verbatim to the
+//! Tuzo is a C superset: plain C `#define`s are passed through verbatim to the
 //! C compiler, which expands them as usual. But a macro whose body contains
-//! jeti-specific syntax (`[receiver msg]`, `@keyword`, `^{...}`) cannot be
-//! expanded by any C compiler — the body is not C. For those macros jetic
+//! tuzo-specific syntax (`[receiver msg]`, `@keyword`, `^{...}`) cannot be
+//! expanded by any C compiler — the body is not C. For those macros tuzoc
 //! expands them itself, at the source level, before lexing.
 //!
 //! The expansion algorithm follows the C standard's specification of macro
 //! replacement (ISO/IEC 9899:2011 §6.10.3), implemented independently against
-//! jeti's own token model:
+//! tuzo's own token model:
 //!
 //! - object-like macros: name → replacement list, then rescan (§6.10.3.1)
 //! - function-like macros: arguments collected on balanced parens, each
@@ -48,25 +48,27 @@ pub struct MacroDef {
     pub body: String,
 }
 
-/// True when the macro body contains jeti-specific syntax that a C compiler
+/// True when the macro body contains tuzo-specific syntax that a C compiler
 /// could not expand: an `@` keyword, a message send, or a block literal.
 ///
 /// Heuristic (conservative in the harmless direction): an ObjC message send
 /// has `[` in token-initial position (preceded by whitespace, start of line,
 /// or an opening punctuation), whereas C indexing glues `[` directly onto an
 /// identifier/`)`/`]`. If a pure-C macro is misclassified anyway, expansion is
-/// still harmless — the body has no jeti syntax, so splicing it back yields
+/// still harmless — the body has no tuzo syntax, so splicing it back yields
 /// the same text; the only loss is that the definition no longer reaches the
 /// C prelude.
-pub fn body_has_jeti_syntax(body: &str) -> bool {
+pub fn body_has_tuzo_syntax(body: &str) -> bool {
     let bytes = body.as_bytes();
     let mut i = 0;
     let mut prev_significant: Option<u8> = None; // last non-space char
     while i < bytes.len() {
         match bytes[i] {
-            b'@' if i + 1 < bytes.len() && !matches!(bytes[i + 1], b' ' | b'\t' | b'(' | b')' | b',' | b';') => {
+            b'@' if i + 1 < bytes.len()
+                && !matches!(bytes[i + 1], b' ' | b'\t' | b'(' | b')' | b',' | b';') =>
+            {
                 // @keyword, @"boxed literal", @42 — anything ObjC-ish. A lone
-                // @ followed by punctuation/whitespace is not jeti syntax.
+                // @ followed by punctuation/whitespace is not tuzo syntax.
                 return true;
             }
             b'[' => {
@@ -74,16 +76,28 @@ pub fn body_has_jeti_syntax(body: &str) -> bool {
                     None => true,
                     Some(c) => !(c.is_ascii_alphanumeric() || c == b'_' || c == b')' || c == b']'),
                 };
-                if token_initial { return true; }
+                if token_initial {
+                    return true;
+                }
                 prev_significant = Some(b'[');
             }
             b'^' if i + 1 < bytes.len() && bytes[i + 1] == b'{' => return true,
-            b'"' => { i = skip_string(bytes, i, b'"'); prev_significant = Some(b'"'); continue; }
-            b'\'' => { i = skip_string(bytes, i, b'\''); prev_significant = Some(b'\''); continue; }
+            b'"' => {
+                i = skip_string(bytes, i, b'"');
+                prev_significant = Some(b'"');
+                continue;
+            }
+            b'\'' => {
+                i = skip_string(bytes, i, b'\'');
+                prev_significant = Some(b'\'');
+                continue;
+            }
             b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'/' => return false, // rest is a comment
             b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'*' => {
                 i += 2;
-                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') { i += 1; }
+                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
                 i = (i + 2).min(bytes.len());
                 continue;
             }
@@ -95,46 +109,18 @@ pub fn body_has_jeti_syntax(body: &str) -> bool {
     false
 }
 
-/// True when a macro *body* contains the `_Pragma` operator (§6.10.9) as a
-/// whole token — not as a substring of a longer identifier, and not inside a
-/// string/char literal or a comment.
-///
-/// `_Pragma` defines its pragma at the invocation site, relative to whatever
-/// tokens surround the macro call, so the expansion cannot be placed by a
-/// source-level expander. Detecting it here turns a silent misplacement into a
-/// clear error (see `expand_line`).
-fn body_has_pragma(body: &str) -> bool {
-    let bytes = body.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'"' | b'\'' => {
-                i = skip_string(bytes, i, bytes[i]).min(bytes.len());
-            }
-            b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'/' => return false, // rest is a comment
-            b'/' if i + 1 < bytes.len() && bytes[i + 1] == b'*' => {
-                i += 2;
-                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') { i += 1; }
-                i = (i + 2).min(bytes.len());
-            }
-            c if is_ident_byte(c, true) => {
-                let start = i;
-                while i < bytes.len() && is_ident_byte(bytes[i], false) { i += 1; }
-                if &body[start..i] == "_Pragma" { return true; }
-            }
-            _ => i += 1,
-        }
-    }
-    false
-}
-
 /// Skip a string/char literal starting at `i` (the quote), returning the index
 /// just past the closing quote (or end of input if unterminated).
 fn skip_string(bytes: &[u8], mut i: usize, quote: u8) -> usize {
     i += 1;
     while i < bytes.len() {
-        if bytes[i] == b'\\' { i += 2; continue; }
-        if bytes[i] == quote { return i + 1; }
+        if bytes[i] == b'\\' {
+            i += 2;
+            continue;
+        }
+        if bytes[i] == quote {
+            return i + 1;
+        }
         i += 1;
     }
     i
@@ -163,7 +149,9 @@ fn strip_comments(text: &str) -> String {
         }
         if c == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
             i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') { i += 1; }
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
             i = (i + 2).min(bytes.len());
             out.push(' '); // phase 3: one space in place of the comment
             continue;
@@ -181,12 +169,16 @@ pub fn parse_define(rest: &str) -> Option<MacroDef> {
     let bytes = rest.as_bytes();
     // Macro name: identifier immediately after #define.
     let mut i = 0;
-    while i < bytes.len() && (bytes[i] as char).is_whitespace() { i += 1; }
+    while i < bytes.len() && (bytes[i] as char).is_whitespace() {
+        i += 1;
+    }
     let name_start = i;
     while i < bytes.len() && ((bytes[i] as char).is_alphanumeric() || bytes[i] == b'_') {
         i += 1;
     }
-    if i == name_start { return None; }
+    if i == name_start {
+        return None;
+    }
     let name = rest[name_start..i].to_string();
 
     // Function-like iff '(' immediately follows the name (no space) — C11 6.10.3p3.
@@ -198,18 +190,51 @@ pub fn parse_define(rest: &str) -> Option<MacroDef> {
         let mut variadic = false;
         for p in param_txt.split(',') {
             let p = p.trim();
-            if p == "..." { variadic = true; continue; }
-            if p.is_empty() && param_txt.trim().is_empty() { continue; }
-            if !p.bytes().all(|c| (c as char).is_alphanumeric() || c == b'_') {
+            if p == "..." {
+                variadic = true;
+                continue;
+            }
+            // GNU/C23 named variadic parameter (`args...`), e.g. clang's
+            // ptrauth.h `ptrauth_cxx_vtable_pointer(key, addr, extra...)`.
+            // The name is only referenced by C++ pack-expansion bodies, which
+            // never reach this C-level expander; record the variadic tail.
+            if let Some(pack) = p.strip_suffix("...") {
+                let pack = pack.trim();
+                if pack.is_empty()
+                    || pack
+                        .bytes()
+                        .all(|c| (c as char).is_alphanumeric() || c == b'_')
+                {
+                    variadic = true;
+                    continue;
+                }
+            }
+            if p.is_empty() && param_txt.trim().is_empty() {
+                continue;
+            }
+            if !p
+                .bytes()
+                .all(|c| (c as char).is_alphanumeric() || c == b'_')
+            {
                 return None; // not a plain identifier list — leave to C
             }
             params.push(p.to_string());
         }
-        return Some(MacroDef { name, params: Some(params), variadic, body });
+        return Some(MacroDef {
+            name,
+            params: Some(params),
+            variadic,
+            body,
+        });
     }
 
     let body = rest[i..].trim().to_string();
-    Some(MacroDef { name, params: None, variadic: false, body })
+    Some(MacroDef {
+        name,
+        params: None,
+        variadic: false,
+        body,
+    })
 }
 
 fn find_matching_paren(bytes: &[u8], open: usize) -> Option<usize> {
@@ -218,9 +243,20 @@ fn find_matching_paren(bytes: &[u8], open: usize) -> Option<usize> {
     while i < bytes.len() {
         match bytes[i] {
             b'(' => depth += 1,
-            b')' => { depth -= 1; if depth == 0 { return Some(i); } }
-            b'"' => { i = skip_string(bytes, i, b'"'); continue; }
-            b'\'' => { i = skip_string(bytes, i, b'\''); continue; }
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            b'"' => {
+                i = skip_string(bytes, i, b'"');
+                continue;
+            }
+            b'\'' => {
+                i = skip_string(bytes, i, b'\'');
+                continue;
+            }
             _ => {}
         }
         i += 1;
@@ -228,7 +264,45 @@ fn find_matching_paren(bytes: &[u8], open: usize) -> Option<usize> {
     None
 }
 
-/// Expand every jeti macro invocation in `src`.
+/// Compiler "has-operator" answers (`__has_attribute`, `__has_feature`, …).
+///
+/// These are OPERATORS, not macros: clang substitutes `0`/`1` wherever they
+/// appear in text, not only in `#if`. Apple's xpc/base.h pastes the answer
+/// into a macro name (`XPC_ATTRIBUTE(visibility)` →
+/// `XPC_CONCAT(_XPC_CHOOSE_, __has_attribute(visibility))`), so leaving the
+/// operator unexpanded produced `_XPC_CHOOSE___has_attribute` identifiers.
+/// The `#if` evaluator answers the same values through this table.
+///
+/// `None` means "not a has-operator". Attribute capabilities include `availability`
+/// and `attribute_deprecated_with_message`, both retained in generated C:
+/// the front end parses `__attribute__((availability(…)))` generically, and
+/// announcing it is what makes `AvailabilityMacros.h` include
+/// `Availability.h` (term.h's `__OSX_AVAILABLE` would stay undefined
+/// otherwise). Everything else answers 0, which selects the ptuzoble
+/// fallback branch a header was written to have.
+///
+/// The overflow builtins are the exception: `os/overflow.h` guards a hard
+/// `#error os_overflow expects type-generic builtins` behind
+/// `__has_builtin(__builtin_{add,sub,mul}_overflow)`, so answering 0 there
+/// aborts the header instead of selecting a fallback. They are ordinary calls
+/// when they reach generated C, so claiming them is safe.
+pub fn has_operator_answer(name: &str, argument: &str) -> Option<&'static str> {
+    let answer = match name {
+        "__has_attribute" => argument.trim() == "availability",
+        "__has_builtin" => matches!(
+            argument.trim(),
+            "__builtin_add_overflow" | "__builtin_sub_overflow" | "__builtin_mul_overflow"
+        ),
+        "__has_feature" | "__has_extension" => {
+            argument.trim() == "attribute_deprecated_with_message"
+        }
+        "__has_c_attribute" | "__has_declspec_attribute" => false,
+        _ => return None,
+    };
+    Some(if answer { "1" } else { "0" })
+}
+
+/// Expand every tuzo macro invocation in `src`.
 /// Errors describe the problem with a 1-based line number in `src`.
 pub fn expand(src: &str, table: &HashMap<String, MacroDef>) -> Result<String, String> {
     Ok(expand_mapped(src, table)?.0)
@@ -265,28 +339,39 @@ pub struct ExpandedLine {
 /// Record `n` output bytes, merging into the previous run when it continues the
 /// same one (adjacent verbatim bytes, or one macro expanding in two steps).
 fn push_seg(segs: &mut Vec<Seg>, n: u32, kind: SegKind) {
-    if n == 0 { return; }
+    if n == 0 {
+        return;
+    }
     if let Some(last) = segs.last_mut() {
         let continues = match (last.kind, kind) {
-            (SegKind::Verbatim { src_col: a }, SegKind::Verbatim { src_col: b }) => a + last.len == b,
+            (SegKind::Verbatim { src_col: a }, SegKind::Verbatim { src_col: b }) => {
+                a + last.len == b
+            }
             (SegKind::Invocation { col: a }, SegKind::Invocation { col: b }) => a == b,
             _ => false,
         };
-        if continues { last.len += n; return; }
+        if continues {
+            last.len += n;
+            return;
+        }
     }
     segs.push(Seg { len: n, kind });
 }
 
 /// Append verbatim text scanned at 1-based byte column `src_col`.
 fn push_verbatim(out: &mut String, segs: &mut Vec<Seg>, text: &str, src_col: u32) {
-    if text.is_empty() { return; }
+    if text.is_empty() {
+        return;
+    }
     out.push_str(text);
     push_seg(segs, text.len() as u32, SegKind::Verbatim { src_col });
 }
 
 /// Append text the macro invoked at 1-based byte column `col` produced.
 fn push_invocation(out: &mut String, segs: &mut Vec<Seg>, text: &str, col: u32) {
-    if text.is_empty() { return; }
+    if text.is_empty() {
+        return;
+    }
     out.push_str(text);
     push_seg(segs, text.len() as u32, SegKind::Invocation { col });
 }
@@ -344,7 +429,7 @@ fn segs_in_range(segs: &[Seg], from: usize, to: usize, joined: bool) -> Vec<Seg>
     out
 }
 
-/// Expand every jeti macro invocation in `src`, letting a function-like call
+/// Expand every tuzo macro invocation in `src`, letting a function-like call
 /// span source lines, and report where each output line came from: one
 /// [`ExpandedLine`] per emitted line, in order.
 ///
@@ -359,14 +444,18 @@ fn segs_in_range(segs: &[Seg], from: usize, to: usize, joined: bool) -> Vec<Seg>
 /// Each line's `segs` carry the same provenance for **columns**: an expansion
 /// moves text that follows it along the line, and the bytes it produced have no
 /// column in the source at all. Consumers remap columns with
-/// `jeti_cst::SourceMap::adjust_col`.
-pub fn expand_mapped(src: &str, table: &HashMap<String, MacroDef>)
-    -> Result<(String, Vec<ExpandedLine>), String>
-{
+/// `tuzo_cst::SourceMap::adjust_col`.
+pub fn expand_mapped(
+    src: &str,
+    table: &HashMap<String, MacroDef>,
+) -> Result<(String, Vec<ExpandedLine>), String> {
     let src_lines: Vec<&str> = src.lines().collect();
-    if table.is_empty() {
+    if table.is_empty() && !src.contains("__has_") {
         let lines = (1..=src_lines.len() as u32)
-            .map(|l| ExpandedLine { src_line: l, segs: Vec::new() })
+            .map(|l| ExpandedLine {
+                src_line: l,
+                segs: Vec::new(),
+            })
             .collect();
         return Ok((src.to_string(), lines));
     }
@@ -378,6 +467,24 @@ pub fn expand_mapped(src: &str, table: &HashMap<String, MacroDef>)
         let mut buf = src_lines[i].to_string();
         // Did the scan pull in further source lines (a call split over lines)?
         let mut joined = false;
+        // §6.10.3p4 does not care where a call's `(` sits: a function-like
+        // macro name ending the line is invoked by an argument list on the next
+        // one. `expand_line` only sees a single line, so pre-join before it
+        // decides the name is just text. Apple's dispatch/time.h relies on this
+        // (`DISPATCH_WALLTIME_NOW` then `(macos(10.14), …)` on the next line).
+        while ends_with_call_name(&buf, table) {
+            let next = match src_lines.get(i + 1) {
+                Some(n) => n,
+                None => break,
+            };
+            if !next.trim_start().starts_with('(') {
+                break;
+            }
+            i += 1;
+            buf.push('\n');
+            buf.push_str(next);
+            joined = true;
+        }
         // Streaming scan: an invocation still open at the end of the line pulls
         // in the next line and rescans from the start of the call, until it
         // closes or the input runs out.
@@ -387,8 +494,11 @@ pub fn expand_mapped(src: &str, table: &HashMap<String, MacroDef>)
                 Ok(Scan::Unclosed) => {
                     i += 1;
                     if i >= src_lines.len() {
-                        return Err(format!("line {}: macro invocation is not closed before the \
-                            end of the input — the call must be closed with ')'", start));
+                        return Err(format!(
+                            "line {}: macro invocation is not closed before the \
+                            end of the input — the call must be closed with ')'",
+                            start
+                        ));
                     }
                     buf.push('\n');
                     buf.push_str(src_lines[i]);
@@ -402,7 +512,10 @@ pub fn expand_mapped(src: &str, table: &HashMap<String, MacroDef>)
         // sliced to it; a trailing '\r' is dropped exactly as `lines` would.
         let mut off = 0usize;
         while off < expanded.len() {
-            let end = expanded[off..].find('\n').map(|p| off + p).unwrap_or(expanded.len());
+            let end = expanded[off..]
+                .find('\n')
+                .map(|p| off + p)
+                .unwrap_or(expanded.len());
             let (piece, cut) = match expanded[off..end].strip_suffix('\r') {
                 Some(p) => (p, end - 1),
                 None => (&expanded[off..end], end),
@@ -419,7 +532,10 @@ pub fn expand_mapped(src: &str, table: &HashMap<String, MacroDef>)
             // An invocation that expands to nothing still consumes its source
             // line: emit the (empty) line so `map` stays aligned with `out`.
             out.push('\n');
-            map.push(ExpandedLine { src_line: start as u32, segs: Vec::new() });
+            map.push(ExpandedLine {
+                src_line: start as u32,
+                segs: Vec::new(),
+            });
         }
         i += 1;
     }
@@ -447,17 +563,19 @@ enum Scan {
     Text { text: String, segs: Vec<Seg> },
     /// A function-like invocation was still open when the chunk ended, so the
     /// scan was inconclusive: more input is needed and the chunk must be
-    /// rescanned as a whole — see `expand_mapped`, the only caller that can act
-    /// on this. Everything else propagates it (a call the input never closes
-    /// ends as an error at the top).
+    /// rescanned as a whole — see `expand_mapped`, the only caller that can
+    /// act on this. Everything else propagates it (a call the input never
+    /// closes ends as an error at the top).
     Unclosed,
 }
 
 /// Scan one line, expanding macros. `active` is the hide set: macro names in
 /// it are left unexpanded (self-recursion freeze).
-fn expand_line(line: &str, table: &HashMap<String, MacroDef>, active: &mut HashSet<String>)
-    -> Result<Scan, String>
-{
+fn expand_line(
+    line: &str,
+    table: &HashMap<String, MacroDef>,
+    active: &mut HashSet<String>,
+) -> Result<Scan, String> {
     let bytes = line.as_bytes();
     let mut out = String::with_capacity(line.len());
     let mut segs: Vec<Seg> = Vec::new();
@@ -480,23 +598,62 @@ fn expand_line(line: &str, table: &HashMap<String, MacroDef>, active: &mut HashS
             push_verbatim(&mut out, &mut segs, &line[i..], i as u32 + 1);
             break;
         }
+        if c.is_ascii_digit() {
+            // A preprocessing number (§6.4.8) starts with a digit: consume the
+            // whole token so the identifier scan below can never split `0x7`
+            // into `0` + `x7` (which would expand a macro named `x7`).
+            let start = i;
+            i += 1;
+            while i < bytes.len() {
+                let b = bytes[i];
+                if b.is_ascii_alphanumeric() || b == b'_' || b == b'.' {
+                    i += 1;
+                } else if (b == b'+' || b == b'-')
+                    && i > start
+                    && matches!(bytes[i - 1], b'e' | b'E' | b'p' | b'P')
+                {
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            push_verbatim(&mut out, &mut segs, &line[start..i], start as u32 + 1);
+            continue;
+        }
         if is_ident_byte(c, true) {
             let start = i;
-            while i < bytes.len() && is_ident_byte(bytes[i], false) { i += 1; }
+            while i < bytes.len() && is_ident_byte(bytes[i], false) {
+                i += 1;
+            }
             let name = &line[start..i];
+            // A has-operator defined as a real macro (`#define
+            // __has_attribute(x) 0` in old headers) keeps its definition; the
+            // builtin answer only applies when no macro shadows it.
+            if !table.contains_key(name) && has_operator_answer(name, "").is_some() {
+                let mut j = i;
+                while j < bytes.len() && matches!(bytes[j], b' ' | b'\t') {
+                    j += 1;
+                }
+                if j < bytes.len() && bytes[j] == b'(' {
+                    let (args, has_close, end) = collect_args(bytes, j)?;
+                    if !has_close {
+                        return Ok(Scan::Unclosed);
+                    }
+                    let argument = args.first().map(String::as_str).unwrap_or("");
+                    if let Some(answer) = has_operator_answer(name, argument) {
+                        i = end;
+                        push_invocation(&mut out, &mut segs, answer, start as u32 + 1);
+                        continue;
+                    }
+                }
+            }
             match table.get(name) {
                 None => push_verbatim(&mut out, &mut segs, name, start as u32 + 1),
                 // frozen: a name in the hide set stays verbatim source text
-                Some(_) if active.contains(name) => push_verbatim(&mut out, &mut segs, name, start as u32 + 1),
+                Some(_) if active.contains(name) => {
+                    push_verbatim(&mut out, &mut segs, name, start as u32 + 1)
+                }
                 Some(def) => {
-                    if body_has_pragma(&def.body) {
-                        return Err(format!(
-                            "macro '{}' has '_Pragma' in its body, which jeti cannot expand — \
-                             '_Pragma' (ISO/IEC 9899:2011 §6.10.9) takes effect at the invocation \
-                             site during preprocessing, and a source-level expander has no position \
-                             to place it; write the _Pragma(...) directly on its own source line instead",
-                            name));
-                    }
                     match def.params {
                         None => {
                             // Object-like: expand body, then rescan it (the body
@@ -507,8 +664,16 @@ fn expand_line(line: &str, table: &HashMap<String, MacroDef>, active: &mut HashS
                             match body {
                                 // The body is expansion output: its bytes name
                                 // the invocation, not the definition.
-                                Scan::Text { text, .. } => push_invocation(
-                                    &mut out, &mut segs, &text, start as u32 + 1),
+                                Scan::Text { text, .. } => {
+                                    let (text, next) = match rescan_tail_call(
+                                        text, bytes, i, table, active,
+                                    )? {
+                                        TailScan::Keep(t, n) | TailScan::Expanded(t, n) => (t, n),
+                                        TailScan::Unclosed => return Ok(Scan::Unclosed),
+                                    };
+                                    i = next;
+                                    push_invocation(&mut out, &mut segs, &text, start as u32 + 1)
+                                }
                                 Scan::Unclosed => return Ok(Scan::Unclosed),
                             }
                         }
@@ -516,8 +681,16 @@ fn expand_line(line: &str, table: &HashMap<String, MacroDef>, active: &mut HashS
                             // Function-like: only a call (name followed by '('
                             // after optional whitespace) expands; a bare name
                             // (e.g. a function pointer reference) stays.
+                            // §6.10.3p4: any whitespace, a newline included,
+                            // may separate the name from its argument list —
+                            // expand_mapped pre-joins the lines so the `(` and
+                            // its arguments are part of this chunk.
                             let mut j = i;
-                            while j < bytes.len() && (bytes[j] == b' ' || bytes[j] == b'\t') { j += 1; }
+                            while j < bytes.len()
+                                && matches!(bytes[j], b' ' | b'\t' | b'\n' | b'\r')
+                            {
+                                j += 1;
+                            }
                             if j >= bytes.len() || bytes[j] != b'(' {
                                 push_verbatim(&mut out, &mut segs, name, start as u32 + 1);
                                 continue;
@@ -536,8 +709,7 @@ fn expand_line(line: &str, table: &HashMap<String, MacroDef>, active: &mut HashS
                             // substitution — and before `name` joins the hide
                             // set, so `F(F(1))` expands its inner call; only the
                             // rescan of the substituted body freezes `name`.
-                            let mut expanded_args: Vec<String> =
-                                Vec::with_capacity(args.len());
+                            let mut expanded_args: Vec<String> = Vec::with_capacity(args.len());
                             for a in &args {
                                 match expand_line(a, table, active)? {
                                     // Argument runs are re-scanned inside the
@@ -554,8 +726,16 @@ fn expand_line(line: &str, table: &HashMap<String, MacroDef>, active: &mut HashS
                             match body {
                                 // Body plus substituted arguments are all
                                 // expansion output: they name the invocation.
-                                Scan::Text { text, .. } => push_invocation(
-                                    &mut out, &mut segs, &text, start as u32 + 1),
+                                Scan::Text { text, .. } => {
+                                    let (text, next) = match rescan_tail_call(
+                                        text, bytes, i, table, active,
+                                    )? {
+                                        TailScan::Keep(t, n) | TailScan::Expanded(t, n) => (t, n),
+                                        TailScan::Unclosed => return Ok(Scan::Unclosed),
+                                    };
+                                    i = next;
+                                    push_invocation(&mut out, &mut segs, &text, start as u32 + 1)
+                                }
                                 Scan::Unclosed => return Ok(Scan::Unclosed),
                             }
                         }
@@ -583,23 +763,161 @@ fn collect_args(bytes: &[u8], open: usize) -> Result<(Vec<String>, bool, usize),
     while i < bytes.len() {
         let c = bytes[i];
         match c {
-            b'"' => { let e = skip_string(bytes, i, b'"'); cur.push_str(&bytes[i..e.min(bytes.len())].iter().map(|&b| b as char).collect::<String>()); i = e.min(bytes.len()); continue; }
-            b'\'' => { let e = skip_string(bytes, i, b'\''); cur.push_str(&bytes[i..e.min(bytes.len())].iter().map(|&b| b as char).collect::<String>()); i = e.min(bytes.len()); continue; }
-            b'(' => { depth += 1; if depth > 1 { cur.push('('); } }
+            b'"' => {
+                let e = skip_string(bytes, i, b'"');
+                cur.push_str(
+                    &bytes[i..e.min(bytes.len())]
+                        .iter()
+                        .map(|&b| b as char)
+                        .collect::<String>(),
+                );
+                i = e.min(bytes.len());
+                continue;
+            }
+            b'\'' => {
+                let e = skip_string(bytes, i, b'\'');
+                cur.push_str(
+                    &bytes[i..e.min(bytes.len())]
+                        .iter()
+                        .map(|&b| b as char)
+                        .collect::<String>(),
+                );
+                i = e.min(bytes.len());
+                continue;
+            }
+            b'(' => {
+                depth += 1;
+                if depth > 1 {
+                    cur.push('(');
+                }
+            }
             b')' => {
                 depth -= 1;
                 if depth == 0 {
-                    if !(cur.is_empty() && args.is_empty()) { args.push(cur.trim().to_string()); }
+                    if !(cur.is_empty() && args.is_empty()) {
+                        args.push(cur.trim().to_string());
+                    }
                     return Ok((args, true, i + 1));
                 }
                 cur.push(')');
             }
-            b',' if depth == 1 => { args.push(cur.trim().to_string()); cur.clear(); }
+            b',' if depth == 1 => {
+                args.push(cur.trim().to_string());
+                cur.clear();
+            }
             _ => cur.push(c as char),
         }
         i += 1;
     }
     Ok((args, false, bytes.len()))
+}
+
+/// Does `text` end with a function-like macro name (ignoring trailing
+/// whitespace)? Used to pull the next source line into the chunk before
+/// scanning: the call's `(` may sit on that following line.
+fn ends_with_call_name(text: &str, table: &HashMap<String, MacroDef>) -> bool {
+    let end = text.trim_end().len();
+    let bytes = text.as_bytes();
+    let mut start = end;
+    while start > 0 && is_ident_byte(bytes[start - 1], false) {
+        start -= 1;
+    }
+    if start == end {
+        return false;
+    }
+    matches!(table.get(&text[start..end]), Some(def) if def.params.is_some())
+}
+
+/// Outcome of rescanning the tail of an expansion together with the tokens
+/// that FOLLOW the invocation (§6.10.3.1: the replacement list is rescanned
+/// *along with* the rest of the source).
+enum TailScan {
+    /// Nothing to do; the text stays as expanded and scanning continues at the
+    /// returned source index.
+    Keep(String, usize),
+    /// The trailing name was invoked with the following tokens.
+    Expanded(String, usize),
+    /// The argument list a trailing name opened does not close on this chunk.
+    Unclosed,
+}
+
+/// `##` can leave a function-like macro name at the END of an expansion —
+/// `XPC_CONCAT(_XPC_CHOOSE_, 0)(attrs)` pastes to `_XPC_CHOOSE_0` — while the
+/// argument list sits in the tokens that follow (source tokens, or tokens
+/// later in the same expansion). The line-oriented loop never pairs them up,
+/// so the tail is re-invoked here and the scan resumes after its arguments.
+fn rescan_tail_call(
+    mut text: String,
+    bytes: &[u8],
+    mut from: usize,
+    table: &HashMap<String, MacroDef>,
+    active: &mut HashSet<String>,
+) -> Result<TailScan, String> {
+    let mut expanded = false;
+    loop {
+        // Find the trailing identifier, ignoring trailing whitespace.
+        let end = text.trim_end().len();
+        let tbytes = text.as_bytes();
+        let mut start = end;
+        while start > 0 && is_ident_byte(tbytes[start - 1], false) {
+            start -= 1;
+        }
+        if start == end {
+            return Ok(if expanded {
+                TailScan::Expanded(text, from)
+            } else {
+                TailScan::Keep(text, from)
+            });
+        }
+        let tail = &text[start..end];
+        let def = match table.get(tail) {
+            Some(def) if def.params.is_some() && !active.contains(tail) => def,
+            // Object-like names are rescanned by the caller's own loop; only a
+            // call can consume the tokens that follow.
+            _ => {
+                return Ok(if expanded {
+                    TailScan::Expanded(text, from)
+                } else {
+                    TailScan::Keep(text, from)
+                })
+            }
+        };
+        let mut j = from;
+        while j < bytes.len() && (bytes[j] == b' ' || bytes[j] == b'\t' || bytes[j] == b'\r') {
+            j += 1;
+        }
+        if j >= bytes.len() || bytes[j] != b'(' {
+            return Ok(if expanded {
+                TailScan::Expanded(text, from)
+            } else {
+                TailScan::Keep(text, from)
+            });
+        }
+        let def = def.clone();
+        let (args, has_close, end_of_call) = collect_args(bytes, j)?;
+        if !has_close {
+            return Ok(TailScan::Unclosed);
+        }
+        let mut expanded_args: Vec<String> = Vec::with_capacity(args.len());
+        for a in &args {
+            match expand_line(a, table, active)? {
+                Scan::Text { text, .. } => expanded_args.push(text),
+                Scan::Unclosed => return Ok(TailScan::Unclosed),
+            }
+        }
+        active.insert(tail.to_string());
+        let body = expand_function_like(&def, &args, &expanded_args, table, active)?;
+        active.remove(tail);
+        let call_text = match body {
+            Scan::Text { text, .. } => text,
+            Scan::Unclosed => return Ok(TailScan::Unclosed),
+        };
+        let mut combined = text[..start].to_string();
+        combined.push_str(&call_text);
+        text = combined;
+        from = end_of_call;
+        expanded = true;
+    }
 }
 
 /// Substitute arguments into a function-like macro body (§6.10.3.1).
@@ -632,27 +950,51 @@ fn expand_function_like(
     };
     if def.variadic {
         if args.len() < n_named {
-            return Err(format!("macro '{}' expects at least {} argument(s), got {}",
-                def.name, n_named, args.len()));
+            return Err(format!(
+                "macro '{}' expects at least {} argument(s), got {}",
+                def.name,
+                n_named,
+                args.len()
+            ));
         }
     } else if args.len() != n_named {
-        return Err(format!("macro '{}' expects {} argument(s), got {}",
-            def.name, n_named, args.len()));
+        return Err(format!(
+            "macro '{}' expects {} argument(s), got {}",
+            def.name,
+            n_named,
+            args.len()
+        ));
     }
 
-    let va_raw: Vec<String> = if def.variadic { args[n_named..].to_vec() } else { Vec::new() };
-    let va_expanded: Vec<String> = if def.variadic { expanded_args[n_named..].to_vec() } else { Vec::new() };
+    let va_raw: Vec<String> = if def.variadic {
+        args[n_named..].to_vec()
+    } else {
+        Vec::new()
+    };
+    let va_expanded: Vec<String> = if def.variadic {
+        expanded_args[n_named..].to_vec()
+    } else {
+        Vec::new()
+    };
 
     let raw_of = |idx: usize| -> String {
-        if idx < n_named { args[idx].clone() }
-        else { va_raw.join(", ") } // __VA_ARGS__: raw trailing args
+        if idx < n_named {
+            args[idx].clone()
+        } else {
+            va_raw.join(", ")
+        } // __VA_ARGS__: raw trailing args
     };
     let exp_of = |idx: usize| -> String {
-        if idx < n_named { expanded_args[idx].clone() }
-        else { va_expanded.join(", ") }
+        if idx < n_named {
+            expanded_args[idx].clone()
+        } else {
+            va_expanded.join(", ")
+        }
     };
     let lookup = |pname: &str| -> Option<usize> {
-        if pname == "__VA_ARGS__" && def.variadic { return Some(n_named); }
+        if pname == "__VA_ARGS__" && def.variadic {
+            return Some(n_named);
+        }
         params.iter().position(|p| p == pname)
     };
 
@@ -690,7 +1032,9 @@ fn expand_function_like(
             // ## paste: drop the space between out's tail and the next token.
             // (Spaces were emitted verbatim before we saw the ##; reclaim the
             // trailing run so `a ## b` truly concatenates, §6.10.3.3.)
-            while out.ends_with(' ') { out.pop(); }
+            while out.ends_with(' ') {
+                out.pop();
+            }
             // An empty left operand is a placemarker, so the right one must not
             // be glued (§6.10.3.3). A literal comma on the left is remembered so
             // GNU's `,##__VA_ARGS__` can drop it when the varargs are empty.
@@ -703,41 +1047,92 @@ fn expand_function_like(
         if c == b'#' {
             // #param stringify (raw argument, §6.10.3.2).
             let mut j = i + 1;
-            while j < bytes.len() && (bytes[j] == b' ' || bytes[j] == b'\t') { j += 1; }
+            while j < bytes.len() && (bytes[j] == b' ' || bytes[j] == b'\t') {
+                j += 1;
+            }
             let s = j;
-            while j < bytes.len() && is_ident_byte(bytes[j], j == s) { j += 1; }
+            while j < bytes.len() && is_ident_byte(bytes[j], j == s) {
+                j += 1;
+            }
             let pname = &body[s..j];
             match lookup(pname) {
                 Some(idx) => {
-                    push_token(&mut out, &stringify(&raw_of(idx)), prev_ends_paste && paste_glue);
+                    push_token(
+                        &mut out,
+                        &stringify(&raw_of(idx)),
+                        prev_ends_paste && paste_glue,
+                    );
                     prev_ends_paste = false;
                     paste_glue = true;
                     paste_comma = false;
                     i = j;
                     continue;
                 }
-                None => { out.push('#'); i += 1; continue; }
+                None => {
+                    out.push('#');
+                    i += 1;
+                    continue;
+                }
             }
+        }
+        if c.is_ascii_digit() {
+            // pp-number (§6.4.8): keep `0x7` as ONE token. Without this the
+            // identifier scan below reads `x7` as a name, and `push_token`
+            // separates it from the leading `0` with a space — the expansion
+            // then emits `0 x7`, which is not a number (Apple's
+            // `MPO_MAKE_PORT_TYPE` in `mach/port.h` hit exactly this).
+            let start = i;
+            i += 1;
+            while i < bytes.len() {
+                let b = bytes[i];
+                if b.is_ascii_alphanumeric() || b == b'_' || b == b'.' {
+                    i += 1;
+                } else if (b == b'+' || b == b'-')
+                    && i > start
+                    && matches!(bytes[i - 1], b'e' | b'E' | b'p' | b'P')
+                {
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            out.push_str(&body[start..i]);
+            prev_ends_paste = false;
+            paste_glue = true;
+            paste_comma = false;
+            continue;
         }
         if is_ident_byte(c, true) {
             let start = i;
-            while i < bytes.len() && is_ident_byte(bytes[i], false) { i += 1; }
+            while i < bytes.len() && is_ident_byte(bytes[i], false) {
+                i += 1;
+            }
             let word = &body[start..i];
             // Left operand of ##: peek past whitespace for a following ##.
             let mut k = i;
-            while k < bytes.len() && (bytes[k] == b' ' || bytes[k] == b'\t') { k += 1; }
+            while k < bytes.len() && (bytes[k] == b' ' || bytes[k] == b'\t') {
+                k += 1;
+            }
             let is_left_paste = k + 1 < bytes.len() && bytes[k] == b'#' && bytes[k + 1] == b'#';
             match lookup(word) {
                 Some(idx) => {
                     // Operands of ## use the RAW argument (§6.10.3.3):
                     // not expanded before pasting.
-                    let text = if prev_ends_paste || is_left_paste { raw_of(idx) } else { exp_of(idx) };
+                    let text = if prev_ends_paste || is_left_paste {
+                        raw_of(idx)
+                    } else {
+                        exp_of(idx)
+                    };
                     paste_left_empty = is_left_paste && text.is_empty();
                     push_token(&mut out, &text, prev_ends_paste && paste_glue);
                     // `,##__VA_ARGS__` with no varargs: drop the comma entirely.
                     if paste_comma && text.is_empty() {
-                        while out.ends_with(' ') { out.pop(); }
-                        if out.ends_with(',') { out.pop(); }
+                        while out.ends_with(' ') {
+                            out.pop();
+                        }
+                        if out.ends_with(',') {
+                            out.pop();
+                        }
                     }
                 }
                 None => {
@@ -761,9 +1156,13 @@ fn expand_function_like(
 /// a `##` paste is pending (paste concatenates directly) or no separator is
 /// needed (start of output / punctuation that can't merge).
 fn push_token(out: &mut String, tok: &str, paste: bool) {
-    if tok.is_empty() { return; }
+    if tok.is_empty() {
+        return;
+    }
     let needs_space = !out.is_empty() && !paste && !can_glue(out, tok);
-    if needs_space { out.push(' '); }
+    if needs_space {
+        out.push(' ');
+    }
     out.push_str(tok);
 }
 
@@ -786,14 +1185,21 @@ fn stringify(raw: &str) -> String {
     let mut prev_space = true; // trims leading spaces
     for ch in raw.chars() {
         if ch == ' ' || ch == '\t' {
-            if !prev_space { s.push(' '); prev_space = true; }
+            if !prev_space {
+                s.push(' ');
+                prev_space = true;
+            }
             continue;
         }
         prev_space = false;
-        if ch == '\\' || ch == '"' { s.push('\\'); }
+        if ch == '\\' || ch == '"' {
+            s.push('\\');
+        }
         s.push(ch);
     }
-    while s.ends_with(' ') { s.pop(); }
+    while s.ends_with(' ') {
+        s.pop();
+    }
     s.push('"');
     s
 }
@@ -810,7 +1216,49 @@ mod tests {
     }
 
     fn tbl(defs: &[&str]) -> HashMap<String, MacroDef> {
-        defs.iter().map(|d| { let m = def(d); (m.name.clone(), m) }).collect()
+        defs.iter()
+            .map(|d| {
+                let m = def(d);
+                (m.name.clone(), m)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn deprecated_message_capability_does_not_enable_objc_features() {
+        let t = tbl(&[]);
+        assert_eq!(
+            expand("__has_extension(attribute_deprecated_with_message)", &t).unwrap(),
+            "1"
+        );
+        for feature in ["objc_arc", "objc_fixed_enum", "unknown_feature"] {
+            assert_eq!(has_operator_answer("__has_extension", feature), Some("0"));
+        }
+        let t = tbl(&["#define __has_extension(x) 7"]);
+        assert_eq!(expand("__has_extension(anything)", &t).unwrap(), "7");
+    }
+
+    #[test]
+    fn expansion_keeps_hex_literals_whole() {
+        // `0x7` is one pp-number. The identifier scan must not read `x7` as a
+        // name (a macro named `x7` would then expand inside the literal), and
+        // push_token must not separate it from the leading `0` — `0 x7` is not
+        // a number. Apple's `MPO_MAKE_PORT_TYPE` in mach/port.h is this shape.
+        let t = tbl(&["#define M(a) ((a & 0x7) << 14)"]);
+        assert_eq!(
+            expand("int x = M(0);", &t).unwrap(),
+            "int x = ((0 & 0x7) << 14);"
+        );
+    }
+
+    #[test]
+    fn named_variadic_parameter_is_parsed_as_variadic() {
+        // clang's ptrauth.h spells a C++ pack as a named trailing parameter:
+        // `#define M(key, addr, extra...)`. It must not be rejected as an
+        // invalid definition (the body is empty in C builds).
+        let m = def("#define M(key, addr, extra...)");
+        assert_eq!(m.params, Some(vec!["key".into(), "addr".into()]));
+        assert!(m.variadic);
     }
 
     #[test]
@@ -821,16 +1269,22 @@ mod tests {
 
     #[test]
     fn object_like_plain_passthrough_not_expanded_here() {
-        // A body without jeti syntax is still fine to expand — but preprocessor
-        // only routes jeti-syntax bodies here.
+        // A body without tuzo syntax is still fine to expand — but preprocessor
+        // only routes tuzo-syntax bodies here.
         let t = tbl(&["#define TWICE(x) ((x) + (x))"]);
-        assert_eq!(expand("int y = TWICE(3);", &t).unwrap(), "int y = ((3) + (3));");
+        assert_eq!(
+            expand("int y = TWICE(3);", &t).unwrap(),
+            "int y = ((3) + (3));"
+        );
     }
 
     #[test]
     fn argument_expanded_before_substitution() {
         let t = tbl(&["#define TWICE(x) ((x) + (x))", "#define SEND(v) [v tag]"]);
-        assert_eq!(expand("int z = TWICE(SEND(q));", &t).unwrap(), "int z = (([q tag]) + ([q tag]));");
+        assert_eq!(
+            expand("int z = TWICE(SEND(q));", &t).unwrap(),
+            "int z = (([q tag]) + ([q tag]));"
+        );
     }
 
     #[test]
@@ -850,20 +1304,28 @@ mod tests {
     #[test]
     fn string_literal_not_scanned() {
         let t = tbl(&["#define SEND(v) [v tag]"]);
-        assert_eq!(expand("kputs(\"SEND(p)\");", &t).unwrap(), "kputs(\"SEND(p)\");");
+        assert_eq!(
+            expand("kputs(\"SEND(p)\");", &t).unwrap(),
+            "kputs(\"SEND(p)\");"
+        );
     }
 
     #[test]
     fn stringify_uses_raw_arg() {
         let t = tbl(&["#define STR(x) #x"]);
-        assert_eq!(expand("const char *s = STR(SEND(p));", &t).unwrap(),
-            "const char *s = \"SEND(p)\";");
+        assert_eq!(
+            expand("const char *s = STR(SEND(p));", &t).unwrap(),
+            "const char *s = \"SEND(p)\";"
+        );
     }
 
     #[test]
     fn paste_builds_identifier() {
         let t = tbl(&["#define MK(a, b) a ## _ ## b"]);
-        assert_eq!(expand("int mk = MK(foo, bar);", &t).unwrap(), "int mk = foo_bar;");
+        assert_eq!(
+            expand("int mk = MK(foo, bar);", &t).unwrap(),
+            "int mk = foo_bar;"
+        );
     }
 
     #[test]
@@ -873,7 +1335,60 @@ mod tests {
         // (The substituted body is then rescanned per §6.10.3.1 — but VAL_x
         // is not itself a macro, so it survives.)
         let t = tbl(&["#define VAL 42", "#define MK(a, b) a ## b"]);
-        assert_eq!(expand("int mk = MK(VAL, _x);", &t).unwrap(), "int mk = VAL_x;");
+        assert_eq!(
+            expand("int mk = MK(VAL, _x);", &t).unwrap(),
+            "int mk = VAL_x;"
+        );
+    }
+
+    #[test]
+    fn pasted_macro_name_takes_following_arguments() {
+        // `##` can leave a function-like macro name at the END of an expansion
+        // while its argument list follows in the source — the shape Apple's
+        // XPC_ATTRIBUTE relies on (`XPC_CONCAT(_XPC_CHOOSE_, 0)(...)`). The
+        // replacement list is rescanned *along with* the rest of the source
+        // (§6.10.3.1), so the tail must be invoked with those tokens.
+        let t = tbl(&[
+            "#define CAT(a, b) a ## b",
+            "#define CHOOSE_0(...)",
+            "#define CHOOSE_1(...) __VA_ARGS__",
+        ]);
+        let out = expand("CAT(CHOOSE_, 0)(ignored) int x;", &t).unwrap();
+        let compact: String = out.chars().filter(|c| !c.is_whitespace()).collect();
+        assert_eq!(compact, "intx;");
+
+        // An object-like expansion can paste the name too, in which case the
+        // argument list is the next source token.
+        let t = tbl(&[
+            "#define CAT(a, b) a ## b",
+            "#define CHOOSE_0(...)",
+            "#define CHOOSE_1(...) __VA_ARGS__",
+            "#define WHICH CAT(CHOOSE_, 1)",
+        ]);
+        let out = expand("WHICH(kept) int y;", &t).unwrap();
+        let compact: String = out.chars().filter(|c| !c.is_whitespace()).collect();
+        assert_eq!(compact, "keptinty;");
+    }
+
+    #[test]
+    fn call_arguments_may_start_on_the_next_line() {
+        // §6.10.3p4: whitespace — newlines included — may separate a
+        // function-like macro name from its argument list. Apple's
+        // dispatch/time.h writes an enumerator this way.
+        let t = tbl(&["#define AVAIL(...)"]);
+        let src = "enum {\n\tNOW AVAIL\n\t\t(macos(10.14)) = ~1ull,\n};\n";
+        let out = expand(src, &t).unwrap();
+        let compact: String = out.chars().filter(|c| !c.is_whitespace()).collect();
+        assert_eq!(compact, "enum{NOW=~1ull,};");
+
+        // The attribute form keeps its argument list intact.
+        let t = tbl(&["#define AVAIL_CLANG(...) __attribute__((availability(__VA_ARGS__)))"]);
+        let out = expand("int f(void) AVAIL_CLANG\n\t(macos(10.14));\n", &t).unwrap();
+        let compact: String = out.chars().filter(|c| !c.is_whitespace()).collect();
+        assert_eq!(
+            compact,
+            "intf(void)__attribute__((availability(macos(10.14))));"
+        );
     }
 
     #[test]
@@ -919,8 +1434,10 @@ mod tests {
         // §6.10.3.2: stringify the RAW argument, whitespace collapsed.
         assert_eq!(expand("r STR(a   b);", &t).unwrap(), "r [Log log:\"a b\"];");
         assert_eq!(expand("r STR();", &t).unwrap(), "r [Log log:\"\"];");
-        assert_eq!(expand("r STR(\"q\\z\");", &t).unwrap(),
-            "r [Log log:\"\\\"q\\\\z\\\"\"];");
+        assert_eq!(
+            expand("r STR(\"q\\z\");", &t).unwrap(),
+            "r [Log log:\"\\\"q\\\\z\\\"\"];"
+        );
         assert_eq!(expand("r VA(1, 2);", &t).unwrap(), "r [Log log:\"1, 2\"];");
     }
 
@@ -934,7 +1451,10 @@ mod tests {
             "#define XSTR(x) STR(x)",
             "#define MK(pre, tag) Log pre ## tag",
         ]);
-        assert_eq!(expand("r XSTR(MK(Log, tag));", &t).unwrap(), "r \"Log Logtag\";");
+        assert_eq!(
+            expand("r XSTR(MK(Log, tag));", &t).unwrap(),
+            "r \"Log Logtag\";"
+        );
         assert_eq!(expand("r XSTR(MK(, tag));", &t).unwrap(), "r \"Log tag\";");
     }
 
@@ -954,7 +1474,10 @@ mod tests {
     #[test]
     fn variadic_args() {
         let t = tbl(&["#define LOG(fmt, ...) [Log log:fmt, __VA_ARGS__]"]);
-        assert_eq!(expand("LOG(@\"x\", 1, 2);", &t).unwrap(), "[Log log:@\"x\", 1, 2];");
+        assert_eq!(
+            expand("LOG(@\"x\", 1, 2);", &t).unwrap(),
+            "[Log log:@\"x\", 1, 2];"
+        );
     }
 
     #[test]
@@ -966,8 +1489,10 @@ mod tests {
     #[test]
     fn bare_function_macro_name_stays() {
         let t = tbl(&["#define SEND(v) [v tag]"]);
-        assert_eq!(expand("int (*f)(int) = SEND; // not a call", &t).unwrap(),
-            "int (*f)(int) = SEND; // not a call");
+        assert_eq!(
+            expand("int (*f)(int) = SEND; // not a call", &t).unwrap(),
+            "int (*f)(int) = SEND; // not a call"
+        );
     }
 
     #[test]
@@ -975,7 +1500,10 @@ mod tests {
         // The preprocessor joins `\` continuations before parse_define; the
         // parser just sees the joined body.
         let t = tbl(&["#define BIG(v) [v tag] + 1"]);
-        assert_eq!(expand("int b = BIG(w);", &t).unwrap(), "int b = [w tag] + 1;");
+        assert_eq!(
+            expand("int b = BIG(w);", &t).unwrap(),
+            "int b = [w tag] + 1;"
+        );
     }
 
     #[test]
@@ -986,14 +1514,14 @@ mod tests {
     }
 
     #[test]
-    fn body_has_jeti_detection() {
-        assert!(body_has_jeti_syntax("[v tag]"));
-        assert!(body_has_jeti_syntax("do { [v tag]; } while (0)"));
-        assert!(body_has_jeti_syntax("@throw e"));
-        assert!(body_has_jeti_syntax("^{ return 1; }"));
-        assert!(!body_has_jeti_syntax("tab[x]"));
-        assert!(!body_has_jeti_syntax("((int *)p)[i]"));
-        assert!(!body_has_jeti_syntax("a[i] + b[j]"));
+    fn body_has_tuzo_detection() {
+        assert!(body_has_tuzo_syntax("[v tag]"));
+        assert!(body_has_tuzo_syntax("do { [v tag]; } while (0)"));
+        assert!(body_has_tuzo_syntax("@throw e"));
+        assert!(body_has_tuzo_syntax("^{ return 1; }"));
+        assert!(!body_has_tuzo_syntax("tab[x]"));
+        assert!(!body_has_tuzo_syntax("((int *)p)[i]"));
+        assert!(!body_has_tuzo_syntax("a[i] + b[j]"));
     }
 
     #[test]
@@ -1002,19 +1530,29 @@ mod tests {
         // between arguments is whitespace, not a terminator. The scan pulls the
         // next source line in and expands the call as a whole.
         let t = tbl(&["#define SEND(v) [v tag]"]);
-        assert_eq!(expand("int x = SEND(\n  p);", &t).unwrap(), "int x = [p tag];");
+        assert_eq!(
+            expand("int x = SEND(\n  p);", &t).unwrap(),
+            "int x = [p tag];"
+        );
         let t2 = tbl(&["#define ADD(a, b) ((a) + (b))"]);
-        assert_eq!(expand("int s = ADD(1,\n            2);", &t2).unwrap(),
-            "int s = ((1) + (2));");
+        assert_eq!(
+            expand("int s = ADD(1,\n            2);", &t2).unwrap(),
+            "int s = ((1) + (2));"
+        );
         let t3 = tbl(&["#define ADD3(a, b, c) ((a) + (b) + (c))"]);
-        assert_eq!(expand("int s = ADD3(1,\n2,\n3);", &t3).unwrap(),
-            "int s = ((1) + (2) + (3));");
+        assert_eq!(
+            expand("int s = ADD3(1,\n2,\n3);", &t3).unwrap(),
+            "int s = ((1) + (2) + (3));"
+        );
     }
 
     #[test]
     fn nested_call_spanning_lines() {
         let t = tbl(&["#define ID(v) v", "#define SEND(v) [v tag]"]);
-        assert_eq!(expand("int x = ID(\n  SEND(\n    q));", &t).unwrap(), "int x = [q tag];");
+        assert_eq!(
+            expand("int x = ID(\n  SEND(\n    q));", &t).unwrap(),
+            "int x = [q tag];"
+        );
     }
 
     #[test]
@@ -1038,11 +1576,23 @@ mod tests {
         let (text, map) = expand_mapped("x SHORT y\n", &t).unwrap();
         assert_eq!(text, "x 0123456789 y\n");
         assert_eq!(map[0].src_line, 1);
-        assert_eq!(map[0].segs, vec![
-            Seg { len: 2, kind: SegKind::Verbatim { src_col: 1 } },
-            Seg { len: 10, kind: SegKind::Invocation { col: 3 } },
-            Seg { len: 2, kind: SegKind::Verbatim { src_col: 8 } },
-        ]);
+        assert_eq!(
+            map[0].segs,
+            vec![
+                Seg {
+                    len: 2,
+                    kind: SegKind::Verbatim { src_col: 1 }
+                },
+                Seg {
+                    len: 10,
+                    kind: SegKind::Invocation { col: 3 }
+                },
+                Seg {
+                    len: 2,
+                    kind: SegKind::Verbatim { src_col: 8 }
+                },
+            ]
+        );
     }
 
     #[test]
@@ -1072,15 +1622,16 @@ mod tests {
     }
 
     #[test]
-    fn pragma_in_macro_body_is_error() {
-        // `_Pragma` takes effect at the *invocation* site (§6.10.9), a position
-        // the source-level expander cannot place — so expanding the macro is a
-        // clear error instead of dropping the pragma somewhere harmless-looking.
+    fn pragma_in_macro_body_survives_at_the_invocation_site() {
+        // `_Pragma` (§6.10.9) takes effect where the macro is invoked, so the
+        // expansion keeps the operator verbatim at that position; the consumer
+        // that can act on a pragma (the parser skips it, the C compiler sees
+        // the original header text) receives it in the right place. Apple's
+        // os/availability.h builds API_*_BEGIN this way.
         let t = tbl(&["#define PUSH _Pragma(\"clang diagnostic push\")"]);
-        let e = expand("PUSH int x = 1;", &t).unwrap_err();
-        assert!(e.contains("PUSH"), "{}", e);
-        assert!(e.contains("_Pragma"), "{}", e);
-        assert!(e.contains("own source line"), "{}", e);
+        let out = expand("PUSH int x = 1;", &t).unwrap();
+        let compact: String = out.chars().filter(|c| !c.is_whitespace()).collect();
+        assert_eq!(compact, "_Pragma(\"clangdiagnosticpush\")intx=1;");
     }
 
     #[test]

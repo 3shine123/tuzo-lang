@@ -1,9 +1,9 @@
 // test_cst_visit — CST visitor + validation tests
 
-#include "jeti/lexer.h"
-#include "jeti/parser.h"
-#include "jeti/cst.h"
-#include "jeti/cst_visit.h"
+#include "tuzo/lexer.h"
+#include "tuzo/parser.h"
+#include "tuzo/cst.h"
+#include "tuzo/cst_visit.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

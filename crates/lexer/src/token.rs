@@ -186,6 +186,8 @@ pub enum KeywordKind {
     Double,
     /// C99 `_Complex` — always follows `float`/`double` in a type specifier.
     Complex,
+    /// C11 `_Atomic` type specifier or qualifier.
+    Atomic,
     Signed,
     Unsigned,
     Const,
@@ -211,6 +213,9 @@ pub enum KeywordKind {
 
     Extension,
     Alignof,
+    Alignas,
+    /// C11 `_Generic` generic selection (§6.5.1).
+    Generic,
 
     None,
 }
@@ -230,7 +235,10 @@ pub struct Token {
     /// draw a real range instead of a caret (LSP hopover/definition).
     pub end_line: usize,
     pub end_col: usize,
-    pub char_val: u8,
+    /// Value of a character constant. Wide enough for multi-character
+    /// constants (`'ntlm'`), which C types as `int`; single characters keep
+    /// their byte value.
+    pub char_val: i64,
     /// Integer-literal suffix flags, recorded by the lexer and stripped from
     /// the token text (text stays `7` for `7L`, so every text-based consumer
     /// is unaffected). Bit 1 = `u`/`U`, bit 2 = `l`/`L`, bit 4 = `ll`/`LL`.

@@ -1,8 +1,8 @@
-#include "jeti/parser.h"
-#include "jeti/lexer.h"
-#include "jeti/cst.h"
-#include "jeti/symbol.h"
-#include "jeti/binder.h"
+#include "tuzo/parser.h"
+#include "tuzo/lexer.h"
+#include "tuzo/cst.h"
+#include "tuzo/symbol.h"
+#include "tuzo/binder.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -16,7 +16,7 @@ static int passed = 0;
 
 static symbol_table_t *parse_and_bind(const char *src) {
     lexer_t lexer;
-    lexer_init(&lexer, src, strlen(src), "test.jeti");
+    lexer_init(&lexer, src, strlen(src), "test.tuzo");
     parser_t *p = parser_create(&lexer);
     translation_unit_t *unit = parser_parse_translation_unit(p);
     parser_destroy(p);
@@ -111,7 +111,7 @@ static void test_category_conflict(void) {
         "@end";
 
     lexer_t lexer;
-    lexer_init(&lexer, src, strlen(src), "test.jeti");
+    lexer_init(&lexer, src, strlen(src), "test.tuzo");
     parser_t *p = parser_create(&lexer);
     translation_unit_t *unit = parser_parse_translation_unit(p);
     symbol_table_t *st = symtab_alloc();

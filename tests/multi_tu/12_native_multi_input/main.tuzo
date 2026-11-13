@@ -1,0 +1,13 @@
+#import "model.htu"
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+/* client TU: sees only the .htu, never lib.tuzo */
+int main() {
+    Greeter *g = [[Greeter alloc] init];
+    printf("%s\n", [g greeting:"world"]);
+    printf("count=%d\n", [g count]);
+    printf("helper=%d\n", GreeterHelper(41));
+    tuzo_release(g);
+    return 0;
+}

@@ -166,7 +166,10 @@ tuzoc map to-c    app.tuzo.map src/main.tuzo:42    # Tuzo breakpoint   -> every 
   shell commands, or file paths. Spell Tuzo source extensions using ASCII letters only.
 - **C superset iron law:** Tuzo must remain a C superset. Never break legal C or
   existing tuzo syntax while adding checks; C-level warnings only add diagnostics,
-  never change parsing paths.
+  never change parsing paths. C23 scope, semantic boundaries, phase gates, and
+  provenance requirements are frozen in `docs/plans/c23_frontend_contract.md`;
+  consult it before C23 implementation. In particular, translated/adapted pycparser
+  code requires per-file provenance and BSD-3-Clause review before merging.
 - **Verify before claiming done:** judge "feature works / not implemented" with a
   minimal probe first (past "not implemented" verdicts were disproven by probes);
   before reporting success run the regression baselines (`cargo test --workspace`,

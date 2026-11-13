@@ -14,8 +14,8 @@
 //! has both.
 //!
 //! Flags are read with [`crate::apply_flags`] — the same parser as the server's
-//! own command line — so `-fno-jeti-arc` means one thing everywhere. A database
-//! entry is a full command line (`jetic -I include -fno-jeti-arc src/a.jeti`),
+//! own command line — so `-fno-tuzo-arc` means one thing everywhere. A database
+//! entry is a full command line (`tuzoc -I include -fno-tuzo-arc src/a.tuzo`),
 //! so a single parser covers it, and relative `-I` paths resolve against the
 //! entry's own `directory`, as the format requires.
 
@@ -121,7 +121,8 @@ impl ConfigCache {
         }
         let text = std::fs::read_to_string(path).ok()?;
         let entries = parse_database(&text)?;
-        self.databases.insert(path.to_path_buf(), (modified, entries.clone()));
+        self.databases
+            .insert(path.to_path_buf(), (modified, entries.clone()));
         Some(entries)
     }
 
@@ -129,7 +130,7 @@ impl ConfigCache {
     /// argument (clangd's rule — `-I src` on one line is a single argument, which
     /// is why the joined form is trimmed).
     ///
-    /// `#` starts a comment. That is a jetic extension: clangd reads the same
+    /// `#` starts a comment. That is a tuzoc extension: clangd reads the same
     /// file and passes every line to the compiler, so a comment line would make
     /// *its* command unusable — a directory shared with clangd should keep
     /// comments out of this file.
@@ -147,7 +148,7 @@ impl ConfigCache {
         }
         // A synthetic argv: the first entry is the "compiler", which
         // `apply_flags` skips.
-        let mut argv = vec!["jetic".to_string()];
+        let mut argv = vec!["tuzoc".to_string()];
         argv.extend(arguments);
         let mut options = AnalysisOptions::default();
         options.search_dirs.clear();
@@ -189,7 +190,10 @@ fn closest_entry(entries: &[DbEntry], document: &Path) -> Option<DbEntry> {
     }
     let mut best: Option<&DbEntry> = None;
     let mut best_depth = 0;
-    for entry in entries.iter().filter(|entry| document.starts_with(&entry.directory)) {
+    for entry in entries
+        .iter()
+        .filter(|entry| document.starts_with(&entry.directory))
+    {
         let depth = entry.directory.components().count();
         if best.is_none() || depth > best_depth {
             best = Some(entry);
@@ -216,13 +220,15 @@ fn parse_database(text: &str) -> Option<Vec<DbEntry>> {
                     .map(canonical)
                     .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
                 let arguments: Vec<String> = match entry.get("arguments") {
-                    Some(Value::Array(items)) => {
-                        items.iter().filter_map(Value::as_str).map(str::to_string).collect()
-                    }
+                    Some(Value::Array(items)) => items
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect(),
                     // Either `command` is the spelling used, or `arguments` is
                     // absent: `command` is a shell line, and splitting on
                     // whitespace is what clangd does (quoting is rare enough in
-                    // a Jeti build to not warrant a shell parser).
+                    // a Tuzo build to not warrant a shell parser).
                     _ => match entry.get("command").and_then(Value::as_str) {
                         Some(command) => command.split_whitespace().map(str::to_string).collect(),
                         None => return None,
@@ -232,7 +238,11 @@ fn parse_database(text: &str) -> Option<Vec<DbEntry>> {
                 // `-I` path.
                 let path = Path::new(file);
                 Some(DbEntry {
-                    file: if path.is_absolute() { path.to_path_buf() } else { directory.join(path) },
+                    file: if path.is_absolute() {
+                        path.to_path_buf()
+                    } else {
+                        directory.join(path)
+                    },
                     directory,
                     arguments,
                 })
@@ -280,13 +290,16 @@ mod tests {
 
     #[test]
     fn a_flags_file_applies_to_every_document_below_it() {
-        let root = std::env::temp_dir().join("jeti_lsp_config_flags");
+        let root = std::env::temp_dir().join("tuzo_lsp_config_flags");
         let _ = std::fs::remove_dir_all(&root);
-        write(&root.join("compile_flags.txt"), "-I include\n-fno-jeti-arc\n\n-g\n");
-        write(&root.join("src/deep/a.jeti"), "");
+        write(
+            &root.join("compile_flags.txt"),
+            "-I include\n-fno-tuzo-arc\n\n-g\n",
+        );
+        write(&root.join("src/deep/a.tuzo"), "");
 
         let mut cache = ConfigCache::default();
-        let document = root.join("src/deep/a.jeti").to_string_lossy().to_string();
+        let document = root.join("src/deep/a.tuzo").to_string_lossy().to_string();
         let flags = cache.flags_for(&document, None).expect("flags");
         assert!(flags.no_arc);
         assert!(!flags.no_checker);
@@ -298,22 +311,25 @@ mod tests {
 
     #[test]
     fn comments_let_a_flag_sit_there_until_it_is_wanted() {
-        let root = std::env::temp_dir().join("jeti_lsp_config_comments");
+        let root = std::env::temp_dir().join("tuzo_lsp_config_comments");
         let _ = std::fs::remove_dir_all(&root);
         write(
             &root.join("compile_flags.txt"),
-            "# kept here until the project moves to MRC\n# -fno-jeti-arc\n",
+            "# kept here until the project moves to MRC\n# -fno-tuzo-arc\n",
         );
-        write(&root.join("src/a.jeti"), "");
+        write(&root.join("src/a.tuzo"), "");
 
         let mut cache = ConfigCache::default();
-        let document = root.join("src/a.jeti").to_string_lossy().to_string();
+        let document = root.join("src/a.tuzo").to_string_lossy().to_string();
         // Nothing but comments: the project has said nothing, so the editor's
         // own settings stand.
         assert!(cache.flags_for(&document, None).is_none());
 
         // Uncommenting is all it takes.
-        write(&root.join("compile_flags.txt"), "# -fno-jeti-arc\n-fno-jeti-arc\n");
+        write(
+            &root.join("compile_flags.txt"),
+            "# -fno-tuzo-arc\n-fno-tuzo-arc\n",
+        );
         let flags = cache.flags_for(&document, None).expect("flags");
         assert!(flags.no_arc);
         let _ = std::fs::remove_dir_all(&root);
@@ -321,42 +337,50 @@ mod tests {
 
     #[test]
     fn a_joined_include_path_is_trimmed() {
-        let root = std::env::temp_dir().join("jeti_lsp_config_joined");
+        let root = std::env::temp_dir().join("tuzo_lsp_config_joined");
         let _ = std::fs::remove_dir_all(&root);
         // One argument per line, so a space after `-I` is part of the same line.
         write(&root.join("compile_flags.txt"), "-I include\n-Isrc\n");
-        write(&root.join("src/a.jeti"), "");
+        write(&root.join("src/a.tuzo"), "");
 
         let mut cache = ConfigCache::default();
         let flags = cache
-            .flags_for(&root.join("src/a.jeti").to_string_lossy(), None)
+            .flags_for(&root.join("src/a.tuzo").to_string_lossy(), None)
             .expect("flags");
         assert_eq!(flags.search_dirs.len(), 2, "{:?}", flags.search_dirs);
-        assert!(flags.search_dirs[0].ends_with("include"), "{:?}", flags.search_dirs);
-        assert!(flags.search_dirs[1].ends_with("src"), "{:?}", flags.search_dirs);
+        assert!(
+            flags.search_dirs[0].ends_with("include"),
+            "{:?}",
+            flags.search_dirs
+        );
+        assert!(
+            flags.search_dirs[1].ends_with("src"),
+            "{:?}",
+            flags.search_dirs
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_database_entry_wins_for_its_own_file() {
-        let root = std::env::temp_dir().join("jeti_lsp_config_db");
+        let root = std::env::temp_dir().join("tuzo_lsp_config_db");
         let _ = std::fs::remove_dir_all(&root);
         let database = format!(
             r#"[
-              {{ "directory": "{root}", "file": "src/a.jeti",
-                 "arguments": ["jetic", "-I", "include", "-fno-jeti-arc", "src/a.jeti", "-o", "a"] }},
-              {{ "directory": "{root}", "file": "src/b.jeti",
-                 "command": "jetic -I other -eh legacy src/b.jeti" }}
+              {{ "directory": "{root}", "file": "src/a.tuzo",
+                 "arguments": ["tuzoc", "-I", "include", "-fno-tuzo-arc", "src/a.tuzo", "-o", "a"] }},
+              {{ "directory": "{root}", "file": "src/b.tuzo",
+                 "command": "tuzoc -I other -eh legacy src/b.tuzo" }}
             ]"#,
             root = root.display()
         );
         write(&root.join("compile_commands.json"), &database);
-        write(&root.join("src/a.jeti"), "");
-        write(&root.join("src/b.jeti"), "");
+        write(&root.join("src/a.tuzo"), "");
+        write(&root.join("src/b.tuzo"), "");
 
         let mut cache = ConfigCache::default();
         let a = cache
-            .flags_for(&root.join("src/a.jeti").to_string_lossy(), None)
+            .flags_for(&root.join("src/a.tuzo").to_string_lossy(), None)
             .expect("a's flags");
         assert!(a.no_arc);
         assert_eq!(a.search_dirs.len(), 1);
@@ -364,7 +388,7 @@ mod tests {
         assert_eq!(a.eh_checked, Some(true), "no -eh means the default backend");
 
         let b = cache
-            .flags_for(&root.join("src/b.jeti").to_string_lossy(), None)
+            .flags_for(&root.join("src/b.tuzo").to_string_lossy(), None)
             .expect("b's flags");
         assert!(!b.no_arc);
         assert_eq!(b.eh_checked, Some(false), "-eh legacy");
@@ -373,7 +397,7 @@ mod tests {
         // A file the database does not name uses its closest entry's flags --
         // and `-o`'s value is never mistaken for a directory.
         let c = cache
-            .flags_for(&root.join("src/new.jeti").to_string_lossy(), None)
+            .flags_for(&root.join("src/new.tuzo").to_string_lossy(), None)
             .expect("inferred flags");
         assert!(c.no_arc);
         assert_eq!(c.search_dirs.len(), 1);
@@ -382,16 +406,21 @@ mod tests {
 
     #[test]
     fn the_search_stops_at_the_workspace_root() {
-        let root = std::env::temp_dir().join("jeti_lsp_config_root");
+        let root = std::env::temp_dir().join("tuzo_lsp_config_root");
         let _ = std::fs::remove_dir_all(&root);
         // Outside the workspace: the flags file above the root must not apply.
-        write(&root.join("compile_flags.txt"), "-fno-jeti-arc\n");
-        write(&root.join("project/src/a.jeti"), "");
+        write(&root.join("compile_flags.txt"), "-fno-tuzo-arc\n");
+        write(&root.join("project/src/a.tuzo"), "");
 
         let mut cache = ConfigCache::default();
-        let document = root.join("project/src/a.jeti").to_string_lossy().to_string();
+        let document = root
+            .join("project/src/a.tuzo")
+            .to_string_lossy()
+            .to_string();
         let workspace = root.join("project");
-        assert!(cache.flags_for(&document, Some(&workspace.to_string_lossy())).is_none());
+        assert!(cache
+            .flags_for(&document, Some(&workspace.to_string_lossy()))
+            .is_none());
         assert!(cache.flags_for(&document, None).is_some());
         let _ = std::fs::remove_dir_all(&root);
     }

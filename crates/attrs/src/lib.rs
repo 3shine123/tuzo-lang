@@ -4,10 +4,10 @@
 // and a comment saying who will use it.
 #![deny(dead_code)]
 //! Attribute capability matrix used to gate which `__attribute__((...))`
-//! spellings jetic allows, driven by the `--backend` option.
+//! spellings tuzoc allows, driven by the `--backend` option.
 //!
 //! Classification rules (see `table.rs` for the data source):
-//!   - `portable` (default): only `AttrClass::Common`
+//!   - `ptuzoble` (default): only `AttrClass::Common`
 //!   - `clang`:              `Common` ∪ `ClangOnly`
 //!   - `gcc`:                `Common` ∪ `GccOnly`
 //!
@@ -36,7 +36,7 @@ pub enum AttrClass {
 pub enum Backend {
     /// Output must compile with both gcc and clang (only `Common` attributes).
     #[default]
-    Portable,
+    Ptuzoble,
     /// Output only needs to compile with clang.
     Clang,
     /// Output only needs to compile with gcc.
@@ -46,7 +46,7 @@ pub enum Backend {
 impl std::fmt::Display for Backend {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Backend::Portable => "portable",
+            Backend::Ptuzoble => "ptuzoble",
             Backend::Clang => "clang",
             Backend::Gcc => "gcc",
         })
@@ -56,7 +56,7 @@ impl std::fmt::Display for Backend {
 impl Backend {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
-            "portable" => Some(Backend::Portable),
+            "ptuzoble" => Some(Backend::Ptuzoble),
             "clang" => Some(Backend::Clang),
             "gcc" => Some(Backend::Gcc),
             _ => None,
@@ -113,7 +113,7 @@ mod tests {
 
     #[test]
     fn common_attrs_pass_everywhere() {
-        for backend in [Backend::Portable, Backend::Clang, Backend::Gcc] {
+        for backend in [Backend::Ptuzoble, Backend::Clang, Backend::Gcc] {
             assert_eq!(disposition("packed", backend), AttrDisposition::Pass);
             assert_eq!(disposition("visibility", backend), AttrDisposition::Pass);
             assert_eq!(disposition("destructor", backend), AttrDisposition::Pass);
@@ -122,22 +122,37 @@ mod tests {
 
     #[test]
     fn clang_only_gated() {
-        assert_eq!(disposition("availability", Backend::Portable), AttrDisposition::Error);
-        assert_eq!(disposition("availability", Backend::Gcc), AttrDisposition::Error);
-        assert_eq!(disposition("availability", Backend::Clang), AttrDisposition::Pass);
+        assert_eq!(
+            disposition("availability", Backend::Ptuzoble),
+            AttrDisposition::Error
+        );
+        assert_eq!(
+            disposition("availability", Backend::Gcc),
+            AttrDisposition::Error
+        );
+        assert_eq!(
+            disposition("availability", Backend::Clang),
+            AttrDisposition::Pass
+        );
     }
 
     #[test]
     fn gcc_only_gated() {
-        assert_eq!(disposition("strub", Backend::Portable), AttrDisposition::Error);
+        assert_eq!(
+            disposition("strub", Backend::Ptuzoble),
+            AttrDisposition::Error
+        );
         assert_eq!(disposition("strub", Backend::Clang), AttrDisposition::Error);
         assert_eq!(disposition("strub", Backend::Gcc), AttrDisposition::Pass);
     }
 
     #[test]
     fn unknown_warns_not_errors() {
-        for backend in [Backend::Portable, Backend::Clang, Backend::Gcc] {
-            assert_eq!(disposition("zzz_no_such_attr", backend), AttrDisposition::Warn);
+        for backend in [Backend::Ptuzoble, Backend::Clang, Backend::Gcc] {
+            assert_eq!(
+                disposition("zzz_no_such_attr", backend),
+                AttrDisposition::Warn
+            );
         }
     }
 

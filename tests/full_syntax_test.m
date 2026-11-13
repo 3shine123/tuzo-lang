@@ -1,21 +1,21 @@
-// full_syntax_test.m —— full_syntax_test.jeti 的纯 Objective-C 对照版（单文件）
+// full_syntax_test.m —— full_syntax_test.tuzo 的纯 Objective-C 对照版（单文件）
 //
-// 目的：同一份语法汇测，去掉全部 jeti 专属语法后，用真实 clang / Apple
+// 目的：同一份语法汇测，去掉全部 tuzo 专属语法后，用真实 clang / Apple
 // Foundation 编译运行，作为"语法确实只是 C/ObjC"的对照验证。
 //
-// 覆盖（与 .jeti 对应，节号保留原编号，jeti 专属节标注"已删"）：
-//   §1 C 超集基础（1.10 的 struct 值比较是 jeti 改写 extension，已删）
+// 覆盖（与 .tuzo 对应，节号保留原编号，tuzo 专属节标注"已删"）：
+//   §1 C 超集基础（1.10 的 struct 值比较是 tuzo 改写 extension，已删）
 //   §2 类 / 继承 / 协议 / 轻量泛型 / 容器 / 分发三件套 / variadic
-//      （@namespace/@using 为 jeti 专属，已删；类名改为全局名）
+//      （@namespace/@using 为 tuzo 专属，已删；类名改为全局名）
 //   §3 表达式全家：装箱/容器字面量 / block / @selector / 运算符
 //   §4 控制流：for-in / try / synchronized / autoreleasepool / __weak
-//      （switch 模式匹配 4.4–4.7、@defer 4.13–4.14、@noarc 4.15 为 jeti
+//      （switch 模式匹配 4.4–4.7、@defer 4.13–4.14、@noarc 4.15 为 tuzo
 //      专属，已删）
 //   §5 nullability 全位 / 内联 asm / Foundation 走查
-//      （throws 注解 5.6 声明位、async/await 5.7 与整个 5.10 为 jeti
+//      （throws 注解 5.6 声明位、async/await 5.7 与整个 5.10 为 tuzo
 //      专属，已删；
 //       @try/@throw/@catch 语句位是 ObjC 原生，保留）
-//   1.19 外部汇编依赖 tests/full_syntax_test.s，此处不链 .s，已删（.jeti
+//   1.19 外部汇编依赖 tests/full_syntax_test.s，此处不链 .s，已删（.tuzo
 //   版覆盖）
 //
 // 编译（真 clang）：
@@ -74,7 +74,7 @@ struct FsPacked {
 static int fs_format_fn(const char *fmt, ...)
         __attribute__((format(printf, 1, 2)));
 
-// struct（值 == 比较为 jeti extension，此版只有指针比较目标）
+// struct（值 == 比较为 tuzo extension，此版只有指针比较目标）
 struct FsPoint {
     int x;
     int y;
@@ -149,7 +149,7 @@ static void sec1_c_superset(void) {
     }
     printf("1.7 enum %s(%d)\n", ms, (int)mode);
 
-    // 设计初始化器（1.10 的 struct == 是 jeti extension，此处跳过该编号）
+    // 设计初始化器（1.10 的 struct == 是 tuzo extension，此处跳过该编号）
     struct FsPoint p1 = {.x = 1, .y = 2};           // ① 完整指定
     struct FsPoint p2 = {.y = 5};                   // ② 部分+零填充
     struct FsPoint p3 = {.x = 1, 7};                // ③ 位置+指定混合
@@ -162,7 +162,7 @@ static void sec1_c_superset(void) {
     struct FsPoint p4 = (struct FsPoint){.x = 8, .y = 9};
     printf("1.9 compound %d\n", p4.x * p4.y);
 
-    // （1.10 已删：struct 值 == / != 是 jeti checker 改写，非 C/ObjC 语法）
+    // （1.10 已删：struct 值 == / != 是 tuzo checker 改写，非 C/ObjC 语法）
     // 指针身份比较
     printf("1.11 ptreq %d\n", (void *)&p1 == (void *)&p1);
 
@@ -235,7 +235,7 @@ static void sec1_c_superset(void) {
 
 // ═══════════════════════════════════════════════════════════════════
 // §2  类 / 继承 / 协议 / 轻量泛型 / 容器 / 分发三件套 / variadic
-//     （.jeti 的 @namespace/@using 全部删除，类取全局名）
+//     （.tuzo 的 @namespace/@using 全部删除，类取全局名）
 // ═══════════════════════════════════════════════════════════════════
 
 // 协议：required + optional + 父协议链（Colored < Drawable）
@@ -292,7 +292,7 @@ static void sec1_c_superset(void) {
 }
 @end
 
-// 基类（.jeti 里在命名空间内）
+// 基类（.tuzo 里在命名空间内）
 @interface FsRenderable : NSObject
 - (int)render;
 @end
@@ -573,7 +573,7 @@ static void sec3_expressions(void) {
 
 // ═══════════════════════════════════════════════════════════════════
 // §4  控制流 + 运行时块：for-in / try / synchronized / autoreleasepool / weak
-//     （4.4–4.7 switch 模式、4.13–4.14 @defer、4.15 @noarc 为 jeti 专属，已删）
+//     （4.4–4.7 switch 模式、4.13–4.14 @defer、4.15 @noarc 为 tuzo 专属，已删）
 // ═══════════════════════════════════════════════════════════════════
 
 // typed catch 链的两个异常类（类型不同 → isa 依次匹配）
@@ -631,7 +631,7 @@ static void sec4_control_runtime(void) {
     printf("4.3 loops %d %d %d\n", w, dw, cont);
 
     // （4.4–4.7 已删：switch 模式匹配（Bind 臂/字面量臂/比较臂/when
-    // 守卫/多值常量） 是 jeti 专属，ObjC switch 只接受整型常量——见 1.7）
+    // 守卫/多值常量） 是 tuzo 专属，ObjC switch 只接受整型常量——见 1.7）
 
     // 4.8 @try/@catch（typed 链）/ @finally 恒执行
     // typed @catch 按 isa 链匹配：父类臂接住子类实例；第一个匹配臂消费异常
@@ -697,8 +697,8 @@ static void sec4_control_runtime(void) {
     printf("4.12 pool %d\n", pooled);
     
 
-    // （4.13–4.14 已删：@defer 是 jeti 专属；ObjC 对应惯用法是 @try/@finally）
-    // （4.15 已删：@noarc 块是 jeti 专属；本文件面向 -fobjc-arc 编译）
+    // （4.13–4.14 已删：@defer 是 tuzo 专属；ObjC 对应惯用法是 @try/@finally）
+    // （4.15 已删：@noarc 块是 tuzo 专属；本文件面向 -fobjc-arc 编译）
 
     // 4.16/4.17 __weak：置 nil 源对象后 weak 引用清零（zeroing weak）
     // ARC 下源对象是 owned（alloc+init = +1，作用域尾注入 release → dealloc →
@@ -714,7 +714,7 @@ static void sec4_control_runtime(void) {
 
 // ═══════════════════════════════════════════════════════════════════
 // §5  nullability 全位 / 内联 asm / Foundation 走查
-//     （throws 注解声明位、async/await 全部为 jeti 专属，已删；
+//     （throws 注解声明位、async/await 全部为 tuzo 专属，已删；
 //      @try/@throw/@catch 语句位是 ObjC 原生，保留）
 // ═══════════════════════════════════════════════════════════════════
 
@@ -782,7 +782,7 @@ NS_ASSUME_NONNULL_END
 }
 @end
 
-// thrower：@throw 语句 + 调用方 @try/@catch（throws 声明注解为 jeti
+// thrower：@throw 语句 + 调用方 @try/@catch（throws 声明注解为 tuzo
 // 专属，已删）
 @interface FsParser : NSObject
 - (int)strictParse:(NSString *)s;
@@ -849,7 +849,7 @@ static void sec5_misc(void) {
     }
     printf("5.6 throw %d\n", caught);
 
-    // （5.7 已删：async/await/blockOn 是 jeti 专属）
+    // （5.7 已删：async/await/blockOn 是 tuzo 专属）
 
     // 5.8 内联 asm：basic / extended(volatile+clobber) / 命名操作数 / 读写 /
     // asm goto
@@ -891,7 +891,7 @@ after:
            [[arrcp objectAtIndex:1] UTF8String]);
 }
 
-// （§5.10 已整节删：async × throws × 消息内 await 是 jeti 专属）
+// （§5.10 已整节删：async × throws × 消息内 await 是 tuzo 专属）
 
 // ─── main ─────────────────────────────────────────────────────────
 int main(void) {

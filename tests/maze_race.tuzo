@@ -1,0 +1,541 @@
+// tests/maze_race.tuzo —— 迷宫生成 + 三种找路算法对决
+//
+// 先生成一张完美迷宫（任意两点之间有且只有一条通路），再随机拆掉一些墙
+// 制造环路 —— 有环之后 S→E 就不止一条路，DFS 的「绕远」才会真的显现出来。
+// 然后让三种找路策略各走一遍，比较路线长度与工作量：
+//
+//   DFS  一条道走到黑 —— 撞墙才回头，不保证最短路，实现最简单
+//   BFS  像水一样漫开 —— 保证最短路，代价是漫过的格子多
+//   A*   朝终点方向使劲 —— 保证最短路，扩展的格子最少
+//
+// 为什么比「扩展节点数」而不是时间：时间是机器和负载相关的，会让输出每次
+// 不一样。扩展节点数是确定性指标，也正是算法比较里真正该看的东西。
+// 加参数 time 才会附加耗时（那时输出不再确定）。
+//
+// 程序自带一致性自检（任一条不成立就打印 FAIL 并以非零码退出）：
+//   ① BFS 与 A* 必须给出同样长度的路径 —— 两者都保证最短路
+//   ② DFS 的路径不可能比它们更短
+//
+// 用法:
+//   tuzoc run tests/maze_race.tuzo              # 跑内置演示
+//   tuzoc tests/maze_race.tuzo -o /tmp/maze
+//   /tmp/maze 20 12                             # 20x12 个单元格，随机种子 12
+//   /tmp/maze 20 12 7 time                      # 种子 7，并附上耗时
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <time.h>
+
+// 单元格数与网格尺寸上限（网格边长 = 单元格数 × 2 + 1）
+#define MAZE_MAX_CELLS 48
+#define MAZE_MAX_DIM   (MAZE_MAX_CELLS * 2 + 1)
+
+#define MAZE_WALL 1
+#define MAZE_OPEN 0
+
+static int g_failures = 0;
+
+@interface Maze : NPObject {
+@public
+    int _cellsW;
+    int _cellsH;
+    int _gw;                                    // 网格宽（含墙）
+    int _gh;
+    unsigned _rng;                              // 确定性 PRNG 状态
+    int _grid[MAZE_MAX_DIM][MAZE_MAX_DIM];      // 1 = 墙, 0 = 通路
+    int _visited[MAZE_MAX_CELLS][MAZE_MAX_CELLS];
+    int _dist[MAZE_MAX_DIM][MAZE_MAX_DIM];      // 兼作 visited 标记 / A* 的 g 值
+    int _closed[MAZE_MAX_DIM][MAZE_MAX_DIM];    // A* 的已扩展标记
+    int _parent[MAZE_MAX_DIM][MAZE_MAX_DIM];    // 父节点，编码为 py * _gw + px
+    int _frontX[MAZE_MAX_DIM * MAZE_MAX_DIM];   // 搜索前沿（栈或队列）
+    int _frontY[MAZE_MAX_DIM * MAZE_MAX_DIM];
+    int _pathX[MAZE_MAX_DIM * MAZE_MAX_DIM];    // 回溯出来的路径
+    int _pathY[MAZE_MAX_DIM * MAZE_MAX_DIM];
+    int _pathLen;                               // 路径上的格子数
+    int _expanded;                              // 扩展（弹出）过多少节点
+}
+- (Maze *)initWithWidth:(int)w height:(int)h seed:(unsigned)seed;
+- (unsigned)nextRandom;                         // xorshift32，跨平台确定
+- (void)generate;                               // 递归回溯法挖迷宫
+- (void)braidPercent:(int)percent;              // 随机拆墙，给迷宫制造环路
+
+- (BOOL)openAtX:(int)x y:(int)y;
+- (void)resetSearch;
+- (int)solveDFS;
+- (int)solveBFS;
+- (int)solveAStar;
+- (void)reconstructPathFromX:(int)ex y:(int)ey;
+- (int)heuristicX:(int)x y:(int)y gx:(int)gx gy:(int)gy;
+
+- (void)printGrid;
+- (void)printPathOverlay;
+@end
+
+@implementation Maze
+
+- (Maze *)initWithWidth:(int)w height:(int)h seed:(unsigned)seed {
+    self = [super init];
+    if (self) {
+        _cellsW = w;
+        _cellsH = h;
+        // 种子为 0 时 xorshift 会锁死，兜一个非零值
+        _rng = (seed != 0) ? seed : 0x9E3779B9u;
+    }
+    return self;
+}
+
+- (unsigned)nextRandom {
+    unsigned x = _rng;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    _rng = x;
+    return x;
+}
+
+- (void)generate {
+    _gw = _cellsW * 2 + 1;
+    _gh = _cellsH * 2 + 1;
+
+    for (int y = 0; y < _gh; y++) {
+        for (int x = 0; x < _gw; x++) {
+            _grid[y][x] = MAZE_WALL;
+        }
+    }
+    for (int y = 0; y < _cellsH; y++) {
+        for (int x = 0; x < _cellsW; x++) {
+            _visited[y][x] = 0;
+        }
+    }
+
+    // 递归回溯法，用显式栈（单元格坐标压进 _frontX/_frontY）
+    int sp = 0;
+    _frontX[sp] = 0;
+    _frontY[sp] = 0;
+    sp++;
+    _visited[0][0] = 1;
+    _grid[1][1] = MAZE_OPEN;
+
+    while (sp > 0) {
+        int cx = _frontX[sp - 1];
+        int cy = _frontY[sp - 1];
+
+        // 收集还没挖过的邻居
+        int nbX[4];
+        int nbY[4];
+        int n = 0;
+        if (cy > 0 && !_visited[cy - 1][cx])            { nbX[n] = cx;     nbY[n] = cy - 1; n++; }
+        if (cy < _cellsH - 1 && !_visited[cy + 1][cx])  { nbX[n] = cx;     nbY[n] = cy + 1; n++; }
+        if (cx > 0 && !_visited[cy][cx - 1])            { nbX[n] = cx - 1; nbY[n] = cy;     n++; }
+        if (cx < _cellsW - 1 && !_visited[cy][cx + 1])  { nbX[n] = cx + 1; nbY[n] = cy;     n++; }
+
+        if (n == 0) {
+            sp--;                                   // 死胡同，退回上一个岔路
+            continue;
+        }
+
+        int pick = (int)([self nextRandom] % (unsigned)n);
+        int tx = nbX[pick];
+        int ty = nbY[pick];
+        _visited[ty][tx] = 1;
+        _grid[ty * 2 + 1][tx * 2 + 1] = MAZE_OPEN;          // 挖开目标单元格
+        _grid[cy + ty + 1][cx + tx + 1] = MAZE_OPEN;        // 拆掉两格之间的墙
+        _frontX[sp] = tx;
+        _frontY[sp] = ty;
+        sp++;
+    }
+}
+
+- (void)braidPercent:(int)percent {
+    // 完美迷宫里 S→E 只有一条路，三种算法必然走出同一个长度 —— 那没什么可比的。
+    // 随机拆掉一部分内墙制造环路，「不止一条路」之后差异才看得出来。
+    if (percent <= 0) { return; }
+    for (int j = 0; j < _cellsH; j++) {                 // 竖直内墙 (2i+2, 2j+1)
+        for (int i = 0; i < _cellsW - 1; i++) {
+            if ((int)([self nextRandom] % 100u) < percent) {
+                _grid[j * 2 + 1][i * 2 + 2] = MAZE_OPEN;
+            }
+        }
+    }
+    for (int j = 0; j < _cellsH - 1; j++) {             // 水平内墙 (2i+1, 2j+2)
+        for (int i = 0; i < _cellsW; i++) {
+            if ((int)([self nextRandom] % 100u) < percent) {
+                _grid[j * 2 + 2][i * 2 + 1] = MAZE_OPEN;
+            }
+        }
+    }
+}
+
+- (BOOL)openAtX:(int)x y:(int)y {
+    if (x < 0 || y < 0 || x >= _gw || y >= _gh) { return NO; }
+    return _grid[y][x] == MAZE_OPEN;
+}
+
+- (void)resetSearch {
+    for (int y = 0; y < _gh; y++) {
+        for (int x = 0; x < _gw; x++) {
+            _dist[y][x] = -1;
+            _closed[y][x] = 0;
+            _parent[y][x] = -1;
+        }
+    }
+    _pathLen = 0;
+    _expanded = 0;
+}
+
+- (int)heuristicX:(int)x y:(int)y gx:(int)gx gy:(int)gy {
+    int dx = x - gx;
+    if (dx < 0) { dx = -dx; }
+    int dy = y - gy;
+    if (dy < 0) { dy = -dy; }
+    return dx + dy;                      // 曼哈顿距离：只走四方向，绝不会高估
+}
+
+- (void)reconstructPathFromX:(int)ex y:(int)ey {
+    int n = 0;
+    int cx = ex;
+    int cy = ey;
+    while (1) {
+        _pathX[n] = cx;
+        _pathY[n] = cy;
+        n++;
+        int p = _parent[cy][cx];
+        if (p < 0) { break; }            // 走到起点（parent == -1）
+        cx = p % _gw;
+        cy = p / _gw;
+    }
+    for (int i = 0; i < n / 2; i++) {    // 反转成「起点 → 终点」
+        int tx = _pathX[i];
+        int ty = _pathY[i];
+        _pathX[i] = _pathX[n - 1 - i];
+        _pathY[i] = _pathY[n - 1 - i];
+        _pathX[n - 1 - i] = tx;
+        _pathY[n - 1 - i] = ty;
+    }
+    _pathLen = n;
+}
+
+// ── 一条道走到黑：栈式 DFS ────────────────────────────────────────
+// 撞墙才回头，先到终点就停。路径是合法通路，但不保证最短。
+- (int)solveDFS {
+    [self resetSearch];
+    int sx = 1, sy = 1;
+    int ex = _gw - 2, ey = _gh - 2;
+
+    int sp = 0;
+    _frontX[sp] = sx; _frontY[sp] = sy; sp++;
+    _dist[sy][sx] = 0;
+
+    while (sp > 0) {
+        sp--;
+        int cx = _frontX[sp];
+        int cy = _frontY[sp];
+        _expanded++;
+        if (cx == ex && cy == ey) { break; }
+
+        int nbX[4]; int nbY[4];
+        nbX[0] = cx;     nbY[0] = cy - 1;
+        nbX[1] = cx + 1; nbY[1] = cy;
+        nbX[2] = cx;     nbY[2] = cy + 1;
+        nbX[3] = cx - 1; nbY[3] = cy;
+        for (int i = 0; i < 4; i++) {
+            int nx = nbX[i];
+            int ny = nbY[i];
+            if (nx < 0 || ny < 0 || nx >= _gw || ny >= _gh) { continue; }
+            if (_grid[ny][nx] != MAZE_OPEN) { continue; }
+            if (_dist[ny][nx] >= 0) { continue; }        // 走过就不再走
+            _dist[ny][nx] = _dist[cy][cx] + 1;
+            _parent[ny][nx] = cy * _gw + cx;
+            _frontX[sp] = nx;
+            _frontY[sp] = ny;
+            sp++;
+        }
+    }
+
+    if (_dist[ey][ex] < 0) { _pathLen = 0; return 0; }
+    [self reconstructPathFromX:ex y:ey];
+    return _pathLen - 1;                 // 步数 = 路径格子数 - 1
+}
+
+// ── 像水一样漫开：BFS ────────────────────────────────────────────
+// 逐层向外扩，第一次碰到终点走的就是最短路。
+- (int)solveBFS {
+    [self resetSearch];
+    int sx = 1, sy = 1;
+    int ex = _gw - 2, ey = _gh - 2;
+
+    int head = 0;
+    int tail = 0;
+    _frontX[tail] = sx; _frontY[tail] = sy; tail++;
+    _dist[sy][sx] = 0;
+
+    while (head < tail) {
+        int cx = _frontX[head];
+        int cy = _frontY[head];
+        head++;
+        _expanded++;
+        if (cx == ex && cy == ey) { break; }
+
+        int nbX[4]; int nbY[4];
+        nbX[0] = cx;     nbY[0] = cy - 1;
+        nbX[1] = cx + 1; nbY[1] = cy;
+        nbX[2] = cx;     nbY[2] = cy + 1;
+        nbX[3] = cx - 1; nbY[3] = cy;
+        for (int i = 0; i < 4; i++) {
+            int nx = nbX[i];
+            int ny = nbY[i];
+            if (nx < 0 || ny < 0 || nx >= _gw || ny >= _gh) { continue; }
+            if (_grid[ny][nx] != MAZE_OPEN) { continue; }
+            if (_dist[ny][nx] >= 0) { continue; }        // 已入队
+            _dist[ny][nx] = _dist[cy][cx] + 1;
+            _parent[ny][nx] = cy * _gw + cx;
+            _frontX[tail] = nx;
+            _frontY[tail] = ny;
+            tail++;
+        }
+    }
+
+    if (_dist[ey][ex] < 0) { _pathLen = 0; return 0; }
+    [self reconstructPathFromX:ex y:ey];
+    return _pathLen - 1;
+}
+
+// ── 朝终点方向使劲：A* ───────────────────────────────────────────
+// 每一步挑「已走步数 + 离终点估计距离」最小的格子。曼哈顿距离不会高估，
+// 所以第一次弹出终点就是最短路；而且方向感让它扩展的格子远少于 BFS。
+// 前沿用数组线性扫最小值 —— 迷宫规模小，不值得上二叉堆。
+- (int)solveAStar {
+    [self resetSearch];
+    int sx = 1, sy = 1;
+    int ex = _gw - 2, ey = _gh - 2;
+
+    int openCount = 0;
+    _frontX[openCount] = sx; _frontY[openCount] = sy; openCount++;
+    _dist[sy][sx] = 0;
+
+    while (openCount > 0) {
+        int best = 0;
+        int bestF = _dist[_frontY[0]][_frontX[0]] + [self heuristicX:_frontX[0] y:_frontY[0] gx:ex gy:ey];
+        for (int i = 1; i < openCount; i++) {
+            int f = _dist[_frontY[i]][_frontX[i]] + [self heuristicX:_frontX[i] y:_frontY[i] gx:ex gy:ey];
+            if (f < bestF) { bestF = f; best = i; }
+        }
+        int cx = _frontX[best];
+        int cy = _frontY[best];
+        openCount--;                                     // 用末尾元素填补被摘掉的位置
+        _frontX[best] = _frontX[openCount];
+        _frontY[best] = _frontY[openCount];
+
+        if (_closed[cy][cx]) { continue; }               // 懒删除：这个格子早被扩展过
+        _closed[cy][cx] = 1;
+        _expanded++;
+        if (cx == ex && cy == ey) { break; }
+
+        int nbX[4]; int nbY[4];
+        nbX[0] = cx;     nbY[0] = cy - 1;
+        nbX[1] = cx + 1; nbY[1] = cy;
+        nbX[2] = cx;     nbY[2] = cy + 1;
+        nbX[3] = cx - 1; nbY[3] = cy;
+        for (int i = 0; i < 4; i++) {
+            int nx = nbX[i];
+            int ny = nbY[i];
+            if (nx < 0 || ny < 0 || nx >= _gw || ny >= _gh) { continue; }
+            if (_grid[ny][nx] != MAZE_OPEN) { continue; }
+            if (_closed[ny][nx]) { continue; }
+            int ng = _dist[cy][cx] + 1;
+            if (_dist[ny][nx] >= 0 && ng >= _dist[ny][nx]) { continue; }
+            _dist[ny][nx] = ng;
+            _parent[ny][nx] = cy * _gw + cx;
+            // 已在前沿里就原地更新（我们每次从 _dist 重算 f），否则追加。
+            // 这样前沿条目数不会超过格子总数，不需要扩容。
+            int inFront = 0;
+            for (int k = 0; k < openCount; k++) {
+                if (_frontX[k] == nx && _frontY[k] == ny) { inFront = 1; break; }
+            }
+            if (!inFront) {
+                _frontX[openCount] = nx;
+                _frontY[openCount] = ny;
+                openCount++;
+            }
+        }
+    }
+
+    if (_dist[ey][ex] < 0) { _pathLen = 0; return 0; }
+    [self reconstructPathFromX:ex y:ey];
+    return _pathLen - 1;
+}
+
+// ── 打印 ────────────────────────────────────────────────────────
+- (void)printGrid {
+    int sx = 1, sy = 1;
+    int ex = _gw - 2, ey = _gh - 2;
+    for (int y = 0; y < _gh; y++) {
+        printf("   ");
+        for (int x = 0; x < _gw; x++) {
+            char c = '#';
+            if (_grid[y][x] == MAZE_OPEN) { c = ' '; }
+            if (x == sx && y == sy) { c = 'S'; }
+            if (x == ex && y == ey) { c = 'E'; }
+            printf("%c", c);
+        }
+        printf("\n");
+    }
+}
+
+- (void)printPathOverlay {
+    if (_pathLen == 0) {
+        printf("   （没找到路）\n");
+        return;
+    }
+    // 借 _dist 当临时标记表（1 = 在路径上）。下一次 resetSearch 会清掉。
+    for (int y = 0; y < _gh; y++) {
+        for (int x = 0; x < _gw; x++) { _dist[y][x] = 0; }
+    }
+    for (int i = 0; i < _pathLen; i++) { _dist[_pathY[i]][_pathX[i]] = 1; }
+
+    int sx = _pathX[0], sy = _pathY[0];
+    int ex = _pathX[_pathLen - 1], ey = _pathY[_pathLen - 1];
+    for (int y = 0; y < _gh; y++) {
+        printf("   ");
+        for (int x = 0; x < _gw; x++) {
+            char c = '#';
+            if (_grid[y][x] == MAZE_OPEN) { c = ' '; }
+            if (_grid[y][x] == MAZE_OPEN && _dist[y][x] == 1) { c = 'o'; }
+            if (x == sx && y == sy) { c = 'S'; }
+            if (x == ex && y == ey) { c = 'E'; }
+            printf("%c", c);
+        }
+        printf("\n");
+    }
+    printf("   （o 是走过的格子，共 %d 步）\n", _pathLen - 1);
+}
+
+@end
+
+// ────────────────────────────────────────────────────────────────
+// 一组对比：同一个迷宫，三种算法各走一遍
+// showGrid: 是否打印初始迷宫；showPaths: 0 不打路径 / 1 只打最短路 / 2 三种全打
+// ────────────────────────────────────────────────────────────────
+static void runCase(const char *title, int w, int h, unsigned seed, int braid,
+                    int showGrid, int showPaths, int wantTime) {
+    printf("\n===== %s =====\n", title);
+
+    Maze *m = [[Maze alloc] initWithWidth:w height:h seed:seed];
+    [m generate];
+    [m braidPercent:braid];
+    printf("迷宫 %d×%d 个单元格（网格 %d×%d），种子 %u，拆墙率 %d%%\n",
+           w, h, m->_gw, m->_gh, seed, braid);
+    if (showGrid) {
+        printf("初始迷宫（# 墙　空格通路　S 起点　E 终点）：\n");
+        [m printGrid];
+    }
+
+    clock_t t0 = clock();
+
+    int dfsLen = [m solveDFS];
+    int dfsExpanded = m->_expanded;
+    if (showPaths == 2) {
+        printf("\nDFS 一条道走到黑，走成这样：\n");
+        [m printPathOverlay];
+    }
+
+    int bfsLen = [m solveBFS];
+    int bfsExpanded = m->_expanded;
+    if (showPaths >= 1) {
+        printf("\nBFS 像水一样漫开，走出来的最短路：\n");
+        [m printPathOverlay];
+    }
+
+    int astarLen = [m solveAStar];
+    int astarExpanded = m->_expanded;
+    if (showPaths == 2) {
+        printf("\nA* 朝终点方向使劲，走出来的最短路：\n");
+        [m printPathOverlay];
+    }
+
+    clock_t t1 = clock();
+
+    printf("\n  [DFS] 路径 %4d 步，扩展 %5d 个格子   撞墙才回头，不保证最短\n",
+           dfsLen, dfsExpanded);
+    printf("  [BFS] 路径 %4d 步，扩展 %5d 个格子   像水漫开，保证最短\n",
+           bfsLen, bfsExpanded);
+    printf("  [A* ] 路径 %4d 步，扩展 %5d 个格子   朝终点使劲，保证最短\n",
+           astarLen, astarExpanded);
+
+    // ── 自检 ──
+    if (bfsLen != astarLen) {
+        printf("  FAIL: BFS 与 A* 都该给出最短路，却分别是 %d 与 %d\n", bfsLen, astarLen);
+        g_failures++;
+    }
+    if (dfsLen < bfsLen) {
+        printf("  FAIL: DFS 走出了比最短路还短的路（%d < %d），不可能\n", dfsLen, bfsLen);
+        g_failures++;
+    }
+    if (dfsLen > bfsLen) {
+        printf("  → DFS 比最短路多绕 %d 步（多 %.0f%%）\n",
+               dfsLen - bfsLen, 100.0 * (double)(dfsLen - bfsLen) / (double)bfsLen);
+    } else {
+        printf("  → DFS 这次正好撞上最短路（运气，它并不保证）\n");
+    }
+    if (bfsExpanded > 0 && astarExpanded < bfsExpanded) {
+        printf("  → A* 比 BFS 少扩展 %d 个格子（省了 %.0f%%），因为它知道终点在哪个方向\n",
+               bfsExpanded - astarExpanded,
+               100.0 * (double)(bfsExpanded - astarExpanded) / (double)bfsExpanded);
+    }
+    if (wantTime) {
+        printf("  三次求解合计耗时 %.3f ms（此项跟机器有关，所以默认不打印）\n",
+               1000.0 * (double)(t1 - t0) / (double)CLOCKS_PER_SEC);
+    }
+}
+
+int main(int argc, const char *argv[]) {
+    @autoreleasepool {
+        printf("==========================================================\n");
+        printf(" 迷宫生成 + 三种找路算法对决\n");
+        printf(" DFS 一条道走到黑 / BFS 像水一样漫开 / A* 朝终点方向使劲\n");
+        printf("==========================================================\n");
+
+        int w = 0;
+        int h = 0;
+        unsigned seed = 20261108u;
+        int wantTime = 0;
+        int positional = 0;
+        for (int i = 1; i < argc; i++) {
+            if (strcmp(argv[i], "time") == 0) { wantTime = 1; continue; }
+            int v = atoi(argv[i]);
+            if (positional == 0) { w = v; }
+            else if (positional == 1) { h = v; }
+            else if (positional == 2) { seed = (unsigned)v; }
+            positional++;
+        }
+
+        if (positional > 0) {
+            if (w < 2) { w = 2; }
+            if (w > MAZE_MAX_CELLS) { w = MAZE_MAX_CELLS; }
+            if (h < 2) { h = 2; }
+            if (h > MAZE_MAX_CELLS) { h = MAZE_MAX_CELLS; }
+            int paths = (w <= 12 && h <= 12) ? 2 : 1;
+            runCase("命令行指定", w, h, seed, 12, 1, paths, wantTime);
+        } else {
+            // 三种规模：小迷宫看得清每一步，大迷宫里 A* 的方向感才显出价值
+            runCase("演示 1：小迷宫，每一步都看得清", 8, 5, 1, 12, 1, 2, wantTime);
+            runCase("演示 2：中等迷宫，差距开始显现", 20, 12, 7, 12, 0, 1, wantTime);
+            runCase("演示 3：大迷宫，A* 的方向感最值钱", 45, 45, 42, 10, 0, 0, wantTime);
+        }
+
+        printf("\n==========================================================\n");
+        if (g_failures > 0) {
+            printf(" 自检失败 %d 项\n", g_failures);
+        } else {
+            printf(" 自检通过：BFS 与 A* 等长（都是最短路），DFS 不比它们短。\n");
+        }
+        printf(" 为什么比「扩展节点数」而不是时间：时间随机器和负载变，会让输出\n");
+        printf(" 每次都不一样；扩展节点数是算法本身的代价，才是该看的东西。\n");
+        if (argc == 1) {
+            printf(" 用法: %s [宽] [高] [种子] [time]\n", argv[0]);
+        }
+        printf("==========================================================\n");
+    }
+    return g_failures == 0 ? 0 : 1;
+}

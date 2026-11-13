@@ -1,6 +1,6 @@
 # 32_attributed_string — NPAttributedString
 
-**NPAttributedString** (`include/Foundation/NPAttributedString.hje/.jeti`) is the
+**NPAttributedString** (`include/Foundation/NPAttributedString.htu/.tuzo`) is the
 `NSAttributedString` port, a pure data layer: text plus a list of per-range
 attribute runs, with rendering left to libui. This case covers the **immutable**
 side (single-run construction and lookup); range writes live in

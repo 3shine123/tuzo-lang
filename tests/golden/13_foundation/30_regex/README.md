@@ -1,6 +1,6 @@
 # 30_regex — NPRegularExpression
 
-**NPRegularExpression** (`include/Foundation/NPRegularExpression.hje/.jeti`) is
+**NPRegularExpression** (`include/Foundation/NPRegularExpression.htu/.tuzo`) is
 the `NSRegularExpression` port, implemented as a **self-contained backtracking
 engine** with no ICU dependency (the plan explicitly allows a simplified engine
 for v1, with the unsupported surface written down instead of silently

@@ -1,0 +1,2 @@
+static inline int f(int x) { return unknown_thing; }
+int main(void) { return 0; }

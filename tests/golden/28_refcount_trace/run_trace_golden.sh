@@ -1,37 +1,37 @@
 #!/bin/bash
 # run_trace_golden.sh — run the refcount tracer (-trace-refcount) over
-# tests/golden/28_refcount_trace/*.jeti and diff the output against *.out.
+# tests/golden/28_refcount_trace/*.tuzo and diff the output against *.out.
 # Usage: ./run_trace_golden.sh
-#   JETIC    path to the jetic binary. Auto-detected: prefer an explicit $JETIC,
-#           then target/release/jetic, then target/debug/jetic. Auto-detection
+#   TUZOC    path to the tuzoc binary. Auto-detected: prefer an explicit $TUZOC,
+#           then target/release/tuzoc, then target/debug/tuzoc. Auto-detection
 #           matters because a stale binary silently produces line-number-only
 #           diffs that look like real regressions.
 set -u
 cd "$(dirname "$0")/../../.."
 
-if [[ -z "${JETIC:-}" ]]; then
-    for cand in target/release/jetic target/debug/jetic; do
-        if [[ -x "$cand" ]]; then JETIC="$cand"; break; fi
+if [[ -z "${TUZOC:-}" ]]; then
+    for cand in target/release/tuzoc target/debug/tuzoc; do
+        if [[ -x "$cand" ]]; then TUZOC="$cand"; break; fi
     done
 fi
-if [[ -z "${JETIC:-}" || ! -x "$JETIC" ]]; then
-    echo "error: jetic binary not found (build it, or set JETIC=)" >&2
+if [[ -z "${TUZOC:-}" || ! -x "$TUZOC" ]]; then
+    echo "error: tuzoc binary not found (build it, or set TUZOC=)" >&2
     exit 2
 fi
-echo "using jetic: $JETIC"
+echo "using tuzoc: $TUZOC"
 DIR=tests/golden/28_refcount_trace
 PASS=0
 FAIL=0
 
-for np in "$DIR"/*.jeti; do
-    out="${np%.jeti}.out"
+for np in "$DIR"/*.tuzo; do
+    out="${np%.tuzo}.out"
     if [[ ! -f "$out" ]]; then
         echo "SKIP  $np (no $out)"
         continue
     fi
     # trace with colors disabled for deterministic diffing
     tmp=/tmp/refcount_trace.$$.txt
-    "$JETIC" -trace-refcount -trace-no-color -trace-max-iters 2 "$np" > "$tmp" 2>&1
+    "$TUZOC" -trace-refcount -trace-no-color -trace-max-iters 2 "$np" > "$tmp" 2>&1
     rc=$?
     if [[ $rc -ne 0 ]]; then
         echo "FAIL  $np (tracer exit $rc)"

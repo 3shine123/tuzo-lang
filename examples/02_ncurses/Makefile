@@ -3,21 +3,21 @@
 # Run: make run
 # Debug memory corruption: make asan && ./ncurses_demo_asan
 
-JETIC = ../../target/debug/jetic
+TUZOC = ../../target/debug/tuzoc
 NCURSES ?= /opt/homebrew/opt/ncurses
 SAN = -fsanitize=address
 
 all: ncurses_demo
 
-ncurses_demo.c: ncurses_demo.jeti
-	$(JETIC) -rewrite-jeti ncurses_demo.jeti -o ncurses_demo.c -fno-jeti-arc
+ncurses_demo.c: ncurses_demo.tuzo
+	$(TUZOC) -rewrite-tuzo ncurses_demo.tuzo -o ncurses_demo.c -fno-tuzo-arc
 
 ncurses_demo: ncurses_demo.c
 	clang -std=c99 -fblocks \
 		-I ../../include -I ../../include/Foundation -I ../../include/Terminal \
 		-I $(NCURSES)/include \
 		ncurses_demo.c \
-		../../include/jeti/runtime.c \
+		../../include/tuzo/runtime.c \
 		../../include/Terminal/ncurses_mouse.c \
 		$(NCURSES)/lib/libncurses.dylib \
 		-Wl,-rpath,$(NCURSES)/lib \
@@ -28,7 +28,7 @@ asan: ncurses_demo.c
 		-I ../../include -I ../../include/Foundation -I ../../include/Terminal \
 		-I $(NCURSES)/include \
 		ncurses_demo.c \
-		../../include/jeti/runtime.c \
+		../../include/tuzo/runtime.c \
 		../../include/Terminal/ncurses_mouse.c \
 		$(NCURSES)/lib/libncurses.dylib \
 		-Wl,-rpath,$(NCURSES)/lib \

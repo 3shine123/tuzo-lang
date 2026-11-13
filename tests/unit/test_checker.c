@@ -1,8 +1,8 @@
-#include "jeti/checker.h"
-#include "jeti/binder.h"
-#include "jeti/parser.h"
-#include "jeti/lexer.h"
-#include "jeti/cst.h"
+#include "tuzo/checker.h"
+#include "tuzo/binder.h"
+#include "tuzo/parser.h"
+#include "tuzo/lexer.h"
+#include "tuzo/cst.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -15,7 +15,7 @@ static int passed = 0;
 
 static int do_check(const char *src) {
     lexer_t lexer;
-    lexer_init(&lexer, src, strlen(src), "test.jeti");
+    lexer_init(&lexer, src, strlen(src), "test.tuzo");
     parser_t *p = parser_create(&lexer);
     translation_unit_t *unit = parser_parse_translation_unit(p);
     if (!unit) { parser_destroy(p); return -1; }

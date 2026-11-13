@@ -1,11 +1,18 @@
-use jeti_cst::{CstType, TypePrim};
+use tuzo_cst::{CstType, TypePrim};
 
 // ─── Symbol kinds ───────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SymbolKind {
-    Class, Method, Ivar, Property,
-    Protocol, Variable, Type, Selector, Function,
+    Class,
+    Method,
+    Ivar,
+    Property,
+    Protocol,
+    Variable,
+    Type,
+    Selector,
+    Function,
 }
 
 // ─── NpType (resolved type) ─────────────────────────────────────────────────
@@ -33,12 +40,22 @@ pub struct NpType {
 impl NpType {
     pub fn new(prim: TypePrim) -> Self {
         NpType {
-            prim, is_pointer: false, is_const: false, is_block: false,
-            is_array: false, is_struct: false, array_size: 0,
-            subtype: None, block_params: None, next: None,
-            type_args: Vec::new(), name: None,
-            class_ref: None, protocol_ref: None,
-            protocol_refs: Vec::new(), protocol_names: Vec::new(),
+            prim,
+            is_pointer: false,
+            is_const: false,
+            is_block: false,
+            is_array: false,
+            is_struct: false,
+            array_size: 0,
+            subtype: None,
+            block_params: None,
+            next: None,
+            type_args: Vec::new(),
+            name: None,
+            class_ref: None,
+            protocol_ref: None,
+            protocol_refs: Vec::new(),
+            protocol_names: Vec::new(),
         }
     }
 
@@ -52,7 +69,10 @@ impl NpType {
             is_struct: t.is_struct,
             array_size: t.array_size,
             subtype: t.subtype.as_ref().map(|s| Box::new(NpType::from_cst(s))),
-            block_params: t.block_params.as_ref().map(|b| Box::new(NpType::from_cst(b))),
+            block_params: t
+                .block_params
+                .as_ref()
+                .map(|b| Box::new(NpType::from_cst(b))),
             next: t.next.as_ref().map(|n| Box::new(NpType::from_cst(n))),
             type_args: t.type_args.iter().map(|a| NpType::from_cst(a)).collect(),
             name: t.name.clone(),
@@ -146,43 +166,75 @@ impl Symbol {
     pub fn new(kind: SymbolKind, name: &str) -> Self {
         let data = match kind {
             SymbolKind::Class => SymbolData::Class {
-                superclass: None, protocols: Vec::new(),
-                methods: Vec::new(), ivars: Vec::new(),
-                properties: Vec::new(), type_params: Vec::new(),
+                superclass: None,
+                protocols: Vec::new(),
+                methods: Vec::new(),
+                ivars: Vec::new(),
+                properties: Vec::new(),
+                type_params: Vec::new(),
                 type_bounds: Vec::new(),
             },
             SymbolKind::Method => SymbolData::Method {
-                is_class_method: false, return_type: None,
-                params: None, has_body: false, vtable_index: -1,
+                is_class_method: false,
+                return_type: None,
+                params: None,
+                has_body: false,
+                vtable_index: -1,
                 owner_class: None,
             },
             SymbolKind::Ivar => SymbolData::Ivar {
-                ivar_type: None, offset: 0, owning_class: None,
+                ivar_type: None,
+                offset: 0,
+                owning_class: None,
             },
             SymbolKind::Property => SymbolData::Property {
-                prop_type: None, ivar_sym: None,
-                getter: None, setter: None,
-                is_readonly: false, is_weak: false, is_assign: false,
-                is_retain: false, is_copy: false, is_nonatomic: false,
+                prop_type: None,
+                ivar_sym: None,
+                getter: None,
+                setter: None,
+                is_readonly: false,
+                is_weak: false,
+                is_assign: false,
+                is_retain: false,
+                is_copy: false,
+                is_nonatomic: false,
                 is_dynamic: false,
             },
             SymbolKind::Protocol => SymbolData::Protocol {
-                parents: Vec::new(), required_methods: Vec::new(),
+                parents: Vec::new(),
+                required_methods: Vec::new(),
                 optional_methods: Vec::new(),
             },
             SymbolKind::Variable => SymbolData::Variable {
-                var_type: None, is_static: false, is_extern: false,
-                is_const: false, is_weak: false, is_block: false,
+                var_type: None,
+                is_static: false,
+                is_extern: false,
+                is_const: false,
+                is_weak: false,
+                is_block: false,
             },
             SymbolKind::Function => SymbolData::Function {
-                return_type: None, params: None, has_variadic: false,
+                return_type: None,
+                params: None,
+                has_variadic: false,
             },
             SymbolKind::Type | SymbolKind::Selector => {
                 // These kinds have no data
-                SymbolData::Variable { var_type: None, is_static: false, is_extern: false, is_const: false, is_weak: false, is_block: false }
+                SymbolData::Variable {
+                    var_type: None,
+                    is_static: false,
+                    is_extern: false,
+                    is_const: false,
+                    is_weak: false,
+                    is_block: false,
+                }
             }
         };
-        Symbol { kind, name: name.to_string(), data }
+        Symbol {
+            kind,
+            name: name.to_string(),
+            data,
+        }
     }
 }
 
@@ -196,7 +248,10 @@ pub struct Scope {
 
 impl Scope {
     pub fn new(parent: Option<Box<Scope>>) -> Self {
-        Scope { parent, symbols: Vec::new() }
+        Scope {
+            parent,
+            symbols: Vec::new(),
+        }
     }
 
     pub fn add(&mut self, sym: Symbol) {
@@ -205,7 +260,9 @@ impl Scope {
 
     pub fn lookup(&self, name: &str) -> Option<&Symbol> {
         for s in &self.symbols {
-            if s.name == name { return Some(s); }
+            if s.name == name {
+                return Some(s);
+            }
         }
         self.parent.as_ref().and_then(|p| p.lookup(name))
     }
@@ -262,14 +319,18 @@ impl SymbolTable {
     pub fn declare(&mut self, sym: Symbol) {
         let kind = sym.kind;
         // Global declarations go to global scope
-        if matches!(kind, SymbolKind::Class | SymbolKind::Protocol | SymbolKind::Type | SymbolKind::Function) {
+        if matches!(
+            kind,
+            SymbolKind::Class | SymbolKind::Protocol | SymbolKind::Type | SymbolKind::Function
+        ) {
             self.global.add(sym.clone());
         }
         self.current.add(sym);
     }
 
     pub fn lookup(&self, name: &str) -> Option<&Symbol> {
-        self.current.lookup(name)
+        self.current
+            .lookup(name)
             .or_else(|| self.global.lookup(name))
     }
 
@@ -278,15 +339,24 @@ impl SymbolTable {
     }
 
     pub fn find_class(&self, name: &str) -> Option<&Symbol> {
-        self.global.symbols.iter().find(|s| s.name == name && s.kind == SymbolKind::Class)
+        self.global
+            .symbols
+            .iter()
+            .find(|s| s.name == name && s.kind == SymbolKind::Class)
     }
 
     pub fn find_protocol(&self, name: &str) -> Option<&Symbol> {
-        self.global.symbols.iter().find(|s| s.name == name && s.kind == SymbolKind::Protocol)
+        self.global
+            .symbols
+            .iter()
+            .find(|s| s.name == name && s.kind == SymbolKind::Protocol)
     }
 
     pub fn find_type(&self, name: &str) -> Option<&Symbol> {
-        self.global.symbols.iter().find(|s| s.name == name && s.kind == SymbolKind::Type)
+        self.global
+            .symbols
+            .iter()
+            .find(|s| s.name == name && s.kind == SymbolKind::Type)
     }
 
     pub fn register_selector(&mut self, name: &str) {

@@ -1,6 +1,6 @@
 # 15_indexset — NPIndexSet / NPMutableIndexSet
 
-**NPIndexSet** (`include/Foundation/NPIndexSet.hje/.jeti`) is the
+**NPIndexSet** (`include/Foundation/NPIndexSet.htu/.tuzo`) is the
 `NSIndexSet` / `NSMutableIndexSet` port: a sorted table of disjoint
 `[start, start+len)` ranges (two parallel `size_t` arrays), ObjC-aligned.
 

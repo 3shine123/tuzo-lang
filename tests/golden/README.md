@@ -1,6 +1,6 @@
-# Jeti 黄金测试集
+# Tuzo 黄金测试集
 
-按功能分类的系统化回归测试。每个测试包含 `.jeti`（源码）和 `.out`（期望输出）文件。
+按功能分类的系统化回归测试。每个测试包含 `.tuzo`（源码）和 `.out`（期望输出）文件。
 
 ## 目录结构
 
@@ -39,7 +39,7 @@
 35_variadic_method/ 真 variadic 方法（va_list）
 36_defer/           @defer 作用域退出执行
 37_async_modifier/  async 修饰符 + 调用点纪律（裸 async 调用必拦；blockOn 桥；软关键字：async 业务类型；归一化为 NPTask<T>*）
-38_macros/          jeti 语法宏展开（双轨 #define）
+38_macros/          tuzo 语法宏展开（双轨 #define）
 39_complex/         C99 _Complex 透传
 40_nparray_generic/ NPArray<T> / NPDictionary<K,V> 真单态化 + 元素类型检查
 41_switch_pat/      switch 模式匹配（case T *x / case > 10 / when 守卫）
@@ -55,20 +55,20 @@
 51_block_return_suffix/ 整数后缀返回类型推导：块字面量省略返回时 `7L`/`7LL`/`7U`/十六进制后缀落正确宽度（2026-10-15 P0 回归，lexer int_suffix → parser expr_type → checker 保留）
 ```
 
-> 每个目录的 `README.md` 记录该特性的**实现要点、判据表、M1 限制与踩过的坑**——排查问题时先看它，比读 `.jeti` 快得多。
+> 每个目录的 `README.md` 记录该特性的**实现要点、判据表、M1 限制与踩过的坑**——排查问题时先看它，比读 `.tuzo` 快得多。
 >
 > 故意失败的样本**不放在 golden 目录**（否则被当普通 FAIL 计数），统一在 `tests/negative/`，已在 `test_all.py` 的 glob 排除；需要"必须编译失败且报错清晰"的用例（如协议缺必需方法、`@(obj)` 非法装箱、`throws` 撒谎）都在那里。
 >
 > `25_freestanding/` 与 `26_baremetal_stress/` 各有专属 `build.sh`（需要 `-freestanding` 与裸机 assembler），**不在默认测试套件**，用它们自己的 runner 跑。
 
-> `28_refcount_trace/` 与其他 golden 目录不同：每个 `.jeti` 的 `.out` 不是程序运行输出，而是 `jetic -trace-refcount -trace-no-color -trace-max-iters 2` 的追踪快照。运行方式：
+> `28_refcount_trace/` 与其他 golden 目录不同：每个 `.tuzo` 的 `.out` 不是程序运行输出，而是 `tuzoc -trace-refcount -trace-no-color -trace-max-iters 2` 的追踪快照。运行方式：
 >
 > ```bash
 > ./tests/golden/28_refcount_trace/run_trace_golden.sh
-> # JETIC=/path/to/jetic ./tests/golden/28_refcount_trace/run_trace_golden.sh
+> # TUZOC=/path/to/tuzoc ./tests/golden/28_refcount_trace/run_trace_golden.sh
 > ```
 >
-> 用例覆盖：多级 retain/release（1→4→0）、double-release 负计数检测、泄漏检测、ARC 自动注入的 `jeti_release`、别名共享、嵌套 `@autoreleasepool`（`@noarc` 内手动 autorelease）、if/else 分支状态克隆、循环迭代产生独立 `Class#N` 身份。`.jeti` 本身仍是可编译运行的合法 Jeti 程序，会被 `test_all.py` 的 glob 照常编译+运行。
+> 用例覆盖：多级 retain/release（1→4→0）、double-release 负计数检测、泄漏检测、ARC 自动注入的 `tuzo_release`、别名共享、嵌套 `@autoreleasepool`（`@noarc` 内手动 autorelease）、if/else 分支状态克隆、循环迭代产生独立 `Class#N` 身份。`.tuzo` 本身仍是可编译运行的合法 Tuzo 程序，会被 `test_all.py` 的 glob 照常编译+运行。
 
 > x86_64 汇编是跨架构用例，不放入默认 arm64 测试套件，单独位于 `asm_x64/`（见下文）。
 
@@ -77,7 +77,7 @@
 在 arm64 Mac 上通过 Rosetta 运行 x86_64 汇编：
 
 ```bash
-jetic -arch x86_64 run -asm asm_x64/asm_x86_ext.s asm_x64/asm_x86_fusion_test.jeti
+tuzoc -arch x86_64 run -asm asm_x64/asm_x86_ext.s asm_x64/asm_x86_fusion_test.tuzo
 # 或
 ./asm_x64/build.sh
 ```
@@ -117,14 +117,14 @@ python3 test/golden/test_golden.py
 
 ## 添加新测试
 
-1. 在对应分类目录下创建 `test_name.jeti`
+1. 在对应分类目录下创建 `test_name.tuzo`
 2. 运行测试，用 `--update` 生成 .out 文件
 3. 验证输出正确后提交
 
 ## 特殊文件
 
-- `protocol_fail.jeti` — 无 `.out` 文件，预期编译失败
-- 其他所有 `.jeti` 文件必须对应一个 `.out` 文件
+- `protocol_fail.tuzo` — 无 `.out` 文件，预期编译失败
+- 其他所有 `.tuzo` 文件必须对应一个 `.out` 文件
 
 ## 当前状态
 

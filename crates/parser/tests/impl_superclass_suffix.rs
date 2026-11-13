@@ -5,7 +5,7 @@
 //
 // Fix: parse_class_implementation now consumes the optional `: Super` suffix
 // (and records it in the CST), matching parse_class_interface.
-use jeti_parser::Parser;
+use tuzo_parser::Parser;
 
 fn decl_classes(src: &str) -> Vec<(String, String)> {
     let mut p = Parser::new(src);
@@ -14,17 +14,14 @@ fn decl_classes(src: &str) -> Vec<(String, String)> {
     for d in &unit.decls {
         if matches!(
             d.kind,
-            jeti_cst::CstDeclKind::ClassInterface | jeti_cst::CstDeclKind::ClassImplementation
+            tuzo_cst::CstDeclKind::ClassInterface | tuzo_cst::CstDeclKind::ClassImplementation
         ) {
-            let kind = if d.kind == jeti_cst::CstDeclKind::ClassInterface {
+            let kind = if d.kind == tuzo_cst::CstDeclKind::ClassInterface {
                 "interface"
             } else {
                 "implementation"
             };
-            out.push((
-                kind.to_string(),
-                d.name.clone().unwrap_or_default(),
-            ));
+            out.push((kind.to_string(), d.name.clone().unwrap_or_default()));
         }
     }
     out
@@ -98,5 +95,5 @@ int main() { return 0; }
     assert!(unit
         .decls
         .iter()
-        .any(|d| matches!(d.kind, jeti_cst::CstDeclKind::Function)));
+        .any(|d| matches!(d.kind, tuzo_cst::CstDeclKind::Function)));
 }

@@ -1,12 +1,12 @@
-use jeti_ast::*;
+use tuzo_ast::*;
 
 // ─── Ownership states ────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ownership {
     Unknown,
-    Retained,    // +1 retain (caller must release)
-    Unretained,  // no retain (do not release)
+    Retained,     // +1 retain (caller must release)
+    Unretained,   // no retain (do not release)
     Autoreleased, // will be released at end of current autorelease pool
 }
 
@@ -25,17 +25,43 @@ fn starts_with(s: &str, prefix: &str) -> bool {
 
 // Returns the implied ownership for a method based on its selector name.
 pub fn ownership_for_method(name: &str) -> Ownership {
-    if name == "init" || (starts_with(name, "init") && name.as_bytes().get(4).map_or(false, |&c| c.is_ascii_uppercase())) {
+    if name == "init"
+        || (starts_with(name, "init")
+            && name
+                .as_bytes()
+                .get(4)
+                .map_or(false, |&c| c.is_ascii_uppercase()))
+    {
         return Ownership::Unretained;
     }
-    if starts_with(name, "alloc") { return Ownership::Retained; }
-    if name == "new" || (starts_with(name, "new") && name.as_bytes().get(3).map_or(false, |&c| c.is_ascii_uppercase())) {
+    if starts_with(name, "alloc") {
         return Ownership::Retained;
     }
-    if name == "copy" || (starts_with(name, "copy") && name.as_bytes().get(4).map_or(false, |&c| c.is_ascii_uppercase())) {
+    if name == "new"
+        || (starts_with(name, "new")
+            && name
+                .as_bytes()
+                .get(3)
+                .map_or(false, |&c| c.is_ascii_uppercase()))
+    {
         return Ownership::Retained;
     }
-    if name == "mutableCopy" || (starts_with(name, "mutableCopy") && name.as_bytes().get(11).map_or(false, |&c| c.is_ascii_uppercase())) {
+    if name == "copy"
+        || (starts_with(name, "copy")
+            && name
+                .as_bytes()
+                .get(4)
+                .map_or(false, |&c| c.is_ascii_uppercase()))
+    {
+        return Ownership::Retained;
+    }
+    if name == "mutableCopy"
+        || (starts_with(name, "mutableCopy")
+            && name
+                .as_bytes()
+                .get(11)
+                .map_or(false, |&c| c.is_ascii_uppercase()))
+    {
         return Ownership::Retained;
     }
     // ObjC convention: any method not in the alloc/new/copy/mutableCopy/init
@@ -48,13 +74,23 @@ pub fn ownership_for_method(name: &str) -> Ownership {
 
 pub fn ownership_for_expr(e: &AstExpr) -> Ownership {
     match e.kind {
-        AstExprKind::Int | AstExprKind::Float | AstExprKind::Bool |
-        AstExprKind::Nil | AstExprKind::Null => Ownership::Unretained,
+        AstExprKind::Int
+        | AstExprKind::Float
+        | AstExprKind::Bool
+        | AstExprKind::Nil
+        | AstExprKind::Null => Ownership::Unretained,
         AstExprKind::MsgSend => {
-            if let AstExprData::MsgSend { ref selector, ref receiver, .. } = e.data {
+            if let AstExprData::MsgSend {
+                ref selector,
+                ref receiver,
+                ..
+            } = e.data
+            {
                 let ow = ownership_for_method(&selector);
                 // init on a retained receiver (e.g. [[Cls alloc] init]) → Retained
-                if ow == Ownership::Unretained && (selector == "init" || selector.starts_with("init")) {
+                if ow == Ownership::Unretained
+                    && (selector == "init" || selector.starts_with("init"))
+                {
                     let recv_ow = ownership_for_expr(receiver);
                     if recv_ow == Ownership::Retained {
                         return Ownership::Retained;

@@ -1,0 +1,78 @@
+// Foundation —— 纯声明伞头（declaration-only）。
+//
+// 按项目约定（`.htu` = 声明，`.tuzo` = 实现），导入本头**不会**内联任何
+// Foundation 实现：你的 TU 只生成你自己的代码，Foundation 的实现只在
+// 预编译库里存一份 —— 也就是 Objective-C 的模型。
+//
+//     #import <Foundation/Foundation.htu>            // 纯声明
+//     tuzoc app.tuzo -I include -L <libdir> -ltuzofoundation -o app
+//
+// 自包含单 TU 构建（实现内联进每个使用者，无需库）导入实现伞头：
+//
+//     #import <Foundation/Foundation.tuzo>
+//
+// 库的构建见 tools/build-foundation-lib.sh。
+#include <stdint.h>
+#include <stddef.h>
+
+#include "tuzo/runtime.h"
+
+#import "NPObject.htu"
+#import "NPString.htu"
+#import "NPMutableString.htu"
+#import "NPArray.htu"
+#import "NPMutableArray.htu"
+#import "NPDictionary.htu"
+#import "NPMutableDictionary.htu"
+#import "NPSet.htu"
+#import "NPMutableSet.htu"
+#import "NPOrderedSet.htu"
+#import "NPMutableOrderedSet.htu"
+#import "NPCharacterSet.htu"
+#import "NPScanner.htu"
+#import "NPURL.htu"
+#import "NPJSONSerialization.htu"
+#import "NPSortDescriptor.htu"
+#import "NPExpression.htu"
+#import "NPPredicate.htu"
+#import "NPNumber.htu"
+#import "NPError.htu"
+#import "NPTask.htu"
+#import "NPNull.htu"
+#import "NPValue.htu"
+#import "NPDate.htu"
+#import "NPData.htu"
+#import "NPMutableData.htu"
+#import "NPEnumerator.htu"
+#import "NPProcessInfo.htu"
+#import "NPFileManager.htu"
+#import "NPNotification.htu"
+#import "NPNotificationCenter.htu"
+#import "NPCountedSet.htu"
+#import "NPCache.htu"
+#import "NPTimer.htu"
+#import "NPRunLoop.htu"
+#import "NPUUID.htu"
+#import "NPIndexSet.htu"
+#import "NPDecimalNumber.htu"
+#import "NPDateFormatter.htu"
+#import "NPDateComponents.htu"
+#import "NPCalendar.htu"
+#import "NPRegularExpression.htu"
+#import "NPLock.htu"
+#import "NPRecursiveLock.htu"
+#import "NPThread.htu"
+#import "NPCondition.htu"
+#import "NPOperationQueue.htu"
+#import "NPAttributedString.htu"
+#import "NPMutableAttributedString.htu"
+#import "NPKeyedArchiver.htu"
+#import "NPKeyedUnarchiver.htu"
+#import "NPURLSession.htu"
+
+// NPAssert — Tuzo 断言宏（定参拼写；预处理器尚无 __VA_ARGS__，
+// 变参格式串版本待预处理器支持后补）。断言失败抛 NPError：
+//     NPAssert(x > 0, "x must be positive");
+// `desc` 必须是 C 字符串（字面量或 const char *）。
+#define NPAssert(cond, desc) \
+    do { if (!(cond)) { @throw([NPError errorWithCode:1 domain:[NPString stringWithUTF8String:desc]]); } } while (0)

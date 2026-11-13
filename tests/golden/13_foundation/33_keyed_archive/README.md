@@ -1,8 +1,8 @@
 # 33_keyed_archive — NPKeyedArchiver + NPKeyedUnarchiver
 
 **NPKeyedArchiver** / **NPKeyedUnarchiver**
-(`include/Foundation/NPKeyedArchiver.hje/.jeti`,
-`NPKeyedUnarchiver.hje/.jeti`) are the `NSKeyedArchiver` / `NSKeyedUnarchiver`
+(`include/Foundation/NPKeyedArchiver.htu/.tuzo`,
+`NPKeyedUnarchiver.htu/.tuzo`) are the `NSKeyedArchiver` / `NSKeyedUnarchiver`
 ports. The v1 carrier format is **JSON**, reusing `NPJSONSerialization`: the
 archiver writes a keyed tree and `-finishEncoding` turns it into `NPData`.
 

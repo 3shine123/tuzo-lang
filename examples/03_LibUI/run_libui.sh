@@ -1,29 +1,29 @@
 #!/bin/bash
 # examples/03_LibUI/run_libui.sh — transpile, compile, link, run the libui-ng demo.
 #
-# Pure Jeti: the only sources are .jeti/.hje files. The demo inlines the wrapper
-# (include/LibUI.jeti → one .c file), which is compiled and linked with the
-# Jeti runtime — no hand-written .c/.m files anywhere.
+# Pure Tuzo: the only sources are .tuzo/.htu files. The demo inlines the wrapper
+# (include/LibUI.tuzo → one .c file), which is compiled and linked with the
+# Tuzo runtime — no hand-written .c/.m files anywhere.
 #
 # Requires: libui-ng built with meson (set LIBUI_DIR to your checkout)
-#           jetic (built at ../../target/debug/jetic or ../../target/release/jetic)
+#           tuzoc (built at ../../target/debug/tuzoc or ../../target/release/tuzoc)
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-JETILANG="$(cd "$SCRIPT_DIR/../.." && pwd)"
+TUZOLANG="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-if [ -n "${JETIC:-}" ]; then
-    JETIC="$JETIC"
-elif [ -x "$JETILANG/target/debug/jetic" ]; then
-    JETIC="$JETILANG/target/debug/jetic"
+if [ -n "${TUZOC:-}" ]; then
+    TUZOC="$TUZOC"
+elif [ -x "$TUZOLANG/target/debug/tuzoc" ]; then
+    TUZOC="$TUZOLANG/target/debug/tuzoc"
 else
-    JETIC="$JETILANG/target/release/jetic"
+    TUZOC="$TUZOLANG/target/release/tuzoc"
 fi
 
 if [ -n "${LIBUI_DIR:-}" ]; then
     LIBUI="$LIBUI_DIR"
-elif [ -d "$JETILANG/../libui-ng" ]; then
-    LIBUI="$(cd "$JETILANG/../libui-ng" && pwd)"
+elif [ -d "$TUZOLANG/../libui-ng" ]; then
+    LIBUI="$(cd "$TUZOLANG/../libui-ng" && pwd)"
 else
     echo "Error: libui-ng not found. Set LIBUI_DIR to your libui-ng checkout." >&2
     exit 1
@@ -33,22 +33,22 @@ BUILD=/tmp/libui_build
 rm -rf "$BUILD"
 mkdir -p "$BUILD"
 
-# Precompiled Foundation mode: the demo imports Foundation.hje (declarations
+# Precompiled Foundation mode: the demo imports Foundation.htu (declarations
 # only) and links the archive — the recommended multi-TU shape. Build it once
 # if it is not there yet.
-FOUNDATION_A="$JETILANG/target/foundation/libjetifoundation.a"
+FOUNDATION_A="$TUZOLANG/target/foundation/libtuzofoundation.a"
 if [ ! -f "$FOUNDATION_A" ]; then
-    echo "==> Building libjetifoundation.a (first run)..."
-    "$JETILANG/tools/build-foundation-lib.sh" >&2
+    echo "==> Building libtuzofoundation.a (first run)..."
+    "$TUZOLANG/tools/build-foundation-lib.sh" >&2
 fi
 
-echo "==> Transpile (jetic)..."
-"$JETIC" -rewrite-jeti "$SCRIPT_DIR/libui_demo.jeti" -o "$BUILD/libui_demo.c" \
+echo "==> Transpile (tuzoc)..."
+"$TUZOC" -rewrite-tuzo "$SCRIPT_DIR/libui_demo.tuzo" -o "$BUILD/libui_demo.c" \
     -I "$SCRIPT_DIR/include" -I "$LIBUI"
 
 echo "==> Compile + link (clang)..."
 FLAGS="-std=c99 -fblocks -w"
-INCLUDES=(-I "$JETILANG/include" -I "$JETILANG/include/Foundation" -I "$LIBUI")
+INCLUDES=(-I "$TUZOLANG/include" -I "$TUZOLANG/include/Foundation" -I "$LIBUI")
 if [ "$(uname)" = "Darwin" ]; then
     FRAMEWORKS=(-framework Cocoa)
 else
@@ -57,7 +57,7 @@ fi
 
 clang $FLAGS "${INCLUDES[@]}" \
     -x c "$BUILD/libui_demo.c" \
-    "$JETILANG/include/jeti/runtime.c" \
+    "$TUZOLANG/include/tuzo/runtime.c" \
     -x none "$FOUNDATION_A" \
     -L "$LIBUI/build/meson-out" -lui \
     -Wl,-rpath,"$LIBUI/build/meson-out" \

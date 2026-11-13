@@ -3,26 +3,28 @@
 // than rot unnoticed. Mark intentional exceptions with #[allow(dead_code)]
 // and a comment saying who will use it.
 #![deny(dead_code)]
-//! Static reference-count trace for Jeti.
+//! Static reference-count trace for Tuzo.
 //!
-//! Runs on the AST *after* ARC analysis has inserted its `jeti_release(x)`
+//! Runs on the AST *after* ARC analysis has inserted its `tuzo_release(x)`
 //! calls, so the trace shows exactly where ARC releases objects. For each
 //! retained object the tracer prints a chronological, color-coded line:
 //!
 //! ```text
 //!   3:7   [[Cat alloc] init]          Cat#1: 1
-//!   4:9   jeti_release(cat)           Cat#1: 0
+//!   4:9   tuzo_release(cat)           Cat#1: 0
 //! ```
 //!
 //! Color rule (per object, compared to that object's previous printed count):
 //! increased → green, decreased (still alive) → blue, freed (reached 0) →
 //! cyan, error (over-released / leak) → red, first print / unchanged → plain.
 
+use tuzo_ast::{
+    AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstStmtKind, AstUnit,
+};
+use tuzo_cfg::cfg_build;
+use tuzo_cst::source_map::SourceMap;
+use tuzo_cst::{CstParam, CstType, TypePrim};
 use std::collections::HashMap;
-use jeti_ast::{AstUnit, AstDecl, AstDeclData, AstStmt, AstStmtData, AstStmtKind, AstExpr, AstExprData};
-use jeti_cst::{CstParam, CstType, TypePrim};
-use jeti_cst::source_map::SourceMap;
-use jeti_cfg::cfg_build;
 use std::collections::{HashSet, VecDeque};
 
 const GREEN: &str = "\x1b[32m";
@@ -43,7 +45,10 @@ pub struct TraceOptions {
 
 impl Default for TraceOptions {
     fn default() -> Self {
-        TraceOptions { max_iters: 2, color: true }
+        TraceOptions {
+            max_iters: 2,
+            color: true,
+        }
     }
 }
 
@@ -245,13 +250,17 @@ impl<'a> Tracer<'a> {
             if budget <= 0 {
                 break;
             }
-            let Some(block) = cfg.blocks.get(bid as usize) else { continue };
+            let Some(block) = cfg.blocks.get(bid as usize) else {
+                continue;
+            };
             // A block can sit in the queue several times (one enqueue per
             // refining predecessor). The in-state entry must SURVIVE the first
             // visit — removing it made every later pop run on an EMPTY state
             // whose garbage output then overwrote the good one. Skip instead
             // when nothing refined since the last run.
-            let Some(entry_st) = in_state.get(&bid).cloned() else { continue };
+            let Some(entry_st) = in_state.get(&bid).cloned() else {
+                continue;
+            };
             if processed_in.get(&bid) == Some(&entry_st) {
                 continue;
             }
@@ -408,7 +417,11 @@ impl<'a> Tracer<'a> {
             }
             AstStmtData::NoArc(body) => self.trace_stmt(body),
             AstStmtData::Synchronized { body, .. } => self.trace_stmt(body),
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 self.trace_stmt(try_block);
                 for c in catches {
                     self.trace_stmt(c);
@@ -459,7 +472,9 @@ impl<'a> Tracer<'a> {
     fn trace_escape(&mut self, e: &AstExpr) {
         let produced = match &e.data {
             AstExprData::VarRef { name, .. } => self.st.resolve(name),
-            AstExprData::MsgSend { receiver, selector, .. } => {
+            AstExprData::MsgSend {
+                receiver, selector, ..
+            } => {
                 let s = selector.as_str();
                 match s {
                     "retain" | "autorelease" => {
@@ -531,7 +546,13 @@ impl<'a> Tracer<'a> {
     fn trace_decl_stmt(&mut self, d: &AstDecl) {
         let mut cur = Some(d);
         while let Some(cd) = cur {
-            if let AstDeclData::Variable { init: Some(init), is_static, next, .. } = &cd.data {
+            if let AstDeclData::Variable {
+                init: Some(init),
+                is_static,
+                next,
+                ..
+            } = &cd.data
+            {
                 if is_creation(init) {
                     let id = self.create(init, false);
                     if *is_static {
@@ -581,7 +602,10 @@ impl<'a> Tracer<'a> {
     }
 
     fn refop_if_any(&mut self, cd: &AstDecl, init: &AstExpr) -> Option<usize> {
-        if let AstExprData::MsgSend { receiver, selector, .. } = &init.data {
+        if let AstExprData::MsgSend {
+            receiver, selector, ..
+        } = &init.data
+        {
             match selector.as_str() {
                 "retain" | "autorelease" => {
                     return self.refop(cd.line, cd.col, selector, receiver);
@@ -597,8 +621,12 @@ impl<'a> Tracer<'a> {
     /// +0 results are pool-owned (never a caller-leak candidate); +1 results
     /// are caller-owned and MUST be released — tracked like creations.
     fn bind_owned_result(&mut self, cd: &AstDecl, init: &AstExpr) -> bool {
-        let AstExprData::MsgSend { selector, .. } = &init.data else { return false };
-        let Some(mo) = self.lookup_own(selector) else { return false };
+        let AstExprData::MsgSend { selector, .. } = &init.data else {
+            return false;
+        };
+        let Some(mo) = self.lookup_own(selector) else {
+            return false;
+        };
         // Clone out of the table first: push_obj needs &mut self, and holding
         // the table borrow across it is exactly the E0502 the naive form hits.
         let (class, escaped) = (mo.class.clone(), !mo.plus1);
@@ -616,17 +644,20 @@ impl<'a> Tracer<'a> {
 
     fn trace_expr_stmt(&mut self, e: &AstExpr) {
         match &e.data {
-            AstExprData::FuncCall { name, args, .. } => {
-                match name.as_str() {
-                    "jeti_release" | "jeti_retain" | "jeti_autorelease" => {
-                        if let Some(a) = args.first() {
-                            let _ = self.refop(e.line, e.col, name, a);
-                        }
+            AstExprData::FuncCall { name, args, .. } => match name.as_str() {
+                "tuzo_release" | "tuzo_retain" | "tuzo_autorelease" => {
+                    if let Some(a) = args.first() {
+                        let _ = self.refop(e.line, e.col, name, a);
                     }
-                    _ => {}
                 }
-            }
-            AstExprData::MsgSend { receiver, selector, args: _, .. } => {
+                _ => {}
+            },
+            AstExprData::MsgSend {
+                receiver,
+                selector,
+                args: _,
+                ..
+            } => {
                 match selector.as_str() {
                     "release" | "retain" | "autorelease" => {
                         let _ = self.refop(e.line, e.col, selector, receiver);
@@ -662,7 +693,7 @@ impl<'a> Tracer<'a> {
         } else {
             (line, col)
         };
-        // ARC wraps the target (`jeti_release((NPObject *)x)`); look through the
+        // ARC wraps the target (`tuzo_release((NPObject *)x)`); look through the
         // wrappers so the release lands on the object ARC is actually talking
         // about instead of degrading to "untracked ?".
         let target = peel(target);
@@ -694,9 +725,9 @@ impl<'a> Tracer<'a> {
             }
         };
         match op {
-            "release" | "jeti_release" => self.apply_release(line, col, id, op),
-            "retain" | "jeti_retain" => self.apply_retain(line, col, id, op),
-            "autorelease" | "jeti_autorelease" => self.apply_autorelease(line, col, id, op),
+            "release" | "tuzo_release" => self.apply_release(line, col, id, op),
+            "retain" | "tuzo_retain" => self.apply_retain(line, col, id, op),
+            "autorelease" | "tuzo_autorelease" => self.apply_autorelease(line, col, id, op),
             _ => {}
         }
         Some(id)
@@ -843,11 +874,11 @@ impl<'a> Tracer<'a> {
         }
         let o = &self.st.objects[id];
         match o.last_count {
-            None => "",                               // first print: plain
-            Some(prev) if o.count > prev => GREEN,    // increased
-            Some(prev) if prev > 0 && o.count <= 0 => CYAN,  // freed (reached 0)
-            Some(prev) if o.count < prev => BLUE,     // decreased (still alive)
-            _ => "",                                  // unchanged
+            None => "",                                     // first print: plain
+            Some(prev) if o.count > prev => GREEN,          // increased
+            Some(prev) if prev > 0 && o.count <= 0 => CYAN, // freed (reached 0)
+            Some(prev) if o.count < prev => BLUE,           // decreased (still alive)
+            _ => "",                                        // unchanged
         }
     }
 
@@ -861,12 +892,11 @@ impl<'a> Tracer<'a> {
         }
         if line > 0 {
             let pos = self.pos(line, col);
-            self.out.push_str(&format!(
-                "{}  ── {} ──{}  ({})\n",
-                DIM, text, RESET, pos
-            ));
+            self.out
+                .push_str(&format!("{}  ── {} ──{}  ({})\n", DIM, text, RESET, pos));
         } else {
-            self.out.push_str(&format!("{}  ── {} ──{}\n", DIM, text, RESET));
+            self.out
+                .push_str(&format!("{}  ── {} ──{}\n", DIM, text, RESET));
         }
     }
 
@@ -876,7 +906,8 @@ impl<'a> Tracer<'a> {
         let dim = if self.opts.color { DIM } else { "" };
         let reset = if self.opts.color { RESET } else { "" };
         self.out.push('\n');
-        self.out.push_str(&format!("{}== Summary =={}\n", dim, reset));
+        self.out
+            .push_str(&format!("{}== Summary =={}\n", dim, reset));
         let mut problems = 0;
         for o in &self.st.objects {
             if o.is_param || o.escaped {
@@ -1009,8 +1040,7 @@ fn body_has_unwired_shape(s: &AstStmt) -> bool {
     match &s.data {
         AstStmtData::Compound(v) => v.iter().any(body_has_unwired_shape),
         AstStmtData::If { then, else_, .. } => {
-            body_has_unwired_shape(then)
-                || else_.as_deref().map_or(false, body_has_unwired_shape)
+            body_has_unwired_shape(then) || else_.as_deref().map_or(false, body_has_unwired_shape)
         }
         AstStmtData::While { body, .. }
         | AstStmtData::Do { body, .. }
@@ -1020,13 +1050,18 @@ fn body_has_unwired_shape(s: &AstStmt) -> bool {
         | AstStmtData::Defer(body)
         | AstStmtData::Synchronized { body, .. } => body_has_unwired_shape(body),
         AstStmtData::For { init, body, .. } => {
-            init.as_deref().map_or(false, body_has_unwired_shape)
-                || body_has_unwired_shape(body)
+            init.as_deref().map_or(false, body_has_unwired_shape) || body_has_unwired_shape(body)
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             body_has_unwired_shape(try_block)
                 || catches.iter().any(body_has_unwired_shape)
-                || finally_block.as_deref().map_or(false, body_has_unwired_shape)
+                || finally_block
+                    .as_deref()
+                    .map_or(false, body_has_unwired_shape)
         }
         AstStmtData::Catch { body, .. } => body_has_unwired_shape(body),
         _ => false,
@@ -1037,25 +1072,30 @@ fn body_has_unwired_shape(s: &AstStmt) -> bool {
 /// target.
 ///
 /// `make_release_stmt` spells the upcast in the AST so the emitted call is
-/// warning-clean on every backend (`jeti_release((NPObject *)x)`), and
+/// warning-clean on every backend (`tuzo_release((NPObject *)x)`), and
 /// parentheses/boxing stack the same way. Without peeling, *every*
 /// ARC-inserted release resolved to nothing and printed as
-/// `! jeti_release on untracked ?` — the exact opposite of what this tool
+/// `! tuzo_release on untracked ?` — the exact opposite of what this tool
 /// exists to show, since attributing ARC's own releases is its whole point.
 fn peel(e: &AstExpr) -> &AstExpr {
     match &e.data {
-        AstExprData::Cast { expr, .. }
-        | AstExprData::Paren(expr)
-        | AstExprData::Boxed(expr) => peel(expr),
+        AstExprData::Cast { expr, .. } | AstExprData::Paren(expr) | AstExprData::Boxed(expr) => {
+            peel(expr)
+        }
         _ => e,
     }
 }
 
 fn is_creation(e: &AstExpr) -> bool {
     match &e.data {
-        AstExprData::MsgSend { receiver, selector, .. } => {
+        AstExprData::MsgSend {
+            receiver, selector, ..
+        } => {
             let s = selector.as_str();
-            if s.starts_with("alloc") || s.starts_with("new") || s.starts_with("copy") || s == "mutableCopy"
+            if s.starts_with("alloc")
+                || s.starts_with("new")
+                || s.starts_with("copy")
+                || s == "mutableCopy"
             {
                 return true;
             }
@@ -1095,13 +1135,11 @@ fn body_returns_creation(body: &AstStmt) -> bool {
             // literals for scope-release purposes. Counting them here made
             // produce/maybeC-style methods look +1 and their call sites
             // "leak" — a tracer false positive.
-            is_creation(e)
-                && !matches!(e.data, AstExprData::AtString(_) | AstExprData::ArrayLit(_))
+            is_creation(e) && !matches!(e.data, AstExprData::AtString(_) | AstExprData::ArrayLit(_))
         }
         AstStmtData::Compound(v) => v.iter().any(body_returns_creation),
         AstStmtData::If { then, else_, .. } => {
-            body_returns_creation(then)
-                || else_.as_deref().map_or(false, body_returns_creation)
+            body_returns_creation(then) || else_.as_deref().map_or(false, body_returns_creation)
         }
         AstStmtData::While { body, .. }
         | AstStmtData::Do { body, .. }
@@ -1110,13 +1148,18 @@ fn body_returns_creation(body: &AstStmt) -> bool {
         | AstStmtData::NoArc(body)
         | AstStmtData::Synchronized { body, .. } => body_returns_creation(body),
         AstStmtData::For { init, body, .. } => {
-            init.as_deref().map_or(false, body_returns_creation)
-                || body_returns_creation(body)
+            init.as_deref().map_or(false, body_returns_creation) || body_returns_creation(body)
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             body_returns_creation(try_block)
                 || catches.iter().any(body_returns_creation)
-                || finally_block.as_deref().map_or(false, body_returns_creation)
+                || finally_block
+                    .as_deref()
+                    .map_or(false, body_returns_creation)
         }
         _ => false,
     }
@@ -1131,18 +1174,40 @@ fn body_returns_creation(body: &AstStmt) -> bool {
 fn build_own_table(unit: &AstUnit) -> HashMap<String, MethodOwn> {
     let mut table: HashMap<String, MethodOwn> = HashMap::new();
     for d in &unit.decls {
-        let AstDeclData::Class { cls_sym, methods, .. } = &d.data else { continue };
-        let Some(class) = cls_sym.as_deref() else { continue };
+        let AstDeclData::Class {
+            cls_sym, methods, ..
+        } = &d.data
+        else {
+            continue;
+        };
+        let Some(class) = cls_sym.as_deref() else {
+            continue;
+        };
         for m in methods {
-            let Some(sel) = m.name.as_deref() else { continue };
-            let AstDeclData::Method { body: Some(body), .. } = &m.data else { continue };
+            let Some(sel) = m.name.as_deref() else {
+                continue;
+            };
+            let AstDeclData::Method {
+                body: Some(body), ..
+            } = &m.data
+            else {
+                continue;
+            };
             let key: String = sel.chars().filter(|c| *c != ':').collect();
             let plus1 = selector_is_owning(sel) || body_returns_creation(body);
-            let conflict = table.get(&key).map_or(false, |p: &MethodOwn| p.plus1 != plus1);
+            let conflict = table
+                .get(&key)
+                .map_or(false, |p: &MethodOwn| p.plus1 != plus1);
             if conflict {
                 table.remove(&key);
             } else if !table.contains_key(&key) {
-                table.insert(key, MethodOwn { class: class.to_string(), plus1 });
+                table.insert(
+                    key,
+                    MethodOwn {
+                        class: class.to_string(),
+                        plus1,
+                    },
+                );
             }
         }
     }
@@ -1173,7 +1238,12 @@ fn walk_stmt(s: &AstStmt, out: &mut Vec<String>, in_block: bool) {
         AstStmtData::Decl(d) => {
             let mut cur = Some(d);
             while let Some(cd) = cur {
-                if let AstDeclData::Variable { init: Some(i), next, .. } = &cd.data {
+                if let AstDeclData::Variable {
+                    init: Some(i),
+                    next,
+                    ..
+                } = &cd.data
+                {
                     walk_expr(i, out, in_block);
                     cur = next.as_deref();
                 } else {
@@ -1182,7 +1252,9 @@ fn walk_stmt(s: &AstStmt, out: &mut Vec<String>, in_block: bool) {
             }
         }
         AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => walk_expr(e, out, in_block),
-        AstStmtData::If { cond, then, else_, .. } => {
+        AstStmtData::If {
+            cond, then, else_, ..
+        } => {
             walk_expr(cond, out, in_block);
             walk_stmt(then, out, in_block);
             if let Some(el) = else_ {
@@ -1199,7 +1271,11 @@ fn walk_stmt(s: &AstStmt, out: &mut Vec<String>, in_block: bool) {
             walk_stmt(body, out, in_block);
         }
         AstStmtData::ForIn { body, .. } => walk_stmt(body, out, in_block),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             walk_stmt(try_block, out, in_block);
             catches.iter().for_each(|c| walk_stmt(c, out, in_block));
             if let Some(f) = finally_block {
@@ -1258,7 +1334,9 @@ fn walk_expr(e: &AstExpr, out: &mut Vec<String>, in_block: bool) {
 
 fn class_of(e: &AstExpr) -> String {
     match &e.data {
-        AstExprData::MsgSend { receiver, selector, .. } => {
+        AstExprData::MsgSend {
+            receiver, selector, ..
+        } => {
             let s = selector.as_str();
             if s.starts_with("alloc") || s.starts_with("new") || s.starts_with("init") {
                 class_of(receiver)
@@ -1269,7 +1347,7 @@ fn class_of(e: &AstExpr) -> String {
             }
         }
         AstExprData::VarRef { name, .. } => name.clone(),
-        // Jeti's own classes: `@"..."` is an NPString and an array literal an
+        // Tuzo's own classes: `@"..."` is an NPString and an array literal an
         // NPArray. These used to print the ObjC spellings (`NSString` /
         // `NSArray`), which are not classes in this language at all — the NP-
         // prefix is deliberately decoupled from ObjC (see AGENTS.md).
@@ -1282,16 +1360,28 @@ fn class_of(e: &AstExpr) -> String {
 fn render_expr(e: &AstExpr) -> String {
     match &e.data {
         AstExprData::VarRef { name, .. } => name.clone(),
-        AstExprData::MsgSend { receiver, selector, args, .. } => {
+        AstExprData::MsgSend {
+            receiver,
+            selector,
+            args,
+            ..
+        } => {
             let mut s = format!("[{} {}", render_expr(receiver), selector);
             if !args.is_empty() {
-                s.push_str(&format!(":{}", args.iter().map(render_expr).collect::<Vec<_>>().join(":")));
+                s.push_str(&format!(
+                    ":{}",
+                    args.iter().map(render_expr).collect::<Vec<_>>().join(":")
+                ));
             }
             s.push(']');
             s
         }
         AstExprData::FuncCall { name, args, .. } => {
-            format!("{}({})", name, args.iter().map(render_expr).collect::<Vec<_>>().join(", "))
+            format!(
+                "{}({})",
+                name,
+                args.iter().map(render_expr).collect::<Vec<_>>().join(", ")
+            )
         }
         AstExprData::Int(v) => v.to_string(),
         AstExprData::Float(f) => format!("{}", f),
@@ -1319,8 +1409,8 @@ fn is_obj_cst_type(t: Option<&CstType>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jeti_ast::{AstDeclKind, AstExprKind, AstStmtKind};
-    use jeti_cst::{CstParam, CstType, TypePrim};
+    use tuzo_ast::{AstDeclKind, AstExprKind, AstStmtKind};
+    use tuzo_cst::{CstParam, CstType, TypePrim};
 
     fn var_ref(name: &str) -> AstExpr {
         AstExpr {
@@ -1328,7 +1418,10 @@ mod tests {
             expr_type: None,
             line: 1,
             col: 1,
-            data: AstExprData::VarRef { sym: None, name: name.to_string() },
+            data: AstExprData::VarRef {
+                sym: None,
+                name: name.to_string(),
+            },
             end_line: 0,
             end_col: 0,
         }
@@ -1360,11 +1453,25 @@ mod tests {
     }
 
     fn expr_stmt(e: AstExpr) -> AstStmt {
-        AstStmt { kind: AstStmtKind::Expr, line: 1, col: 1, data: AstStmtData::Expr(e), end_line: 0, end_col: 0 }
+        AstStmt {
+            kind: AstStmtKind::Expr,
+            line: 1,
+            col: 1,
+            data: AstStmtData::Expr(e),
+            end_line: 0,
+            end_col: 0,
+        }
     }
 
     fn decl_stmt(d: AstDecl) -> AstStmt {
-        AstStmt { kind: AstStmtKind::Decl, line: 1, col: 1, data: AstStmtData::Decl(d), end_line: 0, end_col: 0 }
+        AstStmt {
+            kind: AstStmtKind::Decl,
+            line: 1,
+            col: 1,
+            data: AstStmtData::Decl(d),
+            end_line: 0,
+            end_col: 0,
+        }
     }
 
     fn func_call(name: &str, args: Vec<AstExpr>) -> AstExpr {
@@ -1439,15 +1546,27 @@ mod tests {
     }
 
     fn trace(stmts: Vec<AstStmt>) -> String {
-        let unit = AstUnit { decls: vec![function(stmts)], filename: "test.jeti".to_string(), namespaces: Vec::new(), usings: Vec::new() };
-        trace_refcounts(&unit, &TraceOptions { max_iters: 2, color: false }, None)
+        let unit = AstUnit {
+            decls: vec![function(stmts)],
+            filename: "test.tuzo".to_string(),
+            namespaces: Vec::new(),
+            usings: Vec::new(),
+        };
+        trace_refcounts(
+            &unit,
+            &TraceOptions {
+                max_iters: 2,
+                color: false,
+            },
+            None,
+        )
     }
 
     #[test]
     fn alloc_release_chain() {
         let out = trace(vec![
             decl_stmt(decl("cat", alloc_init())),
-            expr_stmt(func_call("jeti_release", vec![var_ref("cat")])),
+            expr_stmt(func_call("tuzo_release", vec![var_ref("cat")])),
         ]);
         assert!(out.contains("Cat#1: 1"), "out:\n{}", out);
         assert!(out.contains("Cat#1: 0"), "out:\n{}", out);
@@ -1458,8 +1577,8 @@ mod tests {
     fn retain_increases_release_decreases() {
         let out = trace(vec![
             decl_stmt(decl("cat", alloc_init())),
-            expr_stmt(func_call("jeti_retain", vec![var_ref("cat")])),
-            expr_stmt(func_call("jeti_release", vec![var_ref("cat")])),
+            expr_stmt(func_call("tuzo_retain", vec![var_ref("cat")])),
+            expr_stmt(func_call("tuzo_release", vec![var_ref("cat")])),
         ]);
         assert!(out.contains("Cat#1: 2"), "out:\n{}", out);
         assert!(out.contains("Cat#1: 1"), "out:\n{}", out);
@@ -1478,8 +1597,8 @@ mod tests {
     fn double_release_warns() {
         let out = trace(vec![
             decl_stmt(decl("cat", alloc_init())),
-            expr_stmt(func_call("jeti_release", vec![var_ref("cat")])),
-            expr_stmt(func_call("jeti_release", vec![var_ref("cat")])),
+            expr_stmt(func_call("tuzo_release", vec![var_ref("cat")])),
+            expr_stmt(func_call("tuzo_release", vec![var_ref("cat")])),
         ]);
         assert!(out.contains("double-release"), "out:\n{}", out);
     }
@@ -1488,8 +1607,8 @@ mod tests {
     fn over_release_goes_negative_and_warns_in_summary() {
         let out = trace(vec![
             decl_stmt(decl("cat", alloc_init())),
-            expr_stmt(func_call("jeti_release", vec![var_ref("cat")])),
-            expr_stmt(func_call("jeti_release", vec![var_ref("cat")])),
+            expr_stmt(func_call("tuzo_release", vec![var_ref("cat")])),
+            expr_stmt(func_call("tuzo_release", vec![var_ref("cat")])),
         ]);
         assert!(out.contains("-1"), "out:\n{}", out);
         assert!(out.contains("over-released"), "out:\n{}", out);
@@ -1498,26 +1617,24 @@ mod tests {
 
     #[test]
     fn autoreleasepool_batch_releases() {
-        let out = trace(vec![
-            AstStmt {
-                kind: AstStmtKind::Autoreleasepool,
+        let out = trace(vec![AstStmt {
+            kind: AstStmtKind::Autoreleasepool,
+            line: 1,
+            col: 1,
+            data: AstStmtData::Autoreleasepool(Box::new(AstStmt {
+                kind: AstStmtKind::Compound,
                 line: 1,
                 col: 1,
-                data: AstStmtData::Autoreleasepool(Box::new(AstStmt {
-                    kind: AstStmtKind::Compound,
-                    line: 1,
-                    col: 1,
-                    data: AstStmtData::Compound(vec![
-                        decl_stmt(decl("tmp", alloc_init())),
-                        expr_stmt(func_call("jeti_autorelease", vec![var_ref("tmp")])),
-                    ]),
-                    end_line: 0,
-                    end_col: 0,
-                })),
+                data: AstStmtData::Compound(vec![
+                    decl_stmt(decl("tmp", alloc_init())),
+                    expr_stmt(func_call("tuzo_autorelease", vec![var_ref("tmp")])),
+                ]),
                 end_line: 0,
                 end_col: 0,
-            },
-        ]);
+            })),
+            end_line: 0,
+            end_col: 0,
+        }]);
         assert!(out.contains("pool pop"), "out:\n{}", out);
         assert!(out.contains("Cat#1: 0"), "out:\n{}", out);
     }
@@ -1527,7 +1644,7 @@ mod tests {
         let out = trace(vec![
             decl_stmt(decl("cat", alloc_init())),
             decl_stmt(decl("other", var_ref("cat"))),
-            expr_stmt(func_call("jeti_release", vec![var_ref("other")])),
+            expr_stmt(func_call("tuzo_release", vec![var_ref("other")])),
         ]);
         assert!(out.contains("Cat#1: 0"), "out:\n{}", out);
         assert!(!out.contains("untracked"), "out:\n{}", out);
@@ -1535,9 +1652,10 @@ mod tests {
 
     #[test]
     fn release_on_untracked_warns() {
-        let out = trace(vec![
-            expr_stmt(func_call("jeti_release", vec![var_ref("ghost")])),
-        ]);
+        let out = trace(vec![expr_stmt(func_call(
+            "tuzo_release",
+            vec![var_ref("ghost")],
+        ))]);
         assert!(out.contains("untracked"), "out:\n{}", out);
     }
 
@@ -1561,7 +1679,7 @@ mod tests {
                     col: 1,
                     data: AstStmtData::Compound(vec![
                         decl_stmt(decl("c", alloc_init())),
-                        expr_stmt(func_call("jeti_release", vec![var_ref("c")])),
+                        expr_stmt(func_call("tuzo_release", vec![var_ref("c")])),
                     ]),
                     end_line: 0,
                     end_col: 0,
@@ -1571,8 +1689,16 @@ mod tests {
             end_col: 0,
         }]);
         assert!(out.contains("Cat#1"), "out:\n{}", out);
-        assert!(!out.contains("Cat#2"), "one pass is traced; no phantom iteration\nout:\n{}", out);
-        assert!(out.contains("freed"), "created+released in the body must be freed\nout:\n{}", out);
+        assert!(
+            !out.contains("Cat#2"),
+            "one pass is traced; no phantom iteration\nout:\n{}",
+            out
+        );
+        assert!(
+            out.contains("freed"),
+            "created+released in the body must be freed\nout:\n{}",
+            out
+        );
     }
 
     fn ret_stmt(e: AstExpr) -> AstStmt {
@@ -1640,9 +1766,10 @@ mod tests {
                     kind: AstStmtKind::Compound,
                     line: 1,
                     col: 1,
-                    data: AstStmtData::Compound(vec![
-                        expr_stmt(func_call("jeti_release", vec![var_ref("e")])),
-                    ]),
+                    data: AstStmtData::Compound(vec![expr_stmt(func_call(
+                        "tuzo_release",
+                        vec![var_ref("e")],
+                    ))]),
                     end_line: 0,
                     end_col: 0,
                 }),
@@ -1730,7 +1857,7 @@ mod tests {
         // released on BOTH branches is freed, one released on a single branch
         // only is "possibly leaked [0, 1]". The old "last traced path wins"
         // kept just one side's releases.
-        let rel = |name: &str| expr_stmt(func_call("jeti_release", vec![var_ref(name)]));
+        let rel = |name: &str| expr_stmt(func_call("tuzo_release", vec![var_ref(name)]));
         let branch = |then: AstStmt, else_: Option<AstStmt>| AstStmt {
             kind: AstStmtKind::If,
             line: 1,

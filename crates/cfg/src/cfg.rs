@@ -1,4 +1,4 @@
-use jeti_ast::ast::*;
+use tuzo_ast::ast::*;
 
 // ─── Basic Block ─────────────────────────────────────────────────────────────
 
@@ -6,14 +6,20 @@ use jeti_ast::ast::*;
 pub struct CfgBlock {
     pub id: i32,
     pub stmts: Vec<AstStmt>,
-    pub true_succ: Option<i32>,    // block id
-    pub false_succ: Option<i32>,   // block id (for if/while conditions)
+    pub true_succ: Option<i32>,  // block id
+    pub false_succ: Option<i32>, // block id (for if/while conditions)
     pub visited: bool,
 }
 
 impl CfgBlock {
     pub fn new(id: i32) -> Self {
-        CfgBlock { id, stmts: Vec::new(), true_succ: None, false_succ: None, visited: false }
+        CfgBlock {
+            id,
+            stmts: Vec::new(),
+            true_succ: None,
+            false_succ: None,
+            visited: false,
+        }
     }
 
     pub fn add_stmt(&mut self, s: AstStmt) {
@@ -26,13 +32,17 @@ impl CfgBlock {
 #[derive(Debug, Clone)]
 pub struct Cfg {
     pub blocks: Vec<CfgBlock>,
-    pub entry: Option<i32>,  // block id
-    pub exit: Option<i32>,   // block id
+    pub entry: Option<i32>, // block id
+    pub exit: Option<i32>,  // block id
 }
 
 impl Cfg {
     pub fn new() -> Self {
-        Cfg { blocks: Vec::new(), entry: None, exit: None }
+        Cfg {
+            blocks: Vec::new(),
+            entry: None,
+            exit: None,
+        }
     }
 
     pub fn add_block(&mut self, bb: CfgBlock) -> i32 {
@@ -55,12 +65,16 @@ impl Cfg {
 pub struct CfgBuilder {
     blocks: Vec<CfgBlock>,
     next_id: i32,
-    current: Option<i32>,  // block id being filled
+    current: Option<i32>, // block id being filled
 }
 
 impl CfgBuilder {
     pub fn new() -> Self {
-        CfgBuilder { blocks: Vec::new(), next_id: 0, current: None }
+        CfgBuilder {
+            blocks: Vec::new(),
+            next_id: 0,
+            current: None,
+        }
     }
 
     fn alloc_block(&mut self) -> CfgBlock {
@@ -119,7 +133,12 @@ impl CfgBuilder {
         }
     }
 
-    fn build_sequence(&mut self, stmts: &[AstStmt], break_target: Option<i32>, continue_target: Option<i32>) {
+    fn build_sequence(
+        &mut self,
+        stmts: &[AstStmt],
+        break_target: Option<i32>,
+        continue_target: Option<i32>,
+    ) {
         for s in stmts {
             self.build_stmt(s, break_target, continue_target);
         }
@@ -147,7 +166,10 @@ impl CfgBuilder {
 
                 // then branch
                 let then_entry = self.new_block();
-                let then_s = match &s.data { AstStmtData::If { ref then, .. } => Some(&**then), _ => None };
+                let then_s = match &s.data {
+                    AstStmtData::If { ref then, .. } => Some(&**then),
+                    _ => None,
+                };
                 if let Some(ref then_s) = then_s {
                     self.build_stmt(then_s, break_target, continue_target);
                 }
@@ -157,7 +179,10 @@ impl CfgBuilder {
                 // else branch
                 let mut else_entry = None;
                 let mut else_exit = None;
-                let else_s = match &s.data { AstStmtData::If { ref else_, .. } => else_.as_ref(), _ => None };
+                let else_s = match &s.data {
+                    AstStmtData::If { ref else_, .. } => else_.as_ref(),
+                    _ => None,
+                };
                 if let Some(ref else_s) = else_s {
                     else_entry = Some(self.new_block());
                     self.build_stmt(else_s, break_target, continue_target);
@@ -238,7 +263,10 @@ impl CfgBuilder {
             }
             AstStmtKind::For => {
                 // init runs in current block
-                let init_s = match &s.data { AstStmtData::For { ref init, .. } => init.as_ref().map(|i| &**i), _ => None };
+                let init_s = match &s.data {
+                    AstStmtData::For { ref init, .. } => init.as_ref().map(|i| &**i),
+                    _ => None,
+                };
                 if let Some(ref init_s) = init_s {
                     self.build_stmt(init_s, None, None);
                 }
@@ -252,7 +280,10 @@ impl CfgBuilder {
 
                 // body
                 let body_entry = self.new_block();
-                let body_s = match &s.data { AstStmtData::For { ref body, .. } => Some(&**body), _ => None };
+                let body_s = match &s.data {
+                    AstStmtData::For { ref body, .. } => Some(&**body),
+                    _ => None,
+                };
                 if let Some(ref body_s) = body_s {
                     self.build_stmt(body_s, Some(header), Some(header));
                 }
@@ -429,10 +460,18 @@ pub fn cfg_print(cfg: &Cfg) {
     }
     for bb in &cfg.blocks {
         print!("  B{}:", bb.id);
-        if cfg.entry == Some(bb.id) { print!(" (entry)"); }
-        if cfg.exit == Some(bb.id) { print!(" (exit)"); }
+        if cfg.entry == Some(bb.id) {
+            print!(" (entry)");
+        }
+        if cfg.exit == Some(bb.id) {
+            print!(" (exit)");
+        }
         println!(" {} stmts", bb.stmts.len());
-        if let Some(ts) = bb.true_succ { println!("    -> B{}", ts); }
-        if let Some(fs) = bb.false_succ { println!("    ->else B{}", fs); }
+        if let Some(ts) = bb.true_succ {
+            println!("    -> B{}", ts);
+        }
+        if let Some(fs) = bb.false_succ {
+            println!("    ->else B{}", fs);
+        }
     }
 }

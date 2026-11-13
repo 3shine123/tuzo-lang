@@ -1,8 +1,8 @@
 # 36_condition — NPCondition
 
-**NPCondition** (`include/Foundation/NPCondition.hje/.jeti`) is the `NSCondition`
+**NPCondition** (`include/Foundation/NPCondition.htu/.tuzo`) is the `NSCondition`
 port: a built-in mutex and condition variable as one object, on the runtime
-thread layer (`jeti_mutex_*` / `jeti_cond_*`, dual-backend Win32 / POSIX).
+thread layer (`tuzo_mutex_*` / `tuzo_cond_*`, dual-backend Win32 / POSIX).
 
 - `-lock` / `-unlock` / `-tryLock` — the built-in lock (tryLock succeeds when
   free, fails when held).

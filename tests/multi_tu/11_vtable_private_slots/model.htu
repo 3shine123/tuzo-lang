@@ -1,0 +1,6 @@
+#import <Foundation/Foundation.tuzo>
+
+// Public surface of `Widget`: what every TU is allowed to see and call.
+@interface Widget : NPObject
+- (void)show;
+@end

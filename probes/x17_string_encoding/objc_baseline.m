@@ -1,4 +1,4 @@
-// NPString 编码 API 的 ObjC 基准 —— 与 main.jeti 输出格式完全相同，直接 diff。
+// NPString 编码 API 的 ObjC 基准 —— 与 main.tuzo 输出格式完全相同，直接 diff。
 // 这是「行为对齐 ObjC」铁律的可执行凭据：任何 BOM/端序/长度语义的分歧都会
 // 在 diff 里现形。
 //

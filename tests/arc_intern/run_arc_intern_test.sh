@@ -14,27 +14,27 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 
-jetic="${JETIC:-}"
-if [[ -z "$jetic" ]]; then
-    for cand in target/debug/jetic target/release/jetic; do
-        if [[ -x "$cand" ]]; then jetic="$cand"; break; fi
+tuzoc="${TUZOC:-}"
+if [[ -z "$tuzoc" ]]; then
+    for cand in target/debug/tuzoc target/release/tuzoc; do
+        if [[ -x "$cand" ]]; then tuzoc="$cand"; break; fi
     done
 fi
-if [[ -z "$jetic" || ! -x "$jetic" ]]; then
-    echo "error: jetic not found (run 'cargo build', or set JETIC=/path/to/jetic)" >&2
+if [[ -z "$tuzoc" || ! -x "$tuzoc" ]]; then
+    echo "error: tuzoc not found (run 'cargo build', or set TUZOC=/path/to/tuzoc)" >&2
     exit 2
 fi
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/jeti_arc_intern.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/tuzo_arc_intern.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-src="tests/arc_intern/arc_intern_uaf.jeti"
+src="tests/arc_intern/arc_intern_uaf.tuzo"
 bin="$work/repro"
 log="$work/asan.log"
 
-# Force the sanitizer through jetic's C-compiler override.
-JETI_CC="${JETI_CC:-clang -fsanitize=address -g -O0}" \
-    "$jetic" "$src" -I include -o "$bin" > "$work/build.log" 2>&1 || {
+# Force the sanitizer through tuzoc's C-compiler override.
+TUZO_CC="${TUZO_CC:-clang -fsanitize=address -g -O0}" \
+    "$tuzoc" "$src" -I include -o "$bin" > "$work/build.log" 2>&1 || {
         echo "FAIL: build failed"; sed 's/^/  /' "$work/build.log" | tail -20; exit 1;
     }
 

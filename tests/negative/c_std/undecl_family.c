@@ -1,4 +1,4 @@
-// Undeclared-identifier family — clang side (mirror of undecl_family.jeti).
+// Undeclared-identifier family — clang side (mirror of undecl_family.tuzo).
 // Measure with:
 //   /usr/bin/clang -fsyntax-only tests/negative/c_std/undecl_family.c
 int known(int v) { return v; }

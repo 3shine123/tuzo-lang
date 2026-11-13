@@ -4,8 +4,8 @@ The async pass used to collect async method **names** globally
 (`async_sels`), so when two classes shared a selector — `AsyncA` with
 `- (async int)run`, `SyncB` with `- (int)run` — ANY `await [b run]` with a
 `SyncB *` receiver was driven as a task handle: a scalar return was a hard
-clang error (`jeti_task_await(int)`), and an object-returning sync method
-was silent UB at runtime (the object pointer handed to `jeti_task_await`
+clang error (`tuzo_task_await(int)`), and an object-returning sync method
+was silent UB at runtime (the object pointer handed to `tuzo_task_await`
 as a `NPTask *`).
 
 Fixed to the same discipline as the checker's `method_kinds_by_class` and

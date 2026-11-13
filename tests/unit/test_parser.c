@@ -1,5 +1,5 @@
-#include "jeti/parser.h"
-#include "jeti/lexer.h"
+#include "tuzo/parser.h"
+#include "tuzo/lexer.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -13,7 +13,7 @@ static int passed = 0;
 
 static translation_unit_t *parse_string(const char *src) {
     lexer_t lexer;
-    lexer_init(&lexer, src, strlen(src), "test.jeti");
+    lexer_init(&lexer, src, strlen(src), "test.tuzo");
     parser_t *p = parser_create(&lexer);
     translation_unit_t *unit = parser_parse_translation_unit(p);
     parser_destroy(p);
@@ -610,7 +610,7 @@ static void test_stmt_throw(void) {
 // ── combined / realistic ───────────────────────────────────────────────────
 
 static void test_realistic_class(void) {
-    TEST("realistic Jeti class with multiple methods");
+    TEST("realistic Tuzo class with multiple methods");
     const char *src =
         "@interface MyClass : NSObject <MyProtocol> {\n"
         "    int count;\n"

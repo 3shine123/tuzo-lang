@@ -1,13 +1,13 @@
 # 14_uuid — NPUUID
 
-**NPUUID** (`include/Foundation/NPUUID.hje/.jeti`) is the `NSUUID` port:
+**NPUUID** (`include/Foundation/NPUUID.htu/.tuzo`) is the `NSUUID` port:
 RFC 4122 v4 random UUIDs, 128 bits stored as two `uint64_t` halves (no
 array ivars — they hit a codegen boundary).
 
 - `+UUID` / `-init` — new random v4 UUID. Hosted entropy is `/dev/urandom`;
   `-ffreestanding` has no entropy source and falls back to a predictable
   counter+xorshift mix (shape-valid, version/variant bits stamped) — see the
-  honest boundary in `NPUUID.hje`.
+  honest boundary in `NPUUID.htu`.
 - `-initWithUUIDString:` — parses the canonical 36-char form
   (8-4-4-4-12, dashes required, hex case-insensitive); invalid input
   returns nil, ObjC-aligned.
@@ -30,4 +30,4 @@ GOLDEN-MATCH line by line.
 Naming note: the parse helper is `np_uuid_parse_canonical` — a bare
 `uuid_parse` collides with a system symbol and silently dispatches to the
 wrong implementation (no diagnostic; renamed and it worked). Foundation
-`.jeti` file-local C helpers are prefixed `np_<class>_…`.
+`.tuzo` file-local C helpers are prefixed `np_<class>_…`.

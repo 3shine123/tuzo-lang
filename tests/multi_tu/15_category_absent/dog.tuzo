@@ -1,0 +1,6 @@
+#import "dog.htu"
+@implementation Dog
+- (instancetype)init {
+    return self;
+}
+@end

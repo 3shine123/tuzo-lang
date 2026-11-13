@@ -10,8 +10,8 @@
 
 ## 语义来源：clang ObjC 基准，不是推测
 
-`probes/x17_string_encoding/` 下有同题的 ObjC 基准（`objc_baseline.m`）与 Jeti
-探针（`main.jeti`），输出格式完全相同，**逐字节 diff 一致**。本用例是这些语义的
+`probes/x17_string_encoding/` 下有同题的 ObjC 基准（`objc_baseline.m`）与 Tuzo
+探针（`main.tuzo`），输出格式完全相同，**逐字节 diff 一致**。本用例是这些语义的
 可回归固化。已锁定的几条反直觉事实：
 
 | 事实 | 实测值 |

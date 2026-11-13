@@ -1,6 +1,0 @@
-#import "dog.hje"
-@implementation Dog
-- (instancetype)init {
-    return self;
-}
-@end

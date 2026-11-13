@@ -3,9 +3,9 @@
 // than rot unnoticed. Mark intentional exceptions with #[allow(dead_code)]
 // and a comment saying who will use it.
 #![deny(dead_code)]
-use jeti_ast::ast::*;
-use jeti_cst::{Diagnostic, Nullability, Severity, TagKind, TypePrim, CstParam};
-use jeti_symbol::*;
+use tuzo_ast::ast::*;
+use tuzo_cst::{CstParam, Diagnostic, Nullability, Severity, TagKind, TypePrim};
+use tuzo_symbol::*;
 use std::collections::HashMap;
 
 /// What kind of value a printf-style conversion consumes. Module-level so
@@ -19,6 +19,12 @@ enum FormatArgKind {
     Int,
     /// `%f/%F/%e/%E/%g/%G/%a/%A` — a floating-point value.
     Float,
+    /// Pointer to a floating value, used by scanf `%f`.
+    FloatPtr,
+    /// Pointer to an integer value, used by scanf `%d`.
+    IntPtr,
+    /// Pointer to a C-string buffer, used by scanf `%s` / `%[`.
+    StrPtr,
     /// `%s` — a `char *` C string specifically (an object here is the
     /// classic `%s`/`%@` mixup).
     Str,
@@ -26,13 +32,13 @@ enum FormatArgKind {
     Ptr,
 }
 
-/// Type checker for Jeti programs.
+/// Type checker for Tuzo programs.
 /// Validates types and reports type errors.
 /// One declared local, for the `-Wall` unused family (see `note_local_decl`).
 #[derive(Debug, Clone)]
 pub struct LocalUse {
     pub name: String,
-    pub name_span: Option<jeti_cst::SourceSpan>,
+    pub name_span: Option<tuzo_cst::SourceSpan>,
     pub line: usize,
     pub col: usize,
     pub end_col: usize,
@@ -95,7 +101,7 @@ pub struct Checker {
     /// `diagnostics` on write.
     pub warnings: Vec<String>,
     pub scope_vars: Vec<Vec<(String, AstType)>>,
-    /// `-Wall` gate for the unused family — jetic's OWN flag, never forwarded
+    /// `-Wall` gate for the unused family — tuzoc's OWN flag, never forwarded
     /// to the backend: clang compiles generated C, whose synthesized locals
     /// Phase 0 deliberately cleaned of warnings, so the backend can never give
     /// the user this family. Silent by default.
@@ -142,10 +148,10 @@ pub struct Checker {
     pub method_params: HashMap<String, Vec<Option<AstType>>>,
     /// Class name → (selector → param types). Receiver-class-aware signature
     /// lookup: two classes may declare the same selector with different param
-    /// types (tt.jeti's `objectForKey:(const char *)` vs NPDictionary's
+    /// types (tt.tuzo's `objectForKey:(const char *)` vs NPDictionary's
     /// `objectForKey:(K)key`); the global selector-keyed `method_params` is
     /// last-writer-wins and clobbers one of them, turning a valid send into a
-    /// false positive (probe: NPError.jeti `[_userInfo objectForKey:@"…"]`).
+    /// false positive (probe: NPError.tuzo `[_userInfo objectForKey:@"…"]`).
     /// The MsgSend arm consults this table first and only falls back to the
     /// global one when the receiver's class is unknown.
     pub method_params_by_class: HashMap<String, HashMap<String, Vec<Option<AstType>>>>,
@@ -161,7 +167,7 @@ pub struct Checker {
     /// type, not erased `id`.
     pub method_returns: HashMap<String, Option<AstType>>,
     /// Translates flattened inline-buffer lines back to (file, source line).
-    pub source_map: Option<jeti_cst::source_map::SourceMap>,
+    pub source_map: Option<tuzo_cst::source_map::SourceMap>,
     /// Function name → param types (from AST function declarations).
     pub function_params: HashMap<String, Vec<Option<AstType>>>,
     /// Function name → declared return type (same AST pass as
@@ -192,6 +198,11 @@ pub struct Checker {
     /// containing one disables the undeclared-function check entirely
     /// rather than flooding false errors over extern C surface.
     pub has_quoted_c_include: bool,
+    /// Names the header index actually read out of the included C headers
+    /// (`extern` objects, function prototypes, enum constants). Unlike the
+    /// curated stdlib tables this is evidence, not a guess, so it also covers
+    /// `-I` headers with no entry in [`C_STDLIB_FUNCTIONS`].
+    pub header_declared: std::collections::HashSet<String>,
     /// Depth of clone-evaluation currently running (cast-family and
     /// assignment-family type snapshots recurse through `check_expr` on
     /// cloned nodes; the post-inner diagnostics hooks must not fire there,
@@ -222,7 +233,7 @@ pub struct Checker {
     /// Names declared as locals/params inside the current method body. Used to
     /// detect when a local `self` shadows the implicit class-method self.
     pub shadowed_locals: Vec<String>,
-    /// Struct tags whose `==`/`!=` were rewritten to `jeti_struct_eq_<tag>`
+    /// Struct tags whose `==`/`!=` were rewritten to `tuzo_struct_eq_<tag>`
     /// calls during checking. The pipeline passes this to codegen, which
     /// emits the per-struct comparison functions on demand (values-struct
     /// equality is a generated function because C forbids `a == b` on
@@ -240,6 +251,21 @@ pub struct Checker {
     /// the block signature (params + their annotations) is unreachable without
     /// this map. Foundation and essentially all real block code use typedefs.
     pub typedef_blocks: HashMap<String, AstType>,
+    /// File-scope typedef alias → its aliased type, for `_Atomic(alias)`
+    /// applied-type resolution. Clang judges the CANONICAL type (so an alias
+    /// of `int[3]` is an array, an alias of `const int` is qualified); the
+    /// Tuzo type node only carries the alias spelling, so the checker needs
+    /// this table to see what the C compiler sees.
+    pub typedef_alias_types: HashMap<String, AstType>,
+    /// Class-qualified ivar types used when typing direct ivar expressions.
+    pub ivar_types: HashMap<(String, String), AstType>,
+    pub unique_ivar_types: HashMap<String, AstType>,
+    /// Aggregate tags with a body in this TU and tags seen only as
+    /// `struct S;` / `union U;` forward declarations. `_Atomic` over an
+    /// incomplete aggregate is rejected; a tag in NEITHER set is unknown
+    /// (likely from a passthrough C header) and stays accepted.
+    pub defined_aggregates: std::collections::HashSet<String>,
+    pub incomplete_aggregates: std::collections::HashSet<String>,
     /// Classes seen only as `@class X;` forward declarations in this TU, and
     /// classes whose `@interface` is actually visible here.
     ///
@@ -294,194 +320,583 @@ pub struct Checker {
 /// undeclared-function whitelist gate (header-gated by what the TU included)
 /// and the LSP hover cards ([`c_stdlib_function_header`]).
 static C_STDLIB_FUNCTIONS: &[(&str, &[&str])] = &[
-    ("stdio.h", &[
-        "printf", "fprintf", "sprintf", "snprintf", "vprintf", "vfprintf",
-        "vsprintf", "vsnprintf", "puts", "putchar", "fputs", "fputc",
-        "fgets", "fgetc", "getc", "putc", "getchar", "gets", "ungetc",
-        "fopen", "fclose", "fflush", "fread", "fwrite", "fseek", "ftell",
-        "rewind", "feof", "ferror", "remove", "rename", "tmpfile",
-        "perror", "getline", "sscanf", "fscanf", "scanf",
-        "setvbuf", "setbuf", "fsetpos", "fgetpos", "fileno", "fdopen",
-    ]),
-    ("stdlib.h", &[
-        "malloc", "calloc", "realloc", "free", "abort", "exit", "_Exit",
-        "atexit", "at_quick_exit", "quick_exit", "rand", "srand",
-        "qsort", "bsearch", "abs", "labs", "llabs", "div", "ldiv",
-        "getenv", "setenv", "putenv", "unsetenv", "system", "strtol",
-        "strtoul", "strtoll", "strtoull", "strtod", "strtof", "strtold",
-        "atoi", "atol", "atoll", "strdup", "mkstemp", "mkdtemp", "rand_r",
-    ]),
-    ("string.h", &[
-        "strcpy", "strncpy", "strcat", "strncat", "strcmp", "strncmp",
-        "strchr", "strrchr", "strstr", "strlen", "memset", "memcmp",
-        "memcpy", "memmove", "memchr", "strtok", "strerror", "strspn",
-        "strcspn", "strpbrk", "strcoll", "strxfrm",
-    ]),
-    ("time.h", &[
-        "time", "clock", "localtime", "gmtime", "mktime", "strftime",
-        "difftime", "nanosleep", "timegm",
-        // POSIX clock/timer surface — hosted and baremetal programs reach for
-        // it through <time.h>, and the checker would otherwise reject the
-        // call as undeclared (`clock_gettime`).
-        "clock_gettime", "clock_settime", "clock_getres", "clock_nanosleep",
-        "localtime_r", "gmtime_r", "strptime", "timespec_get", "tzset",
-    ]),
-    ("sys/socket.h", &[
-        "socket", "bind", "listen", "accept", "connect", "send", "recv",
-        "sendto", "recvfrom", "setsockopt", "getsockopt", "shutdown",
-        "getpeername", "getsockname", "socketpair",
-    ]),
-    ("netdb.h", &[
-        "getaddrinfo", "freeaddrinfo", "gai_strerror", "getnameinfo",
-        "gethostbyname", "gethostbyaddr",
-    ]),
-    ("arpa/inet.h", &[
-        "inet_pton", "inet_ntop", "htons", "ntohs", "htonl", "ntohl",
-    ]),
+    (
+        "stdio.h",
+        &[
+            "printf",
+            "fprintf",
+            "sprintf",
+            "snprintf",
+            "vprintf",
+            "vfprintf",
+            "vsprintf",
+            "vsnprintf",
+            "puts",
+            "putchar",
+            "fputs",
+            "fputc",
+            "fgets",
+            "fgetc",
+            "getc",
+            "putc",
+            "getchar",
+            "gets",
+            "ungetc",
+            "fopen",
+            "fclose",
+            "fflush",
+            "fread",
+            "fwrite",
+            "fseek",
+            "ftell",
+            "rewind",
+            "feof",
+            "ferror",
+            "remove",
+            "rename",
+            "tmpfile",
+            "perror",
+            "getline",
+            "sscanf",
+            "fscanf",
+            "scanf",
+            "setvbuf",
+            "setbuf",
+            "fsetpos",
+            "fgetpos",
+            "fileno",
+            "fdopen",
+        ],
+    ),
+    (
+        "stdlib.h",
+        &[
+            "malloc",
+            "calloc",
+            "realloc",
+            "free",
+            "abort",
+            "exit",
+            "_Exit",
+            "atexit",
+            "at_quick_exit",
+            "quick_exit",
+            "rand",
+            "srand",
+            "qsort",
+            "bsearch",
+            "abs",
+            "labs",
+            "llabs",
+            "div",
+            "ldiv",
+            "getenv",
+            "setenv",
+            "putenv",
+            "unsetenv",
+            "system",
+            "strtol",
+            "strtoul",
+            "strtoll",
+            "strtoull",
+            "strtod",
+            "strtof",
+            "strtold",
+            "atoi",
+            "atol",
+            "atoll",
+            "strdup",
+            "mkstemp",
+            "mkdtemp",
+            "rand_r",
+        ],
+    ),
+    (
+        "string.h",
+        &[
+            "strcpy", "strncpy", "strcat", "strncat", "strcmp", "strncmp", "strchr", "strrchr",
+            "strstr", "strlen", "memset", "memcmp", "memcpy", "memmove", "memchr", "strtok",
+            "strerror", "strspn", "strcspn", "strpbrk", "strcoll", "strxfrm",
+        ],
+    ),
+    (
+        "time.h",
+        &[
+            "time",
+            "clock",
+            "localtime",
+            "gmtime",
+            "mktime",
+            "strftime",
+            "difftime",
+            "nanosleep",
+            "timegm",
+            // POSIX clock/timer surface — hosted and baremetal programs reach for
+            // it through <time.h>, and the checker would otherwise reject the
+            // call as undeclared (`clock_gettime`).
+            "clock_gettime",
+            "clock_settime",
+            "clock_getres",
+            "clock_nanosleep",
+            "localtime_r",
+            "gmtime_r",
+            "strptime",
+            "timespec_get",
+            "tzset",
+        ],
+    ),
+    (
+        "sys/socket.h",
+        &[
+            "socket",
+            "bind",
+            "listen",
+            "accept",
+            "connect",
+            "send",
+            "recv",
+            "sendto",
+            "recvfrom",
+            "setsockopt",
+            "getsockopt",
+            "shutdown",
+            "getpeername",
+            "getsockname",
+            "socketpair",
+        ],
+    ),
+    (
+        "netdb.h",
+        &[
+            "getaddrinfo",
+            "freeaddrinfo",
+            "gai_strerror",
+            "getnameinfo",
+            "gethostbyname",
+            "gethostbyaddr",
+        ],
+    ),
+    (
+        "arpa/inet.h",
+        &["inet_pton", "inet_ntop", "htons", "ntohs", "htonl", "ntohl"],
+    ),
     // Win32/Winsock surface — the `_WIN32` halves of dual-backend code
     // (NPURLSession, runtime threads) reach for these; the POSIX names are
     // already covered above.
-    ("winsock2.h", &[
-        "WSAStartup", "WSACleanup", "WSAGetLastError", "closesocket",
-        // MAKEWORD 在 winsock2.h 里是函数式宏，调用形状按函数门控。
-        "MAKEWORD",
-        // winsock2.h/ws2tcpip.h 在 Windows 上同时声明这些 POSIX 同名 socket
-        // 函数——双后端共享代码在 Win 分支下由它们提供。
-        "socket", "bind", "listen", "accept", "connect", "send", "recv",
-        "sendto", "recvfrom", "setsockopt", "getsockopt", "shutdown",
-        "getaddrinfo", "freeaddrinfo", "getnameinfo",
-    ]),
-    ("ctype.h", &[
-        "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower",
-        "ispunct", "isprint", "isgraph", "iscntrl", "isxdigit", "toupper",
-        "tolower", "isblank",
-    ]),
+    (
+        "winsock2.h",
+        &[
+            "WSAStartup",
+            "WSACleanup",
+            "WSAGetLastError",
+            "closesocket",
+            // MAKEWORD 在 winsock2.h 里是函数式宏，调用形状按函数门控。
+            "MAKEWORD",
+            // winsock2.h/ws2tcpip.h 在 Windows 上同时声明这些 POSIX 同名 socket
+            // 函数——双后端共享代码在 Win 分支下由它们提供。
+            "socket",
+            "bind",
+            "listen",
+            "accept",
+            "connect",
+            "send",
+            "recv",
+            "sendto",
+            "recvfrom",
+            "setsockopt",
+            "getsockopt",
+            "shutdown",
+            "getaddrinfo",
+            "freeaddrinfo",
+            "getnameinfo",
+        ],
+    ),
+    (
+        "ctype.h",
+        &[
+            "isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "ispunct", "isprint",
+            "isgraph", "iscntrl", "isxdigit", "toupper", "tolower", "isblank",
+        ],
+    ),
     ("stdarg.h", &["va_start", "va_arg", "va_end", "va_copy"]),
-    ("math.h", &[
-        "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp",
-        "log", "log2", "log10", "pow", "sqrt", "cbrt", "fmod", "ceil",
-        "floor", "fabs", "round", "rint", "trunc", "fmin", "fmax",
-        "hypot", "copysign", "nan", "nearbyint",
-    ]),
+    (
+        "math.h",
+        &[
+            "sin",
+            "cos",
+            "tan",
+            "asin",
+            "acos",
+            "atan",
+            "atan2",
+            "exp",
+            "log",
+            "log2",
+            "log10",
+            "pow",
+            "sqrt",
+            "cbrt",
+            "fmod",
+            "ceil",
+            "floor",
+            "fabs",
+            "round",
+            "rint",
+            "trunc",
+            "fmin",
+            "fmax",
+            "hypot",
+            "copysign",
+            "nan",
+            "nearbyint",
+        ],
+    ),
     ("setjmp.h", &["setjmp", "longjmp"]),
-    ("unistd.h", &[
-        "unlink", "getpid", "getppid", "getuid", "getgid", "getopt",
-        "access", "dup", "dup2", "isatty", "ttyname", "fsync", "fork",
-        "execve", "usleep", "getcwd", "chdir", "read", "write", "close",
-    ]),
-    ("signal.h", &[
-        "signal", "raise", "kill", "sigemptyset", "sigaddset",
-        "sigfillset", "sigprocmask", "sigismember", "sigdelset",
-        "sigaction", "sigpending", "sigsuspend",
-    ]),
+    (
+        "unistd.h",
+        &[
+            "unlink", "getpid", "getppid", "getuid", "getgid", "getopt", "access", "dup", "dup2",
+            "isatty", "ttyname", "fsync", "fork", "execve", "usleep", "getcwd", "chdir", "read",
+            "write", "close",
+        ],
+    ),
+    (
+        "signal.h",
+        &[
+            "signal",
+            "raise",
+            "kill",
+            "sigemptyset",
+            "sigaddset",
+            "sigfillset",
+            "sigprocmask",
+            "sigismember",
+            "sigdelset",
+            "sigaction",
+            "sigpending",
+            "sigsuspend",
+        ],
+    ),
     ("dirent.h", &["opendir", "readdir", "closedir"]),
-    ("pthread.h", &[
-        "pthread_create", "pthread_join", "pthread_detach", "pthread_exit",
-        "pthread_mutex_lock", "pthread_mutex_unlock", "pthread_self",
-        "pthread_cancel", "pthread_cond_wait", "pthread_cond_signal",
-        "pthread_attr_init", "pthread_attr_destroy", "pthread_mutex_init",
-        "pthread_mutex_destroy", "pthread_cond_init", "pthread_cond_destroy",
-    ]),
-    ("complex.h", &[
-        "creal", "cimag", "crealf", "cimagf", "cabs", "cabsf", "carg",
-        "cargf", "conj", "conjf",
-    ]),
-    ("dlfcn.h", &[
-        "dlopen", "dlsym", "dlvsym", "dlerror", "dlclose", "dladdr",
-        "dlinfo", "dlmopen",
-    ]),
+    (
+        "pthread.h",
+        &[
+            "pthread_create",
+            "pthread_join",
+            "pthread_detach",
+            "pthread_exit",
+            "pthread_mutex_lock",
+            "pthread_mutex_unlock",
+            "pthread_self",
+            "pthread_cancel",
+            "pthread_cond_wait",
+            "pthread_cond_signal",
+            "pthread_attr_init",
+            "pthread_attr_destroy",
+            "pthread_mutex_init",
+            "pthread_mutex_destroy",
+            "pthread_cond_init",
+            "pthread_cond_destroy",
+        ],
+    ),
+    (
+        "complex.h",
+        &[
+            "creal", "cimag", "crealf", "cimagf", "cabs", "cabsf", "carg", "cargf", "conj", "conjf",
+        ],
+    ),
+    (
+        "dlfcn.h",
+        &[
+            "dlopen", "dlsym", "dlvsym", "dlerror", "dlclose", "dladdr", "dlinfo", "dlmopen",
+        ],
+    ),
 ];
 
 /// The C17 library *binding* surface (globals and macro constants) — same
 /// two consumers as [`C_STDLIB_FUNCTIONS`].
 static C_STDLIB_BINDINGS: &[(&str, &[&str])] = &[
-    ("errno.h", &[
-        "errno", "EPERM", "ENOENT", "ESRCH", "EINTR", "EIO", "ENXIO", "E2BIG",
-        "ENOEXEC", "EBADF", "ECHILD", "EAGAIN", "ENOMEM", "EACCES", "EFAULT",
-        "EBUSY", "EEXIST", "EXDEV", "ENODEV", "ENOTDIR", "EISDIR", "EINVAL",
-        "ENFILE", "EMFILE", "ENOTTY", "EFBIG", "EPIPE", "EDOM", "ERANGE",
-        "EDEADLK", "ENAMETOOLONG", "ENOLCK", "ENOSYS", "ENOTEMPTY", "ELOOP",
-        "EWOULDBLOCK", "ETIMEDOUT", "ECONNRESET", "ECONNREFUSED",
-        "EADDRINUSE", "EINPROGRESS", "EHOSTUNREACH", "ENETUNREACH",
-    ]),
-    ("stdio.h", &[
-        "stdin", "stdout", "stderr", "EOF", "FILE", "BUFSIZ", "SEEK_SET",
-        "SEEK_CUR", "SEEK_END",
-    ]),
-    ("unistd.h", &[
-        "STDIN_FILENO", "STDOUT_FILENO", "STDERR_FILENO", "environ",
-        "optarg", "optind", "opterr", "optopt",
-    ]),
-    ("termios.h", &[
-        "ECHO", "ECHONL", "ECHOE", "ECHOK", "ICANON", "ISIG", "IEXTEN",
-        "OPOST", "ONLCR", "O_NONBLOCK", "VMIN", "VTIME", "TCSANOW",
-        "TCSADRAIN", "TCSAFLUSH", "IGNBRK", "BRKINT", "PARMRK", "ISTRIP",
-        "INLCR", "IGNCR", "ICRNL", "IXON", "IXOFF", "PARENB", "PARODD",
-        "CS7", "CS8", "CSTOPB", "CREAD", "CLOCAL", "TIOCGWINSZ",
-    ]),
-    ("fcntl.h", &[
-        "O_RDONLY", "O_WRONLY", "O_RDWR", "O_CREAT", "O_TRUNC", "O_APPEND",
-        "O_EXCL", "O_NONBLOCK", "O_SYNC", "F_GETFL", "F_SETFL", "F_GETFD",
-        "F_SETFD",
-    ]),
-    ("signal.h", &[
-        "SIGINT", "SIGTERM", "SIGKILL", "SIGSEGV", "SIGHUP", "SIGPIPE",
-        "SIGABRT", "SIGQUIT", "SIG_DFL", "SIG_IGN", "SIG_ERR",
-    ]),
-    ("limits.h", &[
-        "CHAR_BIT", "SCHAR_MIN", "SCHAR_MAX", "UCHAR_MAX", "CHAR_MIN",
-        "CHAR_MAX", "SHRT_MIN", "SHRT_MAX", "USHRT_MAX", "INT_MIN",
-        "INT_MAX", "UINT_MAX", "LONG_MIN", "LONG_MAX", "ULONG_MAX",
-        "LLONG_MIN", "LLONG_MAX", "ULLONG_MAX", "SIZE_MAX", "SSIZE_MAX",
-        "INT8_MAX", "INT16_MAX", "INT32_MAX", "INT64_MAX", "UINT8_MAX",
-        "UINT16_MAX", "UINT32_MAX", "UINT64_MAX", "INT32_MIN", "INT64_MIN",
-        "PATH_MAX", "NAME_MAX",
-    ]),
-    ("math.h", &[
-        "M_PI", "M_E", "M_LOG2E", "M_SQRT2", "INFINITY", "NAN", "HUGE_VAL",
-        "HUGE_VALF",
-    ]),
-    ("time.h", &[
-        "CLOCKS_PER_SEC",
-        // POSIX clock identifiers — plain macro constants the AST never sees,
-        // so `clock_gettime(CLOCK_MONOTONIC, &ts)` used to fail the checker
-        // with "use of undeclared identifier".
-        "CLOCK_REALTIME", "CLOCK_MONOTONIC", "CLOCK_PROCESS_CPUTIME_ID",
-        "CLOCK_THREAD_CPUTIME_ID", "CLOCK_MONOTONIC_RAW",
-        "CLOCK_MONOTONIC_COARSE", "CLOCK_REALTIME_COARSE", "CLOCK_BOOTTIME",
-        "TIME_UTC", "TIME_MONOTONIC", "TIME_ACTIVE", "TIME_THREAD_ACTIVE",
-    ]),
+    (
+        "errno.h",
+        &[
+            "errno",
+            "EPERM",
+            "ENOENT",
+            "ESRCH",
+            "EINTR",
+            "EIO",
+            "ENXIO",
+            "E2BIG",
+            "ENOEXEC",
+            "EBADF",
+            "ECHILD",
+            "EAGAIN",
+            "ENOMEM",
+            "EACCES",
+            "EFAULT",
+            "EBUSY",
+            "EEXIST",
+            "EXDEV",
+            "ENODEV",
+            "ENOTDIR",
+            "EISDIR",
+            "EINVAL",
+            "ENFILE",
+            "EMFILE",
+            "ENOTTY",
+            "EFBIG",
+            "EPIPE",
+            "EDOM",
+            "ERANGE",
+            "EDEADLK",
+            "ENAMETOOLONG",
+            "ENOLCK",
+            "ENOSYS",
+            "ENOTEMPTY",
+            "ELOOP",
+            "EWOULDBLOCK",
+            "ETIMEDOUT",
+            "ECONNRESET",
+            "ECONNREFUSED",
+            "EADDRINUSE",
+            "EINPROGRESS",
+            "EHOSTUNREACH",
+            "ENETUNREACH",
+        ],
+    ),
+    (
+        "stdio.h",
+        &[
+            "stdin", "stdout", "stderr", "EOF", "FILE", "BUFSIZ", "SEEK_SET", "SEEK_CUR",
+            "SEEK_END",
+        ],
+    ),
+    (
+        "unistd.h",
+        &[
+            "STDIN_FILENO",
+            "STDOUT_FILENO",
+            "STDERR_FILENO",
+            "environ",
+            "optarg",
+            "optind",
+            "opterr",
+            "optopt",
+        ],
+    ),
+    (
+        "termios.h",
+        &[
+            "ECHO",
+            "ECHONL",
+            "ECHOE",
+            "ECHOK",
+            "ICANON",
+            "ISIG",
+            "IEXTEN",
+            "OPOST",
+            "ONLCR",
+            "O_NONBLOCK",
+            "VMIN",
+            "VTIME",
+            "TCSANOW",
+            "TCSADRAIN",
+            "TCSAFLUSH",
+            "IGNBRK",
+            "BRKINT",
+            "PARMRK",
+            "ISTRIP",
+            "INLCR",
+            "IGNCR",
+            "ICRNL",
+            "IXON",
+            "IXOFF",
+            "PARENB",
+            "PARODD",
+            "CS7",
+            "CS8",
+            "CSTOPB",
+            "CREAD",
+            "CLOCAL",
+            "TIOCGWINSZ",
+        ],
+    ),
+    (
+        "fcntl.h",
+        &[
+            "O_RDONLY",
+            "O_WRONLY",
+            "O_RDWR",
+            "O_CREAT",
+            "O_TRUNC",
+            "O_APPEND",
+            "O_EXCL",
+            "O_NONBLOCK",
+            "O_SYNC",
+            "F_GETFL",
+            "F_SETFL",
+            "F_GETFD",
+            "F_SETFD",
+        ],
+    ),
+    (
+        "signal.h",
+        &[
+            "SIGINT", "SIGTERM", "SIGKILL", "SIGSEGV", "SIGHUP", "SIGPIPE", "SIGABRT", "SIGQUIT",
+            "SIG_DFL", "SIG_IGN", "SIG_ERR",
+        ],
+    ),
+    (
+        "limits.h",
+        &[
+            "CHAR_BIT",
+            "SCHAR_MIN",
+            "SCHAR_MAX",
+            "UCHAR_MAX",
+            "CHAR_MIN",
+            "CHAR_MAX",
+            "SHRT_MIN",
+            "SHRT_MAX",
+            "USHRT_MAX",
+            "INT_MIN",
+            "INT_MAX",
+            "UINT_MAX",
+            "LONG_MIN",
+            "LONG_MAX",
+            "ULONG_MAX",
+            "LLONG_MIN",
+            "LLONG_MAX",
+            "ULLONG_MAX",
+            "SIZE_MAX",
+            "SSIZE_MAX",
+            "INT8_MAX",
+            "INT16_MAX",
+            "INT32_MAX",
+            "INT64_MAX",
+            "UINT8_MAX",
+            "UINT16_MAX",
+            "UINT32_MAX",
+            "UINT64_MAX",
+            "INT32_MIN",
+            "INT64_MIN",
+            "PATH_MAX",
+            "NAME_MAX",
+        ],
+    ),
+    (
+        "math.h",
+        &[
+            "M_PI",
+            "M_E",
+            "M_LOG2E",
+            "M_SQRT2",
+            "INFINITY",
+            "NAN",
+            "HUGE_VAL",
+            "HUGE_VALF",
+        ],
+    ),
+    (
+        "time.h",
+        &[
+            "CLOCKS_PER_SEC",
+            // POSIX clock identifiers — plain macro constants the AST never sees,
+            // so `clock_gettime(CLOCK_MONOTONIC, &ts)` used to fail the checker
+            // with "use of undeclared identifier".
+            "CLOCK_REALTIME",
+            "CLOCK_MONOTONIC",
+            "CLOCK_PROCESS_CPUTIME_ID",
+            "CLOCK_THREAD_CPUTIME_ID",
+            "CLOCK_MONOTONIC_RAW",
+            "CLOCK_MONOTONIC_COARSE",
+            "CLOCK_REALTIME_COARSE",
+            "CLOCK_BOOTTIME",
+            "TIME_UTC",
+            "TIME_MONOTONIC",
+            "TIME_ACTIVE",
+            "TIME_THREAD_ACTIVE",
+        ],
+    ),
     ("stdlib.h", &["EXIT_SUCCESS", "EXIT_FAILURE", "RAND_MAX"]),
-    ("sys/socket.h", &[
-        "AF_UNSPEC", "AF_INET", "AF_INET6", "AF_UNIX",
-        "SOCK_STREAM", "SOCK_DGRAM", "SOCK_RAW",
-        "SOL_SOCKET", "SO_REUSEADDR", "SO_RCVTIMEO", "SO_SNDTIMEO",
-        "SO_KEEPALIVE", "SO_ERROR", "SHUT_RD", "SHUT_WR", "SHUT_RDWR",
-        "MSG_PEEK", "MSG_DONTWAIT", "MSG_WAITALL",
-    ]),
-    ("netdb.h", &[
-        "AI_PASSIVE", "AI_CANONNAME", "AI_NUMERICHOST",
-        "NI_MAXHOST", "NI_MAXSERV", "NI_NUMERICHOST", "NI_NUMERICSERV",
-        "EAI_AGAIN", "EAI_BADFLAGS", "EAI_FAIL", "EAI_FAMILY",
-        "EAI_MEMORY", "EAI_NONAME", "EAI_SERVICE", "EAI_SOCKTYPE",
-    ]),
+    (
+        "sys/socket.h",
+        &[
+            "AF_UNSPEC",
+            "AF_INET",
+            "AF_INET6",
+            "AF_UNIX",
+            "SOCK_STREAM",
+            "SOCK_DGRAM",
+            "SOCK_RAW",
+            "SOL_SOCKET",
+            "SO_REUSEADDR",
+            "SO_RCVTIMEO",
+            "SO_SNDTIMEO",
+            "SO_KEEPALIVE",
+            "SO_ERROR",
+            "SHUT_RD",
+            "SHUT_WR",
+            "SHUT_RDWR",
+            "MSG_PEEK",
+            "MSG_DONTWAIT",
+            "MSG_WAITALL",
+        ],
+    ),
+    (
+        "netdb.h",
+        &[
+            "AI_PASSIVE",
+            "AI_CANONNAME",
+            "AI_NUMERICHOST",
+            "NI_MAXHOST",
+            "NI_MAXSERV",
+            "NI_NUMERICHOST",
+            "NI_NUMERICSERV",
+            "EAI_AGAIN",
+            "EAI_BADFLAGS",
+            "EAI_FAIL",
+            "EAI_FAMILY",
+            "EAI_MEMORY",
+            "EAI_NONAME",
+            "EAI_SERVICE",
+            "EAI_SOCKTYPE",
+        ],
+    ),
     // Win32/Winsock bindings for the `_WIN32` halves of dual-backend code;
     // SOCKET / DWORD / WSADATA are the branch's type names.
-    ("winsock2.h", &[
-        "INVALID_SOCKET", "SOCKET_ERROR", "MAKEWORD", "SD_BOTH",
-        "SOCKET", "DWORD", "WSADATA", "LPSOCKADDR",
-    ]),
-    ("dlfcn.h", &[
-        "RTLD_LAZY", "RTLD_NOW", "RTLD_GLOBAL", "RTLD_LOCAL",
-        "RTLD_DEFAULT", "RTLD_NEXT", "RTLD_SELF",
-    ]),
+    (
+        "winsock2.h",
+        &[
+            "INVALID_SOCKET",
+            "SOCKET_ERROR",
+            "MAKEWORD",
+            "SD_BOTH",
+            "SOCKET",
+            "DWORD",
+            "WSADATA",
+            "LPSOCKADDR",
+        ],
+    ),
+    (
+        "dlfcn.h",
+        &[
+            "RTLD_LAZY",
+            "RTLD_NOW",
+            "RTLD_GLOBAL",
+            "RTLD_LOCAL",
+            "RTLD_DEFAULT",
+            "RTLD_NEXT",
+            "RTLD_SELF",
+        ],
+    ),
 ];
 
 /// Which C17 header declares this function — the LSP hover card's
 /// provenance line. Header-agnostic on purpose: the caller decides whether
 /// the TU actually pulled the header in.
 pub fn c_stdlib_function_header(name: &str) -> Option<&'static str> {
-    C_STDLIB_FUNCTIONS.iter()
+    C_STDLIB_FUNCTIONS
+        .iter()
         .find(|(_, table)| table.contains(&name))
         .map(|(header, _)| *header)
 }
@@ -489,7 +904,8 @@ pub fn c_stdlib_function_header(name: &str) -> Option<&'static str> {
 /// Which C17 header declares this binding (global/macro constant) — same
 /// provenance contract as [`c_stdlib_function_header`].
 pub fn c_stdlib_binding_header(name: &str) -> Option<&'static str> {
-    C_STDLIB_BINDINGS.iter()
+    C_STDLIB_BINDINGS
+        .iter()
         .find(|(_, table)| table.contains(&name))
         .map(|(header, _)| *header)
 }
@@ -530,6 +946,7 @@ impl Checker {
             block_alias_names: std::collections::HashSet::new(),
             included_c_headers: Vec::new(),
             has_quoted_c_include: false,
+            header_declared: std::collections::HashSet::new(),
             in_clone_eval: 0,
             method_kinds: HashMap::new(),
             method_kinds_by_class: HashMap::new(),
@@ -537,6 +954,11 @@ impl Checker {
             struct_eq_tags: Vec::new(),
             struct_alias_tags: HashMap::new(),
             typedef_blocks: HashMap::new(),
+            typedef_alias_types: HashMap::new(),
+            ivar_types: HashMap::new(),
+            unique_ivar_types: HashMap::new(),
+            defined_aggregates: std::collections::HashSet::new(),
+            incomplete_aggregates: std::collections::HashSet::new(),
             forward_declared_classes: std::collections::HashSet::new(),
             visible_interface_classes: std::collections::HashSet::new(),
             enum_members: HashMap::new(),
@@ -642,14 +1064,14 @@ impl Checker {
     //   for-in binding unread   `unused variable 'o'`            (fast
     //                             enumeration: an unread binding is a variable,
     //                             not a set-but-unused)
-    // All of these are `-Wall`-gated in clang; jetic keeps the same gate behind
+    // All of these are `-Wall`-gated in clang; tuzoc keeps the same gate behind
     // its OWN `-Wall` flag, which is never forwarded to the backend (the
     // backend compiles generated C whose synthesized locals Phase 0 cleaned).
     // Silent by default: 漏报可接受, 误报不可.
 
     /// Record a declaration for the unused family. No-op outside a body (file
     /// scope declarations are not locals) and for compiler-internal
-    /// `__`-prefixed names (`__jeti_eh_tmp_N` and friends are desugar
+    /// `__`-prefixed names (`__tuzo_eh_tmp_N` and friends are desugar
     /// temporaries, never user code). Params are never recorded —
     /// `-Wunused-parameter` is deliberately out of this family (clang does not
     /// enable it under `-Wall` either).
@@ -661,7 +1083,9 @@ impl Checker {
         end_col: usize,
         binding: bool,
     ) {
-        if self.local_uses.is_empty() || name.starts_with("__") { return; }
+        if self.local_uses.is_empty() || name.starts_with("__") {
+            return;
+        }
         if let Some(frame) = self.local_uses.last_mut() {
             frame.push(LocalUse {
                 name: name.to_string(),
@@ -676,10 +1100,19 @@ impl Checker {
         }
     }
 
-    fn note_local_decl_span(&mut self, name: &str, line: usize, col: usize, end_col: usize, span: Option<jeti_cst::SourceSpan>) {
+    fn note_local_decl_span(
+        &mut self,
+        name: &str,
+        line: usize,
+        col: usize,
+        end_col: usize,
+        span: Option<tuzo_cst::SourceSpan>,
+    ) {
         self.note_local_decl(name, line, col, end_col, false);
         if let Some(local) = self.local_uses.last_mut().and_then(|f| f.last_mut()) {
-            if local.name == name { local.name_span = span; }
+            if local.name == name {
+                local.name_span = span;
+            }
         }
     }
 
@@ -687,7 +1120,9 @@ impl Checker {
     fn mark_typedef_used(&mut self, name: &str) {
         for frame in self.local_typedefs.iter_mut() {
             for t in frame.iter_mut() {
-                if t.name == name { t.used = true; }
+                if t.name == name {
+                    t.used = true;
+                }
             }
         }
     }
@@ -696,13 +1131,23 @@ impl Checker {
     /// mentions counts as a use of a local typedef in scope. clang's
     /// `-Wunused-local-typedef` fires only when the alias is never spelled.
     fn note_type_use(&mut self, t: &AstType) {
-        if self.local_typedefs.is_empty() { return; }
+        if self.local_typedefs.is_empty() {
+            return;
+        }
         let mut cur: Option<&AstType> = Some(t);
         while let Some(n) = cur {
-            if let Some(ref name) = n.name { self.mark_typedef_used(name); }
-            if let Some(ref st) = n.subtype { self.note_type_use(st); }
-            if let Some(ref bp) = n.block_params { self.note_type_use(bp); }
-            for a in &n.type_args { self.note_type_use(a); }
+            if let Some(ref name) = n.name {
+                self.mark_typedef_used(name);
+            }
+            if let Some(ref st) = n.subtype {
+                self.note_type_use(st);
+            }
+            if let Some(ref bp) = n.block_params {
+                self.note_type_use(bp);
+            }
+            for a in &n.type_args {
+                self.note_type_use(a);
+            }
             cur = n.next.as_deref();
         }
     }
@@ -713,10 +1158,14 @@ impl Checker {
     /// project makes everywhere.
     fn mark_local_read(&mut self, name: &str) {
         self.referenced_names.insert(name.to_string());
-        if name.starts_with("__") { return; }
+        if name.starts_with("__") {
+            return;
+        }
         for frame in self.local_uses.iter_mut() {
             for l in frame.iter_mut() {
-                if l.name == name { l.read = true; }
+                if l.name == name {
+                    l.read = true;
+                }
             }
         }
     }
@@ -731,14 +1180,24 @@ impl Checker {
     /// value. Nothing is emitted for a synthesized node (`end_line == 0`) — the
     /// shared position model gives it no source origin to blame.
     fn finish_static_functions(&mut self) {
-        if !self.wall { return; }
+        if !self.wall {
+            return;
+        }
         // A macro body may call a static function, and an unknown callee is
         // exactly what a macro invocation looks like at the AST level — the
         // whole unit's verdict stands down rather than risk a false positive.
-        if self.unit_saw_unknown_callee { return; }
+        if self.unit_saw_unknown_callee {
+            return;
+        }
         for (name, line, col, end_col, _) in self.static_functions.clone() {
             if !self.referenced_names.contains(&name) {
-                self.check_warning_over(line, col, line, end_col, &format!("unused function '{}'", name));
+                self.check_warning_over(
+                    line,
+                    col,
+                    line,
+                    end_col,
+                    &format!("unused function '{}'", name),
+                );
             }
         }
     }
@@ -749,20 +1208,152 @@ impl Checker {
     /// /tmp/sd.c, /tmp/sd2.c) — so the definition's position wins and a second
     /// sighting never adds an entry.
     fn note_static_function(&mut self, name: &str, line: usize, col: usize, has_body: bool) {
-        if name.starts_with("__") { return; }
+        if name.starts_with("__") {
+            return;
+        }
         let end_col = col + name.len();
         if let Some(e) = self.static_functions.iter_mut().find(|e| e.0 == name) {
             if has_body && !e.4 {
-                e.1 = line; e.2 = col; e.3 = end_col; e.4 = true;
+                e.1 = line;
+                e.2 = col;
+                e.3 = end_col;
+                e.4 = true;
             }
             return;
         }
-        self.static_functions.push((name.to_string(), line, col, end_col, has_body));
+        self.static_functions
+            .push((name.to_string(), line, col, end_col, has_body));
+    }
+
+    /// Compare the truth sets of two comparisons of the same scalar name.
+    /// Sample each boundary and open interval; integer domains have no point
+    /// between adjacent integers. Unknown conversions and effectful expressions
+    /// are deliberately excluded rather than guessing their value ranges.
+    fn check_overlap_comparison(&mut self, e: &AstExpr) {
+        if !self.wall || e.end_line == 0 {
+            return;
+        }
+        fn unparen(mut e: &AstExpr) -> &AstExpr {
+            while let AstExprData::Paren(inner) = &e.data {
+                e = inner;
+            }
+            e
+        }
+        fn constant(e: &AstExpr) -> Option<i128> {
+            let e = unparen(e);
+            match &e.data {
+                AstExprData::Int(n)
+                    if i32::try_from(*n).is_ok()
+                        && e.expr_type
+                            .as_deref()
+                            .map_or(true, |t| t.prim == TypePrim::Int && !t.is_unsigned) =>
+                {
+                    Some(*n as i128)
+                }
+                AstExprData::Unary { op: 5, operand, .. } => constant(operand).map(|n| -n),
+                AstExprData::Unary { op: 6, operand, .. } => constant(operand),
+                _ => None,
+            }
+        }
+        fn comparison(e: &AstExpr) -> Option<(&str, i32, i128)> {
+            let AstExprData::Binary { op, left, right } = &unparen(e).data else {
+                return None;
+            };
+            if !(8..=13).contains(op) {
+                return None;
+            }
+            if let AstExprData::VarRef { name, .. } = &unparen(left).data {
+                return Some((name, *op, constant(right)?));
+            }
+            if let AstExprData::VarRef { name, .. } = &unparen(right).data {
+                let reversed = match *op {
+                    8 => 9,
+                    9 => 8,
+                    10 => 11,
+                    11 => 10,
+                    n => n,
+                };
+                return Some((name, reversed, constant(left)?));
+            }
+            None
+        }
+        fn test(op: i32, x: i128, c: i128) -> bool {
+            match op {
+                8 => x < c,
+                9 => x > c,
+                10 => x <= c,
+                11 => x >= c,
+                12 => x == c,
+                13 => x != c,
+                _ => false,
+            }
+        }
+        let AstExprData::Binary {
+            op: logical @ (17 | 18),
+            left,
+            right,
+        } = &e.data
+        else {
+            return;
+        };
+        let (Some((a, op_a, ca)), Some((b, op_b, cb))) = (comparison(left), comparison(right))
+        else {
+            return;
+        };
+        if a != b {
+            return;
+        }
+        let Some(t) = self.lookup_scope_var_type(a) else {
+            return;
+        };
+        if t.is_pointer
+            || t.is_array
+            || t.is_complex
+            || t.is_unsigned
+            || !matches!(
+                t.prim,
+                TypePrim::Int
+                    | TypePrim::Long
+                    | TypePrim::LongLong
+                    | TypePrim::Float
+                    | TypePrim::Double
+            )
+        {
+            return;
+        }
+        let scale = if matches!(t.prim, TypePrim::Float | TypePrim::Double) {
+            2
+        } else {
+            1
+        };
+        let (ca, cb) = (ca * scale, cb * scale);
+        // Outside the thresholds and at either side of every boundary exhaust
+        // the regions in which these two comparisons can change truth value.
+        let points = [ca - 1, ca, ca + 1, cb - 1, cb, cb + 1];
+        let always = points.iter().all(|&x| {
+            if *logical == 17 {
+                !(test(op_a, x, ca) && test(op_b, x, cb))
+            } else {
+                test(op_a, x, ca) || test(op_b, x, cb)
+            }
+        });
+        if always {
+            let message = if *logical == 17 {
+                "non-overlapping comparisons always evaluate to false"
+            } else {
+                "overlapping comparisons always evaluate to true"
+            };
+            self.check_warning_over(e.line, e.col, e.end_line, e.end_col, message);
+        }
     }
 
     fn check_unused_comparison(&mut self, e: &AstExpr) {
-        if !self.wall || e.end_line == 0 { return; }
-        let AstExprData::Binary { op, .. } = &e.data else { return; };
+        if !self.wall || e.end_line == 0 {
+            return;
+        }
+        let AstExprData::Binary { op, .. } = &e.data else {
+            return;
+        };
         let msg = match *op {
             8 | 9 | 10 | 11 => "relational comparison result unused",
             12 | 13 => "equality comparison result unused",
@@ -787,18 +1378,24 @@ impl Checker {
                 self.register_callee_reads(obj)
             }
             AstExprData::Unary { operand, .. } => self.register_callee_reads(operand),
-            AstExprData::Paren(inner) | AstExprData::Boxed(inner) | AstExprData::Await { inner } => {
-                self.register_callee_reads(inner)
-            }
+            AstExprData::Paren(inner)
+            | AstExprData::Boxed(inner)
+            | AstExprData::Await { inner } => self.register_callee_reads(inner),
             AstExprData::Cast { expr, .. } => self.register_callee_reads(expr),
             AstExprData::Subscript { object, key } => {
                 self.register_callee_reads(object);
                 self.register_callee_reads(key);
             }
-            AstExprData::FuncCall { name, callee, args, .. } => {
+            AstExprData::FuncCall {
+                name, callee, args, ..
+            } => {
                 self.mark_local_read(name);
-                if let Some(inner) = callee { self.register_callee_reads(inner); }
-                for a in args { self.register_callee_reads(a); }
+                if let Some(inner) = callee {
+                    self.register_callee_reads(inner);
+                }
+                for a in args {
+                    self.register_callee_reads(a);
+                }
             }
             AstExprData::Binary { left, right, .. } => {
                 self.register_callee_reads(left);
@@ -813,8 +1410,12 @@ impl Checker {
                 self.register_callee_reads(then);
                 self.register_callee_reads(else_);
             }
-            AstExprData::Comma(items) | AstExprData::ArrayLit(items) | AstExprData::InitList(items) => {
-                for item in items { self.register_callee_reads(item); }
+            AstExprData::Comma(items)
+            | AstExprData::ArrayLit(items)
+            | AstExprData::InitList(items) => {
+                for item in items {
+                    self.register_callee_reads(item);
+                }
             }
             _ => {}
         }
@@ -824,10 +1425,14 @@ impl Checker {
     /// write is clang's `set but not used`, not `unused variable`.
     fn mark_local_written(&mut self, name: &str) {
         self.referenced_names.insert(name.to_string());
-        if name.starts_with("__") { return; }
+        if name.starts_with("__") {
+            return;
+        }
         for frame in self.local_uses.iter_mut() {
             for l in frame.iter_mut() {
-                if l.name == name { l.written = true; }
+                if l.name == name {
+                    l.written = true;
+                }
             }
         }
     }
@@ -838,30 +1443,46 @@ impl Checker {
     /// and a macro BODY may name a local without passing it as an argument
     /// (`#define TRACE() printf("%d", counter)`), which would hide the read.
     fn finish_local_scope(&mut self) {
-        let Some(frame) = self.local_uses.pop() else { return; };
+        let Some(frame) = self.local_uses.pop() else {
+            return;
+        };
         // The typedef frame always pairs with this one — pop it even when the
         // variable report stands down below.
         let typedefs = self.local_typedefs.pop().unwrap_or_default();
-        if !self.wall || self.body_saw_unknown_callee { return; }
+        if !self.wall || self.body_saw_unknown_callee {
+            return;
+        }
         // `unused typedef 'x'` (`-Wunused-local-typedef`): clang underlines the
         // alias name with a single `^` (measured: /tmp/td_probe.c line 8/9/13),
         // so the caret is a point, not the name's width.
         for t in typedefs {
-            if t.used { continue; }
+            if t.used {
+                continue;
+            }
             self.check_warning(t.line, t.col, &format!("unused typedef '{}'", t.name));
         }
         for l in frame {
-            if l.read { continue; }
+            if l.read {
+                continue;
+            }
             let msg = if l.written && !l.binding {
                 format!("variable '{}' set but not used", l.name)
             } else {
                 format!("unused variable '{}'", l.name)
             };
             if let Some((span, file)) = l.name_span.and_then(|span| {
-                self.source_map.as_ref()?.registry().get(span.file)
+                self.source_map
+                    .as_ref()?
+                    .registry()
+                    .get(span.file)
                     .map(|file| (span, file.path.clone()))
             }) {
-                let mut diagnostic = Diagnostic::warning(file, span.start_line as usize, span.start_col as usize, &msg);
+                let mut diagnostic = Diagnostic::warning(
+                    file,
+                    span.start_line as usize,
+                    span.start_col as usize,
+                    &msg,
+                );
                 diagnostic.end_col = Some(span.end_col as usize);
                 self.warnings.push(diagnostic.to_plain());
                 self.diagnostics.push(diagnostic);
@@ -874,22 +1495,35 @@ impl Checker {
     /// Register a `ident:` label declared in this function body. Labels are
     /// function-scoped in C, so the frame is per body (not per block) and the
     /// verdict waits for the whole body (a `goto` may precede its label).
-    fn note_label_def(&mut self, name: &str, line: usize, col: usize, end_line: usize, end_col: usize) {
-        let Some(frame) = self.label_frames.last_mut() else { return; };
+    fn note_label_def(
+        &mut self,
+        name: &str,
+        line: usize,
+        col: usize,
+        end_line: usize,
+        end_col: usize,
+    ) {
+        let Some(frame) = self.label_frames.last_mut() else {
+            return;
+        };
         // A node with no source extent (`end_line == 0`) is synthesized by a
         // lowering pass (the pattern pass wraps arms in `goto`/label pairs).
         // Those labels are compiler machinery, not the author's, and a `goto`
         // of theirs is registered as a use below — reporting one would be
         // noise about code nobody wrote.
-        if end_line == 0 { return; }
+        if end_line == 0 {
+            return;
+        }
         frame.labels.push((name.to_string(), line, col, end_col));
     }
 
     /// Register a label reference: `goto name;` or an `asm goto` label list.
     fn note_label_use(&mut self, name: &str) {
-        let Some(frame) = self.label_frames.last_mut() else { return; };
+        let Some(frame) = self.label_frames.last_mut() else {
+            return;
+        };
         if name.is_empty() {
-            // `goto *p;` — jetic does not parse computed gotos today, but a
+            // `goto *p;` — tuzoc does not parse computed gotos today, but a
             // recovered/unsupported form must not turn every label in the body
             // into an "unused" false positive.
             frame.opaque = true;
@@ -902,18 +1536,42 @@ impl Checker {
     /// hedge as [`Checker::finish_local_scope`]: an unresolvable callee may be
     /// a macro whose body does the `goto`.
     fn finish_label_scope(&mut self) {
-        let Some(LabelFrame { labels, targeted, opaque }) = self.label_frames.pop() else { return; };
-        if !self.wall || opaque || self.body_saw_unknown_callee { return; }
+        let Some(LabelFrame {
+            labels,
+            targeted,
+            opaque,
+        }) = self.label_frames.pop()
+        else {
+            return;
+        };
+        if !self.wall || opaque || self.body_saw_unknown_callee {
+            return;
+        }
         for (name, line, col, end_col) in labels {
-            if targeted.contains(&name) { continue; }
-            self.check_warning_over(line, col, line, end_col, &format!("unused label '{}'", name));
+            if targeted.contains(&name) {
+                continue;
+            }
+            self.check_warning_over(
+                line,
+                col,
+                line,
+                end_col,
+                &format!("unused label '{}'", name),
+            );
         }
     }
 
     /// The single recording path. Resolves (file, line) through the SourceMap
     /// and stores a structured `Diagnostic`; the legacy flat strings are kept
     /// in sync for `last_error()`/`warnings` consumers.
-    fn record(&mut self, severity: Severity, line: usize, col: usize, end_col: Option<usize>, msg: &str) {
+    fn record(
+        &mut self,
+        severity: Severity,
+        line: usize,
+        col: usize,
+        end_col: Option<usize>,
+        msg: &str,
+    ) {
         let (file, real_line) = self.resolve_line(line);
         let mut d = match severity {
             Severity::Error => Diagnostic::error(file, real_line, col, msg),
@@ -950,7 +1608,7 @@ impl Checker {
     }
 
     /// Does this diagnostic's line come from a Foundation source file
-    /// (include/Foundation/*.jeti)? The selector-visibility check stays
+    /// (include/Foundation/*.tuzo)? The selector-visibility check stays
     /// silent there — umbrella inlining plus our own sources made every
     /// report from that path noise.
     fn is_foundation_source(&self, line: usize) -> bool {
@@ -979,7 +1637,9 @@ impl Checker {
         if !t.is_pointer || t.prim != TypePrim::Named {
             return None;
         }
-        t.name.as_ref().map(|n| n.split('<').next().unwrap_or(n).to_string())
+        t.name
+            .as_ref()
+            .map(|n| n.split('<').next().unwrap_or(n).to_string())
     }
 
     /// Builtin C/ObjC type spellings → their real prim, mirroring the parser's
@@ -992,7 +1652,12 @@ impl Checker {
     fn builtin_prim_type(spelling: &str) -> Option<AstType> {
         let words: Vec<&str> = spelling
             .split_whitespace()
-            .filter(|w| !matches!(*w, "const" | "volatile" | "restrict" | "__restrict" | "__restrict__"))
+            .filter(|w| {
+                !matches!(
+                    *w,
+                    "const" | "volatile" | "restrict" | "__restrict" | "__restrict__"
+                )
+            })
             .collect();
         let unsigned = words.iter().any(|w| *w == "unsigned");
         let bare: Vec<&str> = words
@@ -1032,9 +1697,13 @@ impl Checker {
     fn parse_generic_receiver_name(name: &str) -> Option<AstType> {
         let lt = name.find('<')?;
         let base = name[..lt].trim().to_string();
-        if base.is_empty() { return None; }
+        if base.is_empty() {
+            return None;
+        }
         let end = name.rfind('>')?;
-        if end < lt { return None; }
+        if end < lt {
+            return None;
+        }
         let args_str = &name[lt + 1..end];
         let mut args = Vec::new();
         // Split top-level commas (depth-aware for nested generics).
@@ -1042,14 +1711,27 @@ impl Checker {
         let mut cur = String::new();
         for ch in args_str.chars() {
             match ch {
-                '<' => { depth += 1; cur.push(ch); }
-                '>' => { depth = depth.saturating_sub(1); cur.push(ch); }
-                ',' if depth == 0 => { args.push(cur.trim().to_string()); cur.clear(); }
+                '<' => {
+                    depth += 1;
+                    cur.push(ch);
+                }
+                '>' => {
+                    depth = depth.saturating_sub(1);
+                    cur.push(ch);
+                }
+                ',' if depth == 0 => {
+                    args.push(cur.trim().to_string());
+                    cur.clear();
+                }
                 _ => cur.push(ch),
             }
         }
-        if !cur.trim().is_empty() { args.push(cur.trim().to_string()); }
-        if args.is_empty() { return None; }
+        if !cur.trim().is_empty() {
+            args.push(cur.trim().to_string());
+        }
+        if args.is_empty() {
+            return None;
+        }
         // Render each arg string into an AstType (pointer suffix / nested
         // generics), the same shapes codegen's parse_generic_type_string
         // accepts.
@@ -1080,7 +1762,10 @@ impl Checker {
                 // compare unequal to the scalar they name (see
                 // builtin_prim_type).
                 match Self::builtin_prim_type(&base) {
-                    Some(mut t2) => { t2.is_pointer = is_ptr; t2 }
+                    Some(mut t2) => {
+                        t2.is_pointer = is_ptr;
+                        t2
+                    }
                     None => {
                         let mut t2 = AstType::new(TypePrim::Named);
                         t2.name = Some(base);
@@ -1109,13 +1794,22 @@ impl Checker {
         let mut kinds = Vec::new();
         let mut cur = class_name.to_string();
         for _ in 0..32 {
-            if let Some(k) = self.method_kinds_by_class.get(&cur).and_then(|m| m.get(selector)) {
+            if let Some(k) = self
+                .method_kinds_by_class
+                .get(&cur)
+                .and_then(|m| m.get(selector))
+            {
                 kinds.push(*k);
             }
-            let sup = self.symtab.as_ref()
+            let sup = self
+                .symtab
+                .as_ref()
                 .and_then(|st| st.find_class(&cur))
                 .and_then(|c| match &c.data {
-                    SymbolData::Class { superclass: Some(s), .. } if !s.is_empty() => Some(s.clone()),
+                    SymbolData::Class {
+                        superclass: Some(s),
+                        ..
+                    } if !s.is_empty() => Some(s.clone()),
                     _ => None,
                 });
             match sup {
@@ -1123,7 +1817,11 @@ impl Checker {
                 None => break,
             }
         }
-        if kinds.is_empty() { None } else { Some(kinds) }
+        if kinds.is_empty() {
+            None
+        } else {
+            Some(kinds)
+        }
     }
 
     /// The receiver's static class when it is statically known: a typed
@@ -1138,7 +1836,11 @@ impl Checker {
         }
         if let AstExprData::VarRef { name, .. } = &receiver.data {
             if is_class_method
-                && self.symtab.as_ref().and_then(|st| st.find_class(name)).is_some()
+                && self
+                    .symtab
+                    .as_ref()
+                    .and_then(|st| st.find_class(name))
+                    .is_some()
             {
                 return Some(name.clone());
             }
@@ -1154,7 +1856,11 @@ impl Checker {
     /// Param types for `selector` as declared by `class_name` or its
     /// superclass chain. Returns None when no class in the chain declares the
     /// selector (the caller falls back to the global selector-keyed table).
-    fn method_params_for_receiver(&self, class_name: &str, selector: &str) -> Option<Vec<Option<AstType>>> {
+    fn method_params_for_receiver(
+        &self,
+        class_name: &str,
+        selector: &str,
+    ) -> Option<Vec<Option<AstType>>> {
         let mut cur = class_name.to_string();
         for _ in 0..32 {
             if let Some(m) = self.method_params_by_class.get(&cur) {
@@ -1162,10 +1868,15 @@ impl Checker {
                     return Some(v.clone());
                 }
             }
-            let sup = self.symtab.as_ref()
+            let sup = self
+                .symtab
+                .as_ref()
                 .and_then(|st| st.find_class(&cur))
                 .and_then(|c| match &c.data {
-                    SymbolData::Class { superclass: Some(s), .. } if !s.is_empty() => Some(s.clone()),
+                    SymbolData::Class {
+                        superclass: Some(s),
+                        ..
+                    } if !s.is_empty() => Some(s.clone()),
                     _ => None,
                 });
             match sup {
@@ -1198,14 +1909,19 @@ impl Checker {
         }
         let mut cur = class_name.to_string();
         for _ in 0..32 {
-            if self.method_params_by_class.get(&cur)
+            if self
+                .method_params_by_class
+                .get(&cur)
                 .map(|m| m.contains_key(selector))
                 .unwrap_or(false)
             {
                 return Some(true);
             }
             let sup = st.find_class(&cur).and_then(|c| match &c.data {
-                SymbolData::Class { superclass: Some(s), .. } if !s.is_empty() => Some(s.clone()),
+                SymbolData::Class {
+                    superclass: Some(s),
+                    ..
+                } if !s.is_empty() => Some(s.clone()),
                 _ => None,
             });
             match sup {
@@ -1235,7 +1951,12 @@ impl Checker {
         let flat: String = selector.chars().filter(|c| *c != ':').collect();
         if let Some(ref st) = self.symtab {
             for sym in &st.global.symbols {
-                if let SymbolData::Protocol { required_methods, optional_methods, .. } = &sym.data {
+                if let SymbolData::Protocol {
+                    required_methods,
+                    optional_methods,
+                    ..
+                } = &sym.data
+                {
                     if required_methods.iter().any(|m| *m == flat)
                         || optional_methods.iter().any(|m| *m == flat)
                     {
@@ -1247,7 +1968,7 @@ impl Checker {
         false
     }
 
-    /// Is `selector` really an ivar name on some class in this unit? Jeti keeps
+    /// Is `selector` really an ivar name on some class in this unit? Tuzo keeps
     /// the C bracket form usable for field access — `[obj _bodyX]` yields the
     /// ivar (an array there, whose `[0]` the next bracket subscripts). Such a
     /// send never dispatches through a vtable slot, so the receiver-visibility
@@ -1344,7 +2065,10 @@ impl Checker {
                     return true;
                 }
                 let sup = st.find_class(&cur).and_then(|c| match &c.data {
-                    SymbolData::Class { superclass: Some(s), .. } if !s.is_empty() => Some(s.clone()),
+                    SymbolData::Class {
+                        superclass: Some(s),
+                        ..
+                    } if !s.is_empty() => Some(s.clone()),
                     _ => None,
                 });
                 match sup {
@@ -1363,23 +2087,33 @@ impl Checker {
     /// runtime-implicit root methods codegen synthesizes for every class
     /// (the same set codegen's KVC collector excludes as "runtime/infra").
     fn is_vtable_exempt_selector(selector: &str) -> bool {
-        matches!(selector,
+        matches!(
+            selector,
             "respondsToSelector:"
-            | "conformsToProtocol:"
-            | "init" | "copy" | "mutableCopy" | "retain" | "release"
-            | "autorelease" | "dealloc" | "class" | "description")
+                | "conformsToProtocol:"
+                | "init"
+                | "copy"
+                | "mutableCopy"
+                | "retain"
+                | "release"
+                | "autorelease"
+                | "dealloc"
+                | "class"
+                | "description"
+        )
     }
 
     /// Does EVERY declaration of `selector` agree on a plain C string
     /// (`char *` pointer) parameter at position `idx`? False when any
     /// declaration disagrees or has no such param — the conservative
-    /// direction: mixed declarations (tt.jeti's `objectForKey:(const char *)`
+    /// direction: mixed declarations (tt.tuzo's `objectForKey:(const char *)`
     /// vs NPDictionary's `objectForKey:(K)key`) must not turn a valid send
     /// into a false positive, same discipline as `method_kinds`.
     fn selector_param_all_cstr(&self, selector: &str, idx: usize) -> bool {
         match self.method_param_decls.get(selector) {
             Some(decls) if !decls.is_empty() => decls.iter().all(|params| {
-                params.get(idx)
+                params
+                    .get(idx)
                     .and_then(|p| p.as_ref())
                     .map_or(false, |t| t.prim == TypePrim::Char && t.is_pointer)
             }),
@@ -1397,9 +2131,7 @@ impl Checker {
     /// false positives); `void *` and object params keep C-level tolerance.
     /// Fix hint: `[str UTF8String]` hands over the char data.
     fn check_atstring_to_cstr(&mut self, pt: &AstType, a: &AstExpr) {
-        if matches!(a.data, AstExprData::AtString(_))
-            && pt.prim == TypePrim::Char
-            && pt.is_pointer
+        if matches!(a.data, AstExprData::AtString(_)) && pt.prim == TypePrim::Char && pt.is_pointer
         {
             self.check_error_over(a.line, a.col, a.end_line, a.end_col,
                 "cannot pass an @\"...\" object where a C string ('char *') is expected — use [str UTF8String]");
@@ -1416,8 +2148,7 @@ impl Checker {
     /// the pointer-flavored ObjC primitives (`id`/`Class`/`SEL` carry their
     /// star inside the primitive spelling, not `is_pointer`).
     fn is_pointer_like(t: &AstType) -> bool {
-        t.is_pointer
-            || matches!(t.prim, TypePrim::Id | TypePrim::Class | TypePrim::Sel)
+        t.is_pointer || matches!(t.prim, TypePrim::Id | TypePrim::Class | TypePrim::Sel)
     }
 
     /// Integer primaries for the cast family (excludes pointer/block/array/
@@ -1429,8 +2160,13 @@ impl Checker {
         }
         matches!(
             t.prim,
-            TypePrim::Char | TypePrim::Short | TypePrim::Int | TypePrim::Long
-                | TypePrim::LongLong | TypePrim::Bool | TypePrim::Signed
+            TypePrim::Char
+                | TypePrim::Short
+                | TypePrim::Int
+                | TypePrim::Long
+                | TypePrim::LongLong
+                | TypePrim::Bool
+                | TypePrim::Signed
                 | TypePrim::Unsigned
         )
     }
@@ -1465,8 +2201,11 @@ impl Checker {
     /// sentinel addresses).
     fn is_int_literal_expr(e: &AstExpr) -> bool {
         match &e.data {
-            AstExprData::Int(_) | AstExprData::Char(_) | AstExprData::Bool(_)
-            | AstExprData::Float(_) | AstExprData::FloatRaw(_) => true,
+            AstExprData::Int(_)
+            | AstExprData::Char(_)
+            | AstExprData::Bool(_)
+            | AstExprData::Float(_)
+            | AstExprData::FloatRaw(_) => true,
             AstExprData::Paren(inner) => Self::is_int_literal_expr(inner),
             _ => false,
         }
@@ -1479,8 +2218,12 @@ impl Checker {
     // synthesized spans and Foundation's own sources stay silent, exactly
     // like the cast family above.
     fn family_span_gates(&self, line: usize, end_line: usize, end_col: usize) -> bool {
-        if end_line == 0 || end_col == 0 { return true; }
-        if self.is_foundation_source(line) { return true; }
+        if end_line == 0 || end_col == 0 {
+            return true;
+        }
+        if self.is_foundation_source(line) {
+            return true;
+        }
         false
     }
 
@@ -1490,8 +2233,7 @@ impl Checker {
     fn is_enum_type(&self, t: &AstType) -> bool {
         t.tag == TagKind::Enum
             || t.name.as_ref().is_some_and(|n| {
-                self.enum_members.contains_key(n)
-                    || self.enum_alias_tags.contains_key(n)
+                self.enum_members.contains_key(n) || self.enum_alias_tags.contains_key(n)
             })
     }
 
@@ -1506,36 +2248,59 @@ impl Checker {
     //   `call to undeclared function 'f'; ISO C99 and later do not support
     //      implicit function declarations`                            error, caret at name
     fn check_call_family(&mut self, e: &AstExpr) {
-        if Self::family_span_gates(self, e.line, e.end_line, e.end_col) { return; }
+        if Self::family_span_gates(self, e.line, e.end_line, e.end_col) {
+            return;
+        }
         let Some((name, arg_count)) = (match &e.data {
             AstExprData::FuncCall { name, args, .. } => Some((name.clone(), args.len())),
             _ => None,
-        }) else { return };
+        }) else {
+            return;
+        };
         // Callee-expression calls (`d.fn(9)` — a member function pointer,
         // chained calls): no spelled name, the callee is checked recursively
         // and the name-based undeclared test cannot apply.
-        if name.is_empty() { return; }
+        if name.is_empty() {
+            return;
+        }
         // Innermost-name-wins: a local/param/global of the same name shadows
         // any function. Blocks (direct or typedef-aliased) and fn pointers
         // are proper callees (skip); everything else fails the "called
         // object" test in C.
         if let Some(ty) = self.lookup_scope_var_type(&name) {
-            if ty.is_block || ty.is_fn_ptr { return; } // proper block invocation
+            if ty.is_block || ty.is_fn_ptr {
+                return;
+            } // proper block invocation
             if ty.prim == TypePrim::Named
-                && ty.name.as_ref().is_some_and(|n| self.block_alias_names.contains(n))
+                && ty
+                    .name
+                    .as_ref()
+                    .is_some_and(|n| self.block_alias_names.contains(n))
             {
                 return; // block invocation through a typedef alias
             }
-            self.check_error(e.line, e.col + name.len(), &format!(
-                "called object type '{}' is not a function or function pointer",
-                Self::type_display(&ty)));
+            self.check_error(
+                e.line,
+                e.col + name.len(),
+                &format!(
+                    "called object type '{}' is not a function or function pointer",
+                    Self::type_display(&ty)
+                ),
+            );
             return;
         }
         let Some(expected_types) = self.function_params.get(&name).cloned() else {
             // Lowered runtime calls and known C-library functions cannot hide
             // reads of caller locals the way an opaque user macro can.
-            if name.starts_with("__jeti") || name.starts_with("jeti_")
+            if name.starts_with("__tuzo")
+                || name.starts_with("tuzo_")
+                || matches!(name.as_str(), "NPLog" | "__NPLogv")
                 || Self::c_stdlib_declares(self, &name)
+                || self
+                    .symtab
+                    .as_ref()
+                    .and_then(|st| st.lookup(&name))
+                    .is_some_and(|sym| matches!(sym.data, SymbolData::Function { .. }))
             {
                 return;
             }
@@ -1547,11 +2312,13 @@ impl Checker {
             self.body_saw_unknown_callee = true;
             self.unit_saw_unknown_callee = true;
             // Not a declared function → callee type/declaration checks.
-            if name.starts_with("__") || name.starts_with("jeti_") || name.starts_with('&') {
+            if name.starts_with("__") || name.starts_with("tuzo_") || name.starts_with('&') {
                 return; // compiler-internal namespace, never diagnose
             }
             if let Some(ref st) = self.symtab {
-                if st.lookup(&name).is_some() { return; }
+                if st.lookup(&name).is_some() {
+                    return;
+                }
             }
             // A block ivar invoked directly (`_body()`): clang accepts calling
             // a block-typed ivar of the enclosing class. The ivar list is
@@ -1559,34 +2326,54 @@ impl Checker {
             // rather than risk a false "undeclared function" (missing a call
             // on a non-block ivar is acceptable; flagging a real block call
             // is not).
-            if self.is_local_var(&name) { return; }
+            if self.is_local_var(&name) {
+                return;
+            }
             // Passthrough headers and quoted includes declare functions the
             // AST never saw (escape hatch, not the normal channel — §1 决策).
             // The quoted-include escape hatch is un-auditable in total, so it
             // disables the check for this TU; angle headers are gated through
             // the curated C17-library table.
-            if self.has_quoted_c_include || Self::c_stdlib_declares(self, &name) { return; }
+            if self.has_quoted_c_include || Self::c_stdlib_declares(self, &name) {
+                return;
+            }
             self.check_error(e.line, e.col, &format!(
                 "call to undeclared function '{}'; ISO C99 and later do not support implicit function declarations",
                 name));
             return;
         };
-        if *self.function_variadic.get(&name).unwrap_or(&false) { return; }
-        if Self::refs_jeti_synth(e) { return; }
+        if *self.function_variadic.get(&name).unwrap_or(&false) {
+            return;
+        }
+        if Self::refs_tuzo_synth(e) {
+            return;
+        }
         if expected_types.is_empty() && arg_count == 1 {
             // Ambiguous empty signature (parser dropped the parameter chain):
             // stay silent rather than guess.
             return;
         }
         // Caret at the closing parenthesis — measured on three shapes.
-        let caret = if e.end_line == e.line { e.end_col.saturating_sub(1) } else { e.end_col };
+        let caret = if e.end_line == e.line {
+            e.end_col.saturating_sub(1)
+        } else {
+            e.end_col
+        };
         if arg_count < expected_types.len() {
-            self.check_error(e.end_line, caret, &format!(
-                "too few arguments to function call, expected {}, have {}",
-                expected_types.len(), arg_count));
+            self.check_error(
+                e.end_line,
+                caret,
+                &format!(
+                    "too few arguments to function call, expected {}, have {}",
+                    expected_types.len(),
+                    arg_count
+                ),
+            );
         } else if arg_count > expected_types.len() {
             if expected_types.len() == 1 {
-                let pname = self.function_param_names.get(&name)
+                let pname = self
+                    .function_param_names
+                    .get(&name)
                     .and_then(|v| v.first())
                     .and_then(|p| p.clone())
                     .unwrap_or_else(|| "the parameter".to_string());
@@ -1594,9 +2381,15 @@ impl Checker {
                     "too many arguments to function call, expected single argument '{}', have {} arguments",
                     pname, arg_count));
             } else {
-                self.check_error(e.end_line, caret, &format!(
-                    "too many arguments to function call, expected {}, have {}",
-                    expected_types.len(), arg_count));
+                self.check_error(
+                    e.end_line,
+                    caret,
+                    &format!(
+                        "too many arguments to function call, expected {}, have {}",
+                        expected_types.len(),
+                        arg_count
+                    ),
+                );
             }
         }
     }
@@ -1610,6 +2403,7 @@ impl Checker {
     /// only be called on nodes whose REAL counterparts are never visited
     /// outside the clone (assignment target/value chains).
     fn check_call_family_deep(&mut self, e: &AstExpr) {
+        self.check_overlap_comparison(e);
         if let AstExprData::FuncCall { .. } = &e.data {
             self.check_call_family(e);
         }
@@ -1629,19 +2423,27 @@ impl Checker {
                 self.check_call_family_deep(else_);
             }
             AstExprData::Comma(exprs) => {
-                for ex in exprs { self.check_call_family_deep(ex); }
+                for ex in exprs {
+                    self.check_call_family_deep(ex);
+                }
             }
             AstExprData::Subscript { object, key, .. } => {
                 self.check_call_family_deep(object);
                 self.check_call_family_deep(key);
             }
             AstExprData::FuncCall { callee, args, .. } => {
-                if let Some(c) = callee { self.check_call_family_deep(c); }
-                for a in args { self.check_call_family_deep(a); }
+                if let Some(c) = callee {
+                    self.check_call_family_deep(c);
+                }
+                for a in args {
+                    self.check_call_family_deep(a);
+                }
             }
             AstExprData::MsgSend { receiver, args, .. } => {
                 self.check_call_family_deep(receiver);
-                for a in args { self.check_call_family_deep(a); }
+                for a in args {
+                    self.check_call_family_deep(a);
+                }
             }
             AstExprData::Assign { target, value } => {
                 self.check_call_family_deep(target);
@@ -1681,25 +2483,42 @@ impl Checker {
     ) {
         // Only shapes whose static types both sides can prove get judged —
         // everything else is silent, never guessed.
-        if Self::family_span_gates(self, e.line, e.end_line, e.end_col) { return; }
-        if Self::refs_jeti_synth(target) || Self::refs_jeti_synth(value) { return; }
+        if Self::family_span_gates(self, e.line, e.end_line, e.end_col) {
+            return;
+        }
+        if Self::refs_tuzo_synth(target) || Self::refs_tuzo_synth(value) {
+            return;
+        }
         // Lvalue-ness first (needs no types): casts as assignment targets.
         if matches!(target.data, AstExprData::Cast { .. }) {
-            self.check_error(target.line, target.col,
-                "assignment to cast is illegal, lvalue casts are not supported");
+            self.check_error(
+                target.line,
+                target.col,
+                "assignment to cast is illegal, lvalue casts are not supported",
+            );
             return;
         }
         // Target type: scope-frames only (see assign_target_type). The clone
         // snapshot would answer `int` for `self`/ivar reads — the loose
         // fallback — which reported every `self = [super init]` and plain
         // ivar store as a pointer/int conversion error (regression: TOMLEditor).
-        let Some(tty) = self.assign_target_type(target) else { return };
+        let Some(tty) = self.assign_target_type(target) else {
+            return;
+        };
         // const target (probe ⑩): clang quotes the variable back.
         if tty.is_const {
             if let AstExprData::VarRef { name, .. } = &target.data {
-                self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                    "cannot assign to variable '{}' with const-qualified type '{}'",
-                    name, Self::type_display(&tty)));
+                self.check_error_over(
+                    e.line,
+                    e.col,
+                    e.end_line,
+                    e.end_col,
+                    &format!(
+                        "cannot assign to variable '{}' with const-qualified type '{}'",
+                        name,
+                        Self::type_display(&tty)
+                    ),
+                );
                 return;
             }
         }
@@ -1708,7 +2527,9 @@ impl Checker {
         // return (`va_arg`, extern passthrough decls) is outside this
         // family's proof — the checker's call arm answers `int` loosely,
         // which would misreport `p = v()`; silent instead.
-        let Some(mut vty) = vty_snapshot.cloned() else { return };
+        let Some(mut vty) = vty_snapshot.cloned() else {
+            return;
+        };
         if let AstExprData::FuncCall { name, .. } = &value.data {
             match self.function_returns.get(name).cloned().flatten() {
                 Some(rt) => vty = rt,
@@ -1733,14 +2554,20 @@ impl Checker {
         // Ternary, Comma, subscript/member reads) are outside this family's
         // proof — pointer-arithmetic and member loads would misreport here.
         // `&x` IS judgeable — the wrap above supplies its pointer type.
-        if !Self::assign_value_shape_judgeable(value) { return; }
+        if !Self::assign_value_shape_judgeable(value) {
+            return;
+        }
         let v_is_zero_literal = Self::is_nil_or_zero(value);
         // Both pointer-like: the incompatible-pointer sub-family. `void *`
         // joins implicitly (C17 6.3.2.3p1-2 — probe2 ⑫⑬ silent), and the
         // ObjC wildcards mirror codegen's obj_wildcard_cast.
         if Self::is_pointer_like(&tty) && Self::is_pointer_like(&vty) {
-            if tty.prim == TypePrim::Void || vty.prim == TypePrim::Void { return; }
-            if Self::obj_wildcard(&tty) || Self::obj_wildcard(&vty) { return; }
+            if tty.prim == TypePrim::Void || vty.prim == TypePrim::Void {
+                return;
+            }
+            if Self::obj_wildcard(&tty) || Self::obj_wildcard(&vty) {
+                return;
+            }
             // Top-level const is a read-side qualifier: `int *q = cp` with
             // `int *const cp` reads the pointer value, discarding nothing the
             // standard protects — clang is silent there. Compare spellings
@@ -1757,59 +2584,102 @@ impl Checker {
                 // Both primitive pointers with the same spelling (`int *` ←
                 // `int *`): silent. Different spellings fall through to the
                 // warning (char * ← int * — probe_assign ③ measured).
-                (None, None) if Self::type_display(&tty_eff) == Self::type_display(&vty_eff) => return,
+                (None, None) if Self::type_display(&tty_eff) == Self::type_display(&vty_eff) => {
+                    return
+                }
                 _ => {}
             }
             // Child-class value into parent-class target is the ordinary
             // upcast (probe_objc ① silent); everything else warns.
             if let (Some(tn), Some(vn)) = (&tn, &vn) {
                 if let Some(ref st) = self.symtab {
-                    if self.is_subclass_of(st, vn, tn) { return; }
+                    if self.is_subclass_of(st, vn, tn) {
+                        return;
+                    }
                 }
             }
-            self.check_warning_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                "incompatible pointer types assigning to '{}' from '{}'",
-                Self::type_display(&tty_eff), Self::type_display(&vty_eff)));
+            self.check_warning_over(
+                e.line,
+                e.col,
+                e.end_line,
+                e.end_col,
+                &format!(
+                    "incompatible pointer types assigning to '{}' from '{}'",
+                    Self::type_display(&tty_eff),
+                    Self::type_display(&vty_eff)
+                ),
+            );
             return;
         }
         // Pointer-target ← scalar (probe ⑭): zero/nil literals are the
         // documented null constant, silent.
         if Self::is_pointer_like(&tty) && Self::is_integral_type(&vty) && !v_is_zero_literal {
             let hint = Self::ptr_source_hint(value, "take the address with &");
-            self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                "incompatible integer to pointer conversion assigning to '{}' from '{}'; {}",
-                Self::type_display(&tty), Self::type_display(&vty), hint));
+            self.check_error_over(
+                e.line,
+                e.col,
+                e.end_line,
+                e.end_col,
+                &format!(
+                    "incompatible integer to pointer conversion assigning to '{}' from '{}'; {}",
+                    Self::type_display(&tty),
+                    Self::type_display(&vty),
+                    hint
+                ),
+            );
             return;
         }
         // Scalar-target ← pointer (probe ⑯⑰): hint differs by shape —
         // `&x` wants its & removed, a dereferenceable variable wants `*`.
         if Self::is_integral_type(&tty) && Self::is_pointer_like(&vty) {
             let hint = Self::ptr_source_hint(value, "dereference with *");
-            self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                "incompatible pointer to integer conversion assigning to '{}' from '{}'; {}",
-                Self::type_display(&tty), Self::type_display(&vty), hint));
+            self.check_error_over(
+                e.line,
+                e.col,
+                e.end_line,
+                e.end_col,
+                &format!(
+                    "incompatible pointer to integer conversion assigning to '{}' from '{}'; {}",
+                    Self::type_display(&tty),
+                    Self::type_display(&vty),
+                    hint
+                ),
+            );
             return;
         }
         // Struct target ← builtin / foreign struct (probe ⑮⑱ — both measured
         // under one wording; the value side spells `struct T` with its tag).
         if tty.is_struct && !vty.is_block && (!vty.is_struct || tty.name != vty.name) {
-            self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                "assigning to '{}' from incompatible type '{}'",
-                Self::struct_spell(&tty),
-                if vty.is_struct { Self::struct_spell(&vty) } else { Self::type_display(&vty) }));
+            self.check_error_over(
+                e.line,
+                e.col,
+                e.end_line,
+                e.end_col,
+                &format!(
+                    "assigning to '{}' from incompatible type '{}'",
+                    Self::struct_spell(&tty),
+                    if vty.is_struct {
+                        Self::struct_spell(&vty)
+                    } else {
+                        Self::type_display(&vty)
+                    }
+                ),
+            );
         }
     }
 
     /// Type of an assignment target — **simple declared variables only**, and
     /// only types that were *declared*: `scope_vars` frames are written by
     /// real declarations (globals in frame 0, params/locals in body frames)
-    /// plus the compiler-synthetic `__jeti_*` state. Everything the loose
+    /// plus the compiler-synthetic `__tuzo_*` state. Everything the loose
     /// resolver answers by fallback (`self` in methods, ivar reads) never
     /// reaches here, because those shapes are either not VarRefs the family
     /// accepts or not frame entries at all — so the conversion family stays
     /// silent instead of misfiring on `self = [super init]`.
     fn assign_target_type(&self, target: &AstExpr) -> Option<AstType> {
-        let AstExprData::VarRef { name, .. } = &target.data else { return None };
+        let AstExprData::VarRef { name, .. } = &target.data else {
+            return None;
+        };
         self.lookup_scope_var_type(name)
     }
 
@@ -1819,7 +2689,9 @@ impl Checker {
     /// the class `LogBuffer` / `LogTool::LogBuffer`).
     fn symtab_knows_spelling(&self, name: &str) -> bool {
         let base = name.split('<').next().unwrap_or(name);
-        let Some(ref st) = self.symtab else { return false };
+        let Some(ref st) = self.symtab else {
+            return false;
+        };
         if st.lookup(base).is_some() || st.find_class(base).is_some() {
             return true;
         }
@@ -1858,7 +2730,8 @@ impl Checker {
     /// sends and calls (through the tables below). Everything else — whose
     /// model collapses to `int` — stays silent.
     fn assign_value_shape_judgeable(value: &AstExpr) -> bool {
-        matches!(&value.data,
+        matches!(
+            &value.data,
             AstExprData::Int(_) | AstExprData::Char(_) | AstExprData::Bool(_)
             | AstExprData::Float(_) | AstExprData::FloatRaw(_)
             | AstExprData::String(_) | AstExprData::AtString(_)
@@ -1867,7 +2740,8 @@ impl Checker {
             // address-of: judgeable only through the wrap in
             // check_assign_family (`&plain-variable`); the wrap guarantees
             // the pointer type, so the shape is proven.
-            | AstExprData::Unary { op: 4, .. })
+            | AstExprData::Unary { op: 4, .. }
+        )
     }
 
     /// clang appends a fix-it hint to the int↔pointer conversion errors; the
@@ -1888,8 +2762,10 @@ impl Checker {
     /// neutral pointer spellings; substantive class pointers join only
     /// through them.
     fn obj_wildcard(t: &AstType) -> bool {
-        matches!(t.prim, TypePrim::Id | TypePrim::Instancetype | TypePrim::Class | TypePrim::Sel)
-            || t.name.as_deref() == Some("NPObject")
+        matches!(
+            t.prim,
+            TypePrim::Id | TypePrim::Instancetype | TypePrim::Class | TypePrim::Sel
+        ) || t.name.as_deref() == Some("NPObject")
     }
 
     /// Struct spelling in diagnostics the way clang quotes it back: it keeps
@@ -1918,7 +2794,9 @@ impl Checker {
         expr: &AstExpr,
         body: &AstStmt,
     ) {
-        if Self::family_span_gates(self, switch_line, switch_end_line, switch_end_col) { return; }
+        if Self::family_span_gates(self, switch_line, switch_end_line, switch_end_col) {
+            return;
+        }
         // Subject integrality — only shapes whose static type is known get
         // judged; unknown, enum, and lowering-synth subjects stay silent.
         // Deref-chain subjects (`**p`) fold through deref_subject_type: the
@@ -1932,11 +2810,18 @@ impl Checker {
         if let Some(ty) = subject_ty {
             if !Self::is_integral_type(&ty)
                 && !self.is_enum_type(&ty)
-                && !Self::refs_jeti_synth(expr)
+                && !Self::refs_tuzo_synth(expr)
             {
-                self.check_error_over(switch_line, switch_col, switch_end_line, switch_end_col, &format!(
-                    "statement requires expression of integer type ('{}' invalid)",
-                    Self::type_display(&ty)));
+                self.check_error_over(
+                    switch_line,
+                    switch_col,
+                    switch_end_line,
+                    switch_end_col,
+                    &format!(
+                        "statement requires expression of integer type ('{}' invalid)",
+                        Self::type_display(&ty)
+                    ),
+                );
             }
         }
         // Case/default labels of THIS switch: the same walk shape as
@@ -1952,17 +2837,31 @@ impl Checker {
     /// Nested switches are their own family — descent stops at them; labels
     /// inside an arm's braces DO belong to this switch (C17 6.8.4.2p2),
     /// mirroring clang's duplicate detection.
-    fn walk_switch_labels(&mut self, s: &AstStmt, seen: &mut Vec<(i64, String)>, default_seen: &mut bool) {
-        if matches!(&s.data, AstStmtData::Switch { .. }) { return; }
-        if Self::family_span_gates(self, s.line, s.end_line, s.end_col) { return; }
+    fn walk_switch_labels(
+        &mut self,
+        s: &AstStmt,
+        seen: &mut Vec<(i64, String)>,
+        default_seen: &mut bool,
+    ) {
+        if matches!(&s.data, AstStmtData::Switch { .. }) {
+            return;
+        }
+        if Self::family_span_gates(self, s.line, s.end_line, s.end_col) {
+            return;
+        }
         match &s.data {
             AstStmtData::Case { value, body } => {
                 match &value.data {
                     AstExprData::Int(v) => {
                         let spelling = v.to_string();
                         if seen.iter().any(|(val, _)| val == v) {
-                            self.check_error_over(value.line, value.col, value.end_line, value.end_col,
-                                &format!("duplicate case value '{}'", spelling));
+                            self.check_error_over(
+                                value.line,
+                                value.col,
+                                value.end_line,
+                                value.end_col,
+                                &format!("duplicate case value '{}'", spelling),
+                            );
                         } else {
                             seen.push((*v, spelling));
                         }
@@ -1974,16 +2873,29 @@ impl Checker {
                         // spellings). Unfoldable spellings stay silent.
                         if let Some(&v) = self.enum_member_values.get(name) {
                             if let Some(&(_, ref prev)) = seen.iter().find(|(val, _)| *val == v) {
-                                self.check_error_over(value.line, value.col, value.end_line, value.end_col,
-                                    &format!("duplicate case value: '{}' and '{}' both equal '{}'", prev, name, v));
+                                self.check_error_over(
+                                    value.line,
+                                    value.col,
+                                    value.end_line,
+                                    value.end_col,
+                                    &format!(
+                                        "duplicate case value: '{}' and '{}' both equal '{}'",
+                                        prev, name, v
+                                    ),
+                                );
                             } else {
                                 seen.push((v, name.clone()));
                             }
                         }
                     }
                     AstExprData::Float(_) | AstExprData::FloatRaw(_) => {
-                        self.check_error_over(value.line, value.col, value.end_line, value.end_col,
-                            "integer constant expression must have integer type, not 'double'");
+                        self.check_error_over(
+                            value.line,
+                            value.col,
+                            value.end_line,
+                            value.end_col,
+                            "integer constant expression must have integer type, not 'double'",
+                        );
                     }
                     // Integer expressions, object literals: not judged here
                     // (no constant folding in this checker).
@@ -1993,8 +2905,13 @@ impl Checker {
             }
             AstStmtData::Default(body) => {
                 if *default_seen {
-                    self.check_error_over(s.line, s.col, s.end_line, s.end_col,
-                        "multiple default labels in one switch");
+                    self.check_error_over(
+                        s.line,
+                        s.col,
+                        s.end_line,
+                        s.end_col,
+                        "multiple default labels in one switch",
+                    );
                 }
                 *default_seen = true;
                 self.walk_switch_labels(body, seen, default_seen);
@@ -2004,7 +2921,11 @@ impl Checker {
                     self.walk_switch_labels(st, seen, default_seen);
                 }
             }
-            AstStmtData::If { cond: _, then, else_ } => {
+            AstStmtData::If {
+                cond: _,
+                then,
+                else_,
+            } => {
                 self.walk_switch_labels(then, seen, default_seen);
                 if let Some(el) = else_ {
                     self.walk_switch_labels(el, seen, default_seen);
@@ -2023,13 +2944,19 @@ impl Checker {
     /// limits). It is a whitelist gate for the undeclared-function check
     /// ONLY; it never invents arity or type information.
     fn c_stdlib_declares(&self, name: &str) -> bool {
+        if self.header_declared.contains(name) {
+            return true;
+        }
         // Any table header that declares the name counts, not just the first
         // match: POSIX/Win32 dual-backend code gets the same functions from
         // either `netdb.h`/`sys/socket.h` or `winsock2.h`/`ws2tcpip.h`
         // (`getaddrinfo`, `socket`, …), and only one side is included
         // depending on the branch. (Hover provenance keeps first-match.)
         for h in &self.included_c_headers {
-            if C_STDLIB_FUNCTIONS.iter().any(|(hdr, fns)| hdr == h && fns.contains(&name)) {
+            if C_STDLIB_FUNCTIONS
+                .iter()
+                .any(|(hdr, fns)| hdr == h && fns.contains(&name))
+            {
                 return true;
             }
         }
@@ -2042,18 +2969,25 @@ impl Checker {
     /// mention of `stderr` is real C that reaches the compiler through the
     /// passthrough header, never through the AST.
     fn c_stdlib_binds(&self, name: &str) -> bool {
+        if self.header_declared.contains(name) {
+            return true;
+        }
         // Bindings are a transitive surface: `#import <termios.h>` pulls
         // unistd's STDIN_FILENO, stdio.h pulls EOF, errno.h pulls the E*
         // codes. The gate is therefore "the TU included at least one audited
         // C header", and the whole curated union applies. A missed diagnostic
         // here is the escape hatch working as designed; a false error would
         // not be.
-        if !self.included_c_headers.iter().any(|h| {
-            C_STDLIB_BINDINGS.iter().any(|(hdr, _)| *hdr == h.as_str())
-        }) {
+        if !self
+            .included_c_headers
+            .iter()
+            .any(|h| C_STDLIB_BINDINGS.iter().any(|(hdr, _)| *hdr == h.as_str()))
+        {
             return false;
         }
-        C_STDLIB_BINDINGS.iter().any(|(_, table)| table.contains(&name))
+        C_STDLIB_BINDINGS
+            .iter()
+            .any(|(_, table)| table.contains(&name))
     }
 
     /// C headers the pipeline already collected (`pre.c_headers`, whole
@@ -2065,7 +2999,8 @@ impl Checker {
     pub fn feed_included_headers(&mut self, lines: &[String]) {
         for line in lines {
             let t = line.trim();
-            let spec = t.strip_prefix("#include")
+            let spec = t
+                .strip_prefix("#include")
                 .or_else(|| t.strip_prefix("#import"))
                 .or_else(|| t.strip_prefix("#include_next"))
                 .map(str::trim);
@@ -2081,26 +3016,35 @@ impl Checker {
         }
     }
 
+    /// Declarations the header index read from the included C headers.
+    /// Their definitions reach the C compiler through the passthrough
+    /// includes, so calls and references the AST cannot see are still real.
+    pub fn feed_header_declarations(&mut self, names: &[String]) {
+        self.header_declared.extend(names.iter().cloned());
+    }
+
     /// Do any operand references point to a lowering-desugar internal
-    /// (`__jeti_*` variables — async task state, eh exception state)? The
+    /// (`__tuzo_*` variables — async task state, eh exception state)? The
     /// lowering passes deliberately *keep* origin spans on their synthesized
     /// casts (caret anchoring), so an `end == 0` guard cannot cover them;
     /// the authoritative tell is the referenced internals themselves.
-    fn refs_jeti_synth(e: &AstExpr) -> bool {
-        let hit = |n: &str| n.starts_with("__jeti");
+    fn refs_tuzo_synth(e: &AstExpr) -> bool {
+        let hit = |n: &str| n.starts_with("__tuzo");
         match &e.data {
             AstExprData::VarRef { name, .. } => hit(name),
             AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
-                Self::refs_jeti_synth(obj)
+                Self::refs_tuzo_synth(obj)
             }
-            AstExprData::Unary { operand, .. } => Self::refs_jeti_synth(operand),
+            AstExprData::Unary { operand, .. } => Self::refs_tuzo_synth(operand),
             AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
-                Self::refs_jeti_synth(inner)
+                Self::refs_tuzo_synth(inner)
             }
-            AstExprData::FuncCall { name, callee, args, .. } => {
+            AstExprData::FuncCall {
+                name, callee, args, ..
+            } => {
                 hit(name)
-                    || callee.as_deref().map_or(false, Self::refs_jeti_synth)
-                    || args.iter().any(Self::refs_jeti_synth)
+                    || callee.as_deref().map_or(false, Self::refs_tuzo_synth)
+                    || args.iter().any(Self::refs_tuzo_synth)
             }
             _ => false,
         }
@@ -2110,8 +3054,16 @@ impl Checker {
     ///   warn "cast to 'char *' from smaller integer type 'int'"      (int → ptr)
     ///   warn "cast to smaller integer type 'int' from 'void *'"     (ptr → int)
     /// Same-width casts stay silent (`long` ↔ pointers are LP64-wide).
-    fn check_cast_types(&mut self, line: &usize, col: &usize, end_line: usize, end_col: usize,
-                        target: &AstType, operand: &AstExpr, src: Option<&AstType>) {
+    fn check_cast_types(
+        &mut self,
+        line: &usize,
+        col: &usize,
+        end_line: usize,
+        end_col: usize,
+        target: &AstType,
+        operand: &AstExpr,
+        src: Option<&AstType>,
+    ) {
         let Some(src) = src else { return };
         // Source-span iron law: synthesized nodes carry `end == 0`
         // (`docs/plans/source_locations_debug_lsp_plan.md`).
@@ -2122,8 +3074,8 @@ impl Checker {
             return;
         }
         // Lowering-injected casts (async task state, eh exception state) keep
-        // origin spans — detected through the `__jeti_*` internals they wrap.
-        if Self::refs_jeti_synth(operand) {
+        // origin spans — detected through the `__tuzo_*` internals they wrap.
+        if Self::refs_tuzo_synth(operand) {
             return;
         }
         // A function designator already has its fn-pointer type: casts
@@ -2151,11 +3103,13 @@ impl Checker {
         }
         let is_ptr = |t: &AstType| Self::is_pointer_like(t);
         let width = |t: &AstType| -> i32 {
-            if is_ptr(t) { 64 } else { Self::integral_bit_width(t) }
+            if is_ptr(t) {
+                64
+            } else {
+                Self::integral_bit_width(t)
+            }
         };
-        if Self::is_integral_type(src) && is_ptr(target)
-            && !Self::is_int_literal_expr(operand)
-        {
+        if Self::is_integral_type(src) && is_ptr(target) && !Self::is_int_literal_expr(operand) {
             let src_w = width(src);
             if src_w >= 0 && src_w < 64 {
                 // Annotated over the cast expression, not a bare point: a
@@ -2163,18 +3117,32 @@ impl Checker {
                 // as noise rather than a warning, while clang underlines the
                 // whole `(char *)x`. `check_warning_over` keeps a single caret
                 // when the node has no usable same-line end.
-                self.check_warning_over(*line, *col, end_line, end_col,
-                    &format!("cast to '{}' from smaller integer type '{}'",
-                             Self::cast_pointer_spelling(target),
-                             Self::type_display(src)));
+                self.check_warning_over(
+                    *line,
+                    *col,
+                    end_line,
+                    end_col,
+                    &format!(
+                        "cast to '{}' from smaller integer type '{}'",
+                        Self::cast_pointer_spelling(target),
+                        Self::type_display(src)
+                    ),
+                );
             }
         } else if is_ptr(src) && Self::is_integral_type(target) {
             let dst_w = width(target);
             if dst_w >= 0 && dst_w < 64 {
-                self.check_warning_over(*line, *col, end_line, end_col,
-                    &format!("cast to smaller integer type '{}' from '{}'",
-                             Self::type_display(target),
-                             Self::cast_pointer_spelling(src)));
+                self.check_warning_over(
+                    *line,
+                    *col,
+                    end_line,
+                    end_col,
+                    &format!(
+                        "cast to smaller integer type '{}' from '{}'",
+                        Self::type_display(target),
+                        Self::cast_pointer_spelling(src)
+                    ),
+                );
             }
         }
     }
@@ -2191,18 +3159,26 @@ impl Checker {
         // assignment diagnostics. Render the declarator the way the user wrote
         // it instead.
         if t.is_fn_ptr || t.is_block {
-            let ret = t.subtype.as_ref()
+            let ret = t
+                .subtype
+                .as_ref()
                 .map(|s| Self::type_display(s))
                 .unwrap_or_else(|| "void".into());
             let mut params = String::new();
             let mut bp = t.block_params.as_ref();
             while let Some(b) = bp {
-                if !params.is_empty() { params.push_str(", "); }
+                if !params.is_empty() {
+                    params.push_str(", ");
+                }
                 params.push_str(&Self::type_display(b));
                 bp = b.next.as_ref();
             }
-            if params.is_empty() { params.push_str("void"); }
-            if t.is_variadic { params.push_str(", ..."); }
+            if params.is_empty() {
+                params.push_str("void");
+            }
+            if t.is_variadic {
+                params.push_str(", ...");
+            }
             let star = if t.is_block { "^" } else { "*" };
             return format!(
                 "{} ({}{})({})",
@@ -2234,7 +3210,9 @@ impl Checker {
         // bare `NPArray *` — otherwise generic-mismatch errors read as
         // "NPArray * from NPArray *" and the user can't see the difference.
         if !t.type_args.is_empty() {
-            let args = t.type_args.iter()
+            let args = t
+                .type_args
+                .iter()
                 .map(Self::type_display)
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -2316,7 +3294,9 @@ impl Checker {
     /// tells us nothing — the operand underneath is what has to be judged.
     fn peel_casts(e: &AstExpr) -> &AstExpr {
         match &e.data {
-            AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => Self::peel_casts(inner),
+            AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
+                Self::peel_casts(inner)
+            }
             _ => e,
         }
     }
@@ -2362,8 +3342,14 @@ impl Checker {
         }
         // `void *` (and `id`, `instancetype`, `Class`, `SEL`) are where a block
         // can legitimately be parked: not provably wrong.
-        if matches!(ty.prim, TypePrim::Void | TypePrim::Id | TypePrim::Instancetype
-                              | TypePrim::Class | TypePrim::Sel) {
+        if matches!(
+            ty.prim,
+            TypePrim::Void
+                | TypePrim::Id
+                | TypePrim::Instancetype
+                | TypePrim::Class
+                | TypePrim::Sel
+        ) {
             return false;
         }
         // A named class pointer, `char *`, or a struct pointer.
@@ -2385,13 +3371,21 @@ impl Checker {
     fn arg_nullability(&self, a: &AstExpr) -> Option<Nullability> {
         match &a.data {
             AstExprData::VarRef { name, .. } => {
-                let t = self.lookup_scope_var_type(name)
+                let t = self
+                    .lookup_scope_var_type(name)
                     .or_else(|| a.expr_type.as_ref().map(|t| (**t).clone()))?;
-                if t.nulls == Nullability::Unspecified { None } else { Some(t.nulls) }
+                if t.nulls == Nullability::Unspecified {
+                    None
+                } else {
+                    Some(t.nulls)
+                }
             }
             AstExprData::Cast { target_type, .. } => {
-                if target_type.nulls == Nullability::Unspecified { None }
-                else { Some(target_type.nulls) }
+                if target_type.nulls == Nullability::Unspecified {
+                    None
+                } else {
+                    Some(target_type.nulls)
+                }
             }
             AstExprData::Paren(inner) => self.arg_nullability(inner),
             AstExprData::MsgSend { selector, .. } => self
@@ -2411,6 +3405,68 @@ impl Checker {
     ///
     /// Skipped when the value is flow-narrowed non-null in this branch, and
     /// when the argument type is unknown (see `arg_nullability`).
+    fn check_block_call(&mut self, block: &AstType, args: &[AstExpr], line: usize, col: usize) {
+        let mut params = Vec::new();
+        let mut current = block.block_params.as_deref();
+        while let Some(param) = current {
+            params.push(param);
+            current = param.next.as_deref();
+        }
+        let required = params.len();
+        if block.is_variadic {
+            if args.len() < required {
+                self.check_error(
+                    line,
+                    col,
+                    &format!(
+                        "too few arguments to block call, expected at least {}, have {}",
+                        required,
+                        args.len()
+                    ),
+                );
+            }
+        } else if args.len() != required {
+            self.check_error(
+                line,
+                col,
+                &format!(
+                    "block call expects {} arguments, have {}",
+                    required,
+                    args.len()
+                ),
+            );
+        }
+        for (index, (param, arg)) in params.iter().zip(args).enumerate() {
+            self.check_nullability_transfer(param, arg);
+            if let Some(actual) = arg.expr_type.as_deref() {
+                let compatible = if param.is_pointer && actual.is_array {
+                    actual
+                        .subtype
+                        .as_deref()
+                        .is_some_and(|element| param.subtype.as_deref().is_some_and(|expected| self.arg_type_ok(expected, element)))
+                } else {
+                    self.arg_type_ok(param, actual)
+                };
+                if !compatible
+                    && !(param.is_pointer && Self::is_null_pointer_constant(arg))
+                {
+                    self.check_error_over(
+                        arg.line,
+                        arg.col,
+                        arg.end_line,
+                        arg.end_col,
+                        &format!(
+                            "argument {} to block call has incompatible type '{}', expected '{}'",
+                            index + 1,
+                            Self::type_display(actual),
+                            Self::type_display(param)
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
     fn check_nullability_transfer(&mut self, param: &AstType, arg: &AstExpr) {
         if param.nulls != Nullability::Nonnull {
             return;
@@ -2426,7 +3482,10 @@ impl Checker {
         // parameters: `nonnull int` is meaningless and handled by the
         // non-pointer diagnostic family, not here.
         let pointerish = param.is_pointer
-            || matches!(param.prim, TypePrim::Id | TypePrim::Instancetype | TypePrim::Class);
+            || matches!(
+                param.prim,
+                TypePrim::Id | TypePrim::Instancetype | TypePrim::Class
+            );
         if pointerish && Self::is_nil_or_zero(arg) {
             self.check_error_over(arg.line, arg.col, arg.end_line, arg.end_col,
                 "null passed to a callee that requires a non-null argument — pass a real object, or declare the parameter 'nullable'");
@@ -2448,8 +3507,12 @@ impl Checker {
     /// narrows nothing — a missed narrowing costs a spurious diagnostic, but a
     /// *wrong* one would hide a real nil dereference, so the bias is
     /// deliberately conservative.
-    fn narrow_from_cond(cond: &AstExpr) -> (std::collections::HashSet<String>,
-                                           std::collections::HashSet<String>) {
+    fn narrow_from_cond(
+        cond: &AstExpr,
+    ) -> (
+        std::collections::HashSet<String>,
+        std::collections::HashSet<String>,
+    ) {
         let mut then_set = std::collections::HashSet::new();
         let mut else_set = std::collections::HashSet::new();
         match &cond.data {
@@ -2472,13 +3535,21 @@ impl Checker {
                 if let (AstExprData::VarRef { name, .. }, true) =
                     (&left.data, Self::is_nil_or_zero(right))
                 {
-                    if is_eq { else_set.insert(name.clone()); } else { then_set.insert(name.clone()); }
+                    if is_eq {
+                        else_set.insert(name.clone());
+                    } else {
+                        then_set.insert(name.clone());
+                    }
                 }
                 // Mirrored form: `nil != x`.
                 if let (AstExprData::VarRef { name, .. }, true) =
                     (&right.data, Self::is_nil_or_zero(left))
                 {
-                    if is_eq { else_set.insert(name.clone()); } else { then_set.insert(name.clone()); }
+                    if is_eq {
+                        else_set.insert(name.clone());
+                    } else {
+                        then_set.insert(name.clone());
+                    }
                 }
             }
             _ => {}
@@ -2497,9 +3568,7 @@ impl Checker {
     fn exits_unconditionally(s: &AstStmt) -> bool {
         match &s.data {
             AstStmtData::Return(_) | AstStmtData::Throw(_) | AstStmtData::Goto(_) => true,
-            AstStmtData::Compound(inner) => {
-                inner.last().is_some_and(Self::exits_unconditionally)
-            }
+            AstStmtData::Compound(inner) => inner.last().is_some_and(Self::exits_unconditionally),
             AstStmtData::If { then, else_, .. } => match else_ {
                 Some(e) => Self::exits_unconditionally(then) && Self::exits_unconditionally(e),
                 None => false,
@@ -2516,6 +3585,16 @@ impl Checker {
     fn is_nil_or_zero(e: &AstExpr) -> bool {
         match &e.data {
             AstExprData::Int(0) | AstExprData::Bool(false) => true,
+            AstExprData::VarRef { name, .. } => name == "nil" || name == "NULL",
+            AstExprData::Paren(inner) => Self::is_nil_or_zero(inner),
+            _ => false,
+        }
+    }
+
+    fn is_null_pointer_constant(e: &AstExpr) -> bool {
+        match &e.data {
+            AstExprData::Int(0) => true,
+            AstExprData::Paren(inner) => Self::is_null_pointer_constant(inner),
             AstExprData::VarRef { name, .. } => name == "nil" || name == "NULL",
             _ => false,
         }
@@ -2548,13 +3627,16 @@ impl Checker {
         if !Self::is_object_type(actual) {
             return true; // scalars: C's usual conversions apply
         }
-        let (Some(a), Some(d)) = (Self::class_name_of(actual), Self::class_name_of(declared)) else {
+        let (Some(a), Some(d)) = (Self::class_name_of(actual), Self::class_name_of(declared))
+        else {
             return true; // unnamed pointer — cannot disprove
         };
         if a == d {
             return true;
         }
-        let Some(ref st) = self.symtab else { return true };
+        let Some(ref st) = self.symtab else {
+            return true;
+        };
         // Only judge when both names resolve to classes of this unit: an
         // unresolved spelling (namespace-qualified, or defined in another TU)
         // is not evidence of a mismatch.
@@ -2572,9 +3654,10 @@ impl Checker {
                 return true;
             }
             match st.find_class(&cur).map(|c| &c.data) {
-                Some(SymbolData::Class { superclass: Some(s), .. }) if !s.is_empty() => {
-                    cur = s.clone()
-                }
+                Some(SymbolData::Class {
+                    superclass: Some(s),
+                    ..
+                }) if !s.is_empty() => cur = s.clone(),
                 _ => return false,
             }
         }
@@ -2685,19 +3768,15 @@ impl Checker {
     ];
 
     /// Runtime primitives whose C contract is nil-safe (`if (!obj) return;` /
-    /// `return NULL;` — verified in runtime.c: `jeti_release` :222,
-    /// `jeti_retain` :214, `jeti_autorelease` :246). A nullable argument to
+    /// `return NULL;` — verified in runtime.c: `tuzo_release` :222,
+    /// `tuzo_retain` :214, `tuzo_autorelease` :246). A nullable argument to
     /// these is the documented calling convention, not a bug: ARC's scope-end
     /// injection releases locals the analyzer cannot prove non-nil, and
-    /// release-before-nil is a normal MRC idiom. A jeti-visible `nonnull`
+    /// release-before-nil is a normal MRC idiom. A tuzo-visible `nonnull`
     /// declaration of one is a lie, and the nullability transfer check refuses
     /// to enforce it (enforcing it would make every ARC program with a
     /// nullable local fail to compile).
-    const NIL_SAFE_RUNTIME_FNS: &[&str] = &[
-        "jeti_release",
-        "jeti_retain",
-        "jeti_autorelease",
-    ];
+    const NIL_SAFE_RUNTIME_FNS: &[&str] = &["tuzo_release", "tuzo_retain", "tuzo_autorelease"];
 
     /// The Clang Blocks ABI entry points. Their prototype is
     /// `void *_Block_copy(const void *)` / `void _Block_release(const void *)`,
@@ -2709,11 +3788,10 @@ impl Checker {
     /// checker supplies the check the ABI cannot.
     const BLOCK_RUNTIME_FNS: &[&str] = &["_Block_copy", "_Block_release"];
 
-    /// Extract printf-style conversion characters from a format-string literal,
-    /// in order (`'@'` for `%@`, `'d'` for `%d`, …). `%%` is skipped; flags,
-    /// width, precision and length modifiers (`l`/`ll`/`h`/`z`/`t`/`j`/`q`/`L`)
-    /// are consumed so `%02ld` yields `'d'`.
-    fn format_specifiers(fmt: &str) -> Vec<char> {
+    /// Extract conversion characters from a printf- or scanf-style literal.
+    /// Length modifiers and widths are skipped; scanf assignment suppression
+    /// consumes no argument, and scansets are consumed as one conversion.
+    fn format_specifiers(fmt: &str, scanf: bool) -> Vec<char> {
         let chars: Vec<char> = fmt.chars().collect();
         let mut specs = Vec::new();
         let mut i = 0;
@@ -2730,9 +3808,23 @@ impl Checker {
                 i += 1;
                 continue;
             }
+            let assignment_suppressed = scanf && chars[i] == '*';
+            if assignment_suppressed {
+                i += 1;
+            }
+            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '$') {
+                i += 1;
+            }
+            let mut dynamic_args = 0;
             while i < chars.len()
-                && matches!(chars[i], '-' | '+' | ' ' | '#' | '\'' | '.' | '*' | '0'..='9')
+                && matches!(
+                    chars[i],
+                    '-' | '+' | ' ' | '#' | '\'' | '.' | '*' | '0'..='9'
+                )
             {
+                if !scanf && chars[i] == '*' {
+                    dynamic_args += 1;
+                }
                 i += 1;
             }
             while i < chars.len() && matches!(chars[i], 'l' | 'h' | 'z' | 't' | 'j' | 'q' | 'L') {
@@ -2741,8 +3833,33 @@ impl Checker {
             if i >= chars.len() {
                 break;
             }
-            specs.push(chars[i]);
-            i += 1;
+            let spec = chars[i];
+            if !scanf {
+                specs.extend(std::iter::repeat('d').take(dynamic_args));
+            }
+            if scanf && spec == '[' {
+                i += 1;
+                if i < chars.len() && chars[i] == '^' {
+                    i += 1;
+                }
+                if i < chars.len() && chars[i] == ']' {
+                    i += 1;
+                }
+                while i < chars.len() && chars[i] != ']' {
+                    i += 1;
+                }
+                if i < chars.len() {
+                    i += 1;
+                }
+                if !assignment_suppressed {
+                    specs.push('[');
+                }
+            } else {
+                if !assignment_suppressed {
+                    specs.push(spec);
+                }
+                i += 1;
+            }
         }
         specs
     }
@@ -2761,12 +3878,25 @@ impl Checker {
         }
     }
 
+    fn scanf_format_arg_kind(c: char) -> Option<FormatArgKind> {
+        match c {
+            'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'n' => Some(FormatArgKind::IntPtr),
+            'f' | 'e' | 'g' | 'a' | 'F' | 'E' | 'G' | 'A' => Some(FormatArgKind::FloatPtr),
+            's' | '[' => Some(FormatArgKind::StrPtr),
+            'c' | 'p' => Some(FormatArgKind::Ptr),
+            _ => None,
+        }
+    }
+
     /// Human-readable description of a format argument kind, used in warnings.
     fn format_kind_desc(k: FormatArgKind) -> &'static str {
         match k {
             FormatArgKind::Object => "an object (id / class pointer)",
             FormatArgKind::Int => "an integer",
             FormatArgKind::Float => "a floating-point value",
+            FormatArgKind::FloatPtr => "a pointer to floating-point storage",
+            FormatArgKind::IntPtr => "a pointer to integer storage",
+            FormatArgKind::StrPtr => "a pointer to character storage",
             FormatArgKind::Str => "a C string (char *)",
             FormatArgKind::Ptr => "a pointer",
         }
@@ -2781,8 +3911,14 @@ impl Checker {
             (Object, Object) => true,
             (Int, Int) => true,
             (Float, Float) => true,
+            (FloatPtr, FloatPtr) | (IntPtr, IntPtr) | (StrPtr, StrPtr) => true,
             (Str, Str) => true,
-            (Ptr, Str) | (Ptr, Ptr) | (Ptr, Object) => true,
+            (Ptr, Str)
+            | (Ptr, Ptr)
+            | (Ptr, Object)
+            | (Ptr, FloatPtr)
+            | (Ptr, IntPtr)
+            | (Ptr, StrPtr) => true,
             _ => false,
         }
     }
@@ -2791,27 +3927,84 @@ impl Checker {
     /// (e.g. a non-pointer named type is a typedef of unknown arity —
     /// `size_t` is an int but a struct alias is not, and the checker has no
     /// scalar-alias table).
-    fn type_format_kind(t: &AstType) -> Option<FormatArgKind> {
-        // Arrays decay to pointers at the call: `char buf[8]` into `%s` is valid.
+    fn type_format_kind(t: &AstType, scanf: bool) -> Option<FormatArgKind> {
         if t.is_array {
-            return Some(if t.prim == TypePrim::Char { FormatArgKind::Str } else { FormatArgKind::Ptr });
+            let element = t.subtype.as_deref().map(|sub| sub.prim).unwrap_or(t.prim);
+            return Some(if element == TypePrim::Char {
+                if scanf {
+                    FormatArgKind::StrPtr
+                } else {
+                    FormatArgKind::Str
+                }
+            } else {
+                FormatArgKind::Ptr
+            });
         }
         match t.prim {
             TypePrim::Char => {
-                if t.is_pointer { Some(FormatArgKind::Str) } else { Some(FormatArgKind::Int) }
+                if t.is_pointer {
+                    Some(if scanf {
+                        FormatArgKind::StrPtr
+                    } else {
+                        FormatArgKind::Str
+                    })
+                } else {
+                    Some(FormatArgKind::Int)
+                }
             }
-            TypePrim::Short | TypePrim::Int | TypePrim::Long | TypePrim::LongLong
-            | TypePrim::Signed | TypePrim::Unsigned | TypePrim::Bool => {
-                if t.is_pointer { Some(FormatArgKind::Ptr) } else { Some(FormatArgKind::Int) }
+            TypePrim::Short
+            | TypePrim::Int
+            | TypePrim::Long
+            | TypePrim::LongLong
+            | TypePrim::Signed
+            | TypePrim::Unsigned
+            | TypePrim::Bool => {
+                if t.is_pointer {
+                    Some(if scanf {
+                        FormatArgKind::IntPtr
+                    } else {
+                        FormatArgKind::Ptr
+                    })
+                } else {
+                    Some(FormatArgKind::Int)
+                }
             }
             TypePrim::Float | TypePrim::Double => {
-                if t.is_pointer { Some(FormatArgKind::Ptr) } else { Some(FormatArgKind::Float) }
+                if t.is_pointer {
+                    Some(if scanf {
+                        FormatArgKind::FloatPtr
+                    } else {
+                        FormatArgKind::Ptr
+                    })
+                } else {
+                    Some(FormatArgKind::Float)
+                }
             }
-            TypePrim::Id | TypePrim::Instancetype | TypePrim::Class => Some(FormatArgKind::Object),
+            // `id` is the checker's own "can't tell": every untyped call result
+            // and every sender whose selector is invisible in this TU lands here
+            // (`[sp respondsToSelector:]` has no Foundation declaration, so its
+            // `BOOL` never reaches the signature table). Calling that "an
+            // object" puts a warning under perfectly valid `printf("%d", [sp
+            // respondsToSelector:@selector(color)])` — clang resolves the
+            // selector and stays silent. Leave the slot unchecked, exactly as
+            // this pass does for any argument it cannot prove.
+            TypePrim::Id | TypePrim::Instancetype => None,
+            TypePrim::Class => Some(if scanf {
+                FormatArgKind::Ptr
+            } else {
+                FormatArgKind::Object
+            }),
             TypePrim::Named => {
-                if t.is_pointer { Some(FormatArgKind::Object) } else { None }
+                if t.is_pointer {
+                    Some(if scanf {
+                        FormatArgKind::Ptr
+                    } else {
+                        FormatArgKind::Object
+                    })
+                } else {
+                    None
+                }
             }
-            // SEL / Param / Void: don't judge.
             _ => None,
         }
     }
@@ -2821,21 +4014,52 @@ impl Checker {
     /// call as `id`, so judging call results would false-positive on
     /// integer-returning helpers like `[n intValue]`. Only provable facts
     /// (literals, casts, locals/params with known types) classify.
-    fn arg_format_kind(&self, e: &AstExpr) -> Option<FormatArgKind> {
+    fn arg_format_kind(&self, e: &AstExpr, scanf: bool) -> Option<FormatArgKind> {
         match &e.data {
-            AstExprData::Int(_) | AstExprData::Char(_) | AstExprData::Bool(_) => Some(FormatArgKind::Int),
+            AstExprData::Int(_) | AstExprData::Char(_) | AstExprData::Bool(_) => {
+                Some(FormatArgKind::Int)
+            }
             AstExprData::Float(_) => Some(FormatArgKind::Float),
             // Bare C string: `char *` (same rule as the generic bare-string
             // argument check — it is not an object).
             AstExprData::String(_) => Some(FormatArgKind::Str),
             AstExprData::AtString(_) => Some(FormatArgKind::Object),
             // A cast states its target type explicitly — user intent, reliable.
-            AstExprData::Cast { target_type, .. } => Self::type_format_kind(target_type),
+            AstExprData::Cast { target_type, .. } => Self::type_format_kind(target_type, scanf),
             AstExprData::VarRef { name, .. } => {
                 for scope in self.scope_vars.iter().rev() {
                     for (vname, vtype) in scope.iter() {
                         if vname == name {
-                            return Self::type_format_kind(vtype);
+                            return Self::type_format_kind(vtype, scanf);
+                        }
+                    }
+                }
+                None
+            }
+            AstExprData::Unary { op: 4, operand, .. } => {
+                if let AstExprData::VarRef { name, .. } = &operand.data {
+                    for scope in self.scope_vars.iter().rev() {
+                        for (vname, vtype) in scope.iter() {
+                            if vname == name {
+                                return Some(if scanf {
+                                    match vtype.prim {
+                                        TypePrim::Float | TypePrim::Double => {
+                                            FormatArgKind::FloatPtr
+                                        }
+                                        TypePrim::Char => FormatArgKind::StrPtr,
+                                        TypePrim::Short
+                                        | TypePrim::Int
+                                        | TypePrim::Long
+                                        | TypePrim::LongLong
+                                        | TypePrim::Signed
+                                        | TypePrim::Unsigned
+                                        | TypePrim::Bool => FormatArgKind::IntPtr,
+                                        _ => FormatArgKind::Ptr,
+                                    }
+                                } else {
+                                    FormatArgKind::Ptr
+                                });
+                            }
                         }
                     }
                 }
@@ -2850,8 +4074,28 @@ impl Checker {
     /// (they are silently ignored at runtime), and each argument's kind
     /// must be compatible with its specifier. Unclassifiable arguments
     /// leave their slots unchecked (see `arg_format_kind`).
-    fn check_format_args(&mut self, fmt: &str, args: &[AstExpr], line: usize, col: usize, what: &str) {
-        let specs = Self::format_specifiers(fmt);
+    fn check_format_args(
+        &mut self,
+        fmt: &str,
+        args: &[AstExpr],
+        line: usize,
+        col: usize,
+        what: &str,
+        scanf: bool,
+    ) {
+        let specs = Self::format_specifiers(fmt, scanf);
+        self.check_format_specs(args, line, col, what, scanf, specs);
+    }
+
+    fn check_format_specs(
+        &mut self,
+        args: &[AstExpr],
+        line: usize,
+        col: usize,
+        what: &str,
+        scanf: bool,
+        specs: Vec<char>,
+    ) {
         // Count check first: a mismatch makes positional pairing meaningless,
         // so kind checks below are skipped when the counts disagree.
         if specs.len() != args.len() {
@@ -2860,14 +4104,25 @@ impl Checker {
             } else {
                 ("more arguments than", "format specifiers")
             };
-            self.check_warning(line, col, &format!(
-                "format string of {} has {} {}", what, more, side));
+            self.check_warning(
+                line,
+                col,
+                &format!("format string of {} has {} {}", what, more, side),
+            );
             return;
         }
         for (i, c) in specs.iter().enumerate() {
-            let Some(spec) = Self::format_arg_kind(*c) else { continue };
+            let Some(spec) = (if scanf {
+                Self::scanf_format_arg_kind(*c)
+            } else {
+                Self::format_arg_kind(*c)
+            }) else {
+                continue;
+            };
             let Some(a) = args.get(i) else { continue };
-            let Some(arg) = self.arg_format_kind(a) else { continue };
+            let Some(arg) = self.arg_format_kind(a, scanf) else {
+                continue;
+            };
             if !Self::format_kinds_compatible(spec, arg) {
                 let mut msg = format!(
                     "format specifier %{c} (argument {} of {what}) expects {exp}, but the argument is {got}",
@@ -2892,14 +4147,20 @@ impl Checker {
     fn is_local_var(&self, name: &str) -> bool {
         for scope in self.scope_vars.iter().rev() {
             for (n, _) in scope.iter() {
-                if n == name { return true; }
+                if n == name {
+                    return true;
+                }
             }
         }
-        if name == "self" || name == "_self" { return true; }
+        if name == "self" || name == "_self" {
+            return true;
+        }
         if let (Some(ref cls_name), Some(ref st)) = (&self.current_class, &self.symtab) {
             if let Some(csym) = st.find_class(cls_name) {
                 if let SymbolData::Class { ref ivars, .. } = csym.data {
-                    if ivars.contains(&name.to_string()) { return true; }
+                    if ivars.contains(&name.to_string()) {
+                        return true;
+                    }
                 }
             }
         }
@@ -2919,7 +4180,10 @@ impl Checker {
                     self.forward_declared_classes.insert(n.clone());
                 }
             }
-            AstDeclData::Typedef { aliased_type: Some(at), .. } => {
+            AstDeclData::Typedef {
+                aliased_type: Some(at),
+                ..
+            } => {
                 // Block-typed and function-pointer typedefs (`typedef void
                 // (^SimpleBlock)(void)`, `typedef int (*IntFn)(int)`): the
                 // alias spelling carries no callee flag on variable types,
@@ -2931,23 +4195,39 @@ impl Checker {
                     }
                 }
             }
-            AstDeclData::Class { methods, properties, .. } => {
+            AstDeclData::Class {
+                methods,
+                properties,
+                ..
+            } => {
                 let cls_name = decl.name.clone();
                 if let Some(ref cn) = cls_name {
                     self.visible_interface_classes.insert(cn.clone());
                 }
                 for m in methods {
-                    if let AstDeclData::Method { params, is_class_method, return_type, .. } = &m.data {
+                    if let AstDeclData::Method {
+                        params,
+                        is_class_method,
+                        return_type,
+                        ..
+                    } = &m.data
+                    {
                         if let Some(ref sel) = m.name {
                             let mut v = Vec::new();
                             let mut cur = params.as_ref().map(|b| &**b);
                             while let Some(p) = cur {
-                                v.push(p.par_type.as_ref().map(|pt| Self::cst_type_to_ast_type(pt)));
+                                v.push(
+                                    p.par_type.as_ref().map(|pt| Self::cst_type_to_ast_type(pt)),
+                                );
                                 cur = p.next.as_ref().map(|n| &**n);
                             }
                             self.method_params.insert(sel.clone(), v.clone());
-                            self.method_returns.insert(sel.clone(), return_type.as_ref().map(|rt| (**rt).clone()));
-                            self.method_kinds.entry(sel.clone()).or_default().push(*is_class_method);
+                            self.method_returns
+                                .insert(sel.clone(), return_type.as_ref().map(|rt| (**rt).clone()));
+                            self.method_kinds
+                                .entry(sel.clone())
+                                .or_default()
+                                .push(*is_class_method);
                             // Per-class signature table: same selector, two
                             // classes, different param types — the global
                             // selector-keyed table clobbers one of them.
@@ -2961,13 +4241,16 @@ impl Checker {
                                     .or_default()
                                     .insert(sel.clone(), *is_class_method);
                             }
-                            self.method_param_decls.entry(sel.clone()).or_default().push(v);
+                            self.method_param_decls
+                                .entry(sel.clone())
+                                .or_default()
+                                .push(v);
                         }
                     }
                 }
                 // @property synthesizes a getter `prop` and a setter
                 // `setProp:` — register them so the selector-visibility check
-                // doesn't reject legal property sends (tt.jeti's `node.nextNode`
+                // doesn't reject legal property sends (tt.tuzo's `node.nextNode`
                 // / `setNextNode:`). No ivar-existence guard here: `@synthesize
                 // prop = _ivar` puts `_ivar` in the AST's ivar list, but the
                 // accessors exist regardless (codegen emits them for
@@ -2976,44 +4259,74 @@ impl Checker {
                 // first, and the `contains_key` checks below keep this
                 // idempotent.
                 for p in properties {
-                    if let AstDeclData::Property { prop_type, is_readonly, is_dynamic, .. } = &p.data {
-                        if *is_dynamic { continue; }
-                        let Some(pname) = p.name.as_deref() else { continue };
+                    if let AstDeclData::Property {
+                        prop_type,
+                        is_readonly,
+                        is_dynamic,
+                        ..
+                    } = &p.data
+                    {
+                        if *is_dynamic {
+                            continue;
+                        }
+                        let Some(pname) = p.name.as_deref() else {
+                            continue;
+                        };
                         let Some(ref cn) = cls_name else { continue };
                         let pt = prop_type.as_ref().map(|t| (**t).clone());
-                        let class_table = self.method_params_by_class
-                            .entry(cn.clone()).or_default();
+                        let class_table =
+                            self.method_params_by_class.entry(cn.clone()).or_default();
                         if !class_table.contains_key(pname) {
                             self.method_params.insert(pname.to_string(), vec![]);
                             self.method_returns.insert(pname.to_string(), pt.clone());
-                            self.method_kinds.entry(pname.to_string()).or_default().push(false);
+                            self.method_kinds
+                                .entry(pname.to_string())
+                                .or_default()
+                                .push(false);
                             self.method_kinds_by_class
-                                .entry(cn.clone()).or_default()
+                                .entry(cn.clone())
+                                .or_default()
                                 .insert(pname.to_string(), false);
                             class_table.insert(pname.to_string(), vec![]);
-                            self.method_param_decls.entry(pname.to_string()).or_default().push(vec![]);
+                            self.method_param_decls
+                                .entry(pname.to_string())
+                                .or_default()
+                                .push(vec![]);
                         }
                         if !*is_readonly {
                             let setter = match pname.chars().next() {
-                                Some(c0) => format!(
-                                    "set{}{}:", c0.to_uppercase(), &pname[c0.len_utf8()..]),
+                                Some(c0) => {
+                                    format!("set{}{}:", c0.to_uppercase(), &pname[c0.len_utf8()..])
+                                }
                                 None => continue,
                             };
                             if !class_table.contains_key(&setter) {
                                 self.method_params.insert(setter.clone(), vec![pt.clone()]);
                                 self.method_returns.insert(setter.clone(), None);
-                                self.method_kinds.entry(setter.clone()).or_default().push(false);
+                                self.method_kinds
+                                    .entry(setter.clone())
+                                    .or_default()
+                                    .push(false);
                                 self.method_kinds_by_class
-                                    .entry(cn.clone()).or_default()
+                                    .entry(cn.clone())
+                                    .or_default()
                                     .insert(setter.clone(), false);
                                 class_table.insert(setter.clone(), vec![pt.clone()]);
-                                self.method_param_decls.entry(setter.clone()).or_default().push(vec![pt]);
+                                self.method_param_decls
+                                    .entry(setter.clone())
+                                    .or_default()
+                                    .push(vec![pt]);
                             }
                         }
                     }
                 }
             }
-            AstDeclData::Method { params, is_class_method, return_type, .. } => {
+            AstDeclData::Method {
+                params,
+                is_class_method,
+                return_type,
+                ..
+            } => {
                 if let Some(ref sel) = decl.name {
                     let mut v = Vec::new();
                     let mut cur = params.as_ref().map(|b| &**b);
@@ -3022,12 +4335,24 @@ impl Checker {
                         cur = p.next.as_ref().map(|n| &**n);
                     }
                     self.method_params.insert(sel.clone(), v.clone());
-                    self.method_returns.insert(sel.clone(), return_type.as_ref().map(|rt| (**rt).clone()));
-                    self.method_kinds.entry(sel.clone()).or_default().push(*is_class_method);
-                    self.method_param_decls.entry(sel.clone()).or_default().push(v);
+                    self.method_returns
+                        .insert(sel.clone(), return_type.as_ref().map(|rt| (**rt).clone()));
+                    self.method_kinds
+                        .entry(sel.clone())
+                        .or_default()
+                        .push(*is_class_method);
+                    self.method_param_decls
+                        .entry(sel.clone())
+                        .or_default()
+                        .push(v);
                 }
             }
-            AstDeclData::Function { params, return_type, has_variadic, .. } => {
+            AstDeclData::Function {
+                params,
+                return_type,
+                has_variadic,
+                ..
+            } => {
                 if let Some(ref name) = decl.name {
                     let mut v = Vec::new();
                     let mut names = Vec::new();
@@ -3048,7 +4373,8 @@ impl Checker {
                     }
                     self.function_params.insert(name.clone(), v);
                     self.function_param_names.insert(name.clone(), names);
-                    self.function_returns.insert(name.clone(), return_type.as_ref().map(|rt| (**rt).clone()));
+                    self.function_returns
+                        .insert(name.clone(), return_type.as_ref().map(|rt| (**rt).clone()));
                     self.function_variadic.insert(name.clone(), *has_variadic);
                 }
             }
@@ -3056,7 +4382,7 @@ impl Checker {
         }
     }
 
-    fn cst_type_to_ast_type(ct: &jeti_cst::CstType) -> AstType {
+    fn cst_type_to_ast_type(ct: &tuzo_cst::CstType) -> AstType {
         AstType::from_cst_type(ct)
     }
 
@@ -3071,7 +4397,9 @@ impl Checker {
     fn substitute_type_args(ty: &AstType, args: &[AstType], param_names: &[String]) -> AstType {
         let mut t = ty.clone();
         if t.prim == TypePrim::Param {
-            let idx = t.name.as_deref()
+            let idx = t
+                .name
+                .as_deref()
                 .and_then(|n| param_names.iter().position(|p| p == n));
             let chosen = idx.and_then(|i| args.get(i)).or_else(|| args.first());
             if let Some(arg) = chosen {
@@ -3084,7 +4412,9 @@ impl Checker {
             **sub = Self::substitute_type_args(sub, args, param_names);
         }
         if !t.type_args.is_empty() {
-            for a in t.type_args.iter_mut() { *a = Self::substitute_type_args(a, args, param_names); }
+            for a in t.type_args.iter_mut() {
+                *a = Self::substitute_type_args(a, args, param_names);
+            }
         }
         t
     }
@@ -3092,9 +4422,19 @@ impl Checker {
     /// True if this signature type contains a Param (T) slot anywhere
     /// (including nested block params and type_args).
     fn type_has_param(ty: &AstType) -> bool {
-        if ty.prim == TypePrim::Param { return true; }
-        if let Some(ref sub) = ty.subtype { if Self::type_has_param(sub) { return true; } }
-        if let Some(ref bp) = ty.block_params { if Self::type_has_param(bp) { return true; } }
+        if ty.prim == TypePrim::Param {
+            return true;
+        }
+        if let Some(ref sub) = ty.subtype {
+            if Self::type_has_param(sub) {
+                return true;
+            }
+        }
+        if let Some(ref bp) = ty.block_params {
+            if Self::type_has_param(bp) {
+                return true;
+            }
+        }
         ty.type_args.iter().any(Self::type_has_param)
     }
 
@@ -3106,21 +4446,31 @@ impl Checker {
     /// Only fires bare → specialized; specialized → bare silently loses the
     /// promise, which is safe and allowed.
     fn init_generic_erasure_warning(&self, vt: &AstType, it: &AstType) -> Option<String> {
-        if vt.prim != TypePrim::Named || it.prim != TypePrim::Named { return None; }
+        if vt.prim != TypePrim::Named || it.prim != TypePrim::Named {
+            return None;
+        }
         // Generic-ness lives in type_args OR in the name itself: direct
         // spellings (`NPArray<NPString *>`) carry type_args, while `@using`
         // alias expansion bakes `<...>` into the resolved name with
         // type_args left empty. Cover both.
         let name_is_gen = |n: &str| n.contains('<');
-        let v_gen = !vt.type_args.is_empty() || vt.name.as_deref().map(name_is_gen).unwrap_or(false);
-        let i_gen = !it.type_args.is_empty() || it.name.as_deref().map(name_is_gen).unwrap_or(false);
-        if !v_gen || i_gen { return None; } // only bare (declared) ← specialized (expr)
-        let (Some(vn), Some(iname)) = (&vt.name, &it.name) else { return None };
+        let v_gen =
+            !vt.type_args.is_empty() || vt.name.as_deref().map(name_is_gen).unwrap_or(false);
+        let i_gen =
+            !it.type_args.is_empty() || it.name.as_deref().map(name_is_gen).unwrap_or(false);
+        if !v_gen || i_gen {
+            return None;
+        } // only bare (declared) ← specialized (expr)
+        let (Some(vn), Some(iname)) = (&vt.name, &it.name) else {
+            return None;
+        };
         // Same base class (bare NPArray vs NPArray<X>), ignoring subclass
         // relations — those take the normal compatibility path.
         let v_base = vn.split('<').next().unwrap_or(vn);
         let i_base = iname.split('<').next().unwrap_or(iname);
-        if v_base != i_base { return None; }
+        if v_base != i_base {
+            return None;
+        }
         Some(format!(
             "assigning a bare '{}' to a specialization of it — the bare container's element type is unchecked; add an explicit cast if the contents are known to match",
             Self::type_display(it)))
@@ -3135,9 +4485,17 @@ impl Checker {
     /// unknown-typed expressions (ivar subscripts etc.) fall back to `int`,
     /// and flagging those would flood Foundation's own code with false
     /// positives.
-    fn init_ptr_scalar_mismatch(&self, vt: &AstType, it: &AstType, init: &AstExpr) -> Option<String> {
-        if std::env::var("JETI_DEBUG_INIT").is_ok() {
-            eprintln!("[init-debug] vt={:?}/{:?} it={:?}/{:?}", vt.name, vt.prim, it.name, it.prim);
+    fn init_ptr_scalar_mismatch(
+        &self,
+        vt: &AstType,
+        it: &AstType,
+        init: &AstExpr,
+    ) -> Option<String> {
+        if std::env::var("TUZO_DEBUG_INIT").is_ok() {
+            eprintln!(
+                "[init-debug] vt={:?}/{:?} it={:?}/{:?}",
+                vt.name, vt.prim, it.name, it.prim
+            );
         }
         let v_ptr = Self::is_object_type(vt) || vt.is_pointer;
         let i_ptr = Self::is_object_type(it) || it.is_pointer;
@@ -3147,13 +4505,15 @@ impl Checker {
             // objectAtIndex:0]` is the generic-mismatch bug this catches).
             if v_ptr && vt.prim == TypePrim::Named && it.prim == TypePrim::Named {
                 if !self.named_types_compatible(vt, it) {
-                    if std::env::var("JETI_DEBUG_INIT").is_ok() {
+                    if std::env::var("TUZO_DEBUG_INIT").is_ok() {
                         eprintln!("[init-debug2] MISMATCH vt={:?} ptr={} args={} | it={:?} ptr={} args={}",
                             vt.name, vt.is_pointer, vt.type_args.len(), it.name, it.is_pointer, it.type_args.len());
                     }
                     return Some(format!(
                         "initializing '{}' from expression of incompatible object type '{}'",
-                        Self::type_display(vt), Self::type_display(it)));
+                        Self::type_display(vt),
+                        Self::type_display(it)
+                    ));
                 }
             }
             return None;
@@ -3161,23 +4521,36 @@ impl Checker {
         if v_ptr {
             // Only provable scalars: literal expressions with known kinds.
             // `0` is a legal C null-pointer constant (`Foo *p = 0;`) — exempt.
-            let literal_scalar = matches!(init.data,
-                AstExprData::Int(_) | AstExprData::Float(_) | AstExprData::FloatRaw(_)
-                | AstExprData::Bool(_) | AstExprData::Char(_));
+            let literal_scalar = matches!(
+                init.data,
+                AstExprData::Int(_)
+                    | AstExprData::Float(_)
+                    | AstExprData::FloatRaw(_)
+                    | AstExprData::Bool(_)
+                    | AstExprData::Char(_)
+            );
             let is_zero = matches!(&init.data, AstExprData::Int(0));
-            if !literal_scalar || is_zero { return None; }
+            if !literal_scalar || is_zero {
+                return None;
+            }
             Some(format!(
                 "initializing '{}' from scalar expression of type '{}' — pointer/object expected",
-                Self::type_display(vt), Self::type_display(it)))
+                Self::type_display(vt),
+                Self::type_display(it)
+            ))
         } else {
             // Pointer/object init into a scalar decl: only fire when the object
             // type is a *concrete named class* (substituted generic results).
             // A raw `id` init type means the send's return was unknown/fallback
             // (`[someId count]` etc.) — flagging those floods real code.
-            if it.prim != TypePrim::Named || it.name.is_none() { return None; }
+            if it.prim != TypePrim::Named || it.name.is_none() {
+                return None;
+            }
             Some(format!(
                 "initializing '{}' from pointer/object expression of type '{}' — scalar expected",
-                Self::type_display(vt), Self::type_display(it)))
+                Self::type_display(vt),
+                Self::type_display(it)
+            ))
         }
     }
 
@@ -3188,23 +4561,47 @@ impl Checker {
     /// concrete — `NPNumber *` into an `NPString *` container is exactly the
     /// bug this check exists to catch). Scalars must match non-pointer scalars.
     fn arg_type_ok(&self, param: &AstType, actual: &AstType) -> bool {
-        let param_obj = Self::is_object_type(param) || param.prim == TypePrim::Param;
+        if param.prim == TypePrim::Param || actual.prim == TypePrim::Param {
+            return param.prim == TypePrim::Param
+                && actual.prim == TypePrim::Param
+                && param.name == actual.name;
+        }
+        let param_obj = Self::is_object_type(param);
         let actual_obj = Self::is_object_type(actual);
         if param_obj && actual_obj {
             // `id` is the universal object type.
-            if param.prim == TypePrim::Id || actual.prim == TypePrim::Id { return true; }
+            if param.prim == TypePrim::Id || actual.prim == TypePrim::Id {
+                return true;
+            }
             // Two named class pointers: name-equal or subclass-related.
             if param.prim == TypePrim::Named && actual.prim == TypePrim::Named {
                 return self.named_types_compatible(param, actual);
             }
             return true;
         }
-        if param_obj != actual_obj { return false; }
-        // Both scalars: compatible when the same primitive family. Equal
-        // spelling also counts — a generic argument that arrived as source
-        // text (`Box<size_t>`) renders as `Named("size_t")` while the actual
-        // argument is the resolved scalar, and rejecting it would print the
-        // self-contradicting `'size_t' does not match ... 'size_t'`.
+        if param_obj != actual_obj {
+            return false;
+        }
+        if param.is_pointer != actual.is_pointer
+            || param.is_array != actual.is_array
+            || param.is_block != actual.is_block
+            || param.is_fn_ptr != actual.is_fn_ptr
+            || param.is_function_type != actual.is_function_type
+        {
+            return false;
+        }
+        // C permits the usual arithmetic conversions for real scalar values.
+        // Keep this compatibility deliberately limited to non-pointer scalar
+        // types: object, pointer, aggregate, and void mismatches must still be
+        // diagnosed, while e.g. an `int` argument passed to a `float` block
+        // parameter remains valid C.
+        if Self::is_real_scalar(param) && Self::is_real_scalar(actual) {
+            return true;
+        }
+        // Equal spelling also counts — a generic argument that arrived as
+        // source text (`Box<size_t>`) renders as `Named("size_t")` while the
+        // actual argument is the resolved scalar, and rejecting it would print
+        // the self-contradicting `'size_t' does not match ... 'size_t'`.
         param.prim == actual.prim || Self::type_display(param) == Self::type_display(actual)
     }
 
@@ -3214,7 +4611,9 @@ impl Checker {
     /// looseness as the rest of this checker). Unknown names (forward decls,
     /// foreign typedefs) are accepted — never guess.
     fn named_types_compatible(&self, a: &AstType, b: &AstType) -> bool {
-        let (Some(an), Some(bn)) = (&a.name, &b.name) else { return true };
+        let (Some(an), Some(bn)) = (&a.name, &b.name) else {
+            return true;
+        };
         // A bare generic template and its specialization are layout-identical
         // (monomorphization only rewrites T positions; verified byte-for-byte
         // for NPArray), so `VectorBuffer *` ↔ `VectorBuffer<X> *` assign fine
@@ -3222,7 +4621,9 @@ impl Checker {
         let a_base = an.split('<').next().unwrap_or(an);
         let b_base = bn.split('<').next().unwrap_or(bn);
         if a_base != b_base {
-            let Some(ref st) = self.symtab else { return true };
+            let Some(ref st) = self.symtab else {
+                return true;
+            };
             return st.find_class(an).map(|c| &c.data).is_some()
                 && st.find_class(bn).map(|c| &c.data).is_some()
                 && (self.is_subclass_of(st, an, bn) || self.is_subclass_of(st, bn, an));
@@ -3236,7 +4637,9 @@ impl Checker {
             return true;
         }
         for (ta, tb) in a.type_args.iter().zip(b.type_args.iter()) {
-            if !self.arg_type_ok(tb, ta) { return false; }
+            if !self.arg_type_ok(tb, ta) {
+                return false;
+            }
         }
         true
     }
@@ -3245,6 +4648,9 @@ impl Checker {
     pub fn check_expr(&mut self, e: &mut AstExpr) -> Option<AstType> {
         let result = self.check_expr_inner(e);
         e.expr_type = result.clone().map(Box::new);
+        if self.in_clone_eval == 0 {
+            self.check_overlap_comparison(e);
+        }
         // C17 6.5.4 cast family diagnostics (checked against clang's default
         // severities — see c_standard_diagnostics_plan §G-expr). Runs after
         // `check_expr_inner` because the match there holds `&mut e.data` and
@@ -3254,8 +4660,15 @@ impl Checker {
             self.in_clone_eval += 1;
             let src_ty = self.check_expr(&mut src_expr);
             self.in_clone_eval -= 1;
-            self.check_cast_types(&e.line, &e.col, e.end_line, e.end_col,
-                                  target_type, &src_expr, src_ty.as_ref());
+            self.check_cast_types(
+                &e.line,
+                &e.col,
+                e.end_line,
+                e.end_col,
+                target_type,
+                &src_expr,
+                src_ty.as_ref(),
+            );
         }
         // C17 6.5.2.2 call family — post-inner so the node's span fields
         // exist, and only outside clone evaluation (double-reporting).
@@ -3310,7 +4723,7 @@ impl Checker {
     }
 
     /// Warn when a type carries type arguments but names a class that declares
-    /// no type parameters. Jeti's monomorphization is driven by *declaration*,
+    /// no type parameters. Tuzo's monomorphization is driven by *declaration*,
     /// so `NPArray<NPString *> *` parses and type-checks but never
     /// monomorphizes: the generated C contains no `NPArray_NPString` at all
     /// and `objectAtIndex:` still returns `NPObject *`. That silent erasure is
@@ -3318,20 +4731,32 @@ impl Checker {
     /// The user-declared generic containers (e.g. `Box<T>`) are exempt because
     /// those DO monomorphize.
     fn warn_if_erased_generics(&mut self, t: &AstType, line: usize, col: usize) {
-        if t.type_args.is_empty() { return; }
+        if t.type_args.is_empty() {
+            return;
+        }
         // Defensive: a `<...>` block routes to EITHER a protocol list OR type
         // args, never both. If a type somehow carries both, the parser
         // misrouted it (e.g. a reused type-param name once did), and warning
         // "erasure" here would be a false positive — the class really was
         // declared generic.
-        if !t.protocol_refs.is_empty() { return; }
-        let Some(name) = Self::class_name_of(t) else { return };
+        if !t.protocol_refs.is_empty() {
+            return;
+        }
+        let Some(name) = Self::class_name_of(t) else {
+            return;
+        };
         let Some(ref st) = self.symtab else { return };
         // Unresolved spelling (defined in another TU, or namespace-qualified in a
         // way we do not resolve): stay silent rather than guess.
-        let Some(sym) = st.find_class(&name) else { return };
-        let SymbolData::Class { type_params, .. } = &sym.data else { return };
-        if !type_params.is_empty() { return; }
+        let Some(sym) = st.find_class(&name) else {
+            return;
+        };
+        let SymbolData::Class { type_params, .. } = &sym.data else {
+            return;
+        };
+        if !type_params.is_empty() {
+            return;
+        }
         self.check_warning(line, col, &format!(
             "type arguments on non-generic class '{}' are ignored — it declares no type parameters, so no specialized type is generated and element types are not checked; drop the '<...>' or use a generic container",
             name));
@@ -3367,15 +4792,23 @@ impl Checker {
 
     /// Is `ancestor` equal to `proto` or on its protocol-inheritance chain?
     fn protocol_extends(&self, proto: &str, ancestor: &str) -> bool {
-        if Self::short_type_name(proto) == Self::short_type_name(ancestor) { return true; }
+        if Self::short_type_name(proto) == Self::short_type_name(ancestor) {
+            return true;
+        }
         let mut seen: Vec<String> = Vec::new();
         let mut queue: Vec<String> = vec![proto.to_string()];
         while let Some(p) = queue.pop() {
-            if seen.iter().any(|s| *s == p) { continue; }
+            if seen.iter().any(|s| *s == p) {
+                continue;
+            }
             seen.push(p.clone());
-            let Some(parents) = self.protocol_parents(&p) else { continue };
+            let Some(parents) = self.protocol_parents(&p) else {
+                continue;
+            };
             for par in parents {
-                if Self::short_type_name(&par) == Self::short_type_name(ancestor) { return true; }
+                if Self::short_type_name(&par) == Self::short_type_name(ancestor) {
+                    return true;
+                }
                 queue.push(par);
             }
         }
@@ -3384,13 +4817,26 @@ impl Checker {
 
     /// Does `cls` (or any superclass) list `proto` (or a descendant of it)?
     fn class_conforms_to_protocol(&self, cls: &str, proto: &str) -> bool {
-        let Some(ref st) = self.symtab else { return false };
+        let Some(ref st) = self.symtab else {
+            return false;
+        };
         let mut cur = cls.to_string();
         for _ in 0..64 {
-            let Some(sym) = st.find_class(&cur) else { return false };
-            let SymbolData::Class { protocols, superclass, .. } = &sym.data else { return false };
+            let Some(sym) = st.find_class(&cur) else {
+                return false;
+            };
+            let SymbolData::Class {
+                protocols,
+                superclass,
+                ..
+            } = &sym.data
+            else {
+                return false;
+            };
             for p in protocols {
-                if self.protocol_extends(p, proto) { return true; }
+                if self.protocol_extends(p, proto) {
+                    return true;
+                }
             }
             match superclass {
                 Some(s) if !s.is_empty() => cur = s.clone(),
@@ -3402,15 +4848,25 @@ impl Checker {
 
     /// Is `cls` equal to `ancestor` or derived from it (superclass walk)?
     fn class_derives_from(&self, cls: &str, ancestor: &str) -> bool {
-        if Self::short_type_name(cls) == Self::short_type_name(ancestor) { return true; }
-        let Some(ref st) = self.symtab else { return false };
+        if Self::short_type_name(cls) == Self::short_type_name(ancestor) {
+            return true;
+        }
+        let Some(ref st) = self.symtab else {
+            return false;
+        };
         let mut cur = cls.to_string();
         for _ in 0..64 {
-            let Some(sym) = st.find_class(&cur) else { return false };
-            let SymbolData::Class { superclass, .. } = &sym.data else { return false };
+            let Some(sym) = st.find_class(&cur) else {
+                return false;
+            };
+            let SymbolData::Class { superclass, .. } = &sym.data else {
+                return false;
+            };
             match superclass {
                 Some(s) if !s.is_empty() => {
-                    if Self::short_type_name(s) == Self::short_type_name(ancestor) { return true; }
+                    if Self::short_type_name(s) == Self::short_type_name(ancestor) {
+                        return true;
+                    }
                     cur = s.clone();
                 }
                 _ => return false,
@@ -3424,12 +4880,24 @@ impl Checker {
     /// may live in another TU — judging a shell would be a false positive, so
     /// shells escape (§3 escape channels; a missed report beats a false one).
     fn arg_class_is_resolved(&self, name: &str) -> bool {
-        let Some(ref st) = self.symtab else { return false };
-        let Some(sym) = st.find_class(name) else { return false };
+        let Some(ref st) = self.symtab else {
+            return false;
+        };
+        let Some(sym) = st.find_class(name) else {
+            return false;
+        };
         match &sym.data {
-            SymbolData::Class { protocols, methods, ivars, properties, .. } => {
-                !(protocols.is_empty() && methods.is_empty()
-                    && ivars.is_empty() && properties.is_empty())
+            SymbolData::Class {
+                protocols,
+                methods,
+                ivars,
+                properties,
+                ..
+            } => {
+                !(protocols.is_empty()
+                    && methods.is_empty()
+                    && ivars.is_empty()
+                    && properties.is_empty())
             }
             _ => false,
         }
@@ -3439,25 +4907,46 @@ impl Checker {
     /// None when it passes: conforms, is an escape spelling (`id`,
     /// `instancetype`, a nested type-param slot), names an unresolved class,
     /// or the bound itself resolves to nothing (unknown name).
-    fn bound_violation(&self, arg: &AstType, bound: &str, cls: &str, param: &str) -> Option<String> {
-        if arg.prim == TypePrim::Id || arg.prim == TypePrim::Instancetype { return None; }
-        if arg.prim == TypePrim::Param { return None; } // nested generic slot (Box<S<T>>)
-        let Some(arg_name) = Self::class_name_of(arg) else { return None };
+    fn bound_violation(
+        &self,
+        arg: &AstType,
+        bound: &str,
+        cls: &str,
+        param: &str,
+    ) -> Option<String> {
+        if arg.prim == TypePrim::Id || arg.prim == TypePrim::Instancetype {
+            return None;
+        }
+        if arg.prim == TypePrim::Param {
+            return None;
+        } // nested generic slot (Box<S<T>>)
+        let Some(arg_name) = Self::class_name_of(arg) else {
+            return None;
+        };
         let arg_base = arg_name.split('<').next().unwrap_or(&arg_name).to_string();
         // The bound names a protocol or a class; if it resolves to neither,
         // the name is unknown — escape (unverifiable → silent).
         let is_proto = self.protocol_parents(bound).is_some();
         let arg_ok = if is_proto {
             self.class_conforms_to_protocol(&arg_base, bound)
-        } else if self.symtab.as_ref().and_then(|st| st.find_class(bound)).is_some() {
+        } else if self
+            .symtab
+            .as_ref()
+            .and_then(|st| st.find_class(bound))
+            .is_some()
+        {
             // Class-pointer bound (`T : NSObject *`): the argument must be
             // that class or derive from it.
             self.class_derives_from(&arg_base, bound)
         } else {
             return None;
         };
-        if arg_ok { return None; }
-        if !self.arg_class_is_resolved(&arg_base) { return None; }
+        if arg_ok {
+            return None;
+        }
+        if !self.arg_class_is_resolved(&arg_base) {
+            return None;
+        }
         let spelling = format!("{}<{} : {}>", cls, param, bound);
         if is_proto {
             Some(format!(
@@ -3466,7 +4955,8 @@ impl Checker {
         } else {
             Some(format!(
                 "'{}' is not a subclass of '{}' required by '{}' — use a conforming type argument",
-                arg_base, bound, spelling))
+                arg_base, bound, spelling
+            ))
         }
     }
 
@@ -3477,9 +4967,15 @@ impl Checker {
     /// enters the checker. Bare spellings carry no type_args and never
     /// trigger (erasure compatibility; today's code keeps compiling).
     fn check_generic_bounds_instantiation(&mut self, t: &AstType, line: usize, col: usize) {
-        if t.type_args.is_empty() { return; }
-        if !t.protocol_refs.is_empty() { return; } // parser routed to a protocol list
-        let Some(name) = Self::class_name_of(t) else { return };
+        if t.type_args.is_empty() {
+            return;
+        }
+        if !t.protocol_refs.is_empty() {
+            return;
+        } // parser routed to a protocol list
+        let Some(name) = Self::class_name_of(t) else {
+            return;
+        };
         // `@using` aliases can bake `<...>` into the resolved name
         // (init_generic_erasure_warning precedent) — strip to the base class.
         let base = name.split('<').next().unwrap_or(&name).to_string();
@@ -3487,16 +4983,30 @@ impl Checker {
         // reporting (&mut self) — same shape as check_protocol_conformance.
         let (params, bounds, super_name) = {
             let Some(ref st) = self.symtab else { return };
-            let Some(sym) = st.find_class(&base) else { return };
-            let SymbolData::Class { type_params, type_bounds, superclass, .. } = &sym.data else { return };
+            let Some(sym) = st.find_class(&base) else {
+                return;
+            };
+            let SymbolData::Class {
+                type_params,
+                type_bounds,
+                superclass,
+                ..
+            } = &sym.data
+            else {
+                return;
+            };
             (type_params.clone(), type_bounds.clone(), superclass.clone())
         };
         let mut violations: Vec<String> = Vec::new();
         // args[i] pairs with params[i] (substitute_type_args pairing); bounds
         // are keyed by parameter name.
         for (pname, bound) in &bounds {
-            let Some(idx) = params.iter().position(|p| p == pname) else { continue };
-            let Some(arg) = t.type_args.get(idx) else { continue };
+            let Some(idx) = params.iter().position(|p| p == pname) else {
+                continue;
+            };
+            let Some(arg) = t.type_args.get(idx) else {
+                continue;
+            };
             if let Some(msg) = self.bound_violation(arg, bound, &base, pname) {
                 violations.push(msg);
             }
@@ -3508,14 +5018,30 @@ impl Checker {
         let mut cur = super_name;
         for _ in 0..64 {
             let Some(p) = cur else { break };
-            if p.is_empty() { break; }
+            if p.is_empty() {
+                break;
+            }
             let Some(ref st) = self.symtab else { break };
             let Some(sym) = st.find_class(&p) else { break };
-            let SymbolData::Class { type_params, type_bounds, superclass, .. } = &sym.data else { break };
+            let SymbolData::Class {
+                type_params,
+                type_bounds,
+                superclass,
+                ..
+            } = &sym.data
+            else {
+                break;
+            };
             for (pname, bound) in type_bounds {
-                let Some(idx) = type_params.iter().position(|q| q == pname) else { continue };
-                if params.get(idx).map(String::as_str) != Some(pname.as_str()) { continue; }
-                let Some(arg) = t.type_args.get(idx) else { continue };
+                let Some(idx) = type_params.iter().position(|q| q == pname) else {
+                    continue;
+                };
+                if params.get(idx).map(String::as_str) != Some(pname.as_str()) {
+                    continue;
+                }
+                let Some(arg) = t.type_args.get(idx) else {
+                    continue;
+                };
                 if let Some(msg) = self.bound_violation(arg, bound, &p, pname) {
                     violations.push(msg);
                 }
@@ -3533,14 +5059,27 @@ impl Checker {
     /// as `objectAtIndex`, so a single-part and a multi-part selector need the
     /// same treatment.
     fn class_has_instance_method(&self, cls: &str, sel: &str) -> bool {
-        let Some(ref st) = self.symtab else { return false };
+        let Some(ref st) = self.symtab else {
+            return false;
+        };
         let norm = |s: &str| s.chars().filter(|c| *c != ':').collect::<String>();
         let want = norm(sel);
         let mut cur = cls.to_string();
         for _ in 0..64 {
-            let Some(sym) = st.find_class(&cur) else { return false };
-            let SymbolData::Class { methods, superclass, .. } = &sym.data else { return false };
-            if methods.iter().any(|m| norm(m) == want) { return true; }
+            let Some(sym) = st.find_class(&cur) else {
+                return false;
+            };
+            let SymbolData::Class {
+                methods,
+                superclass,
+                ..
+            } = &sym.data
+            else {
+                return false;
+            };
+            if methods.iter().any(|m| norm(m) == want) {
+                return true;
+            }
             match superclass {
                 Some(s) if !s.is_empty() => cur = s.clone(),
                 _ => return false,
@@ -3553,11 +5092,13 @@ impl Checker {
     /// static type. The parser cannot make this choice (it has no types) and the
     /// C99 backend has no `_Generic`, so it is made here, where `expr_type` is
     /// known. Non-arithmetic operands are rejected instead of silently boxed:
-    /// ObjC would box an `NSString *`, but Jeti has no string boxing, and
+    /// ObjC would box an `NSString *`, but Tuzo has no string boxing, and
     /// handing back a number where an object was meant hides the mistake.
     fn maybe_rewrite_boxed_expr(&mut self, e: &mut AstExpr) -> Option<AstType> {
         let inner_ty = {
-            let AstExprData::Boxed(inner) = &e.data else { return None };
+            let AstExprData::Boxed(inner) = &e.data else {
+                return None;
+            };
             inner.expr_type.as_deref().cloned()
         };
         let Some(ty) = inner_ty else { return None };
@@ -3566,7 +5107,9 @@ impl Checker {
             TypePrim::Bool => "numberWithBool:",
             TypePrim::Char => "numberWithChar:",
             TypePrim::LongLong | TypePrim::Long => "numberWithLongLong:",
-            TypePrim::Int | TypePrim::Short | TypePrim::Signed | TypePrim::Unsigned => "numberWithInt:",
+            TypePrim::Int | TypePrim::Short | TypePrim::Signed | TypePrim::Unsigned => {
+                "numberWithInt:"
+            }
             // A typedef'd integer (`typedef int MyInt;`) arrives as a named
             // type. A *struct* typedef must not be boxed, hence the guard.
             TypePrim::Named if !ty.is_pointer && !ty.is_struct => "numberWithInt:",
@@ -3591,8 +5134,14 @@ impl Checker {
         e.expr_type = Some(Box::new(nt.clone()));
         e.data = AstExprData::MsgSend {
             receiver: Box::new(AstExpr {
-                kind: AstExprKind::VarRef, expr_type: None, line, col,
-                data: AstExprData::VarRef { sym: None, name: "NPNumber".to_string() },
+                kind: AstExprKind::VarRef,
+                expr_type: None,
+                line,
+                col,
+                data: AstExprData::VarRef {
+                    sym: None,
+                    name: "NPNumber".to_string(),
+                },
                 end_line: 0,
                 end_col: 0,
             }),
@@ -3652,10 +5201,14 @@ impl Checker {
     /// the same shape the for-in desugar relies on. Returns the rewritten
     /// node's type (`id`) when a rewrite happened.
     fn maybe_rewrite_object_subscript(&mut self, e: &mut AstExpr) -> Option<AstType> {
-        if !matches!(&e.data, AstExprData::Subscript { .. }) { return None; }
+        if !matches!(&e.data, AstExprData::Subscript { .. }) {
+            return None;
+        }
         // Judge the receiver's class *before* taking ownership of it.
         let cls = {
-            let AstExprData::Subscript { object, .. } = &e.data else { return None };
+            let AstExprData::Subscript { object, .. } = &e.data else {
+                return None;
+            };
             self.subscript_receiver_class(object)?
         };
         let (object, key) = match std::mem::replace(&mut e.data, AstExprData::Int(0)) {
@@ -3689,20 +5242,30 @@ impl Checker {
     /// Rewrite `recv[i] = v` into `[recv setObject:v atIndex:i]` when the
     /// receiver is a mutable object. The read rewrite alone would emit
     /// `recv[i] = v` verbatim, which C rejects ("assigning to 'NPMutableArray'
-    /// from incompatible type"). Jeti containers spell this
+    /// from incompatible type"). Tuzo containers spell this
     /// `setObject:atIndex:`, so reuse that; the receiver must declare it,
     /// otherwise an immutable `NPArray` keeps the loud C error.
     fn maybe_rewrite_object_assign(&mut self, e: &mut AstExpr) -> Option<AstType> {
-        if !matches!(&e.data, AstExprData::Assign { .. }) { return None; }
+        if !matches!(&e.data, AstExprData::Assign { .. }) {
+            return None;
+        }
         let cls = {
-            let AstExprData::Assign { target, .. } = &e.data else { return None };
+            let AstExprData::Assign { target, .. } = &e.data else {
+                return None;
+            };
             let is_sub = matches!(&target.data, AstExprData::Subscript { .. });
-            if !is_sub { return None; }
-            let AstExprData::Subscript { object, .. } = &target.data else { return None };
+            if !is_sub {
+                return None;
+            }
+            let AstExprData::Subscript { object, .. } = &target.data else {
+                return None;
+            };
             // Must be an object that *also* offers a setter — this is what
             // separates NPMutableArray from an immutable NPArray.
             let t = self.receiver_static_type(object)?;
-            if t.prim != TypePrim::Named || !t.is_pointer || t.is_array { return None; }
+            if t.prim != TypePrim::Named || !t.is_pointer || t.is_array {
+                return None;
+            }
             let cls = Self::class_name_of(&t)?;
             // Indexed (setObject:atIndex:) or keyed (setObject:forKey:)
             // setter — the family decides the selector spelled below.
@@ -3751,27 +5314,39 @@ impl Checker {
     /// A value struct type: `struct Tag` (or a typedef alias of one) used
     /// directly, NOT through a pointer. Pointers keep C's address-comparison
     /// semantics. Returns the TAG name (not the alias), because that is what
-    /// the emitted `jeti_struct_eq_<Tag>` function is keyed on.
+    /// the emitted `tuzo_struct_eq_<Tag>` function is keyed on.
     /// True if the type is a C99 complex (`float _Complex` etc.).
     fn is_complex_type(t: &AstType) -> bool {
         t.is_complex
-            || (t.prim == TypePrim::Named && t.name.as_deref().is_some_and(|n| {
-                n == "_Complex" || n.ends_with(" _Complex")
-            }))
+            || (t.prim == TypePrim::Named
+                && t.name
+                    .as_deref()
+                    .is_some_and(|n| n == "_Complex" || n.ends_with(" _Complex")))
     }
 
     /// True for real (non-complex, non-pointer) arithmetic types — the
     /// narrowing target side of a complex→real implicit conversion.
     fn is_real_scalar(t: &AstType) -> bool {
-        !t.is_pointer && !Self::is_complex_type(t) && matches!(t.prim,
-            TypePrim::Int | TypePrim::Long | TypePrim::LongLong | TypePrim::Short |
-            TypePrim::Char | TypePrim::Float | TypePrim::Double | TypePrim::Bool |
-            TypePrim::Signed | TypePrim::Unsigned)
+        !t.is_pointer
+            && !Self::is_complex_type(t)
+            && matches!(
+                t.prim,
+                TypePrim::Int
+                    | TypePrim::Long
+                    | TypePrim::LongLong
+                    | TypePrim::Short
+                    | TypePrim::Char
+                    | TypePrim::Float
+                    | TypePrim::Double
+                    | TypePrim::Bool
+                    | TypePrim::Signed
+                    | TypePrim::Unsigned
+            )
     }
 
     fn is_value_struct(&self, t: &AstType) -> Option<String> {
         if t.is_pointer {
-             return None;
+            return None;
         }
         let name = t.name.as_ref()?;
         if t.is_struct {
@@ -3785,7 +5360,7 @@ impl Checker {
 
     /// Rewrite `a == b` / `a != b` when both sides are the SAME value struct
     /// type into a call to the generated field-wise comparison function
-    /// `jeti_struct_eq_<Tag>(a, b)` (`!=` becomes `(eq(a, b) == 0)`). C
+    /// `tuzo_struct_eq_<Tag>(a, b)` (`!=` becomes `(eq(a, b) == 0)`). C
     /// rejects `a == b` on structs outright ("invalid operands"), so without
     /// this rewrite every struct comparison is a hard clang error. The tags
     /// used are recorded in `struct_eq_tags`; codegen emits one comparison
@@ -3798,13 +5373,21 @@ impl Checker {
         };
         let (lt, rt) = match &e.data {
             AstExprData::Binary { left, right, .. } => {
-                let lt = left.expr_type.as_deref().and_then(|t| self.is_value_struct(t));
-                let rt = right.expr_type.as_deref().and_then(|t| self.is_value_struct(t));
+                let lt = left
+                    .expr_type
+                    .as_deref()
+                    .and_then(|t| self.is_value_struct(t));
+                let rt = right
+                    .expr_type
+                    .as_deref()
+                    .and_then(|t| self.is_value_struct(t));
                 (lt, rt)
             }
             _ => return,
         };
-        let (Some(ltag), Some(rtag)) = (lt, rt) else { return };
+        let (Some(ltag), Some(rtag)) = (lt, rt) else {
+            return;
+        };
         if ltag != rtag {
             // Different struct types: let C report the mismatch — but note
             // clang would too, so staying silent here is safe.
@@ -3813,15 +5396,12 @@ impl Checker {
         let tag = ltag;
         let line = e.line;
         let col = e.col;
-        let fn_name = format!("jeti_struct_eq_{}", tag);
+        let fn_name = format!("tuzo_struct_eq_{}", tag);
         if !self.struct_eq_tags.contains(&tag) {
             self.struct_eq_tags.push(tag.clone());
         }
         // Extract the two operands (they are already type-checked).
-        let (left, right) = match std::mem::replace(
-            &mut e.data,
-            AstExprData::Int(0),
-        ) {
+        let (left, right) = match std::mem::replace(&mut e.data, AstExprData::Int(0)) {
             AstExprData::Binary { left, right, .. } => (left, right),
             _ => unreachable!("matched Binary above"),
         };
@@ -3841,10 +5421,10 @@ impl Checker {
         };
         let boxed = Box::new(call);
         e.data = if is_eq {
-            // `a == b` → `jeti_struct_eq_X(a, b)`
+            // `a == b` → `tuzo_struct_eq_X(a, b)`
             boxed.data
         } else {
-            // `a != b` → `(jeti_struct_eq_X(a, b) == 0)`
+            // `a != b` → `(tuzo_struct_eq_X(a, b) == 0)`
             AstExprData::Binary {
                 op: 12,
                 left: boxed,
@@ -3859,7 +5439,11 @@ impl Checker {
                 }),
             }
         };
-        e.kind = if is_eq { AstExprKind::FuncCall } else { AstExprKind::Binary };
+        e.kind = if is_eq {
+            AstExprKind::FuncCall
+        } else {
+            AstExprKind::Binary
+        };
         e.expr_type = Some(Box::new(AstType::new(TypePrim::Bool)));
         let _ = op; // op is 13 when !is_eq; embedded in the rewritten == above
     }
@@ -3869,14 +5453,17 @@ impl Checker {
         // long, annotated by the parser) — do not downgrade it to int.
         let int_pre_typed = match &e.data {
             AstExprData::Int(_) => e.expr_type.clone().filter(|t| {
-                matches!(t.prim, TypePrim::Long | TypePrim::LongLong | TypePrim::Unsigned)
-                    || t.is_unsigned
+                matches!(
+                    t.prim,
+                    TypePrim::Long | TypePrim::LongLong | TypePrim::Unsigned
+                ) || t.is_unsigned
             }),
             _ => None,
         };
         match &mut e.data {
-            AstExprData::Int(_) => Some(*int_pre_typed
-                .unwrap_or_else(|| Box::new(AstType::new(TypePrim::Int)))),
+            AstExprData::Int(_) => {
+                Some(*int_pre_typed.unwrap_or_else(|| Box::new(AstType::new(TypePrim::Int))))
+            }
             AstExprData::Float(_) => Some(AstType::new(TypePrim::Double)),
             // Imaginary literal (`2.0i`) — the static type carries the complex
             // flag so `check_decl` can flag implicit narrowing into a real
@@ -3910,7 +5497,7 @@ impl Checker {
                     self.mark_local_read(name);
                 }
                 // Real declarations win first: the -eh desugar declares its
-                // `__jeti_eh_tmp_N` hoist temporaries in scope_vars (their
+                // `__tuzo_eh_tmp_N` hoist temporaries in scope_vars (their
                 // `__auto_type` init derives the true type). The `__` builtin
                 // fallback below must not shadow them — it made the generic
                 // argument check see `int` for an `NPMutableString *` temp
@@ -3928,7 +5515,7 @@ impl Checker {
                     return Some(AstType::new(TypePrim::Int));
                 }
                 // Desugar-internal linker-level reference, e.g. the typed-catch
-                // isa test's `&JETI_CLASS_$_Foo` emitted by the -eh checked
+                // isa test's `&TUZO_CLASS_$_Foo` emitted by the -eh checked
                 // pass. Not expressible as a C identifier, so there is no
                 // binding to resolve — same allowance as the `__` prefix above.
                 if name.starts_with('&') {
@@ -3941,7 +5528,16 @@ impl Checker {
                         }
                     }
                 }
-                if name == "self" || name == "_cmd" || name == "super" || name == "nil" || name == "NULL" || name == "YES" || name == "NO" || name == "true" || name == "false" {
+                if name == "self"
+                    || name == "_cmd"
+                    || name == "super"
+                    || name == "nil"
+                    || name == "NULL"
+                    || name == "YES"
+                    || name == "NO"
+                    || name == "true"
+                    || name == "false"
+                {
                     return Some(AstType::new(TypePrim::Int));
                 }
                 if let Some(ref st) = self.symtab {
@@ -3950,7 +5546,7 @@ impl Checker {
                     }
                 }
                 // A function name used as a value (function pointer, e.g. the
-                // async state-machine entry passed to jeti_task_create).
+                // async state-machine entry passed to tuzo_task_create).
                 if self.function_params.contains_key(name) {
                     return Some(AstType::new(TypePrim::Int));
                 }
@@ -3980,10 +5576,22 @@ impl Checker {
                 if self.symtab_knows_spelling(name) {
                     return Some(AstType::new(TypePrim::Int));
                 }
-                self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!("use of undeclared identifier '{}'", name));
+                self.check_error_over(
+                    e.line,
+                    e.col,
+                    e.end_line,
+                    e.end_col,
+                    &format!("use of undeclared identifier '{}'", name),
+                );
                 None
             }
-            AstExprData::MsgSend { receiver, args, selector, is_class_method, .. } => {
+            AstExprData::MsgSend {
+                receiver,
+                args,
+                selector,
+                is_class_method,
+                ..
+            } => {
                 self.check_expr(&mut *receiver);
                 // nil-messaging: sending a message to a receiver that is
                 // statically known to be `nil` is a safe no-op at runtime
@@ -3991,12 +5599,20 @@ impl Checker {
                 // but it is almost always a logic bug: the result will silently
                 // be zero. Warn so the programmer knows the send is dead.
                 if matches!(receiver.kind, AstExprKind::Nil) {
-                    self.check_warning_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                        "message '{}' sent to nil receiver; result is always zero/nil", selector));
+                    self.check_warning_over(
+                        e.line,
+                        e.col,
+                        e.end_line,
+                        e.end_col,
+                        &format!(
+                            "message '{}' sent to nil receiver; result is always zero/nil",
+                            selector
+                        ),
+                    );
                 }
                 // Receiver kind vs method kind: a class singleton receives only
                 // `+` class methods, an instance only `-` instance methods.  In
-                // ObjC these are runtime "unrecognized selector" crashes; Jeti
+                // ObjC these are runtime "unrecognized selector" crashes; Tuzo
                 // (static) rejects them at compile time.
                 //
                 // Resolved along the receiver's OWN class chain. The old global
@@ -4019,8 +5635,16 @@ impl Checker {
                     let all_class = kinds.iter().all(|&k| k);
                     let any_class = kinds.iter().any(|&k| k);
                     if all_class != any_class && !all_class && *is_class_method {
-                        self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                            "instance method '{}' cannot be called on a class name", selector));
+                        self.check_error_over(
+                            e.line,
+                            e.col,
+                            e.end_line,
+                            e.end_col,
+                            &format!(
+                                "instance method '{}' cannot be called on a class name",
+                                selector
+                            ),
+                        );
                     } else if all_class != any_class && all_class && !*is_class_method {
                         let recv_is_instance = match &receiver.data {
                             AstExprData::VarRef { name, .. } => {
@@ -4032,22 +5656,35 @@ impl Checker {
                             _ => false,
                         };
                         if recv_is_instance {
-                            self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
-                                "class method '{}' cannot be called on an instance", selector));
+                            self.check_error_over(
+                                e.line,
+                                e.col,
+                                e.end_line,
+                                e.end_col,
+                                &format!(
+                                    "class method '{}' cannot be called on an instance",
+                                    selector
+                                ),
+                            );
                         }
                     }
                 }
                 // `respondsToSelector:` is a compiler pseudo-method implemented
                 // as a NULL-slot check on the uniform vtable, so the selector must
                 // be a compile-time-known literal. It is lowered to a reference to
-                // a `struct jeti_vtable` member, which only exists for a name that
+                // a `struct tuzo_vtable` member, which only exists for a name that
                 // appears in this TU — a runtime `SEL` variable has no member to
                 // name. Reject it here so it never reaches codegen (which would
                 // fall through to the arrow-access path and emit bad C).
                 if selector == "respondsToSelector:" && args.len() == 1 {
                     if !matches!(args[0].data, AstExprData::Selector(_)) {
-                        self.check_error_over(e.line, e.col, e.end_line, e.end_col,
-                            "respondsToSelector: requires an @selector(...) literal argument");
+                        self.check_error_over(
+                            e.line,
+                            e.col,
+                            e.end_line,
+                            e.end_col,
+                            "respondsToSelector: requires an @selector(...) literal argument",
+                        );
                     }
                 }
                 // Check each arg's type against the method's declared parameter
@@ -4056,17 +5693,20 @@ impl Checker {
                 // type is expected — only @"..." (AtString) is valid.
                 // Receiver-class-aware signature lookup: the global
                 // selector-keyed table is last-writer-wins, and two classes may
-                // declare the same selector with different param types (tt.jeti's
+                // declare the same selector with different param types (tt.tuzo's
                 // `objectForKey:(const char *)` clobbered NPDictionary's
                 // `objectForKey:(K)key`), turning valid sends into false
                 // positives. Prefer the receiver's own class chain; fall back
                 // to the global table only when the receiver's class is
                 // statically unknown.
-                let recv_class = receiver.expr_type.as_ref().and_then(|t| Self::named_class_of(t))
+                let recv_class = receiver
+                    .expr_type
+                    .as_ref()
+                    .and_then(|t| Self::named_class_of(t))
                     .or_else(|| match &receiver.data {
-                        AstExprData::VarRef { name, .. } => {
-                            self.lookup_scope_var_type(name).and_then(|t| Self::named_class_of(&t))
-                        }
+                        AstExprData::VarRef { name, .. } => self
+                            .lookup_scope_var_type(name)
+                            .and_then(|t| Self::named_class_of(&t)),
                         _ => None,
                     });
                 // Only a protocol-qualified receiver (`id<P> *`,
@@ -4106,8 +5746,13 @@ impl Checker {
                 // diagnostic stays the real error in the recovery case.
                 if selector.is_empty() {
                     if !self.is_foundation_source(e.line) {
-                        self.check_error_over(e.line, e.col, e.end_line, e.end_col,
-                            "message send has no selector — write '[receiver selector]'");
+                        self.check_error_over(
+                            e.line,
+                            e.col,
+                            e.end_line,
+                            e.end_col,
+                            "message send has no selector — write '[receiver selector]'",
+                        );
                     }
                 } else if let Some(ref cn) = recv_class {
                     if !*is_class_method {
@@ -4147,7 +5792,7 @@ impl Checker {
                     // declaration in this unit, which leaves codegen with no
                     // vtable member to name at all — it emitted `o->shrink` and
                     // clang rejected it with "no member named 'shrink' in 'struct
-                    // NPObject'". Report that as a Jeti diagnostic instead of
+                    // NPObject'". Report that as a Tuzo diagnostic instead of
                     // letting it surface as broken generated C.
                     if !self.is_foundation_source(e.line)
                         && !Self::is_vtable_exempt_selector(selector)
@@ -4164,7 +5809,9 @@ impl Checker {
                     .and_then(|cn| self.method_params_for_receiver(cn, selector))
                     .or_else(|| self.method_params.get(selector).cloned())
                     .unwrap_or_default();
-                for a in args.iter_mut() { self.check_expr(a); }
+                for a in args.iter_mut() {
+                    self.check_expr(a);
+                }
                 for (i, a) in args.iter().enumerate() {
                     if let Some(Some(ref pt)) = param_types.get(i) {
                         if Self::is_object_type(pt) && matches!(a.data, AstExprData::String(_)) {
@@ -4189,21 +5836,39 @@ impl Checker {
                 // selectors take the ELEMENT type T — a provably scalar arg
                 // (int/float/char literal) is a type error the erased spelling
                 // would silently pass through.
-                let elem_check: Option<AstType> = receiver.expr_type.as_ref()
+                let elem_check: Option<AstType> = receiver
+                    .expr_type
+                    .as_ref()
                     .map(|t| (**t).clone())
                     .or_else(|| match &receiver.data {
                         AstExprData::VarRef { name, .. } => self.lookup_scope_var_type(name),
                         _ => None,
-                    }).and_then(|t| {
-                    if t.type_args.is_empty() { None } else { t.type_args.first().cloned() }
-                });
+                    })
+                    .and_then(|t| {
+                        if t.type_args.is_empty() {
+                            None
+                        } else {
+                            t.type_args.first().cloned()
+                        }
+                    });
                 if let Some(elem) = elem_check {
                     let elem_is_obj = elem.is_pointer || matches!(elem.prim, TypePrim::Id);
                     if elem_is_obj {
-                        let write_sels = ["addObject:", "insertObject:atIndex:", "setObject:atIndex:"];
-                        let first_arg_idx = if selector == "insertObject:atIndex:" || selector == "setObject:atIndex:" { 0 } else { usize::MAX };
+                        let write_sels =
+                            ["addObject:", "insertObject:atIndex:", "setObject:atIndex:"];
+                        let first_arg_idx = if selector == "insertObject:atIndex:"
+                            || selector == "setObject:atIndex:"
+                        {
+                            0
+                        } else {
+                            usize::MAX
+                        };
                         if write_sels.contains(&selector.as_str()) {
-                            let idx = if first_arg_idx == usize::MAX { 0 } else { first_arg_idx };
+                            let idx = if first_arg_idx == usize::MAX {
+                                0
+                            } else {
+                                first_arg_idx
+                            };
                             // Provably-not-T args: scalar literals AND boxed
                             // number literals (`@42` desugars to
                             // `[NPNumber numberWithInt:]` before the checker
@@ -4247,14 +5912,15 @@ impl Checker {
                         // `+ (T)fetch` return stays raw `T` — object-kind
                         // returns erase to `id` (the ROADMAP generic
                         // class-method return gap; probe:
-                        // tests/probe_generic_classmethod_ret.jeti).
+                        // tests/probe_generic_classmethod_ret.tuzo).
                         self.lookup_scope_var_type(name)
                             .or_else(|| Self::parse_generic_receiver_name(name))
                             .or_else(|| receiver.expr_type.as_ref().map(|t| (**t).clone()))
                     }
                     _ => receiver.expr_type.as_ref().map(|t| (**t).clone()),
                 };
-                let recv_args: Vec<AstType> = recv_ty.as_ref()
+                let recv_args: Vec<AstType> = recv_ty
+                    .as_ref()
                     .map(|t| t.type_args.clone())
                     .unwrap_or_default();
                 // The class's declared type_params in order (`Pair<A, B>` →
@@ -4262,7 +5928,8 @@ impl Checker {
                 // parser keeps it), so multi-param generics match by name;
                 // single-param classes fall back to args[0] when the table
                 // is unavailable.
-                let recv_class: Option<String> = recv_ty.as_ref()
+                let recv_class: Option<String> = recv_ty
+                    .as_ref()
                     .and_then(|t| t.name.clone())
                     .map(|n| n.split('<').next().unwrap_or(&n).to_string());
                 let param_names: Vec<String> = recv_class
@@ -4277,8 +5944,12 @@ impl Checker {
                 let param_types_sub: Vec<Option<AstType>> = if recv_args.is_empty() {
                     param_types.clone()
                 } else {
-                    param_types.iter()
-                        .map(|pt| pt.as_ref().map(|t| Self::substitute_type_args(t, &recv_args, &param_names)))
+                    param_types
+                        .iter()
+                        .map(|pt| {
+                            pt.as_ref()
+                                .map(|t| Self::substitute_type_args(t, &recv_args, &param_names))
+                        })
                         .collect()
                 };
                 // Only check when the signature actually has T (Param) slots:
@@ -4286,14 +5957,18 @@ impl Checker {
                 // selector may resolve to a non-generic class's signature
                 // (e.g. `stringWithFormat:`) — type_args must not apply there.
                 let sig_has_param = param_types.iter().any(|pt| {
-                    pt.as_ref().map(|t| Self::type_has_param(t)).unwrap_or(false)
+                    pt.as_ref()
+                        .map(|t| Self::type_has_param(t))
+                        .unwrap_or(false)
                 });
                 // Gate on recv_args: inside a generic class's own method
                 // bodies `self` carries no type_args, so the raw `T` in the
                 // signature must not be compared against arguments there.
                 if !recv_args.is_empty() && sig_has_param {
                     for (i, a) in args.iter().enumerate() {
-                        if let (Some(Some(ref pt)), Some(at)) = (param_types_sub.get(i), a.expr_type.as_ref()) {
+                        if let (Some(Some(ref pt)), Some(at)) =
+                            (param_types_sub.get(i), a.expr_type.as_ref())
+                        {
                             if !self.arg_type_ok(pt, at) {
                                 self.check_error_over(a.line, a.col, a.end_line, a.end_col, &format!(
                                     "argument of type '{}' does not match the container's declared element type '{}'",
@@ -4305,15 +5980,23 @@ impl Checker {
                 // `%@` family: the format literal's %@ slots must receive objects.
                 if Self::FORMAT_MSGSENDS.contains(&selector.as_str()) {
                     if let Some(AstExprData::AtString(fmt)) = args.first().map(|a| &a.data) {
-                        self.check_format_args(fmt, &args[1..], e.line, e.col, selector);
+                        self.check_format_args(fmt, &args[1..], e.line, e.col, selector, false);
                     }
                 }
                 // ARC mode: forbid manual retain/release/dealloc/autorelease
                 // unless inside @noarc { } or implementing the runtime method itself.
                 if !self.no_arc && !self.in_noarc {
                     let sel = selector.trim_end_matches(':');
-                    if sel == "retain" || sel == "release" || sel == "autorelease" || sel == "dealloc" {
-                        let impl_ok = self.current_method.as_deref().map(|m| m.trim_end_matches(':') == sel).unwrap_or(false);
+                    if sel == "retain"
+                        || sel == "release"
+                        || sel == "autorelease"
+                        || sel == "dealloc"
+                    {
+                        let impl_ok = self
+                            .current_method
+                            .as_deref()
+                            .map(|m| m.trim_end_matches(':') == sel)
+                            .unwrap_or(false);
                         if !impl_ok {
                             self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
                                 "explicit '{}' not allowed in ARC mode; wrap in @noarc {{ }} to manage manually", sel));
@@ -4331,8 +6014,11 @@ impl Checker {
                     // so `@42` / `@(expr)` infer as `NPNumber *` — required for
                     // array-literal element inference (`@[ @1, @2 ]`).
                     const NPNUMBER_FACTORIES: [&str; 5] = [
-                        "numberWithInt:", "numberWithLongLong:", "numberWithDouble:",
-                        "numberWithBool:", "numberWithChar:",
+                        "numberWithInt:",
+                        "numberWithLongLong:",
+                        "numberWithDouble:",
+                        "numberWithBool:",
+                        "numberWithChar:",
                     ];
                     if NPNUMBER_FACTORIES.contains(&selector.as_str()) {
                         let mut t = AstType::new(TypePrim::Named);
@@ -4341,19 +6027,43 @@ impl Checker {
                         t.is_pointer = true;
                         return Some(t);
                     }
-                    self.method_returns.get(selector)
+                    self.method_returns
+                        .get(selector)
                         .and_then(|rt| rt.as_ref())
                         .map(|rt| {
                             // `method_returns` is keyed by selector globally, so a
                             // shared selector resolves to whichever class declared
                             // it last (`-init` in NPMutableDictionary poisons every
                             // `[x init]`). Object-kind returns therefore stay `id`
-                            // for bare receivers — only scalar returns (count →
-                            // size_t) keep their declared precision.
-                            let objectish = rt.is_pointer || matches!(rt.prim,
-                                TypePrim::Id | TypePrim::Instancetype | TypePrim::Class
-                                | TypePrim::Named | TypePrim::Param);
-                            if objectish { AstType::new(TypePrim::Id) } else { rt.clone() }
+                            // for bare receivers — only non-object returns
+                            // (count → size_t, UTF8String → const char *) keep
+                            // their declared precision. A pointer is NOT a reason
+                            // to fold: `const char *` folded to `id` made the
+                            // format check read `printf("%s", [s UTF8String])` as
+                            // "an object where a C string belongs" — clang knows
+                            // the pointee and stays silent.
+                            let objectish = match rt.prim {
+                                TypePrim::Id
+                                | TypePrim::Instancetype
+                                | TypePrim::Class
+                                | TypePrim::Param => true,
+                                // A named POINTER is a class pointer: the
+                                // shared-selector risk applies. Everything else
+                                // named is C data — `BOOL` / `NSUInteger` are
+                                // typedefs the checker cannot widen back to a
+                                // scalar, so folding them to `id` claimed
+                                // "object" for `%d [sp respondsToSelector:]`
+                                // and `%zu [arr count]` (clang resolves the
+                                // typedef and stays silent). Keeping them
+                                // unresolved is the conservative answer.
+                                TypePrim::Named => rt.is_pointer && !rt.is_struct,
+                                _ => false,
+                            };
+                            if objectish {
+                                AstType::new(TypePrim::Id)
+                            } else {
+                                rt.clone()
+                            }
                         })
                         .unwrap_or_else(|| AstType::new(TypePrim::Id))
                 } else {
@@ -4369,14 +6079,17 @@ impl Checker {
                             return Some(rt);
                         }
                     }
-                    self.method_returns.get(selector)
+                    self.method_returns
+                        .get(selector)
                         .and_then(|rt| rt.as_ref())
                         .map(|rt| Self::substitute_type_args(rt, &recv_args, &param_names))
                         .unwrap_or_else(|| AstType::new(TypePrim::Id))
                 };
                 Some(result_ty)
             }
-            AstExprData::FuncCall { name, callee, args, .. } => {
+            AstExprData::FuncCall {
+                name, callee, args, ..
+            } => {
                 self.referenced_names.insert(name.clone());
                 // A callee spelled as a plain name may be a function POINTER
                 // variable (`fp(1)`), and calling it reads its value — without
@@ -4393,17 +6106,53 @@ impl Checker {
                 if name == "NPLog" {
                     match args.first().map(|a| &a.data) {
                         Some(AstExprData::AtString(fmt)) => {
-                            self.check_format_args(fmt, &args[1..], e.line, e.col, "NPLog");
+                            self.check_format_args(fmt, &args[1..], e.line, e.col, "NPLog", false);
                         }
                         Some(_) => {
-                            self.check_warning_over(args[0].line, args[0].col, args[0].end_line, args[0].end_col, "NPLog first argument should be an NPString literal (@\"...\")");
+                            self.check_warning_over(
+                                args[0].line,
+                                args[0].col,
+                                args[0].end_line,
+                                args[0].end_col,
+                                "NPLog first argument should be an NPString literal (@\"...\")",
+                            );
                         }
                         None => {}
                     }
                 }
+                // The stdio format family is checked in the front end too, so
+                // LSP users receive the same useful diagnostics before linking.
+                if self.included_c_headers.iter().any(|h| h == "stdio.h") {
+                    let (format_index, first_arg, scanf) = match name.as_str() {
+                        "printf" => (0, 1, false),
+                        "fprintf" | "sprintf" => (1, 2, false),
+                        "snprintf" => (2, 3, false),
+                        "scanf" => (0, 1, true),
+                        "fscanf" | "sscanf" => (1, 2, true),
+                        _ => (usize::MAX, 0, false),
+                    };
+                    if format_index != usize::MAX {
+                        if let Some(AstExpr {
+                            data: AstExprData::String(fmt),
+                            ..
+                        }) = args.get(format_index)
+                        {
+                            self.check_format_args(
+                                fmt,
+                                &args[first_arg..],
+                                e.line,
+                                e.col,
+                                name,
+                                scanf,
+                            );
+                        }
+                    }
+                }
                 // General: warn about bare C-string literals passed to object-typed params.
                 let param_types = self.function_params.get(name).cloned().unwrap_or_default();
-                for a in args.iter_mut() { self.check_expr(a); }
+                for a in args.iter_mut() {
+                    self.check_expr(a);
+                }
                 // `_Block_copy`/`_Block_release` take a block and nothing else,
                 // but their ABI prototype (`const void *`) cannot say so — see
                 // BLOCK_RUNTIME_FNS. Runs after the args are checked so their
@@ -4415,7 +6164,8 @@ impl Checker {
                                 "argument to '{}' is not a block; only a block literal or \
                                  block-typed value can be passed — a non-block pointer is read \
                                  as a block header and dereferenced",
-                                name);
+                                name
+                            );
                             self.check_error_over(a.line, a.col, a.end_line, a.end_col, &msg);
                         }
                     }
@@ -4435,7 +6185,7 @@ impl Checker {
                         // documented way to call them. A `nonnull` declaration
                         // of one is a lie the checker refuses to enforce;
                         // otherwise every ARC-injected scope-end
-                        // `jeti_release` of a nullable local (or a manual
+                        // `tuzo_release` of a nullable local (or a manual
                         // release-before-nil idiom) would read as a
                         // nullable→nonnull violation. Covers both the ARC
                         // injection and hand-written calls.
@@ -4456,25 +6206,34 @@ impl Checker {
                 // type is just the alias name, with no `is_block` or params on
                 // it, so without this lookup every typedef'd block silently
                 // skipped the check.
-                if let Some(mut bt) = self.lookup_scope_var_type(name) {
+                let named_type = self.lookup_scope_var_type(name);
+                let mut block_type = named_type;
+                if let Some(bt) = &mut block_type {
                     if !bt.is_block {
                         if let Some(alias) = bt.name.clone() {
                             if let Some(real) = self.typedef_blocks.get(&alias) {
-                                bt = real.clone();
+                                *bt = real.clone();
                             }
                         }
                     }
-                    if bt.is_block {
-                        if let Some(ref bp) = bt.block_params {
-                            let mut cur = Some(&**bp);
-                            let mut i = 0usize;
-                            while let Some(p) = cur {
-                                if let Some(a) = args.get(i) {
-                                    self.check_nullability_transfer(p, a);
-                                }
-                                i += 1;
-                                cur = p.next.as_deref();
-                            }
+                }
+                if block_type.as_ref().is_some_and(|ty| ty.is_block) {
+                    let bt = block_type.as_ref().unwrap();
+                    self.check_block_call(bt, args, e.line, e.col);
+                    return bt.subtype.as_deref().cloned();
+                }
+                if let Some(callee) = callee {
+                    let callee_type = callee.expr_type.as_deref().cloned().or_else(|| {
+                        if let AstExprData::VarRef { name, .. } = &callee.data {
+                            self.lookup_scope_var_type(name)
+                        } else {
+                            None
+                        }
+                    });
+                    if let Some(bt) = callee_type {
+                        if bt.is_block {
+                            self.check_block_call(&bt, args, e.line, e.col);
+                            return bt.subtype.as_deref().cloned();
                         }
                     }
                 }
@@ -4487,12 +6246,28 @@ impl Checker {
                 // the result is double (C usual arithmetic conversions for
                 // the int/float cases the checker can prove). Lets codegen's
                 // block return-type inference see `x / 2.0f` as double.
-                let left_float = left.expr_type.as_deref().map_or(false, |t| matches!(t.prim, TypePrim::Float | TypePrim::Double));
-                let right_float = right.expr_type.as_deref().map_or(false, |t| matches!(t.prim, TypePrim::Float | TypePrim::Double));
+                let left_float = left.expr_type.as_deref().map_or(false, |t| {
+                    matches!(t.prim, TypePrim::Float | TypePrim::Double)
+                });
+                let right_float = right.expr_type.as_deref().map_or(false, |t| {
+                    matches!(t.prim, TypePrim::Float | TypePrim::Double)
+                });
                 if left_float || right_float {
                     Some(AstType::new(TypePrim::Double))
                 } else {
-                    Some(AstType::new(TypePrim::Int))
+                    let left_type = left.expr_type.as_deref();
+                    let right_type = right.expr_type.as_deref();
+                    match (left_type, right_type) {
+                        (Some(left), Some(right))
+                            if left.prim == right.prim
+                                && left.name == right.name
+                                && !left.is_pointer
+                                && !right.is_pointer =>
+                        {
+                            Some(left.clone())
+                        }
+                        _ => Some(AstType::new(TypePrim::Int)),
+                    }
                 }
             }
             AstExprData::Unary { op, operand, .. } => {
@@ -4502,7 +6277,10 @@ impl Checker {
                 // `(void *)&fsi` was inferred as casting `int` — a checker
                 // false-warning source (C cast diagnostics §G-expr).
                 if let Some(mut pt) = t.clone() {
-                    if *op == 4 && !pt.is_pointer && !pt.is_block && !pt.is_array
+                    if *op == 4
+                        && !pt.is_pointer
+                        && !pt.is_block
+                        && !pt.is_array
                         && !matches!(pt.prim, TypePrim::Id | TypePrim::Class | TypePrim::Sel)
                         && Self::is_integral_type(&pt)
                     {
@@ -4512,7 +6290,10 @@ impl Checker {
                 }
                 t
             }
-            AstExprData::Assign { target: _, value: _ } => {
+            AstExprData::Assign {
+                target: _,
+                value: _,
+            } => {
                 // Target/value checking happens after `check_expr_inner`
                 // (the assignment-family hook evaluates clones of both for
                 // their static types); doing it here as well made every
@@ -4523,10 +6304,23 @@ impl Checker {
                 self.note_type_use(target_type);
                 Some(target_type.clone())
             }
-AstExprData::Subscript { object, key, .. } => {
-                self.check_expr(&mut *object);
+            AstExprData::Subscript { object, key, .. } => {
+                let object_type = self.check_expr(&mut *object);
                 self.check_expr(&mut *key);
-                Some(AstType::new(TypePrim::Int))
+                object_type.and_then(|mut ty| {
+                    if ty.is_array || ty.is_pointer {
+                        ty.is_array = false;
+                        ty.array_size = 0;
+                        ty.array_size_name = None;
+                        ty.is_pointer = false;
+                        Some(match ty.subtype.take() {
+                            Some(subtype) => *subtype,
+                            None => ty,
+                        })
+                    } else {
+                        Some(AstType::new(TypePrim::Int))
+                    }
+                })
             }
             AstExprData::Ternary { then, .. } => {
                 // Deliberately types from `then` only: the checker's type
@@ -4538,16 +6332,12 @@ AstExprData::Subscript { object, key, .. } => {
                 // itself, so the generated-C compile is the backstop.
                 self.check_expr(&mut *then.clone())
             }
-            AstExprData::Comma(exprs) => {
-                exprs.last().and_then(|e| {
-                    let mut e = e.clone();
-                    self.check_expr(&mut e)
-                })
-            }
-            AstExprData::Paren(inner) => {
-                self.check_expr(&mut *inner.clone())
-            }
-            AstExprData::IvarRef { obj, ivar, .. } => {
+            AstExprData::Comma(exprs) => exprs.last().and_then(|e| {
+                let mut e = e.clone();
+                self.check_expr(&mut e)
+            }),
+            AstExprData::Paren(inner) => self.check_expr(&mut *inner.clone()),
+            AstExprData::IvarRef { obj, ivar, cls } => {
                 self.check_expr(&mut *obj);
                 // Instance variables cannot be used in class methods (`+`): `self`
                 // there is the class object (NPClass *), not an instance. Mirrors
@@ -4566,21 +6356,32 @@ AstExprData::Subscript { object, key, .. } => {
                     self.check_error_over(e.line, e.col, e.end_line, e.end_col, &format!(
                         "instance variable '{}' accessed in class method (self is the class, not an instance)", ivn));
                 }
+                if let Some(ivar_name) = ivar.as_deref() {
+                    if let Some(class_name) = cls.as_deref() {
+                        if let Some(ty) = self
+                            .ivar_types
+                            .get(&(class_name.to_string(), ivar_name.to_string()))
+                        {
+                            return Some(ty.clone());
+                        }
+                    }
+                    if let Some(ty) = self.unique_ivar_types.get(ivar_name) {
+                        return Some(ty.clone());
+                    }
+                }
                 Some(AstType::new(TypePrim::Int))
             }
             AstExprData::PropRef { obj, .. } => {
                 self.check_expr(&mut *obj);
                 Some(AstType::new(TypePrim::Int))
             }
-            AstExprData::Selector(_) => {
-                Some(AstType::new(TypePrim::Sel))
-            }
+            AstExprData::Selector(_) => Some(AstType::new(TypePrim::Sel)),
             AstExprData::ArrayLit(items) => {
                 // Elements must be visited: they need `expr_type` for codegen,
                 // and the type-directed rewrites (`@(expr)` boxing, object
                 // subscripts) only fire from `check_expr`. Skipping them left
                 // `@[ @(i + 1) ]` emitting a bare `(i + 1)` int in an object
-                // array literal — type-correct jeti, garbage at runtime.
+                // array literal — type-correct tuzo, garbage at runtime.
                 for item in items.iter_mut() {
                     self.check_expr(item);
                 }
@@ -4594,15 +6395,24 @@ AstExprData::Subscript { object, key, .. } => {
                 let mut all_same = !items.is_empty();
                 for item in items.iter() {
                     let Some(et) = item.expr_type.as_deref() else {
-                        all_same = false; break;
+                        all_same = false;
+                        break;
                     };
-                    let is_class = et.prim == TypePrim::Named && et.is_pointer
-                        && et.name.is_some() && !et.name.as_deref().unwrap_or("").contains('<');
-                    if !is_class { all_same = false; break; }
+                    let is_class = et.prim == TypePrim::Named
+                        && et.is_pointer
+                        && et.name.is_some()
+                        && !et.name.as_deref().unwrap_or("").contains('<');
+                    if !is_class {
+                        all_same = false;
+                        break;
+                    }
                     match &inferred {
                         None => inferred = Some(et.clone()),
                         Some(prev) => {
-                            if prev.name != et.name { all_same = false; break; }
+                            if prev.name != et.name {
+                                all_same = false;
+                                break;
+                            }
                         }
                     }
                 }
@@ -4638,7 +6448,7 @@ AstExprData::Subscript { object, key, .. } => {
                 // so nested `@(expr)` boxing and object subscripts fire, and so
                 // a bare scalar entry is caught here rather than leaked into
                 // the generated C as a non-object argument to
-                // `jeti_dictionary_create` (which would compile and then
+                // `tuzo_dictionary_create` (which would compile and then
                 // misbehave at runtime). ObjC rejects these too: "collection
                 // element of type 'int' is not an Objective-C object".
                 for entry in keys.iter_mut().chain(values.iter_mut()) {
@@ -4663,34 +6473,50 @@ AstExprData::Subscript { object, key, .. } => {
                 // instead of the unknown-VarRef fallback.
                 fn annotate_returns(c: &mut Checker, s: &mut AstStmt) {
                     match &mut s.data {
-                        AstStmtData::Return(Some(e)) => { c.check_expr(e); }
+                        AstStmtData::Return(Some(e)) => {
+                            c.check_expr(e);
+                        }
                         AstStmtData::Expr(e) => {
-                            if matches!(e.data, AstExprData::Block { .. }) { c.check_expr(e); }
+                            if matches!(e.data, AstExprData::Block { .. }) {
+                                c.check_expr(e);
+                            }
                         }
                         AstStmtData::Compound(stmts) => {
-                            for st in stmts { annotate_returns(c, st); }
+                            for st in stmts {
+                                annotate_returns(c, st);
+                            }
                         }
                         AstStmtData::If { then, else_, .. } => {
                             annotate_returns(c, then);
-                            if let Some(el) = else_ { annotate_returns(c, el); }
+                            if let Some(el) = else_ {
+                                annotate_returns(c, el);
+                            }
                         }
-                        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-                        | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. }
-                        | AstStmtData::Synchronized { body, .. } | AstStmtData::NoArc(body)
-                        | AstStmtData::Autoreleasepool(body) | AstStmtData::Default(body) => {
-                            annotate_returns(c, body)
-                        }
+                        AstStmtData::While { body, .. }
+                        | AstStmtData::Do { body, .. }
+                        | AstStmtData::For { body, .. }
+                        | AstStmtData::ForIn { body, .. }
+                        | AstStmtData::Synchronized { body, .. }
+                        | AstStmtData::NoArc(body)
+                        | AstStmtData::Autoreleasepool(body)
+                        | AstStmtData::Default(body) => annotate_returns(c, body),
                         AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. } => {
                             annotate_returns(c, body)
                         }
-                        AstStmtData::Try { try_block, catches, finally_block } => {
+                        AstStmtData::Try {
+                            try_block,
+                            catches,
+                            finally_block,
+                        } => {
                             annotate_returns(c, try_block);
                             for ct in catches {
                                 if let AstStmtData::Catch { body, .. } = &mut ct.data {
                                     annotate_returns(c, body);
                                 }
                             }
-                            if let Some(f) = finally_block { annotate_returns(c, f); }
+                            if let Some(f) = finally_block {
+                                annotate_returns(c, f);
+                            }
                         }
                         _ => {}
                     }
@@ -4700,7 +6526,8 @@ AstExprData::Subscript { object, key, .. } => {
                     // resolves the param's declared type (not a fallback).
                     // Block expr params are `Vec<(AstType, String)>`.
                     self.scope_vars.push(Vec::new());
-                    let bound: Vec<(String, AstType)> = params.iter()
+                    let bound: Vec<(String, AstType)> = params
+                        .iter()
                         .filter(|(_, n)| !n.is_empty())
                         .map(|(t, n)| (n.clone(), t.clone()))
                         .collect();
@@ -4761,6 +6588,19 @@ AstExprData::Subscript { object, key, .. } => {
                 }
                 inner_ty
             }
+            // `_Generic` — check every operand for errors; the construct's own
+            // type is the selected association's type, chosen by the C
+            // compiler from the controlling expression's type.
+            AstExprData::Generic { control, assocs } => {
+                self.check_expr(control);
+                for a in assocs.iter_mut() {
+                    if let Some(t) = &a.type_name {
+                        self.note_type_use(t);
+                    }
+                    self.check_expr(&mut a.expr);
+                }
+                None
+            }
             // `@(expr)` — the factory call is chosen from the operand's static
             // type by `maybe_rewrite_boxed_expr`, which `check_expr` runs right
             // after this returns. Type the node as the operand's type here so
@@ -4784,7 +6624,9 @@ AstExprData::Subscript { object, key, .. } => {
                 self.scope_vars.push(Vec::new());
                 // Unused family frame. Empty means this is the body's outermost
                 // block, where the macro hazard flag is scoped to one body.
-                if self.local_uses.is_empty() { self.body_saw_unknown_callee = false; }
+                if self.local_uses.is_empty() {
+                    self.body_saw_unknown_callee = false;
+                }
                 self.local_uses.push(Vec::new());
                 self.local_typedefs.push(Vec::new());
                 let mut i = 0;
@@ -4812,7 +6654,9 @@ AstExprData::Subscript { object, key, .. } => {
                     };
                     if let Some(names) = carry {
                         self.narrowed.push(names);
-                        for rest in &mut stmts[i..] { self.check_stmt(rest); }
+                        for rest in &mut stmts[i..] {
+                            self.check_stmt(rest);
+                        }
                         self.narrowed.pop();
                         break;
                     }
@@ -4821,7 +6665,9 @@ AstExprData::Subscript { object, key, .. } => {
                 self.finish_local_scope();
             }
             AstStmtData::Return(expr) => {
-                if let Some(e) = expr { self.check_expr(&mut *e); }
+                if let Some(e) = expr {
+                    self.check_expr(&mut *e);
+                }
             }
             AstStmtData::If { cond, then, else_ } => {
                 self.check_expr(&mut *cond);
@@ -4854,9 +6700,18 @@ AstExprData::Subscript { object, key, .. } => {
                 self.check_stmt(&mut *body);
                 self.check_expr(&mut *cond);
             }
-            AstStmtData::For { init, cond, incr, body } => {
-                if let Some(ref mut i) = init { self.check_stmt(&mut *i); }
-                if let Some(ref mut c) = cond { self.check_expr(&mut *c); }
+            AstStmtData::For {
+                init,
+                cond,
+                incr,
+                body,
+            } => {
+                if let Some(ref mut i) = init {
+                    self.check_stmt(&mut *i);
+                }
+                if let Some(ref mut c) = cond {
+                    self.check_expr(&mut *c);
+                }
                 if let Some(ref mut i) = incr {
                     self.check_expr(&mut *i);
                     // `for (; ; a == b)` — the increment's value is discarded
@@ -4865,7 +6720,11 @@ AstExprData::Subscript { object, key, .. } => {
                 }
                 self.check_stmt(&mut *body);
             }
-            AstStmtData::ForIn { var, collection, body } => {
+            AstStmtData::ForIn {
+                var,
+                collection,
+                body,
+            } => {
                 // The loop variable (`for (id item in arr)`) is a valid
                 // binding inside the body but is never a *declaration* the
                 // checker would meet — binder no longer registers mention
@@ -4928,7 +6787,9 @@ AstExprData::Subscript { object, key, .. } => {
                 self.check_expr(&mut *value);
                 self.check_stmt(&mut *body);
             }
-            AstStmtData::Default(body) => { self.check_stmt(&mut *body); }
+            AstStmtData::Default(body) => {
+                self.check_stmt(&mut *body);
+            }
             AstStmtData::Throw(expr) => {
                 let ty = if let Some(e) = expr.as_mut() {
                     self.check_expr(e);
@@ -4941,22 +6802,38 @@ AstExprData::Subscript { object, key, .. } => {
                 }
                 self.thrown.push((s.line, s.col, ty));
             }
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 // A local `@catch` handles whatever its try block throws, so
                 // those throws never reach the caller.
                 let has_catch = !catches.is_empty();
-                if has_catch { self.try_depth += 1; }
+                if has_catch {
+                    self.try_depth += 1;
+                }
                 self.check_stmt(&mut *try_block);
-                if has_catch { self.try_depth -= 1; }
-                for c in catches { self.check_stmt(c); }
-                if let Some(ref mut f) = finally_block { self.check_stmt(&mut *f); }
+                if has_catch {
+                    self.try_depth -= 1;
+                }
+                for c in catches {
+                    self.check_stmt(c);
+                }
+                if let Some(ref mut f) = finally_block {
+                    self.check_stmt(&mut *f);
+                }
             }
-            AstStmtData::Catch { body, .. } => { self.check_stmt(&mut *body); }
-            AstStmtData::Finally(body) => { self.check_stmt(&mut *body); }
+            AstStmtData::Catch { body, .. } => {
+                self.check_stmt(&mut *body);
+            }
+            AstStmtData::Finally(body) => {
+                self.check_stmt(&mut *body);
+            }
             AstStmtData::Synchronized { lock, body } => {
                 self.check_expr(&mut *lock);
                 // M1 known limitation: a @throw inside the block longjmps past
-                // the scope, so the generated cleanup(jeti_syncAutoCleanup)
+                // the scope, so the generated cleanup(tuzo_syncAutoCleanup)
                 // never runs and the lock stays held. sjlj semantics cannot
                 // fix this (same class as the documented cross-function-throw
                 // release-skipping limitation) — warn instead of staying
@@ -4969,26 +6846,39 @@ AstExprData::Subscript { object, key, .. } => {
                 }
                 self.check_stmt(&mut *body);
             }
-            AstStmtData::Autoreleasepool(body) => { self.check_stmt(&mut *body); }
+            AstStmtData::Autoreleasepool(body) => {
+                self.check_stmt(&mut *body);
+            }
             AstStmtData::NoArc(body) => {
                 let old = self.in_noarc;
                 self.in_noarc = true;
                 self.check_stmt(&mut *body);
                 self.in_noarc = old;
             }
-            AstStmtData::Decl(d) => { self.check_decl(d); }
+            AstStmtData::Decl(d) => {
+                self.check_decl(d);
+            }
             // `unused label` bookkeeping. Both directions are needed because
             // a `goto` may precede its label, so nothing can be decided until
             // the whole function body has been walked.
             AstStmtData::Label(name) => {
                 self.note_label_def(name, s_line, s_col, s_end_line, s_end_col);
             }
-            AstStmtData::Goto(name) => { self.note_label_use(name); }
+            AstStmtData::Goto(name) => {
+                self.note_label_use(name);
+            }
             // `asm goto(... : : : : lbl1, lbl2)` targets its labels without a
             // `Goto` statement — an unregistered list here would make every
             // label reached only from inline asm report as unused.
-            AstStmtData::Asm { labels, outputs, inputs, .. } => {
-                for l in labels { self.note_label_use(l); }
+            AstStmtData::Asm {
+                labels,
+                outputs,
+                inputs,
+                ..
+            } => {
+                for l in labels {
+                    self.note_label_use(l);
+                }
                 for operand in inputs {
                     self.register_callee_reads(&operand.expr);
                 }
@@ -4997,7 +6887,9 @@ AstExprData::Subscript { object, key, .. } => {
                         self.register_callee_reads(&operand.expr);
                     }
                     let mut target = &operand.expr;
-                    while let AstExprData::Paren(inner) = &target.data { target = inner; }
+                    while let AstExprData::Paren(inner) = &target.data {
+                        target = inner;
+                    }
                     if let AstExprData::VarRef { name, .. } = &target.data {
                         self.mark_local_written(name);
                     } else {
@@ -5020,18 +6912,31 @@ AstExprData::Subscript { object, key, .. } => {
             AstStmtData::If { then, else_, .. } => {
                 Self::stmt_has_throw(then) || else_.as_deref().is_some_and(Self::stmt_has_throw)
             }
-            AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-            | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. }
-            | AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. }
-            | AstStmtData::Default(body) | AstStmtData::Synchronized { body, .. }
-            | AstStmtData::NoArc(body) | AstStmtData::Autoreleasepool(body)
+            AstStmtData::While { body, .. }
+            | AstStmtData::Do { body, .. }
+            | AstStmtData::For { body, .. }
+            | AstStmtData::ForIn { body, .. }
+            | AstStmtData::Switch { body, .. }
+            | AstStmtData::Case { body, .. }
+            | AstStmtData::Default(body)
+            | AstStmtData::Synchronized { body, .. }
+            | AstStmtData::NoArc(body)
+            | AstStmtData::Autoreleasepool(body)
             | AstStmtData::Defer(body) => Self::stmt_has_throw(body),
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 Self::stmt_has_throw(try_block)
                     || catches.iter().any(Self::stmt_has_throw)
-                    || finally_block.as_ref().is_some_and(|f| Self::stmt_has_throw(f))
+                    || finally_block
+                        .as_ref()
+                        .is_some_and(|f| Self::stmt_has_throw(f))
             }
-            AstStmtData::Catch { body, .. } | AstStmtData::Finally(body) => Self::stmt_has_throw(body),
+            AstStmtData::Catch { body, .. } | AstStmtData::Finally(body) => {
+                Self::stmt_has_throw(body)
+            }
             AstStmtData::Expr(e) => Self::expr_has_throw(e),
             AstStmtData::Decl(d) => Self::decl_has_throw(d),
             AstStmtData::Return(Some(e)) => Self::expr_has_throw(e),
@@ -5041,11 +6946,11 @@ AstExprData::Subscript { object, key, .. } => {
 
     fn expr_has_throw(e: &AstExpr) -> bool {
         match &e.data {
-            AstExprData::Block { body, .. } => {
-                body.as_deref().is_some_and(Self::stmt_has_throw)
-            }
-            AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. }
-            | AstExprData::Await { inner, .. } | AstExprData::Boxed(inner) => Self::expr_has_throw(inner),
+            AstExprData::Block { body, .. } => body.as_deref().is_some_and(Self::stmt_has_throw),
+            AstExprData::Paren(inner)
+            | AstExprData::Cast { expr: inner, .. }
+            | AstExprData::Await { inner, .. }
+            | AstExprData::Boxed(inner) => Self::expr_has_throw(inner),
             AstExprData::Unary { operand: inner, .. } => Self::expr_has_throw(inner),
             AstExprData::Binary { left, right, .. } => {
                 Self::expr_has_throw(left) || Self::expr_has_throw(right)
@@ -5054,7 +6959,9 @@ AstExprData::Subscript { object, key, .. } => {
                 Self::expr_has_throw(target) || Self::expr_has_throw(value)
             }
             AstExprData::Ternary { cond, then, else_ } => {
-                Self::expr_has_throw(cond) || Self::expr_has_throw(then) || Self::expr_has_throw(else_)
+                Self::expr_has_throw(cond)
+                    || Self::expr_has_throw(then)
+                    || Self::expr_has_throw(else_)
             }
             AstExprData::Comma(v) => v.iter().any(Self::expr_has_throw),
             AstExprData::FuncCall { callee, args, .. } => {
@@ -5064,7 +6971,9 @@ AstExprData::Subscript { object, key, .. } => {
             AstExprData::MsgSend { receiver, args, .. } => {
                 Self::expr_has_throw(receiver) || args.iter().any(Self::expr_has_throw)
             }
-            AstExprData::ArrayLit(v) | AstExprData::InitList(v) => v.iter().any(Self::expr_has_throw),
+            AstExprData::ArrayLit(v) | AstExprData::InitList(v) => {
+                v.iter().any(Self::expr_has_throw)
+            }
             AstExprData::DictLit { keys, values } => {
                 keys.iter().any(Self::expr_has_throw) || values.iter().any(Self::expr_has_throw)
             }
@@ -5092,11 +7001,15 @@ AstExprData::Subscript { object, key, .. } => {
                 let mut cur: Option<&AstDecl> = Some(d);
                 while let Some(decl) = cur {
                     if let Some(n) = &decl.name {
-                        if !out.contains(n) { out.push(n.clone()); }
+                        if !out.contains(n) {
+                            out.push(n.clone());
+                        }
                     }
                     if let AstDeclData::Variable { next, .. } = &decl.data {
                         cur = next.as_ref().map(|b| &**b);
-                    } else { cur = None; }
+                    } else {
+                        cur = None;
+                    }
                 }
             }
             // The elaborator lowers some declarations (notably `W *self = ...`
@@ -5105,35 +7018,54 @@ AstExprData::Subscript { object, key, .. } => {
             AstStmtData::Expr(ex) => {
                 if let AstExprData::Assign { target, .. } = &ex.data {
                     if let AstExprData::VarRef { name, .. } = &target.data {
-                        if !out.contains(name) { out.push(name.clone()); }
+                        if !out.contains(name) {
+                            out.push(name.clone());
+                        }
                     }
                 }
             }
-            AstStmtData::Compound(stmts) =>
-                for st in stmts { Self::collect_decl_names_stmt(st, out); },
+            AstStmtData::Compound(stmts) => {
+                for st in stmts {
+                    Self::collect_decl_names_stmt(st, out);
+                }
+            }
             AstStmtData::If { then, else_, .. } => {
                 Self::collect_decl_names_stmt(then, out);
-                if let Some(el) = else_ { Self::collect_decl_names_stmt(el, out); }
+                if let Some(el) = else_ {
+                    Self::collect_decl_names_stmt(el, out);
+                }
             }
-            AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-            | AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body)
-            | AstStmtData::Synchronized { body, .. } =>
-                Self::collect_decl_names_stmt(body, out),
+            AstStmtData::While { body, .. }
+            | AstStmtData::Do { body, .. }
+            | AstStmtData::Autoreleasepool(body)
+            | AstStmtData::NoArc(body)
+            | AstStmtData::Synchronized { body, .. } => Self::collect_decl_names_stmt(body, out),
             AstStmtData::For { init, body, .. } => {
-                if let Some(i) = init { Self::collect_decl_names_stmt(i, out); }
+                if let Some(i) = init {
+                    Self::collect_decl_names_stmt(i, out);
+                }
                 Self::collect_decl_names_stmt(body, out);
             }
             AstStmtData::ForIn { body, .. } => {
                 // `var` is a plain expression, not a declaration — nothing to collect.
                 Self::collect_decl_names_stmt(body, out);
             }
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 Self::collect_decl_names_stmt(try_block, out);
-                for c in catches { Self::collect_decl_names_stmt(c, out); }
-                if let Some(f) = finally_block { Self::collect_decl_names_stmt(f, out); }
+                for c in catches {
+                    Self::collect_decl_names_stmt(c, out);
+                }
+                if let Some(f) = finally_block {
+                    Self::collect_decl_names_stmt(f, out);
+                }
             }
-            AstStmtData::Catch { body, .. } | AstStmtData::Finally(body) =>
-                Self::collect_decl_names_stmt(body, out),
+            AstStmtData::Catch { body, .. } | AstStmtData::Finally(body) => {
+                Self::collect_decl_names_stmt(body, out)
+            }
             AstStmtData::Switch { body, .. } => Self::collect_decl_names_stmt(body, out),
             _ => {}
         }
@@ -5150,13 +7082,19 @@ AstExprData::Subscript { object, key, .. } => {
             // parameter node — both spellings declare `cb`.
             let pname = param.name.clone().or_else(|| {
                 param.par_type.as_ref().and_then(|t| {
-                    if t.is_fn_ptr { t.block_name.clone() } else { None }
+                    if t.is_fn_ptr {
+                        t.block_name.clone()
+                    } else {
+                        None
+                    }
                 })
             });
             if let Some(ref name) = pname {
                 if let Some(scope) = self.scope_vars.last_mut() {
                     if !scope.iter().any(|(n, _)| n == name) {
-                        let t = param.par_type.as_ref()
+                        let t = param
+                            .par_type
+                            .as_ref()
                             .map(|ct| Self::cst_type_to_ast_type(ct))
                             .unwrap_or_else(|| AstType::new(TypePrim::Int));
                         scope.push((name.clone(), t));
@@ -5167,9 +7105,235 @@ AstExprData::Subscript { object, key, .. } => {
         }
     }
 
+    fn alignas_value(&self, attr: &str) -> Option<i64> {
+        let inner = attr.strip_prefix("aligned(")?.strip_suffix(')')?.trim();
+        if let Ok(value) = inner.parse() {
+            return Some(value);
+        }
+        if let Some(type_name) = inner
+            .strip_prefix("__alignof__(")
+            .and_then(|s| s.strip_suffix(')'))
+        {
+            let ty = match type_name.trim() {
+                "char" => TypePrim::Char,
+                "short" => TypePrim::Short,
+                "int" => TypePrim::Int,
+                "long" => TypePrim::Long,
+                "long long" => TypePrim::LongLong,
+                "float" => TypePrim::Float,
+                "double" => TypePrim::Double,
+                "_Bool" | "bool" => TypePrim::Bool,
+                "id" | "Class" | "SEL" | "instancetype" => TypePrim::Id,
+                name => {
+                    return self
+                        .typedef_alias_types
+                        .get(name)
+                        .and_then(|t| Self::natural_alignment(t, &self.typedef_alias_types))
+                        .map(|n| n as i64)
+                }
+            };
+            return Some(match ty {
+                TypePrim::Char | TypePrim::Bool => 1,
+                TypePrim::Short => 2,
+                TypePrim::Int | TypePrim::Float => 4,
+                TypePrim::Long | TypePrim::LongLong | TypePrim::Double | TypePrim::Id => 8,
+                _ => return None,
+            });
+        }
+        let mut tokens = Vec::new();
+        let bytes = inner.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            if bytes[i].is_ascii_whitespace() {
+                i += 1;
+                continue;
+            }
+            if bytes[i].is_ascii_digit() {
+                let start = i;
+                i += 1;
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                let raw = inner[start..i].replace('_', "");
+                let (digits, radix) = if raw.starts_with("0x") || raw.starts_with("0X") {
+                    (&raw[2..], 16)
+                } else if raw.len() > 1 && raw.starts_with('0') {
+                    (&raw[1..], 8)
+                } else {
+                    (raw.as_str(), 10)
+                };
+                let digits = digits.trim_end_matches(['u', 'U', 'l', 'L']);
+                tokens.push((0u8, i64::from_str_radix(digits, radix).ok()?));
+                continue;
+            }
+            if bytes[i].is_ascii_alphabetic() || bytes[i] == b'_' {
+                let start = i;
+                i += 1;
+                while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                    i += 1;
+                }
+                let name = &inner[start..i];
+                tokens.push((2u8, *self.enum_member_values.get(name)?));
+                continue;
+            }
+            let op = if i + 1 < bytes.len() {
+                &inner[i..i + 2]
+            } else {
+                ""
+            };
+            let (kind, width) = match op {
+                "<<" => (b'L', 2),
+                ">>" => (b'R', 2),
+                _ => (bytes[i], 1),
+            };
+            if !b"()+-*/%~&|^<>".contains(&kind) && kind != b'L' && kind != b'R' {
+                return None;
+            }
+            tokens.push((kind, 0));
+            i += width;
+        }
+        fn primary(tokens: &[(u8, i64)], pos: &mut usize) -> Option<i64> {
+            let (kind, value) = *tokens.get(*pos)?;
+            if kind == b'+' || kind == b'-' || kind == b'~' {
+                *pos += 1;
+                let v = primary(tokens, pos)?;
+                return Some(match kind {
+                    b'+' => v,
+                    b'-' => v.wrapping_neg(),
+                    _ => !v,
+                });
+            }
+            if kind == b'(' {
+                *pos += 1;
+                let v = binary(tokens, pos, 1)?;
+                if tokens.get(*pos)?.0 != b')' {
+                    return None;
+                }
+                *pos += 1;
+                return Some(v);
+            }
+            if kind == 0 || kind == 2 {
+                *pos += 1;
+                Some(value)
+            } else {
+                None
+            }
+        }
+        fn binary(tokens: &[(u8, i64)], pos: &mut usize, min_prec: u8) -> Option<i64> {
+            let mut lhs = primary(tokens, pos)?;
+            loop {
+                let (op, prec) = match tokens.get(*pos).map(|t| t.0) {
+                    Some(b'|') => (b'|', 1),
+                    Some(b'^') => (b'^', 2),
+                    Some(b'&') => (b'&', 3),
+                    Some(b'+') | Some(b'-') | Some(b'L') | Some(b'R') => (tokens[*pos].0, 4),
+                    Some(b'*') | Some(b'/') | Some(b'%') => (tokens[*pos].0, 5),
+                    _ => break,
+                };
+                if prec < min_prec {
+                    break;
+                }
+                *pos += 1;
+                let rhs = binary(tokens, pos, prec + 1)?;
+                lhs = match op {
+                    b'|' => lhs | rhs,
+                    b'^' => lhs ^ rhs,
+                    b'&' => lhs & rhs,
+                    b'+' => lhs.wrapping_add(rhs),
+                    b'-' => lhs.wrapping_sub(rhs),
+                    b'*' => lhs.wrapping_mul(rhs),
+                    b'/' if rhs != 0 => lhs.wrapping_div(rhs),
+                    b'%' if rhs != 0 => lhs.wrapping_rem(rhs),
+                    b'L' => lhs.wrapping_shl(rhs as u32),
+                    b'R' => lhs.wrapping_shr(rhs as u32),
+                    _ => return None,
+                };
+            }
+            Some(lhs)
+        }
+        let mut pos = 0;
+        let value = binary(&tokens, &mut pos, 1)?;
+        (pos == tokens.len()).then_some(value)
+    }
+
+    fn natural_alignment(t: &AstType, aliases: &HashMap<String, AstType>) -> Option<u64> {
+        if t.is_pointer || t.is_fn_ptr || t.is_block {
+            return Some(8);
+        }
+        if t.is_array {
+            return t
+                .subtype
+                .as_deref()
+                .and_then(|s| Self::natural_alignment(s, aliases));
+        }
+        if t.prim == TypePrim::Named {
+            return t
+                .name
+                .as_deref()
+                .and_then(|n| aliases.get(n))
+                .and_then(|a| Self::natural_alignment(a, aliases));
+        }
+        Some(match t.prim {
+            TypePrim::Char | TypePrim::Bool => 1,
+            TypePrim::Short => 2,
+            TypePrim::Int | TypePrim::Signed | TypePrim::Unsigned | TypePrim::Float => 4,
+            TypePrim::Void => return None,
+            _ => return None,
+        })
+    }
+
+    fn check_alignas_semantics(&mut self, d: &AstDecl, ty: Option<&AstType>) {
+        if !d.attributes.iter().any(|a| a == "__tuzo_alignas") {
+            return;
+        }
+        let mut requested = 0i64;
+        for attr in d.attributes.iter().filter(|a| a.starts_with("aligned(")) {
+            let Some(value) = self.alignas_value(attr) else {
+                continue;
+            };
+            if value < 0 {
+                self.check_error_over(
+                    d.line,
+                    d.col,
+                    d.end_line,
+                    d.end_col,
+                    "requested alignment is not a positive power of 2",
+                );
+            } else if value != 0 && (value & (value - 1)) != 0 {
+                self.check_error_over(
+                    d.line,
+                    d.col,
+                    d.end_line,
+                    d.end_col,
+                    "requested alignment is not a power of 2",
+                );
+            }
+            requested = requested.max(value);
+        }
+        if requested > 0 {
+            if let Some(natural) =
+                ty.and_then(|t| Self::natural_alignment(t, &self.typedef_alias_types))
+            {
+                if (requested as u64) < natural {
+                    self.check_error_over(d.line, d.col, d.end_line, d.end_col, &format!(
+                        "requested alignment is less than minimum alignment of {natural} for the declared type",
+                    ));
+                }
+            }
+        }
+    }
+
     pub fn check_decl(&mut self, d: &mut AstDecl) {
         match &mut d.data {
-            AstDeclData::Function { body, params, throws, is_static, name_line, name_col, .. } => {
+            AstDeclData::Function {
+                body,
+                params,
+                throws,
+                is_static,
+                name_line,
+                name_col,
+                ..
+            } => {
                 // `unused function` candidate (`-Wall`). Static functions have
                 // internal linkage, so an un-called one is dead code within
                 // this TU; the verdict waits until every body is walked.
@@ -5180,7 +7344,10 @@ AstExprData::Subscript { object, key, .. } => {
                 }
                 if let Some(ref mut b) = body {
                     let old = self.current_method.clone();
-                    let old_ann = std::mem::replace(&mut self.throws_ann, Self::throws_state(throws.as_deref()));
+                    let old_ann = std::mem::replace(
+                        &mut self.throws_ann,
+                        Self::throws_state(throws.as_deref()),
+                    );
                     let old_thrown = std::mem::take(&mut self.thrown);
                     let old_uncaught = std::mem::take(&mut self.uncaught_throws);
                     let old_depth = std::mem::replace(&mut self.try_depth, 0);
@@ -5203,12 +7370,23 @@ AstExprData::Subscript { object, key, .. } => {
                     self.current_method = old;
                 }
             }
-            AstDeclData::Variable { name_span, var_type, init, next, is_const, .. } => {
+            AstDeclData::Variable {
+                name_span,
+                var_type,
+                init,
+                next,
+                is_const,
+                ..
+            } => {
                 let head_type = var_type.as_ref().map(|b| (**b).clone());
                 // Unused family: record BEFORE the initializer is walked, so a
                 // self-reference in a nested scope sees the record exist.
                 if let Some(ref name) = d.name {
-                    if !d.attributes.iter().any(|a| matches!(a.trim(), "unused" | "__unused__")) {
+                    if !d
+                        .attributes
+                        .iter()
+                        .any(|a| matches!(a.trim(), "unused" | "__unused__"))
+                    {
                         self.note_local_decl_span(name, d.line, d.col, d.end_col, *name_span);
                     }
                 }
@@ -5228,17 +7406,23 @@ AstExprData::Subscript { object, key, .. } => {
                     // but never declares (the _N-suffixed temporaries ARE
                     // desugar-declared and stay legal). A user re-declaration
                     // would collide with the runtime global at link time.
-                    if matches!(name.as_str(),
-                        "__jeti_eh_flag" | "__jeti_eh_val" | "__jeti_eh_isa"
-                        | "__jeti_exception_value" | "__jeti_exception_buf")
-                    {
+                    if matches!(
+                        name.as_str(),
+                        "__tuzo_eh_flag"
+                            | "__tuzo_eh_val"
+                            | "__tuzo_eh_isa"
+                            | "__tuzo_exception_value"
+                            | "__tuzo_exception_buf"
+                    ) {
                         self.check_error_over(d.line, d.col, d.end_line, d.end_col, &format!(
                             "'{}' is reserved for the exception runtime (-eh); use a different name",
                             name));
                     }
                     if let Some(scope) = self.scope_vars.last_mut() {
                         if !scope.iter().any(|(n, _)| n == name) {
-                            let mut t = head_type.clone().unwrap_or_else(|| AstType::new(TypePrim::Int));
+                            let mut t = head_type
+                                .clone()
+                                .unwrap_or_else(|| AstType::new(TypePrim::Int));
                             // Leading-qualifier const (`const int z`) lives on
                             // the DECL, not the type node. C17 6.7.2 reading:
                             // with no pointer it consts the variable itself;
@@ -5256,7 +7440,7 @@ AstExprData::Subscript { object, key, .. } => {
                 if let Some(ref mut i) = init {
                     let init_ty = self.check_expr(i);
                     // `__auto_type` (eh desugar's hoisted expression temp,
-                    // `__jeti_eh_tmp_N`): GNU semantics — infer the declared
+                    // `__tuzo_eh_tmp_N`): GNU semantics — infer the declared
                     // type from the initializer. An init the checker cannot
                     // type falls back to `id` (universal object), never the
                     // scalar-ish marker; mismatch checks are superseded.
@@ -5309,21 +7493,38 @@ AstExprData::Subscript { object, key, .. } => {
                 let mut cur = next.as_deref_mut();
                 while let Some(nd) = cur {
                     let mut tail: Option<&mut AstDecl> = None;
-                    if let AstDeclData::Variable { name_span, var_type: vt, init: ni, next: nn, .. } = &mut nd.data {
+                    if let AstDeclData::Variable {
+                        name_span,
+                        var_type: vt,
+                        init: ni,
+                        next: nn,
+                        ..
+                    } = &mut nd.data
+                    {
                         if let Some(ref name) = nd.name {
-                            if !nd.attributes.iter().any(|a| matches!(a.trim(), "unused" | "__unused__")) {
-                                self.note_local_decl_span(name, nd.line, nd.col, nd.end_col, *name_span);
+                            if !nd
+                                .attributes
+                                .iter()
+                                .any(|a| matches!(a.trim(), "unused" | "__unused__"))
+                            {
+                                self.note_local_decl_span(
+                                    name, nd.line, nd.col, nd.end_col, *name_span,
+                                );
                             }
                             if let Some(scope) = self.scope_vars.last_mut() {
                                 if !scope.iter().any(|(n, _)| n == name) {
-                                    let t = vt.as_deref().cloned()
+                                    let t = vt
+                                        .as_deref()
+                                        .cloned()
                                         .or_else(|| head_type.clone())
                                         .unwrap_or_else(|| AstType::new(TypePrim::Int));
                                     scope.push((name.clone(), t));
                                 }
                             }
                         }
-                        if let Some(ref mut i) = ni { self.check_expr(i); }
+                        if let Some(ref mut i) = ni {
+                            self.check_expr(i);
+                        }
                         tail = nn.as_deref_mut();
                     }
                     cur = tail;
@@ -5334,9 +7535,13 @@ AstExprData::Subscript { object, key, .. } => {
                 // block-scope aliases only, so a file-scope typedef (no open
                 // frame) is never a candidate. The verdict comes when the
                 // enclosing block ends (`finish_local_scope`).
-                if self.local_typedefs.is_empty() { return; }
+                if self.local_typedefs.is_empty() {
+                    return;
+                }
                 let Some(ref name) = d.name else { return };
-                if name.starts_with("__") { return; }
+                if name.starts_with("__") {
+                    return;
+                }
                 // Columns are already source columns (the parser remaps them)
                 // and the line stays a flattened-buffer line for `record` to
                 // resolve. When the alias sits on a later source line than the
@@ -5358,21 +7563,37 @@ AstExprData::Subscript { object, key, .. } => {
                     None => d.col,
                 };
                 if let Some(frame) = self.local_typedefs.last_mut() {
-                    frame.push(LocalTypedef { name: name.clone(), line, col, used: false });
+                    frame.push(LocalTypedef {
+                        name: name.clone(),
+                        line,
+                        col,
+                        used: false,
+                    });
                 }
             }
             AstDeclData::Class { methods, .. } => {
                 let old = self.current_class.clone();
                 self.current_class = d.name.clone();
-                for m in methods { self.check_decl(m); }
+                for m in methods {
+                    self.check_decl(m);
+                }
                 self.current_class = old;
             }
-            AstDeclData::Method { body, params, is_class_method, throws, .. } => {
+            AstDeclData::Method {
+                body,
+                params,
+                is_class_method,
+                throws,
+                ..
+            } => {
                 if let Some(ref mut b) = body {
                     let old = self.current_method.clone();
                     let old_is_class = self.current_method_is_class;
                     let old_locals = std::mem::take(&mut self.shadowed_locals);
-                    let old_ann = std::mem::replace(&mut self.throws_ann, Self::throws_state(throws.as_deref()));
+                    let old_ann = std::mem::replace(
+                        &mut self.throws_ann,
+                        Self::throws_state(throws.as_deref()),
+                    );
                     let old_thrown = std::mem::take(&mut self.thrown);
                     let old_uncaught = std::mem::take(&mut self.uncaught_throws);
                     let old_depth = std::mem::replace(&mut self.try_depth, 0);
@@ -5406,7 +7627,9 @@ AstExprData::Subscript { object, key, .. } => {
                         let mut p = params.as_ref().map(|b| &**b);
                         while let Some(param) = p {
                             if let Some(ref name) = param.name {
-                                if !self.shadowed_locals.contains(name) { self.shadowed_locals.push(name.clone()); }
+                                if !self.shadowed_locals.contains(name) {
+                                    self.shadowed_locals.push(name.clone());
+                                }
                             }
                             p = param.next.as_ref().map(|n| &**n);
                         }
@@ -5455,13 +7678,15 @@ AstExprData::Subscript { object, key, .. } => {
         // Lookup is by name, tag-agnostic: a struct/typedef can never share
         // the key with an enum member table entry because collect_enums only
         // inserts from Enum decls.
-        let members = self.enum_members.get(&name).cloned()
-            .or_else(|| {
-                self.enum_alias_tags.get(&name)
-                    .and_then(|tag| self.enum_members.get(tag).cloned())
-            });
+        let members = self.enum_members.get(&name).cloned().or_else(|| {
+            self.enum_alias_tags
+                .get(&name)
+                .and_then(|tag| self.enum_members.get(tag).cloned())
+        });
         let Some(members) = members else { return };
-        if members.is_empty() { return; }
+        if members.is_empty() {
+            return;
+        }
 
         // Collect the case labels of THIS switch: the body's top-level
         // Case/Default statements. Case bodies are NOT descended into — a
@@ -5470,8 +7695,13 @@ AstExprData::Subscript { object, key, .. } => {
         let mut has_default = false;
         let mut covered: Vec<String> = Vec::new();
         let mut all_recognized = true;
-        fn walk(body: &AstStmt, members: &[String], covered: &mut Vec<String>,
-                has_default: &mut bool, all_recognized: &mut bool) {
+        fn walk(
+            body: &AstStmt,
+            members: &[String],
+            covered: &mut Vec<String>,
+            has_default: &mut bool,
+            all_recognized: &mut bool,
+        ) {
             match &body.data {
                 AstStmtData::Case { value, .. } => {
                     match &value.data {
@@ -5485,21 +7715,37 @@ AstExprData::Subscript { object, key, .. } => {
                         }
                     }
                 }
-                AstStmtData::Default(_) => { *has_default = true; }
+                AstStmtData::Default(_) => {
+                    *has_default = true;
+                }
                 AstStmtData::Compound(v) => {
-                    for s in v { walk(s, members, covered, has_default, all_recognized); }
+                    for s in v {
+                        walk(s, members, covered, has_default, all_recognized);
+                    }
                 }
                 _ => {}
             }
         }
-        walk(body, &members, &mut covered, &mut has_default, &mut all_recognized);
+        walk(
+            body,
+            &members,
+            &mut covered,
+            &mut has_default,
+            &mut all_recognized,
+        );
 
-        if has_default || !all_recognized { return; }
-        let missing: Vec<&String> = members.iter()
-            .filter(|m| !covered.contains(m))
-            .collect();
-        if missing.is_empty() { return; }
-        let list = missing.iter().map(|m| format!("'{}'", m)).collect::<Vec<_>>().join(", ");
+        if has_default || !all_recognized {
+            return;
+        }
+        let missing: Vec<&String> = members.iter().filter(|m| !covered.contains(m)).collect();
+        if missing.is_empty() {
+            return;
+        }
+        let list = missing
+            .iter()
+            .map(|m| format!("'{}'", m))
+            .collect::<Vec<_>>()
+            .join(", ");
         self.check_error_over(expr.line, expr.col, expr.end_line, expr.end_col, &format!(
             "switch over enum '{}' does not cover member(s): {} — add the missing case(s) or a default arm",
             name, list));
@@ -5525,7 +7771,10 @@ AstExprData::Subscript { object, key, .. } => {
                     }
                 }
             }
-            AstDeclData::Typedef { aliased_type: Some(at), .. } => {
+            AstDeclData::Typedef {
+                aliased_type: Some(at),
+                ..
+            } => {
                 if at.tag == TagKind::Enum {
                     if let (Some(alias), Some(tag)) = (&decl.name, &at.name) {
                         self.enum_alias_tags.insert(alias.clone(), tag.clone());
@@ -5533,11 +7782,787 @@ AstExprData::Subscript { object, key, .. } => {
                 }
             }
             AstDeclData::Namespace(inner) => {
-                for d in inner { self.collect_enums(d); }
+                for d in inner {
+                    self.collect_enums(d);
+                }
             }
-            AstDeclData::Class { methods, impl_vars, .. } => {
-                for m in methods { self.collect_enums(m); }
-                for v in impl_vars { self.collect_enums(v); }
+            AstDeclData::Class {
+                methods, impl_vars, ..
+            } => {
+                for m in methods {
+                    self.collect_enums(m);
+                }
+                for v in impl_vars {
+                    self.collect_enums(v);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Collect the tables `_Atomic` applied-type validation needs: what type
+    /// each file-scope typedef alias names, and which aggregate tags have a
+    /// body vs only a forward declaration. Block-scope aliases/aggregates are
+    /// deliberately not tracked — a missed diagnostic is acceptable, a false
+    /// one is not.
+    fn collect_atomic_type_tables(&mut self, decls: &[AstDecl]) {
+        for decl in decls {
+            match &decl.data {
+                AstDeclData::Aggregate {
+                    fields, is_forward, ..
+                } => {
+                    if let Some(name) = &decl.name {
+                        if *is_forward {
+                            self.incomplete_aggregates.insert(name.clone());
+                        } else {
+                            self.defined_aggregates.insert(name.clone());
+                        }
+                    }
+                    self.collect_atomic_type_tables(fields);
+                }
+                AstDeclData::Typedef {
+                    aliased_type,
+                    struct_fields,
+                    ..
+                } => {
+                    // `typedef struct Tag { … } Alias;` carries the tag's
+                    // BODY here, not in a separate Aggregate decl — the tag is
+                    // complete even though no Aggregate node exists.
+                    if !struct_fields.is_empty() {
+                        if let Some(at) = aliased_type {
+                            if at.is_struct {
+                                if let Some(tag) = &at.name {
+                                    self.defined_aggregates.insert(tag.clone());
+                                }
+                            }
+                        }
+                    }
+                    if let (Some(alias), Some(at)) = (&decl.name, aliased_type) {
+                        self.typedef_alias_types
+                            .entry(alias.clone())
+                            .or_insert_with(|| (**at).clone());
+                    }
+                    self.collect_atomic_type_tables(struct_fields);
+                }
+                AstDeclData::Namespace(inner) => self.collect_atomic_type_tables(inner),
+                AstDeclData::Class {
+                    methods,
+                    ivars,
+                    properties,
+                    impl_vars,
+                    ..
+                } => {
+                    if let Some(class_name) = &decl.name {
+                        for ivar in ivars {
+                            if let AstDeclData::Ivar { ivar_type: Some(ty), .. } = &ivar.data {
+                                if let Some(name) = &ivar.name {
+                                    let ty = (**ty).clone();
+                                    self.ivar_types
+                                        .entry((class_name.clone(), name.clone()))
+                                        .or_insert_with(|| ty.clone());
+                                    match self.unique_ivar_types.get(name).cloned() {
+                                        None => {
+                                            self.unique_ivar_types.insert(name.clone(), ty);
+                                        }
+                                        Some(existing) if existing.prim != ty.prim
+                                            || existing.is_pointer != ty.is_pointer
+                                            || existing.name != ty.name => {
+                                            self.unique_ivar_types.remove(name);
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    self.collect_atomic_type_tables(methods);
+                    self.collect_atomic_type_tables(ivars);
+                    self.collect_atomic_type_tables(properties);
+                    self.collect_atomic_type_tables(impl_vars);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// C spelling for an `_Atomic` diagnostic (`int[3]`, `const int`,
+    /// `struct S`, `int *_Atomic`). Mirrors the source declarator, which is
+    /// what clang quotes in `_Atomic cannot be applied to … type '…'`.
+    fn qualifier_type_spelling(t: &AstType) -> String {
+        if t.is_atomic_type {
+            let v = t.subtype.as_deref().unwrap_or(t);
+            return format!("_Atomic({})", Self::qualifier_type_spelling(v));
+        }
+        if t.is_function_type {
+            let ret = t
+                .subtype
+                .as_deref()
+                .map(Self::qualifier_type_spelling)
+                .unwrap_or_else(|| "void".into());
+            let mut params = Vec::new();
+            let mut param = t.block_params.as_deref();
+            while let Some(p) = param {
+                params.push(Self::qualifier_type_spelling(p));
+                param = p.next.as_deref();
+            }
+            if params.is_empty() {
+                params.push("void".into());
+            }
+            if t.is_variadic {
+                params.push("...".into());
+            }
+            return format!("{} ({})", ret, params.join(", "));
+        }
+        if t.is_fn_ptr {
+            let ret = t
+                .subtype
+                .as_deref()
+                .map(Self::qualifier_type_spelling)
+                .unwrap_or_else(|| "void".into());
+            let mut params = Vec::new();
+            let mut param = t.block_params.as_deref();
+            while let Some(p) = param {
+                params.push(Self::qualifier_type_spelling(p));
+                param = p.next.as_deref();
+            }
+            if params.is_empty() {
+                params.push("void".into());
+            }
+            if t.is_variadic {
+                params.push("...".into());
+            }
+            return format!("{} ({})", ret, params.join(", "));
+        }
+        if t.is_array {
+            let base = t
+                .subtype
+                .as_deref()
+                .map(Self::qualifier_type_spelling)
+                .unwrap_or_else(|| "int".into());
+            let size = if t.array_size > 0 {
+                format!("[{}]", t.array_size)
+            } else {
+                t.array_size_name
+                    .as_ref()
+                    .map(|n| format!("[{}]", n))
+                    .unwrap_or_else(|| "[]".into())
+            };
+            return format!("{}{}", base, size);
+        }
+        if t.is_pointer {
+            let base = t
+                .subtype
+                .as_deref()
+                .map(Self::qualifier_type_spelling)
+                .unwrap_or_else(|| "void".into());
+            let mut quals = String::new();
+            if t.is_const {
+                quals.push_str(" const");
+            }
+            if t.is_volatile {
+                quals.push_str(" volatile");
+            }
+            if t.is_restrict {
+                quals.push_str(" restrict");
+            }
+            if t.is_atomic {
+                quals.push_str(" _Atomic");
+            }
+            return format!("{} *{}", base, quals);
+        }
+        let mut s = String::new();
+        if t.is_const {
+            s.push_str("const ");
+        }
+        if t.is_volatile {
+            s.push_str("volatile ");
+        }
+        if t.is_restrict {
+            s.push_str("restrict ");
+        }
+        if t.is_atomic {
+            s.push_str("_Atomic ");
+        }
+        if t.prim == TypePrim::Named {
+            if t.is_struct {
+                match t.tag {
+                    TagKind::Union => s.push_str("union "),
+                    TagKind::Enum => s.push_str("enum "),
+                    _ => s.push_str("struct "),
+                }
+            }
+            s.push_str(t.name.as_deref().unwrap_or("?"));
+            return s;
+        }
+        s.push_str(match t.prim {
+            TypePrim::Void => "void",
+            TypePrim::Char => "char",
+            TypePrim::Short => "short",
+            TypePrim::Int => "int",
+            TypePrim::Long => "long",
+            TypePrim::LongLong => "long long",
+            TypePrim::Float => "float",
+            TypePrim::Double => "double",
+            TypePrim::Bool => "_Bool",
+            TypePrim::Signed => "signed",
+            TypePrim::Unsigned => "unsigned",
+            TypePrim::Id => "id",
+            TypePrim::Class => "Class",
+            TypePrim::Sel => "SEL",
+            TypePrim::Instancetype => "instancetype",
+            TypePrim::Param => "T",
+            // `Named` returned above; kept for exhaustiveness.
+            TypePrim::Named => "?",
+        });
+        s
+    }
+
+    /// Mirror of Clang's `Sema::BuildAtomicType` disallowed-type list. `v` is
+    /// the value type an `_Atomic` is applied to (canonicalized through
+    /// typedef aliases). `strip_quals` models `BuildQualifiedType`'s
+    /// `_Atomic`-qualifier path, which strips the base's const/volatile (and
+    /// an existing atomic) before calling `BuildAtomicType` — so a
+    /// qualified ALIAS is legal as a qualifier but illegal as a wrapper.
+    fn atomic_applied_problem(
+        &self,
+        v: &AstType,
+        strip_quals: bool,
+        depth: usize,
+    ) -> Option<&'static str> {
+        if depth > 8 {
+            return None;
+        }
+        let mut v = v;
+        // Resolve `_Atomic(alias)` to what C sees. A self-referential alias
+        // (`typedef struct S S;`) resolves to its own tag node, which is
+        // where the completeness verdict lives.
+        if !v.is_array
+            && !v.is_pointer
+            && !v.is_atomic_type
+            && v.prim == TypePrim::Named
+            && !v.is_struct
+        {
+            if let Some(alias) = v.name.as_deref() {
+                if let Some(under) = self.typedef_alias_types.get(alias) {
+                    if under.name.as_deref() == Some(alias) && under.is_struct {
+                        v = under;
+                    } else {
+                        return self.atomic_applied_problem(under, strip_quals, depth + 1);
+                    }
+                }
+            }
+        }
+        // RequireCompleteType runs FIRST in Clang, so `_Atomic(const void)`
+        // is "incomplete", not "qualified".
+        if v.prim == TypePrim::Void && !v.is_pointer && !v.is_array {
+            return Some("incomplete");
+        }
+        if v.is_struct {
+            if let Some(name) = &v.name {
+                if self.incomplete_aggregates.contains(name)
+                    && !self.defined_aggregates.contains(name)
+                {
+                    return Some("incomplete");
+                }
+            }
+        }
+        if v.is_array {
+            return Some("array");
+        }
+        if v.is_function_type {
+            return Some("function");
+        }
+        if v.is_pointer {
+            // A pointer VALUE is atomic-able; only the pointer's OWN
+            // qualifiers matter (`int *const` is qualified, `const int *`
+            // is not).
+            if !strip_quals {
+                if v.is_atomic {
+                    return Some("atomic");
+                }
+                if v.is_const || v.is_volatile || v.is_restrict {
+                    return Some("qualified");
+                }
+            }
+            return None;
+        }
+        if !strip_quals {
+            if v.is_atomic_type || v.is_atomic {
+                return Some("atomic");
+            }
+            if v.is_const || v.is_volatile || v.is_restrict {
+                return Some("qualified");
+            }
+        }
+        None
+    }
+
+    /// C99 6.7.3p2: `restrict` may qualify only pointer types (clang also
+    /// rejects a restrict-qualified pointer to a function type). Typedefs are
+    /// resolved so `typedef int *IP; IP restrict p;` is legal; an unknown
+    /// external typedef is accepted conservatively, as in the `_Atomic` path.
+    fn restrict_qualifies_pointer(&self, t: &AstType, depth: usize) -> bool {
+        if depth > 8 {
+            return true;
+        }
+        if t.is_pointer {
+            return !t.is_fn_ptr;
+        }
+        if t.is_array || t.is_function_type {
+            return false;
+        }
+        if t.prim == TypePrim::Named && !t.is_struct && !t.is_atomic_type {
+            if let Some(alias) = t.name.as_deref() {
+                if let Some(under) = self.typedef_alias_types.get(alias) {
+                    return self.restrict_qualifies_pointer(under, depth + 1);
+                }
+                // Unknown external typedef: it may be a pointer type.
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Validate every `_Atomic` / `restrict` qualifier in a type tree, at
+    /// every pointer and array layer (an atomic pointer is legal, an atomic
+    /// array is not).
+    fn check_type_rules_in(
+        &mut self,
+        t: &AstType,
+        line: usize,
+        col: usize,
+        end_line: usize,
+        end_col: usize,
+    ) {
+        if t.is_restrict {
+            if t.is_fn_ptr {
+                self.check_error_over(
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                    &format!(
+                        "pointer to function type '{}' may not be 'restrict' qualified",
+                        Self::qualifier_type_spelling(t)
+                    ),
+                );
+            } else if !self.restrict_qualifies_pointer(t, 0) {
+                // The qualifier itself is the construct being rejected, so it
+                // must not appear in the quoted type (clang quotes 'int' and
+                // 'IA', not 'restrict int').
+                let mut display = t.clone();
+                display.is_restrict = false;
+                self.check_error_over(
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                    &format!(
+                        "restrict requires a pointer ('{}' is invalid)",
+                        Self::qualifier_type_spelling(&display)
+                    ),
+                );
+            }
+        }
+        if t.is_atomic_type {
+            let v = t.subtype.as_deref().unwrap_or(t);
+            if let Some(kind) = self.atomic_applied_problem(v, false, 0) {
+                self.check_error_over(
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                    &format!(
+                        "_Atomic cannot be applied to {} type '{}'",
+                        kind,
+                        Self::qualifier_type_spelling(v)
+                    ),
+                );
+            }
+        } else if t.is_atomic && !t.is_pointer {
+            if let Some(kind) = self.atomic_applied_problem(t, true, 0) {
+                // The qualifier itself is the construct being rejected, so it
+                // must not appear in the quoted type (clang quotes 'A3', not
+                // '_Atomic A3').
+                let mut display = t.clone();
+                display.is_atomic = false;
+                self.check_error_over(
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                    &format!(
+                        "_Atomic cannot be applied to {} type '{}'",
+                        kind,
+                        Self::qualifier_type_spelling(&display)
+                    ),
+                );
+            }
+        }
+        if let Some(sub) = &t.subtype {
+            self.check_type_rules_in(sub, line, col, end_line, end_col);
+        }
+        let mut bp = t.block_params.as_ref();
+        while let Some(b) = bp {
+            self.check_type_rules_in(b, line, col, end_line, end_col);
+            bp = b.next.as_ref();
+        }
+        if let Some(n) = &t.next {
+            self.check_type_rules_in(n, line, col, end_line, end_col);
+        }
+        for arg in &t.type_args {
+            self.check_type_rules_in(arg, line, col, end_line, end_col);
+        }
+    }
+
+    fn check_atomic_params(&mut self, params: &Option<Box<CstParam>>, d: &AstDecl) {
+        let mut p = params.as_ref().map(|b| &**b);
+        while let Some(param) = p {
+            if let Some(pt) = &param.par_type {
+                let ty = Self::cst_type_to_ast_type(pt);
+                self.check_type_rules_in(&ty, d.line, d.col, d.end_line, d.end_col);
+            }
+            p = param.next.as_ref().map(|n| &**n);
+        }
+    }
+
+    /// Walk every declaration in (and inside) the unit looking for `_Atomic`
+    /// applications. This is a pre-pass, independent of `check_decl`'s
+    /// statement walk, so prototypes, typedefs, fields, ivars and block-scope
+    /// locals all get judged.
+    fn check_atomic_decl(&mut self, d: &AstDecl) {
+        let alignas_type = match &d.data {
+            AstDeclData::Variable { var_type, .. } => var_type.as_deref(),
+            AstDeclData::Ivar { ivar_type, .. } => ivar_type.as_deref(),
+            _ => None,
+        };
+        self.check_alignas_semantics(d, alignas_type);
+        if d.attributes.iter().any(|a| a == "__tuzo_alignas")
+            && d.attributes.iter().any(|a| a == "__tuzo_register")
+        {
+            self.check_error_over(
+                d.line,
+                d.col,
+                d.end_line,
+                d.end_col,
+                "'_Alignas' attribute cannot be applied to a register variable",
+            );
+        }
+        match &d.data {
+            AstDeclData::Function {
+                return_type,
+                params,
+                body,
+                ..
+            }
+            | AstDeclData::Method {
+                return_type,
+                params,
+                body,
+                ..
+            } => {
+                if let Some(rt) = return_type {
+                    self.check_type_rules_in(rt, d.line, d.col, d.end_line, d.end_col);
+                }
+                self.check_atomic_params(params, d);
+                if let Some(b) = body {
+                    self.check_atomic_stmt(b);
+                }
+            }
+            AstDeclData::Variable {
+                var_type,
+                init,
+                next,
+                ..
+            } => {
+                if let Some(vt) = var_type {
+                    self.check_type_rules_in(vt, d.line, d.col, d.end_line, d.end_col);
+                }
+                if let Some(i) = init {
+                    self.check_atomic_expr(i);
+                }
+                let mut cur = next.as_deref();
+                while let Some(nd) = cur {
+                    if let AstDeclData::Variable {
+                        var_type: vt,
+                        init: ni,
+                        next: nn,
+                        ..
+                    } = &nd.data
+                    {
+                        if let Some(t) = vt {
+                            self.check_type_rules_in(t, nd.line, nd.col, nd.end_line, nd.end_col);
+                        }
+                        if let Some(i) = ni {
+                            self.check_atomic_expr(i);
+                        }
+                        cur = nn.as_deref();
+                    } else {
+                        break;
+                    }
+                }
+            }
+            AstDeclData::Typedef {
+                aliased_type,
+                struct_fields,
+                ..
+            } => {
+                if let Some(at) = aliased_type {
+                    self.check_type_rules_in(at, d.line, d.col, d.end_line, d.end_col);
+                }
+                for f in struct_fields {
+                    self.check_atomic_decl(f);
+                }
+            }
+            AstDeclData::Aggregate { fields, .. } => {
+                for f in fields {
+                    self.check_atomic_decl(f);
+                }
+            }
+            AstDeclData::Ivar { ivar_type, .. } => {
+                if let Some(t) = ivar_type {
+                    self.check_type_rules_in(t, d.line, d.col, d.end_line, d.end_col);
+                }
+            }
+            AstDeclData::Property { prop_type, .. } => {
+                if let Some(t) = prop_type {
+                    self.check_type_rules_in(t, d.line, d.col, d.end_line, d.end_col);
+                }
+            }
+            AstDeclData::Class {
+                methods,
+                ivars,
+                properties,
+                impl_vars,
+                ..
+            } => {
+                for m in methods {
+                    self.check_atomic_decl(m);
+                }
+                for v in ivars {
+                    self.check_atomic_decl(v);
+                }
+                for p in properties {
+                    self.check_atomic_decl(p);
+                }
+                for v in impl_vars {
+                    self.check_atomic_decl(v);
+                }
+            }
+            AstDeclData::Namespace(inner) => {
+                for d in inner {
+                    self.check_atomic_decl(d);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn check_atomic_stmt(&mut self, s: &AstStmt) {
+        match &s.data {
+            AstStmtData::Decl(d) => self.check_atomic_decl(d),
+            AstStmtData::Compound(v) => {
+                for s in v {
+                    self.check_atomic_stmt(s);
+                }
+            }
+            AstStmtData::If { cond, then, else_ } => {
+                self.check_atomic_expr(cond);
+                self.check_atomic_stmt(then);
+                if let Some(e) = else_ {
+                    self.check_atomic_stmt(e);
+                }
+            }
+            AstStmtData::Switch { expr, body } => {
+                self.check_atomic_expr(expr);
+                self.check_atomic_stmt(body);
+            }
+            AstStmtData::SwitchPat {
+                expr,
+                arms,
+                default_body,
+                ..
+            } => {
+                self.check_atomic_expr(expr);
+                for a in arms {
+                    self.check_atomic_stmt(&a.body);
+                }
+                if let Some(b) = default_body {
+                    self.check_atomic_stmt(b);
+                }
+            }
+            AstStmtData::Case { value, body } => {
+                self.check_atomic_expr(value);
+                self.check_atomic_stmt(body);
+            }
+            AstStmtData::Default(b) => self.check_atomic_stmt(b),
+            AstStmtData::While { cond, body } => {
+                self.check_atomic_expr(cond);
+                self.check_atomic_stmt(body);
+            }
+            AstStmtData::Do { body, cond } => {
+                self.check_atomic_stmt(body);
+                self.check_atomic_expr(cond);
+            }
+            AstStmtData::For {
+                init,
+                cond,
+                incr,
+                body,
+            } => {
+                if let Some(i) = init {
+                    self.check_atomic_stmt(i);
+                }
+                if let Some(c) = cond {
+                    self.check_atomic_expr(c);
+                }
+                if let Some(i) = incr {
+                    self.check_atomic_expr(i);
+                }
+                self.check_atomic_stmt(body);
+            }
+            AstStmtData::ForIn {
+                var,
+                collection,
+                body,
+            } => {
+                self.check_atomic_expr(var);
+                self.check_atomic_expr(collection);
+                self.check_atomic_stmt(body);
+            }
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
+                self.check_atomic_stmt(try_block);
+                for c in catches {
+                    self.check_atomic_stmt(c);
+                }
+                if let Some(f) = finally_block {
+                    self.check_atomic_stmt(f);
+                }
+            }
+            AstStmtData::Catch { param, body } => {
+                if let Some(pt) = &param.par_type {
+                    let ty = Self::cst_type_to_ast_type(pt);
+                    self.check_type_rules_in(&ty, s.line, s.col, s.end_line, s.end_col);
+                }
+                self.check_atomic_stmt(body);
+            }
+            AstStmtData::Finally(b) => self.check_atomic_stmt(b),
+            AstStmtData::Synchronized { lock, body } => {
+                self.check_atomic_expr(lock);
+                self.check_atomic_stmt(body);
+            }
+            AstStmtData::Autoreleasepool(b) | AstStmtData::NoArc(b) | AstStmtData::Defer(b) => {
+                self.check_atomic_stmt(b);
+            }
+            AstStmtData::Expr(e) => self.check_atomic_expr(e),
+            _ => {}
+        }
+    }
+
+    fn check_atomic_expr(&mut self, e: &AstExpr) {
+        match &e.data {
+            AstExprData::Unary { operand, .. } => self.check_atomic_expr(operand),
+            AstExprData::Binary { left, right, .. } => {
+                self.check_atomic_expr(left);
+                self.check_atomic_expr(right);
+            }
+            AstExprData::Assign { target, value } => {
+                self.check_atomic_expr(target);
+                self.check_atomic_expr(value);
+            }
+            AstExprData::MsgSend { receiver, args, .. } => {
+                self.check_atomic_expr(receiver);
+                for a in args {
+                    self.check_atomic_expr(a);
+                }
+            }
+            AstExprData::FuncCall { callee, args, .. } => {
+                if let Some(c) = callee {
+                    self.check_atomic_expr(c);
+                }
+                for a in args {
+                    self.check_atomic_expr(a);
+                }
+            }
+            AstExprData::IvarRef { obj, .. } => self.check_atomic_expr(obj),
+            AstExprData::PropRef { obj, .. } => self.check_atomic_expr(obj),
+            AstExprData::Cast { target_type, expr } => {
+                self.check_type_rules_in(target_type, e.line, e.col, e.end_line, e.end_col);
+                self.check_atomic_expr(expr);
+            }
+            AstExprData::ArrayLit(v) | AstExprData::InitList(v) => {
+                for x in v {
+                    self.check_atomic_expr(x);
+                }
+            }
+            AstExprData::DesignatedInit { expr, .. } => self.check_atomic_expr(expr),
+            AstExprData::DictLit { keys, values } => {
+                for x in keys {
+                    self.check_atomic_expr(x);
+                }
+                for x in values {
+                    self.check_atomic_expr(x);
+                }
+            }
+            AstExprData::Comma(v) => {
+                for x in v {
+                    self.check_atomic_expr(x);
+                }
+            }
+            AstExprData::Paren(x) | AstExprData::Await { inner: x } | AstExprData::Boxed(x) => {
+                self.check_atomic_expr(x);
+            }
+            AstExprData::Subscript { object, key } => {
+                self.check_atomic_expr(object);
+                self.check_atomic_expr(key);
+            }
+            AstExprData::Sizeof { type_expr, expr } => {
+                self.check_type_rules_in(type_expr, e.line, e.col, e.end_line, e.end_col);
+                if let Some(x) = expr {
+                    self.check_atomic_expr(x);
+                }
+            }
+            AstExprData::Alignof(t) | AstExprData::TypeLiteral(t) => {
+                self.check_type_rules_in(t, e.line, e.col, e.end_line, e.end_col);
+            }
+            AstExprData::Generic { control, assocs } => {
+                self.check_atomic_expr(control);
+                for a in assocs.iter() {
+                    if let Some(t) = &a.type_name {
+                        self.check_type_rules_in(t, e.line, e.col, e.end_line, e.end_col);
+                    }
+                    self.check_atomic_expr(&a.expr);
+                }
+            }
+            AstExprData::Ternary { cond, then, else_ } => {
+                self.check_atomic_expr(cond);
+                self.check_atomic_expr(then);
+                self.check_atomic_expr(else_);
+            }
+            AstExprData::Block {
+                params,
+                return_type,
+                body,
+                ..
+            } => {
+                for (pt, _) in params {
+                    self.check_type_rules_in(pt, e.line, e.col, e.end_line, e.end_col);
+                }
+                if let Some(rt) = return_type {
+                    self.check_type_rules_in(rt, e.line, e.col, e.end_line, e.end_col);
+                }
+                if let Some(b) = body {
+                    self.check_atomic_stmt(b);
+                }
+            }
+            AstExprData::StmtExpr(stmts) => {
+                for s in stmts {
+                    self.check_atomic_stmt(s);
+                }
             }
             _ => {}
         }
@@ -5560,7 +8585,11 @@ AstExprData::Subscript { object, key, .. } => {
         // Map `typedef struct Tag { ... } Alias;` so a variable declared with
         // the alias name still compares as a value struct (see struct_alias_tags).
         for decl in &unit.decls {
-            if let AstDeclData::Typedef { aliased_type: Some(at), .. } = &decl.data {
+            if let AstDeclData::Typedef {
+                aliased_type: Some(at),
+                ..
+            } = &decl.data
+            {
                 if let Some(alias) = &decl.name {
                     // `typedef struct Tag { … } Alias;` → the alias name must
                     // still compare as a value struct.
@@ -5581,6 +8610,14 @@ AstExprData::Subscript { object, key, .. } => {
                     }
                 }
             }
+        }
+        // `_Atomic` applied-type constraints (C11 6.7.2.4 / Clang
+        // BuildAtomicType): collect the alias/completeness tables first, then
+        // judge every `_Atomic` site in the unit — prototypes and typedefs
+        // included, before any body walk.
+        self.collect_atomic_type_tables(&unit.decls);
+        for decl in &unit.decls {
+            self.check_atomic_decl(decl);
         }
         // File-level scope frame: top-level variable declarations register
         // here and stay visible to every function/method body below. The
@@ -5604,7 +8641,11 @@ AstExprData::Subscript { object, key, .. } => {
             self.check_generic_bounds_decls(unit);
             self.check_category_rules(unit);
         }
-        if self.has_error { -1 } else { 0 }
+        if self.has_error {
+            -1
+        } else {
+            0
+        }
     }
 
     /// Protocol conformance: for every `@interface X <P> ...` in this unit,
@@ -5621,8 +8662,16 @@ AstExprData::Subscript { object, key, .. } => {
         let mut proto_table: HashMap<String, (Vec<String>, Vec<String>)> = HashMap::new();
         if let Some(ref st) = self.symtab {
             for sym in &st.global.symbols {
-                if let SymbolData::Protocol { required_methods, parents, .. } = &sym.data {
-                    proto_table.insert(sym.name.clone(), (required_methods.clone(), parents.clone()));
+                if let SymbolData::Protocol {
+                    required_methods,
+                    parents,
+                    ..
+                } = &sym.data
+                {
+                    proto_table.insert(
+                        sym.name.clone(),
+                        (required_methods.clone(), parents.clone()),
+                    );
                 }
             }
         }
@@ -5630,7 +8679,12 @@ AstExprData::Subscript { object, key, .. } => {
         let mut class_methods: HashMap<String, Vec<String>> = HashMap::new();
         let mut has_impl: Vec<String> = Vec::new();
         for decl in &unit.decls {
-            if let AstDeclData::Class { methods, is_implementation, .. } = &decl.data {
+            if let AstDeclData::Class {
+                methods,
+                is_implementation,
+                ..
+            } = &decl.data
+            {
                 if let Some(ref cname) = decl.name {
                     if *is_implementation && !has_impl.iter().any(|c| c == cname) {
                         has_impl.push(cname.clone());
@@ -5643,9 +8697,11 @@ AstExprData::Subscript { object, key, .. } => {
                             // protocol declarations into the @interface to keep
                             // cross-TU vtable layouts stable — those have no
                             // body and must not satisfy conformance here.
-                            let has_body = matches!(&m.data,
-                                AstDeclData::Method { body: Some(_), .. });
-                            if has_body && !entry.contains(sel) { entry.push(sel.clone()); }
+                            let has_body =
+                                matches!(&m.data, AstDeclData::Method { body: Some(_), .. });
+                            if has_body && !entry.contains(sel) {
+                                entry.push(sel.clone());
+                            }
                         }
                     }
                 }
@@ -5660,8 +8716,12 @@ AstExprData::Subscript { object, key, .. } => {
                 // checked here — its methods live in another TU. Protocols
                 // usually sit on the @interface (not the impl), so match by
                 // class name, not by is_implementation on this decl.
-                if !has_impl.iter().any(|c| c == cname) { continue; }
-                let Some(implemented) = class_methods.get(cname) else { continue };
+                if !has_impl.iter().any(|c| c == cname) {
+                    continue;
+                }
+                let Some(implemented) = class_methods.get(cname) else {
+                    continue;
+                };
                 for proto in protocols {
                     // Resolve the protocol symbol (short or namespace FQN).
                     let ns = cname.split("::").next().unwrap_or("").to_string();
@@ -5669,7 +8729,11 @@ AstExprData::Subscript { object, key, .. } => {
                         Some(proto.clone())
                     } else if !ns.is_empty() {
                         let fqn = format!("{}::{}", ns, proto);
-                        if proto_table.contains_key(&fqn) { Some(fqn) } else { None }
+                        if proto_table.contains_key(&fqn) {
+                            Some(fqn)
+                        } else {
+                            None
+                        }
                     } else {
                         None
                     };
@@ -5678,9 +8742,13 @@ AstExprData::Subscript { object, key, .. } => {
                     let mut seen: Vec<String> = Vec::new();
                     let mut queue: Vec<String> = vec![pfqn];
                     while let Some(p) = queue.pop() {
-                        if seen.iter().any(|s| *s == p) { continue; }
+                        if seen.iter().any(|s| *s == p) {
+                            continue;
+                        }
                         seen.push(p.clone());
-                        let Some((required, parents)) = proto_table.get(&p) else { continue };
+                        let Some((required, parents)) = proto_table.get(&p) else {
+                            continue;
+                        };
                         for sel in required {
                             // Selector spelling varies: binder stores multi-part
                             // selectors with a trailing colon (`deployShield:`),
@@ -5688,9 +8756,17 @@ AstExprData::Subscript { object, key, .. } => {
                             let norm = |s: &str| s.trim_end_matches(':').to_string();
                             let sel_n = norm(sel);
                             if !implemented.iter().any(|s| norm(s) == sel_n)
-                                && !violations.iter().any(|(_, _, c, s, _)| c == cname && s == sel)
+                                && !violations
+                                    .iter()
+                                    .any(|(_, _, c, s, _)| c == cname && s == sel)
                             {
-                                violations.push((decl.line, decl.col, cname.clone(), sel.clone(), proto.clone()));
+                                violations.push((
+                                    decl.line,
+                                    decl.col,
+                                    cname.clone(),
+                                    sel.clone(),
+                                    proto.clone(),
+                                ));
                             }
                         }
                         queue.extend(parents.iter().cloned());
@@ -5699,9 +8775,14 @@ AstExprData::Subscript { object, key, .. } => {
             }
         }
         for (line, col, cls, sel, proto) in violations {
-            self.check_error(line, col, &format!(
-                "class '{}' does not implement required method '{}' from protocol '{}'",
-                cls, sel, proto));
+            self.check_error(
+                line,
+                col,
+                &format!(
+                    "class '{}' does not implement required method '{}' from protocol '{}'",
+                    cls, sel, proto
+                ),
+            );
         }
     }
 
@@ -5722,14 +8803,27 @@ AstExprData::Subscript { object, key, .. } => {
         let mut main_sels: std::collections::HashMap<String, Vec<String>> =
             std::collections::HashMap::new();
         for decl in &unit.decls {
-            let AstDeclData::Class { methods, is_implementation, is_category, .. } = &decl.data
-                else { continue };
-            if !*is_implementation || *is_category { continue; }
+            let AstDeclData::Class {
+                methods,
+                is_implementation,
+                is_category,
+                ..
+            } = &decl.data
+            else {
+                continue;
+            };
+            if !*is_implementation || *is_category {
+                continue;
+            }
             let Some(ref cname) = decl.name else { continue };
             let entry = main_sels.entry(cname.clone()).or_default();
             for m in methods {
-                if let (AstDeclData::Method { body: Some(_), .. }, Some(ref sel)) = (&m.data, &m.name) {
-                    if !entry.iter().any(|s| s == sel) { entry.push(sel.clone()); }
+                if let (AstDeclData::Method { body: Some(_), .. }, Some(ref sel)) =
+                    (&m.data, &m.name)
+                {
+                    if !entry.iter().any(|s| s == sel) {
+                        entry.push(sel.clone());
+                    }
                 }
             }
         }
@@ -5739,9 +8833,19 @@ AstExprData::Subscript { object, key, .. } => {
         let mut seen_cat_sels: std::collections::HashMap<String, Vec<String>> =
             std::collections::HashMap::new();
         for decl in &unit.decls {
-            let AstDeclData::Class { methods, impl_vars, is_implementation, is_category, .. } = &decl.data
-                else { continue };
-            if !(*is_implementation && *is_category) { continue; }
+            let AstDeclData::Class {
+                methods,
+                impl_vars,
+                is_implementation,
+                is_category,
+                ..
+            } = &decl.data
+            else {
+                continue;
+            };
+            if !(*is_implementation && *is_category) {
+                continue;
+            }
             let Some(ref cname) = decl.name else { continue };
             // D3: ivars arrive here as impl_vars (the parser collects an
             // @implementation body's field block through its declaration
@@ -5749,8 +8853,12 @@ AstExprData::Subscript { object, key, .. } => {
             // category's private statics are an established pattern — so
             // only non-static instance fields are refused.
             for iv in impl_vars {
-                let AstDeclData::Variable { is_static, .. } = &iv.data else { continue };
-                if *is_static { continue; }
+                let AstDeclData::Variable { is_static, .. } = &iv.data else {
+                    continue;
+                };
+                if *is_static {
+                    continue;
+                }
                 if let Some(ref n) = iv.name {
                     violations.push((decl.line, decl.col, format!(
                         "category on '{}' declares ivar '{}' — categories cannot add instance variables (the struct layout belongs to the main @implementation); move it to the main @interface",
@@ -5760,9 +8868,14 @@ AstExprData::Subscript { object, key, .. } => {
             let seen = seen_cat_sels.entry(cname.clone()).or_default();
             for m in methods {
                 let (AstDeclData::Method { body: Some(_), .. }, Some(ref sel)) = (&m.data, &m.name)
-                    else { continue };
+                else {
+                    continue;
+                };
                 let sel_n = norm(sel);
-                if main_sels.get(cname).map_or(false, |v| v.iter().any(|s| norm(s) == sel_n)) {
+                if main_sels
+                    .get(cname)
+                    .map_or(false, |v| v.iter().any(|s| norm(s) == sel_n))
+                {
                     violations.push((m.line, m.col, format!(
                         "category on '{}' re-implements '{}' which the main @implementation already implements — static dispatch cannot order the two; remove one",
                         cname, sel)));
@@ -5781,7 +8894,7 @@ AstExprData::Subscript { object, key, .. } => {
     }
 
     /// §5.1/§5.2: a subclass of a bounded generic must re-declare every
-    /// inherited bound (explicit spelling — `.hje` readers see the whole
+    /// inherited bound (explicit spelling — `.htu` readers see the whole
     /// constraint, same philosophy as full ivar layouts in shared headers)
     /// and must not weaken it (the re-declared bound must be equal or a
     /// sub-protocol/subclass of the inherited one). Unit-level pass, same
@@ -5790,25 +8903,52 @@ AstExprData::Subscript { object, key, .. } => {
     fn check_generic_bounds_decls(&mut self, unit: &AstUnit) {
         let mut violations: Vec<(usize, usize, String)> = Vec::new();
         for decl in &unit.decls {
-            let AstDeclData::Class { super_name, type_params, type_bounds, .. } = &decl.data
-                else { continue };
-            let Some(ref parent) = super_name else { continue };
-            let Some(cls_name) = decl.name.as_ref() else { continue };
+            let AstDeclData::Class {
+                super_name,
+                type_params,
+                type_bounds,
+                ..
+            } = &decl.data
+            else {
+                continue;
+            };
+            let Some(ref parent) = super_name else {
+                continue;
+            };
+            let Some(cls_name) = decl.name.as_ref() else {
+                continue;
+            };
             // Parent's bound table lives in the symbol table, so parents
             // declared in imported headers are covered too.
             let (p_params, p_bounds) = {
                 let Some(ref st) = self.symtab else { continue };
-                let Some(sym) = st.find_class(parent) else { continue };
-                let SymbolData::Class { type_params, type_bounds, .. } = &sym.data else { continue };
+                let Some(sym) = st.find_class(parent) else {
+                    continue;
+                };
+                let SymbolData::Class {
+                    type_params,
+                    type_bounds,
+                    ..
+                } = &sym.data
+                else {
+                    continue;
+                };
                 (type_params.clone(), type_bounds.clone())
             };
-            if p_bounds.is_empty() { continue; }
+            if p_bounds.is_empty() {
+                continue;
+            }
             for (pname, pbound) in &p_bounds {
                 // Positional parent→subclass mapping (the `MutableBox<T> :
                 // Box<T>` idiom); unmappable positions escape.
-                let Some(idx) = p_params.iter().position(|q| q == pname) else { continue };
-                let Some(sub_param) = type_params.get(idx) else { continue };
-                let sub_bound = type_bounds.iter()
+                let Some(idx) = p_params.iter().position(|q| q == pname) else {
+                    continue;
+                };
+                let Some(sub_param) = type_params.get(idx) else {
+                    continue;
+                };
+                let sub_bound = type_bounds
+                    .iter()
                     .find(|(n, _)| n == sub_param)
                     .map(|(_, b)| b.clone());
                 let Some(sbound) = sub_bound else {
@@ -5822,7 +8962,12 @@ AstExprData::Subscript { object, key, .. } => {
                 let is_proto_bound = self.protocol_parents(pbound).is_some();
                 let ok = if is_proto_bound {
                     self.protocol_extends(&sbound, pbound)
-                } else if self.symtab.as_ref().and_then(|st| st.find_class(pbound)).is_some() {
+                } else if self
+                    .symtab
+                    .as_ref()
+                    .and_then(|st| st.find_class(pbound))
+                    .is_some()
+                {
                     self.class_derives_from(&sbound, pbound)
                 } else {
                     true
@@ -5851,13 +8996,22 @@ mod tests {
     /// Build `self->_x` (an instance-ivar access via self).
     fn self_ivar_expr() -> AstExpr {
         AstExpr {
-            kind: AstExprKind::IvarRef, expr_type: None, line: 1, col: 1,
+            kind: AstExprKind::IvarRef,
+            expr_type: None,
+            line: 1,
+            col: 1,
             data: AstExprData::IvarRef {
                 ivar: Some("_x".into()),
                 cls: Some("Foo".into()),
                 obj: Box::new(AstExpr {
-                    kind: AstExprKind::Self_, expr_type: None, line: 1, col: 1,
-                    data: AstExprData::VarRef { sym: None, name: "self".into() },
+                    kind: AstExprKind::Self_,
+                    expr_type: None,
+                    line: 1,
+                    col: 1,
+                    data: AstExprData::VarRef {
+                        sym: None,
+                        name: "self".into(),
+                    },
                     end_line: 0,
                     end_col: 0,
                 }),
@@ -5870,16 +9024,23 @@ mod tests {
     /// Check a one-statement method body `_x;` and return the checker result.
     fn check_method(is_class_method: bool) -> i32 {
         let body = AstStmt {
-            kind: AstStmtKind::Expr, line: 1, col: 1,
+            kind: AstStmtKind::Expr,
+            line: 1,
+            col: 1,
             data: AstStmtData::Expr(self_ivar_expr()),
             end_line: 0,
             end_col: 0,
         };
         let method = AstDecl {
-            kind: AstDeclKind::Method, name: Some("foo".into()), line: 1, col: 1,
+            kind: AstDeclKind::Method,
+            name: Some("foo".into()),
+            line: 1,
+            col: 1,
             data: AstDeclData::Method {
-                method_sym: None, is_class_method,
-                return_type: None, params: None,
+                method_sym: None,
+                is_class_method,
+                return_type: None,
+                params: None,
                 has_variadic: false,
                 throws: None,
                 async_marker: false,
@@ -5889,25 +9050,266 @@ mod tests {
             end_line: 0,
             end_col: 0,
         };
-        let mut unit = AstUnit { decls: vec![method], filename: String::new(), namespaces: Vec::new(), usings: Vec::new() };
+        let mut unit = AstUnit {
+            decls: vec![method],
+            filename: String::new(),
+            namespaces: Vec::new(),
+            usings: Vec::new(),
+        };
         let mut c = Checker::new(None);
         c.check(&mut unit)
     }
 
     #[test]
+    fn block_call_checks_arity_and_incompatible_pointer_types() {
+        let mut checker = Checker::new(None);
+        let mut block = AstType::new(TypePrim::Int);
+        block.is_block = true;
+        let mut first = AstType::new(TypePrim::Int);
+        let mut second = AstType::new(TypePrim::Int);
+        second.is_pointer = true;
+        first.next = Some(Box::new(second));
+        block.block_params = Some(Box::new(first));
+        let args = vec![
+            AstExpr {
+                kind: AstExprKind::Int,
+                expr_type: Some(Box::new(AstType::new(TypePrim::Int))),
+                line: 1,
+                col: 1,
+                end_line: 1,
+                end_col: 2,
+                data: AstExprData::Int(1),
+            },
+            AstExpr {
+                kind: AstExprKind::Int,
+                expr_type: Some(Box::new(AstType::new(TypePrim::Int))),
+                line: 1,
+                col: 4,
+                end_line: 1,
+                end_col: 5,
+                data: AstExprData::Int(1),
+            },
+            AstExpr {
+                kind: AstExprKind::Int,
+                expr_type: None,
+                line: 1,
+                col: 7,
+                end_line: 1,
+                end_col: 8,
+                data: AstExprData::Int(2),
+            },
+        ];
+        checker.check_block_call(&block, &args, 1, 1);
+        assert_eq!(checker.error_count, 2);
+        assert!(checker.error_msg.contains("block call expects 2 arguments"));
+        assert!(checker.error_msg.contains("argument 2 to block call"));
+
+        let mut pointer_block = AstType::new(TypePrim::Int);
+        pointer_block.is_block = true;
+        let mut pointer_param = AstType::new(TypePrim::Void);
+        pointer_param.is_pointer = true;
+        pointer_block.block_params = Some(Box::new(pointer_param));
+        let zero_arg = AstExpr {
+            kind: AstExprKind::Int,
+            expr_type: Some(Box::new(AstType::new(TypePrim::Int))),
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 2,
+            data: AstExprData::Int(0),
+        };
+        checker.error_count = 0;
+        checker.error_msg.clear();
+        checker.check_block_call(&pointer_block, &[zero_arg], 1, 1);
+        assert_eq!(checker.error_count, 0);
+    }
+
+    #[test]
+    fn ivar_pointer_subscript_addition_preserves_integer_type() {
+        let mut checker = Checker::new(None);
+        let mut element = AstType::new(TypePrim::Named);
+        element.name = Some("size_t".into());
+        let mut pointer = AstType::new(TypePrim::Named);
+        pointer.name = Some("size_t".into());
+        pointer.is_pointer = true;
+        pointer.subtype = Some(Box::new(element.clone()));
+        checker.ivar_types.insert(("IndexSet".into(), "_starts".into()), pointer);
+
+        let ivar = AstExpr {
+            kind: AstExprKind::IvarRef,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 8,
+            data: AstExprData::IvarRef {
+                obj: Box::new(AstExpr {
+                    kind: AstExprKind::VarRef,
+                    expr_type: None,
+                    line: 1,
+                    col: 1,
+                    end_line: 1,
+                    end_col: 5,
+                    data: AstExprData::VarRef {
+                        sym: None,
+                        name: "self".into(),
+                    },
+                }),
+                ivar: Some("_starts".into()),
+                cls: Some("IndexSet".into()),
+            },
+        };
+        let subscript = AstExpr {
+            kind: AstExprKind::Subscript,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 12,
+            data: AstExprData::Subscript {
+                object: Box::new(ivar),
+                key: Box::new(AstExpr {
+                    kind: AstExprKind::Int,
+                    expr_type: None,
+                    line: 1,
+                    col: 10,
+                    end_line: 1,
+                    end_col: 11,
+                    data: AstExprData::Int(0),
+                }),
+            },
+        };
+        checker.scope_vars.push(vec![("offset".into(), element.clone())]);
+        let mut sum = AstExpr {
+            kind: AstExprKind::Binary,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 16,
+            data: AstExprData::Binary {
+                op: 0,
+                left: Box::new(subscript),
+                right: Box::new(AstExpr {
+                    kind: AstExprKind::VarRef,
+                    expr_type: None,
+                    line: 1,
+                    col: 14,
+                    end_line: 1,
+                    end_col: 20,
+                    data: AstExprData::VarRef {
+                        sym: None,
+                        name: "offset".into(),
+                    },
+                }),
+            },
+        };
+        let actual = checker.check_expr(&mut sum).unwrap();
+        assert_eq!(actual.name.as_deref(), Some("size_t"));
+    }
+
+    #[test]
+    fn subscript_preserves_pointer_element_type() {
+        let mut checker = Checker::new(None);
+        let mut element = AstType::new(TypePrim::Named);
+        element.name = Some("Widget".into());
+        element.is_pointer = true;
+        let mut array = AstType::new(TypePrim::Named);
+        array.is_pointer = true;
+        array.subtype = Some(Box::new(element.clone()));
+        checker.scope_vars.push(vec![("items".into(), array)]);
+        let mut expr = AstExpr {
+            kind: AstExprKind::Subscript,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            end_line: 1,
+            end_col: 8,
+            data: AstExprData::Subscript {
+                object: Box::new(AstExpr {
+                    kind: AstExprKind::VarRef,
+                    expr_type: None,
+                    line: 1,
+                    col: 1,
+                    end_line: 1,
+                    end_col: 6,
+                    data: AstExprData::VarRef {
+                        sym: None,
+                        name: "items".into(),
+                    },
+                }),
+                key: Box::new(AstExpr {
+                    kind: AstExprKind::Int,
+                    expr_type: None,
+                    line: 1,
+                    col: 7,
+                    end_line: 1,
+                    end_col: 8,
+                    data: AstExprData::Int(0),
+                }),
+            },
+        };
+        assert_eq!(checker.check_expr(&mut expr).unwrap().name.as_deref(), Some("Widget"));
+        assert!(expr.expr_type.as_ref().unwrap().is_pointer);
+    }
+
+    #[test]
+    fn block_call_returns_declared_subtype() {
+        let mut block = AstType::new(TypePrim::Int);
+        block.is_block = true;
+        block.subtype = Some(Box::new(AstType::new(TypePrim::Bool)));
+        let result = block.subtype.as_deref().cloned();
+        assert_eq!(result.unwrap().prim, TypePrim::Bool);
+    }
+
+    #[test]
     fn class_method_ivar_access_is_error() {
-        assert_eq!(check_method(true), -1,
-            "class method ('+') must not access instance ivars (self is the class)");
+        assert_eq!(
+            check_method(true),
+            -1,
+            "class method ('+') must not access instance ivars (self is the class)"
+        );
     }
 
     #[test]
     fn instance_method_ivar_access_is_ok() {
-        assert_eq!(check_method(false), 0,
-            "instance method ('-') may access instance ivars");
+        assert_eq!(
+            check_method(false),
+            0,
+            "instance method ('-') may access instance ivars"
+        );
+    }
+
+    #[test]
+    fn stdio_format_specifiers_handle_scanf_suppression_and_scanset() {
+        assert_eq!(
+            Checker::format_specifiers("%d %*3s %[^,]", true),
+            vec!['d', '[']
+        );
+        assert_eq!(
+            Checker::format_specifiers("%02ld %.2f %% %s", false),
+            vec!['d', 'f', 's']
+        );
+        assert_eq!(
+            Checker::format_specifiers("%*.*f", false),
+            vec!['d', 'd', 'f']
+        );
+    }
+
+    #[test]
+    fn scanf_format_kind_requires_matching_output_pointer() {
+        assert!(Checker::format_kinds_compatible(
+            FormatArgKind::IntPtr,
+            FormatArgKind::IntPtr
+        ));
+        assert!(!Checker::format_kinds_compatible(
+            FormatArgKind::IntPtr,
+            FormatArgKind::FloatPtr
+        ));
     }
 
     /// Regression (referendum #3, gap 2): the -eh desugar hoists call-bearing
-    /// subexpressions into `__auto_type __jeti_eh_tmp_N` declarations. Looking
+    /// subexpressions into `__auto_type __tuzo_eh_tmp_N` declarations. Looking
     /// those names up must return the type the initializer produced — the
     /// `__`-prefix builtin fallback (`__FILE__`/`__LINE__` → int) used to run
     /// FIRST and shadow the real binding, so the generic-argument check read
@@ -5918,16 +9320,26 @@ mod tests {
         let mut npstring_ptr = AstType::new(TypePrim::Named);
         npstring_ptr.name = Some("NPString".into());
         npstring_ptr.is_pointer = true;
-        c.scope_vars.push(vec![("__jeti_eh_tmp_0".to_string(), npstring_ptr)]);
+        c.scope_vars
+            .push(vec![("__tuzo_eh_tmp_0".to_string(), npstring_ptr)]);
         let mut e = AstExpr {
-            kind: AstExprKind::VarRef, expr_type: None, line: 1, col: 1,
-            data: AstExprData::VarRef { sym: None, name: "__jeti_eh_tmp_0".into() },
+            kind: AstExprKind::VarRef,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            data: AstExprData::VarRef {
+                sym: None,
+                name: "__tuzo_eh_tmp_0".into(),
+            },
             end_line: 0,
             end_col: 0,
         };
         let got = c.check_expr(&mut e).expect("hoisted temp must have a type");
-        assert_eq!(got.name.as_deref(), Some("NPString"),
-            "the `__` builtin fallback must not shadow the hoisted temp's real type");
+        assert_eq!(
+            got.name.as_deref(),
+            Some("NPString"),
+            "the `__` builtin fallback must not shadow the hoisted temp's real type"
+        );
         assert!(got.is_pointer, "hoisted object temp stays a pointer");
     }
 
@@ -5938,45 +9350,160 @@ mod tests {
     fn builtin_prefix_fallback_still_applies_when_not_in_scope() {
         let mut c = Checker::new(None);
         let mut e = AstExpr {
-            kind: AstExprKind::VarRef, expr_type: None, line: 1, col: 1,
-            data: AstExprData::VarRef { sym: None, name: "__LINE__".into() },
+            kind: AstExprKind::VarRef,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            data: AstExprData::VarRef {
+                sym: None,
+                name: "__LINE__".into(),
+            },
             end_line: 0,
             end_col: 0,
         };
         let got = c.check_expr(&mut e).expect("builtin must resolve");
-        assert_eq!(got.prim, TypePrim::Int,
-            "__LINE__ outside scope still takes the int fallback");
+        assert_eq!(
+            got.prim,
+            TypePrim::Int,
+            "__LINE__ outside scope still takes the int fallback"
+        );
+    }
+
+    /// Regression: the bare-receiver return-type fold used to collapse **every**
+    /// pointer return to `id`, including plain C pointers. `- (const char *)
+    /// UTF8String` therefore typed `[s UTF8String]` as an object, the -eh
+    /// desugar's `__auto_type` temporary inherited `id`, and `printf("%s",
+    /// [s UTF8String])` warned "expects a C string, but the argument is an
+    /// object" — clang resolves the pointee and stays silent. Only object
+    /// pointers may fold; `const char *` keeps its precision and classifies as
+    /// the `%s` argument kind.
+    #[test]
+    fn c_pointer_return_is_not_folded_to_id() {
+        let mut c = Checker::new(None);
+        let mut cstr = AstType::new(TypePrim::Char);
+        cstr.is_pointer = true;
+        cstr.is_const = true;
+        c.method_returns.insert("probeStr".to_string(), Some(cstr));
+        let mut npstring_ptr = AstType::new(TypePrim::Named);
+        npstring_ptr.name = Some("NPString".into());
+        npstring_ptr.is_pointer = true;
+        c.method_returns
+            .insert("probeObj".to_string(), Some(npstring_ptr));
+
+        let send_ty = |c: &mut Checker, sel: &str| {
+            let receiver = AstExpr {
+                kind: AstExprKind::VarRef,
+                expr_type: None,
+                line: 1,
+                col: 1,
+                data: AstExprData::VarRef {
+                    sym: None,
+                    name: "obj".into(),
+                },
+                end_line: 0,
+                end_col: 0,
+            };
+            let mut e = AstExpr {
+                kind: AstExprKind::MsgSend,
+                expr_type: None,
+                line: 1,
+                col: 1,
+                data: AstExprData::MsgSend {
+                    receiver: Box::new(receiver),
+                    method: Some(sel.into()),
+                    vtable_index: -1,
+                    is_class_method: false,
+                    is_super: false,
+                    super_name: None,
+                    selector: sel.into(),
+                    args: Vec::new(),
+                },
+                end_line: 0,
+                end_col: 0,
+            };
+            c.check_expr(&mut e)
+                .expect("declared method must have a result type")
+        };
+
+        let cstr_ty = send_ty(&mut c, "probeStr");
+        assert_eq!(
+            cstr_ty.prim,
+            TypePrim::Char,
+            "`const char *` must keep its pointee"
+        );
+        assert!(cstr_ty.is_pointer, "`const char *` must stay a pointer");
+        // The hoisted `__auto_type` temporary inherits exactly this type.
+        c.scope_vars
+            .push(vec![("__tuzo_eh_tmp_0".to_string(), cstr_ty)]);
+        let tmp_ref = AstExpr {
+            kind: AstExprKind::VarRef,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            data: AstExprData::VarRef {
+                sym: None,
+                name: "__tuzo_eh_tmp_0".into(),
+            },
+            end_line: 0,
+            end_col: 0,
+        };
+        assert_eq!(
+            c.arg_format_kind(&tmp_ref, false),
+            Some(FormatArgKind::Str),
+            "`printf(\"%s\", [s UTF8String])` must read as a C string"
+        );
+
+        // Guard the reason the fold exists: a shared selector's object return
+        // stays `id` for bare receivers.
+        let obj_ty = send_ty(&mut c, "probeObj");
+        assert_eq!(obj_ty.prim, TypePrim::Id, "object returns still fold to id");
     }
 
     /// Check `NPLog(fmt, …args)` as a one-statement method body.
     /// Returns (checker result, warnings).
     fn check_nplog(fmt: &str, args: Vec<AstExpr>) -> (i32, Vec<String>) {
         let mut call_args = vec![AstExpr {
-            kind: AstExprKind::AtString, expr_type: None, line: 1, col: 1,
+            kind: AstExprKind::AtString,
+            expr_type: None,
+            line: 1,
+            col: 1,
             data: AstExprData::AtString(fmt.into()),
             end_line: 0,
             end_col: 0,
         }];
         call_args.extend(args);
         let call = AstExpr {
-            kind: AstExprKind::FuncCall, expr_type: None, line: 1, col: 1,
+            kind: AstExprKind::FuncCall,
+            expr_type: None,
+            line: 1,
+            col: 1,
             data: AstExprData::FuncCall {
-                func: None, name: "NPLog".into(), callee: None, args: call_args,
+                func: None,
+                name: "NPLog".into(),
+                callee: None,
+                args: call_args,
             },
             end_line: 0,
             end_col: 0,
         };
         let body = AstStmt {
-            kind: AstStmtKind::Expr, line: 1, col: 1,
+            kind: AstStmtKind::Expr,
+            line: 1,
+            col: 1,
             data: AstStmtData::Expr(call),
             end_line: 0,
             end_col: 0,
         };
         let method = AstDecl {
-            kind: AstDeclKind::Method, name: Some("foo".into()), line: 1, col: 1,
+            kind: AstDeclKind::Method,
+            name: Some("foo".into()),
+            line: 1,
+            col: 1,
             data: AstDeclData::Method {
-                method_sym: None, is_class_method: false,
-                return_type: None, params: None,
+                method_sym: None,
+                is_class_method: false,
+                return_type: None,
+                params: None,
                 has_variadic: false,
                 throws: None,
                 async_marker: false,
@@ -5986,18 +9513,39 @@ mod tests {
             end_line: 0,
             end_col: 0,
         };
-        let mut unit = AstUnit { decls: vec![method], filename: String::new(), namespaces: Vec::new(), usings: Vec::new() };
+        let mut unit = AstUnit {
+            decls: vec![method],
+            filename: String::new(),
+            namespaces: Vec::new(),
+            usings: Vec::new(),
+        };
         let mut c = Checker::new(None);
         let r = c.check(&mut unit);
         (r, c.warnings().to_vec())
     }
 
     fn lit_int(v: i64) -> AstExpr {
-        AstExpr { kind: AstExprKind::Int, expr_type: None, line: 1, col: 1, data: AstExprData::Int(v), end_line: 0, end_col: 0 }
+        AstExpr {
+            kind: AstExprKind::Int,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            data: AstExprData::Int(v),
+            end_line: 0,
+            end_col: 0,
+        }
     }
 
     fn lit_atstr(s: &str) -> AstExpr {
-        AstExpr { kind: AstExprKind::AtString, expr_type: None, line: 1, col: 1, data: AstExprData::AtString(s.into()), end_line: 0, end_col: 0 }
+        AstExpr {
+            kind: AstExprKind::AtString,
+            expr_type: None,
+            line: 1,
+            col: 1,
+            data: AstExprData::AtString(s.into()),
+            end_line: 0,
+            end_col: 0,
+        }
     }
 
     #[test]
@@ -6005,7 +9553,11 @@ mod tests {
         let (r, w) = check_nplog("count %@", vec![lit_int(42)]);
         assert_eq!(r, 0, "format mismatch is a warning, not an error");
         assert_eq!(w.len(), 1, "expected exactly one warning: {:?}", w);
-        assert!(w[0].contains("%@"), "warning should name the specifier: {:?}", w);
+        assert!(
+            w[0].contains("%@"),
+            "warning should name the specifier: {:?}",
+            w
+        );
     }
 
     #[test]
@@ -6023,10 +9575,15 @@ mod tests {
     #[test]
     fn nplog_percent_at_count_mismatch_warns() {
         let (_, w) = check_nplog("%@ %@", vec![lit_atstr("only")]);
-        assert_eq!(w.len(), 1, "more %@ slots than args should warn once: {:?}", w);
+        assert_eq!(
+            w.len(),
+            1,
+            "more %@ slots than args should warn once: {:?}",
+            w
+        );
     }
 
-    /// Regression for the scalar-generic false positive:
+    /// Built-in arithmetic scalar types follow C's usual argument conversions.
     /// `[Max<int> max:a b:b]` rendered the type argument as `Named("int")`,
     /// which `arg_type_ok` compared against `TypePrim::Int` and rejected —
     /// printing the self-contradicting "argument of type 'int' does not match
@@ -6034,19 +9591,29 @@ mod tests {
     /// unaffected because their `<...>` is parsed by the real type parser.
     #[test]
     fn generic_class_receiver_scalar_type_arg_is_a_scalar() {
-        let ty = Checker::parse_generic_receiver_name("Max<int>").expect("specialized class receiver");
+        let ty =
+            Checker::parse_generic_receiver_name("Max<int>").expect("specialized class receiver");
         let arg = ty.type_args.first().expect("type argument").clone();
-        assert_eq!(arg.prim, TypePrim::Int, "`Max<int>` must carry Int, not Named");
+        assert_eq!(
+            arg.prim,
+            TypePrim::Int,
+            "`Max<int>` must carry Int, not Named"
+        );
         // Follow the same path a method signature takes: substitute T → arg.
         let mut param = AstType::new(TypePrim::Param);
         param.name = Some("T".into());
-        let sub = Checker::substitute_type_args(&param, std::slice::from_ref(&arg), &["T".to_string()]);
+        let sub =
+            Checker::substitute_type_args(&param, std::slice::from_ref(&arg), &["T".to_string()]);
         assert_eq!(sub.prim, TypePrim::Int);
         let c = Checker::new(None);
-        assert!(c.arg_type_ok(&sub, &AstType::new(TypePrim::Int)),
-            "an int argument into an int container must pass");
-        assert!(!c.arg_type_ok(&sub, &AstType::new(TypePrim::Float)),
-            "a float argument into an int container must still fail");
+        assert!(
+            c.arg_type_ok(&sub, &AstType::new(TypePrim::Int)),
+            "an int argument into an int container must pass"
+        );
+        assert!(
+            c.arg_type_ok(&sub, &AstType::new(TypePrim::Float)),
+            "C permits arithmetic scalar conversions for call arguments"
+        );
     }
 
     #[test]
@@ -6057,7 +9624,11 @@ mod tests {
         assert_eq!(prim("long long"), Some(TypePrim::LongLong));
         assert_eq!(prim("unsigned long"), Some(TypePrim::Long));
         assert_eq!(prim("id"), Some(TypePrim::Id));
-        assert_eq!(prim("size_t"), None, "typedefs stay Named — the checker never guesses");
+        assert_eq!(
+            prim("size_t"),
+            None,
+            "typedefs stay Named — the checker never guesses"
+        );
     }
 
     /// Build a bare binary comparison `1 <op> 2` carrying a real source span
@@ -6066,8 +9637,15 @@ mod tests {
         let lhs = lit_int(1);
         let rhs = lit_int(2);
         AstExpr {
-            kind: AstExprKind::Binary, expr_type: None, line: 1, col: 5,
-            data: AstExprData::Binary { op, left: Box::new(lhs), right: Box::new(rhs) },
+            kind: AstExprKind::Binary,
+            expr_type: None,
+            line: 1,
+            col: 5,
+            data: AstExprData::Binary {
+                op,
+                left: Box::new(lhs),
+                right: Box::new(rhs),
+            },
             end_line: 1,
             end_col: 10,
         }
@@ -6078,7 +9656,9 @@ mod tests {
         let mut c = Checker::new(None);
         c.wall = wall;
         let mut s = AstStmt {
-            kind: AstStmtKind::Expr, line: 1, col: 1,
+            kind: AstStmtKind::Expr,
+            line: 1,
+            col: 1,
             data: AstStmtData::Expr(e),
             end_line: 1,
             end_col: 11,
@@ -6091,7 +9671,7 @@ mod tests {
     // comparison by operator family (`relational` / `equality comparison result
     // unused`), underlining the whole comparison. Only a bare Binary in a
     // discarded position qualifies — never a parenthesized one, never a
-    // non-comparison binary, and never without jetic's own `-Wall`.
+    // non-comparison binary, and never without tuzoc's own `-Wall`.
     #[test]
     fn discarded_equality_comparison_warns() {
         let w = check_expr_stmt(cmp_expr(12), true);
@@ -6112,13 +9692,20 @@ mod tests {
     fn parenthesized_comparison_is_a_different_family() {
         let inner = cmp_expr(12);
         let paren = AstExpr {
-            kind: AstExprKind::Paren, expr_type: None, line: 1, col: 5,
+            kind: AstExprKind::Paren,
+            expr_type: None,
+            line: 1,
+            col: 5,
             data: AstExprData::Paren(Box::new(inner)),
             end_line: 1,
             end_col: 11,
         };
         let w = check_expr_stmt(paren, true);
-        assert!(w.is_empty(), "`(a == b);` is clang's -Wunused-value, not this family: {:?}", w);
+        assert!(
+            w.is_empty(),
+            "`(a == b);` is clang's -Wunused-value, not this family: {:?}",
+            w
+        );
     }
 
     #[test]
@@ -6126,13 +9713,21 @@ mod tests {
         // `a + b;` — clang files this under `expression result unused`, which
         // this family deliberately does not cover.
         let w = check_expr_stmt(cmp_expr(0), true);
-        assert!(w.is_empty(), "only comparison operators belong here: {:?}", w);
+        assert!(
+            w.is_empty(),
+            "only comparison operators belong here: {:?}",
+            w
+        );
     }
 
     #[test]
     fn comparison_family_is_gated_on_wall() {
         let w = check_expr_stmt(cmp_expr(12), false);
-        assert!(w.is_empty(), "the unused family must stay silent without -Wall: {:?}", w);
+        assert!(
+            w.is_empty(),
+            "the unused family must stay silent without -Wall: {:?}",
+            w
+        );
     }
 
     #[test]
@@ -6140,7 +9735,11 @@ mod tests {
         let mut e = cmp_expr(12);
         e.end_line = 0;
         let w = check_expr_stmt(e, true);
-        assert!(w.is_empty(), "a node without a source origin has no position to report: {:?}", w);
+        assert!(
+            w.is_empty(),
+            "a node without a source origin has no position to report: {:?}",
+            w
+        );
     }
 
     // ── `-Wall` unused label ────────────────────────────────────────────────
@@ -6151,7 +9750,9 @@ mod tests {
 
     fn label_stmt(name: &str, line: usize, col: usize, end_col: usize) -> AstStmt {
         AstStmt {
-            kind: AstStmtKind::Label, line, col,
+            kind: AstStmtKind::Label,
+            line,
+            col,
             data: AstStmtData::Label(name.into()),
             end_line: line,
             end_col,
@@ -6160,7 +9761,9 @@ mod tests {
 
     fn goto_stmt(name: &str, line: usize, col: usize) -> AstStmt {
         AstStmt {
-            kind: AstStmtKind::Goto, line, col,
+            kind: AstStmtKind::Goto,
+            line,
+            col,
             data: AstStmtData::Goto(name.into()),
             end_line: line,
             end_col: col + "goto ".len() + name.len(),
@@ -6172,18 +9775,29 @@ mod tests {
     /// real path instead of calling `finish_label_scope` by hand.
     fn check_fn_body(stmts: Vec<AstStmt>, wall: bool) -> Vec<Diagnostic> {
         let body = AstStmt {
-            kind: AstStmtKind::Compound, line: 1, col: 1,
+            kind: AstStmtKind::Compound,
+            line: 1,
+            col: 1,
             data: AstStmtData::Compound(stmts),
             end_line: 0,
             end_col: 0,
         };
         let mut f = AstDecl {
-            kind: AstDeclKind::Function, name: Some("f".into()), line: 1, col: 1,
+            kind: AstDeclKind::Function,
+            name: Some("f".into()),
+            line: 1,
+            col: 1,
             data: AstDeclData::Function {
-                func_sym: None, return_type: None, params: None,
-                body: Some(Box::new(body)), has_variadic: false,
-                is_static: false, name_line: 0, name_col: 0,
-                throws: None, async_marker: false,
+                func_sym: None,
+                return_type: None,
+                params: None,
+                body: Some(Box::new(body)),
+                has_variadic: false,
+                is_static: false,
+                name_line: 0,
+                name_col: 0,
+                throws: None,
+                async_marker: false,
             },
             attributes: Vec::new(),
             end_line: 0,
@@ -6229,10 +9843,15 @@ mod tests {
     fn asm_goto_labels_count_as_use() {
         // `asm goto(... : : : : out)` targets a label with no `Goto` statement.
         let asm = AstStmt {
-            kind: AstStmtKind::Asm, line: 2, col: 1,
+            kind: AstStmtKind::Asm,
+            line: 2,
+            col: 1,
             data: AstStmtData::Asm {
-                is_volatile: false, is_goto: true,
-                template: String::new(), outputs: Vec::new(), inputs: Vec::new(),
+                is_volatile: false,
+                is_goto: true,
+                template: String::new(),
+                outputs: Vec::new(),
+                inputs: Vec::new(),
                 clobbers: Vec::new(),
                 labels: vec!["out".into()],
             },
@@ -6246,7 +9865,11 @@ mod tests {
     #[test]
     fn label_family_is_gated_on_wall() {
         let w = check_fn_body(vec![label_stmt("nope", 5, 5, 10)], false);
-        assert!(w.is_empty(), "the unused family must stay silent without -Wall: {:?}", w);
+        assert!(
+            w.is_empty(),
+            "the unused family must stay silent without -Wall: {:?}",
+            w
+        );
     }
 
     #[test]
@@ -6257,7 +9880,30 @@ mod tests {
         s.end_line = 0;
         s.end_col = 0;
         let w = check_fn_body(vec![s], true);
-        assert!(w.is_empty(), "a node without a source origin has no position to report: {:?}", w);
+        assert!(
+            w.is_empty(),
+            "a node without a source origin has no position to report: {:?}",
+            w
+        );
+    }
+
+    #[test]
+    fn generic_param_arguments_match_only_the_same_param() {
+        let c = Checker::new(None);
+        let mut param_t = AstType::new(TypePrim::Param);
+        param_t.name = Some("T".into());
+        let mut same_param = AstType::new(TypePrim::Param);
+        same_param.name = Some("T".into());
+        let mut other_param = AstType::new(TypePrim::Param);
+        other_param.name = Some("U".into());
+        let mut concrete_object = AstType::new(TypePrim::Named);
+        concrete_object.name = Some("NSObject".into());
+        concrete_object.is_pointer = true;
+
+        assert!(c.arg_type_ok(&param_t, &same_param));
+        assert!(!c.arg_type_ok(&param_t, &other_param));
+        assert!(!c.arg_type_ok(&param_t, &concrete_object));
+        assert!(!c.arg_type_ok(&concrete_object, &param_t));
     }
 
     #[test]

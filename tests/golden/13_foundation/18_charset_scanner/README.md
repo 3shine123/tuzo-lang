@@ -1,10 +1,10 @@
 # 18_charset_scanner — NPCharacterSet / NPMutableCharacterSet / NPScanner
 
-**NPCharacterSet** (`include/Foundation/NPCharacterSet.hje/.jeti`) is the
+**NPCharacterSet** (`include/Foundation/NPCharacterSet.htu/.tuzo`) is the
 `NSCharacterSet` port: a 256-entry bitmap (pointer ivar, calloc'd — a
 fixed-size array ivar hits the codegen ivar boundary, NPUUID precedent).
 
-**NPScanner** (`include/Foundation/NPScanner.hje/.jeti`) is the `NSScanner`
+**NPScanner** (`include/Foundation/NPScanner.htu/.tuzo`) is the `NSScanner`
 port: holds a string + scan position; every `scan*` consumes the skip set
 first (default: whitespace + newlines, ObjC-aligned; nil disables skipping)
 and **does not advance on failure**.

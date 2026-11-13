@@ -1,10 +1,10 @@
-#include "jeti/elaborator.h"
-#include "jeti/parser.h"
-#include "jeti/lexer.h"
-#include "jeti/cst.h"
-#include "jeti/symbol.h"
-#include "jeti/binder.h"
-#include "jeti/checker.h"
+#include "tuzo/elaborator.h"
+#include "tuzo/parser.h"
+#include "tuzo/lexer.h"
+#include "tuzo/cst.h"
+#include "tuzo/symbol.h"
+#include "tuzo/binder.h"
+#include "tuzo/checker.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -31,7 +31,7 @@ static int run_elaboration(symbol_table_t *st, translation_unit_t *unit) {
 
 static symbol_table_t *parse_and_elab(const char *src, translation_unit_t **out_unit) {
     lexer_t lexer;
-    lexer_init(&lexer, src, strlen(src), "test.jeti");
+    lexer_init(&lexer, src, strlen(src), "test.tuzo");
     parser_t *p = parser_create(&lexer);
     *out_unit = parser_parse_translation_unit(p);
     parser_destroy(p);

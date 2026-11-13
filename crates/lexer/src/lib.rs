@@ -3,8 +3,8 @@
 // than rot unnoticed. Mark intentional exceptions with #[allow(dead_code)]
 // and a comment saying who will use it.
 #![deny(dead_code)]
-pub mod token;
 pub mod lexer;
+pub mod token;
 
-pub use token::*;
 pub use lexer::*;
+pub use token::*;

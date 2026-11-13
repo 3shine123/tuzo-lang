@@ -1,8 +1,8 @@
-// Cast family — clang/jetic side-by-side probe (c_standard_diagnostics_plan §G-expr).
+// Cast family — clang/tuzoc side-by-side probe (c_standard_diagnostics_plan §G-expr).
 // Compile side by side:
 //   clang -x c -fsyntax-only cast_family.c
-//   jetic -rewrite-jeti cast_family.jeti -o /dev/null
-// Every cast below mirrors the same statement in the sibling `.jeti` file;
+//   tuzoc -rewrite-tuzo cast_family.tuzo -o /dev/null
+// Every cast below mirrors the same statement in the sibling `.tuzo` file;
 // the matrix in README.md records the measured verdicts (clang 18+, LP64).
 int f(int v);
 int main(void) {

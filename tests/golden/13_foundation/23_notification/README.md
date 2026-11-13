@@ -51,6 +51,6 @@ A5 的两行：第一行 `object` 与注册对象同一实例，身份观察者�
 - 子类传给父类形参（如 `name:mname`，`NPMutableString *` → `NPString *`）→ 同样。
 
 实例方法走 vtable 派发路径**不报**。ObjC 里这两种转换本就是隐式合法的，所以本
-用例显式写出 `(id)` / `(NPString *)` 等价表达。这是 Jeti 的 C 发射不表达类层次
+用例显式写出 `(id)` / `(NPString *)` 等价表达。这是 Tuzo 的 C 发射不表达类层次
 导致的普遍现象，值得单独立项修 codegen（直接调用点按形参类型补强转），不属
 NPNotification 本身的问题。

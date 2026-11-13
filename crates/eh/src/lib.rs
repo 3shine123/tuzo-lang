@@ -4,10 +4,10 @@
 //! scope-end releases on intermediate frames are never skipped (the cross-
 //! function leak of the sjlj backend disappears by construction):
 //!
-//! - `@throw e`      -> `__jeti_eh_flag = 1; __jeti_eh_val = (NPObject *)e; return <zero>;`
-//! - every call site -> call, then `if (__jeti_eh_flag) { return <zero>; }`
+//! - `@throw e`      -> `__tuzo_eh_flag = 1; __tuzo_eh_val = (NPObject *)e; return <zero>;`
+//! - every call site -> call, then `if (__tuzo_eh_flag) { return <zero>; }`
 //! - `@try` body     -> plain code (flag is provably clear on entry)
-//! - `@catch (T *e)` -> `if (__jeti_eh_flag) { e = (T *)__jeti_eh_val; __jeti_eh_flag = 0; ... }`
+//! - `@catch (T *e)` -> `if (__tuzo_eh_flag) { e = (T *)__tuzo_eh_val; __tuzo_eh_flag = 0; ... }`
 //!                      with isa check for typed catches; non-matching typed
 //!                      catch re-arms the flag and falls through.
 //! - `@finally`      -> runs on the natural merge point (both paths are
@@ -24,7 +24,7 @@
 
 #![deny(dead_code)]
 
-use jeti_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
+use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
 use std::fmt;
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
@@ -109,7 +109,11 @@ fn check_stmt_top(stmt: &AstStmt, in_block: bool, d: &mut EhDiagnostics) {
         AstStmtData::For { body, .. } => {
             check_stmt_top(body, in_block, d);
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             check_stmt_top(try_block, in_block, d);
             for c in catches {
                 if let AstStmtData::Catch { body, .. } = &c.data {
@@ -120,7 +124,9 @@ fn check_stmt_top(stmt: &AstStmt, in_block: bool, d: &mut EhDiagnostics) {
                 check_stmt_top(f, in_block, d);
             }
         }
-        AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
+        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body) => {
             check_stmt_top(body, in_block, d);
         }
         AstStmtData::Expr(e) => check_expr_blocks(e, d),
@@ -138,7 +144,7 @@ fn check_expr_blocks(e: &AstExpr, d: &mut EhDiagnostics) {
         // call-bearing statement is guarded) takes over. So throws are ALLOWED
         // here (differential case 06); validate the body like any statement
         // list. The one real boundary — the flag crossing a pure C frame —
-        // does not apply: block invokes are jeti-generated functions whose
+        // does not apply: block invokes are tuzo-generated functions whose
         // caller is guarded.
         check_stmt_top(b, false, d);
     }
@@ -160,8 +166,15 @@ fn check_decl_stmt(decl: &AstDecl, d: &mut EhDiagnostics) {
 
 fn expr_children(e: &AstExpr) -> Vec<&AstExpr> {
     match &e.data {
-        AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => vec![operand],
-        AstExprData::Binary { left, right, .. } | AstExprData::Assign { target: left, value: right, .. } => vec![left, right],
+        AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => {
+            vec![operand]
+        }
+        AstExprData::Binary { left, right, .. }
+        | AstExprData::Assign {
+            target: left,
+            value: right,
+            ..
+        } => vec![left, right],
         AstExprData::Ternary { cond, then, else_ } => vec![cond, then, else_],
         AstExprData::MsgSend { receiver, args, .. } => {
             let mut v: Vec<&AstExpr> = vec![&**receiver];
@@ -170,7 +183,9 @@ fn expr_children(e: &AstExpr) -> Vec<&AstExpr> {
         }
         AstExprData::FuncCall { callee, args, .. } => {
             let mut v: Vec<&AstExpr> = args.iter().collect();
-            if let Some(c) = callee { v.insert(0, &**c); }
+            if let Some(c) = callee {
+                v.insert(0, &**c);
+            }
             v
         }
         AstExprData::Await { inner, .. } => vec![inner],
@@ -182,10 +197,10 @@ fn expr_children(e: &AstExpr) -> Vec<&AstExpr> {
 //
 // Rewrites (only in units compiled with -eh checked):
 //
-//   @throw e            ->  __jeti_eh_flag = 1;
-//                           __jeti_eh_val = (NPObject *)(void *)(e);
+//   @throw e            ->  __tuzo_eh_flag = 1;
+//                           __tuzo_eh_val = (NPObject *)(void *)(e);
 //                           return <zero>;
-//   <call sites>        ->  call; if (__jeti_eh_flag) { return <zero>; }
+//   <call sites>        ->  call; if (__tuzo_eh_flag) { return <zero>; }
 //   @try B C F          ->  B'  (guard-rewritten: statements after the first
 //                            throwing call are wrapped in if (flag == 0))
 //                           + catch arms as plain if (flag) blocks
@@ -195,8 +210,8 @@ fn expr_children(e: &AstExpr) -> Vec<&AstExpr> {
 // inserts scope-end releases on ALL paths — the sjlj cross-function leak is
 // impossible by construction.
 
-use jeti_ast::{AstType};
-use jeti_cst::TypePrim;
+use tuzo_ast::AstType;
+use tuzo_cst::TypePrim;
 
 /// `NPObject *` type node (for the error value cast).
 fn npobject_ptr_type() -> AstType {
@@ -208,7 +223,10 @@ fn npobject_ptr_type() -> AstType {
 
 fn int_expr(n: i64) -> AstExpr {
     AstExpr {
-        kind: jeti_ast::AstExprKind::Int, expr_type: None, line: 0, col: 0,
+        kind: tuzo_ast::AstExprKind::Int,
+        expr_type: None,
+        line: 0,
+        col: 0,
         data: AstExprData::Int(n),
         end_line: 0,
         end_col: 0,
@@ -217,8 +235,14 @@ fn int_expr(n: i64) -> AstExpr {
 
 fn varref(name: &str) -> AstExpr {
     AstExpr {
-        kind: jeti_ast::AstExprKind::VarRef, expr_type: None, line: 0, col: 0,
-        data: AstExprData::VarRef { sym: None, name: name.into() },
+        kind: tuzo_ast::AstExprKind::VarRef,
+        expr_type: None,
+        line: 0,
+        col: 0,
+        data: AstExprData::VarRef {
+            sym: None,
+            name: name.into(),
+        },
         end_line: 0,
         end_col: 0,
     }
@@ -226,7 +250,9 @@ fn varref(name: &str) -> AstExpr {
 
 fn expr_stmt(e: AstExpr) -> AstStmt {
     AstStmt {
-        kind: jeti_ast::AstStmtKind::Expr, line: 0, col: 0,
+        kind: tuzo_ast::AstStmtKind::Expr,
+        line: 0,
+        col: 0,
         data: AstStmtData::Expr(e),
         end_line: 0,
         end_col: 0,
@@ -235,8 +261,14 @@ fn expr_stmt(e: AstExpr) -> AstStmt {
 
 fn assign_stmt(target: &str, value: AstExpr) -> AstStmt {
     expr_stmt(AstExpr {
-        kind: jeti_ast::AstExprKind::Assign, expr_type: None, line: 0, col: 0,
-        data: AstExprData::Assign { target: Box::new(varref(target)), value: Box::new(value) },
+        kind: tuzo_ast::AstExprKind::Assign,
+        expr_type: None,
+        line: 0,
+        col: 0,
+        data: AstExprData::Assign {
+            target: Box::new(varref(target)),
+            value: Box::new(value),
+        },
         end_line: 0,
         end_col: 0,
     })
@@ -254,11 +286,17 @@ fn return_zero(ret: &AstType) -> AstStmt {
         None
     } else if aggregate_zero(ret) {
         Some(Box::new(AstExpr {
-            kind: jeti_ast::AstExprKind::Cast, expr_type: None, line: 0, col: 0,
+            kind: tuzo_ast::AstExprKind::Cast,
+            expr_type: None,
+            line: 0,
+            col: 0,
             data: AstExprData::Cast {
                 target_type: ret.clone(),
                 expr: Box::new(AstExpr {
-                    kind: jeti_ast::AstExprKind::InitList, expr_type: None, line: 0, col: 0,
+                    kind: tuzo_ast::AstExprKind::InitList,
+                    expr_type: None,
+                    line: 0,
+                    col: 0,
                     data: AstExprData::InitList(vec![int_expr(0)]),
                     end_line: 0,
                     end_col: 0,
@@ -271,7 +309,9 @@ fn return_zero(ret: &AstType) -> AstStmt {
         Some(Box::new(int_expr(0)))
     };
     AstStmt {
-        kind: jeti_ast::AstStmtKind::Return, line: 0, col: 0,
+        kind: tuzo_ast::AstStmtKind::Return,
+        line: 0,
+        col: 0,
         data: AstStmtData::Return(val),
         end_line: 0,
         end_col: 0,
@@ -284,7 +324,7 @@ fn return_zero(ret: &AstType) -> AstStmt {
 /// an aggregate typedef (`NPRange`) from a scalar one (`size_t`) here — and
 /// both take the compound literal: it is the only C99 form valid for the
 /// former, and still perfectly valid for the latter. `Sel` joins them because
-/// jeti's `SEL` is a struct, not an integer — and a bare `SEL` has NO name
+/// tuzo's `SEL` is a struct, not an integer — and a bare `SEL` has NO name
 /// (`TypePrim::Sel` with `name: None`), so it must be matched on the prim
 /// alone or the tail guard emits `return 0;` into a struct-returning function
 /// (json_editor's `static SEL cmdSel`, clang: "returning 'int' from a
@@ -299,25 +339,32 @@ fn aggregate_zero(t: &AstType) -> bool {
             || (t.name.is_some() && matches!(t.prim, TypePrim::Named)))
 }
 
-/// Wrap `s` in `if (!__jeti_eh_flag) { s }`.
+/// Wrap `s` in `if (!__tuzo_eh_flag) { s }`.
 fn guard_stmt(s: AstStmt) -> AstStmt {
-    // `if (__jeti_eh_flag == 0) { s }` — Binary op 12 is `==` (codegen
+    // `if (__tuzo_eh_flag == 0) { s }` — Binary op 12 is `==` (codegen
     // op_to_str table, verified in AGENTS.md).
     AstStmt {
-        kind: jeti_ast::AstStmtKind::If, line: 0, col: 0,
+        kind: tuzo_ast::AstStmtKind::If,
+        line: 0,
+        col: 0,
         data: AstStmtData::If {
             cond: Box::new(AstExpr {
-                kind: jeti_ast::AstExprKind::Binary, expr_type: None, line: 0, col: 0,
+                kind: tuzo_ast::AstExprKind::Binary,
+                expr_type: None,
+                line: 0,
+                col: 0,
                 data: AstExprData::Binary {
                     op: 12,
-                    left: Box::new(varref("__jeti_eh_flag")),
+                    left: Box::new(varref("__tuzo_eh_flag")),
                     right: Box::new(int_expr(0)),
                 },
                 end_line: 0,
                 end_col: 0,
             }),
             then: Box::new(AstStmt {
-                kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+                kind: tuzo_ast::AstStmtKind::Compound,
+                line: 0,
+                col: 0,
                 data: AstStmtData::Compound(vec![s]),
                 end_line: 0,
                 end_col: 0,
@@ -329,13 +376,16 @@ fn guard_stmt(s: AstStmt) -> AstStmt {
     }
 }
 
-/// `__jeti_eh_flag == <n>` — the query form used by every guard below.
+/// `__tuzo_eh_flag == <n>` — the query form used by every guard below.
 fn flag_is(n: i64) -> AstExpr {
     AstExpr {
-        kind: jeti_ast::AstExprKind::Binary, expr_type: None, line: 0, col: 0,
+        kind: tuzo_ast::AstExprKind::Binary,
+        expr_type: None,
+        line: 0,
+        col: 0,
         data: AstExprData::Binary {
             op: 12, // ==
-            left: Box::new(varref("__jeti_eh_flag")),
+            left: Box::new(varref("__tuzo_eh_flag")),
             right: Box::new(int_expr(n)),
         },
         end_line: 0,
@@ -343,12 +393,15 @@ fn flag_is(n: i64) -> AstExpr {
     }
 }
 
-/// `__jeti_eh_flag == 0 && <cond>` — loop conditions. A body that may arm the
+/// `__tuzo_eh_flag == 0 && <cond>` — loop conditions. A body that may arm the
 /// flag must stop looping (ObjC leaves the loop at the throw), so the condition
 /// is only consulted while nothing is in flight.
 fn cond_and_flag_clear(cond: AstExpr) -> AstExpr {
     AstExpr {
-        kind: jeti_ast::AstExprKind::Binary, expr_type: None, line: 0, col: 0,
+        kind: tuzo_ast::AstExprKind::Binary,
+        expr_type: None,
+        line: 0,
+        col: 0,
         data: AstExprData::Binary {
             op: 17, // &&
             left: Box::new(flag_is(0)),
@@ -365,7 +418,10 @@ fn cond_and_flag_clear(cond: AstExpr) -> AstExpr {
 /// propagate to an enclosing @catch (differential cases 03/04/05).
 fn logical_or(a: AstExpr, b: AstExpr) -> AstExpr {
     AstExpr {
-        kind: jeti_ast::AstExprKind::Binary, expr_type: None, line: 0, col: 0,
+        kind: tuzo_ast::AstExprKind::Binary,
+        expr_type: None,
+        line: 0,
+        col: 0,
         data: AstExprData::Binary {
             op: 18,
             left: Box::new(a),
@@ -376,11 +432,14 @@ fn logical_or(a: AstExpr, b: AstExpr) -> AstExpr {
     }
 }
 
-/// `name(args...)` — runtime calls injected by the desugar (`jeti_retain`,
-/// `jeti_autorelease`, `__jeti_eh_*`).
+/// `name(args...)` — runtime calls injected by the desugar (`tuzo_retain`,
+/// `tuzo_autorelease`, `__tuzo_eh_*`).
 fn func_call(name: &str, args: Vec<AstExpr>) -> AstExpr {
     AstExpr {
-        kind: jeti_ast::AstExprKind::FuncCall, expr_type: None, line: 0, col: 0,
+        kind: tuzo_ast::AstExprKind::FuncCall,
+        expr_type: None,
+        line: 0,
+        col: 0,
         data: AstExprData::FuncCall {
             func: None,
             name: name.into(),
@@ -403,18 +462,23 @@ fn next_seq() -> usize {
 /// A plain `T name = init;` (or bare `T name;`) declaration statement.
 fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: usize) -> AstStmt {
     AstStmt {
-        kind: jeti_ast::AstStmtKind::Decl,
-        line, col,
+        kind: tuzo_ast::AstStmtKind::Decl,
+        line,
+        col,
         data: AstStmtData::Decl(AstDecl {
-            kind: jeti_ast::AstDeclKind::Variable,
+            kind: tuzo_ast::AstDeclKind::Variable,
             name: Some(name.into()),
-            line, col,
+            line,
+            col,
             data: AstDeclData::Variable {
                 name_span: None,
                 var_type: Some(Box::new(ty)),
                 init: init.map(Box::new),
-                is_static: false, is_extern: false, is_const: false,
-                is_block_qual: false, is_weak: false,
+                is_static: false,
+                is_extern: false,
+                is_const: false,
+                is_block_qual: false,
+                is_weak: false,
                 next: None,
             },
             attributes: Vec::new(),
@@ -467,25 +531,41 @@ fn splice_finally_decl(d: &mut AstDecl) {
 
 fn splice_finally_stmt(s: &mut AstStmt) {
     match &mut s.data {
-        AstStmtData::Compound(v) => for st in v { splice_finally_stmt(st); },
+        AstStmtData::Compound(v) => {
+            for st in v {
+                splice_finally_stmt(st);
+            }
+        }
         AstStmtData::If { then, else_, .. } => {
             splice_finally_stmt(then);
-            if let Some(e) = else_ { splice_finally_stmt(e); }
+            if let Some(e) = else_ {
+                splice_finally_stmt(e);
+            }
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. } => {
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::For { body, .. }
+        | AstStmtData::ForIn { body, .. } => {
             splice_finally_stmt(body);
         }
-        AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. }
+        AstStmtData::Switch { body, .. }
+        | AstStmtData::Case { body, .. }
         | AstStmtData::Default(body) => splice_finally_stmt(body),
-        AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body)
+        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
         | AstStmtData::NoArc(body) => splice_finally_stmt(body),
         AstStmtData::Catch { body, .. } => splice_finally_stmt(body),
         AstStmtData::Finally(b) => splice_finally_stmt(b),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             // Inner @try first, so an outer splice lands after the inner copy.
             splice_finally_stmt(try_block);
-            for c in catches { splice_finally_stmt(c); }
+            for c in catches {
+                splice_finally_stmt(c);
+            }
             if let Some(f) = finally_block {
                 splice_finally_stmt(f);
                 let fin = (**f).clone();
@@ -498,9 +578,17 @@ fn splice_finally_stmt(s: &mut AstStmt) {
 
 fn desugar_decl(decl: &mut AstDecl, fx: &EffectTable) {
     match &mut decl.data {
-        AstDeclData::Function { func_sym, return_type, body, .. } => {
+        AstDeclData::Function {
+            func_sym,
+            return_type,
+            body,
+            ..
+        } => {
             if let Some(b) = body {
-                let rt = return_type.as_ref().map(|t| t.as_ref().clone()).unwrap_or_else(|| AstType::new(TypePrim::Int));
+                let rt = return_type
+                    .as_ref()
+                    .map(|t| t.as_ref().clone())
+                    .unwrap_or_else(|| AstType::new(TypePrim::Int));
                 // main: an exception escaping it is UNCAUGHT — the tail guard
                 // aborts with ObjC wording instead of silently returning zero
                 // (differential case 07).
@@ -508,9 +596,14 @@ fn desugar_decl(decl: &mut AstDecl, fx: &EffectTable) {
                 desugar_body(b, &rt, is_main, fx);
             }
         }
-        AstDeclData::Method { return_type, body, .. } => {
+        AstDeclData::Method {
+            return_type, body, ..
+        } => {
             if let Some(b) = body {
-                let rt = return_type.as_ref().map(|t| t.as_ref().clone()).unwrap_or_else(|| AstType::new(TypePrim::Id));
+                let rt = return_type
+                    .as_ref()
+                    .map(|t| t.as_ref().clone())
+                    .unwrap_or_else(|| AstType::new(TypePrim::Id));
                 desugar_body(b, &rt, false, fx);
             }
         }
@@ -534,17 +627,19 @@ fn desugar_decl(decl: &mut AstDecl, fx: &EffectTable) {
 // ─── Already-lowered detection (generated C re-entering the pipeline) ────────
 
 /// True when `name` is a compiler-reserved EH runtime identifier. The checker
-/// rejects the `__jeti_eh_` prefix in user source, so seeing one proves the
+/// rejects the `__tuzo_eh_` prefix in user source, so seeing one proves the
 /// body was produced by a PREVIOUS EH pass (generated C being re-transpiled).
 fn is_eh_ident(name: &str) -> bool {
-    name.starts_with("__jeti_eh_")
+    name.starts_with("__tuzo_eh_")
 }
 
-fn expr_has_eh_ident(e: &jeti_ast::AstExpr) -> bool {
-    use jeti_ast::AstExprData as E;
+fn expr_has_eh_ident(e: &tuzo_ast::AstExpr) -> bool {
+    use tuzo_ast::AstExprData as E;
     match &e.data {
         E::VarRef { name, .. } => is_eh_ident(name),
-        E::FuncCall { name, callee, args, .. } => {
+        E::FuncCall {
+            name, callee, args, ..
+        } => {
             is_eh_ident(name)
                 || callee.as_deref().map(expr_has_eh_ident).unwrap_or(false)
                 || args.iter().any(expr_has_eh_ident)
@@ -577,9 +672,9 @@ fn expr_has_eh_ident(e: &jeti_ast::AstExpr) -> bool {
     }
 }
 
-fn var_chain_has_eh_ident(d: &jeti_ast::AstDecl) -> bool {
+fn var_chain_has_eh_ident(d: &tuzo_ast::AstDecl) -> bool {
     match &d.data {
-        jeti_ast::AstDeclData::Variable { init, next, .. } => {
+        tuzo_ast::AstDeclData::Variable { init, next, .. } => {
             init.as_deref().map(expr_has_eh_ident).unwrap_or(false)
                 || next.as_deref().map(var_chain_has_eh_ident).unwrap_or(false)
         }
@@ -587,8 +682,8 @@ fn var_chain_has_eh_ident(d: &jeti_ast::AstDecl) -> bool {
     }
 }
 
-fn stmt_has_eh_ident(s: &jeti_ast::AstStmt) -> bool {
-    use jeti_ast::AstStmtData as S;
+fn stmt_has_eh_ident(s: &tuzo_ast::AstStmt) -> bool {
+    use tuzo_ast::AstStmtData as S;
     match &s.data {
         S::Expr(e) => expr_has_eh_ident(e),
         S::Compound(v) => v.iter().any(stmt_has_eh_ident),
@@ -610,25 +705,42 @@ fn stmt_has_eh_ident(s: &jeti_ast::AstStmt) -> bool {
         S::While { cond, body } | S::Do { body, cond } => {
             expr_has_eh_ident(cond) || stmt_has_eh_ident(body)
         }
-        S::For { init, cond, incr, body } => {
+        S::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
             init.as_deref().map(stmt_has_eh_ident).unwrap_or(false)
                 || cond.as_ref().map(|c| expr_has_eh_ident(c)).unwrap_or(false)
                 || incr.as_deref().map(expr_has_eh_ident).unwrap_or(false)
                 || stmt_has_eh_ident(body)
         }
-        S::ForIn { var, collection, body, .. } => {
-            expr_has_eh_ident(var) || expr_has_eh_ident(collection) || stmt_has_eh_ident(body)
-        }
+        S::ForIn {
+            var,
+            collection,
+            body,
+            ..
+        } => expr_has_eh_ident(var) || expr_has_eh_ident(collection) || stmt_has_eh_ident(body),
         S::Return(v) | S::Throw(v) => v.as_deref().map(expr_has_eh_ident).unwrap_or(false),
-        S::Try { try_block, catches, finally_block } => {
+        S::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             stmt_has_eh_ident(try_block)
                 || catches.iter().any(stmt_has_eh_ident)
-                || finally_block.as_deref().map(stmt_has_eh_ident).unwrap_or(false)
+                || finally_block
+                    .as_deref()
+                    .map(stmt_has_eh_ident)
+                    .unwrap_or(false)
         }
         S::Catch { body, .. } => stmt_has_eh_ident(body),
         S::Synchronized { lock, body } => expr_has_eh_ident(lock) || stmt_has_eh_ident(body),
         S::Autoreleasepool(b) | S::NoArc(b) | S::Defer(b) | S::Finally(b) => stmt_has_eh_ident(b),
-        S::Asm { outputs, inputs, .. } => outputs
+        S::Asm {
+            outputs, inputs, ..
+        } => outputs
             .iter()
             .chain(inputs.iter())
             .any(|o| expr_has_eh_ident(&o.expr)),
@@ -641,10 +753,10 @@ fn stmt_has_eh_ident(s: &jeti_ast::AstStmt) -> bool {
 
 /// Rewrite a function body.
 ///
-/// NOTE: there is deliberately NO `__jeti_eh_flag = 0;` entry clear. The flag is
+/// NOTE: there is deliberately NO `__tuzo_eh_flag = 0;` entry clear. The flag is
 /// a *pending exception* global, and the code that runs while an exception is in
-/// flight is exactly the cleanup ARC injects (scope-end `jeti_release` →
-/// `dealloc`, itself a jeti method body). Clearing the flag in every body
+/// flight is exactly the cleanup ARC injects (scope-end `tuzo_release` →
+/// `dealloc`, itself a tuzo method body). Clearing the flag in every body
 /// destroys the pending exception the moment any cleanup runs — the M1.5 bug
 /// that made `@catch` never fire in 01/02 (case 01: `middle` releases `m`,
 /// `Item_dealloc` clears the flag, `main`'s `@catch` never sees it).
@@ -655,13 +767,13 @@ fn stmt_has_eh_ident(s: &jeti_ast::AstStmt) -> bool {
 /// return — the cross-frame cleanup this backend exists for.
 fn desugar_body(body: &mut AstStmt, ret: &AstType, is_main: bool, fx: &EffectTable) {
     // Already-EH-lowered bodies (generated C re-entering the pipeline) must not
-    // be rewritten again: this pass would read `__jeti_eh_flag = 1` — a throw
+    // be rewritten again: this pass would read `__tuzo_eh_flag = 1` — a throw
     // marker it emitted earlier — as a fresh throw site and wrap the remaining
     // tail, including the catch dispatch, in a `flag == 0` guard. The catch
     // then tests `flag == 1` inside a block entered only when `flag == 0`:
     // every `@catch` became unreachable after one round-trip (probe:
     // @throw subclass in @try, uncaught → abort). User source can never spell
-    // `__jeti_eh_*` (checker-reserved), so presence ⇒ already lowered.
+    // `__tuzo_eh_*` (checker-reserved), so presence ⇒ already lowered.
     if stmt_has_eh_ident(body) {
         return;
     }
@@ -673,14 +785,19 @@ fn desugar_body(body: &mut AstStmt, ret: &AstType, is_main: bool, fx: &EffectTab
                 // Uncaught exception escaping main: abort with ObjC wording.
                 // No return value of ours — the process is dying here.
                 stmts.push(AstStmt {
-                    kind: jeti_ast::AstStmtKind::If, line: 0, col: 0,
+                    kind: tuzo_ast::AstStmtKind::If,
+                    line: 0,
+                    col: 0,
                     data: AstStmtData::If {
                         cond: Box::new(flag_is(1)),
                         then: Box::new(AstStmt {
-                            kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
-                            data: AstStmtData::Compound(vec![
-                                expr_stmt(func_call("jeti_eh_uncaught", vec![])),
-                            ]),
+                            kind: tuzo_ast::AstStmtKind::Compound,
+                            line: 0,
+                            col: 0,
+                            data: AstStmtData::Compound(vec![expr_stmt(func_call(
+                                "tuzo_eh_uncaught",
+                                vec![],
+                            ))]),
                             end_line: 0,
                             end_col: 0,
                         }),
@@ -694,7 +811,7 @@ fn desugar_body(body: &mut AstStmt, ret: &AstType, is_main: bool, fx: &EffectTab
                 // An unconditional tail return is still required (non-void
                 // only; a void function never trips -Wreturn-type and would
                 // just gain a spurious `return;`): clang cannot prove
-                // `__jeti_eh_flag ∈ {0,1}`, so after the guarded arm the
+                // `__tuzo_eh_flag ∈ {0,1}`, so after the guarded arm the
                 // fall-through edge reads as "may not return a value"
                 // (-Wreturn-type; the removed pipeline `-w` used to bury it).
                 // Same rationale as the block-literal tail fix: dead for
@@ -708,14 +825,18 @@ fn desugar_body(body: &mut AstStmt, ret: &AstType, is_main: bool, fx: &EffectTab
     }
 }
 
-/// `if (__jeti_eh_flag == 1) { return <zero>; }` — function-tail propagation.
+/// `if (__tuzo_eh_flag == 1) { return <zero>; }` — function-tail propagation.
 fn if_armed_ret(zero_ret: &AstStmt) -> AstStmt {
     AstStmt {
-        kind: jeti_ast::AstStmtKind::If, line: 0, col: 0,
+        kind: tuzo_ast::AstStmtKind::If,
+        line: 0,
+        col: 0,
         data: AstStmtData::If {
             cond: Box::new(flag_is(1)),
             then: Box::new(AstStmt {
-                kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+                kind: tuzo_ast::AstStmtKind::Compound,
+                line: 0,
+                col: 0,
                 data: AstStmtData::Compound(vec![zero_ret.clone()]),
                 end_line: 0,
                 end_col: 0,
@@ -768,7 +889,7 @@ fn rewrite_stmts(stmts: &mut Vec<AstStmt>, zero_ret: &AstStmt, fx: &EffectTable)
             return;
         }
         let mut tail_block = AstStmt {
-            kind: jeti_ast::AstStmtKind::Compound,
+            kind: tuzo_ast::AstStmtKind::Compound,
             line: 0,
             col: 0,
             data: AstStmtData::Compound(tail),
@@ -825,22 +946,65 @@ fn throw_effect(th: &AstType) -> Effect {
     }
 }
 
-/// C runtime primitives and libc functions that cannot run jeti code and
+/// C runtime primitives and libc functions that cannot run tuzo code and
 /// therefore cannot arm the error flag.
 const NOTHROW_C_FUNCS: &[&str] = &[
-    "jeti_retain", "jeti_release", "jeti_autorelease", "jeti_malloc", "jeti_free",
-    "jeti_alloc", "jeti_init", "jeti_stringFromCstr", "jeti_string_from_cstr",
-    "jeti_metaInit", "jeti_meta_init", "jeti_isKindOfClass", "jeti_isKindOf",
-    "jeti_weakRegister", "jeti_weakUnregister", "jeti_weakClearAll",
-    "jeti_syncLock", "jeti_syncUnlock", "jeti_eh_isa", "jeti_eh_uncaught",
-    "jeti_task_create", "jeti_task_resume", "jeti_task_join",
-    "printf", "fprintf", "sprintf", "snprintf", "puts", "putchar", "fputs",
-    "fwrite", "strlen", "strcmp", "strncmp", "memcpy", "memset", "memmove",
-    "abort", "exit", "calloc", "malloc", "free", "realloc",
-    "kputs", "kputdec", "kputhex", "kputc", "kprintf",
-    "NPLog", "__NPLogv",
-    "jeti_array_create", "jeti_dictionary_create",
-    "va_start", "va_arg", "va_end", "va_copy",
+    "tuzo_retain",
+    "tuzo_release",
+    "tuzo_autorelease",
+    "tuzo_malloc",
+    "tuzo_free",
+    "tuzo_alloc",
+    "tuzo_init",
+    "tuzo_stringFromCstr",
+    "tuzo_string_from_cstr",
+    "tuzo_metaInit",
+    "tuzo_meta_init",
+    "tuzo_isKindOfClass",
+    "tuzo_isKindOf",
+    "tuzo_weakRegister",
+    "tuzo_weakUnregister",
+    "tuzo_weakClearAll",
+    "tuzo_syncLock",
+    "tuzo_syncUnlock",
+    "tuzo_eh_isa",
+    "tuzo_eh_uncaught",
+    "tuzo_task_create",
+    "tuzo_task_resume",
+    "tuzo_task_join",
+    "printf",
+    "fprintf",
+    "sprintf",
+    "snprintf",
+    "puts",
+    "putchar",
+    "fputs",
+    "fwrite",
+    "strlen",
+    "strcmp",
+    "strncmp",
+    "memcpy",
+    "memset",
+    "memmove",
+    "abort",
+    "exit",
+    "calloc",
+    "malloc",
+    "free",
+    "realloc",
+    "kputs",
+    "kputdec",
+    "kputhex",
+    "kputc",
+    "kprintf",
+    "NPLog",
+    "__NPLogv",
+    "tuzo_array_create",
+    "tuzo_dictionary_create",
+    "va_start",
+    "va_arg",
+    "va_end",
+    "va_copy",
 ];
 
 fn is_nothrow_c_func(name: &str) -> bool {
@@ -868,7 +1032,12 @@ impl EffectTable {
 
     fn scan_decl(&mut self, decl: &AstDecl) {
         match &decl.data {
-            AstDeclData::Function { func_sym, body, throws, .. } => {
+            AstDeclData::Function {
+                func_sym,
+                body,
+                throws,
+                ..
+            } => {
                 if let Some(name) = func_sym {
                     let base = throws.as_deref().map_or(Effect::NoThrow, throw_effect);
                     self.functions.insert(name.clone(), base);
@@ -917,20 +1086,27 @@ impl EffectTable {
             AstStmtData::Throw(_) => true,
             AstStmtData::Compound(inner) => inner.iter().any(|x| self.body_throws(x)),
             AstStmtData::If { then, else_, .. } => {
-                self.body_throws(then)
-                    || else_.as_ref().map_or(false, |el| self.body_throws(el))
+                self.body_throws(then) || else_.as_ref().map_or(false, |el| self.body_throws(el))
             }
-            AstStmtData::While { body, .. } | AstStmtData::Do { body, .. } => self.body_throws(body),
+            AstStmtData::While { body, .. } | AstStmtData::Do { body, .. } => {
+                self.body_throws(body)
+            }
             AstStmtData::For { init, body, .. } => {
                 init.as_ref().map_or(false, |i| self.body_throws(i)) || self.body_throws(body)
             }
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 self.body_throws(try_block)
                     || catches.iter().any(|c| match &c.data {
                         AstStmtData::Catch { body, .. } => self.body_throws(body),
                         _ => false,
                     })
-                    || finally_block.as_ref().map_or(false, |f| self.body_throws(f))
+                    || finally_block
+                        .as_ref()
+                        .map_or(false, |f| self.body_throws(f))
             }
             AstStmtData::Switch { body, .. } => self.body_throws(body),
             AstStmtData::Case { body, .. } | AstStmtData::Default(body) => self.body_throws(body),
@@ -942,9 +1118,10 @@ impl EffectTable {
 
     fn effect_of_call(&self, e: &AstExpr) -> Effect {
         match &e.data {
-            AstExprData::MsgSend { selector, .. } => {
-                *self.methods.get(&normalize_selector(selector)).unwrap_or(&Effect::NoThrow)
-            }
+            AstExprData::MsgSend { selector, .. } => *self
+                .methods
+                .get(&normalize_selector(selector))
+                .unwrap_or(&Effect::NoThrow),
             AstExprData::FuncCall { name, .. } => {
                 if let Some(eff) = self.functions.get(name.as_str()) {
                     *eff
@@ -955,12 +1132,16 @@ impl EffectTable {
                 }
             }
             // Assigning the error flag IS the arming mechanism: the desugared
-            // `@throw` compound ends in `__jeti_eh_flag = 1;` and its helpers
-            // (jeti_retain/jeti_autorelease) are NoThrow-whitelisted — without
+            // `@throw` compound ends in `__tuzo_eh_flag = 1;` and its helpers
+            // (tuzo_retain/tuzo_autorelease) are NoThrow-whitelisted — without
             // this rule the rewritten throw would look harmless and lose the
             // tail guard that routes control to the catch arms / caller.
-            AstExprData::Assign { target, .. } if matches!(&target.data,
-                AstExprData::VarRef { name, .. } if name == "__jeti_eh_flag") => Effect::MayThrow,
+            AstExprData::Assign { target, .. }
+                if matches!(&target.data,
+                AstExprData::VarRef { name, .. } if name == "__tuzo_eh_flag") =>
+            {
+                Effect::MayThrow
+            }
             _ => Effect::NoThrow,
         }
     }
@@ -986,9 +1167,14 @@ impl EffectTable {
     /// time, not synchronously at this use site.
     fn effect_children(e: &AstExpr) -> Vec<&AstExpr> {
         match &e.data {
-            AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => vec![operand],
+            AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => {
+                vec![operand]
+            }
             AstExprData::Binary { left, right, .. }
-            | AstExprData::Assign { target: left, value: right } => vec![left, right],
+            | AstExprData::Assign {
+                target: left,
+                value: right,
+            } => vec![left, right],
             AstExprData::Ternary { cond, then, else_ } => vec![cond, then, else_],
             AstExprData::MsgSend { receiver, args, .. } => {
                 let mut v: Vec<&AstExpr> = vec![&**receiver];
@@ -1036,32 +1222,52 @@ impl EffectTable {
             AstStmtData::Decl(d) => self.decl_may_arm(d),
             AstStmtData::Return(Some(e)) => self.expr_may_arm(e),
             AstStmtData::If { cond, then, else_ } => {
-                self.expr_may_arm(cond) || self.stmt_may_arm(then)
+                self.expr_may_arm(cond)
+                    || self.stmt_may_arm(then)
                     || else_.as_ref().map_or(false, |el| self.stmt_may_arm(el))
             }
             AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
                 self.expr_may_arm(cond) || self.stmt_may_arm(body)
             }
-            AstStmtData::For { init, cond, incr, body } => {
+            AstStmtData::For {
+                init,
+                cond,
+                incr,
+                body,
+            } => {
                 init.as_ref().map_or(false, |i| self.stmt_may_arm(i))
                     || cond.as_ref().map_or(false, |c| self.expr_may_arm(c))
                     || incr.as_ref().map_or(false, |c| self.expr_may_arm(c))
                     || self.stmt_may_arm(body)
             }
             AstStmtData::Compound(inner) => inner.iter().any(|x| self.stmt_may_arm(x)),
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 self.stmt_may_arm(try_block)
                     || catches.iter().any(|c| match &c.data {
                         AstStmtData::Catch { body, .. } => self.stmt_may_arm(body),
                         _ => false,
                     })
-                    || finally_block.as_ref().map_or(false, |f| self.stmt_may_arm(f))
+                    || finally_block
+                        .as_ref()
+                        .map_or(false, |f| self.stmt_may_arm(f))
             }
-            AstStmtData::Switch { expr, body } => self.expr_may_arm(expr) || self.stmt_may_arm(body),
-            AstStmtData::Case { value, body } => self.expr_may_arm(value) || self.stmt_may_arm(body),
+            AstStmtData::Switch { expr, body } => {
+                self.expr_may_arm(expr) || self.stmt_may_arm(body)
+            }
+            AstStmtData::Case { value, body } => {
+                self.expr_may_arm(value) || self.stmt_may_arm(body)
+            }
             AstStmtData::Default(body) => self.stmt_may_arm(body),
-            AstStmtData::Synchronized { lock, body } => self.expr_may_arm(lock) || self.stmt_may_arm(body),
-            AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => self.stmt_may_arm(body),
+            AstStmtData::Synchronized { lock, body } => {
+                self.expr_may_arm(lock) || self.stmt_may_arm(body)
+            }
+            AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
+                self.stmt_may_arm(body)
+            }
             _ => false,
         }
     }
@@ -1123,12 +1329,14 @@ impl EffectTable {
 }
 
 /// Selector families whose result the caller owns (`alloc`/`new`/`copy`/
-/// `mutableCopy`-prefixed, plus `init`). Ownership in jeti is decided by method
+/// `mutableCopy`-prefixed, plus `init`). Ownership in tuzo is decided by method
 /// *name* (`crates/ownership/src/ownership.rs`), so hoisting such a call into a
 /// temporary would move its +1 away from the binding site ARC accounts for.
 fn owns_result(selector: &str) -> bool {
     let head = selector.split(':').next().unwrap_or(selector);
-    ["alloc", "new", "init", "copy", "mutableCopy"].iter().any(|p| head.starts_with(p))
+    ["alloc", "new", "init", "copy", "mutableCopy"]
+        .iter()
+        .any(|p| head.starts_with(p))
 }
 
 /// Any call in the expression whose result the caller owns. Such an expression
@@ -1136,7 +1344,12 @@ fn owns_result(selector: &str) -> bool {
 /// owned call.
 fn expr_has_owning_call(e: &AstExpr) -> bool {
     match &e.data {
-        AstExprData::MsgSend { receiver, selector, args, .. } => {
+        AstExprData::MsgSend {
+            receiver,
+            selector,
+            args,
+            ..
+        } => {
             owns_result(selector)
                 || expr_has_owning_call(receiver)
                 || args.iter().any(expr_has_owning_call)
@@ -1146,13 +1359,16 @@ fn expr_has_owning_call(e: &AstExpr) -> bool {
             expr_has_owning_call(operand)
         }
         AstExprData::Binary { left, right, .. }
-        | AstExprData::Assign { target: left, value: right } => {
-            expr_has_owning_call(left) || expr_has_owning_call(right)
-        }
+        | AstExprData::Assign {
+            target: left,
+            value: right,
+        } => expr_has_owning_call(left) || expr_has_owning_call(right),
         AstExprData::Ternary { cond, then, else_ } => {
             expr_has_owning_call(cond) || expr_has_owning_call(then) || expr_has_owning_call(else_)
         }
-        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => expr_has_owning_call(obj),
+        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
+            expr_has_owning_call(obj)
+        }
         _ => false,
     }
 }
@@ -1180,7 +1396,7 @@ fn auto_type() -> AstType {
 ///   - the statement's own top-level expression is not hoisted in statement
 ///     positions where a void result is legal (`[obj foo];`, `return [obj bar];`)
 ///   - C function calls are not hoisted (Foundation's runtime primitives would
-///     gain a temporary each; only jeti message sends can `@throw` here)
+///     gain a temporary each; only tuzo message sends can `@throw` here)
 ///   - expressions containing an owned call (see `owns_result`) are untouched
 fn hoist_stmt_calls(s: &mut AstStmt) -> Vec<AstStmt> {
     let mut pre: Vec<AstStmt> = Vec::new();
@@ -1223,7 +1439,9 @@ fn hoist_expr(e: &mut AstExpr, top: bool, pre: &mut Vec<AstStmt>, line: usize, c
                 hoist_expr(a, false, pre, line, col);
             }
         }
-        AstExprData::Binary { op, left, right, .. } => {
+        AstExprData::Binary {
+            op, left, right, ..
+        } => {
             hoist_expr(left, false, pre, line, col);
             // `&&` (17) / `||` (18) evaluate the right operand only when the
             // left one does not already decide the result. Hoisting a send out
@@ -1261,8 +1479,18 @@ fn hoist_expr(e: &mut AstExpr, top: bool, pre: &mut Vec<AstStmt>, line: usize, c
     if !hoistable || expr_has_owning_call(e) {
         return;
     }
-    let tmp = format!("__jeti_eh_tmp_{}", next_seq());
-    let value = std::mem::replace(e, varref(&tmp));
+    let tmp = format!("__tuzo_eh_tmp_{}", next_seq());
+    let source = varref(&tmp);
+    let value = std::mem::replace(
+        e,
+        AstExpr {
+            line: e.line,
+            col: e.col,
+            end_line: e.end_line,
+            end_col: e.end_col,
+            ..source
+        },
+    );
     pre.push(var_decl(&tmp, auto_type(), Some(value), line, col));
 }
 
@@ -1271,13 +1499,13 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
     match &mut s.data {
         AstStmtData::Throw(expr) => {
             // Ownership mirrors clang's ARC lowering of `@throw`:
-            //   NPObject *__jeti_eh_thrown_N = (NPObject *)(<e>);  /* ARC owns this temp */
-            //   __jeti_eh_val = __jeti_eh_thrown_N;
-            //   jeti_retain(__jeti_eh_val);      /* the in-flight exception holds one ref */
-            //   jeti_autorelease(__jeti_eh_val); /* clang's objc_retainAutorelease: the
+            //   NPObject *__tuzo_eh_thrown_N = (NPObject *)(<e>);  /* ARC owns this temp */
+            //   __tuzo_eh_val = __tuzo_eh_thrown_N;
+            //   tuzo_retain(__tuzo_eh_val);      /* the in-flight exception holds one ref */
+            //   tuzo_autorelease(__tuzo_eh_val); /* clang's objc_retainAutorelease: the
             //                                       object dies when the enclosing
             //                                       @autoreleasepool drains */
-            //   __jeti_eh_flag = 1;
+            //   __tuzo_eh_flag = 1;
             //
             // NO `return <zero>` here: control must reach the end of the
             // enclosing statement list, otherwise a `@catch`/`@finally` in the
@@ -1285,25 +1513,33 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
             // the remaining statements). Outside any @try the function-tail
             // guard `if (flag) return <zero>` does the frame-crossing.
             let n = next_seq();
-            let tmp = format!("__jeti_eh_thrown_{}", n);
+            let tmp = format!("__tuzo_eh_thrown_{}", n);
             let val_expr: Box<AstExpr> = match expr.take() {
                 Some(e) => e,
                 None => Box::new(varref("nil")),
             };
             let cast = AstExpr {
-                kind: jeti_ast::AstExprKind::Cast, expr_type: None, line: s.line, col: s.col,
-                data: AstExprData::Cast { target_type: npobject_ptr_type(), expr: val_expr },
+                kind: tuzo_ast::AstExprKind::Cast,
+                expr_type: None,
+                line: s.line,
+                col: s.col,
+                data: AstExprData::Cast {
+                    target_type: npobject_ptr_type(),
+                    expr: val_expr,
+                },
                 end_line: s.end_line,
                 end_col: s.end_col,
             };
             *s = AstStmt {
-                kind: jeti_ast::AstStmtKind::Compound, line: s.line, col: s.col,
+                kind: tuzo_ast::AstStmtKind::Compound,
+                line: s.line,
+                col: s.col,
                 data: AstStmtData::Compound(vec![
                     var_decl(&tmp, npobject_ptr_type(), Some(cast), s.line, s.col),
-                    assign_stmt("__jeti_eh_val", varref(&tmp)),
-                    expr_stmt(func_call("jeti_retain", vec![varref("__jeti_eh_val")])),
-                    expr_stmt(func_call("jeti_autorelease", vec![varref("__jeti_eh_val")])),
-                    assign_stmt("__jeti_eh_flag", int_expr(1)),
+                    assign_stmt("__tuzo_eh_val", varref(&tmp)),
+                    expr_stmt(func_call("tuzo_retain", vec![varref("__tuzo_eh_val")])),
+                    expr_stmt(func_call("tuzo_autorelease", vec![varref("__tuzo_eh_val")])),
+                    assign_stmt("__tuzo_eh_flag", int_expr(1)),
                 ]),
                 end_line: s.end_line,
                 end_col: s.end_col,
@@ -1340,7 +1576,12 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
                 **cond = cond_and_flag_clear((**cond).clone());
             }
         }
-        AstStmtData::For { init, cond, incr, body } => {
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
             // Every clause can arm the flag, so the guard is needed if ANY of
             // them may — including init (it runs before the first condition
             // evaluation) and incr (it runs right before the next one).
@@ -1361,18 +1602,27 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
                 // loop would spin forever once the flag is armed.
                 *cond = Some(Box::new(flag_is(0)));
             }
-            if let Some(inc) = incr.as_mut() { rewrite_expr(inc, fx); }
+            if let Some(inc) = incr.as_mut() {
+                rewrite_expr(inc, fx);
+            }
             rewrite_stmt(body, zero_ret, fx);
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             let tb = try_block.as_mut();
             let cs = catches;
             let fb: Option<&mut AstStmt> = finally_block.as_deref_mut();
-            let line = s.line; let col = s.col;
+            let line = s.line;
+            let col = s.col;
             *s = rewrite_try(tb, cs, fb, zero_ret, fx, line, col);
         }
         AstStmtData::Compound(inner) => rewrite_stmts(inner, zero_ret, fx),
-        AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
+        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body) => {
             rewrite_stmt(body, zero_ret, fx);
         }
         AstStmtData::Switch { expr, body } => {
@@ -1402,22 +1652,33 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
 ///
 /// The flag is provably clear on try entry (propagation returns immediately;
 /// a catch takes the flag), so the try body needs no entry check.
-/// Wrap a catch parameter declaration: `T name = (T)__jeti_eh_val;` or bare.
-fn catch_param_decl(param_type: &str, param_name: &str, init: Option<AstExpr>, line: usize, col: usize) -> AstStmt {
+/// Wrap a catch parameter declaration: `T name = (T)__tuzo_eh_val;` or bare.
+fn catch_param_decl(
+    param_type: &str,
+    param_name: &str,
+    init: Option<AstExpr>,
+    line: usize,
+    col: usize,
+) -> AstStmt {
     let vt = type_from_c_spelling(param_type);
     AstStmt {
-        kind: jeti_ast::AstStmtKind::Decl,
-        line, col,
+        kind: tuzo_ast::AstStmtKind::Decl,
+        line,
+        col,
         data: AstStmtData::Decl(AstDecl {
-            kind: jeti_ast::AstDeclKind::Variable,
+            kind: tuzo_ast::AstDeclKind::Variable,
             name: Some(param_name.into()),
-            line, col,
+            line,
+            col,
             data: AstDeclData::Variable {
                 name_span: None,
                 var_type: Some(Box::new(vt)),
                 init: init.map(Box::new),
-                is_static: false, is_extern: false, is_const: false,
-                is_block_qual: false, is_weak: false,
+                is_static: false,
+                is_extern: false,
+                is_const: false,
+                is_block_qual: false,
+                is_weak: false,
                 next: None,
             },
             // A lowered catch parameter retains parameter unused semantics.
@@ -1453,23 +1714,24 @@ fn rewrite_try(
     finally_block: Option<&mut AstStmt>,
     zero_ret: &AstStmt,
     fx: &EffectTable,
-    line: usize, col: usize,
+    line: usize,
+    col: usize,
 ) -> AstStmt {
     //   {
-    //       int __jeti_eh_saved_N = __jeti_eh_flag;   /* hand in-flight state back on exit */
-    //       __jeti_eh_flag = 0;
-    //       [int __jeti_eh_done_N = 0;]               /* only when there are catches */
+    //       int __tuzo_eh_saved_N = __tuzo_eh_flag;   /* hand in-flight state back on exit */
+    //       __tuzo_eh_flag = 0;
+    //       [int __tuzo_eh_done_N = 0;]               /* only when there are catches */
     //       <try body: throwing call sites arm the flag, the tail is guarded>
-    //       if (__jeti_eh_flag == 1 && __jeti_eh_done_N == 0) {
-    //           if (__jeti_eh_isa((NPObject *)__jeti_eh_val, &JETI_CLASS_$_T)) {  /* typed only */
-    //               __jeti_eh_done_N = 1;
-    //               __jeti_eh_flag = 0;
-    //               T *e = (T *)__jeti_eh_val;
+    //       if (__tuzo_eh_flag == 1 && __tuzo_eh_done_N == 0) {
+    //           if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_T)) {  /* typed only */
+    //               __tuzo_eh_done_N = 1;
+    //               __tuzo_eh_flag = 0;
+    //               T *e = (T *)__tuzo_eh_val;
     //               <body>
     //           }
     //       }
     //       <finally>
-    //       __jeti_eh_flag = __jeti_eh_saved_N || __jeti_eh_flag;
+    //       __tuzo_eh_flag = __tuzo_eh_saved_N || __tuzo_eh_flag;
     //   }
     //
     // Entry save/clear: the body must not see an exception that was already in
@@ -1477,18 +1739,30 @@ fn rewrite_try(
     // Exit restore: an unhandled flag stays visible to the enclosing guard tail
     // and therefore propagates to the caller.
     //
-    // `__jeti_eh_done_N` is the objc_end_catch latch — once an arm has handled
+    // `__tuzo_eh_done_N` is the objc_end_catch latch — once an arm has handled
     // the exception its siblings must not, so an exception thrown *by* an arm
     // body (rethrow, case 04) leaves the @try instead of re-entering a sibling.
     let seq = next_seq();
-    let saved = format!("__jeti_eh_saved_{}", seq);
-    let done = format!("__jeti_eh_done_{}", seq);
+    let saved = format!("__tuzo_eh_saved_{}", seq);
+    let done = format!("__tuzo_eh_done_{}", seq);
 
     let mut out: Vec<AstStmt> = Vec::new();
-    out.push(var_decl(&saved, AstType::new(TypePrim::Int), Some(varref("__jeti_eh_flag")), line, col));
-    out.push(assign_stmt("__jeti_eh_flag", int_expr(0)));
+    out.push(var_decl(
+        &saved,
+        AstType::new(TypePrim::Int),
+        Some(varref("__tuzo_eh_flag")),
+        line,
+        col,
+    ));
+    out.push(assign_stmt("__tuzo_eh_flag", int_expr(0)));
     if !catches.is_empty() {
-        out.push(var_decl(&done, AstType::new(TypePrim::Int), Some(int_expr(0)), line, col));
+        out.push(var_decl(
+            &done,
+            AstType::new(TypePrim::Int),
+            Some(int_expr(0)),
+            line,
+            col,
+        ));
     }
     // Catch arms are built into their own list first: the same statements are
     // needed both at the tail (the normal path) and spliced in front of every
@@ -1503,7 +1777,9 @@ fn rewrite_try(
     if let AstStmtData::Compound(inner) = &mut try_block.data {
         rewrite_stmts(inner, zero_ret, fx);
         out.push(AstStmt {
-            kind: jeti_ast::AstStmtKind::Compound, line: try_block.line, col: try_block.col,
+            kind: tuzo_ast::AstStmtKind::Compound,
+            line: try_block.line,
+            col: try_block.col,
             data: AstStmtData::Compound(std::mem::take(inner)),
             end_line: try_block.end_line,
             end_col: try_block.end_col,
@@ -1514,10 +1790,10 @@ fn rewrite_try(
     }
 
     // Catch arms. Each becomes:
-    //   if (__jeti_eh_flag == 1 && __jeti_eh_done_N == 0) {
-    //       [if (__jeti_eh_isa((NPObject *)val, &class)) {]   /* typed catch only */
-    //       __jeti_eh_done_N = 1;
-    //       __jeti_eh_flag = 0;
+    //   if (__tuzo_eh_flag == 1 && __tuzo_eh_done_N == 0) {
+    //       [if (__tuzo_eh_isa((NPObject *)val, &class)) {]   /* typed catch only */
+    //       __tuzo_eh_done_N = 1;
+    //       __tuzo_eh_flag = 0;
     //       <param decl if used>
     //       <body rewritten>
     //       [}]
@@ -1527,7 +1803,9 @@ fn rewrite_try(
     // exception.
     for c in catches.iter_mut() {
         if let AstStmtData::Catch { param, body } = &mut c.data {
-            let param_type = param.par_type.as_ref()
+            let param_type = param
+                .par_type
+                .as_ref()
                 .map(|pt| cst_type_to_c_str(pt))
                 .unwrap_or_else(|| "id".into());
             let param_name = param.name.clone().unwrap_or_else(|| "exc".into());
@@ -1535,19 +1813,31 @@ fn rewrite_try(
 
             let mut arm: Vec<AstStmt> = vec![
                 assign_stmt(&done, int_expr(1)),
-                assign_stmt("__jeti_eh_flag", int_expr(0)),
+                assign_stmt("__tuzo_eh_flag", int_expr(0)),
             ];
             // Declare the catch param only if the body uses it (dead-store
             // precedent from codegen's sjlj path).
             let param_used = stmt_refs_name(body, &param_name);
             if param_used {
                 let cast = AstExpr {
-                    kind: jeti_ast::AstExprKind::Cast, expr_type: None, line, col,
-                    data: AstExprData::Cast { target_type: type_from_c_spelling(&param_type), expr: Box::new(varref("__jeti_eh_val")) },
+                    kind: tuzo_ast::AstExprKind::Cast,
+                    expr_type: None,
+                    line,
+                    col,
+                    data: AstExprData::Cast {
+                        target_type: type_from_c_spelling(&param_type),
+                        expr: Box::new(varref("__tuzo_eh_val")),
+                    },
                     end_line: 0,
                     end_col: 0,
                 };
-                arm.push(catch_param_decl(&param_type, &param_name, Some(cast), line, col));
+                arm.push(catch_param_decl(
+                    &param_type,
+                    &param_name,
+                    Some(cast),
+                    line,
+                    col,
+                ));
             } else {
                 arm.push(catch_param_decl(&param_type, &param_name, None, line, col));
             }
@@ -1555,14 +1845,18 @@ fn rewrite_try(
             arm.push((**body).clone());
 
             let mut handled = AstStmt {
-                kind: jeti_ast::AstStmtKind::Compound, line, col,
+                kind: tuzo_ast::AstStmtKind::Compound,
+                line,
+                col,
                 data: AstStmtData::Compound(arm),
                 end_line: 0,
                 end_col: 0,
             };
             if !is_id_catch {
                 handled = AstStmt {
-                    kind: jeti_ast::AstStmtKind::If, line, col,
+                    kind: tuzo_ast::AstStmtKind::If,
+                    line,
+                    col,
                     data: AstStmtData::If {
                         cond: Box::new(isa_test_expr(&param_type, line, col)),
                         then: Box::new(handled),
@@ -1574,24 +1868,35 @@ fn rewrite_try(
             }
 
             catch_checks.push(AstStmt {
-                kind: jeti_ast::AstStmtKind::If, line, col,
+                kind: tuzo_ast::AstStmtKind::If,
+                line,
+                col,
                 data: AstStmtData::If {
                     cond: Box::new(AstExpr {
-                        kind: jeti_ast::AstExprKind::Binary, expr_type: None, line, col,
+                        kind: tuzo_ast::AstExprKind::Binary,
+                        expr_type: None,
+                        line,
+                        col,
                         data: AstExprData::Binary {
                             op: 17, // &&
                             left: Box::new(AstExpr {
-                                kind: jeti_ast::AstExprKind::Binary, expr_type: None, line, col,
+                                kind: tuzo_ast::AstExprKind::Binary,
+                                expr_type: None,
+                                line,
+                                col,
                                 data: AstExprData::Binary {
                                     op: 12, // ==
-                                    left: Box::new(varref("__jeti_eh_flag")),
+                                    left: Box::new(varref("__tuzo_eh_flag")),
                                     right: Box::new(int_expr(1)),
                                 },
                                 end_line: 0,
                                 end_col: 0,
                             }),
                             right: Box::new(AstExpr {
-                                kind: jeti_ast::AstExprKind::Binary, expr_type: None, line, col,
+                                kind: tuzo_ast::AstExprKind::Binary,
+                                expr_type: None,
+                                line,
+                                col,
                                 data: AstExprData::Binary {
                                     op: 12, // ==
                                     left: Box::new(varref(&done)),
@@ -1646,10 +1951,15 @@ fn rewrite_try(
     }
 
     // Hand the in-flight state back (an unhandled flag must keep propagating).
-    out.push(assign_stmt("__jeti_eh_flag", logical_or(varref(&saved), varref("__jeti_eh_flag"))));
+    out.push(assign_stmt(
+        "__tuzo_eh_flag",
+        logical_or(varref(&saved), varref("__tuzo_eh_flag")),
+    ));
 
     AstStmt {
-        kind: jeti_ast::AstStmtKind::Compound, line, col,
+        kind: tuzo_ast::AstStmtKind::Compound,
+        line,
+        col,
         data: AstStmtData::Compound(out),
         end_line: 0,
         end_col: 0,
@@ -1660,12 +1970,12 @@ fn rewrite_try(
 /// body with catch arms:
 ///
 /// ```c
-/// { __auto_type __jeti_eh_ret_N = <e>;   /* evaluating may arm the flag */
+/// { __auto_type __tuzo_eh_ret_N = <e>;   /* evaluating may arm the flag */
 ///   <catch-check copy>                   /* runs the matching arm */
-///   if (__jeti_eh_done_N != 1) return __jeti_eh_ret_N; }
+///   if (__tuzo_eh_done_N != 1) return __tuzo_eh_ret_N; }
 /// ```
 ///
-/// Three cases, all decided by the arm latch `__jeti_eh_done_N` (an arm sets it
+/// Three cases, all decided by the arm latch `__tuzo_eh_done_N` (an arm sets it
 /// as its first statement):
 ///   * no exception      → `done` stays 0 → the value is returned, as before;
 ///   * an arm handled it → `done` is 1 → the `return` is ABANDONED, which is
@@ -1681,19 +1991,19 @@ fn catch_check_return_block(
     line: usize,
     col: usize,
 ) -> AstStmt {
-    let ret_name = format!("__jeti_eh_ret_{}", seq);
+    let ret_name = format!("__tuzo_eh_ret_{}", seq);
     let mut body: Vec<AstStmt> = Vec::with_capacity(checks.len() + 2);
     body.push(var_decl(&ret_name, auto_type(), Some(e.clone()), line, col));
     for c in checks {
         body.push(c.clone());
     }
     body.push(AstStmt {
-        kind: jeti_ast::AstStmtKind::If,
+        kind: tuzo_ast::AstStmtKind::If,
         line,
         col,
         data: AstStmtData::If {
             cond: Box::new(AstExpr {
-                kind: jeti_ast::AstExprKind::Binary,
+                kind: tuzo_ast::AstExprKind::Binary,
                 expr_type: None,
                 line,
                 col,
@@ -1706,7 +2016,7 @@ fn catch_check_return_block(
                 end_col: 0,
             }),
             then: Box::new(AstStmt {
-                kind: jeti_ast::AstStmtKind::Return,
+                kind: tuzo_ast::AstStmtKind::Return,
                 line,
                 col,
                 data: AstStmtData::Return(Some(Box::new(varref(&ret_name)))),
@@ -1719,7 +2029,7 @@ fn catch_check_return_block(
         end_col: 0,
     });
     AstStmt {
-        kind: jeti_ast::AstStmtKind::Compound,
+        kind: tuzo_ast::AstStmtKind::Compound,
         line,
         col,
         data: AstStmtData::Compound(body),
@@ -1735,7 +2045,7 @@ fn catch_check_return_block(
 /// in the try body therefore left the function immediately, with the flag still
 /// armed: the catch arms emitted *after* the body were dead code, and the
 /// exception escaped as if the `@try` had never been written (uncaught →
-/// `jeti_eh_uncaught()`). The `@finally` splice below already handled the
+/// `tuzo_eh_uncaught()`). The `@finally` splice below already handled the
 /// finally half of this; this handles the catch half.
 ///
 /// Traversal mirrors [`splice_finally_before_exits`], including the descent into
@@ -1755,7 +2065,9 @@ fn splice_catch_check_before_returns(
             for mut st in std::mem::take(v) {
                 if let AstStmtData::Return(Some(e)) = &st.data {
                     let value = (**e).clone();
-                    rewritten.push(catch_check_return_block(&value, checks, done, seq, line, col));
+                    rewritten.push(catch_check_return_block(
+                        &value, checks, done, seq, line, col,
+                    ));
                 } else {
                     splice_catch_check_before_returns(&mut st, checks, done, seq, line, col);
                     rewritten.push(st);
@@ -1769,19 +2081,27 @@ fn splice_catch_check_before_returns(
                 splice_catch_check_before_returns(e, checks, done, seq, line, col);
             }
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. } => {
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::For { body, .. }
+        | AstStmtData::ForIn { body, .. } => {
             splice_catch_check_before_returns(body, checks, done, seq, line, col);
         }
-        AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. }
+        AstStmtData::Switch { body, .. }
+        | AstStmtData::Case { body, .. }
         | AstStmtData::Default(body) => {
             splice_catch_check_before_returns(body, checks, done, seq, line, col);
         }
-        AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body)
+        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
         | AstStmtData::NoArc(body) => {
             splice_catch_check_before_returns(body, checks, done, seq, line, col);
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             splice_catch_check_before_returns(try_block, checks, done, seq, line, col);
             for c in catches {
                 splice_catch_check_before_returns(c, checks, done, seq, line, col);
@@ -1825,20 +2145,34 @@ fn splice_finally_before_exits(s: &mut AstStmt, fin: &AstStmt) {
         }
         AstStmtData::If { then, else_, .. } => {
             splice_finally_before_exits(then, fin);
-            if let Some(e) = else_ { splice_finally_before_exits(e, fin); }
+            if let Some(e) = else_ {
+                splice_finally_before_exits(e, fin);
+            }
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. } => {
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::For { body, .. }
+        | AstStmtData::ForIn { body, .. } => {
             splice_finally_before_exits(body, fin);
         }
-        AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. }
+        AstStmtData::Switch { body, .. }
+        | AstStmtData::Case { body, .. }
         | AstStmtData::Default(body) => splice_finally_before_exits(body, fin),
-        AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body)
+        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
         | AstStmtData::NoArc(body) => splice_finally_before_exits(body, fin),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             splice_finally_before_exits(try_block, fin);
-            for c in catches { splice_finally_before_exits(c, fin); }
-            if let Some(f) = finally_block { splice_finally_before_exits(f, fin); }
+            for c in catches {
+                splice_finally_before_exits(c, fin);
+            }
+            if let Some(f) = finally_block {
+                splice_finally_before_exits(f, fin);
+            }
         }
         AstStmtData::Catch { body, .. } => splice_finally_before_exits(body, fin),
         AstStmtData::Finally(b) => splice_finally_before_exits(b, fin),
@@ -1848,19 +2182,30 @@ fn splice_finally_before_exits(s: &mut AstStmt, fin: &AstStmt) {
 
 /// Run a statement with the exception flag isolated from an exception that is
 /// already in flight, handing it back afterwards:
-///   { int __jeti_eh_saved_N = __jeti_eh_flag; __jeti_eh_flag = 0; <s>;
-///     __jeti_eh_flag = __jeti_eh_saved_N || __jeti_eh_flag; }
+///   { int __tuzo_eh_saved_N = __tuzo_eh_flag; __tuzo_eh_flag = 0; <s>;
+///     __tuzo_eh_flag = __tuzo_eh_saved_N || __tuzo_eh_flag; }
 /// Used for @finally bodies; a @try body does the same inline in `rewrite_try`
 /// (there the saved value has to stay live until the arms have run).
 fn isolated_block(s: AstStmt, line: usize, col: usize) -> AstStmt {
-    let saved = format!("__jeti_eh_saved_{}", next_seq());
+    let saved = format!("__tuzo_eh_saved_{}", next_seq());
     AstStmt {
-        kind: jeti_ast::AstStmtKind::Compound, line, col,
+        kind: tuzo_ast::AstStmtKind::Compound,
+        line,
+        col,
         data: AstStmtData::Compound(vec![
-            var_decl(&saved, AstType::new(TypePrim::Int), Some(varref("__jeti_eh_flag")), line, col),
-            assign_stmt("__jeti_eh_flag", int_expr(0)),
+            var_decl(
+                &saved,
+                AstType::new(TypePrim::Int),
+                Some(varref("__tuzo_eh_flag")),
+                line,
+                col,
+            ),
+            assign_stmt("__tuzo_eh_flag", int_expr(0)),
             s,
-            assign_stmt("__jeti_eh_flag", logical_or(varref(&saved), varref("__jeti_eh_flag"))),
+            assign_stmt(
+                "__tuzo_eh_flag",
+                logical_or(varref(&saved), varref("__tuzo_eh_flag")),
+            ),
         ]),
         end_line: 0,
         end_col: 0,
@@ -1868,32 +2213,44 @@ fn isolated_block(s: AstStmt, line: usize, col: usize) -> AstStmt {
 }
 
 /// isa test for a typed catch, used as the arm's condition:
-///   __jeti_eh_isa((NPObject *)__jeti_eh_val, &JETI_CLASS_$_<Flat>)
+///   __tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_<Flat>)
 /// 1 = match, 0 = mismatch (runtime.c). A mismatch is a plain false condition:
 /// flag and the arm's `done` latch stay untouched, so the next arm — or the
 /// enclosing guard tail — keeps seeing the exception.
 fn isa_test_expr(param_type: &str, line: usize, col: usize) -> AstExpr {
     let flat = param_type.trim_end_matches(" *").replace("::", "__");
-    func_call("__jeti_eh_isa", vec![
-        AstExpr {
-            kind: jeti_ast::AstExprKind::Cast, expr_type: None, line, col,
-            data: AstExprData::Cast {
-                target_type: npobject_ptr_type(),
-                expr: Box::new(varref("__jeti_eh_val")),
+    func_call(
+        "__tuzo_eh_isa",
+        vec![
+            AstExpr {
+                kind: tuzo_ast::AstExprKind::Cast,
+                expr_type: None,
+                line,
+                col,
+                data: AstExprData::Cast {
+                    target_type: npobject_ptr_type(),
+                    expr: Box::new(varref("__tuzo_eh_val")),
+                },
+                end_line: 0,
+                end_col: 0,
             },
-            end_line: 0,
-            end_col: 0,
-        },
-        // &JETI_CLASS_$_<Flat> — codegen emits the weak class metadata
-        // definition (and extern decl) in every TU, so this resolves at link
-        // time even for header-only imported classes.
-        AstExpr {
-            kind: jeti_ast::AstExprKind::VarRef, expr_type: None, line, col,
-            data: AstExprData::VarRef { sym: None, name: format!("&JETI_CLASS_$_{}", flat) },
-            end_line: 0,
-            end_col: 0,
-        },
-    ])
+            // &TUZO_CLASS_$_<Flat> — codegen emits the weak class metadata
+            // definition (and extern decl) in every TU, so this resolves at link
+            // time even for header-only imported classes.
+            AstExpr {
+                kind: tuzo_ast::AstExprKind::VarRef,
+                expr_type: None,
+                line,
+                col,
+                data: AstExprData::VarRef {
+                    sym: None,
+                    name: format!("&TUZO_CLASS_$_{}", flat),
+                },
+                end_line: 0,
+                end_col: 0,
+            },
+        ],
+    )
 }
 
 /// Rewrite an expression-statement: nothing to do unless we later split
@@ -1908,9 +2265,15 @@ fn rewrite_expr_stmt(_e: &mut AstExpr) {}
 /// the flag must stay armed across the invoke boundary, and the block's own
 /// return type is not ours to return from.
 fn rewrite_expr(e: &mut AstExpr, fx: &EffectTable) {
-    if let AstExprData::Block { return_type, body: Some(b), .. } = &mut e.data {
+    if let AstExprData::Block {
+        return_type,
+        body: Some(b),
+        ..
+    } = &mut e.data
+    {
         if let AstStmtData::Compound(stmts) = &mut b.data {
-            let rt = return_type.as_ref()
+            let rt = return_type
+                .as_ref()
                 .map(|t| t.as_ref().clone())
                 .unwrap_or_else(|| AstType::new(TypePrim::Id));
             let zero = return_zero(&rt);
@@ -1928,11 +2291,12 @@ fn rewrite_expr(e: &mut AstExpr, fx: &EffectTable) {
             // Only appended for a DECLARED non-void return type (the
             // parser fills it from the block literal's own spelling).
             // Unconditional on purpose: clang's block analysis cannot prove
-            // `__jeti_eh_flag` only takes {0,1}, so a conditional arm leaves
+            // `__tuzo_eh_flag` only takes {0,1}, so a conditional arm leaves
             // a phantom fallthrough path. `return <zero>` is only reachable
             // when the guard arm (flag==0) did not already return, i.e. the
             // runtime flag is set — where the value is never consumed.
-            let decl_non_void = return_type.as_ref()
+            let decl_non_void = return_type
+                .as_ref()
                 .map_or(false, |t| t.prim != TypePrim::Void || t.is_pointer);
             if decl_non_void && stmts.iter().any(|st| fx.stmt_may_arm(st)) {
                 stmts.push(zero);
@@ -1945,7 +2309,12 @@ fn rewrite_expr(e: &mut AstExpr, fx: &EffectTable) {
 /// init gets the same body rewrite as anywhere else (differential case 06 —
 /// `ThrowerBlock b = ^{ @throw ... };` enters through a declaration).
 fn rewrite_decl(d: &mut AstDecl, fx: &EffectTable) {
-    if let AstDeclData::Variable { init: Some(e), next, .. } = &mut d.data {
+    if let AstDeclData::Variable {
+        init: Some(e),
+        next,
+        ..
+    } = &mut d.data
+    {
         rewrite_expr(e, fx);
         if let Some(n) = next {
             rewrite_decl(n, fx);
@@ -1955,10 +2324,12 @@ fn rewrite_decl(d: &mut AstDecl, fx: &EffectTable) {
 
 /// Minimal C spelling of a CstType (catch param types only — pointer-to-
 /// named, id, or scalar).
-fn cst_type_to_c_str(t: &jeti_cst::CstType) -> String {
-    use jeti_cst::TagKind as TK;
+fn cst_type_to_c_str(t: &tuzo_cst::CstType) -> String {
+    use tuzo_cst::TagKind as TK;
     let mut s = String::new();
-    if t.is_const { s.push_str("const "); }
+    if t.is_const {
+        s.push_str("const ");
+    }
     match t.prim {
         TypePrim::Id => s.push_str("id"),
         TypePrim::Named | TypePrim::Param => {
@@ -1998,13 +2369,19 @@ fn stmt_refs_name(s: &AstStmt, name: &str) -> bool {
         AstStmtData::Expr(e) => expr_refs_name(e, name),
         AstStmtData::Compound(inner) => inner.iter().any(|x| stmt_refs_name(x, name)),
         AstStmtData::If { cond, then, else_ } => {
-            expr_refs_name(cond, name) || stmt_refs_name(then, name)
+            expr_refs_name(cond, name)
+                || stmt_refs_name(then, name)
                 || else_.as_ref().map_or(false, |el| stmt_refs_name(el, name))
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             expr_refs_name(cond, name) || stmt_refs_name(body, name)
         }
-        AstStmtData::For { init, cond, incr, body } => {
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
             init.as_ref().map_or(false, |x| stmt_refs_name(x, name))
                 || cond.as_ref().map_or(false, |x| expr_refs_name(x, name))
                 || incr.as_ref().map_or(false, |x| expr_refs_name(x, name))
@@ -2012,18 +2389,26 @@ fn stmt_refs_name(s: &AstStmt, name: &str) -> bool {
         }
         AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => expr_refs_name(e, name),
         AstStmtData::Decl(d) => decl_refs_name(d, name),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             stmt_refs_name(try_block, name)
                 || catches.iter().any(|c| match &c.data {
                     AstStmtData::Catch { body, .. } => stmt_refs_name(body, name),
                     _ => false,
                 })
-                || finally_block.as_ref().map_or(false, |f| stmt_refs_name(f, name))
+                || finally_block
+                    .as_ref()
+                    .map_or(false, |f| stmt_refs_name(f, name))
         }
         AstStmtData::Synchronized { lock, body } | AstStmtData::Switch { expr: lock, body } => {
             expr_refs_name(lock, name) || stmt_refs_name(body, name)
         }
-        AstStmtData::Case { value, body } => expr_refs_name(value, name) || stmt_refs_name(body, name),
+        AstStmtData::Case { value, body } => {
+            expr_refs_name(value, name) || stmt_refs_name(body, name)
+        }
         AstStmtData::Default(body) => stmt_refs_name(body, name),
         AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => stmt_refs_name(body, name),
         _ => false,
@@ -2033,7 +2418,9 @@ fn stmt_refs_name(s: &AstStmt, name: &str) -> bool {
 fn expr_refs_name(e: &AstExpr, name: &str) -> bool {
     match &e.data {
         AstExprData::VarRef { name: n, .. } => n == name,
-        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => expr_refs_name(obj, name),
+        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
+            expr_refs_name(obj, name)
+        }
         AstExprData::MsgSend { receiver, args, .. } => {
             expr_refs_name(receiver, name) || args.iter().any(|a| expr_refs_name(a, name))
         }
@@ -2041,16 +2428,24 @@ fn expr_refs_name(e: &AstExpr, name: &str) -> bool {
             callee.as_ref().map_or(false, |c| expr_refs_name(c, name))
                 || args.iter().any(|a| expr_refs_name(a, name))
         }
-        AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => expr_refs_name(operand, name),
-        AstExprData::Binary { left, right, .. } | AstExprData::Assign { target: left, value: right } => {
-            expr_refs_name(left, name) || expr_refs_name(right, name)
+        AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => {
+            expr_refs_name(operand, name)
         }
+        AstExprData::Binary { left, right, .. }
+        | AstExprData::Assign {
+            target: left,
+            value: right,
+        } => expr_refs_name(left, name) || expr_refs_name(right, name),
         AstExprData::Ternary { cond, then, else_ } => {
             expr_refs_name(cond, name) || expr_refs_name(then, name) || expr_refs_name(else_, name)
         }
-        AstExprData::Subscript { object, key } => expr_refs_name(object, name) || expr_refs_name(key, name),
+        AstExprData::Subscript { object, key } => {
+            expr_refs_name(object, name) || expr_refs_name(key, name)
+        }
         AstExprData::Comma(exprs) => exprs.iter().any(|x| expr_refs_name(x, name)),
-        AstExprData::InitList(items) | AstExprData::ArrayLit(items) => items.iter().any(|x| expr_refs_name(x, name)),
+        AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
+            items.iter().any(|x| expr_refs_name(x, name))
+        }
         AstExprData::Await { inner, .. } => expr_refs_name(inner, name),
         _ => false,
     }
@@ -2071,14 +2466,45 @@ fn decl_refs_name(d: &AstDecl, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jeti_ast::AstType;
-    use jeti_cst::{CstParam, TypePrim};
+    use tuzo_ast::AstType;
+    use tuzo_cst::{CstParam, TypePrim};
 
-    /// ③ A bare `SEL` (`TypePrim::Sel` with no name) is a *struct* in jeti's
+    /// ③ A bare `SEL` (`TypePrim::Sel` with no name) is a *struct* in tuzo's
     /// runtime, so its tail guard must emit `(SEL){0}`, never `0`. Regression
     /// for json_editor's `static SEL cmdSel` — clang rejected the emitted
     /// `return 0;` ("returning 'int' from a function with incompatible result
     /// type 'SEL'").
+    #[test]
+    fn hoisted_message_temp_keeps_original_source_span() {
+        let mut call = AstExpr {
+            kind: tuzo_ast::AstExprKind::MsgSend,
+            expr_type: None,
+            line: 17,
+            col: 9,
+            data: AstExprData::MsgSend {
+                receiver: Box::new(varref("p")),
+                method: None,
+                vtable_index: -1,
+                is_class_method: false,
+                is_super: false,
+                super_name: None,
+                selector: "age".into(),
+                args: Vec::new(),
+            },
+            end_line: 17,
+            end_col: 17,
+        };
+        let mut pre = Vec::new();
+        hoist_expr(&mut call, false, &mut pre, 17, 9);
+        assert_eq!(
+            (call.line, call.col, call.end_line, call.end_col),
+            (17, 9, 17, 17)
+        );
+        assert!(
+            matches!(&call.data, AstExprData::VarRef { name, .. } if name.starts_with("__tuzo_eh_tmp_"))
+        );
+    }
+
     #[test]
     fn bare_sel_takes_compound_literal_zero() {
         assert!(
@@ -2095,10 +2521,19 @@ mod tests {
 
         let mut range = AstType::new(TypePrim::Named);
         range.name = Some("NPRange".into());
-        assert!(aggregate_zero(&range), "named non-pointer (typedef) takes (T){{0}}");
+        assert!(
+            aggregate_zero(&range),
+            "named non-pointer (typedef) takes (T){{0}}"
+        );
 
-        assert!(!aggregate_zero(&AstType::new(TypePrim::Int)), "int keeps return 0;");
-        assert!(!aggregate_zero(&AstType::new(TypePrim::Void)), "void keeps plain form");
+        assert!(
+            !aggregate_zero(&AstType::new(TypePrim::Int)),
+            "int keeps return 0;"
+        );
+        assert!(
+            !aggregate_zero(&AstType::new(TypePrim::Void)),
+            "void keeps plain form"
+        );
 
         let mut p = AstType::new(TypePrim::Sel);
         p.is_pointer = true;
@@ -2112,26 +2547,37 @@ mod tests {
     #[test]
     fn checked_desugar_leaves_no_try_node() {
         let throw = AstStmt {
-            kind: jeti_ast::AstStmtKind::Throw, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Throw,
+            line: 0,
+            col: 0,
             data: AstStmtData::Throw(Some(Box::new(int_expr(1)))),
             end_line: 0,
             end_col: 0,
         };
         let try_block = AstStmt {
-            kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Compound,
+            line: 0,
+            col: 0,
             data: AstStmtData::Compound(vec![throw]),
             end_line: 0,
             end_col: 0,
         };
         let catch = AstStmt {
-            kind: jeti_ast::AstStmtKind::Catch, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Catch,
+            line: 0,
+            col: 0,
             data: AstStmtData::Catch {
                 param: CstParam {
-                    par_type: None, name: Some("e".into()), external_name: None,
-                    next: None, attributes: Vec::new(),
+                    par_type: None,
+                    name: Some("e".into()),
+                    external_name: None,
+                    next: None,
+                    attributes: Vec::new(),
                 },
                 body: Box::new(AstStmt {
-                    kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+                    kind: tuzo_ast::AstStmtKind::Compound,
+                    line: 0,
+                    col: 0,
                     data: AstStmtData::Compound(vec![]),
                     end_line: 0,
                     end_col: 0,
@@ -2141,9 +2587,13 @@ mod tests {
             end_col: 0,
         };
         let finally = AstStmt {
-            kind: jeti_ast::AstStmtKind::Finally, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Finally,
+            line: 0,
+            col: 0,
             data: AstStmtData::Finally(Box::new(AstStmt {
-                kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+                kind: tuzo_ast::AstStmtKind::Compound,
+                line: 0,
+                col: 0,
                 data: AstStmtData::Compound(vec![]),
                 end_line: 0,
                 end_col: 0,
@@ -2152,7 +2602,9 @@ mod tests {
             end_col: 0,
         };
         let try_stmt = AstStmt {
-            kind: jeti_ast::AstStmtKind::Try, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Try,
+            line: 0,
+            col: 0,
             data: AstStmtData::Try {
                 try_block: Box::new(try_block),
                 catches: vec![catch],
@@ -2162,30 +2614,50 @@ mod tests {
             end_col: 0,
         };
         let body = AstStmt {
-            kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Compound,
+            line: 0,
+            col: 0,
             data: AstStmtData::Compound(vec![try_stmt]),
             end_line: 0,
             end_col: 0,
         };
         let func = AstDecl {
-            kind: jeti_ast::AstDeclKind::Function, name: Some("probe".into()), line: 1, col: 1,
+            kind: tuzo_ast::AstDeclKind::Function,
+            name: Some("probe".into()),
+            line: 1,
+            col: 1,
             data: AstDeclData::Function {
-                func_sym: None, return_type: Some(Box::new(AstType::new(TypePrim::Int))),
-                params: None, body: Some(Box::new(body)),
-                has_variadic: false, is_static: false, name_line: 0, name_col: 0, throws: None, async_marker: false,
+                func_sym: None,
+                return_type: Some(Box::new(AstType::new(TypePrim::Int))),
+                params: None,
+                body: Some(Box::new(body)),
+                has_variadic: false,
+                is_static: false,
+                name_line: 0,
+                name_col: 0,
+                throws: None,
+                async_marker: false,
             },
             attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         };
-        let mut unit = AstUnit { decls: vec![func], filename: "probe.jeti".into(), namespaces: Vec::new(), usings: Vec::new() };
+        let mut unit = AstUnit {
+            decls: vec![func],
+            filename: "probe.tuzo".into(),
+            namespaces: Vec::new(),
+            usings: Vec::new(),
+        };
         desugar_unit(&mut unit);
 
         assert!(
             !unit_has_try(&unit),
             "checked desugar must rewrite every @try away (else codegen's setjmp arm runs)"
         );
-        assert!(unit_uses_eh_flag(&unit), "checked desugar must arm the __jeti_eh_flag protocol");
+        assert!(
+            unit_uses_eh_flag(&unit),
+            "checked desugar must arm the __tuzo_eh_flag protocol"
+        );
     }
 
     fn unit_has_try(unit: &AstUnit) -> bool {
@@ -2209,11 +2681,11 @@ mod tests {
 
     fn unit_uses_eh_flag(unit: &AstUnit) -> bool {
         // Recursive: the guard condition desugar emits is
-        // `__jeti_eh_flag == 1 && __jeti_eh_done_N == 0` — a Binary, not a bare
+        // `__tuzo_eh_flag == 1 && __tuzo_eh_done_N == 0` — a Binary, not a bare
         // VarRef. A top-level-only match silently read every real guard as
         // "no flag" (this test's own bug, not the product's).
         fn expr_uses(e: &AstExpr) -> bool {
-            if matches!(&e.data, AstExprData::VarRef { name, .. } if name == "__jeti_eh_flag") {
+            if matches!(&e.data, AstExprData::VarRef { name, .. } if name == "__tuzo_eh_flag") {
                 return true;
             }
             EffectTable::effect_children(e).into_iter().any(expr_uses)
@@ -2221,21 +2693,32 @@ mod tests {
         fn stmt_uses(s: &AstStmt) -> bool {
             match &s.data {
                 AstStmtData::If { cond, then, else_ } => {
-                    expr_uses(cond) || stmt_uses(then)
+                    expr_uses(cond)
+                        || stmt_uses(then)
                         || else_.as_ref().map_or(false, |e| stmt_uses(e))
                 }
                 AstStmtData::Compound(v) => v.iter().any(stmt_uses),
                 AstStmtData::While { cond, body } | AstStmtData::Do { cond, body } => {
                     expr_uses(cond) || stmt_uses(body)
                 }
-                AstStmtData::For { init, cond, incr, body } => {
+                AstStmtData::For {
+                    init,
+                    cond,
+                    incr,
+                    body,
+                } => {
                     init.as_ref().map_or(false, |i| stmt_uses(i))
                         || cond.as_ref().map_or(false, |c| expr_uses(c))
                         || incr.as_ref().map_or(false, |c| expr_uses(c))
                         || stmt_uses(body)
                 }
-                AstStmtData::Try { try_block, catches, finally_block } => {
-                    stmt_uses(try_block) || catches.iter().any(stmt_uses)
+                AstStmtData::Try {
+                    try_block,
+                    catches,
+                    finally_block,
+                } => {
+                    stmt_uses(try_block)
+                        || catches.iter().any(stmt_uses)
                         || finally_block.as_ref().map_or(false, |f| stmt_uses(f))
                 }
                 AstStmtData::Catch { body, .. } => stmt_uses(body),
@@ -2281,7 +2764,9 @@ mod tests {
     #[test]
     fn throwing_loop_condition_keeps_its_flag_guard() {
         let throw = AstStmt {
-            kind: jeti_ast::AstStmtKind::Throw, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Throw,
+            line: 0,
+            col: 0,
             data: AstStmtData::Throw(Some(Box::new(int_expr(1)))),
             end_line: 0,
             end_col: 0,
@@ -2298,10 +2783,12 @@ mod tests {
     // ── helpers for the two guard-density tests ──────────────────────────────
 
     fn expr_uses_flag(e: &AstExpr) -> bool {
-        if matches!(&e.data, AstExprData::VarRef { name, .. } if name == "__jeti_eh_flag") {
+        if matches!(&e.data, AstExprData::VarRef { name, .. } if name == "__tuzo_eh_flag") {
             return true;
         }
-        EffectTable::effect_children(e).into_iter().any(expr_uses_flag)
+        EffectTable::effect_children(e)
+            .into_iter()
+            .any(expr_uses_flag)
     }
 
     fn while_cond(unit: &AstUnit) -> Option<&AstExpr> {
@@ -2324,7 +2811,9 @@ mod tests {
     /// put a flag guard on the condition is the effect analysis under test.
     fn unit_with_while(extra: Option<AstStmt>) -> AstUnit {
         let mut items = vec![AstStmt {
-            kind: jeti_ast::AstStmtKind::Expr, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Expr,
+            line: 0,
+            col: 0,
             data: AstStmtData::Expr(int_expr(1)),
             end_line: 0,
             end_col: 0,
@@ -2333,11 +2822,15 @@ mod tests {
             items.push(x);
         }
         let while_stmt = AstStmt {
-            kind: jeti_ast::AstStmtKind::While, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::While,
+            line: 0,
+            col: 0,
             data: AstStmtData::While {
                 cond: Box::new(int_expr(1)),
                 body: Box::new(AstStmt {
-                    kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+                    kind: tuzo_ast::AstStmtKind::Compound,
+                    line: 0,
+                    col: 0,
                     data: AstStmtData::Compound(items),
                     end_line: 0,
                     end_col: 0,
@@ -2347,22 +2840,39 @@ mod tests {
             end_col: 0,
         };
         let body = AstStmt {
-            kind: jeti_ast::AstStmtKind::Compound, line: 0, col: 0,
+            kind: tuzo_ast::AstStmtKind::Compound,
+            line: 0,
+            col: 0,
             data: AstStmtData::Compound(vec![while_stmt]),
             end_line: 0,
             end_col: 0,
         };
         let func = AstDecl {
-            kind: jeti_ast::AstDeclKind::Function, name: Some("probe".into()), line: 1, col: 1,
+            kind: tuzo_ast::AstDeclKind::Function,
+            name: Some("probe".into()),
+            line: 1,
+            col: 1,
             data: AstDeclData::Function {
-                func_sym: None, return_type: Some(Box::new(AstType::new(TypePrim::Int))),
-                params: None, body: Some(Box::new(body)),
-                has_variadic: false, is_static: false, name_line: 0, name_col: 0, throws: None, async_marker: false,
+                func_sym: None,
+                return_type: Some(Box::new(AstType::new(TypePrim::Int))),
+                params: None,
+                body: Some(Box::new(body)),
+                has_variadic: false,
+                is_static: false,
+                name_line: 0,
+                name_col: 0,
+                throws: None,
+                async_marker: false,
             },
             attributes: Vec::new(),
             end_line: 0,
             end_col: 0,
         };
-        AstUnit { decls: vec![func], filename: "probe.jeti".into(), namespaces: Vec::new(), usings: Vec::new() }
+        AstUnit {
+            decls: vec![func],
+            filename: "probe.tuzo".into(),
+            namespaces: Vec::new(),
+            usings: Vec::new(),
+        }
     }
 }

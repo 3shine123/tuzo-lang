@@ -1,4 +1,4 @@
-// Call-family probe — clang side (mirror of call_family.jeti). Measure with:
+// Call-family probe — clang side (mirror of call_family.tuzo). Measure with:
 //   /usr/bin/clang -fsyntax-only tests/negative/c_std/call_family.c
 int two_args(int a, int b) { return a + b; }
 int one_arg(int a) { return a; }

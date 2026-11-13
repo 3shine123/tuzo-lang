@@ -1,0 +1,9 @@
+#include <stdio.h>
+#import <Foundation/Foundation.htu>
+
+int main(void) {
+    @autoreleasepool {
+        NPLog(@"Hello, Tuzo!");
+    }
+    return 0;
+}

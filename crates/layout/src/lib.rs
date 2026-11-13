@@ -11,14 +11,14 @@
 //! The ABI target is the LP64 hosted model the compiler already assumes for
 //! pointer width (see the checker's cast family): 64-bit pointers, 4-byte
 //! int/float, 8-byte long/double, 1-byte char/bool. Apple arm64 matches this
-//! for the types jeti programs use (`x86_64` and `aarch64` differ only in
-//! cases jeti code does not reach: long double = 16 bytes there).
+//! for the types tuzo programs use (`x86_64` and `aarch64` differ only in
+//! cases tuzo code does not reach: long double = 16 bytes there).
 //!
 //! `__attribute__((packed))` on an aggregate drops every internal padding and
 //! caps the aggregate's alignment at 1 (gcc/clang semantics, probe-measured).
 
-use jeti_ast::{AstDecl, AstDeclData, AstType};
-use jeti_cst::TypePrim;
+use tuzo_ast::{AstDecl, AstDeclData, AstType};
+use tuzo_cst::TypePrim;
 use std::collections::HashMap;
 
 /// One field's computed layout, as the hover card spells it.
@@ -96,10 +96,23 @@ struct Engine<'a> {
     typedefs: &'a HashMap<String, AstType>,
 }
 
+pub fn natural_alignment(
+    t: &AstType,
+    structs: &HashMap<String, StructLayout>,
+    typedefs: &HashMap<String, AstType>,
+) -> Option<u64> {
+    let engine = Engine { structs, typedefs };
+    let layout = engine.type_layout(t, 0);
+    (layout.alignment > 0).then_some(layout.alignment)
+}
+
 impl<'a> Engine<'a> {
     fn type_layout(&self, t: &AstType, depth: u32) -> TypeLayout {
         if depth > 32 {
-            return TypeLayout { size: 8, alignment: 8 };
+            return TypeLayout {
+                size: 8,
+                alignment: 8,
+            };
         }
         // Arrays: element size × count (first array dimension only — the AST
         // models `[2][3]` as array-of-array through `subtype`, which the
@@ -108,9 +121,16 @@ impl<'a> Engine<'a> {
             let inner = t.subtype.as_deref().map(|s| self.type_layout(s, depth + 1));
             let elem = inner.unwrap_or_else(|| {
                 // No subtype recorded: the element is the type's own primitive.
-                TypeLayout { size: primitive_size(t.prim), alignment: primitive_align(t.prim) }
+                TypeLayout {
+                    size: primitive_size(t.prim),
+                    alignment: primitive_align(t.prim),
+                }
             });
-            let n = if t.array_size > 0 { t.array_size as u64 } else { 0 };
+            let n = if t.array_size > 0 {
+                t.array_size as u64
+            } else {
+                0
+            };
             return TypeLayout {
                 size: elem.size * n.max(1),
                 alignment: elem.alignment,
@@ -120,16 +140,25 @@ impl<'a> Engine<'a> {
         if t.is_struct {
             if let Some(name) = t.name.as_deref() {
                 if let Some(l) = self.structs.get(name) {
-                    return TypeLayout { size: l.size, alignment: l.alignment };
+                    return TypeLayout {
+                        size: l.size,
+                        alignment: l.alignment,
+                    };
                 }
             }
             // Unresolved (forward-only) — clang requires the definition at
             // use; the hover card treats it as unknown and skips size lines.
-            return TypeLayout { size: 0, alignment: 0 };
+            return TypeLayout {
+                size: 0,
+                alignment: 0,
+            };
         }
         // Pointers: LP64, 8 bytes regardless of pointee.
         if t.is_pointer || t.is_block || t.is_fn_ptr {
-            return TypeLayout { size: 8, alignment: 8 };
+            return TypeLayout {
+                size: 8,
+                alignment: 8,
+            };
         }
         // typedef alias → the aliased type (one hop; typedefs never chain
         // deeply in real code, and the depth guard bounds pathology).
@@ -139,7 +168,10 @@ impl<'a> Engine<'a> {
                     return self.type_layout(at, depth + 1);
                 }
             }
-            return TypeLayout { size: 8, alignment: 8 };
+            return TypeLayout {
+                size: 8,
+                alignment: 8,
+            };
         }
         TypeLayout {
             size: primitive_size(t.prim),
@@ -152,8 +184,14 @@ impl<'a> Engine<'a> {
 /// (`unsigned int`, `int[2][3]`, `int (*)(int)`).
 pub fn type_spelling(t: &AstType) -> String {
     if t.is_fn_ptr {
-        let ret = t.subtype.as_ref().map(|s| type_spelling(s)).unwrap_or_else(|| "int".into());
-        let params = t.block_params.as_ref()
+        let ret = t
+            .subtype
+            .as_ref()
+            .map(|s| type_spelling(s))
+            .unwrap_or_else(|| "int".into());
+        let params = t
+            .block_params
+            .as_ref()
             .map(|p| {
                 let mut parts = Vec::new();
                 let mut cur: Option<&AstType> = Some(&**p);
@@ -161,14 +199,20 @@ pub fn type_spelling(t: &AstType) -> String {
                     parts.push(type_spelling(pt));
                     cur = pt.next.as_deref();
                 }
-                if parts.is_empty() { "void".to_string() } else { parts.join(", ") }
+                if parts.is_empty() {
+                    "void".to_string()
+                } else {
+                    parts.join(", ")
+                }
             })
             .unwrap_or_else(|| "void".into());
         let name = t.block_name.clone().unwrap_or_default();
         return format!("{ret} (*{name})({params})");
     }
     let mut s = String::new();
-    if t.is_const && !t.is_pointer { s.push_str("const "); }
+    if t.is_const && !t.is_pointer {
+        s.push_str("const ");
+    }
     let kw = match t.prim {
         TypePrim::Void => "void",
         TypePrim::Char => "char",
@@ -200,7 +244,12 @@ pub fn type_spelling(t: &AstType) -> String {
     };
     s.push_str(kw);
     if !t.type_args.is_empty() {
-        let args = t.type_args.iter().map(|a| type_spelling(a)).collect::<Vec<_>>().join(", ");
+        let args = t
+            .type_args
+            .iter()
+            .map(|a| type_spelling(a))
+            .collect::<Vec<_>>()
+            .join(", ");
         s.push_str(&format!("<{args}>"));
     }
     if t.is_array {
@@ -241,13 +290,17 @@ pub fn type_spelling(t: &AstType) -> String {
         }
         if t.is_pointer {
             s.push_str(" *");
-            if t.is_const { s.push_str(" const"); }
+            if t.is_const {
+                s.push_str(" const");
+            }
         }
         return s;
     }
     if t.is_pointer {
         s.push_str(" *");
-        if t.is_const { s.push_str(" const"); }
+        if t.is_const {
+            s.push_str(" const");
+        }
     }
     s
 }
@@ -277,11 +330,35 @@ fn is_packed(decl: &AstDecl) -> bool {
     decl.attributes.iter().any(|a| a.contains("packed"))
 }
 
+fn explicit_alignment(decl: &AstDecl) -> Option<u64> {
+    decl.attributes.iter().find_map(|attr| {
+        let (name, argument) = attr.split_once('(')?;
+        if name.trim() != "aligned" {
+            return None;
+        }
+        argument
+            .strip_suffix(')')?
+            .trim()
+            .parse()
+            .ok()
+            .filter(|alignment| *alignment > 0)
+    })
+}
+
 /// Compute the layout of one `struct`/`union` declaration with a body.
 /// Anonymous members (unnamed nested aggregates) occupy space without a
 /// name — recorded with an empty `name`, matching clangd's card.
-pub fn layout_of(decl: &AstDecl, structs: &HashMap<String, StructLayout>, typedefs: &HashMap<String, AstType>) -> Option<StructLayout> {
-    let AstDeclData::Aggregate { fields, is_union } = &decl.data else { return None };
+pub fn layout_of(
+    decl: &AstDecl,
+    structs: &HashMap<String, StructLayout>,
+    typedefs: &HashMap<String, AstType>,
+) -> Option<StructLayout> {
+    let AstDeclData::Aggregate {
+        fields, is_union, ..
+    } = &decl.data
+    else {
+        return None;
+    };
     let name = decl.name.clone().unwrap_or_default();
     let packed = is_packed(decl);
     let engine = Engine { structs, typedefs };
@@ -292,8 +369,12 @@ pub fn layout_of(decl: &AstDecl, structs: &HashMap<String, StructLayout>, typede
     let mut size: u64 = 0;
 
     for f in fields {
-        let AstDeclData::Ivar { ivar_type, .. } = &f.data else { continue };
-        let Some(ty) = ivar_type.as_deref() else { continue };
+        let AstDeclData::Ivar { ivar_type, .. } = &f.data else {
+            continue;
+        };
+        let Some(ty) = ivar_type.as_deref() else {
+            continue;
+        };
         let spelling = type_spelling(ty);
 
         if let Some(bits) = bit_width_of(f) {
@@ -321,7 +402,11 @@ pub fn layout_of(decl: &AstDecl, structs: &HashMap<String, StructLayout>, typede
             let used_bits = (offset - unit_start) * 8;
             let unit_bits = tl.alignment * 8;
             let fits = !*is_union && used_bits + bits <= unit_bits;
-            let start_bit = if fits { unit_start * 8 + used_bits } else { offset * 8 };
+            let start_bit = if fits {
+                unit_start * 8 + used_bits
+            } else {
+                offset * 8
+            };
             let field_offset = start_bit / 8;
             out_fields.push(FieldLayout {
                 name: f.name.clone().unwrap_or_default(),
@@ -387,9 +472,11 @@ pub fn layout_of(decl: &AstDecl, structs: &HashMap<String, StructLayout>, typede
         }
     }
 
-    // Tail padding to the aggregate's alignment (packed → 1, no tail pad).
-    let total = if packed {
-        if *is_union { size } else { size }
+    if let Some(explicit) = explicit_alignment(decl) {
+        alignment = alignment.max(explicit);
+    }
+    let total = if size == 0 && fields.is_empty() {
+        0
     } else {
         round_up(size.max(1), alignment)
     };
@@ -406,12 +493,16 @@ pub fn layout_of(decl: &AstDecl, structs: &HashMap<String, StructLayout>, typede
 }
 
 fn round_up(v: u64, a: u64) -> u64 {
-    if a == 0 { return v; }
+    if a == 0 {
+        return v;
+    }
     v.div_ceil(a) * a
 }
 
 fn round_down(v: u64, a: u64) -> u64 {
-    if a == 0 { return v; }
+    if a == 0 {
+        return v;
+    }
     v / a * a
 }
 
@@ -419,14 +510,20 @@ fn round_down(v: u64, a: u64) -> u64 {
 /// typedef alias map (`typedef struct X Y;` — hover on `Y` shows X's card).
 /// Namespaced/qualified names are keyed by their RAW spelling as written; the
 /// caller (LSP index) resolves spellings before lookup.
-pub fn collect_layouts(decls: &[AstDecl]) -> (HashMap<String, StructLayout>, HashMap<String, AstType>) {
+pub fn collect_layouts(
+    decls: &[AstDecl],
+) -> (HashMap<String, StructLayout>, HashMap<String, AstType>) {
     let mut structs: HashMap<String, StructLayout> = HashMap::new();
     let mut typedefs: HashMap<String, AstType> = HashMap::new();
     collect_into(decls, &mut structs, &mut typedefs);
     (structs, typedefs)
 }
 
-fn collect_into(decls: &[AstDecl], structs: &mut HashMap<String, StructLayout>, typedefs: &mut HashMap<String, AstType>) {
+fn collect_into(
+    decls: &[AstDecl],
+    structs: &mut HashMap<String, StructLayout>,
+    typedefs: &mut HashMap<String, AstType>,
+) {
     for d in decls {
         match &d.data {
             AstDeclData::Aggregate { .. } => {
@@ -440,22 +537,32 @@ fn collect_into(decls: &[AstDecl], structs: &mut HashMap<String, StructLayout>, 
                     collect_into(fields, structs, typedefs);
                 }
             }
-            AstDeclData::Typedef { aliased_type: Some(at), .. } => {
+            AstDeclData::Typedef {
+                aliased_type: Some(at),
+                ..
+            } => {
                 if let Some(alias) = &d.name {
                     typedefs.insert(alias.clone(), (**at).clone());
                 }
             }
-            AstDeclData::Class { methods, ivars, impl_vars, properties, .. } => {
+            AstDeclData::Class {
+                methods,
+                ivars,
+                impl_vars,
+                properties,
+                ..
+            } => {
                 // A class's ivars form an implicit aggregate; hover over the
                 // class name can show its size the same way.
                 let synth = AstDecl {
-                    kind: jeti_ast::AstDeclKind::Struct,
+                    kind: tuzo_ast::AstDeclKind::Struct,
                     line: d.line,
                     col: d.col,
                     name: d.name.clone(),
                     data: AstDeclData::Aggregate {
                         fields: ivars.iter().chain(impl_vars.iter()).cloned().collect(),
                         is_union: false,
+                        is_forward: false,
                     },
                     attributes: Vec::new(),
                     end_line: d.end_line,
@@ -511,7 +618,10 @@ pub fn hover_body(l: &StructLayout) -> String {
         for f in &l.fields {
             lines.push(format!(
                 "{:>4}  {:<28} {} : {}",
-                f.offset, field_size_text(f), if f.name.is_empty() { "<anon>" } else { &f.name }, f.type_spelling
+                f.offset,
+                field_size_text(f),
+                if f.name.is_empty() { "<anon>" } else { &f.name },
+                f.type_spelling
             ));
         }
         s.push_str(&lines.join("\n"));
@@ -526,25 +636,41 @@ mod tests {
 
     fn ivar(name: &str, ty: AstType, attrs: Vec<String>) -> AstDecl {
         AstDecl {
-            kind: jeti_ast::AstDeclKind::Ivar,
-            line: 1, col: 1, name: Some(name.into()),
-            data: AstDeclData::Ivar { ivar_sym: None, ivar_type: Some(Box::new(ty)), is_weak: false },
+            kind: tuzo_ast::AstDeclKind::Ivar,
+            line: 1,
+            col: 1,
+            name: Some(name.into()),
+            data: AstDeclData::Ivar {
+                ivar_sym: None,
+                ivar_type: Some(Box::new(ty)),
+                is_weak: false,
+            },
             attributes: attrs,
-            end_line: 0, end_col: 0,
+            end_line: 0,
+            end_col: 0,
         }
     }
 
     fn aggregate(name: &str, fields: Vec<AstDecl>, attrs: Vec<String>, is_union: bool) -> AstDecl {
         AstDecl {
-            kind: jeti_ast::AstDeclKind::Struct,
-            line: 1, col: 1, name: Some(name.into()),
-            data: AstDeclData::Aggregate { fields, is_union },
+            kind: tuzo_ast::AstDeclKind::Struct,
+            line: 1,
+            col: 1,
+            name: Some(name.into()),
+            data: AstDeclData::Aggregate {
+                fields,
+                is_union,
+                is_forward: false,
+            },
             attributes: attrs,
-            end_line: 0, end_col: 0,
+            end_line: 0,
+            end_col: 0,
         }
     }
 
-    fn prim(p: TypePrim) -> AstType { AstType::new(p) }
+    fn prim(p: TypePrim) -> AstType {
+        AstType::new(p)
+    }
 
     fn named_struct(name: &str) -> AstType {
         let mut t = AstType::new(TypePrim::Named);
@@ -564,7 +690,12 @@ mod tests {
     #[test]
     fn simple_struct_matches_clang_abi() {
         // struct FsWidget { int wid; } — 4 bytes, align 4.
-        let d = aggregate("FsWidget", vec![ivar("wid", prim(TypePrim::Int), vec![])], vec![], false);
+        let d = aggregate(
+            "FsWidget",
+            vec![ivar("wid", prim(TypePrim::Int), vec![])],
+            vec![],
+            false,
+        );
         let (m, td) = collect_layouts(&[d]);
         let l = &m["FsWidget"];
         assert_eq!((l.size, l.alignment), (4, 4));
@@ -574,10 +705,15 @@ mod tests {
     #[test]
     fn padding_and_alignment_match_clang() {
         // struct { char c; int v; } — clang: 8 bytes, align 4, v@4.
-        let d = aggregate("S", vec![
-            ivar("c", prim(TypePrim::Char), vec![]),
-            ivar("v", prim(TypePrim::Int), vec![]),
-        ], vec![], false);
+        let d = aggregate(
+            "S",
+            vec![
+                ivar("c", prim(TypePrim::Char), vec![]),
+                ivar("v", prim(TypePrim::Int), vec![]),
+            ],
+            vec![],
+            false,
+        );
         let (m, _) = collect_layouts(&[d]);
         let l = &m["S"];
         assert_eq!((l.size, l.alignment), (8, 4));
@@ -587,14 +723,48 @@ mod tests {
     #[test]
     fn packed_drops_padding() {
         // __attribute__((packed)): size 5, align 1.
-        let d = aggregate("P", vec![
-            ivar("c", prim(TypePrim::Char), vec![]),
-            ivar("v", prim(TypePrim::Int), vec![]),
-        ], vec!["packed".into()], false);
+        let d = aggregate(
+            "P",
+            vec![
+                ivar("c", prim(TypePrim::Char), vec![]),
+                ivar("v", prim(TypePrim::Int), vec![]),
+            ],
+            vec!["packed".into()],
+            false,
+        );
         let (m, _) = collect_layouts(&[d]);
         let l = &m["P"];
         assert_eq!((l.size, l.alignment), (5, 1));
         assert_eq!(l.fields[1].offset, 1);
+    }
+
+    #[test]
+    fn packed_aligned_keeps_packed_fields_and_aligned_tail() {
+        let d = aggregate(
+            "PA",
+            vec![
+                ivar("c", prim(TypePrim::Char), vec![]),
+                ivar("v", prim(TypePrim::Int), vec![]),
+            ],
+            vec!["packed".into(), "aligned(8)".into()],
+            false,
+        );
+        let (m, _) = collect_layouts(&[d]);
+        let l = &m["PA"];
+        assert_eq!((l.size, l.alignment), (8, 8));
+        assert_eq!(l.fields[1].offset, 1);
+    }
+
+    #[test]
+    fn aligned_aggregate_rounds_size_to_explicit_alignment() {
+        let d = aggregate(
+            "A",
+            vec![ivar("c", prim(TypePrim::Char), vec![])],
+            vec!["aligned(8)".into()],
+            false,
+        );
+        let (m, _) = collect_layouts(&[d]);
+        assert_eq!((m["A"].size, m["A"].alignment), (8, 8));
     }
 
     #[test]
@@ -616,29 +786,44 @@ mod tests {
         let d = aggregate("W", vec![ivar("cells", arr, vec![])], vec![], false);
         let (m, _) = collect_layouts(&[d]);
         assert_eq!(m["W"].fields[0].size, 24);
-        assert_eq!(type_spelling(&{
-            let mut arr = AstType::new(TypePrim::Int);
-            arr.is_array = true;
-            arr.array_size = 3;
-            arr.subtype = Some(Box::new({
-                let mut a = AstType::new(TypePrim::Int);
-                a.is_array = true;
-                a.array_size = 2;
-                a
-            }));
-            arr
-        }), "int[2][3]");
+        assert_eq!(
+            type_spelling(&{
+                let mut arr = AstType::new(TypePrim::Int);
+                arr.is_array = true;
+                arr.array_size = 3;
+                arr.subtype = Some(Box::new({
+                    let mut a = AstType::new(TypePrim::Int);
+                    a.is_array = true;
+                    a.array_size = 2;
+                    a
+                }));
+                arr
+            }),
+            "int[2][3]"
+        );
     }
 
     #[test]
     fn bit_field_matches_clang_shape() {
         // struct { int wid; unsigned flags : 3; int in; }
         // clang (LP64): wid@0, flags@4 (3 bits of a 4-byte unit), in@8, size 12.
-        let d = aggregate("B", vec![
-            ivar("wid", prim(TypePrim::Int), vec![]),
-            ivar("flags", { let mut t = prim(TypePrim::Unsigned); t }, vec![": 3".into()]),
-            ivar("in", prim(TypePrim::Int), vec![]),
-        ], vec![], false);
+        let d = aggregate(
+            "B",
+            vec![
+                ivar("wid", prim(TypePrim::Int), vec![]),
+                ivar(
+                    "flags",
+                    {
+                        let mut t = prim(TypePrim::Unsigned);
+                        t
+                    },
+                    vec![": 3".into()],
+                ),
+                ivar("in", prim(TypePrim::Int), vec![]),
+            ],
+            vec![],
+            false,
+        );
         let (m, _) = collect_layouts(&[d]);
         let l = &m["B"];
         assert_eq!(l.fields[1].bit_width, Some(3));
@@ -653,11 +838,16 @@ mod tests {
         let mut arr = AstType::new(TypePrim::Char);
         arr.is_array = true;
         arr.array_size = 4;
-        let d = aggregate("U", vec![
-            ivar("i", prim(TypePrim::Int), vec![]),
-            ivar("f", prim(TypePrim::Float), vec![]),
-            ivar("b", arr, vec![]),
-        ], vec![], true);
+        let d = aggregate(
+            "U",
+            vec![
+                ivar("i", prim(TypePrim::Int), vec![]),
+                ivar("f", prim(TypePrim::Float), vec![]),
+                ivar("b", arr, vec![]),
+            ],
+            vec![],
+            true,
+        );
         let (m, _) = collect_layouts(&[d]);
         let l = &m["U"];
         assert!(l.is_union);
@@ -669,49 +859,88 @@ mod tests {
     fn nested_struct_and_pointer_to_self() {
         // struct Inner { int a; int b; }; struct Outer { struct Inner i; int tag; };
         // → Outer: i@0 (8), tag@8, size 12, align 4.
-        let inner = aggregate("Inner", vec![
-            ivar("a", prim(TypePrim::Int), vec![]),
-            ivar("b", prim(TypePrim::Int), vec![]),
-        ], vec![], false);
+        let inner = aggregate(
+            "Inner",
+            vec![
+                ivar("a", prim(TypePrim::Int), vec![]),
+                ivar("b", prim(TypePrim::Int), vec![]),
+            ],
+            vec![],
+            false,
+        );
         // struct Node { int v; struct Node *next; } — 16 bytes (pointer).
-        let node = aggregate("Node", vec![
-            ivar("v", prim(TypePrim::Int), vec![]),
-            ivar("next", ptr_to(named_struct("Node")), vec![]),
-        ], vec![], false);
-        let outer = aggregate("Outer", vec![
-            ivar("i", named_struct("Inner"), vec![]),
-            ivar("tag", prim(TypePrim::Int), vec![]),
-        ], vec![], false);
+        let node = aggregate(
+            "Node",
+            vec![
+                ivar("v", prim(TypePrim::Int), vec![]),
+                ivar("next", ptr_to(named_struct("Node")), vec![]),
+            ],
+            vec![],
+            false,
+        );
+        let outer = aggregate(
+            "Outer",
+            vec![
+                ivar("i", named_struct("Inner"), vec![]),
+                ivar("tag", prim(TypePrim::Int), vec![]),
+            ],
+            vec![],
+            false,
+        );
         let (m, _) = collect_layouts(&[inner, node, outer]);
         assert_eq!(m["Outer"].fields[0].size, 8);
         assert_eq!(m["Outer"].fields[1].offset, 8);
         assert_eq!(m["Outer"].size, 12);
-        assert_eq!(m["Node"].size, 16, "self-pointer must not recurse into the size");
+        assert_eq!(
+            m["Node"].size, 16,
+            "self-pointer must not recurse into the size"
+        );
     }
 
     #[test]
     fn typedef_alias_resolves() {
         // typedef struct Inner In; In x; — 8 bytes.
-        let inner = aggregate("Inner", vec![
-            ivar("a", prim(TypePrim::Int), vec![]),
-            ivar("b", prim(TypePrim::Int), vec![]),
-        ], vec![], false);
+        let inner = aggregate(
+            "Inner",
+            vec![
+                ivar("a", prim(TypePrim::Int), vec![]),
+                ivar("b", prim(TypePrim::Int), vec![]),
+            ],
+            vec![],
+            false,
+        );
         let mut alias_ty = AstType::new(TypePrim::Named);
         alias_ty.is_struct = true;
         alias_ty.name = Some("Inner".into());
         let td = AstDecl {
-            kind: jeti_ast::AstDeclKind::Typedef,
-            line: 1, col: 1, name: Some("In".into()),
-            data: AstDeclData::Typedef { aliased_type: Some(Box::new(alias_ty)), struct_fields: Vec::new(), alias_span: None },
+            kind: tuzo_ast::AstDeclKind::Typedef,
+            line: 1,
+            col: 1,
+            name: Some("In".into()),
+            data: AstDeclData::Typedef {
+                aliased_type: Some(Box::new(alias_ty)),
+                struct_fields: Vec::new(),
+                alias_span: None,
+            },
             attributes: Vec::new(),
-            end_line: 0, end_col: 0,
+            end_line: 0,
+            end_col: 0,
         };
         // `In x` — var whose type says Named "In" (no is_struct), resolved via typedefs.
-        let use_decl = aggregate("UseHolder", vec![ivar("x", {
-            let mut t = AstType::new(TypePrim::Named);
-            t.name = Some("In".into());
-            t
-        }, vec![])], vec![], false);
+        let use_decl = aggregate(
+            "UseHolder",
+            vec![ivar(
+                "x",
+                {
+                    let mut t = AstType::new(TypePrim::Named);
+                    t.name = Some("In".into());
+                    t
+                },
+                vec![],
+            )],
+            vec![],
+            false,
+        );
         let (m, tds) = collect_layouts(&[inner, td, use_decl]);
         assert_eq!(tds.contains_key("In"), true);
         // `In` resolves through typedefs → Inner's 8 bytes.

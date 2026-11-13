@@ -41,13 +41,13 @@ OS 版本值随机器变，唯一串每次调用都变（唯一性就是它的�
 | A4 | `operatingSystemVersion` 主版本 > 0（确实从 OS 取到） |
 | A5 | `isOperatingSystemAtLeastVersion:`：`0.0.0` 为真、`99.0.0` 为假 |
 | A6 | `operatingSystemVersionString` 以 `Version ` 开头 |
-| A7 | `arguments`：非空、`[0]` 是程序路径、元素都是 `NPString`、条数与 `jeti_argc()` 一致 |
+| A7 | `arguments`：非空、`[0]` 是程序路径、元素都是 `NPString`、条数与 `tuzo_argc()` 一致 |
 
 ## `arguments` 怎么拿到的（运行期钩子）
 
-`NSProcessInfo.arguments` 在 ObjC 里直接读进程的 argv。Jeti 这边 **jetic 不合成
+`NSProcessInfo.arguments` 在 ObjC 里直接读进程的 argv。Tuzo 这边 **tuzoc 不合成
 `main`**（由用户书写 `int main(int argc, char **argv)`），所以库内部无从拿到
-`main` 的参数，只能由**运行期**从平台侧捕获 —— 为此在 `jeti/runtime.h` 加了两个
+`main` 的参数，只能由**运行期**从平台侧捕获 —— 为此在 `tuzo/runtime.h` 加了两个
 钩子：
 
 | 平台 | 捕获路径 |
@@ -60,7 +60,7 @@ OS 版本值随机器变，唯一串每次调用都变（唯一性就是它的�
 一致。`A7` 的 `matchesRuntime` 判据把 Foundation 层与运行期钩子绑在一起：两边
 条数必须相等，任何一侧漏算都会现形。
 
-多参数情形已人工验证（`jetic run prog.jeti marker1 marker2` → 三个参数如实入列）；
+多参数情形已人工验证（`tuzoc run prog.tuzo marker1 marker2` → 三个参数如实入列）；
 自动化用例不带额外参数运行，所以只断言与参数个数无关的结构性质。
 
 ## 明确边界

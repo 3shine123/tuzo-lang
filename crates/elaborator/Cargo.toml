@@ -1,14 +1,14 @@
 [package]
-name = "jeti-elaborator"
+name = "tuzo-elaborator"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-jeti-cst = { path = "../cst" }
-jeti-ast = { path = "../ast" }
-jeti-symbol = { path = "../symbol" }
-jeti-binder = { path = "../binder" }
+tuzo-cst = { path = "../cst" }
+tuzo-ast = { path = "../ast" }
+tuzo-symbol = { path = "../symbol" }
+tuzo-binder = { path = "../binder" }
 
 [dev-dependencies]
-jeti-parser = { path = "../parser" }
+tuzo-parser = { path = "../parser" }

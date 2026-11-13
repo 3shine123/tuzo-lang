@@ -1,7 +1,0 @@
-#import <Foundation/Foundation.jeti>
-@interface Dog : NPObject
-- (instancetype)init;
-@end
-@interface Dog (Tracker)
-- (int)visits;
-@end

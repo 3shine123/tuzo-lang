@@ -1,6 +1,6 @@
 # 34_url_session — NPURLSession
 
-**NPURLSession** (`include/Foundation/NPURLSession.hje/.jeti`) is the
+**NPURLSession** (`include/Foundation/NPURLSession.htu/.tuzo`) is the
 `NSURLSession` port, v1 as a **synchronous GET** over POSIX sockets (hosted).
 
 - `+sharedSession` — one shared session; `-setTimeoutSeconds:` / `-timeoutSeconds`
@@ -31,7 +31,7 @@ network):
 | H4 | nil URL → nil |
 
 The real network path is verified by
-`probes/p3_urlsession/probe_urlsession.jeti` against a local
+`probes/p3_urlsession/probe_urlsession.tuzo` against a local
 `python3 -m http.server`: a 200 response body comes back byte-exact, and a
 refused connection returns nil.
 

@@ -1,4 +1,4 @@
-// Switch/case-family probe — clang side (mirror of switch_family.jeti).
+// Switch/case-family probe — clang side (mirror of switch_family.tuzo).
 // Measure with:
 //   /usr/bin/clang -fsyntax-only tests/negative/c_std/switch_family.c
 enum Color { RED = 1 };

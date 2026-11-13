@@ -1,6 +1,6 @@
 # 19_url — NPURL (parse-only subset)
 
-**NPURL** (`include/Foundation/NPURL.hje/.jeti`) is the **pure-parsing
+**NPURL** (`include/Foundation/NPURL.htu/.tuzo`) is the **pure-parsing
 subset** of `NSURL`: `scheme://host[:port]/path?query#fragment` split and
 rebuilt as strings. No network, no percent-decoding — those are the honest
 boundaries (below).

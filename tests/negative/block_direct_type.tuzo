@@ -1,0 +1,6 @@
+/* Direct Block parameter: a pointer argument cannot satisfy an int slot. */
+#import <Foundation/Foundation.htu>
+
+static int call_direct(int (^block)(int), NPString *value) {
+    return block(value);
+}

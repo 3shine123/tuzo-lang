@@ -1,4 +1,4 @@
-//! Extraction of the sidecar source map (`.jeti.map`) from the FINAL generated
+//! Extraction of the sidecar source map (`.tuzo.map`) from the FINAL generated
 //! C text, by scanning its `#line` directive stream
 //! (`docs/plans/source_locations_debug_lsp_plan.md` 阶段 4).
 //!
@@ -14,17 +14,17 @@
 //!
 //! The scanner is a strict C lexer state machine (code / line comment / block
 //! comment / string / char literal). Directives are recognized only at
-//! column 0 in code context — jetic always emits them there, and a `#line`
+//! column 0 in code context — tuzoc always emits them there, and a `#line`
 //! inside a passthrough comment or string literal can never fake a mapping.
 //! Lines before the first directive are unmapped: that is exactly the
 //! preprocessor's view (they keep the generated file's own numbering).
 
 use std::fs;
 
-use jeti_cst::source_map_file::{
+use crate::codegen::EmittedTokenMapping;
+use tuzo_cst::source_map_file::{
     hash_tag, ColumnMapping, GeneratedArtifact, Mapping, SourceEntry, SourceMapFile,
 };
-use crate::codegen::EmittedTokenMapping;
 
 use crate::codegen::SYNTHETIC_FILE;
 
@@ -32,7 +32,7 @@ use crate::codegen::SYNTHETIC_FILE;
 pub struct ExtractOptions<'a> {
     /// Path recorded for the generated C artifact (`generated.path`).
     pub generated_path: String,
-    /// The main `.jeti` translation unit this build compiled.
+    /// The main `.tuzo` translation unit this build compiled.
     pub primary_source: String,
     /// In-memory contents for source hashing, preferred over disk re-reads:
     /// `(path as spelled in the #line stream, content)` pairs.
@@ -134,8 +134,7 @@ fn scan(c_text: &str) -> (Vec<usize>, Vec<DirEvent>) {
                 }
             }
             Lex::Str | Lex::Chr => {
-                let closes =
-                    (b[i] == b'"' && st == Lex::Str) || (b[i] == b'\'' && st == Lex::Chr);
+                let closes = (b[i] == b'"' && st == Lex::Str) || (b[i] == b'\'' && st == Lex::Chr);
                 if closes {
                     st = Lex::Code;
                     i += 1;
@@ -240,7 +239,11 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
         .iter()
         .filter(|e| !e.synthetic)
         .map(|e| e.file.as_str())
-        .chain(opts.token_mappings.iter().map(|mapping| mapping.source_path.as_str()))
+        .chain(
+            opts.token_mappings
+                .iter()
+                .map(|mapping| mapping.source_path.as_str()),
+        )
         .collect();
     paths.sort_unstable();
     paths.dedup();
@@ -279,7 +282,10 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
         let (src_id, src_line_start, src_line_end, kind, synthetic) = if ev.synthetic {
             (None, None, None, "synthetic", true)
         } else {
-            let id = paths.iter().position(|p| *p == ev.file.as_str()).map(|p| p as u64);
+            let id = paths
+                .iter()
+                .position(|p| *p == ev.file.as_str())
+                .map(|p| p as u64);
             // Unreachable: ev is non-synthetic, so its file is in `paths`.
             let id = match id {
                 Some(id) => id,
@@ -309,7 +315,7 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
     }
 
     let mut f = SourceMapFile::new(
-        "jetic",
+        "tuzoc",
         &opts.primary_source,
         GeneratedArtifact {
             path: opts.generated_path.clone(),
@@ -318,34 +324,51 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
     );
     f.sources = sources;
     f.mappings = mappings;
-    f.column_mappings = opts.token_mappings.iter().filter_map(|token| {
-        let src_id = paths.iter().position(|path| *path == token.source_path).map(|id| id as u64)?;
-        let c_start = usize::try_from(token.c_start).ok()?;
-        let c_end = usize::try_from(token.c_end).ok()?;
-        let src_start = usize::try_from(token.src_start).ok()?;
-        let src_end = usize::try_from(token.src_end).ok()?;
-        if c_start >= c_end || c_end > c_text.len() || src_start >= src_end
-            || c_end - c_start != src_end - src_start
-            || !c_text.is_char_boundary(c_start) || !c_text.is_char_boundary(c_end)
-        {
-            return None;
-        }
-        let source = opts.source_contents.iter().find(|(path, _)| path == &token.source_path)?.1.as_bytes();
-        if src_end > source.len()
-            || !std::str::from_utf8(source).ok()?.is_char_boundary(src_start)
-            || !std::str::from_utf8(source).ok()?.is_char_boundary(src_end)
-            || source.get(src_start..src_end)? != c_text.as_bytes().get(c_start..c_end)?
-        {
-            return None;
-        }
-        Some(ColumnMapping {
-            c_start: token.c_start,
-            c_end: token.c_end,
-            src_id,
-            src_start: token.src_start,
-            src_end: token.src_end,
+    f.column_mappings = opts
+        .token_mappings
+        .iter()
+        .filter_map(|token| {
+            let src_id = paths
+                .iter()
+                .position(|path| *path == token.source_path)
+                .map(|id| id as u64)?;
+            let c_start = usize::try_from(token.c_start).ok()?;
+            let c_end = usize::try_from(token.c_end).ok()?;
+            let src_start = usize::try_from(token.src_start).ok()?;
+            let src_end = usize::try_from(token.src_end).ok()?;
+            if c_start >= c_end
+                || c_end > c_text.len()
+                || src_start >= src_end
+                || c_end - c_start != src_end - src_start
+                || !c_text.is_char_boundary(c_start)
+                || !c_text.is_char_boundary(c_end)
+            {
+                return None;
+            }
+            let source = opts
+                .source_contents
+                .iter()
+                .find(|(path, _)| path == &token.source_path)?
+                .1
+                .as_bytes();
+            if src_end > source.len()
+                || !std::str::from_utf8(source)
+                    .ok()?
+                    .is_char_boundary(src_start)
+                || !std::str::from_utf8(source).ok()?.is_char_boundary(src_end)
+                || source.get(src_start..src_end)? != c_text.as_bytes().get(c_start..c_end)?
+            {
+                return None;
+            }
+            Some(ColumnMapping {
+                c_start: token.c_start,
+                c_end: token.c_end,
+                src_id,
+                src_start: token.src_start,
+                src_end: token.src_end,
+            })
         })
-    }).collect();
+        .collect();
     f
 }
 
@@ -353,12 +376,10 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
 mod tests {
     use super::*;
 
-    fn opts<'a>(
-        contents: &'a [(String, String)],
-    ) -> ExtractOptions<'a> {
+    fn opts<'a>(contents: &'a [(String, String)]) -> ExtractOptions<'a> {
         ExtractOptions {
             generated_path: "main.c".into(),
-            primary_source: "main.jeti".into(),
+            primary_source: "main.tuzo".into(),
             source_contents: contents,
             token_mappings: &[],
         }
@@ -370,57 +391,60 @@ mod tests {
         let tokens = vec![EmittedTokenMapping {
             c_start: 4,
             c_end: 9,
-            source_path: "main.jeti".into(),
+            source_path: "main.tuzo".into(),
             src_start: 4,
             src_end: 9,
         }];
-        let contents = vec![("main.jeti".to_string(), "int value;\n".to_string())];
+        let contents = vec![("main.tuzo".to_string(), "int value;\n".to_string())];
         let opts = ExtractOptions {
             generated_path: "main.c".into(),
-            primary_source: "main.jeti".into(),
+            primary_source: "main.tuzo".into(),
             source_contents: &contents,
             token_mappings: &tokens,
         };
         let map = extract_source_map(c_text, &opts);
         assert_eq!(map.sources.len(), 1);
-        assert_eq!(map.sources[0].path, "main.jeti");
-        assert_eq!(map.column_mappings, vec![ColumnMapping {
-            c_start: 4,
-            c_end: 9,
-            src_id: 0,
-            src_start: 4,
-            src_end: 9,
-        }]);
+        assert_eq!(map.sources[0].path, "main.tuzo");
+        assert_eq!(
+            map.column_mappings,
+            vec![ColumnMapping {
+                c_start: 4,
+                c_end: 9,
+                src_id: 0,
+                src_start: 4,
+                src_end: 9,
+            }]
+        );
         assert_eq!(map.source_offset(6), Some((0, 6)));
     }
 
     #[test]
     fn basic_regions_spans_and_offsets() {
-        let c_text = "#include <stdio.h>\n\n#line 3 \"main.jeti\"\nint a = 1;\nint b = 2;\n#line 1 \"<jeti-generated>\"\nvoid glue(void) {}\nstatic int x;\n#line 7 \"lib.hje\"\nreturn7;\n";
+        let c_text = "#include <stdio.h>\n\n#line 3 \"main.tuzo\"\nint a = 1;\nint b = 2;\n#line 1 \"<tuzo-generated>\"\nvoid glue(void) {}\nstatic int x;\n#line 7 \"lib.htu\"\nreturn7;\n";
         let m = extract_source_map(c_text, &opts(&[]));
         assert_eq!(m.sources.len(), 2);
-        // Sorted by path: lib.hje < main.jeti.
-        assert_eq!(m.sources[0].path, "lib.hje");
+        // Sorted by path: lib.htu < main.tuzo.
+        assert_eq!(m.sources[0].path, "lib.htu");
         assert_eq!(m.sources[0].id, 0);
-        assert_eq!(m.sources[1].path, "main.jeti");
+        assert_eq!(m.sources[1].path, "main.tuzo");
         assert_eq!(m.sources[1].id, 1);
 
         assert_eq!(m.mappings.len(), 3);
-        // Region A: C lines 4-5 ← main.jeti 3-4.
+        // Region A: C lines 4-5 ← main.tuzo 3-4.
         let a = &m.mappings[0];
         assert_eq!(a.c_start_line, 4);
         assert_eq!(a.c_end_line, 5);
         assert_eq!(a.c_start, c_text.find("int a = 1;").unwrap() as u64);
         assert_eq!(
             a.c_end,
-            c_text.find("#line 1 \"<jeti-generated>\"").unwrap() as u64
+            c_text.find("#line 1 \"<tuzo-generated>\"").unwrap() as u64
         );
         assert_eq!(a.src_id, Some(1));
         assert_eq!(a.src_line_start, Some(3));
         assert_eq!(a.src_line_end, Some(4));
         assert_eq!(a.c_start_col, 1);
         assert_eq!(a.c_end_col, 11); // "int b = 2;" is 10 bytes → exclusive col 11
-        // Region B: synthetic, no src fields.
+                                     // Region B: synthetic, no src fields.
         let b = &m.mappings[1];
         assert!(b.synthetic);
         assert_eq!(b.kind, "synthetic");
@@ -438,10 +462,10 @@ mod tests {
 
     #[test]
     fn escaped_path_is_unescaped() {
-        let c_text = "x;\n#line 2 \"dir\\\\my \\\"x\\\".jeti\"\ny;\n";
+        let c_text = "x;\n#line 2 \"dir\\\\my \\\"x\\\".tuzo\"\ny;\n";
         let m = extract_source_map(c_text, &opts(&[]));
         assert_eq!(m.sources.len(), 1);
-        assert_eq!(m.sources[0].path, "dir\\my \"x\".jeti");
+        assert_eq!(m.sources[0].path, "dir\\my \"x\".tuzo");
         assert_eq!(m.mappings.len(), 1);
         assert_eq!(m.mappings[0].src_id, Some(0));
         // Directive occupies physical line 2, so it numbers line 3 as src 2.
@@ -452,7 +476,7 @@ mod tests {
     #[test]
     fn directive_inside_comment_or_string_is_ignored() {
         // Block comment spanning lines, string with #line inside, char escape.
-        let c_text = "/*\n#line 99 \"fake.jeti\"\n*/\nconst char* s = \"#line 5 \\\"x\\\"\";\nchar c = '\\'';\n// #line 6 \"also.jeti\"\n";
+        let c_text = "/*\n#line 99 \"fake.tuzo\"\n*/\nconst char* s = \"#line 5 \\\"x\\\"\";\nchar c = '\\'';\n// #line 6 \"also.tuzo\"\n";
         let m = extract_source_map(c_text, &opts(&[]));
         assert!(m.sources.is_empty());
         assert!(m.mappings.is_empty());
@@ -460,7 +484,7 @@ mod tests {
 
     #[test]
     fn string_continuation_keeps_line_accounting() {
-        let c_text = "char* s = \"abc\\\ndef\";\n#line 4 \"m.jeti\"\nx;\n";
+        let c_text = "char* s = \"abc\\\ndef\";\n#line 4 \"m.tuzo\"\nx;\n";
         let m = extract_source_map(c_text, &opts(&[]));
         assert_eq!(m.mappings.len(), 1);
         let r = &m.mappings[0];
@@ -482,7 +506,7 @@ mod tests {
 
     #[test]
     fn trailing_directive_without_newline_is_empty_scope() {
-        let c_text = "a;\n#line 5 \"m.jeti\"";
+        let c_text = "a;\n#line 5 \"m.tuzo\"";
         let m = extract_source_map(c_text, &opts(&[]));
         assert!(m.mappings.is_empty());
         assert_eq!(m.sources.len(), 1); // still declared as a source
@@ -490,16 +514,16 @@ mod tests {
 
     #[test]
     fn leading_whitespace_directive_is_not_recognized() {
-        // jetic emits column 0 only; indented `#line` stays unparsed.
-        let c_text = "  #line 5 \"m.jeti\"\nx;\n";
+        // tuzoc emits column 0 only; indented `#line` stays unparsed.
+        let c_text = "  #line 5 \"m.tuzo\"\nx;\n";
         let m = extract_source_map(c_text, &opts(&[]));
         assert!(m.mappings.is_empty());
     }
 
     #[test]
     fn source_hash_prefers_caller_contents() {
-        let c_text = "#line 1 \"main.jeti\"\nx;\n";
-        let contents = vec![("main.jeti".to_string(), "int x;\n".to_string())];
+        let c_text = "#line 1 \"main.tuzo\"\nx;\n";
+        let contents = vec![("main.tuzo".to_string(), "int x;\n".to_string())];
         let m = extract_source_map(c_text, &opts(&contents));
         assert_eq!(m.sources[0].hash, hash_tag(b"int x;\n"));
     }

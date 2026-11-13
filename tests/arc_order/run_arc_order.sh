@@ -3,13 +3,13 @@
 #
 # WHY THIS EXISTS
 # ---------------
-# ARC injects `jeti_release` for owned locals at every exit point. **Order
+# ARC injects `tuzo_release` for owned locals at every exit point. **Order
 # matters**: the exit expression (`return` / `@throw`) must be FULLY evaluated
 # before any local it uses is released — otherwise the release is a
 # use-after-free. Conversely a local used only by the exit expression must
 # still be released (skipping it is a leak).
 #
-# Each case is `NN_name.jeti` + `NN_name.out` (expected stdout under ARC).
+# Each case is `NN_name.tuzo` + `NN_name.out` (expected stdout under ARC).
 # Six combinations are exercised per case:
 #   {default, -eh checked, -eh legacy} x {ARC, MRC}
 #
@@ -17,30 +17,30 @@
 #   MRC: ARC injects nothing (manual memory management), so only exit 0 is
 #        asserted — dealloc output is not expected.
 #
-# Usage: ./run_arc_order.sh            JETIC=target/debug/jetic ./run_arc_order.sh
+# Usage: ./run_arc_order.sh            TUZOC=target/debug/tuzoc ./run_arc_order.sh
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-JETIC="${JETIC:-}"
-if [[ -z "$JETIC" ]]; then
-    for c in target/release/jetic target/debug/jetic; do
-        if [[ -x "$c" ]]; then JETIC="$c"; break; fi
+TUZOC="${TUZOC:-}"
+if [[ -z "$TUZOC" ]]; then
+    for c in target/release/tuzoc target/debug/tuzoc; do
+        if [[ -x "$c" ]]; then TUZOC="$c"; break; fi
     done
 fi
-if [[ ! -x "${JETIC:-}" ]]; then
-    echo "error: jetic not found (build it, or set JETIC=)" >&2
+if [[ ! -x "${TUZOC:-}" ]]; then
+    echo "error: tuzoc not found (build it, or set TUZOC=)" >&2
     exit 2
 fi
-# Absolute paths pass through unchanged: an unconditional "$PWD/$JETIC"
-# would turn an absolute JETIC into "$PWD/$PWD/target/.../jetic".
-case "$JETIC" in
+# Absolute paths pass through unchanged: an unconditional "$PWD/$TUZOC"
+# would turn an absolute TUZOC into "$PWD/$PWD/target/.../tuzoc".
+case "$TUZOC" in
     /*) ;;
-    *) JETIC="$PWD/$JETIC" ;;
+    *) TUZOC="$PWD/$TUZOC" ;;
 esac
 
-WORK="${TMPDIR:-/tmp}/jeti_arc_order.$$"
+WORK="${TMPDIR:-/tmp}/tuzo_arc_order.$$"
 mkdir -p "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -51,9 +51,9 @@ mode_flags() {
         arc-default) printf '' ;;
         arc-checked) printf -- '-eh checked' ;;
         arc-legacy)  printf -- '-eh legacy' ;;
-        mrc-default) printf -- '-fno-jeti-arc' ;;
-        mrc-checked) printf -- '-fno-jeti-arc -eh checked' ;;
-        mrc-legacy)  printf -- '-fno-jeti-arc -eh legacy' ;;
+        mrc-default) printf -- '-fno-tuzo-arc' ;;
+        mrc-checked) printf -- '-fno-tuzo-arc -eh checked' ;;
+        mrc-legacy)  printf -- '-fno-tuzo-arc -eh legacy' ;;
     esac
 }
 
@@ -62,16 +62,16 @@ norm() {
 }
 
 echo "=== ARC evaluation-order suite ==="
-echo "jetic: $JETIC"
+echo "tuzoc: $TUZOC"
 echo
 printf '%-30s %-12s %s\n' "case" "mode" "result"
 printf -- '--------------------------------------------------------------------------\n'
 
 PASS=0; FAIL=0; FAILED=()
 
-for np in "$SCRIPT_DIR"/[0-9][0-9]_*.jeti; do
+for np in "$SCRIPT_DIR"/[0-9][0-9]_*.tuzo; do
     [[ -f "$np" ]] || continue
-    name="$(basename "$np" .jeti)"
+    name="$(basename "$np" .tuzo)"
     ref="$SCRIPT_DIR/$name.out"
     for m in "${MODES[@]}"; do
         # shellcheck disable=SC2206
@@ -79,7 +79,7 @@ for np in "$SCRIPT_DIR"/[0-9][0-9]_*.jeti; do
         # NPLog writes to stderr (runtime.c), so merge the streams: for these
         # cases the program's observable output *is* the stderr transcript.
         log="$WORK/$name.$m.log"
-        "$JETIC" run -o "$WORK/$name.$m.bin" ${ff[@]+"${ff[@]}"} "$np" >"$log" 2>&1
+        "$TUZOC" run -o "$WORK/$name.$m.bin" ${ff[@]+"${ff[@]}"} "$np" >"$log" 2>&1
         rc=$?
         ok=1
         note=""

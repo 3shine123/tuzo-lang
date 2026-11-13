@@ -1,7 +1,7 @@
 # 29_calendar — NPCalendar + NPDateComponents
 
 **NPCalendar** / **NPDateComponents**
-(`include/Foundation/NPCalendar.hje/.jeti`, `NPDateComponents.hje/.jeti`) are the
+(`include/Foundation/NPCalendar.htu/.tuzo`, `NPDateComponents.htu/.tuzo`) are the
 `NSCalendar` / `NSDateComponents` ports, v1 scope: Gregorian decomposition and
 construction, weekday, days-in-month, and day arithmetic.
 

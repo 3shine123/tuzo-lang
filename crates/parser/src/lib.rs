@@ -3,8 +3,8 @@
 // than rot unnoticed. Mark intentional exceptions with #[allow(dead_code)]
 // and a comment saying who will use it.
 #![deny(dead_code)]
-pub mod parser;
 pub mod error;
+pub mod parser;
 
-pub use parser::*;
 pub use error::*;
+pub use parser::*;

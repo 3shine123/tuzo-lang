@@ -1,0 +1,54 @@
+#import "NPObject.htu"
+
+@implementation tuzo_root
+- (id)init {
+    return tuzo_init(self);
+}
+- (void)dealloc {
+    return;
+}
+- (void)release {
+    tuzo_release(self);
+}
+- (id)retain {
+    return tuzo_retain(self);
+}
+- (BOOL)isKindOf:(Class)cls {
+    return tuzo_isKindOf(self, cls);
+}
+- (BOOL)isKindOfClass:(Class)cls {
+    return tuzo_isKindOfClass(self, cls);
+}
+- (BOOL)isEqual:(id)object {
+    /* Default: identity (pointer equality), matching NSObject. */
+    return self == object;
+}
+- (id)description {
+    return nil;
+}
+@end
+
+@implementation NPObject
++ (id)alloc {
+    return tuzo_alloc(self);
+}
++ (id)new {
+    id obj = tuzo_alloc(self);
+    return tuzo_init(obj);
+}
+- (id)init {
+    return tuzo_init(self);
+}
+- (void)dealloc {
+    return;
+}
+- (void)release {
+    tuzo_release(self);
+}
+- (id)retain {
+    return tuzo_retain(self);
+}
+- (id)description {
+    return nil;
+}
+@end

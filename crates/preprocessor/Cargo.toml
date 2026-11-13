@@ -1,9 +1,9 @@
 [package]
-name = "jeti-preprocessor"
+name = "tuzo-preprocessor"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-jeti-cst = { path = "../cst" }
-jeti-cpp = { path = "../cpp" }
+tuzo-cst = { path = "../cst" }
+tuzo-cpp = { path = "../cpp" }

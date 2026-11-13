@@ -1,0 +1,28 @@
+#import <Foundation/Foundation.htu>
+
+// Negative: a plain constant `case` arm (M2 lowers it to `subject == const`)
+// sharing one switch with an arm that needs the subject as an OBJECT — here an
+// object-literal arm, which materializes the subject as `NPObject *`. The
+// constant arm would then compare a pointer against an integer: always false,
+// silently. The parser must reject the combination instead of emitting a
+// never-matching test. Expected: exit=1 with
+//   "switch mixes a plain constant 'case' arm (e.g. 'case 1:') with a
+//    type-binding or object-literal arm"
+// (Plain constant + dangling-comparison arms on a SCALAR subject are legal —
+// see tests/switch_pat_test.tuzo cases 8-9.)
+int main(void) {
+    NPObject *o = @42;
+    int r = 0;
+    switch (o) {
+        case 1:
+            r = 1;
+            break;
+        case @42:
+            r = 2;
+            break;
+        default:
+            r = 9;
+    }
+    NPLog(@"r=%d", r);
+    return 0;
+}

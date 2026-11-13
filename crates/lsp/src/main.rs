@@ -1,13 +1,13 @@
-//! `jeti-lsp`: Jeti's language server over stdio.
+//! `tuzo-lsp`: Tuzo's language server over stdio.
 //!
 //! ```text
-//! jeti-lsp [--include DIR]... [-fno-jeti-arc] [-fno-checker] [-eh checked|legacy]
+//! tuzo-lsp [--include DIR]... [-fno-tuzo-arc] [-fno-checker] [-eh checked|legacy]
 //!          [--debounce-ms N]
 //! ```
 //!
 //! The switches are the CLI's own, and only the ones that change *diagnostics*
 //! are accepted — the editor must report what the user's build accepts. A
-//! project compiled with `-fno-jeti-arc` (MRC) passes that here too, and stops
+//! project compiled with `-fno-tuzo-arc` (MRC) passes that here too, and stops
 //! seeing "explicit 'release' not allowed in ARC mode" for code it builds.
 //! `--debounce-ms` is the server's own: how long an edited buffer may stay
 //! unanalyzed after its last edit (default 150); zero re-analyzes on every
@@ -25,7 +25,7 @@
 use std::io::{self, BufReader, BufWriter};
 use std::time::Duration;
 
-use jeti_lsp::{apply_flags, read_message, write_message, AnalysisOptions, Server};
+use tuzo_lsp::{apply_flags, read_message, write_message, AnalysisOptions, Server};
 
 /// Is stdin readable now, or within `timeout`? `None` waits forever.
 /// `false` is a bare timeout — the moment the loop uses to run the
@@ -49,7 +49,11 @@ mod wait {
     }
 
     pub fn ready(timeout: Option<Duration>) -> bool {
-        let mut fd = PollFd { fd: 0, events: POLLIN, revents: 0 };
+        let mut fd = PollFd {
+            fd: 0,
+            events: POLLIN,
+            revents: 0,
+        };
         let millis = match timeout {
             None => -1,
             Some(d) => i32::try_from(d.as_millis()).unwrap_or(i32::MAX),
@@ -97,7 +101,11 @@ mod wait {
 
     pub fn ready(timeout: Option<Duration>) -> bool {
         let socket = unsafe { GetStdHandle(STD_INPUT_HANDLE) as u32 };
-        let mut fd = WsaFd { socket, events: FD_READ, revents: 0 };
+        let mut fd = WsaFd {
+            socket,
+            events: FD_READ,
+            revents: 0,
+        };
         let millis = match timeout {
             None => -1,
             Some(d) => i32::try_from(d.as_millis()).unwrap_or(i32::MAX),

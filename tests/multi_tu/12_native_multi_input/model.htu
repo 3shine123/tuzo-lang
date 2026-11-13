@@ -1,0 +1,10 @@
+#import <Foundation/Foundation.tuzo>
+
+/* Declarations shared by both TUs — the ONLY channel between them.
+   main.tuzo never sees lib.tuzo; it only sees these method signatures. */
+@interface Greeter : NPObject
+- (const char *)greeting:(const char *)who;
+- (int)count;
+@end
+
+int GreeterHelper(int x);

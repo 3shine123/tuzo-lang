@@ -1,7 +1,7 @@
 //! Structured diagnostics shared by every front-end stage.
 //!
 //! Stages record `Diagnostic` values instead of pre-formatted strings; the
-//! renderer (jetic side) turns them into either clang-style annotated source
+//! renderer (tuzoc side) turns them into either clang-style annotated source
 //! output or plain `file:line:col: message` lines. Rendering lives elsewhere
 //! so the recorder never needs source text or colors.
 
@@ -52,7 +52,12 @@ pub struct Diagnostic {
 }
 
 impl Diagnostic {
-    pub fn error(file: impl Into<String>, line: usize, col: usize, message: impl Into<String>) -> Self {
+    pub fn error(
+        file: impl Into<String>,
+        line: usize,
+        col: usize,
+        message: impl Into<String>,
+    ) -> Self {
         Diagnostic {
             severity: Severity::Error,
             file: file.into(),
@@ -64,7 +69,12 @@ impl Diagnostic {
         }
     }
 
-    pub fn warning(file: impl Into<String>, line: usize, col: usize, message: impl Into<String>) -> Self {
+    pub fn warning(
+        file: impl Into<String>,
+        line: usize,
+        col: usize,
+        message: impl Into<String>,
+    ) -> Self {
         Diagnostic {
             severity: Severity::Warning,
             file: file.into(),
@@ -76,7 +86,12 @@ impl Diagnostic {
         }
     }
 
-    pub fn note(file: impl Into<String>, line: usize, col: usize, message: impl Into<String>) -> Self {
+    pub fn note(
+        file: impl Into<String>,
+        line: usize,
+        col: usize,
+        message: impl Into<String>,
+    ) -> Self {
         Diagnostic {
             severity: Severity::Note,
             file: file.into(),
@@ -168,7 +183,7 @@ pub type SourceLookup<'a> = dyn Fn(&str) -> Option<String> + 'a;
 /// `~~~~^~~~~` annotation under it:
 ///
 /// ```text
-/// foo.jeti:27:14: error: null passed to a callee that requires a non-null argument
+/// foo.tuzo:27:14: error: null passed to a callee that requires a non-null argument
 ///    |
 /// 27 |     [g greet:nil];
 ///    |            ~~~ ^
@@ -183,7 +198,11 @@ pub fn render_annotated(diags: &[Diagnostic], lookup: &SourceLookup) -> String {
 /// Same layout as [`render_annotated`], with ANSI colors when `color` is set:
 /// severity word bold red/yellow, caret annotation in the severity color.
 /// Callers gate this on stderr being a TTY.
-pub fn render_annotated_colored(diags: &[Diagnostic], lookup: &SourceLookup, color: bool) -> String {
+pub fn render_annotated_colored(
+    diags: &[Diagnostic],
+    lookup: &SourceLookup,
+    color: bool,
+) -> String {
     diags
         .iter()
         .map(|d| render_one(d, lookup, color))
@@ -212,16 +231,27 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
     let Some(text) = source else {
         return d.to_plain();
     };
-    let Some(line_text) = text.lines().nth(d.line.checked_sub(1).unwrap_or(usize::MAX)) else {
+    let Some(line_text) = text
+        .lines()
+        .nth(d.line.checked_sub(1).unwrap_or(usize::MAX))
+    else {
         return d.to_plain();
     };
 
     let (s_on, s_off) = severity_color(d, color);
     // clang renders the caret/tilde annotation in green regardless of severity.
-    let (c_on, c_off) = if color { ("\x1b[32m", "\x1b[0m") } else { ("", "") };
+    let (c_on, c_off) = if color {
+        ("\x1b[32m", "\x1b[0m")
+    } else {
+        ("", "")
+    };
     // clang's header splits coloring: the location is bold, the severity word
     // bold+severity color, the message bold again (`\x1b[1m` ... `\x1b[0m`).
-    let (b_on, b_off) = if color { ("\x1b[1m", "\x1b[0m") } else { ("", "") };
+    let (b_on, b_off) = if color {
+        ("\x1b[1m", "\x1b[0m")
+    } else {
+        ("", "")
+    };
     let ln = d.line.to_string();
     // clang's gutter: the line number is right-aligned in a column of width
     // max(len+1, 5) ("    3 |", " 1000 |"); the caret lines under it carry one
@@ -240,7 +270,7 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
         src = &highlight_source_line(line_text, color),
     ));
     // Bytes before the caret render as spaces; multi-byte source content can
-    // desync byte columns from display columns, but Jeti source is effectively
+    // desync byte columns from display columns, but Tuzo source is effectively
     // ASCII on code lines — revisit with display width if that changes.
     let col = d.col.max(1);
     out.push_str(&" ".repeat((col - 1).min(line_text.len())));
@@ -248,7 +278,9 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
         Some(end) if end > col + 1 => {
             // clang shape: caret at the primary column, tildes through the
             // rest of the span.
-            let width = (end - col).min(line_text.len().saturating_sub(col - 1)).max(1);
+            let width = (end - col)
+                .min(line_text.len().saturating_sub(col - 1))
+                .max(1);
             out.push_str(&format!("{}^{}{}", c_on, "~".repeat(width - 1), c_off));
         }
         // An explicit single-caret span (`end == col + 1`): the `expected`
@@ -267,7 +299,8 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
             let idx = (col - 1).min(b.len());
             let is_word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
             let mut width = 1usize;
-            if idx < b.len() && (is_word(b[idx]) || b[idx] == b'@')
+            if idx < b.len()
+                && (is_word(b[idx]) || b[idx] == b'@')
                 && (idx == 0 || !is_word(b[idx - 1]))
             {
                 let mut j = idx + 1;
@@ -291,7 +324,9 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
                     }
                     width = j - idx;
                 } else {
-                    while j < b.len() && is_word(b[j]) { j += 1; }
+                    while j < b.len() && is_word(b[j]) {
+                        j += 1;
+                    }
                     width = j - idx;
                 }
             }
@@ -308,25 +343,65 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
     if let Some((hcol, htext)) = &d.hint {
         let hcol = (*hcol).max(1);
         out.push('\n');
-        out.push_str(&format!("{}| {}{}{}{}", blank, " ".repeat(hcol - 1), c_on, htext, c_off));
+        out.push_str(&format!(
+            "{}| {}{}{}{}",
+            blank,
+            " ".repeat(hcol - 1),
+            c_on,
+            htext,
+            c_off
+        ));
     }
     out
 }
 
 /// Minimal clang-style syntax coloring for a single source line shown in a
 /// diagnostic: strings/chars green, comments dim, keywords and the `@`
-/// jeti prefixes blue, numbers magenta. Not a lexer — a byte scan good enough
+/// tuzo prefixes blue, numbers magenta. Not a lexer — a byte scan good enough
 /// for display only; when `color` is off the line passes through untouched.
 fn highlight_source_line(line: &str, color: bool) -> String {
     if !color || line.is_empty() {
         return line.to_string();
     }
     const KEYWORDS: &[&str] = &[
-        "int", "char", "float", "double", "void", "long", "short", "signed", "unsigned",
-        "const", "static", "struct", "union", "enum", "typedef", "sizeof", "return",
-        "if", "else", "while", "for", "do", "switch", "case", "default", "break",
-        "continue", "goto", "nil", "NULL", "BOOL", "id", "instancetype", "SEL", "self",
-        "super", "YES", "NO",
+        "int",
+        "char",
+        "float",
+        "double",
+        "void",
+        "long",
+        "short",
+        "signed",
+        "unsigned",
+        "const",
+        "static",
+        "struct",
+        "union",
+        "enum",
+        "typedef",
+        "sizeof",
+        "return",
+        "if",
+        "else",
+        "while",
+        "for",
+        "do",
+        "switch",
+        "case",
+        "default",
+        "break",
+        "continue",
+        "goto",
+        "nil",
+        "NULL",
+        "BOOL",
+        "id",
+        "instancetype",
+        "SEL",
+        "self",
+        "super",
+        "YES",
+        "NO",
     ];
     const RESET: &str = "\x1b[0m";
     const GREEN: &str = "\x1b[32m";
@@ -347,10 +422,14 @@ fn highlight_source_line(line: &str, color: bool) -> String {
             let start = i;
             i += 1;
             while i < b.len() && b[i] != quote {
-                if b[i] == b'\\' && i + 1 < b.len() { i += 1; }
+                if b[i] == b'\\' && i + 1 < b.len() {
+                    i += 1;
+                }
                 i += 1;
             }
-            if i < b.len() { i += 1; }
+            if i < b.len() {
+                i += 1;
+            }
             out.push_str(GREEN);
             out.push_str(&line[start..i]);
             out.push_str(RESET);
@@ -369,7 +448,9 @@ fn highlight_source_line(line: &str, color: bool) -> String {
             i += 1;
         } else if is_word(c) {
             let start = i;
-            while i < b.len() && is_word(b[i]) { i += 1; }
+            while i < b.len() && is_word(b[i]) {
+                i += 1;
+            }
             let word = &line[start..i];
             if KEYWORDS.contains(&word) {
                 out.push_str(BLUE);
@@ -399,8 +480,8 @@ mod tests {
 
     #[test]
     fn plain_format_matches_historical_layout() {
-        let d = Diagnostic::error("foo.jeti", 27, 14, "boom");
-        assert_eq!(d.to_plain(), "foo.jeti:27:14: boom");
+        let d = Diagnostic::error("foo.tuzo", 27, 14, "boom");
+        assert_eq!(d.to_plain(), "foo.tuzo:27:14: boom");
         let d = Diagnostic::warning(String::new(), 3, 5, "synthetic");
         assert_eq!(d.to_plain(), "3:5: synthetic");
     }
@@ -408,14 +489,14 @@ mod tests {
     #[test]
     fn plain_lines_join_in_order() {
         let ds = vec![
-            Diagnostic::error("a.jeti", 1, 1, "one"),
-            Diagnostic::warning("a.jeti", 2, 1, "two"),
+            Diagnostic::error("a.tuzo", 1, 1, "one"),
+            Diagnostic::warning("a.tuzo", 2, 1, "two"),
         ];
-        assert_eq!(render_plain(&ds), "a.jeti:1:1: one\na.jeti:2:1: two");
+        assert_eq!(render_plain(&ds), "a.tuzo:1:1: one\na.tuzo:2:1: two");
     }
 
     fn lookup_ok(file: &str) -> Option<String> {
-        if file == "foo.jeti" {
+        if file == "foo.tuzo" {
             Some("int main(void) {\n    [g greet:nil];\n    return 0;\n}\n".into())
         } else {
             None
@@ -424,18 +505,18 @@ mod tests {
 
     #[test]
     fn annotated_renders_caret_with_gutter() {
-        let d = Diagnostic::error("foo.jeti", 2, 9, "boom");
+        let d = Diagnostic::error("foo.tuzo", 2, 9, "boom");
         let out = render_annotated(&[d], &lookup_ok);
         assert_eq!(
             out,
-            "foo.jeti:2:9: error: boom\n    2 |     [g greet:nil];\n      |         ^"
+            "foo.tuzo:2:9: error: boom\n    2 |     [g greet:nil];\n      |         ^"
         );
     }
 
     #[test]
     fn annotated_renders_clang_tilde_span() {
         // span columns 13..18 → caret at 13, tildes through 17
-        let d = Diagnostic::error("foo.jeti", 2, 13, "bad arg").with_end_col(18);
+        let d = Diagnostic::error("foo.tuzo", 2, 13, "bad arg").with_end_col(18);
         let out = render_annotated(&[d], &lookup_ok);
         let line = out.lines().last().unwrap();
         assert_eq!(line, "      |             ^~~~~");
@@ -443,15 +524,15 @@ mod tests {
 
     #[test]
     fn annotated_falls_back_to_plain_when_file_unreadable() {
-        let d = Diagnostic::error("missing.jeti", 4, 7, "nope");
+        let d = Diagnostic::error("missing.tuzo", 4, 7, "nope");
         let out = render_annotated(&[d], &lookup_ok);
-        assert_eq!(out, "missing.jeti:4:7: nope");
+        assert_eq!(out, "missing.tuzo:4:7: nope");
     }
 
     #[test]
     fn annotated_falls_back_when_line_out_of_range() {
-        let d = Diagnostic::error("foo.jeti", 99, 3, "beyond");
+        let d = Diagnostic::error("foo.tuzo", 99, 3, "beyond");
         let out = render_annotated(&[d], &lookup_ok);
-        assert_eq!(out, "foo.jeti:99:3: beyond");
+        assert_eq!(out, "foo.tuzo:99:3: beyond");
     }
 }

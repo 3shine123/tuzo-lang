@@ -1,0 +1,4 @@
+/* Direct Block parameter: the invocation has one argument too many. */
+static int call_direct(int (^block)(int), int value) {
+    return block(value, value);
+}

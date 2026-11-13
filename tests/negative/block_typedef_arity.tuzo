@@ -1,0 +1,5 @@
+/* Typedef'd Block invocation must enforce the complete parameter list. */
+typedef int (^IntBlock)(int, int);
+static int call_typedef(IntBlock block, int value) {
+    return block(value);
+}

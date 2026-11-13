@@ -18,21 +18,21 @@
 //! }
 //! /* lowered */
 //! {
-//!     __auto_type __jeti_sw = value;               /* evaluated once */
-//!     if (__jeti_sw > 10) goto __jeti_case_0;      /* Cond */
-//!     if (jeti_isKindOfClass((NPObject *)__jeti_sw, &JETI_CLASS_$_NSString)
-//!         && __jeti_s_len_guard) goto __jeti_case_1;   /* Bind + when */
-//!     if ([__jeti_sw isEqual:@"hello"]) goto __jeti_case_2;  /* literal */
-//!     goto __jeti_case_d;                          /* default */
-//!     goto __jeti_sw_end;                          /* no default: skip */
-//! __jeti_case_0:;
+//!     __auto_type __tuzo_sw = value;               /* evaluated once */
+//!     if (__tuzo_sw > 10) goto __tuzo_case_0;      /* Cond */
+//!     if (tuzo_isKindOfClass((NPObject *)__tuzo_sw, &TUZO_CLASS_$_NSString)
+//!         && __tuzo_s_len_guard) goto __tuzo_case_1;   /* Bind + when */
+//!     if ([__tuzo_sw isEqual:@"hello"]) goto __tuzo_case_2;  /* literal */
+//!     goto __tuzo_case_d;                          /* default */
+//!     goto __tuzo_sw_end;                          /* no default: skip */
+//! __tuzo_case_0:;
 //!     big();
-//!     goto __jeti_sw_end;
-//! __jeti_case_1:;
+//!     goto __tuzo_sw_end;
+//! __tuzo_case_1:;
 //!     /* binding alias declared in the arm body scope */
-//!     goto __jeti_sw_end;
+//!     goto __tuzo_sw_end;
 //! ...
-//! __jeti_sw_end:;
+//! __tuzo_sw_end:;
 //! }
 //! ```
 //!
@@ -43,15 +43,15 @@
 //! would bind to the enclosing `if`'s loop context wrongly (or escape the
 //! switch entirely). So every `break` that belongs to THIS switch (i.e. seen
 //! while no deeper loop/switch has been entered) is rewritten to
-//! `goto __jeti_sw_end`. `break`s inside nested loops/switches are left
+//! `goto __tuzo_sw_end`. `break`s inside nested loops/switches are left
 //! untouched — the same two-set discipline the defer pass uses (`pending` vs
 //! `jump`).
 //!
 //! ## Fallthrough
 //!
 //! Without `break`, control falls from one arm into the next — the C
-//! semantics, preserved by the `goto __jeti_case_{i+1}` chain: each arm's
-//! body ends with `goto __jeti_sw_end` ONLY if the original body already
+//! semantics, preserved by the `goto __tuzo_case_{i+1}` chain: each arm's
+//! body ends with `goto __tuzo_sw_end` ONLY if the original body already
 //! ended in break-like flow... actually simpler: each label block falls
 //! through to the next label block naturally (labels are adjacent), and a
 //! rewritten `break` jumps to the end. This reproduces C fallthrough
@@ -63,15 +63,17 @@
 //! - Return/throw inside arms work naturally (plain C statements).
 //! - Object-literal equality is `isEqual:` (value semantics); nil subject
 //!   short-circuits to "no match" (messaging nil yields 0).
-use jeti_ast::{AstArm, AstDecl, AstDeclData, AstDeclKind, AstExpr, AstExprData, AstExprKind,
-              AstPattern, AstStmt, AstStmtData, AstStmtKind, AstType};
-use jeti_cst::TypePrim;
+use tuzo_ast::{
+    AstArm, AstDecl, AstDeclData, AstDeclKind, AstExpr, AstExprData, AstExprKind, AstPattern,
+    AstStmt, AstStmtData, AstStmtKind, AstType,
+};
+use tuzo_cst::TypePrim;
 
 /// Unit-level entry: lower every `SwitchPat` under every decl (methods,
 /// functions, namespaces, class method lists). Same traversal shape as
-/// `jeti_defer::desugar_unit` — namespaces must recurse or their switches
+/// `tuzo_defer::desugar_unit` — namespaces must recurse or their switches
 /// would reach codegen's catch-all and be silently dropped.
-pub fn desugar_unit(unit: &mut jeti_ast::AstUnit) {
+pub fn desugar_unit(unit: &mut tuzo_ast::AstUnit) {
     for decl in &mut unit.decls {
         lower_decl(decl);
     }
@@ -79,9 +81,17 @@ pub fn desugar_unit(unit: &mut jeti_ast::AstUnit) {
 
 fn lower_decl(decl: &mut AstDecl) {
     match &mut decl.data {
-        AstDeclData::Function { body: Some(ref mut b), .. }
-        | AstDeclData::Method { body: Some(ref mut b), .. } => lower_stmt(b),
-        AstDeclData::Class { ref mut methods, .. } => {
+        AstDeclData::Function {
+            body: Some(ref mut b),
+            ..
+        }
+        | AstDeclData::Method {
+            body: Some(ref mut b),
+            ..
+        } => lower_stmt(b),
+        AstDeclData::Class {
+            ref mut methods, ..
+        } => {
             for m in methods.iter_mut() {
                 lower_decl(m);
             }
@@ -107,9 +117,15 @@ pub fn lower_stmts(stmts: &mut Vec<AstStmt>) {
 pub fn lower_stmt(s: &mut AstStmt) {
     match &mut s.data {
         AstStmtData::Compound(inner) => lower_stmts(inner),
-        AstStmtData::If { cond: _, then, else_ } => {
+        AstStmtData::If {
+            cond: _,
+            then,
+            else_,
+        } => {
             lower_stmt(then);
-            if let Some(e) = else_ { lower_stmt(e); }
+            if let Some(e) = else_ {
+                lower_stmt(e);
+            }
         }
         AstStmtData::SwitchPat { .. } => {
             // Take the node, replace with lowered statements.
@@ -119,35 +135,70 @@ pub fn lower_stmt(s: &mut AstStmt) {
         // Loops and plain switches recurse into their bodies (a SwitchPat
         // can sit inside them); everything else has no nested statements.
         AstStmtData::Switch { body, .. } => lower_stmt(body),
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. } => lower_stmt(body),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::For { body, .. }
+        | AstStmtData::ForIn { body, .. } => lower_stmt(body),
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             lower_stmt(try_block);
-            for c in catches.iter_mut() { lower_stmt(c); }
-            if let Some(f) = finally_block { lower_stmt(f); }
+            for c in catches.iter_mut() {
+                lower_stmt(c);
+            }
+            if let Some(f) = finally_block {
+                lower_stmt(f);
+            }
         }
         AstStmtData::Catch { body, .. } => lower_stmt(body),
-        AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body)
-        | AstStmtData::NoArc(body) | AstStmtData::Defer(body) => lower_stmt(body),
+        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body)
+        | AstStmtData::Defer(body) => lower_stmt(body),
         _ => {}
     }
 }
 
 fn make_compound() -> AstStmt {
-    AstStmt { kind: AstStmtKind::Compound, line: 0, col: 0, data: AstStmtData::Compound(Vec::new()), end_line: 0, end_col: 0 }
+    AstStmt {
+        kind: AstStmtKind::Compound,
+        line: 0,
+        col: 0,
+        data: AstStmtData::Compound(Vec::new()),
+        end_line: 0,
+        end_col: 0,
+    }
 }
 
 fn make_goto(label: &str, line: usize, col: usize) -> AstStmt {
-    AstStmt { kind: AstStmtKind::Goto, line, col, data: AstStmtData::Goto(label.to_string()), end_line: 0, end_col: 0 }
+    AstStmt {
+        kind: AstStmtKind::Goto,
+        line,
+        col,
+        data: AstStmtData::Goto(label.to_string()),
+        end_line: 0,
+        end_col: 0,
+    }
 }
 
 fn make_label_wrap(label: &str, body: AstStmt, line: usize, col: usize) -> AstStmt {
     // AST's Label carries only the name; the labeled body follows as the
     // next statement. Wrap both so the pair stays adjacent.
     AstStmt {
-        kind: AstStmtKind::Compound, line, col,
+        kind: AstStmtKind::Compound,
+        line,
+        col,
         data: AstStmtData::Compound(vec![
-            AstStmt { kind: AstStmtKind::Label, line, col, data: AstStmtData::Label(label.to_string()), end_line: 0, end_col: 0 },
+            AstStmt {
+                kind: AstStmtKind::Label,
+                line,
+                col,
+                data: AstStmtData::Label(label.to_string()),
+                end_line: 0,
+                end_col: 0,
+            },
             body,
         ]),
         end_line: 0,
@@ -158,17 +209,21 @@ fn make_label_wrap(label: &str, body: AstStmt, line: usize, col: usize) -> AstSt
 /// Lower one pattern switch into a compound of plain C statements.
 fn lower_switch_pat(sw: AstStmt) -> AstStmt {
     let (subject, arms, has_default, default_body, line, col) = match sw.data {
-        AstStmtData::SwitchPat { expr, arms, has_default, default_body } =>
-            (expr, arms, has_default, default_body, sw.line, sw.col),
+        AstStmtData::SwitchPat {
+            expr,
+            arms,
+            has_default,
+            default_body,
+        } => (expr, arms, has_default, default_body, sw.line, sw.col),
         _ => unreachable!("lower_switch_pat on non-SwitchPat"),
     };
     // Every lowered switch gets its own label namespace: C labels are
     // function-scoped, so nested pattern switches would otherwise emit
-    // duplicate `__jeti_sw_end` / `__jeti_case_0` names (hard C error).
+    // duplicate `__tuzo_sw_end` / `__tuzo_case_0` names (hard C error).
     let id = SWITCH_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let subj = "__jeti_sw".to_string();
-    let end_label = format!("__jeti_sw{}_end", id);
-    let default_label = format!("__jeti_case_{}_d", id);
+    let subj = "__tuzo_sw".to_string();
+    let end_label = format!("__tuzo_sw{}_end", id);
+    let default_label = format!("__tuzo_case_{}_d", id);
     let mut out: Vec<AstStmt> = Vec::new();
 
     // 1. Materialize the subject exactly once. This pass runs BEFORE the
@@ -205,9 +260,15 @@ fn lower_switch_pat(sw: AstStmt) -> AstStmt {
     let mut hoisted_names: Vec<String> = Vec::new();
     for arm in &arms {
         match &arm.pattern {
-            AstPattern::Bind { ty, name, name_span } if !hoisted_names.iter().any(|n| n == name) => {
+            AstPattern::Bind {
+                ty,
+                name,
+                name_span,
+            } if !hoisted_names.iter().any(|n| n == name) => {
                 hoisted_names.push(name.clone());
-                out.push(bind_alias_decl(ty, name, &subj, arm.line, arm.col, *name_span));
+                out.push(bind_alias_decl(
+                    ty, name, &subj, arm.line, arm.col, *name_span,
+                ));
             }
             AstPattern::Bind { .. } => {}
             _ => {}
@@ -223,10 +284,18 @@ fn lower_switch_pat(sw: AstStmt) -> AstStmt {
             // guard ANDs with the pattern test (binding already visible via
             // the alias decl inside the body — guard uses the SUBJECT, which
             // is always in scope).
-            let gline = g.line; let gcol = g.col;
+            let gline = g.line;
+            let gcol = g.col;
             cond = AstExpr {
-                kind: AstExprKind::Binary, expr_type: None, line: gline, col: gcol,
-                data: AstExprData::Binary { op: 17, left: Box::new(cond), right: g.clone() },
+                kind: AstExprKind::Binary,
+                expr_type: None,
+                line: gline,
+                col: gcol,
+                data: AstExprData::Binary {
+                    op: 17,
+                    left: Box::new(cond),
+                    right: g.clone(),
+                },
                 end_line: 0,
                 end_col: 0,
             };
@@ -234,7 +303,9 @@ fn lower_switch_pat(sw: AstStmt) -> AstStmt {
         // `if (cond) goto lbl;` — an unmatched arm must keep testing the next
         // one, so the test can never fall through unconditionally.
         out.push(AstStmt {
-            kind: AstStmtKind::If, line, col,
+            kind: AstStmtKind::If,
+            line,
+            col,
             data: AstStmtData::If {
                 cond: Box::new(cond),
                 then: Box::new(make_goto(&lbl, line, col)),
@@ -253,7 +324,14 @@ fn lower_switch_pat(sw: AstStmt) -> AstStmt {
 
     // 3. Arm bodies as adjacent labeled blocks (natural fallthrough like C).
     for (i, arm) in arms.into_iter().enumerate() {
-        let AstArm { pattern, guard: _, body, line: aline, col: acol, .. } = &arm;
+        let AstArm {
+            pattern,
+            guard: _,
+            body,
+            line: aline,
+            col: acol,
+            ..
+        } = &arm;
         let (aline, acol) = (*aline, *acol);
         let mut body = (**body).clone();
         let pattern = pattern.clone();
@@ -285,13 +363,22 @@ fn lower_switch_pat(sw: AstStmt) -> AstStmt {
     }
 
     out.push(make_label_wrap(&end_label, make_compound(), line, col));
-    AstStmt { kind: AstStmtKind::Compound, line, col, data: AstStmtData::Compound(out), end_line: 0, end_col: 0 }
+    AstStmt {
+        kind: AstStmtKind::Compound,
+        line,
+        col,
+        data: AstStmtData::Compound(out),
+        end_line: 0,
+        end_col: 0,
+    }
 }
 
 /// Unique tag source for one lowered switch (see `lower_switch_pat`).
 static SWITCH_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-fn case_label(id: usize, i: usize) -> String { format!("__jeti_case_{}_{}", id, i) }
+fn case_label(id: usize, i: usize) -> String {
+    format!("__tuzo_case_{}_{}", id, i)
+}
 
 /// The if-test for one arm, splicing the subject where the pattern needs it.
 fn arm_test(arm: &AstArm, subj: &str) -> AstExpr {
@@ -304,7 +391,10 @@ fn arm_test(arm: &AstArm, subj: &str) -> AstExpr {
             if is_object_literal_expr(e) {
                 // [subj isEqual:<literal>]
                 AstExpr {
-                    kind: AstExprKind::MsgSend, expr_type: None, line, col,
+                    kind: AstExprKind::MsgSend,
+                    expr_type: None,
+                    line,
+                    col,
                     data: AstExprData::MsgSend {
                         receiver: Box::new(ident(subj, line, col)),
                         method: None,
@@ -321,8 +411,15 @@ fn arm_test(arm: &AstArm, subj: &str) -> AstExpr {
             } else {
                 // subj == <const>
                 AstExpr {
-                    kind: AstExprKind::Binary, expr_type: None, line, col,
-                    data: AstExprData::Binary { op: 12, left: Box::new(ident(subj, line, col)), right: Box::new((**e).clone()) },
+                    kind: AstExprKind::Binary,
+                    expr_type: None,
+                    line,
+                    col,
+                    data: AstExprData::Binary {
+                        op: 12,
+                        left: Box::new(ident(subj, line, col)),
+                        right: Box::new((**e).clone()),
+                    },
                     end_line: 0,
                     end_col: 0,
                 }
@@ -330,19 +427,28 @@ fn arm_test(arm: &AstArm, subj: &str) -> AstExpr {
         }
         AstPattern::Cond(e) => splice_subject(e, subj),
         AstPattern::Bind { ty, .. } => {
-            // jeti_isKindOfClass((NPObject *)subj, &JETI_CLASS_$_<Flat>)
+            // tuzo_isKindOfClass((NPObject *)subj, &TUZO_CLASS_$_<Flat>)
             let flat = flat_type_name(ty);
             AstExpr {
-                kind: AstExprKind::FuncCall, expr_type: None, line, col,
+                kind: AstExprKind::FuncCall,
+                expr_type: None,
+                line,
+                col,
                 data: AstExprData::FuncCall {
                     func: None,
-                    name: "jeti_isKindOfClass".to_string(),
+                    name: "tuzo_isKindOfClass".to_string(),
                     callee: None,
                     args: vec![
                         cast_to_npobject(ident(subj, line, col)),
                         AstExpr {
-                            kind: AstExprKind::VarRef, expr_type: None, line, col,
-                            data: AstExprData::VarRef { sym: None, name: format!("&JETI_CLASS_$_{}", flat) },
+                            kind: AstExprKind::VarRef,
+                            expr_type: None,
+                            line,
+                            col,
+                            data: AstExprData::VarRef {
+                                sym: None,
+                                name: format!("&TUZO_CLASS_$_{}", flat),
+                            },
                             end_line: 0,
                             end_col: 0,
                         },
@@ -393,23 +499,39 @@ fn rewrite_breaks(s: &mut AstStmt, end_label: &str) {
         // that inner loop/switch, not to the pattern switch being lowered.
         // (SwitchPat can no longer occur here — arm bodies are lowered before
         // they are rewritten — but it is listed defensively.)
-        AstStmtData::While { .. } | AstStmtData::Do { .. }
-        | AstStmtData::For { .. } | AstStmtData::ForIn { .. }
-        | AstStmtData::Switch { .. } | AstStmtData::SwitchPat { .. } => {}
+        AstStmtData::While { .. }
+        | AstStmtData::Do { .. }
+        | AstStmtData::For { .. }
+        | AstStmtData::ForIn { .. }
+        | AstStmtData::Switch { .. }
+        | AstStmtData::SwitchPat { .. } => {}
         AstStmtData::Compound(inner) => {
-            for st in inner.iter_mut() { rewrite_breaks(st, end_label); }
+            for st in inner.iter_mut() {
+                rewrite_breaks(st, end_label);
+            }
         }
         AstStmtData::If { then, else_, .. } => {
             rewrite_breaks(then, end_label);
-            if let Some(e) = else_ { rewrite_breaks(e, end_label); }
+            if let Some(e) = else_ {
+                rewrite_breaks(e, end_label);
+            }
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             rewrite_breaks(try_block, end_label);
-            for c in catches.iter_mut() { rewrite_breaks(c, end_label); }
-            if let Some(f) = finally_block { rewrite_breaks(f, end_label); }
+            for c in catches.iter_mut() {
+                rewrite_breaks(c, end_label);
+            }
+            if let Some(f) = finally_block {
+                rewrite_breaks(f, end_label);
+            }
         }
         AstStmtData::Catch { body, .. } => rewrite_breaks(body, end_label),
-        AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body)
+        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
         | AstStmtData::NoArc(body) => rewrite_breaks(body, end_label),
         _ => {}
     }
@@ -419,14 +541,20 @@ fn rewrite_breaks(s: &mut AstStmt, end_label: &str) {
 
 fn ident(name: &str, line: usize, col: usize) -> AstExpr {
     AstExpr {
-        kind: AstExprKind::VarRef, expr_type: None, line, col,
-        data: AstExprData::VarRef { sym: None, name: name.to_string() },
+        kind: AstExprKind::VarRef,
+        expr_type: None,
+        line,
+        col,
+        data: AstExprData::VarRef {
+            sym: None,
+            name: name.to_string(),
+        },
         end_line: 0,
         end_col: 0,
     }
 }
 
-/// `NPObject *` — the erased type every jeti object shares (subject and
+/// `NPObject *` — the erased type every tuzo object shares (subject and
 /// binding casts both go through it).
 fn npobject_type() -> AstType {
     let mut t = AstType::new(TypePrim::Named);
@@ -438,7 +566,18 @@ fn npobject_type() -> AstType {
 fn cast_to_npobject(e: AstExpr) -> AstExpr {
     let t = npobject_type();
     let (l, c) = (e.line, e.col);
-    AstExpr { kind: AstExprKind::Cast, expr_type: None, line: l, col: c, data: AstExprData::Cast { target_type: t, expr: Box::new(e) }, end_line: 0, end_col: 0 }
+    AstExpr {
+        kind: AstExprKind::Cast,
+        expr_type: None,
+        line: l,
+        col: c,
+        data: AstExprData::Cast {
+            target_type: t,
+            expr: Box::new(e),
+        },
+        end_line: 0,
+        end_col: 0,
+    }
 }
 
 /// `__auto_type` — GNU type-inference; leaves downstream type handling
@@ -453,17 +592,22 @@ fn auto_type() -> AstType {
 fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: usize) -> AstStmt {
     AstStmt {
         kind: AstStmtKind::Decl,
-        line, col,
+        line,
+        col,
         data: AstStmtData::Decl(AstDecl {
             kind: AstDeclKind::Variable,
             name: Some(name.into()),
-            line, col,
+            line,
+            col,
             data: AstDeclData::Variable {
                 name_span: None,
                 var_type: Some(Box::new(ty)),
                 init: init.map(Box::new),
-                is_static: false, is_extern: false, is_const: false,
-                is_block_qual: false, is_weak: false,
+                is_static: false,
+                is_extern: false,
+                is_const: false,
+                is_block_qual: false,
+                is_weak: false,
                 next: None,
             },
             attributes: Vec::new(),
@@ -475,21 +619,39 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
     }
 }
 
-/// Bind-arm alias: `T *name = (T *)(NPObject *)__jeti_sw;` — declared inside
+/// Bind-arm alias: `T *name = (T *)(NPObject *)__tuzo_sw;` — declared inside
 /// the arm body so scoping stays block-local (no cross-arm leakage).
-fn bind_alias_decl(ty: &AstType, name: &str, subj: &str, line: usize, col: usize, name_span: Option<jeti_cst::SourceSpan>) -> AstStmt {
+fn bind_alias_decl(
+    ty: &AstType,
+    name: &str,
+    subj: &str,
+    line: usize,
+    col: usize,
+    name_span: Option<tuzo_cst::SourceSpan>,
+) -> AstStmt {
     let mut t = ty.clone();
     t.is_pointer = true;
     let subj_e = ident(subj, line, col);
     let cast = AstExpr {
-        kind: AstExprKind::Cast, expr_type: None, line, col,
-        data: AstExprData::Cast { target_type: t.clone(), expr: Box::new(cast_to_npobject(subj_e)) },
+        kind: AstExprKind::Cast,
+        expr_type: None,
+        line,
+        col,
+        data: AstExprData::Cast {
+            target_type: t.clone(),
+            expr: Box::new(cast_to_npobject(subj_e)),
+        },
         end_line: 0,
         end_col: 0,
     };
     let mut decl = var_decl(name, t, Some(cast), line, col);
     if let AstStmtData::Decl(d) = &mut decl.data {
-        if let AstDeclData::Variable { name_span: span, .. } = &mut d.data { *span = name_span; }
+        if let AstDeclData::Variable {
+            name_span: span, ..
+        } = &mut d.data
+        {
+            *span = name_span;
+        }
     }
     decl
 }

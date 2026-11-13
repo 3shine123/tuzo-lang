@@ -53,10 +53,7 @@ impl SourceFile {
         if offset >= text.len() {
             return 1;
         }
-        let line_start = text[..offset]
-            .rfind('\n')
-            .map(|i| i + 1)
-            .unwrap_or(0);
+        let line_start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
         // Column in bytes +1, matching the existing parser convention.
         (offset - line_start + 1) as u32
     }
@@ -115,7 +112,11 @@ impl SourceFile {
             }
             units += ch.len_utf16() as u32;
         }
-        if units == pos.character { Some(line_end) } else { None }
+        if units == pos.character {
+            Some(line_end)
+        } else {
+            None
+        }
     }
 
     /// The LSP range for `span` in this file's text, projected from the
@@ -144,7 +145,10 @@ impl SourceFile {
             let line = self.offset_to_line(offset);
             let line_start = self.line_to_offset(line).unwrap_or(0);
             let character = text[line_start..offset].encode_utf16().count() as u32;
-            LspPosition { line: line.saturating_sub(1), character }
+            LspPosition {
+                line: line.saturating_sub(1),
+                character,
+            }
         };
         LspRange {
             start: to_pos(span.start_line, span.start_col, span.start_byte),
@@ -160,7 +164,9 @@ fn line_start_of(text: &str, line: u32) -> Option<usize> {
     while n > 0 {
         let nl = text[start..].find('\n')?;
         start += nl + 1;
-        if start > text.len() { return None; }
+        if start > text.len() {
+            return None;
+        }
         n -= 1;
     }
     Some(start)
@@ -214,7 +220,10 @@ impl SourceRegistry {
     }
 
     pub fn id_of(&self, path: &str) -> Option<SourceId> {
-        self.files.iter().position(|f| f.path == path).map(|i| i as SourceId)
+        self.files
+            .iter()
+            .position(|f| f.path == path)
+            .map(|i| i as SourceId)
     }
 
     pub fn get(&self, id: SourceId) -> Option<&SourceFile> {
@@ -222,7 +231,10 @@ impl SourceRegistry {
     }
 
     pub fn path_of(&self, id: SourceId) -> &str {
-        self.files.get(id as usize).map(|f| f.path.as_str()).unwrap_or("")
+        self.files
+            .get(id as usize)
+            .map(|f| f.path.as_str())
+            .unwrap_or("")
     }
 }
 
@@ -239,7 +251,7 @@ pub enum SpanOrigin {
 
 /// LSP-facing position: **0-based line, 0-based UTF-16 code-unit column**.
 ///
-/// The LSP protocol encodes positions this way, while Jeti's internal model is
+/// The LSP protocol encodes positions this way, while Tuzo's internal model is
 /// 1-based lines with UTF-8 byte columns. Every crossing of the LSP boundary
 /// must go through [`SourceFile::offset_to_lsp`] / [`SourceFile::lsp_to_offset`]
 /// (or [`SourceSpan::to_lsp_range`]) — the two unit systems are never mixed
@@ -297,7 +309,9 @@ impl SourceSpan {
         let file = map.registry.get(self.file)?;
         let start = self.start_byte?;
         let end = self.end_byte?;
-        if start > end || end > file.text.len() || !file.text.is_char_boundary(start)
+        if start > end
+            || end > file.text.len()
+            || !file.text.is_char_boundary(start)
             || !file.text.is_char_boundary(end)
             || file.line_col_to_offset(self.start_line, self.start_col) != Some(start)
             || file.line_col_to_offset(self.end_line, self.end_col) != Some(end)
@@ -310,8 +324,11 @@ impl SourceSpan {
     /// A zero-width span at one position (what a line-level resolution can
     /// honestly report before the parser supplies an end position).
     fn point(
-        file: SourceId, line: u32, col: u32,
-        byte: Option<usize>, origin: SpanOrigin,
+        file: SourceId,
+        line: u32,
+        col: u32,
+        byte: Option<usize>,
+        origin: SpanOrigin,
     ) -> SourceSpan {
         SourceSpan {
             file,
@@ -406,7 +423,11 @@ pub struct SourceMap {
 impl SourceMap {
     /// Build from a region list + registry.
     pub fn from_regions(regions: Vec<LineRegion>, registry: SourceRegistry) -> Self {
-        SourceMap { regions, registry, columns: Vec::new() }
+        SourceMap {
+            regions,
+            registry,
+            columns: Vec::new(),
+        }
     }
 
     pub fn regions(&self) -> &[LineRegion] {
@@ -419,7 +440,11 @@ impl SourceMap {
 
     /// Return the exact source snapshot registered during preprocessing.
     pub fn source_text(&self, path: &str) -> Option<&str> {
-        self.registry.files.iter().find(|file| file.path == path).map(|file| file.text.as_str())
+        self.registry
+            .files
+            .iter()
+            .find(|file| file.path == path)
+            .map(|file| file.text.as_str())
     }
 
     /// Attach the column-provenance runs the macro expander reported.
@@ -442,7 +467,9 @@ impl SourceMap {
         let line = inlined_line as u32;
         // Runs are sorted by (line, column) and disjoint, so the only candidate
         // is the last one starting at or before this column.
-        let idx = self.columns.partition_point(|c| (c.out_line, c.out_start) <= (line, out_col));
+        let idx = self
+            .columns
+            .partition_point(|c| (c.out_line, c.out_start) <= (line, out_col));
         if idx == 0 {
             return (out_col, SpanOrigin::Source);
         }
@@ -519,9 +546,14 @@ impl SourceMap {
                 // Prefer the start endpoint's file identity; a span never
                 // crosses files in the inline buffer (an `#import` boundary is
                 // a separate region).
-                let sb = self.registry.get(sf).and_then(|f| f.line_col_to_offset(sl, sc));
+                let sb = self
+                    .registry
+                    .get(sf)
+                    .and_then(|f| f.line_col_to_offset(sl, sc));
                 let eb = if sf == ef {
-                    self.registry.get(sf).and_then(|f| f.line_col_to_offset(el, ec))
+                    self.registry
+                        .get(sf)
+                        .and_then(|f| f.line_col_to_offset(el, ec))
                 } else {
                     None
                 };
@@ -589,7 +621,9 @@ impl SourceMap {
                 return SourceSpan::point(0, start.0, start.1, None, SpanOrigin::Synthetic);
             }
         };
-        let (efile, el, eo) = self.map_line(end.0).unwrap_or((file, end.0, SpanOrigin::Synthetic));
+        let (efile, el, eo) = self
+            .map_line(end.0)
+            .unwrap_or((file, end.0, SpanOrigin::Synthetic));
         // Guard against an unstamped end (0/stale) pointing before the start.
         let (el, ec) = if (el, end.1) < (sl, start.1) {
             (sl, start.1)
@@ -635,11 +669,12 @@ impl SourceMap {
             if line >= r.out_start && line <= r.out_end {
                 let src_line = r.src_start + (line - r.out_start);
                 let (src_col, col_origin) = self.adjust_col(line as usize, col);
-                let origin = if r.origin == SpanOrigin::Synthetic || col_origin == SpanOrigin::Synthetic {
-                    SpanOrigin::Synthetic
-                } else {
-                    SpanOrigin::Source
-                };
+                let origin =
+                    if r.origin == SpanOrigin::Synthetic || col_origin == SpanOrigin::Synthetic {
+                        SpanOrigin::Synthetic
+                    } else {
+                        SpanOrigin::Source
+                    };
                 return Some((r.file, src_line, src_col, origin));
             }
         }
@@ -686,7 +721,11 @@ impl SourceMap {
                 }),
             }
         }
-        SourceMap { regions, registry, columns: Vec::new() }
+        SourceMap {
+            regions,
+            registry,
+            columns: Vec::new(),
+        }
     }
 
     /// Build from the old per-line `(file, line)` table but reuse an existing
@@ -701,9 +740,7 @@ impl SourceMap {
         }
         let mut regions: Vec<LineRegion> = Vec::new();
         for (i, (path, line)) in lines.iter().enumerate() {
-            let file = registry
-                .id_of(path)
-                .expect("registered above") as SourceId;
+            let file = registry.id_of(path).expect("registered above") as SourceId;
             let out_start = i as u32 + 1;
             match regions.last_mut() {
                 Some(r)
@@ -724,7 +761,11 @@ impl SourceMap {
             }
         }
         let owned = std::mem::take(registry);
-        SourceMap { regions, registry: owned, columns: Vec::new() }
+        SourceMap {
+            regions,
+            registry: owned,
+            columns: Vec::new(),
+        }
     }
 
     /// Total number of mapped flattened-buffer lines.
@@ -740,13 +781,13 @@ mod tests {
     #[test]
     fn legacy_line_table_locate() {
         let sm = SourceMap::new(vec![
-            ("main.jeti".into(), 1),
-            ("main.jeti".into(), 2),
-            ("foo.hje".into(), 10),
+            ("main.tuzo".into(), 1),
+            ("main.tuzo".into(), 2),
+            ("foo.htu".into(), 10),
         ]);
-        assert_eq!(sm.locate(1), ("main.jeti".to_string(), 1));
-        assert_eq!(sm.locate(2), ("main.jeti".to_string(), 2));
-        assert_eq!(sm.locate(3), ("foo.hje".to_string(), 10));
+        assert_eq!(sm.locate(1), ("main.tuzo".to_string(), 1));
+        assert_eq!(sm.locate(2), ("main.tuzo".to_string(), 2));
+        assert_eq!(sm.locate(3), ("foo.htu".to_string(), 10));
         assert_eq!(sm.locate(4), (String::new(), 4));
     }
 
@@ -757,11 +798,15 @@ mod tests {
         // 21 — and anything the expansion produced points at the call instead.
         let sm = SourceMap::from_regions(vec![], SourceRegistry::new()).with_columns(vec![
             ColumnRegion {
-                out_line: 1, out_start: 1, out_end: 11,
+                out_line: 1,
+                out_start: 1,
+                out_end: 11,
                 origin: ColOrigin::Invocation { col: 1 },
             },
             ColumnRegion {
-                out_line: 1, out_start: 11, out_end: 27,
+                out_line: 1,
+                out_start: 11,
+                out_end: 27,
                 origin: ColOrigin::Verbatim { delta: 5 },
             },
         ]);
@@ -774,9 +819,9 @@ mod tests {
     #[test]
     fn regions_merge_same_file_runs() {
         let sm = SourceMap::new(vec![
-            ("a.jeti".into(), 1),
-            ("a.jeti".into(), 2),
-            ("a.jeti".into(), 3),
+            ("a.tuzo".into(), 1),
+            ("a.tuzo".into(), 2),
+            ("a.tuzo".into(), 3),
         ]);
         assert_eq!(sm.regions().len(), 1);
         assert_eq!(sm.regions()[0].out_start, 1);
@@ -786,7 +831,7 @@ mod tests {
     #[test]
     fn registry_line_offsets() {
         let mut reg = SourceRegistry::new();
-        let id = reg.add("x.jeti", "one\ntwo\nthree");
+        let id = reg.add("x.tuzo", "one\ntwo\nthree");
         let f = reg.get(id).unwrap();
         assert_eq!(f.line_to_offset(2), Some(4));
         assert_eq!(f.offset_to_line(6), 2); // inside "two"
@@ -796,7 +841,7 @@ mod tests {
     #[test]
     fn locate_span_reports_file_identity() {
         let mut reg = SourceRegistry::new();
-        let a = reg.add("a.jeti", "line1\nline2\n");
+        let a = reg.add("a.tuzo", "line1\nline2\n");
         let regions = vec![LineRegion {
             out_start: 1,
             out_end: 2,
@@ -819,7 +864,7 @@ mod tests {
         // line 5, so inline line 1 == source line 5.
         let mut reg = SourceRegistry::new();
         // line_starts = [0,3,6,9,12,17]; line 5 starts at 12, line 6 at 17.
-        let a = reg.add("a.jeti", "l1\nl2\nl3\nl4\naaaa\nbbbb\n");
+        let a = reg.add("a.tuzo", "l1\nl2\nl3\nl4\naaaa\nbbbb\n");
         let regions = vec![LineRegion {
             out_start: 1,
             out_end: 2,
@@ -855,9 +900,13 @@ mod tests {
         // "héllo" — é is 2 bytes, 1 UTF-16 unit. "中文" — 3 bytes, 1 unit each.
         let text = "héllo 中文";
         let mut reg = SourceRegistry::new();
-        let f = reg.add("u.jeti", text);
+        let f = reg.add("u.tuzo", text);
         let regions = vec![LineRegion {
-            out_start: 1, out_end: 1, file: f, src_start: 1, origin: SpanOrigin::Source,
+            out_start: 1,
+            out_end: 1,
+            file: f,
+            src_start: 1,
+            origin: SpanOrigin::Source,
         }];
         let sm = SourceMap::from_regions(regions, reg);
         // Bytes 0..6 = "héllo" (1 + 2 + 1 + 1 + 1); UTF-16 units 0..5 (é is one
@@ -866,13 +915,37 @@ mod tests {
         assert_eq!(sp.start_byte, Some(0));
         assert_eq!(sp.end_byte, Some(6));
         let r = sp.to_lsp_range(text);
-        assert_eq!(r.start, LspPosition { line: 0, character: 0 });
-        assert_eq!(r.end, LspPosition { line: 0, character: 5 });
+        assert_eq!(
+            r.start,
+            LspPosition {
+                line: 0,
+                character: 0
+            }
+        );
+        assert_eq!(
+            r.end,
+            LspPosition {
+                line: 0,
+                character: 5
+            }
+        );
         // 中文: bytes 7..13, UTF-16 units 6..8 -> proves the unit conversion.
         let sp2 = sm.span_from_inline((1, 8), (1, 14));
         let r2 = sp2.to_lsp_range(text);
-        assert_eq!(r2.start, LspPosition { line: 0, character: 6 });
-        assert_eq!(r2.end, LspPosition { line: 0, character: 8 });
+        assert_eq!(
+            r2.start,
+            LspPosition {
+                line: 0,
+                character: 6
+            }
+        );
+        assert_eq!(
+            r2.end,
+            LspPosition {
+                line: 0,
+                character: 8
+            }
+        );
     }
 
     #[test]
@@ -883,10 +956,14 @@ mod tests {
         // for boundary columns — both paths reject the rest identically.
         let text = "l1\nhéllo 中文\nlast\n";
         let mut reg = SourceRegistry::new();
-        let f = reg.add("u.jeti", text);
+        let f = reg.add("u.tuzo", text);
         let regions = (1..=3)
             .map(|l| LineRegion {
-                out_start: l, out_end: l, file: f, src_start: l, origin: SpanOrigin::Source,
+                out_start: l,
+                out_end: l,
+                file: f,
+                src_start: l,
+                origin: SpanOrigin::Source,
             })
             .collect();
         let sm = SourceMap::from_regions(regions, reg);
@@ -911,14 +988,26 @@ mod tests {
         }
         // A legacy byte-less span (line/col only) projects identically.
         let legacy = SourceSpan {
-            file: f, start_line: 2, start_col: 2, end_line: 2, end_col: 8,
-            start_byte: None, end_byte: None, origin: SpanOrigin::Source,
+            file: f,
+            start_line: 2,
+            start_col: 2,
+            end_line: 2,
+            end_col: 8,
+            start_byte: None,
+            end_byte: None,
+            origin: SpanOrigin::Source,
         };
         assert_eq!(sm.to_lsp_range(&legacy, text), legacy.to_lsp_range(text));
         // An unregistered file takes the raw fallback.
         let other = SourceSpan {
-            file: 9, start_line: 2, start_col: 2, end_line: 2, end_col: 8,
-            start_byte: None, end_byte: None, origin: SpanOrigin::Source,
+            file: 9,
+            start_line: 2,
+            start_col: 2,
+            end_line: 2,
+            end_col: 8,
+            start_byte: None,
+            end_byte: None,
+            origin: SpanOrigin::Source,
         };
         assert_eq!(sm.to_lsp_range(&other, text), other.to_lsp_range(text));
     }
@@ -927,9 +1016,13 @@ mod tests {
     fn span_from_node_maps_lines_and_columns_without_re_adjusting() {
         let mut reg = SourceRegistry::new();
         // line_starts = [0,3,6,9,12,17]; line 5 is "aaaa" (bytes 12..17).
-        let a = reg.add("a.jeti", "l1\nl2\nl3\nl4\naaaa\nbbbb\n");
+        let a = reg.add("a.tuzo", "l1\nl2\nl3\nl4\naaaa\nbbbb\n");
         let regions = vec![LineRegion {
-            out_start: 1, out_end: 2, file: a, src_start: 5, origin: SpanOrigin::Source,
+            out_start: 1,
+            out_end: 2,
+            file: a,
+            src_start: 5,
+            origin: SpanOrigin::Source,
         }];
         let sm = SourceMap::from_regions(regions, reg);
         // Inline line 1 -> source line 5; columns are taken as already-source.
@@ -960,24 +1053,66 @@ mod tests {
         // offset of 'b' is 5 bytes.
         assert_eq!(
             SourceFile::offset_to_lsp(text, 5),
-            LspPosition { line: 0, character: 3 }
+            LspPosition {
+                line: 0,
+                character: 3
+            }
         );
-        assert_eq!(SourceFile::lsp_to_offset(text, LspPosition { line: 0, character: 3 }), Some(5));
+        assert_eq!(
+            SourceFile::lsp_to_offset(
+                text,
+                LspPosition {
+                    line: 0,
+                    character: 3
+                }
+            ),
+            Some(5)
+        );
         // Line 1 ("second") starts at byte 7 (0-based): line 1, char 0.
         assert_eq!(
             SourceFile::offset_to_lsp(text, 7),
-            LspPosition { line: 1, character: 0 }
+            LspPosition {
+                line: 1,
+                character: 0
+            }
         );
-        assert_eq!(SourceFile::lsp_to_offset(text, LspPosition { line: 1, character: 6 }), Some(13));
+        assert_eq!(
+            SourceFile::lsp_to_offset(
+                text,
+                LspPosition {
+                    line: 1,
+                    character: 6
+                }
+            ),
+            Some(13)
+        );
         // Past the end of the line / file -> None.
-        assert_eq!(SourceFile::lsp_to_offset(text, LspPosition { line: 1, character: 99 }), None);
-        assert_eq!(SourceFile::lsp_to_offset(text, LspPosition { line: 9, character: 0 }), None);
+        assert_eq!(
+            SourceFile::lsp_to_offset(
+                text,
+                LspPosition {
+                    line: 1,
+                    character: 99
+                }
+            ),
+            None
+        );
+        assert_eq!(
+            SourceFile::lsp_to_offset(
+                text,
+                LspPosition {
+                    line: 9,
+                    character: 0
+                }
+            ),
+            None
+        );
     }
 
     #[test]
     fn line_col_offset_round_trips() {
         let mut reg = SourceRegistry::new();
-        let id = reg.add("x.jeti", "one\ntwo\nthree");
+        let id = reg.add("x.tuzo", "one\ntwo\nthree");
         let f = reg.get(id).unwrap();
         assert_eq!(f.line_col_to_offset(2, 3), Some(6));
         assert_eq!(f.offset_to_line_col(6), (2, 3));

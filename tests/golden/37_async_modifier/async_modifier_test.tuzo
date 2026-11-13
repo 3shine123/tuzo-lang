@@ -1,0 +1,48 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+// async method modifier (soft keywords, docs/plans/async_soft_keywords_plan.md):
+// - `(async T)` — the modifier is part of the signature: the method
+//   suspends, its body returns T directly, `await` unwraps to T
+// - bare `(NPTask<T>)` — an ORDINARY sync method that merely returns a task
+//   object (the two forms are statically distinguishable)
+// - lazy start: a bare async call only creates the task; `[task start]` runs
+//   it — at statement position in hosted code it drives to completion there
+// - NPTask<void>: await-able, no value
+
+@interface Fetcher : NPObject
+- (async int)compute:(int)n;
+- (async void)runAll;
+- (int)plain:(int)n;
+@end
+
+@implementation Fetcher
+- (async int)compute:(int)n {
+    // v1 rule 1: an async body MAY have zero suspension points — no fake
+    // `await n` scaffolding (the await-on-sync lint flags exactly that).
+    int raw = n;
+    return raw * 2;
+}
+- (async void)runAll {
+    int x = await [self compute:21];          // await across a call chain
+    int y = await [self compute:42];          // v1 rule 2: the old form-A
+                                              // handle capture is gone —
+                                              // await the call directly
+    int z = [self plain:5];                   // plain sync call, no task involved
+    printf("runAll x=%d y=%d z=%d\n", x, y, z);
+}
+- (int)plain:(int)n {
+    return n + 1;
+}
+@end
+
+int main() {
+    // Async Semantics v1 rules 2/3: the lazy handle + statement-position
+    // `[task start]` entry form is gone — blockOn: with the awaited call
+    // inside the block is the only sync→async bridge.
+    [NPTask blockOn:async ^ void {
+        Fetcher *f = [[Fetcher alloc] init];
+        await [f runAll];
+    }];
+    return 0;
+}

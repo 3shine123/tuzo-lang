@@ -19,8 +19,8 @@
 //! field and local arrays, plus the generated-C spelling) lives in
 //! tests/golden/53_array_dims/.
 
-use jeti_cst::{CstDeclData, CstType};
-use jeti_parser::Parser;
+use tuzo_cst::{CstDeclData, CstType};
+use tuzo_parser::Parser;
 
 /// Dimensions in **C declaration order** — `int m[4][3]` → `[4, 3]`.
 ///
@@ -65,7 +65,10 @@ fn ivar_type(src: &str, want: &str) -> CstType {
         if let CstDeclData::Class { ivars, .. } = &d.data {
             for v in ivars {
                 if v.name.as_deref() == Some(want) {
-                    if let CstDeclData::Ivar { ivar_type: Some(t), .. } = &v.data {
+                    if let CstDeclData::Ivar {
+                        ivar_type: Some(t), ..
+                    } = &v.data
+                    {
                         return (**t).clone();
                     }
                 }
@@ -84,7 +87,11 @@ fn class_with(body: &str) -> String {
 fn ivar_array_keeps_both_dimensions_in_c_order() {
     let t = ivar_type(&class_with("    int m[4][3];"), "m");
     assert!(t.is_array, "an ivar array is still an array");
-    assert_eq!(c_dims(&t), vec![4, 3], "dimensions outermost-first, as written");
+    assert_eq!(
+        c_dims(&t),
+        vec![4, 3],
+        "dimensions outermost-first, as written"
+    );
     assert!(!base_type(&t).is_array, "exactly two dimensions");
 }
 
@@ -100,7 +107,10 @@ fn ivar_array_nests_three_dimensions() {
 fn ivar_array_size_keeps_a_constant_expression_as_source_text() {
     let t = ivar_type(&class_with("    int b[(4 * 2 + 1)];"), "b");
     assert!(t.is_array, "an expression size is still an array");
-    assert_eq!(t.array_size, 0, "an unfolded expression has no literal extent");
+    assert_eq!(
+        t.array_size, 0,
+        "an unfolded expression has no literal extent"
+    );
     assert_eq!(
         t.array_size_name.as_deref(),
         Some("(4 * 2 + 1)"),

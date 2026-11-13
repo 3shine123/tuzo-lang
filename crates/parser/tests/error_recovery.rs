@@ -8,7 +8,7 @@
 //! token in place and lets the recovery loops in `parse_translation_unit` /
 //! `parse_compound_statement` resync.
 
-use jeti_parser::Parser;
+use tuzo_parser::Parser;
 
 /// Every missing `;` must produce exactly one error, at the right line.
 #[test]
@@ -17,7 +17,11 @@ fn missing_semicolons_report_one_error_per_line() {
     let mut p = Parser::new(src);
     let _ = p.parse_translation_unit().unwrap();
     let err = p.last_error();
-    assert_eq!(p.error_count(), 4, "expected one error per missing ';', got:\n{err}");
+    assert_eq!(
+        p.error_count(),
+        4,
+        "expected one error per missing ';', got:\n{err}"
+    );
     assert!(err.contains("1:"), "line 1 missing from:\n{err}");
     assert!(err.contains("2:"), "line 2 missing from:\n{err}");
     assert!(err.contains("3:"), "line 3 missing from:\n{err}");
@@ -32,29 +36,53 @@ fn missing_semicolons_in_body_report_one_error_per_line() {
     let mut p = Parser::new(src);
     let _ = p.parse_translation_unit().unwrap();
     let err = p.last_error();
-    assert_eq!(p.error_count(), 4, "expected one error per missing ';', got:\n{err}");
-    assert!(!err.contains("expected '}'"), "cascading '}}' error leaked:\n{err}");
-    assert!(!err.contains("got EOF"), "cascading EOF error leaked:\n{err}");
+    assert_eq!(
+        p.error_count(),
+        4,
+        "expected one error per missing ';', got:\n{err}"
+    );
+    assert!(
+        !err.contains("expected '}'"),
+        "cascading '}}' error leaked:\n{err}"
+    );
+    assert!(
+        !err.contains("got EOF"),
+        "cascading EOF error leaked:\n{err}"
+    );
 }
 
 /// A missing `;` before a message send is reported on the line that is missing
 /// it, at the end of the statement — not as a subscript error on the next line.
 ///
-/// `[receiver selector]` is the dominant bracketed form in Jeti, and after a
+/// `[receiver selector]` is the dominant bracketed form in Tuzo, and after a
 /// forgotten `;` the next line's send used to be read as `expr[…`: the user saw
 /// "expected ']' after subscript" on the *next* line, no error at all on the line
 /// they broke, and a fragment's missing `;` reported twice at one position.
 /// clang reports exactly one error here, at `2:20`.
 #[test]
 fn a_missing_semicolon_before_a_message_send_points_at_the_send() {
-    let src = "int main(void) {\n    [sysLog release]\n    [userConfig release];\n    return 0;\n}\n";
+    let src =
+        "int main(void) {\n    [sysLog release]\n    [userConfig release];\n    return 0;\n}\n";
     let mut p = Parser::new(src);
     let _ = p.parse_translation_unit().unwrap();
     let err = p.last_error();
-    assert_eq!(p.error_count(), 1, "one mistake must produce one error:\n{err}");
-    assert!(err.contains("2:"), "the error must point at line 2, the one missing the ';':\n{err}");
-    assert!(!err.contains("subscript"), "the next line's send was read as a subscript:\n{err}");
-    assert!(!err.contains("3:"), "a recovery fragment on line 3 produced its own error:\n{err}");
+    assert_eq!(
+        p.error_count(),
+        1,
+        "one mistake must produce one error:\n{err}"
+    );
+    assert!(
+        err.contains("2:"),
+        "the error must point at line 2, the one missing the ';':\n{err}"
+    );
+    assert!(
+        !err.contains("subscript"),
+        "the next line's send was read as a subscript:\n{err}"
+    );
+    assert!(
+        !err.contains("3:"),
+        "a recovery fragment on line 3 produced its own error:\n{err}"
+    );
 }
 
 /// The guard above must not cost real subscripts anything.
@@ -70,7 +98,12 @@ fn subscripts_still_parse() {
                }\n";
     let mut p = Parser::new(src);
     let unit = p.parse_translation_unit().expect("parse");
-    assert_eq!(p.error_count(), 0, "subscripts must still parse:\n{}", p.last_error());
+    assert_eq!(
+        p.error_count(),
+        0,
+        "subscripts must still parse:\n{}",
+        p.last_error()
+    );
     assert_eq!(unit.decls.len(), 2);
 }
 
@@ -83,7 +116,10 @@ fn an_unterminated_subscript_still_reports_the_bracket() {
     let _ = p.parse_translation_unit().unwrap();
     let err = p.last_error();
     assert!(err.contains("expected ']'"), "got:\n{err}");
-    assert!(err.contains("3:8"), "the caret must sit at the ';' (3:8):\n{err}");
+    assert!(
+        err.contains("3:8"),
+        "the caret must sit at the ';' (3:8):\n{err}"
+    );
 }
 
 /// Recovery must not corrupt a correct file: a mixed file (one bad line in the
@@ -93,7 +129,12 @@ fn recovery_preserves_good_declarations() {
     let src = "int a = 1;\nint b = 2\nint c = 3;\n";
     let mut p = Parser::new(src);
     let unit = p.parse_translation_unit().unwrap();
-    assert_eq!(p.error_count(), 1, "only line 2 is bad:\n{}", p.last_error());
+    assert_eq!(
+        p.error_count(),
+        1,
+        "only line 2 is bad:\n{}",
+        p.last_error()
+    );
     let names: Vec<_> = unit.decls.iter().filter_map(|d| d.name.clone()).collect();
     assert!(names.contains(&"a".to_string()), "a lost: {names:?}");
     assert!(names.contains(&"c".to_string()), "c lost: {names:?}");
@@ -106,7 +147,12 @@ fn clean_file_parses_with_no_errors() {
     let mut p = Parser::new(src);
     let unit = p.parse_translation_unit().unwrap();
     assert_eq!(p.error_count(), 0, "{}", p.last_error());
-    assert_eq!(unit.decls.len(), 3, "expected 3 decls, got {}", unit.decls.len());
+    assert_eq!(
+        unit.decls.len(),
+        3,
+        "expected 3 decls, got {}",
+        unit.decls.len()
+    );
 }
 
 /// A literal with no closing quote is reported *at the quote*, and the code
@@ -120,20 +166,31 @@ fn clean_file_parses_with_no_errors() {
 /// what follows keeps its own errors.
 #[test]
 fn a_missing_closing_quote_is_reported_at_the_quote() {
-    let src = "int main(void) {\n    printf(\"widget tag: %s\\n, [w objectTag]);\n    return 0;\n}\n";
+    let src =
+        "int main(void) {\n    printf(\"widget tag: %s\\n, [w objectTag]);\n    return 0;\n}\n";
     let mut p = Parser::new(src);
     let _ = p.parse_translation_unit().unwrap();
     let err = p.last_error();
-    assert_eq!(p.error_count(), 1, "one mistake must produce one error:\n{err}");
+    assert_eq!(
+        p.error_count(),
+        1,
+        "one mistake must produce one error:\n{err}"
+    );
     assert!(err.contains("missing terminating '\"' character"), "{err}");
-    assert!(err.contains("2:12"), "the error must point at the quote on line 2:\n{err}");
-    assert!(!err.contains("3:"), "a recovery fragment on line 3 reported its own error:\n{err}");
+    assert!(
+        err.contains("2:12"),
+        "the error must point at the quote on line 2:\n{err}"
+    );
+    assert!(
+        !err.contains("3:"),
+        "a recovery fragment on line 3 reported its own error:\n{err}"
+    );
 }
 
 /// A literal that runs on past the end of its line is not a literal: C ends it
 /// at the newline, and so must we.
 ///
-/// Accepting it here was worse than a wrong message: the `.jeti` parsed, we
+/// Accepting it here was worse than a wrong message: the `.tuzo` parsed, we
 /// emitted C containing a raw newline inside a string, and only the C compiler
 /// refused — a file the editor showed as clean until it was built.
 #[test]
@@ -162,10 +219,20 @@ fn a_missing_initializer_expression_is_reported() {
     let mut p = Parser::new(src);
     let _ = p.parse_translation_unit().unwrap();
     let err = p.last_error();
-    assert_eq!(p.error_count(), 1, "one mistake must produce one error:\n{err}");
+    assert_eq!(
+        p.error_count(),
+        1,
+        "one mistake must produce one error:\n{err}"
+    );
     assert!(err.contains("expected expression"), "{err}");
-    assert!(err.contains("2:12"), "the error must point at the ';' on line 2:\n{err}");
-    assert!(!err.contains("3:"), "a recovery fragment on line 3 reported its own error:\n{err}");
+    assert!(
+        err.contains("2:12"),
+        "the error must point at the ';' on line 2:\n{err}"
+    );
+    assert!(
+        !err.contains("3:"),
+        "a recovery fragment on line 3 reported its own error:\n{err}"
+    );
 }
 
 /// Every binary operator level — plus a compound assignment — reports its
@@ -193,10 +260,19 @@ fn a_missing_binary_operand_is_reported_per_operator() {
     let err = p.last_error();
     assert_eq!(p.error_count(), 11, "one error per broken line:\n{err}");
     for line in 2..=11 {
-        assert!(err.contains(&format!("{line}:")), "line {line} missing from:\n{err}");
+        assert!(
+            err.contains(&format!("{line}:")),
+            "line {line} missing from:\n{err}"
+        );
     }
-    assert!(err.contains("13:"), "the compound assignment (line 13) missing:\n{err}");
-    assert!(!err.contains("12:"), "line 12 is clean and must not report:\n{err}");
+    assert!(
+        err.contains("13:"),
+        "the compound assignment (line 13) missing:\n{err}"
+    );
+    assert!(
+        !err.contains("12:"),
+        "line 12 is clean and must not report:\n{err}"
+    );
 }
 
 /// Both ternary branches are required expressions.
@@ -252,7 +328,10 @@ int main(void) {
     let err = p.last_error();
     assert_eq!(p.error_count(), 6, "one error per hole:\n{err}");
     for line in 3..=8 {
-        assert!(err.contains(&format!("{line}:")), "line {line} missing from:\n{err}");
+        assert!(
+            err.contains(&format!("{line}:")),
+            "line {line} missing from:\n{err}"
+        );
     }
     assert_eq!(
         err.matches("expected expression").count(),

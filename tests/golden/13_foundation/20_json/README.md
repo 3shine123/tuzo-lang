@@ -1,6 +1,6 @@
 # 20_json — NPJSONSerialization
 
-**NPJSONSerialization** (`include/Foundation/NPJSONSerialization.hje/.jeti`)
+**NPJSONSerialization** (`include/Foundation/NPJSONSerialization.htu/.tuzo`)
 is the `NSJSONSerialization` subset: JSON ↔ Foundation objects
 (`NPDictionary`/`NPArray`/`NPString`/`NPNumber`/`NPNull`), any top-level
 value (RFC 8259). Parser is a recursive-descent C scanner; serialization is

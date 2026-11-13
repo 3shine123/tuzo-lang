@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-JETIC="${JETIC:-../target/debug/jetic}"
+TUZOC="${TUZOC:-../target/debug/tuzoc}"
 
 echo "==> transpile + compile as x86_64 + run (Rosetta)"
-"$JETIC" -arch x86_64 run -asm asm_x86_ext.s asm_x86_fusion_test.jeti
+"$TUZOC" -arch x86_64 run -asm asm_x86_ext.s asm_x86_fusion_test.tuzo

@@ -2,8 +2,8 @@
 // types? The end-to-end negative probe compiled and ran with no diagnostic, so
 // the annotation is being lost somewhere between parser and checker. Assert at
 // the earliest point to bisect the pipeline.
-use jeti_cst::*;
-use jeti_parser::Parser;
+use tuzo_cst::*;
+use tuzo_parser::Parser;
 
 fn methods_of(src: &str) -> Vec<(Option<Nullability>, Vec<(String, Nullability)>)> {
     let mut p = Parser::new(src);
@@ -12,13 +12,23 @@ fn methods_of(src: &str) -> Vec<(Option<Nullability>, Vec<(String, Nullability)>
     for d in &unit.decls {
         if let CstDeclData::Class { methods, .. } = &d.data {
             for m in methods {
-                let CstDeclData::Method { return_type, params, .. } = &m.data else { continue };
+                let CstDeclData::Method {
+                    return_type,
+                    params,
+                    ..
+                } = &m.data
+                else {
+                    continue;
+                };
                 let mut ps = Vec::new();
                 let mut cur = params.as_ref().map(|b| &**b);
                 while let Some(pp) = cur {
                     ps.push((
                         pp.name.clone().unwrap_or_default(),
-                        pp.par_type.as_ref().map(|t| t.nulls).unwrap_or(Nullability::Unspecified),
+                        pp.par_type
+                            .as_ref()
+                            .map(|t| t.nulls)
+                            .unwrap_or(Nullability::Unspecified),
                     ));
                     cur = pp.next.as_ref().map(|n| &**n);
                 }
@@ -34,28 +44,47 @@ fn method_param_nonnull_is_recorded() {
     let got = methods_of("@interface S : NPObject\n- (void)need:(nonnull NPString *)s;\n@end\n");
     println!("nonnull param -> {:?}", got);
     assert_eq!(got.len(), 1, "expected 1 method, got {:?}", got);
-    assert_eq!(got[0].1[0].1, Nullability::Nonnull, "nonnull NOT recorded: {:?}", got);
+    assert_eq!(
+        got[0].1[0].1,
+        Nullability::Nonnull,
+        "nonnull NOT recorded: {:?}",
+        got
+    );
 }
 
 #[test]
 fn method_param_nullable_is_recorded() {
     let got = methods_of("@interface S : NPObject\n- (void)maybe:(nullable NPString *)s;\n@end\n");
     println!("nullable param -> {:?}", got);
-    assert_eq!(got[0].1[0].1, Nullability::Nullable, "nullable NOT recorded: {:?}", got);
+    assert_eq!(
+        got[0].1[0].1,
+        Nullability::Nullable,
+        "nullable NOT recorded: {:?}",
+        got
+    );
 }
 
 #[test]
 fn method_return_nullable_is_recorded() {
     let got = methods_of("@interface S : NPObject\n- (nullable NPString *)f;\n@end\n");
     println!("nullable return -> {:?}", got);
-    assert_eq!(got[0].0, Some(Nullability::Nullable), "nullable return NOT recorded");
+    assert_eq!(
+        got[0].0,
+        Some(Nullability::Nullable),
+        "nullable return NOT recorded"
+    );
 }
 
 #[test]
 fn underscore_form_is_recorded() {
     let got = methods_of("@interface S : NPObject\n- (void)need:(_Nonnull NPString *)s;\n@end\n");
     println!("_Nonnull param -> {:?}", got);
-    assert_eq!(got[0].1[0].1, Nullability::Nonnull, "_Nonnull NOT recorded: {:?}", got);
+    assert_eq!(
+        got[0].1[0].1,
+        Nullability::Nonnull,
+        "_Nonnull NOT recorded: {:?}",
+        got
+    );
 }
 
 #[test]
@@ -63,7 +92,11 @@ fn contextual_keyword_still_a_variable_name() {
     // C-superset guard: `nullable` / `nonnull` must NOT be hard keywords.
     let mut p = Parser::new("int nullable = 5;\nint nonnull = 6;\n");
     let unit = p.parse_translation_unit();
-    assert!(!p.has_error(), "contextual keyword broke C code: {}", p.last_error());
+    assert!(
+        !p.has_error(),
+        "contextual keyword broke C code: {}",
+        p.last_error()
+    );
     assert_eq!(unit.unwrap().decls.len(), 2);
 }
 
@@ -81,7 +114,8 @@ fn region_makes_unannotated_pointer_nonnull() {
     assert_eq!(
         got[0].1[0].1,
         Nullability::Nonnull,
-        "region default NOT applied: {:?}", got
+        "region default NOT applied: {:?}",
+        got
     );
 }
 
@@ -96,7 +130,12 @@ fn region_does_not_touch_non_pointers() {
          NP_ASSUME_NONNULL_END\n",
     );
     println!("region non-pointer -> {:?}", got);
-    assert_eq!(got[0].1[0].1, Nullability::Unspecified, "non-pointer annotated: {:?}", got);
+    assert_eq!(
+        got[0].1[0].1,
+        Nullability::Unspecified,
+        "non-pointer annotated: {:?}",
+        got
+    );
 }
 
 #[test]
@@ -109,7 +148,12 @@ fn explicit_nullable_beats_region_default() {
          NP_ASSUME_NONNULL_END\n",
     );
     println!("region opt-out -> {:?}", got);
-    assert_eq!(got[0].1[0].1, Nullability::Nullable, "opt-out lost: {:?}", got);
+    assert_eq!(
+        got[0].1[0].1,
+        Nullability::Nullable,
+        "opt-out lost: {:?}",
+        got
+    );
 }
 
 #[test]
@@ -125,11 +169,17 @@ fn region_ends_after_end_marker() {
          @end\n",
     );
     println!("before/after region -> {:?}", got);
-    assert_eq!(got[0].1[0].1, Nullability::Nonnull, "inside region: {:?}", got);
+    assert_eq!(
+        got[0].1[0].1,
+        Nullability::Nonnull,
+        "inside region: {:?}",
+        got
+    );
     assert_eq!(
         got[1].1[0].1,
         Nullability::Unspecified,
-        "region leaked past _END: {:?}", got
+        "region leaked past _END: {:?}",
+        got
     );
 }
 
@@ -139,7 +189,8 @@ fn unclosed_region_is_an_error() {
     p.parse_translation_unit();
     assert!(p.has_error(), "unclosed region must be reported");
     assert!(
-        p.last_error().contains("without a matching NP_ASSUME_NONNULL_END"),
+        p.last_error()
+            .contains("without a matching NP_ASSUME_NONNULL_END"),
         "wrong message: {}",
         p.last_error()
     );
@@ -169,16 +220,31 @@ fn function_return_annotation_is_recorded() {
     // Both spellings, prefix and postfix.
     let got = ret_nulls("nullable NPString *pref(void) { return 0; }\n");
     println!("fn return prefix -> {:?}", got);
-    assert_eq!(got[0], Nullability::Nullable, "prefix not recorded: {:?}", got);
+    assert_eq!(
+        got[0],
+        Nullability::Nullable,
+        "prefix not recorded: {:?}",
+        got
+    );
 
     let got = ret_nulls("NPString * _Nullable post(void) { return 0; }\n");
     println!("fn return postfix -> {:?}", got);
-    assert_eq!(got[0], Nullability::Nullable, "postfix not recorded: {:?}", got);
+    assert_eq!(
+        got[0],
+        Nullability::Nullable,
+        "postfix not recorded: {:?}",
+        got
+    );
 
     // Unannotated stays unspecified — the no-false-positive guard.
     let got = ret_nulls("NPString *plain(void) { return 0; }\n");
     println!("fn return plain -> {:?}", got);
-    assert_eq!(got[0], Nullability::Unspecified, "plain annotated: {:?}", got);
+    assert_eq!(
+        got[0],
+        Nullability::Unspecified,
+        "plain annotated: {:?}",
+        got
+    );
 }
 
 #[test]
@@ -189,7 +255,11 @@ fn block_param_and_return_annotations_are_recorded() {
         let mut p = Parser::new(src);
         let unit = p.parse_translation_unit().expect("unit");
         for d in &unit.decls {
-            if let CstDeclData::Typedef { alias_type: Some(at), .. } = &d.data {
+            if let CstDeclData::Typedef {
+                alias_type: Some(at),
+                ..
+            } = &d.data
+            {
                 let ret = at.nulls;
                 let mut ps = Vec::new();
                 let mut cur = at.block_params.as_deref();
@@ -206,16 +276,28 @@ fn block_param_and_return_annotations_are_recorded() {
     // Block param annotated, both spellings.
     let (ret, ps) = typedef_block("typedef void (^B)(nonnull NPString *s);\n");
     println!("block param prefix -> ret={:?} params={:?}", ret, ps);
-    assert_eq!(ps, vec![Nullability::Nonnull], "block param prefix not recorded");
+    assert_eq!(
+        ps,
+        vec![Nullability::Nonnull],
+        "block param prefix not recorded"
+    );
 
     let (ret, ps) = typedef_block("typedef void (^B)(NPString * _Nullable s);\n");
     println!("block param postfix -> ret={:?} params={:?}", ret, ps);
-    assert_eq!(ps, vec![Nullability::Nullable], "block param postfix not recorded");
+    assert_eq!(
+        ps,
+        vec![Nullability::Nullable],
+        "block param postfix not recorded"
+    );
 
     // Unannotated stays unspecified (no false positive).
     let (_ret, ps) = typedef_block("typedef void (^B)(NPString *s);\n");
     println!("block param plain -> params={:?}", ps);
-    assert_eq!(ps, vec![Nullability::Unspecified], "plain block param annotated");
+    assert_eq!(
+        ps,
+        vec![Nullability::Unspecified],
+        "plain block param annotated"
+    );
 }
 
 #[test]
@@ -224,12 +306,20 @@ fn block_literal_return_annotation_is_recorded() {
     let unit = p.parse_translation_unit().expect("unit");
     let mut found = None;
     for d in &unit.decls {
-        if let CstDeclData::Typedef { alias_type: Some(at), .. } = &d.data {
+        if let CstDeclData::Typedef {
+            alias_type: Some(at),
+            ..
+        } = &d.data
+        {
             found = Some(at.nulls);
         }
     }
     println!("block return -> {:?}", found);
-    assert_eq!(found, Some(Nullability::Nullable), "block return not recorded");
+    assert_eq!(
+        found,
+        Some(Nullability::Nullable),
+        "block return not recorded"
+    );
 }
 
 #[test]
@@ -246,7 +336,9 @@ fn double_ptr_postfix_annotates_middle_level() {
             if let Some(pp) = params.as_deref() {
                 if let Some(ref pt) = pp.par_type {
                     let outer = pt.nulls;
-                    let middle = pt.subtype.as_ref()
+                    let middle = pt
+                        .subtype
+                        .as_ref()
                         .map(|s| s.nulls)
                         .unwrap_or(Nullability::Unspecified);
                     found = Some((outer, middle));
@@ -267,13 +359,17 @@ fn double_ptr_postfix_annotates_middle_level() {
 fn double_ptr_prefix_is_rejected_like_clang() {
     // `nullable NPError * *` — which level did the author mean? clang refuses
     // to guess ("nullability specifier cannot be applied to non-pointer type
-    // 'Widget'", verified against the host SDK); jeti matches that and points
+    // 'Widget'", verified against the host SDK); tuzo matches that and points
     // at the postfix spelling that annotates a chosen level.
     let mut p = Parser::new("void f(nullable NPError * * out);\n");
     p.parse_translation_unit();
-    assert!(p.has_error(), "prefix nullability on a double pointer must be rejected");
     assert!(
-        p.last_error().contains("cannot be applied to non-pointer type"),
+        p.has_error(),
+        "prefix nullability on a double pointer must be rejected"
+    );
+    assert!(
+        p.last_error()
+            .contains("cannot be applied to non-pointer type"),
         "wrong message: {}",
         p.last_error()
     );
@@ -348,18 +444,14 @@ fn ivar_postfix_nonnull_is_recorded() {
 
 #[test]
 fn ivar_prefix_bare_is_rejected() {
-    // clang: "unknown type name 'nullable'". Jeti says the same thing more
+    // clang: "unknown type name 'nullable'". Tuzo says the same thing more
     // usefully: one targeted error, and the declaration still parses with the
     // annotation's meaning preserved (recovery, no cascade).
     let (got, err, msg) =
         ivars_of("@interface S : NPObject {\n    nullable NPString *x;\n}\n@end\n");
     println!("ivar prefix bare -> {:?} err={} msg={}", got, err, msg);
     assert!(err, "prefix nullability in ivar must be rejected");
-    assert!(
-        msg.contains("follow the pointer"),
-        "wrong message: {}",
-        msg
-    );
+    assert!(msg.contains("follow the pointer"), "wrong message: {}", msg);
     assert_eq!(
         got,
         vec![("x".into(), Nullability::Nullable)],
@@ -374,13 +466,12 @@ fn ivar_prefix_underscore_is_rejected() {
     // non-pointer type 'NSString'". Same targeted rejection as the bare form.
     let (got, err, msg) =
         ivars_of("@interface S : NPObject {\n    _Nullable NPString *x;\n}\n@end\n");
-    println!("ivar prefix underscore -> {:?} err={} msg={}", got, err, msg);
-    assert!(err, "prefix _Nullable in ivar must be rejected");
-    assert!(
-        msg.contains("follow the pointer"),
-        "wrong message: {}",
-        msg
+    println!(
+        "ivar prefix underscore -> {:?} err={} msg={}",
+        got, err, msg
     );
+    assert!(err, "prefix _Nullable in ivar must be rejected");
+    assert!(msg.contains("follow the pointer"), "wrong message: {}", msg);
     assert_eq!(
         got,
         vec![("x".into(), Nullability::Nullable)],

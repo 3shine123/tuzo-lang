@@ -63,3 +63,4 @@ target/probes/p2_threads/*.c
 probes/layout_mismatch/probe
 editors/zed/grammar/
 editors/zed/grammars/tuzo/
+editors/zed/grammars/orta/

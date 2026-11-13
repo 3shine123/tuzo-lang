@@ -1,0 +1,27 @@
+#include <stdio.h>
+
+@namespace First
+int value(void) { return 11; }
+int twice(void) { return value() * 2; }
+@endnamespace
+
+@namespace Second
+int value(void) { return 7; }
+@namespace Inner
+int value(void) { return 3; }
+@endnamespace
+@endnamespace
+
+int First__value(void) { return 19; }
+
+@namespace First__Inner
+int value(void) { return 23; }
+@endnamespace
+
+int main(void) {
+    int (*callback)(void) = &First::value;
+    printf("%d %d %d\n", callback(), First__value(), First__Inner::value());
+    First::twice();
+    printf("%d %d %d\n", First::twice(), Second::value(), Second::Inner::value());
+    return 0;
+}

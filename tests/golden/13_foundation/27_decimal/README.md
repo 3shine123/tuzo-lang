@@ -1,6 +1,6 @@
 # 27_decimal — NPDecimalNumber
 
-**NPDecimalNumber** (`include/Foundation/NPDecimalNumber.hje/.jeti`) is the
+**NPDecimalNumber** (`include/Foundation/NPDecimalNumber.htu/.tuzo`) is the
 `NSDecimalNumber` port: exact decimal arithmetic, so `0.1 + 0.2` is `0.3` and
 not `0.30000000000000004`.
 
@@ -45,7 +45,7 @@ Output is deterministic — GOLDEN-MATCH line by line.
 
 Note on receivers: the golden uses variable or nested-message receivers
 (`[recv sel]`, `[[X alloc] init]`). A call receiver (`[f(x) sel]`) is parsed as
-a subscript by jetic's documented `[`-disambiguation, so it is not used here.
+a subscript by tuzoc's documented `[`-disambiguation, so it is not used here.
 
 While writing this class, four compiler defects surfaced and were fixed (each
 with a probe under `probes/p2_decimal/`):

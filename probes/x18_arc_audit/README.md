@@ -2,7 +2,7 @@
 
 针对评审列出的 ARC 风险面（对象所有权、返回值所有权、跨函数生命周期、异常路径、
 闭包捕获、复杂控制流、C 接口转换）各一个探针，全部经 `-trace-refcount` 判决 +
-生成 C 人工核对 + `jetic run` 运行时行为三重验证。
+生成 C 人工核对 + `tuzoc run` 运行时行为三重验证。
 
 ## 结论（2026-10-24）
 
@@ -10,11 +10,11 @@
 
 | 审计面 | 文件 | 结论 |
 | --- | --- | --- |
-| 返回值所有权 | `01_returns.jeti` | returned-object 规则四情形全对：+1 赋局部 freed；+1 当临时经 return 处 autorelease 平衡；分支内两个 return 都平衡；字面量方法 +0 不平衡 |
-| 异常路径 | `02_exceptions.jeti` | 活局部跨 @throw 存活、循环内反复抛、finally 均平衡 |
-| 闭包捕获 | `03_blocks.jeti` | 被捕获变量按 ARC 行为 escaped，不误报 |
-| 复杂控制流 | `04_control.jeti` | 嵌套分支合并、循环多轮、早退、switch（结构化回退）全对；C3 的条件释放如实报 `[0,1] possibly leaked` |
-| C 接口 | `05_c_interop.jeti` | 对象 ↔ void* 往返、char* ↔ NPString 互转均 freed |
+| 返回值所有权 | `01_returns.tuzo` | returned-object 规则四情形全对：+1 赋局部 freed；+1 当临时经 return 处 autorelease 平衡；分支内两个 return 都平衡；字面量方法 +0 不平衡 |
+| 异常路径 | `02_exceptions.tuzo` | 活局部跨 @throw 存活、循环内反复抛、finally 均平衡 |
+| 闭包捕获 | `03_blocks.tuzo` | 被捕获变量按 ARC 行为 escaped，不误报 |
+| 复杂控制流 | `04_control.tuzo` | 嵌套分支合并、循环多轮、早退、switch（结构化回退）全对；C3 的条件释放如实报 `[0,1] possibly leaked` |
+| C 接口 | `05_c_interop.tuzo` | 对象 ↔ void* 往返、char* ↔ NPString 互转均 freed |
 
 ## 两个已解释的显示现象（非缺陷，C 已人工核对）
 
@@ -25,8 +25,8 @@
    可信；下界数字是伪影。** 真正的双重释放走具体路径、count 变负，以内联
    红字 `! double-release` 报出——那才是需要立刻看的信号。按「误报不可」
    原则不把区间伪影升级成疑点。
-2. **`! jeti_retain on untracked __jeti_eh_val` 噪声**：EH 机制对抛出值的
-   retain/autorelease 落在合成临时名（`__jeti_eh_val`）上，追踪器解析不到；
+2. **`! tuzo_retain on untracked __tuzo_eh_val` 噪声**：EH 机制对抛出值的
+   retain/autorelease 落在合成临时名（`__tuzo_eh_val`）上，追踪器解析不到；
    其后的 release 能剥回创建点。纯外观，平衡性由 C 核对保障。
 
 ## 覆盖边界

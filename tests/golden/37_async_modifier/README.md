@@ -19,12 +19,12 @@
 
 | 文件 | 期望 |
 |------|------|
-| `async_modifier_test.jeti` | 编译通过，stdout 为 `runAll x=42 y=84 z=6` |
+| `async_modifier_test.tuzo` | 编译通过，stdout 为 `runAll x=42 y=84 z=6` |
 | `async_modifier_test.out` | 上面那行 stdout 的人工基线 |
 | `async_modifier_test.c` | 生成 C 基线（人工参照；`test_all.py` 对该目录只判 rc） |
 
 ```bash
-./target/debug/jetic run tests/golden/37_async_modifier/async_modifier_test.jeti
+./target/debug/tuzoc run tests/golden/37_async_modifier/async_modifier_test.tuzo
 ```
 
 ## 期望输出
@@ -42,14 +42,14 @@ runAll x=42 y=84 z=6
   （ARC 的 scope-end release 排在函数收尾，`main` 退出处兜底泵必然晚于它，故 v1 同样
   不设兜底泵）。
 - `-ffreestanding`：同一条 blockOn 桥可用（baremetal stress 14 号场景覆盖）；旧的
-  "持有句柄 → `[t start]` → `jeti_sched_run()`" 手动泵形态已废除。
+  "持有句柄 → `[t start]` → `tuzo_sched_run()`" 手动泵形态已废除。
 
 ## 实现注记
 
-- 状态机入口参数用**保留名** `__jeti_task`（不是 `t`）：用户局部 `NPTask<int> *t = …`
+- 状态机入口参数用**保留名** `__tuzo_task`（不是 `t`）：用户局部 `NPTask<int> *t = …`
   曾把参数 `t` 遮蔽，展开出的 `t->self_obj` 读到未初始化的新局部 → SIGSEGV（本目录是
   回归源）。
-- 入口里的 `self` 已强类型化：`((struct Cls *)__jeti_task->self_obj)`——async 体内
+- 入口里的 `self` 已强类型化：`((struct Cls *)__tuzo_task->self_obj)`——async 体内
   `self->ivar` / 裸 ivar 访问由此编译通过（2026-10-14 修复）。
-- 负例在 `tests/negative/async_nptask_*.jeti`（旧拼法 `async NPTask<…>` 迁移错误 /
-  上下文关键字冲突）与 `tests/negative/async_call_must_await.jeti`（规则 2）。
+- 负例在 `tests/negative/async_nptask_*.tuzo`（旧拼法 `async NPTask<…>` 迁移错误 /
+  上下文关键字冲突）与 `tests/negative/async_call_must_await.tuzo`（规则 2）。

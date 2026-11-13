@@ -1,4 +1,4 @@
-//! End-to-end: drive the real `jeti-lsp` binary over stdio the way an editor
+//! End-to-end: drive the real `tuzo-lsp` binary over stdio the way an editor
 //! does — initialize, open a buffer with a syntax error, expect
 //! `publishDiagnostics`, fix it, then use the outline and definition requests
 //! (including a jump into an imported Foundation header), and shut down.
@@ -12,18 +12,24 @@ use serde_json::{json, Value};
 /// Spawn the server under test with `args`. The quiet period is zeroed: the
 /// tests drive the server with back-to-back messages, so "the buffer has been
 /// quiet for 150 ms" must never depend on real elapsed time.
-fn spawn(args: &[&str]) -> (std::process::Child, std::process::ChildStdin, BufReader<ChildStdout>) {
+fn spawn(
+    args: &[&str],
+) -> (
+    std::process::Child,
+    std::process::ChildStdin,
+    BufReader<ChildStdout>,
+) {
     let args: Vec<&str> = std::iter::once("--debounce-ms")
         .chain(std::iter::once("0"))
         .chain(args.iter().copied())
         .collect();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_jeti-lsp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tuzo-lsp"))
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn()
-        .expect("spawn jeti-lsp");
+        .expect("spawn tuzo-lsp");
     let stdin = child.stdin.take().expect("stdin");
     let stdout = BufReader::new(child.stdout.take().expect("stdout"));
     (child, stdin, stdout)
@@ -83,11 +89,11 @@ fn position_in(text: &str, needle: &str, extra: usize) -> Value {
 /// build, so legacy `dealloc` code is not reported as an ARC error.
 #[test]
 fn the_arc_switch_reaches_the_analysis() {
-    let dir = std::env::temp_dir().join("jeti_lsp_session_test");
+    let dir = std::env::temp_dir().join("tuzo_lsp_session_test");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join("mrc.jeti");
+    let path = dir.join("mrc.tuzo");
     let mrc = "\
-@interface Node : jeti_root {
+@interface Node : tuzo_root {
     NPObject *_next;
 }
 @end
@@ -102,22 +108,28 @@ fn the_arc_switch_reaches_the_analysis() {
     std::fs::write(&path, mrc).expect("write probe file");
     let uri = format!("file://{}", path.display());
 
-    let (mut child, mut stdin, mut stdout) = spawn(&["-fno-jeti-arc"]);
+    let (mut child, mut stdin, mut stdout) = spawn(&["-fno-tuzo-arc"]);
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {},
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {},
+            }))
+            .as_bytes(),
+        )
         .expect("write initialize");
     stdin.flush().expect("flush");
     read_frame(&mut stdout);
 
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didOpen",
-            "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": mrc,
-            }},
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": mrc,
+                }},
+            }))
+            .as_bytes(),
+        )
         .expect("write didOpen");
     stdin.flush().expect("flush");
     let published = read_frame(&mut stdout);
@@ -130,7 +142,8 @@ fn the_arc_switch_reaches_the_analysis() {
     stdin
         .write_all(frame(&json!({"jsonrpc": "2.0", "id": 9, "method": "shutdown"})).as_bytes())
         .expect("write shutdown");
-    stdin.write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
         .expect("write exit");
     stdin.flush().expect("flush");
     drop(stdin);
@@ -147,9 +160,9 @@ fn the_arc_switch_reaches_the_analysis() {
 /// emit code for such a file.
 #[test]
 fn a_syntax_error_does_not_hide_later_diagnostics() {
-    let dir = std::env::temp_dir().join("jeti_lsp_session_test");
+    let dir = std::env::temp_dir().join("tuzo_lsp_session_test");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join("mixed.jeti");
+    let path = dir.join("mixed.tuzo");
     // The type error comes *first* in the file and the syntax error later: the
     // list must still read top to bottom, even though the parser runs first and
     // discovers its error first.
@@ -165,32 +178,45 @@ int main(void) {
 
     let (mut child, mut stdin, mut stdout) = spawn(&[]);
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {},
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {},
+            }))
+            .as_bytes(),
+        )
         .expect("write initialize");
     stdin.flush().expect("flush");
     read_frame(&mut stdout);
 
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didOpen",
-            "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": mixed,
-            }},
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": mixed,
+                }},
+            }))
+            .as_bytes(),
+        )
         .expect("write didOpen");
     stdin.flush().expect("flush");
     let published = read_frame(&mut stdout);
-    let diagnostics = published["params"]["diagnostics"].as_array().expect("diagnostics").clone();
-    let messages: Vec<&str> =
-        diagnostics.iter().map(|d| d["message"].as_str().unwrap()).collect();
+    let diagnostics = published["params"]["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .clone();
+    let messages: Vec<&str> = diagnostics
+        .iter()
+        .map(|d| d["message"].as_str().unwrap())
+        .collect();
     assert!(
         messages.iter().any(|m| m.contains("Expected ';'")),
         "the syntax error must be reported: {published}"
     );
     assert!(
-        messages.iter().any(|m| m.contains("release") && m.contains("ARC")),
+        messages
+            .iter()
+            .any(|m| m.contains("release") && m.contains("ARC")),
         "the ARC error below it must not be swallowed: {published}"
     );
     let positions: Vec<(u64, u64)> = diagnostics
@@ -212,10 +238,13 @@ int main(void) {
 
     // The recovered AST still answers what an editor asks about the code.
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 2, "method": "textDocument/documentSymbol",
-            "params": { "textDocument": { "uri": uri } },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 2, "method": "textDocument/documentSymbol",
+                "params": { "textDocument": { "uri": uri } },
+            }))
+            .as_bytes(),
+        )
         .expect("write documentSymbol");
     stdin.flush().expect("flush");
     let symbols = read_frame(&mut stdout);
@@ -225,12 +254,17 @@ int main(void) {
         .iter()
         .map(|symbol| symbol["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, vec!["main"], "the outline must survive a syntax error: {symbols}");
+    assert_eq!(
+        names,
+        vec!["main"],
+        "the outline must survive a syntax error: {symbols}"
+    );
 
     stdin
         .write_all(frame(&json!({"jsonrpc": "2.0", "id": 9, "method": "shutdown"})).as_bytes())
         .expect("write shutdown");
-    stdin.write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
         .expect("write exit");
     stdin.flush().expect("flush");
     drop(stdin);
@@ -242,13 +276,13 @@ int main(void) {
 /// the way the project builds.
 #[test]
 fn a_compile_flags_file_configures_the_analysis() {
-    let root = std::env::temp_dir().join("jeti_lsp_session_config");
+    let root = std::env::temp_dir().join("tuzo_lsp_session_config");
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("src")).expect("project dirs");
-    std::fs::write(root.join("compile_flags.txt"), "-fno-jeti-arc\n").expect("flags file");
-    let path = root.join("src/legacy.jeti");
+    std::fs::write(root.join("compile_flags.txt"), "-fno-tuzo-arc\n").expect("flags file");
+    let path = root.join("src/legacy.tuzo");
     let mrc = "\
-@interface Node : jeti_root {
+@interface Node : tuzo_root {
     NPObject *_next;
 }
 @end
@@ -266,21 +300,27 @@ fn a_compile_flags_file_configures_the_analysis() {
 
     let (mut child, mut stdin, mut stdout) = spawn(&[]);
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": { "rootUri": root_uri },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": { "rootUri": root_uri },
+            }))
+            .as_bytes(),
+        )
         .expect("write initialize");
     stdin.flush().expect("flush");
     read_frame(&mut stdout);
 
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didOpen",
-            "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": mrc,
-            }},
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": mrc,
+                }},
+            }))
+            .as_bytes(),
+        )
         .expect("write didOpen");
     stdin.flush().expect("flush");
     let published = read_frame(&mut stdout);
@@ -293,7 +333,8 @@ fn a_compile_flags_file_configures_the_analysis() {
     stdin
         .write_all(frame(&json!({"jsonrpc": "2.0", "id": 9, "method": "shutdown"})).as_bytes())
         .expect("write shutdown");
-    stdin.write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
         .expect("write exit");
     stdin.flush().expect("flush");
     drop(stdin);
@@ -302,13 +343,16 @@ fn a_compile_flags_file_configures_the_analysis() {
 }
 
 fn repo_include_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("include")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("include")
 }
 
 /// A program with a class, a method, a send, and one imported Foundation type
 /// (`NPString`) so definition has somewhere *outside* this file to point.
 const PROGRAM: &str = "\
-#import <Foundation/Foundation.hje>
+#import <Foundation/Foundation.htu>
 
 @interface Greeter : NPObject
 - (void)greet:(NPString *)name from:(NPString *)where;
@@ -329,9 +373,9 @@ int main(void) {
 
 #[test]
 fn server_answers_editors_requests_end_to_end() {
-    let dir = std::env::temp_dir().join("jeti_lsp_session_test");
+    let dir = std::env::temp_dir().join("tuzo_lsp_session_test");
     std::fs::create_dir_all(&dir).expect("temp dir");
-    let path = dir.join("session.jeti");
+    let path = dir.join("session.tuzo");
     std::fs::write(&path, "int main(void) { return 0 }\n").expect("write probe file");
     let uri = format!("file://{}", path.display());
 
@@ -340,65 +384,95 @@ fn server_answers_editors_requests_end_to_end() {
 
     // initialize → response with the capabilities we advertise
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 1, "method": "initialize",
-            "params": { "processId": null, "rootUri": null, "capabilities": {} },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": { "processId": null, "rootUri": null, "capabilities": {} },
+            }))
+            .as_bytes(),
+        )
         .expect("write initialize");
-    stdin.write_all(frame(&json!({"jsonrpc": "2.0", "method": "initialized", "params": {}})).as_bytes())
+    stdin
+        .write_all(
+            frame(&json!({"jsonrpc": "2.0", "method": "initialized", "params": {}})).as_bytes(),
+        )
         .expect("write initialized");
     stdin.flush().expect("flush");
     let response = read_frame(&mut stdout);
     assert_eq!(response["id"], 1);
     assert_eq!(response["result"]["capabilities"]["textDocumentSync"], 1);
-    assert_eq!(response["result"]["capabilities"]["documentSymbolProvider"], true);
-    assert_eq!(response["result"]["capabilities"]["definitionProvider"], true);
-    assert_eq!(response["result"]["serverInfo"]["name"], "jeti-lsp");
+    assert_eq!(
+        response["result"]["capabilities"]["documentSymbolProvider"],
+        true
+    );
+    assert_eq!(
+        response["result"]["capabilities"]["definitionProvider"],
+        true
+    );
+    assert_eq!(response["result"]["serverInfo"]["name"], "tuzo-lsp");
 
     // didOpen → publishDiagnostics for the syntax error on line 0
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didOpen",
-            "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1,
-                "text": "int main(void) { return 0 }\n",
-            }},
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": uri, "languageId": "tuzo", "version": 1,
+                    "text": "int main(void) { return 0 }\n",
+                }},
+            }))
+            .as_bytes(),
+        )
         .expect("write didOpen");
     stdin.flush().expect("flush");
 
     let published = read_frame(&mut stdout);
     assert_eq!(published["method"], "textDocument/publishDiagnostics");
     assert_eq!(published["params"]["uri"], uri);
-    let diagnostics = published["params"]["diagnostics"].as_array().expect("diagnostics").clone();
-    assert!(!diagnostics.is_empty(), "expected a syntax diagnostic: {published}");
+    let diagnostics = published["params"]["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .clone();
+    assert!(
+        !diagnostics.is_empty(),
+        "expected a syntax diagnostic: {published}"
+    );
     assert_eq!(diagnostics[0]["severity"], 1);
     // The missing `;` points at the insertion point (previous's end,
     // character 25) — clang's placement for `expected ';'`, measured:
     // `return 0 }` carets the spot the fix-it inserts at, not the `}`.
-    assert_eq!(diagnostics[0]["range"]["start"], json!({"line": 0, "character": 25}));
+    assert_eq!(
+        diagnostics[0]["range"]["start"],
+        json!({"line": 0, "character": 25})
+    );
 
     // didChange → the real program. The edit publishes nothing of its own;
     // the next message runs the deferred analysis, so the clearing
     // diagnostics travel with the outline request below.
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didChange",
-            "params": {
-                "textDocument": { "uri": uri, "version": 2 },
-                "contentChanges": [{ "text": PROGRAM }],
-            },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": { "uri": uri, "version": 2 },
+                    "contentChanges": [{ "text": PROGRAM }],
+                },
+            }))
+            .as_bytes(),
+        )
         .expect("write didChange");
     stdin.flush().expect("flush");
 
     // documentSymbol → the outline of *this* file (imported Foundation decls are
     // not the editor's outline).
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 2, "method": "textDocument/documentSymbol",
-            "params": { "textDocument": { "uri": uri } },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 2, "method": "textDocument/documentSymbol",
+                "params": { "textDocument": { "uri": uri } },
+            }))
+            .as_bytes(),
+        )
         .expect("write documentSymbol");
     stdin.flush().expect("flush");
     let cleared = read_frame(&mut stdout);
@@ -411,11 +485,19 @@ fn server_answers_editors_requests_end_to_end() {
         .map(|symbol| symbol["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, vec!["Greeter", "Greeter", "main"], "{symbols}");
-    let methods = symbols["result"][1]["children"].as_array().expect("class members");
+    let methods = symbols["result"][1]["children"]
+        .as_array()
+        .expect("class members");
     assert_eq!(methods.len(), 1);
     assert_eq!(methods[0]["name"], "greet:from:");
     assert_eq!(methods[0]["detail"], "- greet:from:");
-    assert_eq!(methods[0]["range"]["start"], position_of(PROGRAM, "- (void)greet:(NPString *)name from:(NPString *)where {"));
+    assert_eq!(
+        methods[0]["range"]["start"],
+        position_of(
+            PROGRAM,
+            "- (void)greet:(NPString *)name from:(NPString *)where {"
+        )
+    );
 
     // definition on `greet:` inside the send → the declaration and the
     // implementation, both in this file.
@@ -430,7 +512,13 @@ fn server_answers_editors_requests_end_to_end() {
     let locations = definition["result"].as_array().expect("locations");
     assert_eq!(locations.len(), 2, "{definition}");
     assert_eq!(locations[0]["uri"], uri);
-    assert_eq!(locations[0]["range"]["start"], position_of(PROGRAM, "- (void)greet:(NPString *)name from:(NPString *)where;"));
+    assert_eq!(
+        locations[0]["range"]["start"],
+        position_of(
+            PROGRAM,
+            "- (void)greet:(NPString *)name from:(NPString *)where;"
+        )
+    );
 
     // definition on the imported type → a header outside this document, with an
     // absolute `file:` URI the editor can open.
@@ -445,8 +533,14 @@ fn server_answers_editors_requests_end_to_end() {
     let locations = definition["result"].as_array().expect("locations");
     assert_eq!(locations.len(), 1, "{definition}");
     let target = locations[0]["uri"].as_str().expect("uri");
-    assert!(target.starts_with("file:///"), "absolute uri expected, got {target}");
-    assert!(target.ends_with("include/Foundation/NPString.hje"), "got {target}");
+    assert!(
+        target.starts_with("file:///"),
+        "absolute uri expected, got {target}"
+    );
+    assert!(
+        target.ends_with("include/Foundation/NPString.htu"),
+        "got {target}"
+    );
 
     // A position with no symbol is `null`, never an invented target.
     stdin
@@ -468,27 +562,41 @@ fn server_answers_editors_requests_end_to_end() {
         .expect("write hover");
     stdin.flush().expect("flush");
     let hover = read_frame(&mut stdout);
-    let markdown = hover["result"]["contents"]["value"].as_str().expect("markdown hover");
+    let markdown = hover["result"]["contents"]["value"]
+        .as_str()
+        .expect("markdown hover");
     assert!(markdown.starts_with("**class** `NPString`"), "{markdown}");
-    assert!(markdown.contains("```jeti"), "{markdown}");
-    assert!(markdown.contains("NPString.hje"), "{markdown}");
+    assert!(markdown.contains("```tuzo"), "{markdown}");
+    assert!(markdown.contains("NPString.htu"), "{markdown}");
 
     // completion with a prefix typed inside a word: `NPS…` offers the class.
     let mut position = position_of(PROGRAM, "NPString *s");
     position["character"] = json!(position["character"].as_u64().unwrap() + 3);
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 7, "method": "textDocument/completion",
-            "params": { "textDocument": { "uri": uri }, "position": position },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 7, "method": "textDocument/completion",
+                "params": { "textDocument": { "uri": uri }, "position": position },
+            }))
+            .as_bytes(),
+        )
         .expect("write completion");
     stdin.flush().expect("flush");
     let completion = read_frame(&mut stdout);
     let items = completion["result"]["items"].as_array().expect("items");
-    let labels: Vec<&str> = items.iter().map(|item| item["label"].as_str().unwrap()).collect();
+    let labels: Vec<&str> = items
+        .iter()
+        .map(|item| item["label"].as_str().unwrap())
+        .collect();
     assert!(labels.contains(&"NPString"), "{labels:?}");
-    assert!(labels.iter().all(|label| label.starts_with("NPS")), "{labels:?}");
-    let npstring = items.iter().find(|item| item["label"] == "NPString").expect("NPString item");
+    assert!(
+        labels.iter().all(|label| label.starts_with("NPS")),
+        "{labels:?}"
+    );
+    let npstring = items
+        .iter()
+        .find(|item| item["label"] == "NPString")
+        .expect("NPString item");
     // CompletionItemKind.Class = 7 (SymbolKind numbers are different).
     assert_eq!(npstring["kind"], 7);
 
@@ -497,33 +605,45 @@ fn server_answers_editors_requests_end_to_end() {
     let mut position = position_of(PROGRAM, "[s UTF8S");
     position["character"] = json!(position["character"].as_u64().unwrap() + 8);
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 8, "method": "textDocument/completion",
-            "params": { "textDocument": { "uri": uri }, "position": position },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 8, "method": "textDocument/completion",
+                "params": { "textDocument": { "uri": uri }, "position": position },
+            }))
+            .as_bytes(),
+        )
         .expect("write completion");
     stdin.flush().expect("flush");
     let completion = read_frame(&mut stdout);
     let items = completion["result"]["items"].as_array().expect("items");
-    let labels: Vec<&str> = items.iter().map(|item| item["label"].as_str().unwrap()).collect();
+    let labels: Vec<&str> = items
+        .iter()
+        .map(|item| item["label"].as_str().unwrap())
+        .collect();
     assert_eq!(labels, vec!["UTF8String"], "{labels:?}");
     assert_eq!(items[0]["kind"], 2, "CompletionItemKind.Method");
 
     // signatureHelp inside the second argument of the two-part selector.
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "id": 8, "method": "textDocument/signatureHelp",
-            "params": {
-                "textDocument": { "uri": uri },
-                "position": position_in(PROGRAM, "[self greet:name from:name", 22),
-            },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "id": 8, "method": "textDocument/signatureHelp",
+                "params": {
+                    "textDocument": { "uri": uri },
+                    "position": position_in(PROGRAM, "[self greet:name from:name", 22),
+                },
+            }))
+            .as_bytes(),
+        )
         .expect("write signatureHelp");
     stdin.flush().expect("flush");
     let help = read_frame(&mut stdout);
     let signature = &help["result"]["signatures"][0];
     assert_eq!(help["result"]["activeParameter"], 1, "{help}");
-    assert_eq!(signature["label"], "- (void)greet:(NPString *)name from:(NPString *)where");
+    assert_eq!(
+        signature["label"],
+        "- (void)greet:(NPString *)name from:(NPString *)where"
+    );
     assert_eq!(signature["parameters"][1]["label"], "(NPString *)where");
 
     // An incremental change: delete the `;` of `return 0;` (line 16), then
@@ -556,20 +676,25 @@ fn server_answers_editors_requests_end_to_end() {
         .expect("write didChange");
     stdin.flush().expect("flush");
     let published = read_frame(&mut stdout);
-    let diagnostics = published["params"]["diagnostics"].as_array().expect("diagnostics");
+    let diagnostics = published["params"]["diagnostics"]
+        .as_array()
+        .expect("diagnostics");
     assert_eq!(diagnostics.len(), 1, "{published}");
     assert_eq!(diagnostics[0]["range"]["start"]["line"], semicolon["line"]);
 
     // An edit with no changes is the next message: it runs the deferred
     // analysis of the restored buffer, which is clean.
     stdin
-        .write_all(frame(&json!({
-            "jsonrpc": "2.0", "method": "textDocument/didChange",
-            "params": {
-                "textDocument": { "uri": uri, "version": 5 },
-                "contentChanges": [],
-            },
-        })).as_bytes())
+        .write_all(
+            frame(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didChange",
+                "params": {
+                    "textDocument": { "uri": uri, "version": 5 },
+                    "contentChanges": [],
+                },
+            }))
+            .as_bytes(),
+        )
         .expect("write didChange");
     stdin.flush().expect("flush");
     let published = read_frame(&mut stdout);
@@ -589,6 +714,6 @@ fn server_answers_editors_requests_end_to_end() {
         .expect("write exit");
     drop(stdin);
 
-    let status = child.wait().expect("wait for jeti-lsp");
+    let status = child.wait().expect("wait for tuzo-lsp");
     assert_eq!(status.code(), Some(0), "clean shutdown exits 0");
 }

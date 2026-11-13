@@ -28,6 +28,10 @@ Explicitly deferred (do not start without a concrete need):
 
 ## Language / compiler gaps
 
+- [ ] **C23 frontend** — semantic and implementation contract frozen in
+  `docs/plans/c23_frontend_contract.md`. First slice: structured C23 attribute
+  syntax and lossless emission; standard-attribute checker semantics remain a
+  separate slice. The capability matrix records observed support, not the contract.
 - [ ] **Source locations, debug info, and LSP foundation** — shared `SourceSpan` (CST/AST nodes carry 1-based line + byte columns + half-open end), UTF-16 conversion, `#line` emission, `-g`/`-O0` debug builds and the versioned `.tuzo.map` sidecar are in. **The LSP serves diagnostics, an outline, go-to-definition, hover, completion and signature help** (`crates/lsp`, binary `tuzo-lsp`; VS Code client wired): one `Pipeline::analyze_document` run per edit feeds `publishDiagnostics` plus a symbol index that answers `textDocument/documentSymbol`, `definition`, `hover`, `completion` and `signatureHelp` (no request re-parses the buffer), with every position projected through `SourceSpan::to_lsp_range`. Completion covers global names *and* the receiver's members (through the class chain, `[Worker ` for class methods, `obj.` too). Still open: `id<P>` protocol members and generic argument substitution in completion, rename, caching/coalescing of analyses (projects can already state their own analysis flags through `compile_commands.json` / `compile_flags.txt`) (incremental sync is in, but every edit still re-runs the front end), workspace folders, ARC-only diagnostics, and the debugger adapter that consumes `.tuzo.map` for Tuzo breakpoints/stack frames. Plan: `docs/plans/source_locations_debug_lsp_plan.md`.
 - [x] **Generic class-method return instantiation (single TU)** — `[Box<NPString *> defaultValue]`
   substitutes T in the checker's result type and in the specialized vtable fn-ptr casts;

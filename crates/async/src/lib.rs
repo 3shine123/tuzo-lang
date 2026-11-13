@@ -4,7 +4,7 @@
 //! method must be `await`-ed (rule 2 — the checker enforces it); the desugar
 //! rewrites each async method into a **state-machine function** operating on
 //! a heap task, and the only sync→async bridge is `+[NPTask blockOn:<async
-//! block>]` (rule 3), which lowers to a blocking `jeti_task_await`.
+//! block>]` (rule 3), which lowers to a blocking `tuzo_task_await`.
 //!
 //! - `await e` splits the body into segments; each segment runs inside one
 //!   `switch (task->state)` arm.
@@ -26,7 +26,7 @@
 //! old M1 sync-context call check was removed when `NPTask<T>` handles
 //! became real values; `[task start]` / `await` drive them afterwards.
 
-use jeti_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstExprKind, AstStmt, AstStmtData};
+use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstExprKind, AstStmt, AstStmtData};
 
 /// Does this expression subtree contain an `await`?
 pub fn expr_contains_await(e: &AstExpr) -> bool {
@@ -53,9 +53,7 @@ pub fn expr_contains_await(e: &AstExpr) -> bool {
         // and the raw NPTask* leaked into a scalar parameter.
         AstExprData::Paren(inner) => expr_contains_await(inner),
         AstExprData::Ternary { cond, then, else_ } => {
-            expr_contains_await(cond)
-                || expr_contains_await(then)
-                || expr_contains_await(else_)
+            expr_contains_await(cond) || expr_contains_await(then) || expr_contains_await(else_)
         }
         AstExprData::Comma(exprs) => exprs.iter().any(expr_contains_await),
         AstExprData::Subscript { object, key } => {
@@ -81,7 +79,12 @@ pub fn stmt_contains_await(s: &AstStmt) -> bool {
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             expr_contains_await(cond) || stmt_contains_await(body)
         }
-        AstStmtData::For { init, cond, incr, body } => {
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
             init.as_ref().map_or(false, |x| stmt_contains_await(x))
                 || cond.as_ref().map_or(false, |x| expr_contains_await(x))
                 || incr.as_ref().map_or(false, |x| expr_contains_await(x))
@@ -125,7 +128,7 @@ fn decl_contains_await(d: &AstDecl) -> bool {
 /// The name-keyed global set classified by selector alone, so two classes
 /// sharing a name (`NPRunLoop -run` sync vs a user class's
 /// `- (async void)run`) made the desugar drive the sync send as a task handle:
-/// `jeti_task_await(<int>)` — a hard compile error for scalar returns and
+/// `tuzo_task_await(<int>)` — a hard compile error for scalar returns and
 /// silent pointer mis-typing for object returns (probe x10_async_sel_scope).
 /// The receiver's static class decides, exactly like the checker's
 /// `method_kinds_by_class` and codegen's per-class dispatch casts; the global
@@ -146,7 +149,7 @@ pub(crate) struct AsyncSelScope {
 }
 
 impl AsyncSelScope {
-    pub(crate) fn from_unit(unit: &jeti_ast::AstUnit) -> Self {
+    pub(crate) fn from_unit(unit: &tuzo_ast::AstUnit) -> Self {
         let mut scope = AsyncSelScope {
             global: std::collections::HashSet::new(),
             async_by_class: std::collections::HashMap::new(),
@@ -154,17 +157,33 @@ impl AsyncSelScope {
             super_of: std::collections::HashMap::new(),
         };
         for decl in &unit.decls {
-            if let AstDeclData::Class { methods, super_name, cls_sym, .. } = &decl.data {
-                let Some(cls) = cls_sym.clone().or_else(|| decl.name.clone()) else { continue };
+            if let AstDeclData::Class {
+                methods,
+                super_name,
+                cls_sym,
+                ..
+            } = &decl.data
+            {
+                let Some(cls) = cls_sym.clone().or_else(|| decl.name.clone()) else {
+                    continue;
+                };
                 if let Some(sup) = super_name.as_ref().filter(|s| !s.is_empty()) {
                     scope.super_of.entry(cls.clone()).or_insert(sup.clone());
                 }
                 for m in methods {
                     let Some(sel) = m.name.as_ref() else { continue };
                     let key = sel.replace(':', "");
-                    scope.declared_by_class.entry(cls.clone()).or_default().insert(key.clone());
+                    scope
+                        .declared_by_class
+                        .entry(cls.clone())
+                        .or_default()
+                        .insert(key.clone());
                     if method_is_async(&m) {
-                        scope.async_by_class.entry(cls.clone()).or_default().insert(key.clone());
+                        scope
+                            .async_by_class
+                            .entry(cls.clone())
+                            .or_default()
+                            .insert(key.clone());
                         scope.global.insert(key);
                     }
                 }
@@ -178,11 +197,20 @@ impl AsyncSelScope {
     /// or async); `recv == None` (`id` / unresolved) keeps the historical
     /// global answer.
     pub(crate) fn yields_task_for(&self, recv: Option<&str>, sel: &str) -> bool {
-        let Some(recv) = recv else { return self.global.contains(sel); };
+        let Some(recv) = recv else {
+            return self.global.contains(sel);
+        };
         let mut cur = recv.to_string();
         for _ in 0..32 {
-            if self.declared_by_class.get(&cur).map_or(false, |d| d.contains(sel)) {
-                return self.async_by_class.get(&cur).map_or(false, |a| a.contains(sel));
+            if self
+                .declared_by_class
+                .get(&cur)
+                .map_or(false, |d| d.contains(sel))
+            {
+                return self
+                    .async_by_class
+                    .get(&cur)
+                    .map_or(false, |a| a.contains(sel));
             }
             match self.super_of.get(&cur) {
                 Some(s) => cur = s.clone(),
@@ -217,8 +245,14 @@ fn collect_body_locals(s: &AstStmt, out: &mut std::collections::HashMap<String, 
         AstStmtData::Decl(d) => {
             let mut cur: Option<&AstDecl> = Some(d);
             while let Some(decl) = cur {
-                if let (Some(name), AstDeclData::Variable { var_type: Some(vt), next, .. }) =
-                    (&decl.name, &decl.data)
+                if let (
+                    Some(name),
+                    AstDeclData::Variable {
+                        var_type: Some(vt),
+                        next,
+                        ..
+                    },
+                ) = (&decl.name, &decl.data)
                 {
                     if vt.is_pointer && vt.prim == TypePrim::Named {
                         if let Some(n) = vt.name.as_deref() {
@@ -231,21 +265,40 @@ fn collect_body_locals(s: &AstStmt, out: &mut std::collections::HashMap<String, 
                 }
             }
         }
-        AstStmtData::Compound(stmts) => { for st in stmts { collect_body_locals(st, out); } }
+        AstStmtData::Compound(stmts) => {
+            for st in stmts {
+                collect_body_locals(st, out);
+            }
+        }
         AstStmtData::If { then, else_, .. } => {
             collect_body_locals(then, out);
-            if let Some(e) = else_ { collect_body_locals(e, out); }
+            if let Some(e) = else_ {
+                collect_body_locals(e, out);
+            }
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. }
-        | AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. }
-        | AstStmtData::Default(body) | AstStmtData::Synchronized { body, .. }
-        | AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body)
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::For { body, .. }
+        | AstStmtData::ForIn { body, .. }
+        | AstStmtData::Switch { body, .. }
+        | AstStmtData::Case { body, .. }
+        | AstStmtData::Default(body)
+        | AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body)
         | AstStmtData::Defer(body) => collect_body_locals(body, out),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             collect_body_locals(try_block, out);
-            for c in catches { collect_body_locals(c, out); }
-            if let Some(f) = finally_block { collect_body_locals(f, out); }
+            for c in catches {
+                collect_body_locals(c, out);
+            }
+            if let Some(f) = finally_block {
+                collect_body_locals(f, out);
+            }
         }
         _ => collect_expr_locals_stmt_expr(s, out),
     }
@@ -271,9 +324,16 @@ fn collect_scope_locals(s: &AstStmt, out: &mut std::collections::HashMap<String,
         AstStmtData::Decl(d) => {
             let mut cur: Option<&AstDecl> = Some(d);
             while let Some(decl) = cur {
-                if let (Some(name), AstDeclData::Variable {
-                    var_type: Some(vt), is_block_qual, next, ..
-                }) = (&decl.name, &decl.data) {
+                if let (
+                    Some(name),
+                    AstDeclData::Variable {
+                        var_type: Some(vt),
+                        is_block_qual,
+                        next,
+                        ..
+                    },
+                ) = (&decl.name, &decl.data)
+                {
                     out.insert(name.clone(), (vt.as_ref().clone(), *is_block_qual));
                     cur = next.as_deref();
                 } else {
@@ -281,29 +341,57 @@ fn collect_scope_locals(s: &AstStmt, out: &mut std::collections::HashMap<String,
                 }
             }
         }
-        AstStmtData::Compound(stmts) => { for st in stmts { collect_scope_locals(st, out); } }
+        AstStmtData::Compound(stmts) => {
+            for st in stmts {
+                collect_scope_locals(st, out);
+            }
+        }
         AstStmtData::If { then, else_, .. } => {
             collect_scope_locals(then, out);
-            if let Some(e) = else_ { collect_scope_locals(e, out); }
+            if let Some(e) = else_ {
+                collect_scope_locals(e, out);
+            }
         }
         AstStmtData::For { init, body, .. } => {
-            if let Some(i) = init { collect_scope_locals(i, out); }
+            if let Some(i) = init {
+                collect_scope_locals(i, out);
+            }
             collect_scope_locals(body, out);
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::ForIn { body, .. } | AstStmtData::Switch { body, .. }
-        | AstStmtData::Case { body, .. } | AstStmtData::Default(body)
-        | AstStmtData::Synchronized { body, .. } | AstStmtData::Autoreleasepool(body)
-        | AstStmtData::NoArc(body) | AstStmtData::Defer(body) | AstStmtData::Finally(body)
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::ForIn { body, .. }
+        | AstStmtData::Switch { body, .. }
+        | AstStmtData::Case { body, .. }
+        | AstStmtData::Default(body)
+        | AstStmtData::Synchronized { body, .. }
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body)
+        | AstStmtData::Defer(body)
+        | AstStmtData::Finally(body)
         | AstStmtData::Catch { body, .. } => collect_scope_locals(body, out),
-        AstStmtData::SwitchPat { arms, default_body, .. } => {
-            for a in arms { collect_scope_locals(&a.body, out); }
-            if let Some(d) = default_body { collect_scope_locals(d, out); }
+        AstStmtData::SwitchPat {
+            arms, default_body, ..
+        } => {
+            for a in arms {
+                collect_scope_locals(&a.body, out);
+            }
+            if let Some(d) = default_body {
+                collect_scope_locals(d, out);
+            }
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             collect_scope_locals(try_block, out);
-            for c in catches { collect_scope_locals(c, out); }
-            if let Some(f) = finally_block { collect_scope_locals(f, out); }
+            for c in catches {
+                collect_scope_locals(c, out);
+            }
+            if let Some(f) = finally_block {
+                collect_scope_locals(f, out);
+            }
         }
         _ => {}
     }
@@ -313,17 +401,25 @@ fn collect_scope_locals(s: &AstStmt, out: &mut std::collections::HashMap<String,
 /// and function names are not enclosing locals).
 fn collect_free_idents_expr(e: &AstExpr, out: &mut std::collections::HashSet<String>) {
     match &e.data {
-        AstExprData::VarRef { name, .. } => { out.insert(name.clone()); }
+        AstExprData::VarRef { name, .. } => {
+            out.insert(name.clone());
+        }
         AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
             collect_free_idents_expr(obj, out);
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             collect_free_idents_expr(receiver, out);
-            for a in args { collect_free_idents_expr(a, out); }
+            for a in args {
+                collect_free_idents_expr(a, out);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { collect_free_idents_expr(c, out); }
-            for a in args { collect_free_idents_expr(a, out); }
+            if let Some(c) = callee {
+                collect_free_idents_expr(c, out);
+            }
+            for a in args {
+                collect_free_idents_expr(a, out);
+            }
         }
         AstExprData::Unary { operand, .. } => collect_free_idents_expr(operand, out),
         AstExprData::Binary { left, right, .. } => {
@@ -334,16 +430,24 @@ fn collect_free_idents_expr(e: &AstExpr, out: &mut std::collections::HashSet<Str
             collect_free_idents_expr(target, out);
             collect_free_idents_expr(value, out);
         }
-        AstExprData::Cast { expr, .. } | AstExprData::Paren(expr)
-        | AstExprData::Boxed(expr) | AstExprData::Await { inner: expr } => {
+        AstExprData::Cast { expr, .. }
+        | AstExprData::Paren(expr)
+        | AstExprData::Boxed(expr)
+        | AstExprData::Await { inner: expr } => {
             collect_free_idents_expr(expr, out);
         }
         AstExprData::ArrayLit(v) | AstExprData::InitList(v) | AstExprData::Comma(v) => {
-            for x in v { collect_free_idents_expr(x, out); }
+            for x in v {
+                collect_free_idents_expr(x, out);
+            }
         }
         AstExprData::DictLit { keys, values } => {
-            for x in keys { collect_free_idents_expr(x, out); }
-            for x in values { collect_free_idents_expr(x, out); }
+            for x in keys {
+                collect_free_idents_expr(x, out);
+            }
+            for x in values {
+                collect_free_idents_expr(x, out);
+            }
         }
         AstExprData::DesignatedInit { expr, .. } => collect_free_idents_expr(expr, out),
         AstExprData::Subscript { object, key } => {
@@ -357,15 +461,23 @@ fn collect_free_idents_expr(e: &AstExpr, out: &mut std::collections::HashSet<Str
             collect_free_idents_expr(else_, out);
         }
         AstExprData::Block { body: Some(b), .. } => collect_free_idents_stmt(b, out),
-        AstExprData::StmtExpr(stmts) => { for s in stmts { collect_free_idents_stmt(s, out); } }
+        AstExprData::StmtExpr(stmts) => {
+            for s in stmts {
+                collect_free_idents_stmt(s, out);
+            }
+        }
         _ => {}
     }
 }
 
 fn collect_free_idents_decl(d: &AstDecl, out: &mut std::collections::HashSet<String>) {
     if let AstDeclData::Variable { init, next, .. } = &d.data {
-        if let Some(e) = init { collect_free_idents_expr(e, out); }
-        if let Some(n) = next { collect_free_idents_decl(n, out); }
+        if let Some(e) = init {
+            collect_free_idents_expr(e, out);
+        }
+        if let Some(n) = next {
+            collect_free_idents_decl(n, out);
+        }
     }
 }
 
@@ -376,23 +488,44 @@ fn collect_free_idents_stmt(s: &AstStmt, out: &mut std::collections::HashSet<Str
             collect_free_idents_expr(e, out);
         }
         AstStmtData::Decl(d) => collect_free_idents_decl(d, out),
-        AstStmtData::Compound(stmts) => { for st in stmts { collect_free_idents_stmt(st, out); } }
+        AstStmtData::Compound(stmts) => {
+            for st in stmts {
+                collect_free_idents_stmt(st, out);
+            }
+        }
         AstStmtData::If { cond, then, else_ } => {
             collect_free_idents_expr(cond, out);
             collect_free_idents_stmt(then, out);
-            if let Some(e) = else_ { collect_free_idents_stmt(e, out); }
+            if let Some(e) = else_ {
+                collect_free_idents_stmt(e, out);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { cond, body } => {
             collect_free_idents_expr(cond, out);
             collect_free_idents_stmt(body, out);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(i) = init { collect_free_idents_stmt(i, out); }
-            if let Some(c) = cond { collect_free_idents_expr(c, out); }
-            if let Some(u) = incr { collect_free_idents_expr(u, out); }
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(i) = init {
+                collect_free_idents_stmt(i, out);
+            }
+            if let Some(c) = cond {
+                collect_free_idents_expr(c, out);
+            }
+            if let Some(u) = incr {
+                collect_free_idents_expr(u, out);
+            }
             collect_free_idents_stmt(body, out);
         }
-        AstStmtData::ForIn { var, collection, body } => {
+        AstStmtData::ForIn {
+            var,
+            collection,
+            body,
+        } => {
             collect_free_idents_expr(var, out);
             collect_free_idents_expr(collection, out);
             collect_free_idents_stmt(body, out);
@@ -401,29 +534,49 @@ fn collect_free_idents_stmt(s: &AstStmt, out: &mut std::collections::HashSet<Str
             collect_free_idents_expr(expr, out);
             collect_free_idents_stmt(body, out);
         }
-        AstStmtData::SwitchPat { expr, arms, default_body, .. } => {
+        AstStmtData::SwitchPat {
+            expr,
+            arms,
+            default_body,
+            ..
+        } => {
             collect_free_idents_expr(expr, out);
             for a in arms {
-                if let Some(g) = &a.guard { collect_free_idents_expr(g, out); }
+                if let Some(g) = &a.guard {
+                    collect_free_idents_expr(g, out);
+                }
                 collect_free_idents_stmt(&a.body, out);
             }
-            if let Some(d) = default_body { collect_free_idents_stmt(d, out); }
+            if let Some(d) = default_body {
+                collect_free_idents_stmt(d, out);
+            }
         }
         AstStmtData::Case { value, body } => {
             collect_free_idents_expr(value, out);
             collect_free_idents_stmt(body, out);
         }
-        AstStmtData::Default(body) | AstStmtData::Autoreleasepool(body)
-        | AstStmtData::NoArc(body) | AstStmtData::Defer(body) | AstStmtData::Finally(body)
+        AstStmtData::Default(body)
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body)
+        | AstStmtData::Defer(body)
+        | AstStmtData::Finally(body)
         | AstStmtData::Catch { body, .. } => collect_free_idents_stmt(body, out),
         AstStmtData::Synchronized { lock, body } => {
             collect_free_idents_expr(lock, out);
             collect_free_idents_stmt(body, out);
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             collect_free_idents_stmt(try_block, out);
-            for c in catches { collect_free_idents_stmt(c, out); }
-            if let Some(f) = finally_block { collect_free_idents_stmt(f, out); }
+            for c in catches {
+                collect_free_idents_stmt(c, out);
+            }
+            if let Some(f) = finally_block {
+                collect_free_idents_stmt(f, out);
+            }
         }
         _ => {}
     }
@@ -431,7 +584,7 @@ fn collect_free_idents_stmt(s: &AstStmt, out: &mut std::collections::HashSet<Str
 
 /// Enclosing locals an `async ^` block body reads, name-sorted for deterministic
 /// output: `(name, type)`. These ride along as extra thunk parameters, so the
-/// M2 frame carries them and the entry reads `__jeti_f->name`.
+/// M2 frame carries them and the entry reads `__tuzo_f->name`.
 ///
 /// A `__block`-qualified local is REFUSED with a diagnostic instead of being
 /// captured: the frame holds a copy, so a write inside the block would silently
@@ -467,21 +620,30 @@ fn async_block_captures(
     caps
 }
 
-
 /// block literals (`^{ SyncB *y = …; }` bodies at ANY depth): the block's own
 /// locals must reach the receiver-class table too, or `[y run]` inside the
 /// block falls back to the global set and a same-named sync method on another
-/// class gets misclassified (probe x10, main.jeti's `int d = [y run]`).
+/// class gets misclassified (probe x10, main.tuzo's `int d = [y run]`).
 fn collect_expr_locals_stmt_expr(s: &AstStmt, out: &mut std::collections::HashMap<String, String>) {
     match &s.data {
         AstStmtData::Expr(e) => collect_expr_locals(e, out),
         AstStmtData::Return(Some(e)) => collect_expr_locals(e, out),
         AstStmtData::If { cond, .. } => collect_expr_locals(cond, out),
-        AstStmtData::While { cond, .. } | AstStmtData::Do { cond, .. } => collect_expr_locals(cond, out),
-        AstStmtData::For { init, cond, incr, .. } => {
-            if let Some(i) = init { collect_expr_locals_stmt_expr(i, out); }
-            if let Some(c) = cond { collect_expr_locals(c, out); }
-            if let Some(u) = incr { collect_expr_locals(u, out); }
+        AstStmtData::While { cond, .. } | AstStmtData::Do { cond, .. } => {
+            collect_expr_locals(cond, out)
+        }
+        AstStmtData::For {
+            init, cond, incr, ..
+        } => {
+            if let Some(i) = init {
+                collect_expr_locals_stmt_expr(i, out);
+            }
+            if let Some(c) = cond {
+                collect_expr_locals(c, out);
+            }
+            if let Some(u) = incr {
+                collect_expr_locals(u, out);
+            }
         }
         AstStmtData::Switch { expr, .. } => collect_expr_locals(expr, out),
         AstStmtData::Case { value, .. } => collect_expr_locals(value, out),
@@ -496,11 +658,17 @@ fn collect_expr_locals(e: &AstExpr, out: &mut std::collections::HashMap<String, 
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             collect_expr_locals(receiver, out);
-            for a in args { collect_expr_locals(a, out); }
+            for a in args {
+                collect_expr_locals(a, out);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { collect_expr_locals(c, out); }
-            for a in args { collect_expr_locals(a, out); }
+            if let Some(c) = callee {
+                collect_expr_locals(c, out);
+            }
+            for a in args {
+                collect_expr_locals(a, out);
+            }
         }
         AstExprData::Unary { operand, .. } => collect_expr_locals(operand, out),
         AstExprData::Binary { left, right, .. } => {
@@ -518,7 +686,11 @@ fn collect_expr_locals(e: &AstExpr, out: &mut std::collections::HashMap<String, 
             collect_expr_locals(then, out);
             collect_expr_locals(else_, out);
         }
-        AstExprData::Comma(exprs) => { for x in exprs { collect_expr_locals(x, out); } }
+        AstExprData::Comma(exprs) => {
+            for x in exprs {
+                collect_expr_locals(x, out);
+            }
+        }
         AstExprData::Subscript { object, key } => {
             collect_expr_locals(object, out);
             collect_expr_locals(key, out);
@@ -528,10 +700,13 @@ fn collect_expr_locals(e: &AstExpr, out: &mut std::collections::HashMap<String, 
 }
 
 /// Class-typed parameters of a method/function signature (`Foo *x`).
-fn param_locals(mut cur: Option<&jeti_cst::CstParam>) -> std::collections::HashMap<String, String> {
+fn param_locals(mut cur: Option<&tuzo_cst::CstParam>) -> std::collections::HashMap<String, String> {
     let mut out = std::collections::HashMap::new();
     while let Some(p) = cur {
-        if let (Some(name), Some(t)) = (p.name.as_ref().filter(|n| !n.is_empty()), p.par_type.as_deref()) {
+        if let (Some(name), Some(t)) = (
+            p.name.as_ref().filter(|n| !n.is_empty()),
+            p.par_type.as_deref(),
+        ) {
             if t.is_pointer && t.prim == TypePrim::Named {
                 if let Some(n) = t.name.as_deref() {
                     out.insert(name.clone(), n.split('<').next().unwrap_or(n).to_string());
@@ -574,7 +749,12 @@ fn stmt_suspends(s: &AstStmt, ctx: &SelCtx) -> bool {
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             expr_suspends(cond, ctx) || stmt_suspends(body, ctx)
         }
-        AstStmtData::For { init, cond, incr, body } => {
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
             init.as_ref().map_or(false, |x| stmt_suspends(x, ctx))
                 || cond.as_ref().map_or(false, |x| expr_suspends(x, ctx))
                 || incr.as_ref().map_or(false, |x| expr_suspends(x, ctx))
@@ -585,12 +765,8 @@ fn stmt_suspends(s: &AstStmt, ctx: &SelCtx) -> bool {
         // handle to the CALLER and does not suspend THIS body. Only an
         // explicit `await` counts there (§2.1 form A).
         AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => expr_contains_await(e),
-        AstStmtData::Switch { expr, body } => {
-            expr_suspends(expr, ctx) || stmt_suspends(body, ctx)
-        }
-        AstStmtData::Case { body, .. } | AstStmtData::Default(body) => {
-            stmt_suspends(body, ctx)
-        }
+        AstStmtData::Switch { expr, body } => expr_suspends(expr, ctx) || stmt_suspends(body, ctx),
+        AstStmtData::Case { body, .. } | AstStmtData::Default(body) => stmt_suspends(body, ctx),
         AstStmtData::Decl(d) => decl_suspends(d, ctx),
         _ => false,
     }
@@ -616,22 +792,20 @@ fn expr_suspends(e: &AstExpr, ctx: &SelCtx) -> bool {
         // statement's expression here, so a top-level call to a known async
         // method is the auto-drive form (§5.1 / §2.1). Recurse into subexpressions
         // only for awaits — a nested async call is handle-yielding, not suspension.
-        AstExprData::MsgSend { receiver, selector, .. } => {
+        AstExprData::MsgSend {
+            receiver, selector, ..
+        } => {
             // Receiver-class-scoped: a sync `[b run]` next to another class's
             // `- (async void)run` is NOT a suspension point (see AsyncSelScope).
             let sel = selector.replace(':', "");
             let rc = receiver_class_name(receiver, ctx);
-            ctx.scope.yields_task_for(rc.as_deref(), &sel)
-                || expr_contains_await(e)
+            ctx.scope.yields_task_for(rc.as_deref(), &sel) || expr_contains_await(e)
         }
-        AstExprData::FuncCall { .. } => expr_yields_task_static(e, ctx)
-            || expr_contains_await(e),
+        AstExprData::FuncCall { .. } => expr_yields_task_static(e, ctx) || expr_contains_await(e),
         // A ternary of two task-yielding branches at statement position is
         // the same auto-drive shape (§5.1) — count it as a suspension point
         // so reconcile stays consistent with the desugar's drive pass.
-        AstExprData::Ternary { .. } => {
-            expr_yields_task_static(e, ctx) || expr_contains_await(e)
-        }
+        AstExprData::Ternary { .. } => expr_yields_task_static(e, ctx) || expr_contains_await(e),
         AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
             expr_suspends(inner, ctx)
         }
@@ -645,18 +819,22 @@ fn expr_suspends(e: &AstExpr, ctx: &SelCtx) -> bool {
 /// the call shape `FuncCall { callee: Block { is_async: true, … } }`.
 fn expr_yields_task_static(e: &AstExpr, ctx: &SelCtx) -> bool {
     match &e.data {
-        AstExprData::MsgSend { receiver, selector, .. } => {
+        AstExprData::MsgSend {
+            receiver, selector, ..
+        } => {
             let sel = selector.replace(':', "");
             let rc = receiver_class_name(receiver, ctx);
             ctx.scope.yields_task_for(rc.as_deref(), &sel)
         }
         AstExprData::FuncCall { callee, .. } => {
-            matches!(&callee.as_ref().map(|c| &c.data),
-                Some(AstExprData::Block { is_async: true, .. }))
+            matches!(
+                &callee.as_ref().map(|c| &c.data),
+                Some(AstExprData::Block { is_async: true, .. })
+            )
         }
         // Statement-position `cond ? [self a:x] : [self b:y]` auto-drives
         // like a bare send when BOTH branches yield tasks (§5.1); a
-        // null-pointer-constant branch drives too (jeti_task_await(NULL) is
+        // null-pointer-constant branch drives too (tuzo_task_await(NULL) is
         // total, mirroring expr_yields_task); mixed arithmetic branches are
         // a ternary type-compat error, not a drive site.
         AstExprData::Ternary { then, else_, .. } => {
@@ -665,8 +843,7 @@ fn expr_yields_task_static(e: &AstExpr, ctx: &SelCtx) -> bool {
                 AstExprData::Cast { expr, .. } => matches!(&expr.data, AstExprData::Int(0)),
                 _ => false,
             };
-            (expr_yields_task_static(then, ctx)
-                && expr_yields_task_static(else_, ctx))
+            (expr_yields_task_static(then, ctx) && expr_yields_task_static(else_, ctx))
                 || (expr_yields_task_static(then, ctx) && nc(else_))
                 || (nc(then) && expr_yields_task_static(else_, ctx))
         }
@@ -686,19 +863,19 @@ fn expr_yields_task_static(e: &AstExpr, ctx: &SelCtx) -> bool {
 ///   * every other operand is classified by the desugar's own rule
 ///     (expr_yields_task_static), so the lint can never contradict the
 ///     lowering.
-fn warn_await_on_sync_stmt(
-    s: &AstStmt,
-    ctx: &SelCtx,
-    warns: &mut Vec<String>,
-) {
+fn warn_await_on_sync_stmt(s: &AstStmt, ctx: &SelCtx, warns: &mut Vec<String>) {
     match &s.data {
         AstStmtData::Expr(e) => warn_await_on_sync_expr(e, ctx, warns),
         AstStmtData::Return(Some(e)) => warn_await_on_sync_expr(e, ctx, warns),
         AstStmtData::Decl(d) => warn_await_on_sync_decl(d, ctx, warns),
-        AstStmtData::If { cond, then, else_, .. } => {
+        AstStmtData::If {
+            cond, then, else_, ..
+        } => {
             warn_await_on_sync_expr(cond, ctx, warns);
             warn_await_on_sync_stmt(then, ctx, warns);
-            if let Some(e) = else_ { warn_await_on_sync_stmt(e, ctx, warns); }
+            if let Some(e) = else_ {
+                warn_await_on_sync_stmt(e, ctx, warns);
+            }
         }
         AstStmtData::While { cond, body, .. } => {
             warn_await_on_sync_expr(cond, ctx, warns);
@@ -708,9 +885,15 @@ fn warn_await_on_sync_stmt(
             warn_await_on_sync_expr(cond, ctx, warns);
             warn_await_on_sync_stmt(body, ctx, warns);
         }
-        AstStmtData::For { init, cond, body, .. } => {
-            if let Some(i) = init { warn_await_on_sync_stmt(i, ctx, warns); }
-            if let Some(c) = cond { warn_await_on_sync_expr(c, ctx, warns); }
+        AstStmtData::For {
+            init, cond, body, ..
+        } => {
+            if let Some(i) = init {
+                warn_await_on_sync_stmt(i, ctx, warns);
+            }
+            if let Some(c) = cond {
+                warn_await_on_sync_expr(c, ctx, warns);
+            }
             warn_await_on_sync_stmt(body, ctx, warns);
         }
         AstStmtData::Switch { expr, body, .. } => {
@@ -722,13 +905,23 @@ fn warn_await_on_sync_stmt(
             warn_await_on_sync_stmt(body, ctx, warns);
         }
         AstStmtData::Default(body) => warn_await_on_sync_stmt(body, ctx, warns),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             warn_await_on_sync_stmt(try_block, ctx, warns);
-            for c in catches { warn_await_on_sync_stmt(c, ctx, warns); }
-            if let Some(f) = finally_block { warn_await_on_sync_stmt(f, ctx, warns); }
+            for c in catches {
+                warn_await_on_sync_stmt(c, ctx, warns);
+            }
+            if let Some(f) = finally_block {
+                warn_await_on_sync_stmt(f, ctx, warns);
+            }
         }
         AstStmtData::Compound(stmts) => {
-            for st in stmts { warn_await_on_sync_stmt(st, ctx, warns); }
+            for st in stmts {
+                warn_await_on_sync_stmt(st, ctx, warns);
+            }
         }
         AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
             warn_await_on_sync_stmt(body, ctx, warns);
@@ -741,25 +934,21 @@ fn warn_await_on_sync_stmt(
     }
 }
 
-fn warn_await_on_sync_decl(
-    d: &AstDecl,
-    ctx: &SelCtx,
-    warns: &mut Vec<String>,
-) {
+fn warn_await_on_sync_decl(d: &AstDecl, ctx: &SelCtx, warns: &mut Vec<String>) {
     match &d.data {
         AstDeclData::Variable { init, next, .. } => {
-            if let Some(e) = init { warn_await_on_sync_expr(e, ctx, warns); }
-            if let Some(n) = next { warn_await_on_sync_decl(n, ctx, warns); }
+            if let Some(e) = init {
+                warn_await_on_sync_expr(e, ctx, warns);
+            }
+            if let Some(n) = next {
+                warn_await_on_sync_decl(n, ctx, warns);
+            }
         }
         _ => {}
     }
 }
 
-fn warn_await_on_sync_expr(
-    e: &AstExpr,
-    ctx: &SelCtx,
-    warns: &mut Vec<String>,
-) {
+fn warn_await_on_sync_expr(e: &AstExpr, ctx: &SelCtx, warns: &mut Vec<String>) {
     match &e.data {
         AstExprData::Await { inner } => {
             // Classify the operand: strip transparent wrappers first, then
@@ -778,15 +967,24 @@ fn warn_await_on_sync_expr(
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             warn_await_on_sync_expr(receiver, ctx, warns);
-            for a in args { warn_await_on_sync_expr(a, ctx, warns); }
+            for a in args {
+                warn_await_on_sync_expr(a, ctx, warns);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { warn_await_on_sync_expr(c, ctx, warns); }
-            for a in args { warn_await_on_sync_expr(a, ctx, warns); }
+            if let Some(c) = callee {
+                warn_await_on_sync_expr(c, ctx, warns);
+            }
+            for a in args {
+                warn_await_on_sync_expr(a, ctx, warns);
+            }
         }
         AstExprData::Unary { operand, .. } => warn_await_on_sync_expr(operand, ctx, warns),
         AstExprData::Binary { left, right, .. }
-        | AstExprData::Assign { target: left, value: right } => {
+        | AstExprData::Assign {
+            target: left,
+            value: right,
+        } => {
             warn_await_on_sync_expr(left, ctx, warns);
             warn_await_on_sync_expr(right, ctx, warns);
         }
@@ -799,17 +997,23 @@ fn warn_await_on_sync_expr(
             warn_await_on_sync_expr(else_, ctx, warns);
         }
         AstExprData::Comma(exprs) => {
-            for x in exprs { warn_await_on_sync_expr(x, ctx, warns); }
+            for x in exprs {
+                warn_await_on_sync_expr(x, ctx, warns);
+            }
         }
         AstExprData::Subscript { object, key } => {
             warn_await_on_sync_expr(object, ctx, warns);
             warn_await_on_sync_expr(key, ctx, warns);
         }
         AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
-            for x in items { warn_await_on_sync_expr(x, ctx, warns); }
+            for x in items {
+                warn_await_on_sync_expr(x, ctx, warns);
+            }
         }
         AstExprData::Block { body, .. } => {
-            if let Some(b) = body { warn_await_on_sync_stmt(b, ctx, warns); }
+            if let Some(b) = body {
+                warn_await_on_sync_stmt(b, ctx, warns);
+            }
         }
         _ => {}
     }
@@ -822,25 +1026,23 @@ fn warn_await_on_sync_expr(
 /// switch removes that third meaning; the error points at the legal
 /// spellings. `awaited` marks an operand already consumed by an enclosing
 /// `await` (casts do NOT count — see the Cast arm).
-fn check_call_site_discipline_stmt(
-    s: &AstStmt,
-    ctx: &SelCtx,
-    errs: &mut Vec<String>,
-) {
+fn check_call_site_discipline_stmt(s: &AstStmt, ctx: &SelCtx, errs: &mut Vec<String>) {
     match &s.data {
         AstStmtData::Expr(e) => check_call_site_discipline_expr(e, false, ctx, errs),
         // v1 rule 2 has NO "capture instead" escape: `return [f x];` and
         // `NPTask<T> *t = [f x];` are bare async calls too — under the Swift
         // model a bare call creates no handle (handles come only from spawn,
         // stage 3), so both are errors here.
-        AstStmtData::Return(Some(e)) => {
-            check_call_site_discipline_expr(e, false, ctx, errs)
-        }
+        AstStmtData::Return(Some(e)) => check_call_site_discipline_expr(e, false, ctx, errs),
         AstStmtData::Decl(d) => check_call_site_discipline_decl(d, ctx, errs),
-        AstStmtData::If { cond, then, else_, .. } => {
+        AstStmtData::If {
+            cond, then, else_, ..
+        } => {
             check_call_site_discipline_expr(cond, false, ctx, errs);
             check_call_site_discipline_stmt(then, ctx, errs);
-            if let Some(e) = else_ { check_call_site_discipline_stmt(e, ctx, errs); }
+            if let Some(e) = else_ {
+                check_call_site_discipline_stmt(e, ctx, errs);
+            }
         }
         AstStmtData::While { cond, body, .. } => {
             check_call_site_discipline_expr(cond, false, ctx, errs);
@@ -850,9 +1052,15 @@ fn check_call_site_discipline_stmt(
             check_call_site_discipline_expr(cond, false, ctx, errs);
             check_call_site_discipline_stmt(body, ctx, errs);
         }
-        AstStmtData::For { init, cond, body, .. } => {
-            if let Some(i) = init { check_call_site_discipline_stmt(i, ctx, errs); }
-            if let Some(c) = cond { check_call_site_discipline_expr(c, false, ctx, errs); }
+        AstStmtData::For {
+            init, cond, body, ..
+        } => {
+            if let Some(i) = init {
+                check_call_site_discipline_stmt(i, ctx, errs);
+            }
+            if let Some(c) = cond {
+                check_call_site_discipline_expr(c, false, ctx, errs);
+            }
             check_call_site_discipline_stmt(body, ctx, errs);
         }
         AstStmtData::Switch { expr, body, .. } => {
@@ -864,13 +1072,23 @@ fn check_call_site_discipline_stmt(
             check_call_site_discipline_stmt(body, ctx, errs);
         }
         AstStmtData::Default(body) => check_call_site_discipline_stmt(body, ctx, errs),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             check_call_site_discipline_stmt(try_block, ctx, errs);
-            for c in catches { check_call_site_discipline_stmt(c, ctx, errs); }
-            if let Some(f) = finally_block { check_call_site_discipline_stmt(f, ctx, errs); }
+            for c in catches {
+                check_call_site_discipline_stmt(c, ctx, errs);
+            }
+            if let Some(f) = finally_block {
+                check_call_site_discipline_stmt(f, ctx, errs);
+            }
         }
         AstStmtData::Compound(stmts) => {
-            for st in stmts { check_call_site_discipline_stmt(st, ctx, errs); }
+            for st in stmts {
+                check_call_site_discipline_stmt(st, ctx, errs);
+            }
         }
         AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
             check_call_site_discipline_stmt(body, ctx, errs);
@@ -883,15 +1101,15 @@ fn check_call_site_discipline_stmt(
     }
 }
 
-fn check_call_site_discipline_decl(
-    d: &AstDecl,
-    ctx: &SelCtx,
-    errs: &mut Vec<String>,
-) {
+fn check_call_site_discipline_decl(d: &AstDecl, ctx: &SelCtx, errs: &mut Vec<String>) {
     match &d.data {
         AstDeclData::Variable { init, next, .. } => {
-            if let Some(e) = init { check_call_site_discipline_expr(e, false, ctx, errs); }
-            if let Some(n) = next { check_call_site_discipline_decl(n, ctx, errs); }
+            if let Some(e) = init {
+                check_call_site_discipline_expr(e, false, ctx, errs);
+            }
+            if let Some(n) = next {
+                check_call_site_discipline_decl(n, ctx, errs);
+            }
         }
         _ => {}
     }
@@ -913,9 +1131,16 @@ fn check_call_site_discipline_expr(
             awaited = true;
             check_call_site_discipline_expr(inner, awaited, ctx, errs);
         }
-        AstExprData::MsgSend { receiver, selector, args, .. } => {
+        AstExprData::MsgSend {
+            receiver,
+            selector,
+            args,
+            ..
+        } => {
             check_call_site_discipline_expr(receiver, false, ctx, errs);
-            for a in args { check_call_site_discipline_expr(a, false, ctx, errs); }
+            for a in args {
+                check_call_site_discipline_expr(a, false, ctx, errs);
+            }
             let sel = selector.replace(':', "");
             let rc = receiver_class_name(receiver, ctx);
             if !awaited && ctx.scope.yields_task_for(rc.as_deref(), &sel) {
@@ -925,8 +1150,12 @@ fn check_call_site_discipline_expr(
             }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { check_call_site_discipline_expr(c, false, ctx, errs); }
-            for a in args { check_call_site_discipline_expr(a, false, ctx, errs); }
+            if let Some(c) = callee {
+                check_call_site_discipline_expr(c, false, ctx, errs);
+            }
+            for a in args {
+                check_call_site_discipline_expr(a, false, ctx, errs);
+            }
             // Rule 2 covers async-block IIFEs too: invoking `async ^{…}(args)`
             // yields a task handle, so the invocation must be awaited. The
             // checker runs BEFORE the desugar, so the callee is still the
@@ -937,8 +1166,9 @@ fn check_call_site_discipline_expr(
             if let Some(c) = callee {
                 let is_async_block_callee = match &c.data {
                     AstExprData::Block { is_async: true, .. } => true,
-                    AstExprData::Paren(inner) => matches!(&inner.data,
-                        AstExprData::Block { is_async: true, .. }),
+                    AstExprData::Paren(inner) => {
+                        matches!(&inner.data, AstExprData::Block { is_async: true, .. })
+                    }
                     _ => false,
                 };
                 if is_async_block_callee && !awaited {
@@ -959,9 +1189,7 @@ fn check_call_site_discipline_expr(
             check_call_site_discipline_expr(target, false, ctx, errs);
             check_call_site_discipline_expr(value, false, ctx, errs);
         }
-        AstExprData::Paren(inner) => {
-            check_call_site_discipline_expr(inner, awaited, ctx, errs)
-        }
+        AstExprData::Paren(inner) => check_call_site_discipline_expr(inner, awaited, ctx, errs),
         // A cast cannot satisfy the await requirement: `(void)[self compute]`
         // is an explicit discard, not a consume — the call still leaks its
         // task handle, so it must error like any bare call.
@@ -988,9 +1216,15 @@ fn check_call_site_discipline_expr(
             check_call_site_discipline_expr(key, false, ctx, errs);
         }
         AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
-            for x in items { check_call_site_discipline_expr(x, false, ctx, errs); }
+            for x in items {
+                check_call_site_discipline_expr(x, false, ctx, errs);
+            }
         }
-        AstExprData::Block { body: Some(b), is_async: true, .. } => {
+        AstExprData::Block {
+            body: Some(b),
+            is_async: true,
+            ..
+        } => {
             check_call_site_discipline_stmt(b, ctx, errs);
         }
         _ => {}
@@ -1007,7 +1241,7 @@ pub fn method_is_async(m: &AstDecl) -> bool {
         // heuristic is gone — it reclassified a SYNC method that merely
         // contains an `await` (e.g. a blockOn: bridge, whose synthesized
         // Await lands in the body before this runs) as async and ran the M2
-        // rewrite over it, emitting `return __jeti_task` from an `int`
+        // rewrite over it, emitting `return __tuzo_task` from an `int`
         // function. An unmarked body with `await` is a checker error before
         // the desugar ever runs, so nothing legal depended on the heuristic.
         AstDeclData::Method { async_marker, .. } => *async_marker,
@@ -1035,8 +1269,11 @@ pub struct AsyncDiagnostics {
 /// - reject calling a non-void async method from a synchronous context
 ///   (methods not classified async). Milestone 1 reports these; call-graph
 ///   precision improves in later milestones.
-pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
-    let mut diags = AsyncDiagnostics { errors: Vec::new(), warnings: Vec::new() };
+pub fn check_unit(unit: &tuzo_ast::AstUnit) -> AsyncDiagnostics {
+    let mut diags = AsyncDiagnostics {
+        errors: Vec::new(),
+        warnings: Vec::new(),
+    };
 
     // ── async-modifier reconciliation (docs/plans/async_nptask_plan.md, stage B) ──
     // The modifier is a signature-level flag; the body's awaits decide the
@@ -1044,14 +1281,21 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
     // body — header-only `@interface` methods have no body to contradict
     // them (cross-TU safety, same rule as the proto-conformance check).
     // Interface/impl marker agreement is checked separately below.
-    let mut iface_markers: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
+    let mut iface_markers: std::collections::HashMap<String, bool> =
+        std::collections::HashMap::new();
     // Per-class async selector table for the rule-2/6 walks and §7
     // self-evidence — receiver-class-scoped (see AsyncSelScope). Class
     // IMPLEMENTATIONS and interfaces only; protocol requirement names carry no
     // async marker and would poison the table (they are not Class decls).
     let scope = AsyncSelScope::from_unit(unit);
     for decl in &unit.decls {
-        if let AstDeclData::Class { methods, is_implementation: false, cls_sym: Some(cls), .. } = &decl.data {
+        if let AstDeclData::Class {
+            methods,
+            is_implementation: false,
+            cls_sym: Some(cls),
+            ..
+        } = &decl.data
+        {
             for m in methods {
                 if let (AstDeclData::Method { async_marker, .. }, Some(sym)) = (&m.data, &m.name) {
                     iface_markers.insert(format!("{}::{}", cls, sym), *async_marker);
@@ -1061,10 +1305,16 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
     }
     for decl in &unit.decls {
         match &decl.data {
-            AstDeclData::Class { methods, cls_sym: Some(cls), .. } => {
+            AstDeclData::Class {
+                methods,
+                cls_sym: Some(cls),
+                ..
+            } => {
                 for m in methods {
                     let (marker, body) = match &m.data {
-                        AstDeclData::Method { async_marker, body, .. } => (*async_marker, body),
+                        AstDeclData::Method {
+                            async_marker, body, ..
+                        } => (*async_marker, body),
                         _ => continue,
                     };
                     let Some(sym) = &m.name else { continue };
@@ -1104,7 +1354,9 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
                         };
                         let suspends = stmt_suspends(b, &sel_ctx);
                         let real_await = stmt_contains_await(b);
-                        reconcile_marker(marker, suspends, real_await, sym, m.line, m.col, &mut diags);
+                        reconcile_marker(
+                            marker, suspends, real_await, sym, m.line, m.col, &mut diags,
+                        );
                         // v1 rule 6 lint: `await` on a non-async operand. Only
                         // inside async bodies — an `await` in a sync body is
                         // already a hard error from the context walk, and
@@ -1136,13 +1388,18 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
         match &decl.data {
             AstDeclData::Class { methods, .. } => {
                 for m in methods {
-                    if let (AstDeclData::Method { body: Some(b), .. }, Some(sym)) = (&m.data, &m.name) {
+                    if let (AstDeclData::Method { body: Some(b), .. }, Some(sym)) =
+                        (&m.data, &m.name)
+                    {
                         check_stmt_for_try_await(b, sym, &mut diags);
                     }
                 }
             }
             AstDeclData::Function { body: Some(b), .. } => {
-                let sym = decl.name.clone().unwrap_or_else(|| "<function>".to_string());
+                let sym = decl
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| "<function>".to_string());
                 check_stmt_for_try_await(b, &sym, &mut diags);
             }
             _ => {}
@@ -1159,7 +1416,12 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
             _ => Box::new(std::iter::empty()),
         };
         for m in methods {
-            if let AstDeclData::Method { async_marker, return_type: Some(rt), .. } = &m.data {
+            if let AstDeclData::Method {
+                async_marker,
+                return_type: Some(rt),
+                ..
+            } = &m.data
+            {
                 if *async_marker {
                     check_async_nptask_spelling(rt, m.line, m.col, &mut diags);
                 }
@@ -1173,8 +1435,13 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
             AstDeclData::Class { methods, .. } => {
                 for m in methods {
                     let (marker, body, sym) = match &m.data {
-                        AstDeclData::Method { async_marker, body, .. } =>
-                            (*async_marker, body, m.name.clone().unwrap_or_else(|| "<method>".into())),
+                        AstDeclData::Method {
+                            async_marker, body, ..
+                        } => (
+                            *async_marker,
+                            body,
+                            m.name.clone().unwrap_or_else(|| "<method>".into()),
+                        ),
                         _ => continue,
                     };
                     if let Some(b) = body {
@@ -1182,7 +1449,11 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
                     }
                 }
             }
-            AstDeclData::Function { body: Some(b), async_marker, .. } => {
+            AstDeclData::Function {
+                body: Some(b),
+                async_marker,
+                ..
+            } => {
                 let sym = decl.name.clone().unwrap_or_else(|| "<function>".into());
                 // Async Semantics v1 rule 1: `async` is a capability ("MAY
                 // suspend"), NOT "must suspend" — a body with no `await` is
@@ -1199,7 +1470,11 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
                 };
                 let mut locals = param_locals(params);
                 locals.extend(body_locals(b));
-                let sel_ctx = SelCtx { scope: &scope, self_cls: None, locals: &locals };
+                let sel_ctx = SelCtx {
+                    scope: &scope,
+                    self_cls: None,
+                    locals: &locals,
+                };
                 if *async_marker {
                     warn_await_on_sync_stmt(b, &sel_ctx, &mut diags.warnings);
                 }
@@ -1211,11 +1486,6 @@ pub fn check_unit(unit: &jeti_ast::AstUnit) -> AsyncDiagnostics {
     }
     diags
 }
-
-
-
-
-
 
 /// §5.3-1: `await` is legal only inside an async context — an async
 /// method body (checked via the method-level reconciliation below), an async
@@ -1243,10 +1513,14 @@ fn check_stmt_async_ctx(s: &AstStmt, owner: &str, in_async: bool, diags: &mut As
         AstStmtData::Expr(e) => check_expr_async_ctx(e, owner, in_async, diags),
         AstStmtData::Return(Some(e)) => check_expr_async_ctx(e, owner, in_async, diags),
         AstStmtData::Decl(d) => check_decl_async_ctx(d, owner, in_async, diags),
-        AstStmtData::If { cond, then, else_, .. } => {
+        AstStmtData::If {
+            cond, then, else_, ..
+        } => {
             check_expr_async_ctx(cond, owner, in_async, diags);
             check_stmt_async_ctx(then, owner, in_async, diags);
-            if let Some(e) = else_ { check_stmt_async_ctx(e, owner, in_async, diags); }
+            if let Some(e) = else_ {
+                check_stmt_async_ctx(e, owner, in_async, diags);
+            }
         }
         AstStmtData::While { cond, body, .. } => {
             check_expr_async_ctx(cond, owner, in_async, diags);
@@ -1256,9 +1530,15 @@ fn check_stmt_async_ctx(s: &AstStmt, owner: &str, in_async: bool, diags: &mut As
             check_expr_async_ctx(cond, owner, in_async, diags);
             check_stmt_async_ctx(body, owner, in_async, diags);
         }
-        AstStmtData::For { init, cond, body, .. } => {
-            if let Some(i) = init { check_stmt_async_ctx(i, owner, in_async, diags); }
-            if let Some(c) = cond { check_expr_async_ctx(c, owner, in_async, diags); }
+        AstStmtData::For {
+            init, cond, body, ..
+        } => {
+            if let Some(i) = init {
+                check_stmt_async_ctx(i, owner, in_async, diags);
+            }
+            if let Some(c) = cond {
+                check_expr_async_ctx(c, owner, in_async, diags);
+            }
             check_stmt_async_ctx(body, owner, in_async, diags);
         }
         AstStmtData::Switch { expr, body, .. } => {
@@ -1270,13 +1550,23 @@ fn check_stmt_async_ctx(s: &AstStmt, owner: &str, in_async: bool, diags: &mut As
             check_stmt_async_ctx(body, owner, in_async, diags);
         }
         AstStmtData::Default(body) => check_stmt_async_ctx(body, owner, in_async, diags),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             check_stmt_async_ctx(try_block, owner, in_async, diags);
-            for c in catches { check_stmt_async_ctx(c, owner, in_async, diags); }
-            if let Some(f) = finally_block { check_stmt_async_ctx(f, owner, in_async, diags); }
+            for c in catches {
+                check_stmt_async_ctx(c, owner, in_async, diags);
+            }
+            if let Some(f) = finally_block {
+                check_stmt_async_ctx(f, owner, in_async, diags);
+            }
         }
         AstStmtData::Compound(stmts) => {
-            for st in stmts { check_stmt_async_ctx(st, owner, in_async, diags); }
+            for st in stmts {
+                check_stmt_async_ctx(st, owner, in_async, diags);
+            }
         }
         AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
             check_stmt_async_ctx(body, owner, in_async, diags);
@@ -1292,8 +1582,12 @@ fn check_stmt_async_ctx(s: &AstStmt, owner: &str, in_async: bool, diags: &mut As
 fn check_decl_async_ctx(d: &AstDecl, owner: &str, in_async: bool, diags: &mut AsyncDiagnostics) {
     match &d.data {
         AstDeclData::Variable { init, next, .. } => {
-            if let Some(e) = init { check_expr_async_ctx(e, owner, in_async, diags); }
-            if let Some(n) = next { check_decl_async_ctx(n, owner, in_async, diags); }
+            if let Some(e) = init {
+                check_expr_async_ctx(e, owner, in_async, diags);
+            }
+            if let Some(n) = next {
+                check_decl_async_ctx(n, owner, in_async, diags);
+            }
         }
         _ => {}
     }
@@ -1320,14 +1614,23 @@ fn check_expr_async_ctx(e: &AstExpr, owner: &str, in_async: bool, diags: &mut As
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             check_expr_async_ctx(receiver, owner, in_async, diags);
-            for a in args { check_expr_async_ctx(a, owner, in_async, diags); }
+            for a in args {
+                check_expr_async_ctx(a, owner, in_async, diags);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { check_expr_async_ctx(c, owner, in_async, diags); }
-            for a in args { check_expr_async_ctx(a, owner, in_async, diags); }
+            if let Some(c) = callee {
+                check_expr_async_ctx(c, owner, in_async, diags);
+            }
+            for a in args {
+                check_expr_async_ctx(a, owner, in_async, diags);
+            }
         }
         AstExprData::Binary { left, right, .. }
-        | AstExprData::Assign { target: left, value: right } => {
+        | AstExprData::Assign {
+            target: left,
+            value: right,
+        } => {
             check_expr_async_ctx(left, owner, in_async, diags);
             check_expr_async_ctx(right, owner, in_async, diags);
         }
@@ -1347,7 +1650,9 @@ fn check_expr_async_ctx(e: &AstExpr, owner: &str, in_async: bool, diags: &mut As
             check_expr_async_ctx(else_, owner, in_async, diags);
         }
         AstExprData::Comma(exprs) => {
-            for x in exprs { check_expr_async_ctx(x, owner, in_async, diags); }
+            for x in exprs {
+                check_expr_async_ctx(x, owner, in_async, diags);
+            }
         }
         _ => {}
     }
@@ -1357,7 +1662,12 @@ fn check_expr_async_ctx(e: &AstExpr, owner: &str, in_async: bool, diags: &mut As
 /// type after `async` is the BUSINESS type; keeping the old spelling would
 /// silently make the task handle itself the business result. Error, with the
 /// migration spelling spelled out.
-fn check_async_nptask_spelling(rt: &AstType, line: usize, col: usize, diags: &mut AsyncDiagnostics) {
+fn check_async_nptask_spelling(
+    rt: &AstType,
+    line: usize,
+    col: usize,
+    diags: &mut AsyncDiagnostics,
+) {
     if rt.name.as_deref() == Some("NPTask") {
         diags.errors.push(format!(
             "{}: {}: legacy spelling 'async NPTask<…>' is not valid under the new async model — the type after 'async' is the BUSINESS result type; write '(async T)' (e.g. '(async User *)'), the task handle is implied",
@@ -1396,15 +1706,19 @@ fn reconcile_marker(
     }
 }
 
-
-
 /// Reject `@try` containing an `await` anywhere in its try/catch/finally.
 fn check_stmt_for_try_await(s: &AstStmt, owner: &str, diags: &mut AsyncDiagnostics) {
     match &s.data {
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             if stmt_contains_await(try_block)
                 || catches.iter().any(stmt_contains_await)
-                || finally_block.as_ref().map_or(false, |f| stmt_contains_await(f))
+                || finally_block
+                    .as_ref()
+                    .map_or(false, |f| stmt_contains_await(f))
             {
                 diags.errors.push(format!(
                     "{}: @try spanning an await is not supported yet: \
@@ -1416,18 +1730,26 @@ fn check_stmt_for_try_await(s: &AstStmt, owner: &str, diags: &mut AsyncDiagnosti
             check_stmt_for_try_await(try_block, owner, diags);
         }
         AstStmtData::Compound(stmts) => {
-            for st in stmts { check_stmt_for_try_await(st, owner, diags); }
+            for st in stmts {
+                check_stmt_for_try_await(st, owner, diags);
+            }
         }
         AstStmtData::If { then, else_, .. } => {
             check_stmt_for_try_await(then, owner, diags);
-            if let Some(e) = else_ { check_stmt_for_try_await(e, owner, diags); }
+            if let Some(e) = else_ {
+                check_stmt_for_try_await(e, owner, diags);
+            }
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body) => {
             check_stmt_for_try_await(body, owner, diags);
         }
         AstStmtData::For { init, body, .. } => {
-            if let Some(i) = init { check_stmt_for_try_await(i, owner, diags); }
+            if let Some(i) = init {
+                check_stmt_for_try_await(i, owner, diags);
+            }
             check_stmt_for_try_await(body, owner, diags);
         }
         AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. } => {
@@ -1443,14 +1765,18 @@ fn check_stmt_for_try_await(s: &AstStmt, owner: &str, diags: &mut AsyncDiagnosti
 // positions no longer auto-drive, and the only sync→async entry is blockOn,
 // which lowers through the M2/block-thunk machinery instead.)
 
-/// `[task start]` on an NPTask handle → `jeti_task_start(task)`. The handle
+/// `[task start]` on an NPTask handle → `tuzo_task_start(task)`. The handle
 /// is a runtime struct, not an NPObject — a vtable message send would be
 /// undefined (docs/plans/async_nptask_plan.md, stage D).
 fn is_task_start_send(e: &AstExpr) -> bool {
     if let AstExprData::MsgSend { receiver, args, .. } = &e.data {
         if args.is_empty() {
             if let Some(t) = &receiver.expr_type {
-                if t.is_pointer && t.name.as_deref().map_or(false, |n| n == "NPTask" || n.starts_with("NPTask<")) {
+                if t.is_pointer
+                    && t.name
+                        .as_deref()
+                        .map_or(false, |n| n == "NPTask" || n.starts_with("NPTask<"))
+                {
                     return true;
                 }
             }
@@ -1460,7 +1786,7 @@ fn is_task_start_send(e: &AstExpr) -> bool {
 }
 
 /// `drive` = this expression sits at STATEMENT position: a `[t start]` there
-/// becomes an enqueue (`jeti_task_start`) — Async Semantics v1 removed the
+/// becomes an enqueue (`tuzo_task_start`) — Async Semantics v1 removed the
 /// hosted statement-position blocking drive (rule 2: `await` is the only
 /// blocking form; the checker rejects bare task-yielding expressions, so the
 /// old "enqueue vs drive by call site" split has nothing left to drive).
@@ -1477,12 +1803,19 @@ fn lower_task_starts_expr(e: &mut AstExpr, ctx: &AsyncCtx) {
         let line = e.line;
         let col = e.col;
         let taken = std::mem::replace(e, int_expr(0, line, col));
-        let AstExprData::MsgSend { receiver, .. } = taken.data else { unreachable!() };
-        let start_fn = "jeti_task_start";
+        let AstExprData::MsgSend { receiver, .. } = taken.data else {
+            unreachable!()
+        };
+        let start_fn = "tuzo_task_start";
         *e = AstExpr {
-            kind: AstExprKind::FuncCall, expr_type: None, line, col,
+            kind: AstExprKind::FuncCall,
+            expr_type: None,
+            line,
+            col,
             data: AstExprData::FuncCall {
-                func: None, name: start_fn.to_string(), callee: None,
+                func: None,
+                name: start_fn.to_string(),
+                callee: None,
                 args: vec![*receiver],
             },
             end_line: 0,
@@ -1493,11 +1826,17 @@ fn lower_task_starts_expr(e: &mut AstExpr, ctx: &AsyncCtx) {
     match &mut e.data {
         AstExprData::MsgSend { receiver, args, .. } => {
             lower_task_starts_expr(receiver, ctx);
-            for a in args.iter_mut() { lower_task_starts_expr(a, ctx); }
+            for a in args.iter_mut() {
+                lower_task_starts_expr(a, ctx);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { lower_task_starts_expr(c, ctx); }
-            for a in args.iter_mut() { lower_task_starts_expr(a, ctx); }
+            if let Some(c) = callee {
+                lower_task_starts_expr(c, ctx);
+            }
+            for a in args.iter_mut() {
+                lower_task_starts_expr(a, ctx);
+            }
         }
         AstExprData::Unary { operand, .. } => lower_task_starts_expr(operand, ctx),
         AstExprData::Binary { left, right, .. } => {
@@ -1508,8 +1847,14 @@ fn lower_task_starts_expr(e: &mut AstExpr, ctx: &AsyncCtx) {
             lower_task_starts_expr(target, ctx);
             lower_task_starts_expr(value, ctx);
         }
-        AstExprData::Comma(parts) => { for p in parts.iter_mut() { lower_task_starts_expr(p, ctx); } }
-        AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => lower_task_starts_expr(inner, ctx),
+        AstExprData::Comma(parts) => {
+            for p in parts.iter_mut() {
+                lower_task_starts_expr(p, ctx);
+            }
+        }
+        AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
+            lower_task_starts_expr(inner, ctx)
+        }
         _ => {}
     }
 }
@@ -1521,19 +1866,36 @@ fn lower_task_starts_stmt(s: &mut AstStmt, ctx: &mut AsyncCtx) {
         AstStmtData::If { cond, then, else_ } => {
             lower_task_starts_expr(cond, ctx);
             lower_task_starts_stmt(then, ctx);
-            if let Some(e) = else_ { lower_task_starts_stmt(e, ctx); }
+            if let Some(e) = else_ {
+                lower_task_starts_stmt(e, ctx);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             lower_task_starts_expr(cond, ctx);
             lower_task_starts_stmt(body, ctx);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(i) = init { lower_task_starts_stmt(i, ctx); }
-            if let Some(c) = cond { lower_task_starts_expr(c, ctx); }
-            if let Some(u) = incr { lower_task_starts_expr(u, ctx); }
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(i) = init {
+                lower_task_starts_stmt(i, ctx);
+            }
+            if let Some(c) = cond {
+                lower_task_starts_expr(c, ctx);
+            }
+            if let Some(u) = incr {
+                lower_task_starts_expr(u, ctx);
+            }
             lower_task_starts_stmt(body, ctx);
         }
-        AstStmtData::Compound(stmts) => { for st in stmts.iter_mut() { lower_task_starts_stmt(st, ctx); } }
+        AstStmtData::Compound(stmts) => {
+            for st in stmts.iter_mut() {
+                lower_task_starts_stmt(st, ctx);
+            }
+        }
         AstStmtData::Decl(d) => lower_task_starts_decl(d, ctx),
         // §5.1: a statement-position task-yielding call inside a switch case
         // body auto-drives too (an async method's entry body is wrapped in a
@@ -1553,18 +1915,34 @@ fn lower_task_starts_stmt(s: &mut AstStmt, ctx: &mut AsyncCtx) {
 
 fn lower_task_starts_decl(d: &mut AstDecl, ctx: &mut AsyncCtx) {
     match &mut d.data {
-        AstDeclData::Variable { var_type, init, next, .. } => {
+        AstDeclData::Variable {
+            var_type,
+            init,
+            next,
+            ..
+        } => {
             // Collect task-handle variables unit-wide: any variable whose
             // declared type is NPTask* (source order — later `[t start]`
             // sends in any body, main included, can then match).
             if let Some(vt) = var_type.as_deref() {
-                if vt.is_pointer && vt.name.as_deref().map_or(false, |n| n == "NPTask" || n.starts_with("NPTask<")) {
-                    if let Some(n) = &d.name { ctx.task_vars.insert(n.clone()); }
+                if vt.is_pointer
+                    && vt
+                        .name
+                        .as_deref()
+                        .map_or(false, |n| n == "NPTask" || n.starts_with("NPTask<"))
+                {
+                    if let Some(n) = &d.name {
+                        ctx.task_vars.insert(n.clone());
+                    }
                 }
             }
             // A variable initialiser is not statement position: keep enqueue.
-            if let Some(i) = init { lower_task_starts_expr(i, ctx); }
-            if let Some(n) = next { lower_task_starts_decl(n, ctx); }
+            if let Some(i) = init {
+                lower_task_starts_expr(i, ctx);
+            }
+            if let Some(n) = next {
+                lower_task_starts_decl(n, ctx);
+            }
         }
         AstDeclData::Function { body: Some(b), .. } => lower_task_starts_stmt(b, ctx),
         AstDeclData::Class { methods, .. } => {
@@ -1580,8 +1958,8 @@ fn lower_task_starts_decl(d: &mut AstDecl, ctx: &mut AsyncCtx) {
 
 // ─── Milestone 2: real state machine (frame + entry fn + driver) ────────────
 
-use jeti_ast::{AstDeclKind, AstStmtKind, AstType};
-use jeti_cst::{TagKind, TypePrim};
+use tuzo_ast::{AstDeclKind, AstStmtKind, AstType};
+use tuzo_cst::{TagKind, TypePrim};
 
 /// Named struct field type for the frame: `struct <Method>_frame`.
 fn frame_type_name(symbol: &str) -> String {
@@ -1589,11 +1967,18 @@ fn frame_type_name(symbol: &str) -> String {
 }
 
 fn sanitize_symbol(sym: &str) -> String {
-    sym.chars().map(|c| match c {
-        ':' => '_', ' ' => '_', '<' => '_', '>' => '_', '*' => 'p', ',' => '_',
-        '(' | ')' => '_',
-        other => other,
-    }).collect()
+    sym.chars()
+        .map(|c| match c {
+            ':' => '_',
+            ' ' => '_',
+            '<' => '_',
+            '>' => '_',
+            '*' => 'p',
+            ',' => '_',
+            '(' | ')' => '_',
+            other => other,
+        })
+        .collect()
 }
 
 /// Build the M2 state-machine form for one async method:
@@ -1629,34 +2014,43 @@ fn desugar_method_m2(
     // struct bodies, leaving `sizeof(struct …_frame)` on an incomplete type.
     // Pad so the frame is always a complete type.
     if frame_fields.is_empty() {
-        frame_fields.push(("__jeti_pad".to_string(), AstType::new(TypePrim::Char)));
+        frame_fields.push(("__tuzo_pad".to_string(), AstType::new(TypePrim::Char)));
     }
 
     let ftname = frame_type_name(method_symbol);
     let flat = sanitize_symbol(method_symbol);
-    let entry_name = format!("jeti_async_state_{}", flat);
+    let entry_name = format!("tuzo_async_state_{}", flat);
 
     // 2. Frame typedef decl.
     // Fields use the Ivar variant: codegen's Struct branch reads
     // AstDeclData::Ivar.ivar_type for field types (Variable is skipped).
-    let fields_decls: Vec<AstDecl> = frame_fields.iter().map(|(n, t)| AstDecl {
-        kind: AstDeclKind::Ivar,
-        name: Some(n.clone()),
-        line: body.line, col: body.col,
-        data: AstDeclData::Ivar {
-            ivar_sym: None,
-            ivar_type: Some(Box::new(t.clone())),
-            is_weak: false,
-        },
-        attributes: Vec::new(),
-        end_line: body.end_line,
-        end_col: body.end_col,
-    }).collect();
+    let fields_decls: Vec<AstDecl> = frame_fields
+        .iter()
+        .map(|(n, t)| AstDecl {
+            kind: AstDeclKind::Ivar,
+            name: Some(n.clone()),
+            line: body.line,
+            col: body.col,
+            data: AstDeclData::Ivar {
+                ivar_sym: None,
+                ivar_type: Some(Box::new(t.clone())),
+                is_weak: false,
+            },
+            attributes: Vec::new(),
+            end_line: body.end_line,
+            end_col: body.end_col,
+        })
+        .collect();
     let frame_decl = AstDecl {
         kind: AstDeclKind::Struct,
         name: Some(ftname.clone()),
-        line: body.line, col: body.col,
-        data: AstDeclData::Aggregate { fields: fields_decls, is_union: false },
+        line: body.line,
+        col: body.col,
+        data: AstDeclData::Aggregate {
+            fields: fields_decls,
+            is_union: false,
+            is_forward: false,
+        },
         attributes: Vec::new(),
         end_line: body.end_line,
         end_col: body.end_col,
@@ -1687,11 +2081,11 @@ fn desugar_method_m2(
     let final_state = state_counter;
 
     // 4. Entry function:
-    //   static int jeti_async_state_<M>(NPTask *__jeti_task) {
-    //     struct <M>_frame *__jeti_f = (struct <M>_frame *)__jeti_task->frame;
-    //     switch (__jeti_task->state) {
+    //   static int tuzo_async_state_<M>(NPTask *__tuzo_task) {
+    //     struct <M>_frame *__tuzo_f = (struct <M>_frame *)__tuzo_task->frame;
+    //     switch (__tuzo_task->state) {
     //       case 1: ...body with lowered awaits...
-    //       case <final>: __jeti_task->state = -1; return 1;
+    //       case <final>: __tuzo_task->state = -1; return 1;
     //     }
     //     return 1;
     //   }
@@ -1699,26 +2093,43 @@ fn desugar_method_m2(
     // the per-await re-entry points; in M2's drive model resume() loops until
     // finished, and since the body completes within state 1, later states are
     // only entered if a real suspension (M3) yields first.
-    let orig_stmt = std::mem::replace(body, AstStmt {
-        kind: AstStmtKind::Compound, line: body.line, col: body.col,
-        data: AstStmtData::Compound(Vec::new()),
-        end_line: body.end_line,
-        end_col: body.end_col,
-    });
+    let orig_stmt = std::mem::replace(
+        body,
+        AstStmt {
+            kind: AstStmtKind::Compound,
+            line: body.line,
+            col: body.col,
+            data: AstStmtData::Compound(Vec::new()),
+            end_line: body.end_line,
+            end_col: body.end_col,
+        },
+    );
     let (o_kind, o_line, o_col, body_stmts) = match orig_stmt.data {
         AstStmtData::Compound(inner) => (orig_stmt.kind, orig_stmt.line, orig_stmt.col, inner),
-        other => (orig_stmt.kind, orig_stmt.line, orig_stmt.col, vec![AstStmt { kind: orig_stmt.kind, line: orig_stmt.line, col: orig_stmt.col, data: other, end_line: orig_stmt.end_line, end_col: orig_stmt.end_col }]),
+        other => (
+            orig_stmt.kind,
+            orig_stmt.line,
+            orig_stmt.col,
+            vec![AstStmt {
+                kind: orig_stmt.kind,
+                line: orig_stmt.line,
+                col: orig_stmt.col,
+                data: other,
+                end_line: orig_stmt.end_line,
+                end_col: orig_stmt.end_col,
+            }],
+        ),
     };
     let (body_kind, body_line, body_col) = (o_kind, o_line, o_col);
     let _ = (body_kind, body_line, body_col);
 
     // Build the switch: case 1 = body; case final = finish.
     // The entry can only see the task: rewrite param references to
-    // `__jeti_f->param` (the frame) and `self` to `__jeti_task->self_obj`,
+    // `__tuzo_f->param` (the frame) and `self` to `__tuzo_task->self_obj`,
     // then rewrite returns to
     // the completion protocol (result/state/return 1).
     let mut case_body_stmts = body_stmts;
-    // Only params are rewritten to `__jeti_f->param` (the frame carries them
+    // Only params are rewritten to `__tuzo_f->param` (the frame carries them
     // across the entry boundary). Body-internal locals stay on the C stack:
     // in M2's synchronous-drive model there is no suspension between their
     // declaration and last use, so rewriting their reads to the (never
@@ -1731,19 +2142,23 @@ fn desugar_method_m2(
     // return type as the task handle `NPTask<T> *`, so the business type is the
     // first type argument (a block thunk passes its business type directly).
     let business_ty = match return_type {
-        Some(t) if t.is_pointer && t.name.as_deref() == Some("NPTask") => {
-            t.type_args.first()
-        }
+        Some(t) if t.is_pointer && t.name.as_deref() == Some("NPTask") => t.type_args.first(),
         other => other,
     };
-    rewrite_returns_to_result(&mut case_body_stmts, business_ty.map_or(false, type_is_object));
-    // struct <FT> *__jeti_f = (struct <FT> *)__jeti_task->frame;  (case 1 head)
+    rewrite_returns_to_result(
+        &mut case_body_stmts,
+        business_ty.map_or(false, type_is_object),
+    );
+    // struct <FT> *__tuzo_f = (struct <FT> *)__tuzo_task->frame;  (case 1 head)
     let f_decl = AstStmt {
-        kind: AstStmtKind::Decl, line: body.line, col: body.col,
+        kind: AstStmtKind::Decl,
+        line: body.line,
+        col: body.col,
         data: AstStmtData::Decl(AstDecl {
             kind: AstDeclKind::Variable,
-            name: Some("__jeti_f".to_string()),
-            line: body.line, col: body.col,
+            name: Some("__tuzo_f".to_string()),
+            line: body.line,
+            col: body.col,
             data: AstDeclData::Variable {
                 name_span: None,
                 var_type: Some(Box::new({
@@ -1756,7 +2171,10 @@ fn desugar_method_m2(
                     t
                 })),
                 init: Some(Box::new(AstExpr {
-                    kind: AstExprKind::Cast, expr_type: None, line: body.line, col: body.col,
+                    kind: AstExprKind::Cast,
+                    expr_type: None,
+                    line: body.line,
+                    col: body.col,
                     data: AstExprData::Cast {
                         target_type: {
                             let mut st = AstType::new(TypePrim::Named);
@@ -1767,13 +2185,17 @@ fn desugar_method_m2(
                             t.subtype = Some(Box::new(st));
                             t
                         },
-                        expr: Box::new(member_expr("__jeti_task", "frame", body.line, body.col)),
+                        expr: Box::new(member_expr("__tuzo_task", "frame", body.line, body.col)),
                     },
                     end_line: body.end_line,
                     end_col: body.end_col,
                 })),
-                is_static: false, is_extern: false, is_const: false,
-                is_block_qual: false, is_weak: false, next: None,
+                is_static: false,
+                is_extern: false,
+                is_const: false,
+                is_block_qual: false,
+                is_weak: false,
+                next: None,
             },
             attributes: Vec::new(),
             end_line: body.end_line,
@@ -1783,13 +2205,18 @@ fn desugar_method_m2(
         end_col: body.end_col,
     };
     case_body_stmts.insert(0, f_decl);
-    // Append: __jeti_task->state = -1; return 1;
+    // Append: __tuzo_task->state = -1; return 1;
     case_body_stmts.push(AstStmt {
-        kind: AstStmtKind::Expr, line: body.line, col: body.col,
+        kind: AstStmtKind::Expr,
+        line: body.line,
+        col: body.col,
         data: AstStmtData::Expr(AstExpr {
-            kind: AstExprKind::Assign, expr_type: None, line: body.line, col: body.col,
+            kind: AstExprKind::Assign,
+            expr_type: None,
+            line: body.line,
+            col: body.col,
             data: AstExprData::Assign {
-                target: Box::new(member_expr("__jeti_task", "state", body.line, body.col)),
+                target: Box::new(member_expr("__tuzo_task", "state", body.line, body.col)),
                 value: Box::new(int_expr(-1, body.line, body.col)),
             },
             end_line: body.end_line,
@@ -1799,18 +2226,24 @@ fn desugar_method_m2(
         end_col: body.end_col,
     });
     case_body_stmts.push(AstStmt {
-        kind: AstStmtKind::Return, line: body.line, col: body.col,
+        kind: AstStmtKind::Return,
+        line: body.line,
+        col: body.col,
         data: AstStmtData::Return(Some(Box::new(int_expr(1, body.line, body.col)))),
         end_line: body.end_line,
         end_col: body.end_col,
     });
 
     let case1 = AstStmt {
-        kind: AstStmtKind::Case, line: body.line, col: body.col,
+        kind: AstStmtKind::Case,
+        line: body.line,
+        col: body.col,
         data: AstStmtData::Case {
             value: Box::new(int_expr(1, body.line, body.col)),
             body: Box::new(AstStmt {
-                kind: AstStmtKind::Compound, line: body.line, col: body.col,
+                kind: AstStmtKind::Compound,
+                line: body.line,
+                col: body.col,
                 data: AstStmtData::Compound(case_body_stmts),
                 end_line: body.end_line,
                 end_col: body.end_col,
@@ -1820,18 +2253,32 @@ fn desugar_method_m2(
         end_col: body.end_col,
     };
     let case_final = AstStmt {
-        kind: AstStmtKind::Case, line: body.line, col: body.col,
+        kind: AstStmtKind::Case,
+        line: body.line,
+        col: body.col,
         data: AstStmtData::Case {
             value: Box::new(int_expr(final_state.max(2) as i64, body.line, body.col)),
             body: Box::new(AstStmt {
-                kind: AstStmtKind::Compound, line: body.line, col: body.col,
+                kind: AstStmtKind::Compound,
+                line: body.line,
+                col: body.col,
                 data: AstStmtData::Compound(vec![
                     AstStmt {
-                        kind: AstStmtKind::Expr, line: body.line, col: body.col,
+                        kind: AstStmtKind::Expr,
+                        line: body.line,
+                        col: body.col,
                         data: AstStmtData::Expr(AstExpr {
-                            kind: AstExprKind::Assign, expr_type: None, line: body.line, col: body.col,
+                            kind: AstExprKind::Assign,
+                            expr_type: None,
+                            line: body.line,
+                            col: body.col,
                             data: AstExprData::Assign {
-                                target: Box::new(member_expr("__jeti_task", "state", body.line, body.col)),
+                                target: Box::new(member_expr(
+                                    "__tuzo_task",
+                                    "state",
+                                    body.line,
+                                    body.col,
+                                )),
                                 value: Box::new(int_expr(-1, body.line, body.col)),
                             },
                             end_line: body.end_line,
@@ -1841,7 +2288,9 @@ fn desugar_method_m2(
                         end_col: body.end_col,
                     },
                     AstStmt {
-                        kind: AstStmtKind::Return, line: body.line, col: body.col,
+                        kind: AstStmtKind::Return,
+                        line: body.line,
+                        col: body.col,
                         data: AstStmtData::Return(Some(Box::new(int_expr(1, body.line, body.col)))),
                         end_line: body.end_line,
                         end_col: body.end_col,
@@ -1855,11 +2304,15 @@ fn desugar_method_m2(
         end_col: body.end_col,
     };
     let switch_stmt = AstStmt {
-        kind: AstStmtKind::Switch, line: body.line, col: body.col,
+        kind: AstStmtKind::Switch,
+        line: body.line,
+        col: body.col,
         data: AstStmtData::Switch {
-            expr: Box::new(member_expr("__jeti_task", "state", body.line, body.col)),
+            expr: Box::new(member_expr("__tuzo_task", "state", body.line, body.col)),
             body: Box::new(AstStmt {
-                kind: AstStmtKind::Compound, line: body.line, col: body.col,
+                kind: AstStmtKind::Compound,
+                line: body.line,
+                col: body.col,
                 data: AstStmtData::Compound(vec![case1, case_final]),
                 end_line: body.end_line,
                 end_col: body.end_col,
@@ -1869,24 +2322,31 @@ fn desugar_method_m2(
         end_col: body.end_col,
     };
 
-    // Entry params: (NPTask *__jeti_task). The name is deliberately RESERVED:
+    // Entry params: (NPTask *__tuzo_task). The name is deliberately RESERVED:
     // a bare `t` collides with a same-named user local in the rewritten body —
     // `NPTask<int> *t = [self cached]; await t;` expanded `t->self_obj`
     // against the *uninitialised* new local (SIGSEGV at 0x18, lldb-confirmed).
-    let entry_param = cst_param("NPTask", "__jeti_task");
+    let entry_param = cst_param("NPTask", "__tuzo_task");
     let entry_decl = AstDecl {
         kind: AstDeclKind::Function,
         name: Some(entry_name.clone()),
-        line: body.line, col: body.col,
-        end_line: body.end_line, end_col: body.end_col,
+        line: body.line,
+        col: body.col,
+        end_line: body.end_line,
+        end_col: body.end_col,
         data: AstDeclData::Function {
             func_sym: None,
             return_type: Some(Box::new(AstType::new(TypePrim::Int))),
             params: Some(Box::new(entry_param)),
-            is_static: false, name_line: 0, name_col: 0,
+            is_static: false,
+            name_line: 0,
+            name_col: 0,
             body: Some(Box::new(AstStmt {
-                kind: AstStmtKind::Compound, line: body.line, col: body.col,
-                end_line: body.end_line, end_col: body.end_col,
+                kind: AstStmtKind::Compound,
+                line: body.line,
+                col: body.col,
+                end_line: body.end_line,
+                end_col: body.end_col,
                 data: AstStmtData::Compound(vec![
                     switch_stmt,
                     // Fallback: a state outside 1..=final (corrupt task, or a
@@ -1895,11 +2355,21 @@ fn desugar_method_m2(
                     // review finding). Treat it as completion so the driver's
                     // join loop terminates instead of spinning.
                     AstStmt {
-                        kind: AstStmtKind::Expr, line: body.line, col: body.col,
+                        kind: AstStmtKind::Expr,
+                        line: body.line,
+                        col: body.col,
                         data: AstStmtData::Expr(AstExpr {
-                            kind: AstExprKind::Assign, expr_type: None, line: body.line, col: body.col,
+                            kind: AstExprKind::Assign,
+                            expr_type: None,
+                            line: body.line,
+                            col: body.col,
                             data: AstExprData::Assign {
-                                target: Box::new(member_expr("__jeti_task", "state", body.line, body.col)),
+                                target: Box::new(member_expr(
+                                    "__tuzo_task",
+                                    "state",
+                                    body.line,
+                                    body.col,
+                                )),
                                 value: Box::new(int_expr(-1, body.line, body.col)),
                             },
                             end_line: body.end_line,
@@ -1909,7 +2379,9 @@ fn desugar_method_m2(
                         end_col: body.end_col,
                     },
                     AstStmt {
-                        kind: AstStmtKind::Return, line: body.line, col: body.col,
+                        kind: AstStmtKind::Return,
+                        line: body.line,
+                        col: body.col,
                         data: AstStmtData::Return(Some(Box::new(int_expr(1, body.line, body.col)))),
                         end_line: body.end_line,
                         end_col: body.end_col,
@@ -1929,16 +2401,27 @@ fn desugar_method_m2(
     // execution starts at [task start] / await. The method's C return type is
     // NPTask * (codegen renders NPTask<T> as NPTask *).
     let create_call = AstExpr {
-        kind: AstExprKind::FuncCall, expr_type: None, line: body.line, col: body.col,
+        kind: AstExprKind::FuncCall,
+        expr_type: None,
+        line: body.line,
+        col: body.col,
         data: AstExprData::FuncCall {
-            func: None, name: "jeti_task_create".to_string(), callee: None,
+            func: None,
+            name: "tuzo_task_create".to_string(),
+            callee: None,
             args: vec![
                 ident_expr(&entry_name, body.line, body.col),
                 ident_expr("self", body.line, body.col),
                 AstExpr {
-                    kind: AstExprKind::FuncCall, expr_type: None, line: body.line, col: body.col,
+                    kind: AstExprKind::FuncCall,
+                    expr_type: None,
+                    line: body.line,
+                    col: body.col,
                     data: AstExprData::FuncCall {
-                        func: None, name: "__builtin_sizeof_frame".to_string(), callee: None, args: vec![],
+                        func: None,
+                        name: "__builtin_sizeof_frame".to_string(),
+                        callee: None,
+                        args: vec![],
                     },
                     end_line: body.end_line,
                     end_col: body.end_col,
@@ -1949,9 +2432,12 @@ fn desugar_method_m2(
         end_col: body.end_col,
     };
     let _ = create_call; // replaced below by sizeof-based version
-    // sizeof expr: AST Sizeof { type_expr, expr: None } → codegen emits sizeof(type)
+                         // sizeof expr: AST Sizeof { type_expr, expr: None } → codegen emits sizeof(type)
     let sizeof_frame = AstExpr {
-        kind: AstExprKind::Sizeof, expr_type: None, line: body.line, col: body.col,
+        kind: AstExprKind::Sizeof,
+        expr_type: None,
+        line: body.line,
+        col: body.col,
         data: AstExprData::Sizeof {
             type_expr: {
                 let mut t = AstType::new(TypePrim::Named);
@@ -1965,16 +2451,24 @@ fn desugar_method_m2(
         end_col: body.end_col,
     };
     let create_call = AstExpr {
-        kind: AstExprKind::FuncCall, expr_type: None, line: body.line, col: body.col,
+        kind: AstExprKind::FuncCall,
+        expr_type: None,
+        line: body.line,
+        col: body.col,
         data: AstExprData::FuncCall {
-            func: None, name: "jeti_task_create".to_string(), callee: None,
+            func: None,
+            name: "tuzo_task_create".to_string(),
+            callee: None,
             args: vec![
                 ident_expr(&entry_name, body.line, body.col),
                 // The runtime takes `NPObject *`: in a class method `self` is
                 // the `NPClass *` meta object, so spell the join plain C needs
-                // (jeti's ObjC semantics allow the implicit conversion).
+                // (tuzo's ObjC semantics allow the implicit conversion).
                 AstExpr {
-                    kind: AstExprKind::Cast, expr_type: None, line: body.line, col: body.col,
+                    kind: AstExprKind::Cast,
+                    expr_type: None,
+                    line: body.line,
+                    col: body.col,
                     data: AstExprData::Cast {
                         target_type: npobject_ptr_type(),
                         expr: Box::new(ident_expr(self_source, body.line, body.col)),
@@ -1989,28 +2483,43 @@ fn desugar_method_m2(
         end_col: body.end_col,
     };
     // Driver: task create FIRST, then fill frame params, then join.
-    // ((struct <M>_frame *)__jeti_task->frame)->param = param;
+    // ((struct <M>_frame *)__tuzo_task->frame)->param = param;
     let mut pre: Vec<AstStmt> = Vec::new();
     let task_decl = AstDecl {
         kind: AstDeclKind::Variable,
-        name: Some("__jeti_task".to_string()),
-        line: body.line, col: body.col,
+        name: Some("__tuzo_task".to_string()),
+        line: body.line,
+        col: body.col,
         data: AstDeclData::Variable {
-                name_span: None,
-            var_type: Some(Box::new(jeti_task_ptr_type())),
+            name_span: None,
+            var_type: Some(Box::new(tuzo_task_ptr_type())),
             init: Some(Box::new(create_call)),
-            is_static: false, is_extern: false, is_const: false,
-            is_block_qual: false, is_weak: false, next: None,
+            is_static: false,
+            is_extern: false,
+            is_const: false,
+            is_block_qual: false,
+            is_weak: false,
+            next: None,
         },
         attributes: Vec::new(),
         end_line: body.end_line,
         end_col: body.end_col,
     };
-    pre.push(AstStmt { kind: AstStmtKind::Decl, line: body.line, col: body.col, data: AstStmtData::Decl(task_decl), end_line: body.end_line, end_col: body.end_col });
+    pre.push(AstStmt {
+        kind: AstStmtKind::Decl,
+        line: body.line,
+        col: body.col,
+        data: AstStmtData::Decl(task_decl),
+        end_line: body.end_line,
+        end_col: body.end_col,
+    });
     for (pname, _) in params {
-        // obj expr: (struct FT *)(__jeti_task->frame)
+        // obj expr: (struct FT *)(__tuzo_task->frame)
         let frame_access = AstExpr {
-            kind: AstExprKind::Cast, expr_type: None, line: body.line, col: body.col,
+            kind: AstExprKind::Cast,
+            expr_type: None,
+            line: body.line,
+            col: body.col,
             data: AstExprData::Cast {
                 target_type: {
                     let mut st = AstType::new(TypePrim::Named);
@@ -2021,21 +2530,30 @@ fn desugar_method_m2(
                     t.subtype = Some(Box::new(st));
                     t
                 },
-                expr: Box::new(member_expr("__jeti_task", "frame", body.line, body.col)),
+                expr: Box::new(member_expr("__tuzo_task", "frame", body.line, body.col)),
             },
             end_line: body.end_line,
             end_col: body.end_col,
         };
         pre.push(AstStmt {
-            kind: AstStmtKind::Expr, line: body.line, col: body.col,
+            kind: AstStmtKind::Expr,
+            line: body.line,
+            col: body.col,
             data: AstStmtData::Expr(AstExpr {
-                kind: AstExprKind::Assign, expr_type: None, line: body.line, col: body.col,
+                kind: AstExprKind::Assign,
+                expr_type: None,
+                line: body.line,
+                col: body.col,
                 data: AstExprData::Assign {
                     target: Box::new(AstExpr {
-                        kind: AstExprKind::IvarRef, expr_type: None, line: body.line, col: body.col,
+                        kind: AstExprKind::IvarRef,
+                        expr_type: None,
+                        line: body.line,
+                        col: body.col,
                         data: AstExprData::IvarRef {
                             obj: Box::new(frame_access),
-                            ivar: Some(pname.clone()), cls: None,
+                            ivar: Some(pname.clone()),
+                            cls: None,
                         },
                         end_line: body.end_line,
                         end_col: body.end_col,
@@ -2055,29 +2573,49 @@ fn desugar_method_m2(
     let is_void = return_type.map_or(true, |t| t.prim == TypePrim::Void && !t.is_pointer);
     let mut post: Vec<AstStmt> = Vec::new();
     if is_void {
-        post.push(call_stmt("jeti_task_join", vec![ident_expr("__jeti_task", body.line, body.col)], body.line, body.col));
+        post.push(call_stmt(
+            "tuzo_task_join",
+            vec![ident_expr("__tuzo_task", body.line, body.col)],
+            body.line,
+            body.col,
+        ));
     } else {
-        // long __jeti_r = (long)jeti_task_join(t);
+        // long __tuzo_r = (long)tuzo_task_join(t);
         post.push(AstStmt {
-            kind: AstStmtKind::Decl, line: body.line, col: body.col,
+            kind: AstStmtKind::Decl,
+            line: body.line,
+            col: body.col,
             data: AstStmtData::Decl(AstDecl {
                 kind: AstDeclKind::Variable,
-                name: Some("__jeti_r".to_string()),
-                line: body.line, col: body.col,
+                name: Some("__tuzo_r".to_string()),
+                line: body.line,
+                col: body.col,
                 data: AstDeclData::Variable {
-                name_span: None,
+                    name_span: None,
                     var_type: Some(Box::new(AstType::new(TypePrim::Long))),
                     init: Some(Box::new(AstExpr {
-                        kind: AstExprKind::Cast, expr_type: None, line: body.line, col: body.col,
+                        kind: AstExprKind::Cast,
+                        expr_type: None,
+                        line: body.line,
+                        col: body.col,
                         data: AstExprData::Cast {
                             target_type: AstType::new(TypePrim::Long),
-                            expr: Box::new(call_expr("jeti_task_join", vec![ident_expr("__jeti_task", body.line, body.col)], body.line, body.col)),
+                            expr: Box::new(call_expr(
+                                "tuzo_task_join",
+                                vec![ident_expr("__tuzo_task", body.line, body.col)],
+                                body.line,
+                                body.col,
+                            )),
                         },
                         end_line: body.end_line,
                         end_col: body.end_col,
                     })),
-                    is_static: false, is_extern: false, is_const: false,
-                    is_block_qual: false, is_weak: false, next: None,
+                    is_static: false,
+                    is_extern: false,
+                    is_const: false,
+                    is_block_qual: false,
+                    is_weak: false,
+                    next: None,
                 },
                 attributes: Vec::new(),
                 end_line: body.end_line,
@@ -2089,16 +2627,29 @@ fn desugar_method_m2(
     }
     // Lazy driver: no join — the body is just create + param fill + return
     // the handle. (The old eager driver's join/return-cast is gone; results
-    // are read via jeti_task_await.)
+    // are read via tuzo_task_await.)
     let _ = is_void;
     let mut out = pre;
     out.push(AstStmt {
-        kind: AstStmtKind::Return, line: body.line, col: body.col,
-        data: AstStmtData::Return(Some(Box::new(ident_expr("__jeti_task", body.line, body.col)))),
+        kind: AstStmtKind::Return,
+        line: body.line,
+        col: body.col,
+        data: AstStmtData::Return(Some(Box::new(ident_expr(
+            "__tuzo_task",
+            body.line,
+            body.col,
+        )))),
         end_line: body.end_line,
         end_col: body.end_col,
     });
-    *body = AstStmt { kind: AstStmtKind::Compound, line: body.line, col: body.col, data: AstStmtData::Compound(out), end_line: body.end_line, end_col: body.end_col };
+    *body = AstStmt {
+        kind: AstStmtKind::Compound,
+        line: body.line,
+        col: body.col,
+        data: AstStmtData::Compound(out),
+        end_line: body.end_line,
+        end_col: body.end_col,
+    };
 }
 
 // ─── M2 helpers ──────────────────────────────────────────────────────────────
@@ -2166,7 +2717,7 @@ struct AsyncCtx {
     in_method: bool,
     /// The enclosing class name (cls_sym) while walking method bodies — the
     /// typed-self cast target for the M2 entry (`((struct Cls *)
-    /// __jeti_task->self_obj)`); None in plain functions/main, where a `self`
+    /// __tuzo_task->self_obj)`); None in plain functions/main, where a `self`
     /// reference is already a checker error.
     current_class: Option<String>,
     /// Diagnostics produced while inferring elided block return types; handed
@@ -2181,13 +2732,15 @@ struct AsyncCtx {
 /// Does this expression evaluate to an NPTask handle? (async call whose
 /// selector is a known async method, a variable recorded as a task handle, or
 /// a call to a hidden async-block thunk)
-/// §9: object/pointer business result? Jeti instances are always `Type *` in
+/// §9: object/pointer business result? Tuzo instances are always `Type *` in
 /// the generated C, so a pointer spelling is the test; `id`/`instancetype`
 /// spellings are objects by construction, everything else is a scalar word.
 fn type_is_object(t: &AstType) -> bool {
     t.is_pointer
         || matches!(t.prim, TypePrim::Id | TypePrim::Instancetype)
-        || t.name.as_deref().map_or(false, |n| n == "id" || n == "instancetype")
+        || t.name
+            .as_deref()
+            .map_or(false, |n| n == "id" || n == "instancetype")
 }
 
 /// The declared scalar business type of an awaited call, when known
@@ -2195,9 +2748,10 @@ fn type_is_object(t: &AstType) -> bool {
 /// Object results and unknown selectors yield None.
 fn awaited_scalar_business_type(e: &AstExpr, ctx: &AsyncCtx) -> Option<AstType> {
     match &e.data {
-        AstExprData::MsgSend { selector, .. } => {
-            ctx.sel_ret_scalar_ty.get(&selector.replace(':', "")).cloned()
-        }
+        AstExprData::MsgSend { selector, .. } => ctx
+            .sel_ret_scalar_ty
+            .get(&selector.replace(':', ""))
+            .cloned(),
         AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
             awaited_scalar_business_type(inner, ctx)
         }
@@ -2207,7 +2761,7 @@ fn awaited_scalar_business_type(e: &AstExpr, ctx: &AsyncCtx) -> Option<AstType> 
 
 /// Scalar await value: `(long)` restore by default. When the declared
 /// business type is known and narrower than long (`NPTask<int>`), re-narrow
-/// the word after the long restore — `(int)(long)jeti_task_await(e)` — so
+/// the word after the long restore — `(int)(long)tuzo_task_await(e)` — so
 /// later uses see the scalar's own C type (`printf("%d", await …)` would
 /// otherwise trip -Wformat with the bare `(long)` word).
 fn scalar_await_value(await_call: AstExpr, business: Option<&AstType>) -> AstExpr {
@@ -2221,7 +2775,10 @@ fn scalar_await_value(await_call: AstExpr, business: Option<&AstType>) -> AstExp
             )
     });
     let long = AstExpr {
-        kind: AstExprKind::Cast, expr_type: None, line, col,
+        kind: AstExprKind::Cast,
+        expr_type: None,
+        line,
+        col,
         data: AstExprData::Cast {
             target_type: AstType::new(TypePrim::Long),
             expr: Box::new(await_call),
@@ -2233,7 +2790,10 @@ fn scalar_await_value(await_call: AstExpr, business: Option<&AstType>) -> AstExp
         return long;
     }
     AstExpr {
-        kind: AstExprKind::Cast, expr_type: None, line, col,
+        kind: AstExprKind::Cast,
+        expr_type: None,
+        line,
+        col,
         data: AstExprData::Cast {
             target_type: business.unwrap().clone(),
             expr: Box::new(long),
@@ -2252,16 +2812,8 @@ fn awaited_result_is_object(e: &AstExpr, ctx: &AsyncCtx) -> bool {
             .get(&selector.replace(':', ""))
             .copied()
             .unwrap_or(false),
-        AstExprData::FuncCall { name, .. } => ctx
-            .block_ret_obj
-            .get(name)
-            .copied()
-            .unwrap_or(false),
-        AstExprData::VarRef { name, .. } => ctx
-            .task_var_obj
-            .get(name)
-            .copied()
-            .unwrap_or(false),
+        AstExprData::FuncCall { name, .. } => ctx.block_ret_obj.get(name).copied().unwrap_or(false),
+        AstExprData::VarRef { name, .. } => ctx.task_var_obj.get(name).copied().unwrap_or(false),
         AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
             awaited_result_is_object(inner, ctx)
         }
@@ -2289,8 +2841,13 @@ fn elided_block_return_type(
     line: usize,
     col: usize,
 ) -> Option<Box<AstType>> {
-    if declared.is_some() { return declared; }
-    let body = match body { Some(b) => b, None => return None };
+    if declared.is_some() {
+        return declared;
+    }
+    let body = match body {
+        Some(b) => b,
+        None => return None,
+    };
     let mut rets: Vec<&AstExpr> = Vec::new();
     collect_elided_returns(body, &mut rets);
     if rets.is_empty() {
@@ -2320,7 +2877,8 @@ fn elided_block_return_type(
              its 'return' expressions mix an object and a scalar result — \
              declare the return type explicitly ('async ^T') or make every \
              branch return the same kind of value",
-            line, col));
+            line, col
+        ));
         return Some(Box::new(AstType::new(TypePrim::Long)));
     }
     if seen.is_none() {
@@ -2330,7 +2888,8 @@ fn elided_block_return_type(
              (only a declared selector/function result, a cast or a literal is) \
              — treating the result as a scalar word. Write the type explicitly \
              ('async ^T') if the block really returns an object",
-            line, col));
+            line, col
+        ));
         return Some(Box::new(AstType::new(TypePrim::Long)));
     }
     Some(Box::new(if seen == Some(true) {
@@ -2346,17 +2905,23 @@ fn collect_elided_returns<'a>(s: &'a AstStmt, out: &mut Vec<&'a AstExpr>) {
     match &s.data {
         AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => out.push(e),
         AstStmtData::Compound(stmts) => {
-            for st in stmts { collect_elided_returns(st, out); }
+            for st in stmts {
+                collect_elided_returns(st, out);
+            }
         }
         AstStmtData::If { then, else_, .. } => {
             collect_elided_returns(then, out);
-            if let Some(e) = else_ { collect_elided_returns(e, out); }
+            if let Some(e) = else_ {
+                collect_elided_returns(e, out);
+            }
         }
         AstStmtData::While { body, .. } | AstStmtData::Do { body, .. } => {
             collect_elided_returns(body, out);
         }
         AstStmtData::For { init, body, .. } => {
-            if let Some(i) = init { collect_elided_returns(i, out); }
+            if let Some(i) = init {
+                collect_elided_returns(i, out);
+            }
             collect_elided_returns(body, out);
         }
         AstStmtData::Switch { body, .. } | AstStmtData::Case { body, .. } => {
@@ -2367,10 +2932,18 @@ fn collect_elided_returns<'a>(s: &'a AstStmt, out: &mut Vec<&'a AstExpr>) {
             collect_elided_returns(body, out);
         }
         AstStmtData::Synchronized { body, .. } => collect_elided_returns(body, out),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             collect_elided_returns(try_block, out);
-            for c in catches { collect_elided_returns(c, out); }
-            if let Some(f) = finally_block { collect_elided_returns(f, out); }
+            for c in catches {
+                collect_elided_returns(c, out);
+            }
+            if let Some(f) = finally_block {
+                collect_elided_returns(f, out);
+            }
         }
         _ => {}
     }
@@ -2393,8 +2966,11 @@ fn classify_elided_ret(e: &AstExpr, ctx: &AsyncCtx) -> Option<bool> {
         AstExprData::Paren(inner) => classify_elided_ret(inner, ctx),
         // A string literal is an NPString instance.
         AstExprData::String(_) | AstExprData::AtString(_) => Some(true),
-        AstExprData::Int(_) | AstExprData::Float(_) | AstExprData::FloatRaw(_)
-        | AstExprData::Char(_) | AstExprData::Bool(_) => Some(false),
+        AstExprData::Int(_)
+        | AstExprData::Float(_)
+        | AstExprData::FloatRaw(_)
+        | AstExprData::Char(_)
+        | AstExprData::Bool(_) => Some(false),
         // `nil` / `NULL` / `self` are object references (and `nil` stores
         // correctly as a scalar word too, so this never miscompiles).
         AstExprData::VarRef { name, .. } => match name.as_str() {
@@ -2409,7 +2985,9 @@ fn classify_elided_ret(e: &AstExpr, ctx: &AsyncCtx) -> Option<bool> {
 fn expr_yields_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
     match &e.data {
         AstExprData::VarRef { name, .. } => ctx.task_vars.contains(name),
-        AstExprData::MsgSend { receiver, selector, .. } => {
+        AstExprData::MsgSend {
+            receiver, selector, ..
+        } => {
             let sel = selector.replace(':', "");
             let sel_ctx = SelCtx {
                 scope: &ctx.scope,
@@ -2427,7 +3005,7 @@ fn expr_yields_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
         // branches do — that is also when the branches have a consistent
         // handle type (mixed arithmetic branches are the checker's
         // ternary-compat error, not a drive site). A null-pointer-constant
-        // branch (`: 0` / `(id)0`) also drives: jeti_task_await(NULL)
+        // branch (`: 0` / `(id)0`) also drives: tuzo_task_await(NULL)
         // returns NULL, so the await stays total — without this the checker
         // would accept the ternary (legal C) while the handle fed straight
         // into a scalar.
@@ -2445,11 +3023,35 @@ fn expr_yields_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
     }
 }
 
+/// Does this awaited operand evaluate to a task THIS EXPRESSION created, i.e.
+/// a handle that exists nowhere else once the await returns?
+///
+/// Only those may be freed by the await (`tuzo_task_await_consume`). Both
+/// fresh shapes are synchronous-drive (M2) creations the caller owns:
+///   * a call to an async method — every call creates a task for it;
+///   * a call to an async-block thunk helper — `tuzo_async_block_N` creates
+///     one per call and returns it.
+/// Everything else keeps the non-consuming `tuzo_task_await`: a handle held
+/// in a variable/field is still referenced after the await (a second await
+/// stays legal), and a getter returning a STORED task must not be freed
+/// either. A ternary stays non-consuming as well — one branch could be a
+/// handle.
+fn creates_the_awaited_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
+    match &e.data {
+        AstExprData::MsgSend { .. } => expr_yields_task(e, ctx),
+        AstExprData::FuncCall { name, .. } => ctx.async_block_fns.contains(name),
+        AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
+            creates_the_awaited_task(inner, ctx)
+        }
+        _ => false,
+    }
+}
+
 fn lower_awaits_m2(s: &mut AstStmt, entry: &str, state: &mut i32, ctx: &mut AsyncCtx) {
     match &mut s.data {
         AstStmtData::Expr(e) => {
             // Statement-position await: the lowered value (`(t->state = N,
-            // (long)jeti_task_await(e))`) is discarded here, and clang flags
+            // (long)tuzo_task_await(e))`) is discarded here, and clang flags
             // every unused comma part -Wunused-value. Wrap the whole
             // statement expression in `(void)` — clang treats that cast as
             // a deliberate-discarded marker (semantics untouched: statement
@@ -2460,20 +3062,37 @@ fn lower_awaits_m2(s: &mut AstStmt, entry: &str, state: &mut i32, ctx: &mut Asyn
                 wrap_void(e);
             }
         }
-        AstStmtData::Compound(stmts) => { for st in stmts { lower_awaits_m2(st, entry, state, ctx); } }
+        AstStmtData::Compound(stmts) => {
+            for st in stmts {
+                lower_awaits_m2(st, entry, state, ctx);
+            }
+        }
         AstStmtData::If { cond, then, else_ } => {
             lower_awaits_m2_expr(cond, state, ctx);
             lower_awaits_m2(then, entry, state, ctx);
-            if let Some(e) = else_ { lower_awaits_m2(e, entry, state, ctx); }
+            if let Some(e) = else_ {
+                lower_awaits_m2(e, entry, state, ctx);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             lower_awaits_m2_expr(cond, state, ctx);
             lower_awaits_m2(body, entry, state, ctx);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(i) = init { lower_awaits_m2(i, entry, state, ctx); }
-            if let Some(c) = cond { lower_awaits_m2_expr(c, state, ctx); }
-            if let Some(u) = incr { lower_awaits_m2_expr(u, state, ctx); }
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(i) = init {
+                lower_awaits_m2(i, entry, state, ctx);
+            }
+            if let Some(c) = cond {
+                lower_awaits_m2_expr(c, state, ctx);
+            }
+            if let Some(u) = incr {
+                lower_awaits_m2_expr(u, state, ctx);
+            }
             lower_awaits_m2(body, entry, state, ctx);
         }
         AstStmtData::Return(Some(e)) => lower_awaits_m2_expr(e, state, ctx),
@@ -2484,7 +3103,13 @@ fn lower_awaits_m2(s: &mut AstStmt, entry: &str, state: &mut i32, ctx: &mut Asyn
 }
 
 fn lower_awaits_m2_decl(d: &mut AstDecl, state: &mut i32, ctx: &mut AsyncCtx) {
-    if let AstDeclData::Variable { var_type, init, next, .. } = &mut d.data {
+    if let AstDeclData::Variable {
+        var_type,
+        init,
+        next,
+        ..
+    } = &mut d.data
+    {
         // A variable DECLARED as an NPTask handle is a task var for the rest of
         // the walk regardless of its initializer: a sync method may hand back a
         // task object (`NPTask<int> *t = [self loadCachedValue];`), and the
@@ -2494,7 +3119,10 @@ fn lower_awaits_m2_decl(d: &mut AstDecl, state: &mut i32, ctx: &mut AsyncCtx) {
         // below cannot see this: its selector is not an async method.
         if let Some(vt) = var_type.as_deref() {
             if vt.is_pointer
-                && vt.name.as_deref().map_or(false, |n| n == "NPTask" || n.starts_with("NPTask<"))
+                && vt
+                    .name
+                    .as_deref()
+                    .map_or(false, |n| n == "NPTask" || n.starts_with("NPTask<"))
             {
                 if let Some(n) = &d.name {
                     ctx.task_vars.insert(n.clone());
@@ -2518,7 +3146,9 @@ fn lower_awaits_m2_decl(d: &mut AstDecl, state: &mut i32, ctx: &mut AsyncCtx) {
                 }
             }
         }
-        if let Some(n) = next { lower_awaits_m2_decl(n, state, ctx); }
+        if let Some(n) = next {
+            lower_awaits_m2_decl(n, state, ctx);
+        }
     }
 }
 
@@ -2530,15 +3160,18 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
             lower_awaits_m2_expr(inner, state, ctx);
             *state += 1;
             let n = *state;
-            // (t->state = N, (long)jeti_task_await(e))
+            // (t->state = N, (long)tuzo_task_await(e))
             // NPTask design (stage D): async calls are LAZY — the awaited
             // expression evaluates to an NPTask handle, and the await must
-            // drive it (jeti_task_await blocks/drives inline, caches the
+            // drive it (tuzo_task_await blocks/drives inline, caches the
             // result) instead of synchronously evaluating the handle.
             let state_assign = AstExpr {
-                kind: AstExprKind::Assign, expr_type: None, line, col,
+                kind: AstExprKind::Assign,
+                expr_type: None,
+                line,
+                col,
                 data: AstExprData::Assign {
-                    target: Box::new(member_expr("__jeti_task", "state", line, col)),
+                    target: Box::new(member_expr("__tuzo_task", "state", line, col)),
                     value: Box::new(int_expr(n as i64, line, col)),
                 },
                 end_line: 0,
@@ -2557,17 +3190,37 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
             let scalar_business = awaited_scalar_business_type(&taken, ctx);
             if !yields_task {
                 *e = AstExpr {
-                    kind: AstExprKind::Comma, expr_type: None, line, col,
+                    kind: AstExprKind::Comma,
+                    expr_type: None,
+                    line,
+                    col,
                     data: AstExprData::Comma(vec![state_assign, taken]),
                     end_line: 0,
                     end_col: 0,
                 };
                 return;
             }
+            // Structured ownership: an await whose operand IS the task this
+            // expression just created (an async call / async-block IIFE) owns
+            // that task outright — nothing else can reference the handle, so
+            // the await joins AND frees it. Without this every await leaked
+            // task + frame (~80 B), forever. A held handle keeps the
+            // non-consuming form so a second await stays legal.
+            let fresh_task = creates_the_awaited_task(&taken, ctx);
+            let await_name = if fresh_task {
+                "tuzo_task_await_consume"
+            } else {
+                "tuzo_task_await"
+            };
             let await_call = AstExpr {
-                kind: AstExprKind::FuncCall, expr_type: None, line, col,
+                kind: AstExprKind::FuncCall,
+                expr_type: None,
+                line,
+                col,
                 data: AstExprData::FuncCall {
-                    func: None, name: "jeti_task_await".to_string(), callee: None,
+                    func: None,
+                    name: await_name.to_string(),
+                    callee: None,
                     args: vec![taken],
                 },
                 end_line: 0,
@@ -2587,10 +3240,13 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
             let cast = value_expr;
             // B′ (§9): no try-await passthrough — failure propagation rides
             // the runtime's failed-flag/EH-flag channel inside
-            // jeti_task_await, mark-agnostic (plan §9).
+            // tuzo_task_await, mark-agnostic (plan §9).
             let parts = vec![state_assign, cast];
             *e = AstExpr {
-                kind: AstExprKind::Comma, expr_type: None, line, col,
+                kind: AstExprKind::Comma,
+                expr_type: None,
+                line,
+                col,
                 data: AstExprData::Comma(parts),
                 end_line: 0,
                 end_col: 0,
@@ -2598,11 +3254,17 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             lower_awaits_m2_expr(receiver, state, ctx);
-            for a in args.iter_mut() { lower_awaits_m2_expr(a, state, ctx); }
+            for a in args.iter_mut() {
+                lower_awaits_m2_expr(a, state, ctx);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { lower_awaits_m2_expr(c, state, ctx); }
-            for a in args.iter_mut() { lower_awaits_m2_expr(a, state, ctx); }
+            if let Some(c) = callee {
+                lower_awaits_m2_expr(c, state, ctx);
+            }
+            for a in args.iter_mut() {
+                lower_awaits_m2_expr(a, state, ctx);
+            }
         }
         AstExprData::Unary { operand, .. } => lower_awaits_m2_expr(operand, state, ctx),
         AstExprData::Binary { left, right, .. } => {
@@ -2619,7 +3281,11 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
             lower_awaits_m2_expr(then, state, ctx);
             lower_awaits_m2_expr(else_, state, ctx);
         }
-        AstExprData::Comma(exprs) => { for x in exprs.iter_mut() { lower_awaits_m2_expr(x, state, ctx); } }
+        AstExprData::Comma(exprs) => {
+            for x in exprs.iter_mut() {
+                lower_awaits_m2_expr(x, state, ctx);
+            }
+        }
         AstExprData::Subscript { object, key } => {
             lower_awaits_m2_expr(object, state, ctx);
             lower_awaits_m2_expr(key, state, ctx);
@@ -2628,36 +3294,53 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
         // them is still a task-yielding call to unwrap (§4.3).
         AstExprData::Paren(inner) => lower_awaits_m2_expr(inner, state, ctx),
         AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
-            for x in items.iter_mut() { lower_awaits_m2_expr(x, state, ctx); }
+            for x in items.iter_mut() {
+                lower_awaits_m2_expr(x, state, ctx);
+            }
         }
         _ => {}
     }
 }
 
-/// Rewrite references inside the entry body: params → `__jeti_f->param`,
-/// `self` → `((struct Cls *)__jeti_task->self_obj)` (typed when the enclosing
+/// Rewrite references inside the entry body: params → `__tuzo_f->param`,
+/// `self` → `((struct Cls *)__tuzo_task->self_obj)` (typed when the enclosing
 /// class is known, bare member otherwise). The entry only receives the task,
 /// so all param/self access must go through the frame / task.
 fn rewrite_entry_refs_stmt(s: &mut AstStmt, params: &[(String, AstType)], self_cls: Option<&str>) {
     match &mut s.data {
         AstStmtData::Expr(e) => rewrite_entry_refs_expr(e, params, self_cls),
         AstStmtData::Compound(stmts) => {
-            for st in stmts { rewrite_entry_refs_stmt(st, params, self_cls); }
+            for st in stmts {
+                rewrite_entry_refs_stmt(st, params, self_cls);
+            }
         }
         AstStmtData::Decl(d) => rewrite_entry_refs_decl(d, params, self_cls),
         AstStmtData::If { cond, then, else_ } => {
             rewrite_entry_refs_expr(cond, params, self_cls);
             rewrite_entry_refs_stmt(then, params, self_cls);
-            if let Some(e) = else_ { rewrite_entry_refs_stmt(e, params, self_cls); }
+            if let Some(e) = else_ {
+                rewrite_entry_refs_stmt(e, params, self_cls);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             rewrite_entry_refs_expr(cond, params, self_cls);
             rewrite_entry_refs_stmt(body, params, self_cls);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(i) = init { rewrite_entry_refs_stmt(i, params, self_cls); }
-            if let Some(c) = cond { rewrite_entry_refs_expr(c, params, self_cls); }
-            if let Some(u) = incr { rewrite_entry_refs_expr(u, params, self_cls); }
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(i) = init {
+                rewrite_entry_refs_stmt(i, params, self_cls);
+            }
+            if let Some(c) = cond {
+                rewrite_entry_refs_expr(c, params, self_cls);
+            }
+            if let Some(u) = incr {
+                rewrite_entry_refs_expr(u, params, self_cls);
+            }
             rewrite_entry_refs_stmt(body, params, self_cls);
         }
         AstStmtData::Return(Some(e)) => rewrite_entry_refs_expr(e, params, self_cls),
@@ -2674,10 +3357,18 @@ fn rewrite_entry_refs_stmt(s: &mut AstStmt, params: &[(String, AstType)], self_c
         }
         AstStmtData::Default(body) => rewrite_entry_refs_stmt(body, params, self_cls),
         AstStmtData::Throw(Some(e)) => rewrite_entry_refs_expr(e, params, self_cls),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             rewrite_entry_refs_stmt(try_block, params, self_cls);
-            for c in catches.iter_mut() { rewrite_entry_refs_stmt(c, params, self_cls); }
-            if let Some(f) = finally_block { rewrite_entry_refs_stmt(f, params, self_cls); }
+            for c in catches.iter_mut() {
+                rewrite_entry_refs_stmt(c, params, self_cls);
+            }
+            if let Some(f) = finally_block {
+                rewrite_entry_refs_stmt(f, params, self_cls);
+            }
         }
         AstStmtData::Synchronized { lock, body } => {
             rewrite_entry_refs_expr(lock, params, self_cls);
@@ -2689,8 +3380,12 @@ fn rewrite_entry_refs_stmt(s: &mut AstStmt, params: &[(String, AstType)], self_c
 
 fn rewrite_entry_refs_decl(d: &mut AstDecl, params: &[(String, AstType)], self_cls: Option<&str>) {
     if let AstDeclData::Variable { init, next, .. } = &mut d.data {
-        if let Some(i) = init { rewrite_entry_refs_expr(i, params, self_cls); }
-        if let Some(n) = next { rewrite_entry_refs_decl(n, params, self_cls); }
+        if let Some(i) = init {
+            rewrite_entry_refs_expr(i, params, self_cls);
+        }
+        if let Some(n) = next {
+            rewrite_entry_refs_decl(n, params, self_cls);
+        }
     }
 }
 
@@ -2703,15 +3398,18 @@ fn rewrite_entry_refs_expr(e: &mut AstExpr, params: &[(String, AstType)], self_c
                 // Typed self: wrap the task's self_obj in `((struct Cls *)…)`
                 // when the enclosing class is known. codegen's IvarRef emitter
                 // has its inline-cast special case ONLY for a bare `self`
-                // Ident, and a raw `__jeti_task->self_obj` is an untyped
+                // Ident, and a raw `__tuzo_task->self_obj` is an untyped
                 // NPObject* — so `self->ivar` inside an async body used to
                 // emit a C member access on NPObject and fail to compile.
                 // The Cast wrapper both type-checks the ivar access in C and
                 // gives the PropRef arrow-forcing below a recognizable shape.
-                let self_obj = member_expr("__jeti_task", "self_obj", line, col);
+                let self_obj = member_expr("__tuzo_task", "self_obj", line, col);
                 *e = match self_cls {
                     Some(cls) => AstExpr {
-                        kind: AstExprKind::Cast, expr_type: None, line, col,
+                        kind: AstExprKind::Cast,
+                        expr_type: None,
+                        line,
+                        col,
                         data: AstExprData::Cast {
                             target_type: struct_ptr_type(cls),
                             expr: Box::new(self_obj),
@@ -2722,17 +3420,23 @@ fn rewrite_entry_refs_expr(e: &mut AstExpr, params: &[(String, AstType)], self_c
                     None => self_obj,
                 };
             } else if params.iter().any(|(n, _)| n == name) {
-                // __jeti_f->param
-                *e = member_expr("__jeti_f", name, line, col);
+                // __tuzo_f->param
+                *e = member_expr("__tuzo_f", name, line, col);
             }
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             rewrite_entry_refs_expr(receiver, params, self_cls);
-            for a in args.iter_mut() { rewrite_entry_refs_expr(a, params, self_cls); }
+            for a in args.iter_mut() {
+                rewrite_entry_refs_expr(a, params, self_cls);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { rewrite_entry_refs_expr(c, params, self_cls); }
-            for a in args.iter_mut() { rewrite_entry_refs_expr(a, params, self_cls); }
+            if let Some(c) = callee {
+                rewrite_entry_refs_expr(c, params, self_cls);
+            }
+            for a in args.iter_mut() {
+                rewrite_entry_refs_expr(a, params, self_cls);
+            }
         }
         AstExprData::Unary { operand, .. } => rewrite_entry_refs_expr(operand, params, self_cls),
         AstExprData::Binary { left, right, .. } => {
@@ -2750,7 +3454,9 @@ fn rewrite_entry_refs_expr(e: &mut AstExpr, params: &[(String, AstType)], self_c
             rewrite_entry_refs_expr(else_, params, self_cls);
         }
         AstExprData::Comma(exprs) => {
-            for x in exprs.iter_mut() { rewrite_entry_refs_expr(x, params, self_cls); }
+            for x in exprs.iter_mut() {
+                rewrite_entry_refs_expr(x, params, self_cls);
+            }
         }
         AstExprData::Subscript { object, key } => {
             rewrite_entry_refs_expr(object, params, self_cls);
@@ -2768,14 +3474,19 @@ fn rewrite_entry_refs_expr(e: &mut AstExpr, params: &[(String, AstType)], self_c
             // defaults to `.` and generates invalid C. Force the arrow form
             // when the receiver was rewritten.
             let rewritten_self = match &obj.data {
-                AstExprData::IvarRef { ivar: Some(n), obj: inner, .. } => {
-                    n == "self_obj" && matches!(&inner.data,
-                        AstExprData::VarRef { name: v, .. } if v == "__jeti_task")
+                AstExprData::IvarRef {
+                    ivar: Some(n),
+                    obj: inner,
+                    ..
+                } => {
+                    n == "self_obj"
+                        && matches!(&inner.data,
+                        AstExprData::VarRef { name: v, .. } if v == "__tuzo_task")
                 }
                 AstExprData::Cast { expr, .. } => matches!(&expr.data,
                     AstExprData::IvarRef { ivar: Some(n), obj: inner, .. }
                         if n == "self_obj" && matches!(&inner.data,
-                            AstExprData::VarRef { name: v, .. } if v == "__jeti_task")),
+                            AstExprData::VarRef { name: v, .. } if v == "__tuzo_task")),
                 _ => false,
             };
             if rewritten_self {
@@ -2786,7 +3497,9 @@ fn rewrite_entry_refs_expr(e: &mut AstExpr, params: &[(String, AstType)], self_c
         AstExprData::Paren(inner) => rewrite_entry_refs_expr(inner, params, self_cls),
         AstExprData::Await { inner, .. } => rewrite_entry_refs_expr(inner, params, self_cls),
         AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
-            for x in items.iter_mut() { rewrite_entry_refs_expr(x, params, self_cls); }
+            for x in items.iter_mut() {
+                rewrite_entry_refs_expr(x, params, self_cls);
+            }
         }
         _ => {}
     }
@@ -2821,7 +3534,10 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
                     *e
                 } else {
                     AstExpr {
-                        kind: AstExprKind::Cast, expr_type: None, line, col,
+                        kind: AstExprKind::Cast,
+                        expr_type: None,
+                        line,
+                        col,
                         data: AstExprData::Cast {
                             target_type: named_type("unsigned long", false),
                             expr: Box::new(*e),
@@ -2831,13 +3547,21 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
                     }
                 };
                 repl.push(AstStmt {
-                    kind: AstStmtKind::Expr, line, col,
+                    kind: AstStmtKind::Expr,
+                    line,
+                    col,
                     data: AstStmtData::Expr(AstExpr {
-                        kind: AstExprKind::Assign, expr_type: None, line, col,
+                        kind: AstExprKind::Assign,
+                        expr_type: None,
+                        line,
+                        col,
                         data: AstExprData::Assign {
-                            target: Box::new(member_expr("__jeti_task", "result", line, col)),
+                            target: Box::new(member_expr("__tuzo_task", "result", line, col)),
                             value: Box::new(AstExpr {
-                                kind: AstExprKind::Cast, expr_type: None, line, col,
+                                kind: AstExprKind::Cast,
+                                expr_type: None,
+                                line,
+                                col,
                                 data: AstExprData::Cast {
                                     target_type: named_type("void", true),
                                     expr: Box::new(value_expr),
@@ -2854,11 +3578,16 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
                 });
             }
             repl.push(AstStmt {
-                kind: AstStmtKind::Expr, line, col,
+                kind: AstStmtKind::Expr,
+                line,
+                col,
                 data: AstStmtData::Expr(AstExpr {
-                    kind: AstExprKind::Assign, expr_type: None, line, col,
+                    kind: AstExprKind::Assign,
+                    expr_type: None,
+                    line,
+                    col,
                     data: AstExprData::Assign {
-                        target: Box::new(member_expr("__jeti_task", "state", line, col)),
+                        target: Box::new(member_expr("__tuzo_task", "state", line, col)),
                         value: Box::new(int_expr(-1, line, col)),
                     },
                     end_line: 0,
@@ -2868,14 +3597,18 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
                 end_col: 0,
             });
             repl.push(AstStmt {
-                kind: AstStmtKind::Return, line, col,
+                kind: AstStmtKind::Return,
+                line,
+                col,
                 data: AstStmtData::Return(Some(Box::new(int_expr(1, line, col)))),
                 end_line: 0,
                 end_col: 0,
             });
             // Replace this single Return with a Compound of the repl statements.
             *s = AstStmt {
-                kind: AstStmtKind::Compound, line, col,
+                kind: AstStmtKind::Compound,
+                line,
+                col,
                 data: AstStmtData::Compound(repl),
                 end_line: 0,
                 end_col: 0,
@@ -2884,14 +3617,20 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
         AstStmtData::Compound(stmts) => rewrite_returns_to_result(stmts, returns_object),
         AstStmtData::If { then, else_, .. } => {
             rewrite_returns_stmt(then, returns_object);
-            if let Some(e) = else_ { rewrite_returns_stmt(e, returns_object); }
+            if let Some(e) = else_ {
+                rewrite_returns_stmt(e, returns_object);
+            }
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-        | AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body) => {
             rewrite_returns_stmt(body, returns_object);
         }
         AstStmtData::For { init, body, .. } => {
-            if let Some(i) = init { rewrite_returns_stmt(i, returns_object); }
+            if let Some(i) = init {
+                rewrite_returns_stmt(i, returns_object);
+            }
             rewrite_returns_stmt(body, returns_object);
         }
         _ => {}
@@ -2899,7 +3638,6 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
 }
 
 // Expression builders shared by the M2 rewriter.
-
 
 fn named_type(name: &str, is_ptr: bool) -> AstType {
     let mut inner = AstType::new(TypePrim::Named);
@@ -2930,13 +3668,27 @@ fn struct_ptr_type(cls_name: &str) -> AstType {
 }
 
 fn int_expr(v: i64, line: usize, col: usize) -> AstExpr {
-    AstExpr { kind: AstExprKind::Int, expr_type: None, line, col, data: AstExprData::Int(v), end_line: 0, end_col: 0 }
+    AstExpr {
+        kind: AstExprKind::Int,
+        expr_type: None,
+        line,
+        col,
+        data: AstExprData::Int(v),
+        end_line: 0,
+        end_col: 0,
+    }
 }
 
 fn ident_expr(name: &str, line: usize, col: usize) -> AstExpr {
     AstExpr {
-        kind: AstExprKind::VarRef, expr_type: None, line, col,
-        data: AstExprData::VarRef { sym: None, name: name.to_string() },
+        kind: AstExprKind::VarRef,
+        expr_type: None,
+        line,
+        col,
+        data: AstExprData::VarRef {
+            sym: None,
+            name: name.to_string(),
+        },
         end_line: 0,
         end_col: 0,
     }
@@ -2955,10 +3707,14 @@ fn npobject_ptr_type() -> AstType {
 fn member_expr(obj: &str, field: &str, line: usize, col: usize) -> AstExpr {
     // t->state / t->result — obj is an identifier expression.
     AstExpr {
-        kind: AstExprKind::IvarRef, expr_type: None, line, col,
+        kind: AstExprKind::IvarRef,
+        expr_type: None,
+        line,
+        col,
         data: AstExprData::IvarRef {
             obj: Box::new(ident_expr(obj, line, col)),
-            ivar: Some(field.to_string()), cls: None,
+            ivar: Some(field.to_string()),
+            cls: None,
         },
         end_line: 0,
         end_col: 0,
@@ -2967,18 +3723,33 @@ fn member_expr(obj: &str, field: &str, line: usize, col: usize) -> AstExpr {
 
 fn call_expr(name: &str, args: Vec<AstExpr>, line: usize, col: usize) -> AstExpr {
     AstExpr {
-        kind: AstExprKind::FuncCall, expr_type: None, line, col,
-        data: AstExprData::FuncCall { func: None, name: name.to_string(), callee: None, args },
+        kind: AstExprKind::FuncCall,
+        expr_type: None,
+        line,
+        col,
+        data: AstExprData::FuncCall {
+            func: None,
+            name: name.to_string(),
+            callee: None,
+            args,
+        },
         end_line: 0,
         end_col: 0,
     }
 }
 
 fn call_stmt(name: &str, args: Vec<AstExpr>, line: usize, col: usize) -> AstStmt {
-    AstStmt { kind: AstStmtKind::Expr, line, col, data: AstStmtData::Expr(call_expr(name, args, line, col)), end_line: 0, end_col: 0 }
+    AstStmt {
+        kind: AstStmtKind::Expr,
+        line,
+        col,
+        data: AstStmtData::Expr(call_expr(name, args, line, col)),
+        end_line: 0,
+        end_col: 0,
+    }
 }
 
-fn jeti_task_ptr_type() -> AstType {
+fn tuzo_task_ptr_type() -> AstType {
     let mut inner = AstType::new(TypePrim::Named);
     inner.name = Some("NPTask".to_string());
     let mut t = AstType::new(TypePrim::Named);
@@ -2988,14 +3759,14 @@ fn jeti_task_ptr_type() -> AstType {
 }
 
 /// Build a CstParam for the entry function's `(NPTask *t)`.
-fn cst_param(type_name: &str, name: &str) -> jeti_cst::CstParam {
-    let mut t = jeti_cst::CstType::new(TypePrim::Named);
+fn cst_param(type_name: &str, name: &str) -> tuzo_cst::CstParam {
+    let mut t = tuzo_cst::CstType::new(TypePrim::Named);
     t.name = Some(type_name.to_string());
-    let mut ptr = jeti_cst::CstType::new(TypePrim::Named);
+    let mut ptr = tuzo_cst::CstType::new(TypePrim::Named);
     ptr.is_pointer = true;
     ptr.name = Some(type_name.to_string());
     ptr.subtype = Some(Box::new(t));
-    jeti_cst::CstParam {
+    tuzo_cst::CstParam {
         name: Some(name.to_string()),
         par_type: Some(Box::new(ptr)),
         external_name: None,
@@ -3009,20 +3780,22 @@ fn cst_param(type_name: &str, name: &str) -> jeti_cst::CstParam {
 /// the signature carries the task handle `NPTask<T> *`:
 ///   - the checker's await-unwrap reads the type arg off it (`NPTask<T> *` → T),
 ///   - codegen renders it as the uniform `NPTask *` (there is no `NPTask_int`),
-///   - the desugared body `return __jeti_task` returns exactly that handle.
+///   - the desugared body `return __tuzo_task` returns exactly that handle.
 /// Restore that shape right after check_unit (so the §6 legacy-spelling error
 /// still fires on `(async NPTask<…>)`) and before the checker (so
 /// `method_returns` sees the handle form, byte-identical to the old spelling).
 /// Runs on BOTH the @interface and the @implementation copy of a method: the
 /// checker's method_returns table is last-writer-wins, and the emitted C
 /// prototype and definition must agree.
-fn normalize_async_signatures(unit: &mut jeti_ast::AstUnit) {
+fn normalize_async_signatures(unit: &mut tuzo_ast::AstUnit) {
     for decl in unit.decls.iter_mut() {
         match &mut decl.data {
             AstDeclData::Class { methods, .. } => {
                 for m in methods.iter_mut() {
                     if let AstDeclData::Method {
-                        return_type: Some(rt), async_marker, ..
+                        return_type: Some(rt),
+                        async_marker,
+                        ..
                     } = &mut m.data
                     {
                         if *async_marker {
@@ -3031,7 +3804,11 @@ fn normalize_async_signatures(unit: &mut jeti_ast::AstUnit) {
                     }
                 }
             }
-            AstDeclData::Function { return_type: Some(rt), async_marker, .. } => {
+            AstDeclData::Function {
+                return_type: Some(rt),
+                async_marker,
+                ..
+            } => {
                 if *async_marker {
                     normalize_task_handle(rt);
                 }
@@ -3064,7 +3841,7 @@ fn normalize_task_handle(rt: &mut AstType) {
 }
 
 /// Apply the M2 desugar over the whole unit.
-pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String>) {
+pub fn desugar_unit_m2(unit: &mut tuzo_ast::AstUnit) -> (Vec<String>, Vec<String>) {
     // Signature normalization BEFORE anything else in this pass: the desugar,
     // the checker, and codegen all key off the old-model handle shape.
     normalize_async_signatures(unit);
@@ -3085,8 +3862,7 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
     // §9 await-value typing: the declared business result type of each async
     // method, so the await lowering can cast scalar results back to a word and
     // leave object results alone (see AsyncCtx::sel_ret_obj).
-    let mut sel_ret_obj: std::collections::HashMap<String, bool> =
-        std::collections::HashMap::new();
+    let mut sel_ret_obj: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     // §9 scalar-width restore: the precise scalar business type per selector
     // (see AsyncCtx::sel_ret_scalar_ty).
     let mut sel_ret_scalar_ty: std::collections::HashMap<String, AstType> =
@@ -3104,9 +3880,7 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
                             // checker's await unwrap reads), so the BUSINESS
                             // type — the one the await value actually has — is
                             // the first type argument.
-                            let business = return_type
-                                .as_deref()
-                                .and_then(|t| t.type_args.first());
+                            let business = return_type.as_deref().and_then(|t| t.type_args.first());
                             let is_obj = business.map_or(false, type_is_object);
                             let key = sel.replace(':', "");
                             // Prefer an object answer when TUs disagree (a
@@ -3129,31 +3903,38 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
     // for synchronous selectors too.
     let mut sel_ret_obj_all: std::collections::HashMap<String, bool> =
         std::collections::HashMap::new();
-    let mut fn_ret_obj: std::collections::HashMap<String, bool> =
-        std::collections::HashMap::new();
+    let mut fn_ret_obj: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
     for decl in unit.decls.iter() {
         match &decl.data {
             AstDeclData::Class { methods, .. } => {
                 for m in methods {
-                    if let (AstDeclData::Method { return_type, .. }, Some(sel)) = (&m.data, &m.name) {
+                    if let (AstDeclData::Method { return_type, .. }, Some(sel)) = (&m.data, &m.name)
+                    {
                         // Signatures are the handle form here
                         // (`normalize_async_signatures` ran above): an async
                         // method's business type is T of `NPTask<T> *`, a sync
                         // method's is the declared type itself.
                         let is_obj = if method_is_async(m) {
-                            return_type.as_deref().and_then(|t| t.type_args.first())
+                            return_type
+                                .as_deref()
+                                .and_then(|t| t.type_args.first())
                                 .map_or(false, type_is_object)
                         } else {
                             return_type.as_deref().map_or(false, type_is_object)
                         };
-                        let slot = sel_ret_obj_all.entry(sel.replace(':', "")).or_insert(is_obj);
+                        let slot = sel_ret_obj_all
+                            .entry(sel.replace(':', ""))
+                            .or_insert(is_obj);
                         *slot = *slot || is_obj;
                     }
                 }
             }
             AstDeclData::Function { return_type, .. } => {
                 if let Some(n) = &decl.name {
-                    fn_ret_obj.insert(n.clone(), return_type.as_deref().map_or(false, type_is_object));
+                    fn_ret_obj.insert(
+                        n.clone(),
+                        return_type.as_deref().map_or(false, type_is_object),
+                    );
                 }
             }
             _ => {}
@@ -3190,11 +3971,18 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
     let mut top_decls2: Vec<AstDecl> = Vec::new();
     for decl in unit.decls.iter_mut() {
         match &mut decl.data {
-            AstDeclData::Class { methods, cls_sym, .. } => {
+            AstDeclData::Class {
+                methods, cls_sym, ..
+            } => {
                 ctx.current_class = cls_sym.clone();
                 ctx.in_method = true;
                 for m in methods.iter_mut() {
-                    if let AstDeclData::Method { body: Some(ref mut b), params, .. } = &mut m.data {
+                    if let AstDeclData::Method {
+                        body: Some(ref mut b),
+                        params,
+                        ..
+                    } = &mut m.data
+                    {
                         let mut locals = param_locals(params.as_deref());
                         locals.extend(body_locals(b));
                         ctx.local_classes = locals;
@@ -3203,7 +3991,11 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
                     }
                 }
             }
-            AstDeclData::Function { body: Some(ref mut b), params, .. } => {
+            AstDeclData::Function {
+                body: Some(ref mut b),
+                params,
+                ..
+            } => {
                 ctx.current_class = None;
                 ctx.in_method = false;
                 let mut locals = param_locals(params.as_deref());
@@ -3221,12 +4013,23 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
     }
     let mut top_decls: Vec<AstDecl> = Vec::new();
     for decl in unit.decls.iter_mut() {
-        if let AstDeclData::Class { methods, cls_sym, .. } = &mut decl.data {
+        if let AstDeclData::Class {
+            methods, cls_sym, ..
+        } = &mut decl.data
+        {
             ctx.current_class = cls_sym.clone();
             for m in methods.iter_mut() {
                 let is_async = method_is_async(m);
-                if !is_async { continue; }
-                if let AstDeclData::Method { body: Some(ref mut b), return_type, params, .. } = &mut m.data {
+                if !is_async {
+                    continue;
+                }
+                if let AstDeclData::Method {
+                    body: Some(ref mut b),
+                    return_type,
+                    params,
+                    ..
+                } = &mut m.data
+                {
                     let mut locals = param_locals(params.as_deref());
                     locals.extend(body_locals(b));
                     ctx.local_classes = locals;
@@ -3243,7 +4046,16 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
                     let sym = m.name.clone().unwrap_or_default();
                     let rt = return_type.as_deref().cloned();
                     let self_cls = ctx.current_class.clone();
-                    desugar_method_m2(&sym, &plist, b, &mut top_decls, rt.as_ref(), &mut ctx, "self", self_cls.as_deref());
+                    desugar_method_m2(
+                        &sym,
+                        &plist,
+                        b,
+                        &mut top_decls,
+                        rt.as_ref(),
+                        &mut ctx,
+                        "self",
+                        self_cls.as_deref(),
+                    );
                 }
             }
         }
@@ -3259,16 +4071,19 @@ pub fn desugar_unit_m2(unit: &mut jeti_ast::AstUnit) -> (Vec<String>, Vec<String
     // `[task start]` appears in CALLER bodies too (e.g. main), outside async
     // methods — rewrite it unit-wide (docs/plans/async_nptask_plan.md, stage D).
     // Likewise `await e` in NON-async bodies (main / plain functions): the
-    // blocking-join entry form lowers to jeti_task_await(e) here; async
+    // blocking-join entry form lowers to tuzo_task_await(e) here; async
     // method bodies were already rewritten above.
     for decl in &mut unit.decls {
         lower_task_starts_decl(decl, &mut ctx);
-        lower_toplevel_awaits_decl(decl);
+        lower_toplevel_awaits_decl(decl, &ctx);
     }
     // §8-① diagnostics the elided-return inference produced: rule-C
     // incompatibilities are hard errors (driver fails the unit), the
     // unclassifiable fallback stays a warning (`-Werror` escalates those).
-    (std::mem::take(&mut ctx.errors), std::mem::take(&mut ctx.warnings))
+    (
+        std::mem::take(&mut ctx.errors),
+        std::mem::take(&mut ctx.warnings),
+    )
 }
 
 /// Cast `e` to `void` in place — the synthesized statement-level discard
@@ -3278,7 +4093,10 @@ fn wrap_void(e: &mut AstExpr) {
     let col = e.col;
     let inner = std::mem::replace(e, int_expr(0, line, col));
     *e = AstExpr {
-        kind: AstExprKind::Cast, expr_type: None, line, col,
+        kind: AstExprKind::Cast,
+        expr_type: None,
+        line,
+        col,
         data: AstExprData::Cast {
             target_type: AstType::new(TypePrim::Void),
             expr: Box::new(inner),
@@ -3301,32 +4119,47 @@ fn is_void_cast(e: &AstExpr) -> bool {
     }
 }
 
-/// `await e` in a non-async (synchronous) body → `jeti_task_await(e)`.
+/// `await e` in a non-async (synchronous) body → `tuzo_task_await(e)`.
 /// Async Semantics v1 rule 3: the only legal sync→async bridge is
 /// `+[NPTask blockOn:<async block>]`, which compiles to exactly this
 /// blocking-join form (`await` inside the block + the block-on call site
 /// itself). Must NOT touch async method bodies (their awaits were already
 /// lowered with state-machine bookkeeping above; the double rewrite would
 /// corrupt the Comma chains).
-fn lower_toplevel_awaits_expr(e: &mut AstExpr) {
+fn lower_toplevel_awaits_expr(e: &mut AstExpr, ctx: &AsyncCtx) {
     if let AstExprData::Await { inner, .. } = &mut e.data {
         let line = e.line;
         let col = e.col;
         let taken = std::mem::replace(&mut **inner, int_expr(0, line, col));
-        // (long)jeti_task_await(e) — the runtime returns void * (the cached
+        // (long)tuzo_task_await(e) — the runtime returns void * (the cached
         // result slot); a scalar result flows through the long cast like the
         // legacy eager driver did. Object/pointer results keep their bits.
+        // Same ownership rule as the state-machine awaits: an operand that IS
+        // the task this expression created is joined and freed here.
+        let await_name = if creates_the_awaited_task(&taken, ctx) {
+            "tuzo_task_await_consume"
+        } else {
+            "tuzo_task_await"
+        };
         let await_call = AstExpr {
-            kind: AstExprKind::FuncCall, expr_type: None, line, col,
+            kind: AstExprKind::FuncCall,
+            expr_type: None,
+            line,
+            col,
             data: AstExprData::FuncCall {
-                func: None, name: "jeti_task_await".to_string(), callee: None,
+                func: None,
+                name: await_name.to_string(),
+                callee: None,
                 args: vec![taken],
             },
             end_line: 0,
             end_col: 0,
         };
         *e = AstExpr {
-            kind: AstExprKind::Cast, expr_type: None, line, col,
+            kind: AstExprKind::Cast,
+            expr_type: None,
+            line,
+            col,
             data: AstExprData::Cast {
                 target_type: AstType::new(TypePrim::Long),
                 expr: Box::new(await_call),
@@ -3338,24 +4171,36 @@ fn lower_toplevel_awaits_expr(e: &mut AstExpr) {
     }
     match &mut e.data {
         AstExprData::MsgSend { receiver, args, .. } => {
-            lower_toplevel_awaits_expr(receiver);
-            for a in args.iter_mut() { lower_toplevel_awaits_expr(a); }
+            lower_toplevel_awaits_expr(receiver, ctx);
+            for a in args.iter_mut() {
+                lower_toplevel_awaits_expr(a, ctx);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { lower_toplevel_awaits_expr(c); }
-            for a in args.iter_mut() { lower_toplevel_awaits_expr(a); }
+            if let Some(c) = callee {
+                lower_toplevel_awaits_expr(c, ctx);
+            }
+            for a in args.iter_mut() {
+                lower_toplevel_awaits_expr(a, ctx);
+            }
         }
-        AstExprData::Unary { operand, .. } => lower_toplevel_awaits_expr(operand),
+        AstExprData::Unary { operand, .. } => lower_toplevel_awaits_expr(operand, ctx),
         AstExprData::Binary { left, right, .. } => {
-            lower_toplevel_awaits_expr(left);
-            lower_toplevel_awaits_expr(right);
+            lower_toplevel_awaits_expr(left, ctx);
+            lower_toplevel_awaits_expr(right, ctx);
         }
         AstExprData::Assign { target, value } => {
-            lower_toplevel_awaits_expr(target);
-            lower_toplevel_awaits_expr(value);
+            lower_toplevel_awaits_expr(target, ctx);
+            lower_toplevel_awaits_expr(value, ctx);
         }
-        AstExprData::Comma(parts) => { for p in parts.iter_mut() { lower_toplevel_awaits_expr(p); } }
-        AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => lower_toplevel_awaits_expr(inner),
+        AstExprData::Comma(parts) => {
+            for p in parts.iter_mut() {
+                lower_toplevel_awaits_expr(p, ctx);
+            }
+        }
+        AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
+            lower_toplevel_awaits_expr(inner, ctx)
+        }
         // A SYNC block literal is an execution site: the blockOn bridge plants
         // a synthesized Await inside its body (see lower_async_blocks_expr),
         // so the body must be walked like any sync function body — without
@@ -3363,55 +4208,76 @@ fn lower_toplevel_awaits_expr(e: &mut AstExpr) {
         // NPTask * result leaks into whatever context awaited it.
         // The async-block arm owns is_async: true (its awaits are already
         // state-machine bookkeeping inside the thunk).
-        AstExprData::Block { body: Some(b), is_async: false, .. } => lower_toplevel_awaits_stmt(b),
+        AstExprData::Block {
+            body: Some(b),
+            is_async: false,
+            ..
+        } => lower_toplevel_awaits_stmt(b, ctx),
         _ => {}
     }
 }
 
-fn lower_toplevel_awaits_stmt(s: &mut AstStmt) {
+fn lower_toplevel_awaits_stmt(s: &mut AstStmt, ctx: &AsyncCtx) {
     match &mut s.data {
         AstStmtData::Expr(e) => {
             // Statement-position await (block-literal and sync-bridge bodies):
             // same rationale as lower_awaits_m2 — the lowered `(long)
-            // jeti_task_await(e)` value is discarded, so wrap the whole
+            // tuzo_task_await(e)` value is discarded, so wrap the whole
             // statement expression in `(void)` (clang's deliberate-discard
             // marker silences -Wunused-value; semantics untouched).
             let await_before = expr_contains_await(&e.clone());
-            lower_toplevel_awaits_expr(e);
+            lower_toplevel_awaits_expr(e, ctx);
             if await_before && !is_void_cast(e) {
                 wrap_void(e);
             }
         }
-        AstStmtData::Return(Some(e)) => lower_toplevel_awaits_expr(e),
+        AstStmtData::Return(Some(e)) => lower_toplevel_awaits_expr(e, ctx),
         AstStmtData::If { cond, then, else_ } => {
-            lower_toplevel_awaits_expr(cond);
-            lower_toplevel_awaits_stmt(then);
-            if let Some(e) = else_ { lower_toplevel_awaits_stmt(e); }
+            lower_toplevel_awaits_expr(cond, ctx);
+            lower_toplevel_awaits_stmt(then, ctx);
+            if let Some(e) = else_ {
+                lower_toplevel_awaits_stmt(e, ctx);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
-            lower_toplevel_awaits_expr(cond);
-            lower_toplevel_awaits_stmt(body);
+            lower_toplevel_awaits_expr(cond, ctx);
+            lower_toplevel_awaits_stmt(body, ctx);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(i) = init { lower_toplevel_awaits_stmt(i); }
-            if let Some(c) = cond { lower_toplevel_awaits_expr(c); }
-            if let Some(u) = incr { lower_toplevel_awaits_expr(u); }
-            lower_toplevel_awaits_stmt(body);
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(i) = init {
+                lower_toplevel_awaits_stmt(i, ctx);
+            }
+            if let Some(c) = cond {
+                lower_toplevel_awaits_expr(c, ctx);
+            }
+            if let Some(u) = incr {
+                lower_toplevel_awaits_expr(u, ctx);
+            }
+            lower_toplevel_awaits_stmt(body, ctx);
         }
-        AstStmtData::Compound(stmts) => { for st in stmts.iter_mut() { lower_toplevel_awaits_stmt(st); } }
-        AstStmtData::Decl(d) => lower_toplevel_awaits_decl(d),
+        AstStmtData::Compound(stmts) => {
+            for st in stmts.iter_mut() {
+                lower_toplevel_awaits_stmt(st, ctx);
+            }
+        }
+        AstStmtData::Decl(d) => lower_toplevel_awaits_decl(d, ctx),
         // Same switch walk as lower_task_starts_stmt: the entry body of an
         // async method is a state-machine switch by the time this runs, and a
         // statement-position task-yielding call inside a case auto-drives (§5.1).
         AstStmtData::Switch { expr, body } => {
-            lower_toplevel_awaits_expr(expr);
-            lower_toplevel_awaits_stmt(body);
+            lower_toplevel_awaits_expr(expr, ctx);
+            lower_toplevel_awaits_stmt(body, ctx);
         }
         AstStmtData::Case { value, body } => {
-            lower_toplevel_awaits_expr(value);
-            lower_toplevel_awaits_stmt(body);
+            lower_toplevel_awaits_expr(value, ctx);
+            lower_toplevel_awaits_stmt(body, ctx);
         }
-        AstStmtData::Default(body) => lower_toplevel_awaits_stmt(body),
+        AstStmtData::Default(body) => lower_toplevel_awaits_stmt(body, ctx),
         _ => {}
     }
 }
@@ -3420,21 +4286,25 @@ fn lower_toplevel_awaits_stmt(s: &mut AstStmt) {
 // a bare task-yielding call at statement position is a checker ERROR now
 // (check_call_site_discipline), and the lowering side no longer rewrites it.
 // The only sync→async bridge is `+[NPTask blockOn:<async block>]` (which
-// lowers to the same jeti_task_await blocking join); the only concurrency
+// lowers to the same tuzo_task_await blocking join); the only concurrency
 // entry is `+[NPTask spawn:<async block>]` (stage 3).
 
-fn lower_toplevel_awaits_decl(d: &mut AstDecl) {
+fn lower_toplevel_awaits_decl(d: &mut AstDecl, ctx: &AsyncCtx) {
     match &mut d.data {
         AstDeclData::Variable { init, next, .. } => {
-            if let Some(i) = init { lower_toplevel_awaits_expr(i); }
-            if let Some(n) = next { lower_toplevel_awaits_decl(n); }
+            if let Some(i) = init {
+                lower_toplevel_awaits_expr(i, ctx);
+            }
+            if let Some(n) = next {
+                lower_toplevel_awaits_decl(n, ctx);
+            }
         }
         // Plain functions AND the async entries emitted by desugar_method_m2 /
         // block thunks: statement-position task-yielding calls inside them
         // auto-drive in hosted mode (§5.1 语句位 IIFE — an IIFE inside an
         // async method body lives in the entry by the time this runs).
         AstDeclData::Function { body: Some(b), .. } => {
-            lower_toplevel_awaits_stmt(b);
+            lower_toplevel_awaits_stmt(b, ctx);
         }
         AstDeclData::Class { methods, .. } => {
             for m in methods.iter_mut() {
@@ -3442,7 +4312,9 @@ fn lower_toplevel_awaits_decl(d: &mut AstDecl) {
                 // bookkeeping now; a second rewrite would nest await calls.
                 let async_m = method_is_async(m);
                 if let AstDeclData::Method { body: Some(b), .. } = &mut m.data {
-                    if !async_m { lower_toplevel_awaits_stmt(b); }
+                    if !async_m {
+                        lower_toplevel_awaits_stmt(b, ctx);
+                    }
                 }
             }
         }
@@ -3454,17 +4326,17 @@ fn lower_toplevel_awaits_decl(d: &mut AstDecl) {
 //
 // `async T? ^params { body }` lowers to a hidden top-level THUNK function:
 //
-//     NPTask *jeti_async_block_N(T ^bparam, ..., NPObject *__jeti_self_cap) {
-//         NPTask *__jeti_task = jeti_task_create(jeti_async_state_…, (id)__jeti_self_cap, sizeof(frame));
-//         ((struct …_frame *)__jeti_task->frame)->bparam = bparam; …
-//         return __jeti_task;
+//     NPTask *tuzo_async_block_N(T ^bparam, ..., NPObject *__tuzo_self_cap) {
+//         NPTask *__tuzo_task = tuzo_task_create(tuzo_async_state_…, (id)__tuzo_self_cap, sizeof(frame));
+//         ((struct …_frame *)__tuzo_task->frame)->bparam = bparam; …
+//         return __tuzo_task;
 //     }
 //
 // i.e. exactly the M2 lazy driver shape desugar_method_m2 emits for async
 // methods, with `self` sourced from a trailing hidden capture parameter
 // instead of the method receiver. The thunk's ORIGINAL body — awaits
 // included — is then handed to desugar_method_m2, which builds the frame
-// struct + `jeti_async_state_…` entry (await lowering, capture lifetimes).
+// struct + `tuzo_async_state_…` entry (await lowering, capture lifetimes).
 // Inside the entry, `self` resolves to the task's self_obj the same way it
 // does for methods.
 //
@@ -3488,16 +4360,29 @@ fn lower_async_blocks_stmt(
         AstStmtData::If { cond, then, else_ } => {
             lower_async_blocks_expr(cond, seq, top_decls, ctx);
             lower_async_blocks_stmt(then, seq, top_decls, ctx);
-            if let Some(e) = else_ { lower_async_blocks_stmt(e, seq, top_decls, ctx); }
+            if let Some(e) = else_ {
+                lower_async_blocks_stmt(e, seq, top_decls, ctx);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { cond, body } => {
             lower_async_blocks_expr(cond, seq, top_decls, ctx);
             lower_async_blocks_stmt(body, seq, top_decls, ctx);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(i) = init { lower_async_blocks_stmt(i, seq, top_decls, ctx); }
-            if let Some(c) = cond { lower_async_blocks_expr(c, seq, top_decls, ctx); }
-            if let Some(u) = incr { lower_async_blocks_expr(u, seq, top_decls, ctx); }
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(i) = init {
+                lower_async_blocks_stmt(i, seq, top_decls, ctx);
+            }
+            if let Some(c) = cond {
+                lower_async_blocks_expr(c, seq, top_decls, ctx);
+            }
+            if let Some(u) = incr {
+                lower_async_blocks_expr(u, seq, top_decls, ctx);
+            }
             lower_async_blocks_stmt(body, seq, top_decls, ctx);
         }
         AstStmtData::Switch { expr, body } => {
@@ -3506,7 +4391,9 @@ fn lower_async_blocks_stmt(
         }
         AstStmtData::Case { body, .. } => lower_async_blocks_stmt(body, seq, top_decls, ctx),
         AstStmtData::Compound(stmts) => {
-            for st in stmts.iter_mut() { lower_async_blocks_stmt(st, seq, top_decls, ctx); }
+            for st in stmts.iter_mut() {
+                lower_async_blocks_stmt(st, seq, top_decls, ctx);
+            }
         }
         AstStmtData::Decl(d) => lower_async_blocks_decl(d, seq, top_decls, ctx),
         _ => {}
@@ -3521,8 +4408,12 @@ fn lower_async_blocks_decl(
 ) {
     match &mut d.data {
         AstDeclData::Variable { init, next, .. } => {
-            if let Some(i) = init { lower_async_blocks_expr(i, seq, top_decls, ctx); }
-            if let Some(n) = next { lower_async_blocks_decl(n, seq, top_decls, ctx); }
+            if let Some(i) = init {
+                lower_async_blocks_expr(i, seq, top_decls, ctx);
+            }
+            if let Some(n) = next {
+                lower_async_blocks_decl(n, seq, top_decls, ctx);
+            }
         }
         _ => {}
     }
@@ -3537,7 +4428,12 @@ fn lower_async_blocks_expr(
     // Recurse FIRST so nested async blocks lower innermost-first: an inner
     // IIFE's thunk call is just an argument expression to the outer rewrite.
     match &mut e.data {
-        AstExprData::MsgSend { receiver, selector, args, .. } => {
+        AstExprData::MsgSend {
+            receiver,
+            selector,
+            args,
+            ..
+        } => {
             // ── +[NPTask blockOn:<async block>] — the ONLY sync→async bridge
             // (Async Semantics v1 rule 3). Intercept BEFORE the generic
             // recursion: a bare block argument would otherwise hit the
@@ -3545,7 +4441,7 @@ fn lower_async_blocks_expr(
             // discarded as (void)0. Instead: build the block's thunk, wrap
             // the call in a synthesized Await, and let the unit-wide
             // toplevel-awaits pass (sync bodies) or the M2 state machine
-            // (async bodies) lower it to jeti_task_await — the exact
+            // (async bodies) lower it to tuzo_task_await — the exact
             // blocking-join form rule 3 specifies. The checker never sees
             // the synthesized Await (it runs before the desugar), so using
             // blockOn in main is legal while a user-written `await` there
@@ -3574,15 +4470,17 @@ fn lower_async_blocks_expr(
                     // call replaces the whole message-send expression.
                     if let AstExprData::Paren(inner) = &mut arg.data {
                         if matches!(&inner.data, AstExprData::Block { is_async: true, .. }) {
-                            let blk = std::mem::replace(
-                                &mut **inner,
-                                int_expr(0, arg.line, arg.col),
-                            );
+                            let blk =
+                                std::mem::replace(&mut **inner, int_expr(0, arg.line, arg.col));
                             *arg = blk;
                         }
                     }
-                    if let AstExprData::Block { params, return_type, body, is_async } =
-                        &mut arg.data
+                    if let AstExprData::Block {
+                        params,
+                        return_type,
+                        body,
+                        is_async,
+                    } = &mut arg.data
                     {
                         if *is_async {
                             let params = std::mem::take(params);
@@ -3590,10 +4488,14 @@ fn lower_async_blocks_expr(
                             let mut body = body.take();
                             let line = e.line;
                             let col = e.col;
-                            let thunk_name = format!("jeti_async_block_{}", seq);
+                            let thunk_name = format!("tuzo_async_block_{}", seq);
                             *seq += 1;
                             let return_type = elided_block_return_type(
-                                return_type, body.as_deref(), ctx, line, col,
+                                return_type,
+                                body.as_deref(),
+                                ctx,
+                                line,
+                                col,
                             );
                             // Nested async blocks inside the bridged body must
                             // become thunks BEFORE this thunk's M2 desugar sees
@@ -3613,10 +4515,15 @@ fn lower_async_blocks_expr(
                             // (`use of undeclared identifier 'local'`).
                             let captures = async_block_captures(&params, body.as_deref(), ctx);
                             let mut thunk_params = params.clone();
-                            thunk_params.extend(captures.iter().map(|(n, t)| (t.clone(), n.clone())));
+                            thunk_params
+                                .extend(captures.iter().map(|(n, t)| (t.clone(), n.clone())));
                             build_async_block_thunk(
-                                &thunk_name, &thunk_params, return_type.as_deref(), body,
-                                top_decls, ctx,
+                                &thunk_name,
+                                &thunk_params,
+                                return_type.as_deref(),
+                                body,
+                                top_decls,
+                                ctx,
                             );
                             ctx.async_block_fns.insert(thunk_name.clone());
                             ctx.block_ret_obj.insert(
@@ -3630,7 +4537,10 @@ fn lower_async_blocks_expr(
                                 ident_expr("self", line, col)
                             } else {
                                 AstExpr {
-                                    kind: AstExprKind::Cast, expr_type: None, line, col,
+                                    kind: AstExprKind::Cast,
+                                    expr_type: None,
+                                    line,
+                                    col,
                                     data: AstExprData::Cast {
                                         target_type: named_type("NPObject", true),
                                         expr: Box::new(int_expr(0, line, col)),
@@ -3648,8 +4558,13 @@ fn lower_async_blocks_expr(
                             call_args.push(capture);
                             let call = call_expr(&thunk_name, call_args, line, col);
                             *e = AstExpr {
-                                kind: AstExprKind::Await, expr_type: None, line, col,
-                                data: AstExprData::Await { inner: Box::new(call) },
+                                kind: AstExprKind::Await,
+                                expr_type: None,
+                                line,
+                                col,
+                                data: AstExprData::Await {
+                                    inner: Box::new(call),
+                                },
                                 end_line: 0,
                                 end_col: 0,
                             };
@@ -3682,14 +4597,20 @@ fn lower_async_blocks_expr(
                 return;
             }
             lower_async_blocks_expr(receiver, seq, top_decls, ctx);
-            for a in args.iter_mut() { lower_async_blocks_expr(a, seq, top_decls, ctx); }
+            for a in args.iter_mut() {
+                lower_async_blocks_expr(a, seq, top_decls, ctx);
+            }
         }
         // IIFE `async ^…(args)`: the elaborator keeps the block literal as the
         // callee. Lower the block into a thunk, then rebuild the call as
         // `thunk(args, self)` — a task-yielding call, so a statement-position
         // IIFE auto-drives via drive_entry_call and an `await` IIFE unwraps
         // like any async call (§4.3 semantics).
-        AstExprData::FuncCall { callee: Some(c), args, .. } => {
+        AstExprData::FuncCall {
+            callee: Some(c),
+            args,
+            ..
+        } => {
             // `(async ^…)(args)` — a parenthesized block callee is wrapped in
             // Paren; unwrap it so the parenthesized IIFE takes the same arm
             // as the direct `async ^…(args)` form. Without this the callee
@@ -3698,32 +4619,40 @@ fn lower_async_blocks_expr(
             // silent miscompile: the block never ran, the arg echoed back).
             let is_async_block_callee = match &c.data {
                 AstExprData::Block { is_async: true, .. } => true,
-                AstExprData::Paren(inner) => matches!(&inner.data,
-                    AstExprData::Block { is_async: true, .. }),
+                AstExprData::Paren(inner) => {
+                    matches!(&inner.data, AstExprData::Block { is_async: true, .. })
+                }
                 _ => false,
             };
             if is_async_block_callee {
-                let (params, return_type, mut body) = match std::mem::replace(
-                    &mut c.data,
-                    AstExprData::Int(0),
-                ) {
-                    AstExprData::Block { params, return_type, body, .. }
-                        => (params, return_type, body),
-                    AstExprData::Paren(inner) => match inner.data {
-                        AstExprData::Block { params, return_type, body, .. }
-                            => (params, return_type, body),
+                let (params, return_type, mut body) =
+                    match std::mem::replace(&mut c.data, AstExprData::Int(0)) {
+                        AstExprData::Block {
+                            params,
+                            return_type,
+                            body,
+                            ..
+                        } => (params, return_type, body),
+                        AstExprData::Paren(inner) => match inner.data {
+                            AstExprData::Block {
+                                params,
+                                return_type,
+                                body,
+                                ..
+                            } => (params, return_type, body),
+                            _ => unreachable!(),
+                        },
                         _ => unreachable!(),
-                    },
-                    _ => unreachable!(),
-                };
+                    };
                 let line = e.line;
                 let col = e.col;
-                let thunk_name = format!("jeti_async_block_{}", seq);
+                let thunk_name = format!("tuzo_async_block_{}", seq);
                 *seq += 1;
                 // §8-①: an elided block's return type is inferred BEFORE the
                 // thunk is built — the thunk signature, the return-to-result
                 // rewriting and the await-site value cast all key off it.
-                let return_type = elided_block_return_type(return_type, body.as_deref(), ctx, line, col);
+                let return_type =
+                    elided_block_return_type(return_type, body.as_deref(), ctx, line, col);
                 // Nested async blocks inside the IIFE body: lower to thunks
                 // before this thunk's M2 desugar runs (same rule as the
                 // blockOn arm — classify first, lower after).
@@ -3733,7 +4662,14 @@ fn lower_async_blocks_expr(
                 let captures = async_block_captures(&params, body.as_deref(), ctx);
                 let mut thunk_params = params.clone();
                 thunk_params.extend(captures.iter().map(|(n, t)| (t.clone(), n.clone())));
-                build_async_block_thunk(&thunk_name, &thunk_params, return_type.as_deref(), body, top_decls, ctx);
+                build_async_block_thunk(
+                    &thunk_name,
+                    &thunk_params,
+                    return_type.as_deref(),
+                    body,
+                    top_decls,
+                    ctx,
+                );
                 ctx.async_block_fns.insert(thunk_name.clone());
                 ctx.block_ret_obj.insert(
                     thunk_name.clone(),
@@ -3753,7 +4689,10 @@ fn lower_async_blocks_expr(
                     call_args.push(ident_expr("self", line, col));
                 } else {
                     call_args.push(AstExpr {
-                        kind: AstExprKind::Cast, expr_type: None, line, col,
+                        kind: AstExprKind::Cast,
+                        expr_type: None,
+                        line,
+                        col,
                         data: AstExprData::Cast {
                             target_type: named_type("NPObject", true),
                             expr: Box::new(int_expr(0, line, col)),
@@ -3766,10 +4705,16 @@ fn lower_async_blocks_expr(
                 return;
             }
             lower_async_blocks_expr(c, seq, top_decls, ctx);
-            for a in args.iter_mut() { lower_async_blocks_expr(a, seq, top_decls, ctx); }
+            for a in args.iter_mut() {
+                lower_async_blocks_expr(a, seq, top_decls, ctx);
+            }
         }
-        AstExprData::FuncCall { callee: None, args, .. } => {
-            for a in args.iter_mut() { lower_async_blocks_expr(a, seq, top_decls, ctx); }
+        AstExprData::FuncCall {
+            callee: None, args, ..
+        } => {
+            for a in args.iter_mut() {
+                lower_async_blocks_expr(a, seq, top_decls, ctx);
+            }
         }
         AstExprData::Unary { operand, .. } => lower_async_blocks_expr(operand, seq, top_decls, ctx),
         AstExprData::Binary { left, right, .. } => {
@@ -3781,7 +4726,9 @@ fn lower_async_blocks_expr(
             lower_async_blocks_expr(value, seq, top_decls, ctx);
         }
         AstExprData::Comma(parts) => {
-            for p in parts.iter_mut() { lower_async_blocks_expr(p, seq, top_decls, ctx); }
+            for p in parts.iter_mut() {
+                lower_async_blocks_expr(p, seq, top_decls, ctx);
+            }
         }
         AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
             lower_async_blocks_expr(inner, seq, top_decls, ctx)
@@ -3800,28 +4747,44 @@ fn lower_async_blocks_expr(
         // execution §5.3-3 forbids.
         // A variable of async-block type is the §8-② declaration-spelling
         // question, out of scope here.
-        AstExprData::Block { params, return_type, body, is_async } if *is_async => {
+        AstExprData::Block {
+            params,
+            return_type,
+            body,
+            is_async,
+        } if *is_async => {
             let line = e.line;
             let col = e.col;
             let params = std::mem::take(params);
             let return_type = return_type.take();
             let body = body.take();
-            let thunk_name = format!("jeti_async_block_{}", seq);
+            let thunk_name = format!("tuzo_async_block_{}", seq);
             *seq += 1;
             // Thunk still carries the block's params (the body references
             // them through the frame); it just never gets CALLED here.
-            let return_type = elided_block_return_type(return_type, body.as_deref(), ctx, line, col);
+            let return_type =
+                elided_block_return_type(return_type, body.as_deref(), ctx, line, col);
             let captures = async_block_captures(&params, body.as_deref(), ctx);
             let mut thunk_params = params.clone();
             thunk_params.extend(captures.iter().map(|(n, t)| (t.clone(), n.clone())));
-            build_async_block_thunk(&thunk_name, &thunk_params, return_type.as_deref(), body, top_decls, ctx);
+            build_async_block_thunk(
+                &thunk_name,
+                &thunk_params,
+                return_type.as_deref(),
+                body,
+                top_decls,
+                ctx,
+            );
             ctx.async_block_fns.insert(thunk_name.clone());
             ctx.block_ret_obj.insert(
                 thunk_name.clone(),
                 return_type.as_deref().map_or(false, type_is_object),
             );
             *e = AstExpr {
-                kind: AstExprKind::Cast, expr_type: None, line, col,
+                kind: AstExprKind::Cast,
+                expr_type: None,
+                line,
+                col,
                 data: AstExprData::Cast {
                     target_type: AstType::new(TypePrim::Void),
                     expr: Box::new(int_expr(0, line, col)),
@@ -3839,7 +4802,11 @@ fn lower_async_blocks_expr(
         // block. The async-block arm above owns `is_async: true`; bodies of
         // bridged/IIFE async blocks were already lowered before their thunk
         // is built, so only sync bodies need walking here.
-        AstExprData::Block { body: Some(b), is_async: false, .. } => {
+        AstExprData::Block {
+            body: Some(b),
+            is_async: false,
+            ..
+        } => {
             lower_async_blocks_stmt(b, seq, top_decls, ctx);
         }
         _ => {}
@@ -3850,7 +4817,7 @@ fn lower_async_blocks_expr(
 /// the block's declared parameters (elaborator-normalized AST types); `body`
 /// is the original block body (awaits still in AST form). The thunk's
 /// trailing hidden param captures `self`; the body delegates to the M2
-/// machinery (frame struct + `jeti_async_state_…` entry + lazy driver), with
+/// machinery (frame struct + `tuzo_async_state_…` entry + lazy driver), with
 /// `self` sourced from the capture parameter.
 fn build_async_block_thunk(
     thunk_name: &str,
@@ -3866,8 +4833,8 @@ fn build_async_block_thunk(
     // Thunk params: block params + hidden self capture (trailing), as a
     // CstParam chain — the same shape the M2 param extraction
     // (desugar_method_m2) consumes. Built by reverse fold.
-    let mut next: Option<Box<jeti_cst::CstParam>> = Some(Box::new(jeti_cst::CstParam {
-        name: Some("__jeti_self_cap".to_string()),
+    let mut next: Option<Box<tuzo_cst::CstParam>> = Some(Box::new(tuzo_cst::CstParam {
+        name: Some("__tuzo_self_cap".to_string()),
         par_type: Some(Box::new({
             let mut t = AstType::new(TypePrim::Named);
             t.name = Some("NPObject".to_string());
@@ -3879,7 +4846,7 @@ fn build_async_block_thunk(
         attributes: Vec::new(),
     }));
     for (pt, pn) in params.iter().rev() {
-        next = Some(Box::new(jeti_cst::CstParam {
+        next = Some(Box::new(tuzo_cst::CstParam {
             name: Some(pn.clone()),
             par_type: Some(Box::new(pt.to_cst_type())),
             external_name: None,
@@ -3914,7 +4881,7 @@ fn build_async_block_thunk(
         ctx.local_classes = locals;
     }
     // The thunk's hidden capture param is the task's self_obj, so block-body
-    // `self` flows through the same `__jeti_task->self_obj` rewrite as method
+    // `self` flows through the same `__tuzo_task->self_obj` rewrite as method
     // bodies — pass the enclosing class for the typed-self cast too.
     let self_cls = ctx.current_class.clone();
     desugar_method_m2(
@@ -3924,21 +4891,24 @@ fn build_async_block_thunk(
         top_decls,
         return_type,
         ctx,
-        "__jeti_self_cap",
+        "__tuzo_self_cap",
         self_cls.as_deref(),
     );
 
     let thunk_decl = AstDecl {
         kind: AstDeclKind::Function,
         name: Some(thunk_name.to_string()),
-        line, col,
+        line,
+        col,
         data: AstDeclData::Function {
             func_sym: None,
-            return_type: Some(Box::new(jeti_task_ptr_type())),
+            return_type: Some(Box::new(tuzo_task_ptr_type())),
             params: head,
             body: Some(Box::new(*driver_body)),
             has_variadic: false,
-            is_static: false, name_line: 0, name_col: 0,
+            is_static: false,
+            name_line: 0,
+            name_col: 0,
             throws: None,
             async_marker: false,
         },

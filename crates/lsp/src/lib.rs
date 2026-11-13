@@ -1,4 +1,4 @@
-//! Minimal Language Server for Jeti — plan 阶段 6 of
+//! Minimal Language Server for Tuzo — plan 阶段 6 of
 //! `docs/plans/source_locations_debug_lsp_plan.md`.
 //!
 //! Scope of this skeleton, deliberately small and honest:
@@ -12,7 +12,7 @@
 //!   edits are therefore coalesced into one front-end run; the publish always
 //!   carries the state the buffer settled on, never an intermediate one.
 //! - Diagnostics come from the compiler's own front end
-//!   ([`jetic::pipeline::Pipeline::analyze`]), so they are the same
+//!   ([`tuzoc::pipeline::Pipeline::analyze`]), so they are the same
 //!   parser/binder/elaborator/checker/async findings the CLI reports — never a
 //!   second, drifting linter.
 //! - Positions cross the boundary exactly once, through the shared span model
@@ -29,9 +29,9 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use jeti_cst::diagnostic::{Diagnostic, Severity};
-use jeti_cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
-use jetic::pipeline::Pipeline;
+use tuzo_cst::diagnostic::{Diagnostic, Severity};
+use tuzo_cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
+use tuzoc::pipeline::Pipeline;
 use serde_json::{json, Value};
 
 use crate::index::{typed_name_at, typed_name_range, Resolved};
@@ -176,7 +176,7 @@ pub(crate) fn same_file(a: &str, b: &str) -> bool {
 /// What an analysis runs with.
 ///
 /// The switches mirror the CLI's own flags, because the editor must report what
-/// the user's build actually accepts: a project compiled with `-fno-jeti-arc`
+/// the user's build actually accepts: a project compiled with `-fno-tuzo-arc`
 /// (MRC) must not be told that `[_x release]` is an ARC error. Only switches
 /// that change *diagnostics* are here — codegen and linking are not the editor's
 /// business.
@@ -184,7 +184,7 @@ pub(crate) fn same_file(a: &str, b: &str) -> bool {
 pub struct AnalysisOptions {
     /// `#import` search path (`--include`).
     pub search_dirs: Vec<String>,
-    /// `-fno-jeti-arc`: analyze in MRC mode.
+    /// `-fno-tuzo-arc`: analyze in MRC mode.
     pub no_arc: bool,
     /// `-fno-checker`: parse, bind and elaborate, but skip the type checker.
     pub no_checker: bool,
@@ -202,7 +202,7 @@ impl Default for AnalysisOptions {
             no_arc: false,
             no_checker: false,
             no_inlay_hints: false,
-            eh_checked: jetic::pipeline::DEFAULT_EH_CHECKED,
+            eh_checked: tuzoc::pipeline::DEFAULT_EH_CHECKED,
         }
     }
 }
@@ -217,7 +217,7 @@ impl Default for AnalysisOptions {
 /// which is why the server passes `None`).
 ///
 /// Understood: `-I DIR` / `-IDIR` / `--include DIR`, `-eh <checked|legacy|sjlj>`,
-/// `-fno-jeti-arc`, `-fno-checker`, `-fno-inlay-hints`. Everything else is
+/// `-fno-tuzo-arc`, `-fno-checker`, `-fno-inlay-hints`. Everything else is
 /// ignored — including the value of `-o`, so an output path can never be
 /// mistaken for a directory.
 pub fn apply_flags(
@@ -260,7 +260,7 @@ pub fn apply_flags(
                 index += 2;
                 continue;
             }
-            "fno-jeti-arc" | "no-arc" => options.no_arc = true,
+            "fno-tuzo-arc" | "no-arc" => options.no_arc = true,
             "fno-checker" | "no-checker" => options.no_checker = true,
             "fno-inlay-hints" | "no-inlay-hints" => options.no_inlay_hints = true,
             _ => {
@@ -286,7 +286,9 @@ pub fn apply_flags(
 fn names_the_same_file(argument: &str, source: &str) -> bool {
     let (argument, source) = (std::path::Path::new(argument), std::path::Path::new(source));
     argument == source
-        || argument.file_name().is_some_and(|name| Some(name) == source.file_name())
+        || argument
+            .file_name()
+            .is_some_and(|name| Some(name) == source.file_name())
 }
 
 /// Diagnostics for `path` with `text` as its content, in LSP wire shape.
@@ -300,7 +302,10 @@ pub fn diagnostics_for(
     search_dirs: &[String],
     text_of: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<Value> {
-    let options = AnalysisOptions { search_dirs: search_dirs.to_vec(), ..Default::default() };
+    let options = AnalysisOptions {
+        search_dirs: search_dirs.to_vec(),
+        ..Default::default()
+    };
     analyze_for_editor(path, text, &options, text_of).diagnostics
 }
 
@@ -312,6 +317,12 @@ pub struct AnalyzedDocument {
     /// Symbol index for `textDocument/documentSymbol` and
     /// `textDocument/definition`. Empty when the front end produced no AST.
     pub index: SymbolIndex,
+    /// Files the preprocessor ACTUALLY read for this run, the analyzed
+    /// document itself excluded. The server uses this to re-analyze open
+    /// documents that import a file which just changed: without it, editing a
+    /// shared header leaves every dependent's diagnostics frozen on the old
+    /// header text.
+    pub deps: Vec<String>,
 }
 
 /// File content for positions: an open buffer first (the editor's version, even
@@ -336,7 +347,7 @@ pub fn analyze_for_editor(
     pipeline.eh_checked = options.eh_checked;
     // The editor shows the `-Wall` family the way clangd does — an unused
     // variable has to be visible while you type, so there is no flag to pass.
-    // This is the editor's own choice, not a compiler default: `jetic` on the
+    // This is the editor's own choice, not a compiler default: `tuzoc` on the
     // command line stays silent without `-Wall`.
     pipeline.wall = true;
     let analysis = pipeline.analyze_document(text, path);
@@ -365,7 +376,23 @@ pub fn analyze_for_editor(
         Some(ast) => SymbolIndex::build(ast, &analysis.source_map, &resolve, path),
         None => SymbolIndex::default(),
     };
-    AnalyzedDocument { diagnostics, index }
+    // The registry holds every file the preprocessor opened, with the path
+    // spelling resolution used (`#import <Foundation/Foundation.htu>` and a
+    // relative sibling import both land here). Excluding the document itself
+    // keeps the dependent set to the files whose edits invalidate this run.
+    let deps = analysis
+        .source_map
+        .registry()
+        .files
+        .iter()
+        .map(|file| file.path.clone())
+        .filter(|dep| !same_file(dep, path))
+        .collect();
+    AnalyzedDocument {
+        diagnostics,
+        index,
+        deps,
+    }
 }
 
 /// Search path for `#import`: the document's own directory first — a sibling
@@ -455,7 +482,7 @@ pub fn diagnostic_to_json(
     json!({
         "range": range_json(range),
         "severity": severity_code(diagnostic.severity),
-        "source": "jeti",
+        "source": "tuzo",
         "message": sentence_case(&diagnostic.message),
     })
 }
@@ -512,7 +539,7 @@ fn severity_code(severity: Severity) -> u8 {
     match severity {
         Severity::Error => 1,
         Severity::Warning => 2,
-        // LSP numbers: 1 error, 2 warning, 3 information, 4 hint. Jeti's `note`
+        // LSP numbers: 1 error, 2 warning, 3 information, 4 hint. Tuzo's `note`
         // annotates a primary diagnostic, which is information, not a hint.
         Severity::Note => 3,
     }
@@ -539,6 +566,15 @@ pub struct Server {
     /// Symbol index per open document, refreshed by the same analysis run that
     /// produced the last published diagnostics.
     indexes: HashMap<String, SymbolIndex>,
+    /// Files each open document's last analysis read (see
+    /// [`AnalyzedDocument::deps`]). Keyed by URI; the values are the import
+    /// targets whose edits make that document's diagnostics stale.
+    deps: HashMap<String, Vec<String>>,
+    /// The last analysis of each document: the text fingerprint it ran on and
+    /// the diagnostics it published. A change that lands back on that same text
+    /// (an undo, or a client re-sending the whole buffer on save) republishes
+    /// these instead of buying another front-end run.
+    last_analysis: HashMap<String, (u64, Vec<Value>)>,
     /// What each analysis runs with: search path plus the compiler switches
     /// that change diagnostics.
     options: AnalysisOptions,
@@ -559,17 +595,30 @@ pub struct Server {
 
 /// The wall clock, as [`Server::clock`] reads it.
 fn system_now() -> Duration {
-    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or(Duration::ZERO)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or(Duration::ZERO)
+}
+
+/// Fingerprint of a buffer's text, used only to recognise "the last analysis
+/// already ran on exactly this text". It is not an identity across runs and
+/// never leaves the server.
+fn text_hash(text: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    std::hash::Hash::hash(text, &mut hasher);
+    std::hash::Hasher::finish(&hasher)
 }
 
 impl Server {
     /// An empty [`AnalysisOptions`] is the CLI's default setup (its search path,
-    /// ARC on, `-eh checked`, checker on), so a plain `jeti-lsp` behaves like
-    /// `jetic` does in that directory.
+    /// ARC on, `-eh checked`, checker on), so a plain `tuzo-lsp` behaves like
+    /// `tuzoc` does in that directory.
     pub fn new(options: AnalysisOptions) -> Self {
         Server {
             docs: HashMap::new(),
             indexes: HashMap::new(),
+            deps: HashMap::new(),
+            last_analysis: HashMap::new(),
             options,
             config: config::ConfigCache::default(),
             root: None,
@@ -689,7 +738,7 @@ impl Server {
                         "inlayHintProvider": { "resolveProvider": false },
                     },
                     "serverInfo": {
-                        "name": "jeti-lsp",
+                        "name": "tuzo-lsp",
                         "version": env!("CARGO_PKG_VERSION"),
                     },
                 }),
@@ -730,6 +779,7 @@ impl Server {
                 // quiet for the quiet period and the next message arrives
                 // (`flush_due`), so a burst of keystrokes is one analysis.
                 let now = self.now();
+                let mut changed_path: Option<String> = None;
                 if let (Some(changes), Some(doc)) = (changes, self.docs.get_mut(uri)) {
                     let mut changed = false;
                     for change in changes {
@@ -739,6 +789,22 @@ impl Server {
                     }
                     if changed {
                         doc.dirty_since = Some(now);
+                        changed_path = Some(doc.path.clone());
+                    }
+                }
+                // Open documents that IMPORT what was just edited are stale
+                // too: their published diagnostics were produced against the
+                // old text, and no other message would refresh them. Mark them
+                // due on the same quiet period so one settle covers the whole
+                // import graph.
+                if let Some(path) = changed_path {
+                    for dependent in self.dependents_of(&path) {
+                        if dependent == uri {
+                            continue;
+                        }
+                        if let Some(doc) = self.docs.get_mut(&dependent) {
+                            doc.dirty_since.get_or_insert(now);
+                        }
                     }
                 }
                 Vec::new()
@@ -750,6 +816,8 @@ impl Server {
                     .unwrap_or("");
                 self.docs.remove(uri);
                 self.indexes.remove(uri);
+                self.deps.remove(uri);
+                self.last_analysis.remove(uri);
                 // Diagnostics are owned by the server: clearing them is how the
                 // client is told they are stale.
                 vec![publish_empty(uri)]
@@ -921,9 +989,29 @@ impl Server {
                     // The declaration index only answers for file-level
                     // symbols. Everything else the editor parks a cursor on —
                     // a local/parameter/ivar (`sp` in `sp.label = nil`), a
-                    // builtin type keyword (`int`, `SEL`), a Jeti keyword
+                    // builtin type keyword (`int`, `SEL`), a Tuzo keyword
                     // (`@interface`), a C17 library function the passthrough
                     // headers declare (`printf`) — still deserves a card.
+                    // A C string literal is not a name, so none of the name
+                    // paths below can answer for a cursor parked inside `"…"`.
+                    // It still has a type, and the card reports the whole
+                    // literal — including the `range`, so the editor highlights
+                    // `"2.7 box %s\n"` as one unit rather than the word under
+                    // the cursor (that is what made it look like the string
+                    // had been split into pieces).
+                    if hover.is_null() {
+                        if let Some((range, bytes)) =
+                            index::string_literal_at(&doc.text, position)
+                        {
+                            hover = json!({
+                                "contents": {
+                                    "kind": "markdown",
+                                    "value": string_literal_markdown(bytes),
+                                },
+                                "range": range_json(range),
+                            });
+                        }
+                    }
                     if hover.is_null() {
                         if let Some(markdown) = self.fallback_hover(index, &doc.text, position) {
                             hover = json!({
@@ -942,7 +1030,7 @@ impl Server {
                 // path the diagnostics ran with — a project's compile_flags.txt
                 // `-I` dirs must reach the resolver too, or a header the
                 // analysis accepts shows no underline (probe-verified:
-                // `LibUI.hje` under `examples/03_LibUI/compile_flags.txt`).
+                // `LibUI.htu` under `examples/03_LibUI/compile_flags.txt`).
                 let links = self
                     .docs
                     .get(uri)
@@ -1108,7 +1196,7 @@ impl Server {
             "textDocument/inlayHint" => {
                 let uri = request_uri(message);
                 // Clone path/text out first: `effective_options` borrows the
-                // server mutably, and the runtime surface (`"jeti/runtime.h"`)
+                // server mutably, and the runtime surface (`"tuzo/runtime.h"`)
                 // is reachable only through the document's own `-I` dirs.
                 let result = match self.docs.get(uri).map(|doc| (doc.path.clone(), doc.text.clone())) {
                     Some((path, text)) => {
@@ -1186,19 +1274,46 @@ impl Server {
             .docs
             .iter()
             .filter(|(_, doc)| {
-                doc.dirty_since.is_some_and(|since| since + self.quiet_period <= now)
+                doc.dirty_since
+                    .is_some_and(|since| since + self.quiet_period <= now)
             })
             .map(|(uri, _)| uri.clone())
             .collect();
-        due.into_iter().flat_map(|uri| {
-            let messages = self.publish_and_index(&uri);
-            // That analysis is the one the edit waited for: clear the mark,
-            // or every following message would re-run and re-publish it.
-            if let Some(doc) = self.docs.get_mut(&uri) {
-                doc.dirty_since = None;
-            }
-            messages
-        }).collect()
+        due.into_iter()
+            .flat_map(|uri| {
+                // A change that landed back on the text the last analysis already
+                // ran on (an undo, or a client re-sending the whole buffer on
+                // save) needs no front-end run — but the editor still has to be
+                // told the settled state, so republish the cached result.
+                let cached = match (self.docs.get(&uri), self.last_analysis.get(&uri)) {
+                    (Some(doc), Some((hash, published))) if text_hash(&doc.text) == *hash => {
+                        Some(published.clone())
+                    }
+                    _ => None,
+                };
+                let messages = match cached {
+                    Some(diagnostics) => publish_messages(&uri, diagnostics),
+                    None => self.publish_and_index(&uri),
+                };
+                // That analysis is the one the edit waited for: clear the mark,
+                // or every following message would re-run and re-publish it.
+                if let Some(doc) = self.docs.get_mut(&uri) {
+                    doc.dirty_since = None;
+                }
+                messages
+            })
+            .collect()
+    }
+
+    /// URIs of open documents whose last analysis read `path`. Editing that
+    /// file leaves their published results describing the old text, and no
+    /// other message would ever refresh them.
+    fn dependents_of(&self, path: &str) -> Vec<String> {
+        self.deps
+            .iter()
+            .filter(|(_, files)| files.iter().any(|dep| same_file(dep, path)))
+            .map(|(uri, _)| uri.clone())
+            .collect()
     }
 
     /// Analyze `uri` and keep the index, so publishing is the only place the
@@ -1219,21 +1334,13 @@ impl Server {
             analyze_for_editor(&doc.path, &doc.text, &options, &text_of)
         };
         self.indexes.insert(uri.to_string(), analyzed.index);
-        // Ask the client to re-fetch the tokens it may have cached while this
-        // document's first analysis was still running (a reloaded window
-        // reopening its tabs): only this request makes VS Code fetch again.
-        let diagnostics = json!({
-            "jsonrpc": "2.0",
-            "method": "textDocument/publishDiagnostics",
-            "params": { "uri": uri, "diagnostics": analyzed.diagnostics },
-        });
-        let refresh = json!({
-            "jsonrpc": "2.0",
-            "id": format!("semantic-tokens-refresh:{uri}"),
-            "method": "workspace/semanticTokens/refresh",
-            "params": Value::Null,
-        });
-        vec![diagnostics, refresh]
+        self.deps.insert(uri.to_string(), analyzed.deps);
+        if let Some(doc) = self.docs.get(uri) {
+            let hash = text_hash(&doc.text);
+            self.last_analysis
+                .insert(uri.to_string(), (hash, analyzed.diagnostics.clone()));
+        }
+        publish_messages(uri, analyzed.diagnostics)
     }
 
     /// The options one document is analyzed with: the server's own, refined by
@@ -1249,7 +1356,7 @@ impl Server {
     /// Text of any open document, by path (open buffers shadow disk).
     /// Hover answers the declaration index cannot give: locals/params/ivars
     /// (the scopes the completion machinery already walks), builtin type
-    /// keywords, Jeti keywords, and the C17 library surface the passthrough
+    /// keywords, Tuzo keywords, and the C17 library surface the passthrough
     /// headers declare. Order matters: a real declaration beats a local, a
     /// local beats a keyword card, a keyword beats the library guess.
     fn fallback_hover(
@@ -1269,7 +1376,7 @@ impl Server {
                 if let Some(decl) = text.lines().nth(line as usize - 1) {
                     let decl = decl.trim();
                     if !decl.is_empty() {
-                        markdown.push_str(&format!("\n\n```jeti\n{decl}\n```"));
+                        markdown.push_str(&format!("\n\n```tuzo\n{decl}\n```"));
                     }
                 }
                 markdown.push_str(&format!("\n\n_Declared in this file, line {line}_"));
@@ -1279,7 +1386,7 @@ impl Server {
         if let Some(markdown) = builtin_type_markdown(&word) {
             return Some(markdown);
         }
-        if let Some(markdown) = jeti_keyword_markdown(&word) {
+        if let Some(markdown) = tuzo_keyword_markdown(&word) {
             return Some(markdown);
         }
         // The passthrough C surface, extracted from the real toolchain —
@@ -1295,12 +1402,7 @@ impl Server {
     /// table. Titles follow clangd's (`function`, `type-alias`, `macro`); a
     /// typedef's `Type:` is the resolved chain terminal; a macro card shows
     /// the real `#define` and the expansion with this use's arguments.
-    fn c_library_markdown(
-        &self,
-        word: &str,
-        text: &str,
-        position: LspPosition,
-    ) -> Option<String> {
+    fn c_library_markdown(&self, word: &str, text: &str, position: LspPosition) -> Option<String> {
         let table = cheader::signatures_for(&index::SymbolIndex::c_headers_in(text), &[]);
         // A real declaration beats a macro *spelling* (macOS fortify defines
         // `memset(...)` as a macro, but clangd's card shows the prototype);
@@ -1326,37 +1428,44 @@ impl Server {
                 // clangd shows the resolved terminal, not the alias one hop
                 // away (`va_list` → `char *`).
                 cheader::DeclKind::Typedef => {
-                    markdown
-                        .push_str(&format!("\n\nType: {}", table.resolve_type(&decl.type_spelling)));
+                    markdown.push_str(&format!(
+                        "\n\nType: {}",
+                        table.resolve_type(&decl.type_spelling)
+                    ));
                 }
                 cheader::DeclKind::Variable => {
                     markdown.push_str(&format!("\n\nType: {}", decl.type_spelling));
                 }
             }
-            markdown.push_str(&format!("\n\n```jeti\n{}\n```", decl.label));
+            markdown.push_str(&format!("\n\n```tuzo\n{}\n```", decl.label));
             return Some(markdown);
         }
         let macro_def = table.macro_def(word)?;
         let spelling = if macro_def.params.is_empty() {
             format!("#define {word} {}", macro_def.body)
         } else {
-            format!("#define {word}({}) {}", macro_def.params.join(", "), macro_def.body)
+            format!(
+                "#define {word}({}) {}",
+                macro_def.params.join(", "),
+                macro_def.body
+            )
         };
         let mut markdown = format!("**macro** `{word}`");
         markdown.push_str(&format!("\n\nprovided by `<{}>`", macro_def.header));
-        markdown.push_str(&format!("\n\n```jeti\n{spelling}\n```"));
+        markdown.push_str(&format!("\n\n```tuzo\n{spelling}\n```"));
         // The expansion with this use's actual arguments — only when the
         // cursor sits on a call-shaped use (`va_start(ap, fmt)`), never on a
         // bare mention.
         let args = macro_args_at(text, position, word);
         if !args.is_empty() {
             let expanded = cheader::substitute_params(&macro_def.body, &macro_def.params, &args);
-            markdown.push_str(&format!("\n\n```jeti\n// Expands to\n{expanded}\n```"));
+            markdown.push_str(&format!("\n\n```tuzo\n// Expands to\n{expanded}\n```"));
         }
         Some(markdown)
     }
 
-    fn text_of(&self) -> impl Fn(&str) -> Option<String> + '_ {        move |path: &str| {
+    fn text_of(&self) -> impl Fn(&str) -> Option<String> + '_ {
+        move |path: &str| {
             self.docs
                 .values()
                 .find(|d| same_file(&d.path, path))
@@ -1365,8 +1474,8 @@ impl Server {
     }
 
     /// The C headers a document answers from: the ones its own text includes,
-    /// plus those of every jeti file the analysis inlined into it. An umbrella
-    /// import (`#import <Foundation/Foundation.jeti>`) therefore reaches
+    /// plus those of every tuzo file the analysis inlined into it. An umbrella
+    /// import (`#import <Foundation/Foundation.tuzo>`) therefore reaches
     /// `stdint.h` and `stdarg.h` without the buffer writing a line of its own.
     fn c_headers_for(&self, uri: &str, text: &str) -> Vec<String> {
         let mut headers = SymbolIndex::c_headers_in(text);
@@ -1416,10 +1525,11 @@ impl Server {
     /// then the C driver's system dirs — finds one. A path nothing resolves
     /// still gets its range, without a target.
     fn document_links(&self, uri: &str, text: &str, search_dirs: &[String]) -> Vec<Value> {
-        let doc_dir = self
-            .docs
-            .get(uri)
-            .and_then(|d| std::path::Path::new(&d.path).parent().map(|p| p.to_string_lossy().to_string()));
+        let doc_dir = self.docs.get(uri).and_then(|d| {
+            std::path::Path::new(&d.path)
+                .parent()
+                .map(|p| p.to_string_lossy().to_string())
+        });
         let mut links = Vec::new();
         for (i, line) in text.lines().enumerate() {
             let Some((open, end, raw)) = include_span(line) else {
@@ -1444,7 +1554,12 @@ impl Server {
     /// configuration file — the same dirs the analysis ran with), and the C
     /// driver's system directories — project paths shadow system paths,
     /// clangd's precedence.
-    fn resolve_header(&self, raw: &str, doc_dir: Option<&str>, search_dirs: &[String]) -> Option<String> {
+    fn resolve_header(
+        &self,
+        raw: &str,
+        doc_dir: Option<&str>,
+        search_dirs: &[String],
+    ) -> Option<String> {
         let mut dirs: Vec<String> = Vec::new();
         if let Some(d) = doc_dir {
             dirs.push(d.to_string());
@@ -1516,6 +1631,27 @@ fn publish_empty(uri: &str) -> Value {
     })
 }
 
+/// The pair an analysis result is announced with: the diagnostics themselves,
+/// then the semantic-tokens refresh. The refresh asks the client to re-fetch
+/// tokens it may have cached while this document's first analysis was still
+/// running (a reloaded window reopening its tabs) — only this request makes VS
+/// Code fetch again. Shared with the cached path, which announces a result
+/// without re-running the front end.
+fn publish_messages(uri: &str, diagnostics: Vec<Value>) -> Vec<Value> {
+    let publish = json!({
+        "jsonrpc": "2.0",
+        "method": "textDocument/publishDiagnostics",
+        "params": { "uri": uri, "diagnostics": diagnostics },
+    });
+    let refresh = json!({
+        "jsonrpc": "2.0",
+        "id": format!("semantic-tokens-refresh:{uri}"),
+        "method": "workspace/semanticTokens/refresh",
+        "params": Value::Null,
+    });
+    vec![publish, refresh]
+}
+
 fn response(id: Option<Value>, result: Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": id.unwrap_or(Value::Null), "result": result })
 }
@@ -1537,7 +1673,10 @@ fn request_position(message: &Value) -> LspPosition {
             .and_then(Value::as_u64)
             .unwrap_or(0) as u32
     };
-    LspPosition { line: coordinate("line"), character: coordinate("character") }
+    LspPosition {
+        line: coordinate("line"),
+        character: coordinate("character"),
+    }
 }
 
 /// Hover for a name that is a namespace, not a declaration.
@@ -1559,6 +1698,15 @@ fn surface_completion_kind(kind: crate::cheader::SurfaceKind) -> u8 {
     }
 }
 
+/// clangd's card for a C string literal: the inferred array type and its size
+/// in bytes. Hovering `printf("…")`'s format string now answers something
+/// instead of nothing, which is the counterpart of the literal never being a
+/// variable (the format check reads that text, so the editor should say what
+/// it is).
+fn string_literal_markdown(bytes: usize) -> String {
+    format!("**string-literal**\n\nType: char[{bytes}]\n\nSize: {bytes} bytes\n")
+}
+
 fn namespace_markdown(name: &str) -> String {
     format!(
         "**namespace** `{name}`\n\n_Contents are indexed; the `@namespace` block itself is flattened \
@@ -1570,6 +1718,9 @@ fn namespace_markdown(name: &str) -> String {
 /// UTF-16 code units; `SourceFile::lsp_to_offset` does the one conversion
 /// the boundary rules allow, then the scan walks plain bytes.
 fn word_at(text: &str, position: LspPosition) -> Option<String> {
+    if !index::code_word_at(text, position) {
+        return None;
+    }
     let offset = SourceFile::lsp_to_offset(text, position)?;
     let bytes = text.as_bytes();
     let mut start = offset.min(bytes.len());
@@ -1588,13 +1739,17 @@ fn word_at(text: &str, position: LspPosition) -> Option<String> {
     while end < bytes.len() && is_word_byte(bytes[end]) {
         end += 1;
     }
-    // An `@` immediately before the word makes it a Jeti keyword
+    // An `@` immediately before the word makes it a Tuzo keyword
     // (`@interface`) — one token for hover purposes. The slice keeps the
     // word only; the `@` is prepended explicitly (shifting `start` would
     // double it — the slice would already carry the `@`).
     let at = start > 0 && bytes[start - 1] == b'@';
     let word = &text[start..end];
-    Some(if at { format!("@{word}") } else { word.to_string() })
+    Some(if at {
+        format!("@{word}")
+    } else {
+        word.to_string()
+    })
 }
 
 fn is_word_byte(b: u8) -> bool {
@@ -1701,9 +1856,9 @@ fn builtin_type_markdown(word: &str) -> Option<String> {
     Some(format!("**`{name}`**\n\n{desc}"))
 }
 
-/// Jeti keyword cards for the `@` family (clangd shows nothing there; the
+/// Tuzo keyword cards for the `@` family (clangd shows nothing there; the
 /// language server should at least say what the construct is).
-fn jeti_keyword_markdown(word: &str) -> Option<String> {
+fn tuzo_keyword_markdown(word: &str) -> Option<String> {
     let (name, desc) = match word {
         "@interface" => ("@interface", "class/protocol declaration: methods, ivars, properties; members are implemented in @implementation"),
         "@implementation" => ("@implementation", "class implementation: method bodies live here; may be split from @interface across files (the owner TU holds the metadata)"),
@@ -1737,8 +1892,11 @@ fn hover_markdown(
     signature: Option<&index::Signature>,
     resolve: &dyn Fn(&str) -> Option<String>,
 ) -> String {
-    let mut markdown = format!("**{}** `{}`", kind_name(location.kind), location.name);
-    if !location.detail.is_empty() && location.detail != location.name {
+    let method_detail = location.kind == index::kind::METHOD
+        && (location.detail == format!("+ {}", location.name)
+            || location.detail == format!("- {}", location.name));
+    let mut markdown = format!("**{}** `{}`", kind_name_for(location), location.name);
+    if !location.detail.is_empty() && location.detail != location.name && !method_detail {
         markdown.push_str(&format!(" · {}", location.detail));
     }
     markdown.push('\n');
@@ -1766,7 +1924,7 @@ fn hover_markdown(
     }
     if let Some(text) = resolve(&location.path) {
         if let Some(snippet) = declaration_text(&text, location.range) {
-            markdown.push_str(&format!("\n```jeti\n{snippet}\n```\n"));
+            markdown.push_str(&format!("\n```tuzo\n{snippet}\n```\n"));
         }
     }
     markdown.push_str(&format!(
@@ -1833,7 +1991,10 @@ fn include_span(line: &str) -> Option<(usize, usize, String)> {
         return None;
     }
     let after_hash = trimmed[1..].trim_start();
-    let keyword: String = after_hash.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+    let keyword: String = after_hash
+        .chars()
+        .take_while(|c| c.is_ascii_alphabetic())
+        .collect();
     if keyword != "include" && keyword != "import" {
         return None;
     }
@@ -1859,13 +2020,13 @@ fn header_hover_markdown(text: &str, position: LspPosition) -> Option<String> {
     if path.is_empty() {
         return None;
     }
-    let kind_word = if path.ends_with(".hje") || path.ends_with(".jeti") {
-        "Jeti header — inlined by the preprocessor from the `#import` search path"
+    let kind_word = if path.ends_with(".htu") || path.ends_with(".tuzo") {
+        "Tuzo header — inlined by the preprocessor from the `#import` search path"
     } else {
-        "C header — passed through to the C compiler; jetic does not parse C headers"
+        "C header — passed through to the C compiler; tuzoc does not parse C headers"
     };
     let mut markdown = format!("**header** `{path}`\n\n{kind_word}");
-    markdown.push_str(&format!("\n\n```jeti\n{}\n```", line.trim()));
+    markdown.push_str(&format!("\n\n```tuzo\n{}\n```", line.trim()));
     Some(markdown)
 }
 
@@ -1884,7 +2045,7 @@ fn field_hover_markdown(
     let mut markdown = format!("**field** `{name}` · in `{kind_word} {}`", fref.struct_name);
     markdown.push_str(&format!("\n\nType: {}", field.type_spelling));
     if field.size > 0 {
-        let mut line = format!("Size: {}", jeti_layout::field_size_text(field));
+        let mut line = format!("Size: {}", tuzo_layout::field_size_text(field));
         if field.bit_width.is_none() && field.alignment > 0 {
             line.push_str(&format!(", alignment {} bytes", field.alignment));
         }
@@ -1897,7 +2058,7 @@ fn field_hover_markdown(
             .map(str::trim)
             .filter(|d| !d.is_empty())
         {
-            markdown.push_str(&format!("\n\n```jeti\n{decl}\n```"));
+            markdown.push_str(&format!("\n\n```tuzo\n{decl}\n```"));
         }
     }
     markdown.push_str(&format!(
@@ -1914,7 +2075,10 @@ fn field_hover_markdown(
 /// one.
 fn member_use_markdown(member: &index::MemberUse, name: &str) -> String {
     let kind_word = if member.is_union { "union" } else { "struct" };
-    let mut markdown = format!("**field** `{name}` · in `{kind_word} {}`", member.struct_name);
+    let mut markdown = format!(
+        "**field** `{name}` · in `{kind_word} {}`",
+        member.struct_name
+    );
     if !member.type_spelling.is_empty() {
         markdown.push_str(&format!("\n\nType: {}", member.type_spelling));
     }
@@ -1928,22 +2092,26 @@ fn member_use_markdown(member: &index::MemberUse, name: &str) -> String {
 /// declaration snippet stays, because it is what makes the card recognizable.
 fn hover_markdown_with_layout(
     location: &Location,
-    layout: Option<&jeti_layout::StructLayout>,
+    layout: Option<&tuzo_layout::StructLayout>,
     aliased: Option<&String>,
     resolve: &dyn Fn(&str) -> Option<String>,
 ) -> String {
-    let kind_word = if location.detail == "union" { "union" } else { "struct" };
+    let kind_word = if location.detail == "union" {
+        "union"
+    } else {
+        "struct"
+    };
     let mut markdown = format!("**{kind_word}** `{}`", location.name);
     markdown.push_str("\n\n");
     if let Some(l) = layout {
-        markdown.push_str(&jeti_layout::hover_body(l));
+        markdown.push_str(&tuzo_layout::hover_body(l));
         markdown.push_str("\n\n");
     } else if let Some(target) = aliased {
         markdown.push_str(&format!("typedef — aliases `{target}`\n\n"));
     }
     if let Some(text) = resolve(&location.path) {
         if let Some(snippet) = declaration_text(&text, location.range) {
-            markdown.push_str(&format!("```jeti\n{snippet}\n```\n"));
+            markdown.push_str(&format!("```tuzo\n{snippet}\n```\n"));
         }
     }
     markdown.push_str(&format!(
@@ -2004,6 +2172,22 @@ fn kind_name(kind: u8) -> &'static str {
     }
 }
 
+/// The hover card's kind word. [`kind_name`] alone cannot separate a class
+/// method from an instance one — both index as [`index::kind::METHOD`]. What
+/// does separate them is the declaration marker a method's `detail` carries
+/// (`+ make` / `- run`), which is the `+`/`-` the source itself is written
+/// with. A method entry without that marker keeps the plain word.
+fn kind_name_for(location: &Location) -> &'static str {
+    if location.kind != index::kind::METHOD {
+        return kind_name(location.kind);
+    }
+    match location.detail.chars().next() {
+        Some('+') => "class-method",
+        Some('-') => "instance-method",
+        _ => "method",
+    }
+}
+
 fn error_response(id: Value, code: i64, message: &str) -> Value {
     json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } })
 }
@@ -2030,8 +2214,8 @@ pub(crate) fn non_unused_diagnostics(produced: &[Value]) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::ReceiverInfo;
     use crate::index::selector_part_matches;
+    use crate::index::ReceiverInfo;
 
     /// Timing probe for the large generated-C regression: times the three
     /// LSP-path components (front end, per-diagnostic JSON, index build) on
@@ -2050,7 +2234,7 @@ mod tests {
             .expect("timing thread panicked");
     }
 
-    /// A deterministic, self-contained stand-in for jeti-generated C: functions
+    /// A deterministic, self-contained stand-in for tuzo-generated C: functions
     /// whose bodies carry the vtable-dispatch statement expressions and cast
     /// chains the LSP path must project. Sized by `functions` (≈5 lines each),
     /// so the timing guard needs no /tmp fixture and runs in every checkout.
@@ -2064,7 +2248,7 @@ mod tests {
         for i in 0..functions {
             s.push_str(&format!(
                 "struct Synth{i} {{ int a; int b; }};\n\
-                 static int jeti_synth_{i}(NPObject * o, int a, int b) {{\n    \
+                 static int tuzo_synth_{i}(NPObject * o, int a, int b) {{\n    \
                  int t = o->tag + a * b + {i};\n    \
                  if (t > {i}) {{ t = t - a; }}\n    \
                  return t;\n}}\n"
@@ -2110,7 +2294,10 @@ mod tests {
         );
         // The editor must stay responsive: the whole LSP path for a 20k-line
         // file stays well under the quiet-period feel of a stuck window.
-        assert!(t3 - t0 < std::time::Duration::from_secs(8), "LSP path too slow");
+        assert!(
+            t3 - t0 < std::time::Duration::from_secs(8),
+            "LSP path too slow"
+        );
     }
 
     fn no_open_files() -> impl Fn(&str) -> Option<String> {
@@ -2119,9 +2306,9 @@ mod tests {
 
     #[test]
     fn uri_round_trip_keeps_spaces() {
-        let path = "/tmp/a b/ç.jeti";
+        let path = "/tmp/a b/ç.tuzo";
         let uri = path_to_uri(path);
-        assert_eq!(uri, "file:///tmp/a%20b/%C3%A7.jeti");
+        assert_eq!(uri, "file:///tmp/a%20b/%C3%A7.tuzo");
         assert_eq!(uri_to_path(&uri).as_deref(), Some(path));
         assert!(uri_to_path("https://example.com/x").is_none());
     }
@@ -2132,13 +2319,13 @@ mod tests {
         // `"` 1, `;` 1. The closing quote is 1-based byte column 23, which is
         // UTF-16 code unit 17 (é, 中 and 文 are one unit each despite 2–3 bytes).
         let text = "let a = \"héllo 中文\";";
-        let mut d = Diagnostic::error("/x.jeti", 1, 23, "example");
+        let mut d = Diagnostic::error("/x.tuzo", 1, 23, "example");
         d.end_col = Some(24);
-        let json = diagnostic_to_json(&d, "/x.jeti", text, &SourceMap::default(), &no_open_files());
+        let json = diagnostic_to_json(&d, "/x.tuzo", text, &SourceMap::default(), &no_open_files());
         assert_eq!(json["range"]["start"], json!({"line": 0, "character": 17}));
         assert_eq!(json["range"]["end"], json!({"line": 0, "character": 18}));
         assert_eq!(json["severity"], 1);
-        assert_eq!(json["source"], "jeti");
+        assert_eq!(json["source"], "tuzo");
         // The editor sentence-cases the first letter; see
         // `editor_messages_are_sentence_cased` for the CLI side.
         assert_eq!(json["message"], "Example");
@@ -2150,7 +2337,13 @@ mod tests {
         // at the start of the document rather than a fabricated column.
         let d = Diagnostic::error("", 0, 0, "boom");
         assert!(d.to_source_span().is_synthetic());
-        let json = diagnostic_to_json(&d, "/x.jeti", "let x = 1;\n", &SourceMap::default(), &no_open_files());
+        let json = diagnostic_to_json(
+            &d,
+            "/x.tuzo",
+            "let x = 1;\n",
+            &SourceMap::default(),
+            &no_open_files(),
+        );
         assert_eq!(json["range"]["start"], json!({"line": 0, "character": 0}));
         assert_eq!(json["range"]["end"], json!({"line": 0, "character": 0}));
     }
@@ -2162,7 +2355,7 @@ mod tests {
         // end, LSP character 25) — clang's `expected ';'` carets the spot
         // the fix-it would insert at (`1:26`, measured), not the offending
         // `}`. Same rule `f(1;` already followed, where the two coincide.
-        let path = "/tmp/jeti_lsp_unit/parse_err.jeti";
+        let path = "/tmp/tuzo_lsp_unit/parse_err.tuzo";
         let text = "int main(void) { return 0 }\n";
         let diags = diagnostics_for(path, text, &[], &no_open_files());
         assert!(!diags.is_empty(), "expected a parse diagnostic, got none");
@@ -2179,7 +2372,7 @@ mod tests {
     #[test]
     fn a_clean_program_has_no_diagnostics() {
         let diags = diagnostics_for(
-            "/tmp/jeti_lsp_unit/ok.jeti",
+            "/tmp/tuzo_lsp_unit/ok.tuzo",
             "int main(void) { return 0; }\n",
             &[],
             &no_open_files(),
@@ -2197,13 +2390,13 @@ mod tests {
         assert_eq!(out[0]["id"], 1);
         assert_eq!(out[0]["result"]["capabilities"]["textDocumentSync"], 1);
 
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/session.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/session.tuzo");
         let open = json!({
             "jsonrpc": "2.0",
             "method": "textDocument/didOpen",
             "params": { "textDocument": {
                 "uri": uri,
-                "languageId": "jeti",
+                "languageId": "tuzo",
                 "version": 1,
                 "text": "int main(void) { return 0 }\n",
             }},
@@ -2212,7 +2405,10 @@ mod tests {
         assert_eq!(out.len(), 2, "diagnostics plus the tokens refresh: {out:?}");
         assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
         assert_eq!(out[0]["params"]["uri"], uri);
-        assert!(!out[0]["params"]["diagnostics"].as_array().unwrap().is_empty());
+        assert!(!out[0]["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .is_empty());
         assert_eq!(out[1]["method"], "workspace/semanticTokens/refresh");
 
         // A clean edit clears them — the edit itself publishes nothing, the
@@ -2263,7 +2459,9 @@ mod tests {
             "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {},
         }));
         let capabilities = out[0]["result"]["capabilities"].clone();
-        if let Err(error) = serde_json::from_value::<lsp_types::ServerCapabilities>(capabilities.clone()) {
+        if let Err(error) =
+            serde_json::from_value::<lsp_types::ServerCapabilities>(capabilities.clone())
+        {
             panic!("capabilities rejected by lsp-types ({error}):\n{capabilities}");
         }
     }
@@ -2293,16 +2491,16 @@ mod tests {
         });
         server.quiet_period = Duration::ZERO;
 
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/shapes.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/shapes.tuzo");
         let text = "\
-#import <Foundation/Foundation.hje>
+#import <Foundation/Foundation.htu>
 static int add(int a, int b) { return a + b; }
 int use(void) { return add(1, 2); }
 ";
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": text,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
             }},
         }));
 
@@ -2311,13 +2509,17 @@ int use(void) { return add(1, 2); }
 
         // capabilities
         let init = request_result(&mut server, 1, "initialize", json!({ "capabilities": {} }));
-        if let Err(error) = serde_json::from_value::<lsp_types::ServerCapabilities>(init["capabilities"].clone()) {
+        if let Err(error) =
+            serde_json::from_value::<lsp_types::ServerCapabilities>(init["capabilities"].clone())
+        {
             panic!("capabilities rejected by lsp-types: {error}");
         }
 
         // hover — on the `add` call.
         let hover: Option<lsp_types::Hover> = serde_json::from_value(request_result(
-            &mut server, 2, "textDocument/hover",
+            &mut server,
+            2,
+            "textDocument/hover",
             json!({ "textDocument": { "uri": uri }, "position": at(2, 25) }),
         ))
         .expect("hover shape");
@@ -2325,7 +2527,9 @@ int use(void) { return add(1, 2); }
 
         // inlay hints — the whole document.
         let hints: Vec<lsp_types::InlayHint> = serde_json::from_value(request_result(
-            &mut server, 3, "textDocument/inlayHint",
+            &mut server,
+            3,
+            "textDocument/inlayHint",
             json!({ "textDocument": { "uri": uri },
                     "range": { "start": at(0, 0), "end": at(4, 0) } }),
         ))
@@ -2333,9 +2537,13 @@ int use(void) { return add(1, 2); }
         assert!(!hints.is_empty(), "expected type hints for `add`");
 
         // document symbols
-        let symbols: lsp_types::DocumentSymbolResponse =
-            serde_json::from_value(request_result(&mut server, 4, "textDocument/documentSymbol", doc()))
-                .expect("documentSymbol shape");
+        let symbols: lsp_types::DocumentSymbolResponse = serde_json::from_value(request_result(
+            &mut server,
+            4,
+            "textDocument/documentSymbol",
+            doc(),
+        ))
+        .expect("documentSymbol shape");
         let symbol_count = match symbols {
             lsp_types::DocumentSymbolResponse::Nested(symbols) => symbols.len(),
             lsp_types::DocumentSymbolResponse::Flat(symbols) => symbols.len(),
@@ -2344,12 +2552,16 @@ int use(void) { return add(1, 2); }
 
         // definition / references — on the `add` declaration.
         let _: Option<lsp_types::GotoDefinitionResponse> = serde_json::from_value(request_result(
-            &mut server, 5, "textDocument/definition",
+            &mut server,
+            5,
+            "textDocument/definition",
             json!({ "textDocument": { "uri": uri }, "position": at(1, 11) }),
         ))
         .expect("definition shape");
         let _: Option<Vec<lsp_types::Location>> = serde_json::from_value(request_result(
-            &mut server, 6, "textDocument/references",
+            &mut server,
+            6,
+            "textDocument/references",
             json!({ "textDocument": { "uri": uri }, "position": at(1, 11),
                     "context": { "includeDeclaration": true } }),
         ))
@@ -2357,43 +2569,61 @@ int use(void) { return add(1, 2); }
 
         // completion — inside the call's argument list.
         let _: Option<lsp_types::CompletionResponse> = serde_json::from_value(request_result(
-            &mut server, 7, "textDocument/completion",
+            &mut server,
+            7,
+            "textDocument/completion",
             json!({ "textDocument": { "uri": uri }, "position": at(2, 29) }),
         ))
         .expect("completion shape");
 
         // signature help — after `add(`.
         let _: Option<lsp_types::SignatureHelp> = serde_json::from_value(request_result(
-            &mut server, 8, "textDocument/signatureHelp",
+            &mut server,
+            8,
+            "textDocument/signatureHelp",
             json!({ "textDocument": { "uri": uri }, "position": at(2, 29) }),
         ))
         .expect("signatureHelp shape");
 
         // rename — prepare plus the edit itself.
         let _: Option<lsp_types::PrepareRenameResponse> = serde_json::from_value(request_result(
-            &mut server, 9, "textDocument/prepareRename",
+            &mut server,
+            9,
+            "textDocument/prepareRename",
             json!({ "textDocument": { "uri": uri }, "position": at(1, 11) }),
         ))
         .expect("prepareRename shape");
         let _: Option<lsp_types::WorkspaceEdit> = serde_json::from_value(request_result(
-            &mut server, 10, "textDocument/rename",
+            &mut server,
+            10,
+            "textDocument/rename",
             json!({ "textDocument": { "uri": uri }, "position": at(1, 11), "newName": "sum" }),
         ))
         .expect("rename shape");
 
         // document links, formatting, semantic tokens.
-        let _: Option<Vec<lsp_types::DocumentLink>> =
-            serde_json::from_value(request_result(&mut server, 11, "textDocument/documentLink", doc()))
-                .expect("documentLink shape");
+        let _: Option<Vec<lsp_types::DocumentLink>> = serde_json::from_value(request_result(
+            &mut server,
+            11,
+            "textDocument/documentLink",
+            doc(),
+        ))
+        .expect("documentLink shape");
         let _: Option<Vec<lsp_types::TextEdit>> = serde_json::from_value(request_result(
-            &mut server, 12, "textDocument/formatting",
+            &mut server,
+            12,
+            "textDocument/formatting",
             json!({ "textDocument": { "uri": uri },
                     "options": { "tabSize": 4, "insertSpaces": true } }),
         ))
         .expect("formatting shape");
-        let _: Option<lsp_types::SemanticTokens> =
-            serde_json::from_value(request_result(&mut server, 13, "textDocument/semanticTokens/full", doc()))
-                .expect("semanticTokens shape");
+        let _: Option<lsp_types::SemanticTokens> = serde_json::from_value(request_result(
+            &mut server,
+            13,
+            "textDocument/semanticTokens/full",
+            doc(),
+        ))
+        .expect("semanticTokens shape");
     }
 
     #[test]
@@ -2409,14 +2639,15 @@ int use(void) { return add(1, 2); }
             "inlayHintProvider capability missing: {out:?}"
         );
 
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/inlay.jeti");
-        let text = "int add(int a, int b) { return a + b; }\nint main(void) { return add(1, 2); }\n";
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/inlay.tuzo");
+        let text =
+            "int add(int a, int b) { return a + b; }\nint main(void) { return add(1, 2); }\n";
         let open = json!({
             "jsonrpc": "2.0",
             "method": "textDocument/didOpen",
             "params": { "textDocument": {
                 "uri": uri,
-                "languageId": "jeti",
+                "languageId": "tuzo",
                 "version": 1,
                 "text": text,
             }},
@@ -2459,13 +2690,13 @@ int use(void) { return add(1, 2); }
     fn an_at_string_argument_takes_its_hint_at_the_at_sign() {
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::ZERO;
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/at_string_inlay.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/at_string_inlay.tuzo");
         let text = "int warn(id message, int code) { return 0; }\n\
                     int main(void) { return warn(@\"bad\", 3); }\n";
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": text,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
             }},
         }));
         let out = server.handle(&json!({
@@ -2489,7 +2720,7 @@ int use(void) { return add(1, 2); }
     #[test]
     fn inlay_hints_flag_answers_with_an_empty_set() {
         // `-fno-inlay-hints` — the project-wide switch (command line,
-        // `jeti.arguments`, `compile_flags.txt`): the handler still answers
+        // `tuzo.arguments`, `compile_flags.txt`): the handler still answers
         // (the capability is advertised at initialize time, per-document
         // options cannot withdraw it), but with no hints at all.
         let mut server = Server::new(AnalysisOptions {
@@ -2498,11 +2729,11 @@ int use(void) { return add(1, 2); }
         });
         server.quiet_period = Duration::ZERO;
 
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/inlay_off.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/inlay_off.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1,
+                "uri": uri, "languageId": "tuzo", "version": 1,
                 "text": "int add(int a, int b) { return a + b; }\nint main(void) { return add(1, 2); }\n",
             }},
         }));
@@ -2517,9 +2748,9 @@ int use(void) { return add(1, 2); }
 
     #[test]
     fn runtime_inlays_reach_through_a_quoted_include() {
-        // The runtime header reaches generated code as `#include "jeti/runtime.h"`
+        // The runtime header reaches generated code as `#include "tuzo/runtime.h"`
         // and resolves only through the project's `-I` dirs. Its parameter names
-        // must still come back as inlays for `jeti_release(o)`.
+        // must still come back as inlays for `tuzo_release(o)`.
         let include = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../include");
         let mut server = Server::new(AnalysisOptions {
             search_dirs: vec![include.to_string_lossy().to_string()],
@@ -2527,8 +2758,8 @@ int use(void) { return add(1, 2); }
         });
         server.quiet_period = Duration::ZERO;
 
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/gen_runtime.c");
-        let text = "#include \"jeti/runtime.h\"\nvoid f(void) { jeti_release(o); }\n";
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/gen_runtime.c");
+        let text = "#include \"tuzo/runtime.h\"\nvoid f(void) { tuzo_release(o); }\n";
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
@@ -2558,15 +2789,15 @@ int use(void) { return add(1, 2); }
         });
         server.quiet_period = Duration::ZERO;
 
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/gen_complete.c");
-        let text = "#include \"jeti/runtime.h\"\nvoid f(void) { jeti_release(o); }\n";
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/gen_complete.c");
+        let text = "#include \"tuzo/runtime.h\"\nvoid f(void) { tuzo_release(o); }\n";
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
                 "uri": uri, "languageId": "c", "version": 1, "text": text,
             }},
         }));
-        // `jeti_rele` typed at the cursor: the prefix of a name the header
+        // `tuzo_rele` typed at the cursor: the prefix of a name the header
         // declares and the buffer itself never spells in full.
         let out = server.handle(&json!({
             "jsonrpc": "2.0", "id": 8, "method": "textDocument/completion",
@@ -2576,10 +2807,13 @@ int use(void) { return add(1, 2); }
         let items = out[0]["result"]["items"].as_array().expect("items");
         let release = items
             .iter()
-            .find(|item| item["label"] == "jeti_release")
+            .find(|item| item["label"] == "tuzo_release")
             .unwrap_or_else(|| panic!("header name missing from completions: {items:?}"));
         assert!(
-            release["detail"].as_str().unwrap_or_default().contains("jeti_release("),
+            release["detail"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("tuzo_release("),
             "prototype missing from detail: {release:?}"
         );
     }
@@ -2596,12 +2830,12 @@ int use(void) { return add(1, 2); }
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::ZERO;
 
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/local_complete.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/local_complete.tuzo");
         let text = "int main(void) {\n    int arr = 0;\n    arr = 1;\n    return 0;\n}\n";
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": text,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
             }},
         }));
         // The `a` of the use site on line 3 (0-based line 2, column 5).
@@ -2616,7 +2850,10 @@ int use(void) { return add(1, 2); }
             .find(|item| item["label"] == "arr")
             .unwrap_or_else(|| panic!("local missing from completions: {items:?}"));
         assert_eq!(arr["kind"], 6, "a local is a variable: {arr:?}");
-        assert_eq!(arr["detail"], "int", "the declared type is the detail: {arr:?}");
+        assert_eq!(
+            arr["detail"], "int",
+            "the declared type is the detail: {arr:?}"
+        );
     }
 
     #[test]
@@ -2693,11 +2930,11 @@ int use(void) { return add(1, 2); }
     fn a_range_change_moves_the_diagnostics() {
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::ZERO;
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/incremental.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/incremental.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1,
+                "uri": uri, "languageId": "tuzo", "version": 1,
                 "text": "int main(void) { return 0; }\n",
             }},
         }));
@@ -2733,10 +2970,18 @@ int use(void) { return add(1, 2); }
                 }],
             },
         }));
-        let diagnostics = out[0]["params"]["diagnostics"].as_array().expect("diagnostics");
+        let diagnostics = out[0]["params"]["diagnostics"]
+            .as_array()
+            .expect("diagnostics");
         assert_eq!(diagnostics.len(), 1, "{out:?}");
-        assert_eq!(diagnostics[0]["range"]["start"], json!({"line": 0, "character": 25}));
-        assert_eq!(out[1]["method"], "workspace/semanticTokens/refresh", "{out:?}");
+        assert_eq!(
+            diagnostics[0]["range"]["start"],
+            json!({"line": 0, "character": 25})
+        );
+        assert_eq!(
+            out[1]["method"], "workspace/semanticTokens/refresh",
+            "{out:?}"
+        );
 
         // And the next message settles the restored buffer: clean again.
         let out = server.handle(&json!({
@@ -2757,13 +3002,13 @@ int use(void) { return add(1, 2); }
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::from_millis(100);
         server.clock = Box::new(move || clock.get());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/coalesce.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/coalesce.tuzo");
 
         // didOpen still publishes right away — coalescing is for edits.
         let out = server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1,
+                "uri": uri, "languageId": "tuzo", "version": 1,
                 "text": "int main(void) { return 0; }\n",
             }},
         }));
@@ -2784,7 +3029,10 @@ int use(void) { return add(1, 2); }
                 }],
             },
         }));
-        assert!(out.is_empty(), "an edit inside the quiet period publishes nothing: {out:?}");
+        assert!(
+            out.is_empty(),
+            "an edit inside the quiet period publishes nothing: {out:?}"
+        );
 
         // Edit B (t = 10 ms): put it back. Still inside A's quiet period, so
         // A's analysis never runs at all — only the settled state will.
@@ -2817,6 +3065,144 @@ int use(void) { return add(1, 2); }
     }
 
     #[test]
+    fn analysis_records_the_imported_headers_as_dependencies() {
+        // The dependency set is what lets the server refresh a document whose
+        // shared header changed. It is the files the preprocessor actually
+        // read, not a guess from the source text — an import chain two levels
+        // deep is covered for free.
+        let dir = std::path::PathBuf::from("/tmp/tuzo_lsp_unit/deps");
+        std::fs::create_dir_all(&dir).ok();
+        let header = dir.join("shared.htu");
+        std::fs::write(&header, "typedef int tuzo_lsp_shared_t;\n").ok();
+        let main = dir.join("main.tuzo");
+        let source = "#import \"shared.htu\"\nint main(void) { return 0; }\n";
+
+        let analyzed = analyze_for_editor(
+            &main.to_string_lossy(),
+            source,
+            &AnalysisOptions::default(),
+            &no_open_files(),
+        );
+
+        assert!(
+            analyzed.deps.iter().any(|dep| dep.ends_with("shared.htu")),
+            "the imported header must be a dependency: {:?}",
+            analyzed.deps
+        );
+        assert!(
+            !analyzed.deps.iter().any(|dep| dep.ends_with("main.tuzo")),
+            "the document is not its own dependency: {:?}",
+            analyzed.deps
+        );
+    }
+
+    #[test]
+    fn editing_an_imported_header_refreshes_the_dependent_document() {
+        // Editing a header must not leave the documents that import it showing
+        // diagnostics from the old header text — nothing else would refresh
+        // them, since the editor only touched the header.
+        let dir = std::path::PathBuf::from("/tmp/tuzo_lsp_unit/dep_refresh");
+        std::fs::create_dir_all(&dir).ok();
+        let header = dir.join("shared.htu");
+        let main = dir.join("main.tuzo");
+        let header_text = "typedef int tuzo_lsp_shared_t;\n";
+        std::fs::write(&header, header_text).ok();
+        let header_uri = path_to_uri(&header.to_string_lossy());
+        let main_uri = path_to_uri(&main.to_string_lossy());
+
+        let mut server = Server::new(AnalysisOptions::default()).with_quiet_period(Duration::ZERO);
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": header_uri, "languageId": "tuzo", "version": 1,
+                "text": header_text,
+            }},
+        }));
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": main_uri, "languageId": "tuzo", "version": 1,
+                "text": "#import \"shared.htu\"\nint main(void) { return 0; }\n",
+            }},
+        }));
+
+        // The header changes: only the header is marked dirty by the edit
+        // itself, so the refresh has to come from the dependency graph.
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didChange",
+            "params": {
+                "textDocument": { "uri": header_uri, "version": 2 },
+                "contentChanges": [{ "text": "typedef long tuzo_lsp_shared_t;\n" }],
+            },
+        }));
+
+        // The next message is the server's chance to settle the quiet period.
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "textDocument/documentSymbol",
+            "params": { "textDocument": { "uri": main_uri } },
+        }));
+        let published: Vec<&str> = out
+            .iter()
+            .filter(|message| message["method"] == "textDocument/publishDiagnostics")
+            .filter_map(|message| message["params"]["uri"].as_str())
+            .collect();
+        assert!(
+            published.contains(&header_uri.as_str()),
+            "the header republishes: {out:?}"
+        );
+        assert!(
+            published.contains(&main_uri.as_str()),
+            "the document importing the header republishes too: {out:?}"
+        );
+    }
+
+    #[test]
+    fn a_reverted_buffer_reuses_the_cached_analysis() {
+        // A full-buffer re-send of the text the last analysis already ran on
+        // (an undo landing back on it, a save-time sync) must not spend
+        // another front-end run — but the editor still has to be told the
+        // settled state. Deleting the import proves it: a re-run would fail to
+        // find the header and report it, the cached result cannot.
+        let dir = std::path::PathBuf::from("/tmp/tuzo_lsp_unit/revert_cache");
+        std::fs::create_dir_all(&dir).ok();
+        let header = dir.join("shared.htu");
+        let main = dir.join("main.tuzo");
+        std::fs::write(&header, "typedef int tuzo_lsp_cache_t;\n").ok();
+        let text = "#import \"shared.htu\"\nint main(void) { return 0; }\n";
+        let uri = path_to_uri(&main.to_string_lossy());
+
+        let mut server = Server::new(AnalysisOptions::default()).with_quiet_period(Duration::ZERO);
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+
+        // Any re-analysis from here on would report the missing header.
+        std::fs::remove_file(&header).ok();
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didChange",
+            "params": {
+                "textDocument": { "uri": uri, "version": 2 },
+                "contentChanges": [{ "text": text }],
+            },
+        }));
+
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "textDocument/documentSymbol",
+            "params": { "textDocument": { "uri": uri } },
+        }));
+        assert_eq!(out.len(), 3, "the cached analysis still publishes: {out:?}");
+        assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
+        assert_eq!(
+            out[0]["params"]["diagnostics"],
+            json!([]),
+            "the cached result, not a run against the deleted header: {out:?}"
+        );
+    }
+
+    #[test]
     fn the_clock_alone_flushes_the_settled_edit() {
         // The stdio loop polls stdin against `next_flush_in`, so the quiet
         // period fires on the clock alone: the last edit of a burst is
@@ -2828,11 +3214,11 @@ int use(void) { return add(1, 2); }
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::from_millis(100);
         server.clock = Box::new(move || clock.get());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/timer.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/timer.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1,
+                "uri": uri, "languageId": "tuzo", "version": 1,
                 "text": "int main(void) { return 0; }" } }
         }));
         // The only edit ever made: drop the semicolon at column 25. No
@@ -2856,7 +3242,10 @@ int use(void) { return add(1, 2); }
         let out = server.flush_due();
         assert_eq!(out.len(), 2, "diagnostics plus the tokens refresh: {out:?}");
         assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
-        assert!(!out[0]["params"]["diagnostics"].as_array().unwrap().is_empty());
+        assert!(!out[0]["params"]["diagnostics"]
+            .as_array()
+            .unwrap()
+            .is_empty());
         assert_eq!(out[1]["method"], "workspace/semanticTokens/refresh");
         // Settled: nothing left to flush; the loop blocks indefinitely again.
         assert!(server.next_flush_in().is_none());
@@ -2872,11 +3261,11 @@ int use(void) { return add(1, 2); }
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::from_millis(100);
         server.clock = Box::new(move || clock.get());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/stale.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/stale.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1,
+                "uri": uri, "languageId": "tuzo", "version": 1,
                 "text": "int main(void) { return 0 }\n",
             }},
         }));
@@ -2888,7 +3277,7 @@ int use(void) { return add(1, 2); }
             "params": {
                 "textDocument": { "uri": uri, "version": 2 },
                 "contentChanges": [{
-                    "text": "@interface Late : jeti_root\n@end\nint main(void) { return 0; }\n",
+                    "text": "@interface Late : tuzo_root\n@end\nint main(void) { return 0; }\n",
                 }],
             },
         }));
@@ -2902,10 +3291,16 @@ int use(void) { return add(1, 2); }
         }));
         assert_eq!(out.len(), 1, "no publish before the quiet period: {out:?}");
         assert_eq!(out[0]["id"], 1);
-        let names: Vec<&str> = out[0]["result"].as_array().unwrap().iter()
+        let names: Vec<&str> = out[0]["result"]
+            .as_array()
+            .unwrap()
+            .iter()
             .map(|symbol| symbol["name"].as_str().unwrap())
             .collect();
-        assert!(names.iter().all(|name| *name != "Late"), "stale outline: {names:?}");
+        assert!(
+            names.iter().all(|name| *name != "Late"),
+            "stale outline: {names:?}"
+        );
 
         // After the quiet period the same request triggers the analysis.
         t.set(Duration::from_millis(150));
@@ -2916,7 +3311,10 @@ int use(void) { return add(1, 2); }
         assert_eq!(out.len(), 3, "{out:?}");
         assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
         assert_eq!(out[1]["method"], "workspace/semanticTokens/refresh");
-        let names: Vec<&str> = out[2]["result"].as_array().unwrap().iter()
+        let names: Vec<&str> = out[2]["result"]
+            .as_array()
+            .unwrap()
+            .iter()
             .map(|symbol| symbol["name"].as_str().unwrap())
             .collect();
         assert!(names.contains(&"Late"), "{names:?}");
@@ -2925,11 +3323,16 @@ int use(void) { return add(1, 2); }
     #[test]
     fn inlay_hints_flag_is_parsed_like_the_cli() {
         // `-fno-inlay-hints` means one thing on the command line, in
-        // `jeti.arguments` and in `compile_flags.txt` — all three arrive here
+        // `tuzo.arguments` and in `compile_flags.txt` — all three arrive here
         // through the same parser, and the other flags must keep working.
         let mut options = AnalysisOptions::default();
         apply_flags(
-            &["jeti-lsp".into(), "-fno-inlay-hints".into(), "-I".into(), "include".into()],
+            &[
+                "tuzo-lsp".into(),
+                "-fno-inlay-hints".into(),
+                "-I".into(),
+                "include".into(),
+            ],
             None,
             None,
             &mut options,
@@ -2939,7 +3342,7 @@ int use(void) { return add(1, 2); }
 
         let mut options = AnalysisOptions::default();
         apply_flags(
-            &["jeti-lsp".into(), "--no-inlay-hints".into()],
+            &["tuzo-lsp".into(), "--no-inlay-hints".into()],
             None,
             None,
             &mut options,
@@ -2951,10 +3354,10 @@ int use(void) { return add(1, 2); }
     fn mrc_projects_can_turn_arc_off() {
         // The case a real editor session hit: legacy MRC code (`dealloc` with
         // manual releases) is an ARC error under the CLI's defaults, and the
-        // editor must be able to say "this project builds with -fno-jeti-arc"
+        // editor must be able to say "this project builds with -fno-tuzo-arc"
         // and stop reporting what the build accepts.
         let mrc = "\
-@interface Node : jeti_root {
+@interface Node : tuzo_root {
     NPObject *_next;
 }
 @end
@@ -2967,26 +3370,40 @@ int use(void) { return add(1, 2); }
 @end
 ";
         let arc = analyze_for_editor(
-            "/tmp/jeti_lsp_unit/mrc.jeti",
+            "/tmp/tuzo_lsp_unit/mrc.tuzo",
             mrc,
             &AnalysisOptions::default(),
             &no_open_files(),
         );
         assert!(
-            arc.diagnostics
-                .iter()
-                .any(|d| d["message"].as_str().unwrap().contains("not allowed in ARC mode")),
+            arc.diagnostics.iter().any(|d| d["message"]
+                .as_str()
+                .unwrap()
+                .contains("not allowed in ARC mode")),
             "{:?}",
             arc.diagnostics
         );
 
-        let options = AnalysisOptions { no_arc: true, ..Default::default() };
-        let mrc_mode =
-            analyze_for_editor("/tmp/jeti_lsp_unit/mrc.jeti", mrc, &options, &no_open_files());
-        assert!(mrc_mode.diagnostics.is_empty(), "{:?}", mrc_mode.diagnostics);
+        let options = AnalysisOptions {
+            no_arc: true,
+            ..Default::default()
+        };
+        let mrc_mode = analyze_for_editor(
+            "/tmp/tuzo_lsp_unit/mrc.tuzo",
+            mrc,
+            &options,
+            &no_open_files(),
+        );
+        assert!(
+            mrc_mode.diagnostics.is_empty(),
+            "{:?}",
+            mrc_mode.diagnostics
+        );
         // Symbols still work in that mode (the index is independent of the
         // checker's ARC rules).
-        let symbols = mrc_mode.index.document_symbols("/tmp/jeti_lsp_unit/mrc.jeti");
+        let symbols = mrc_mode
+            .index
+            .document_symbols("/tmp/tuzo_lsp_unit/mrc.tuzo");
         assert_eq!(symbols.len(), 2, "{symbols:?}");
     }
 
@@ -2995,15 +3412,18 @@ int use(void) { return add(1, 2); }
         let mut server = Server::new(AnalysisOptions::default());
         // A method the server does not offer — the capability list in
         // `initialize` is the truth about what it does.
-        let req = json!({"jsonrpc": "2.0", "id": 7, "method": "textDocument/formatting", "params": {}});
+        let req =
+            json!({"jsonrpc": "2.0", "id": 7, "method": "textDocument/formatting", "params": {}});
         let out = server.handle(&req);
         assert_eq!(out[0]["error"]["code"], -32601);
     }
 
     #[test]
     fn framed_messages_round_trip_through_the_codec() {
-        let messages = vec![json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"}),
-                            json!({"jsonrpc": "2.0", "method": "exit"})];
+        let messages = vec![
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"}),
+            json!({"jsonrpc": "2.0", "method": "exit"}),
+        ];
         let mut wire = Vec::new();
         for m in &messages {
             write_message(&mut wire, m).unwrap();
@@ -3027,7 +3447,7 @@ int use(void) { return add(1, 2); }
     const PROGRAM: &str = "\
 typedef struct Point { int x; } Point;
 
-@interface Thing : jeti_root
+@interface Thing : tuzo_root
 - (void)run:(Point)where;
 @end
 
@@ -3041,7 +3461,12 @@ int helper(int value) { return value; }
 ";
 
     fn analyze(source: &str) -> AnalyzedDocument {
-        analyze_for_editor("/tmp/jeti_lsp_unit/symbols.jeti", source, &AnalysisOptions::default(), &no_open_files())
+        analyze_for_editor(
+            "/tmp/tuzo_lsp_unit/symbols.tuzo",
+            source,
+            &AnalysisOptions::default(),
+            &no_open_files(),
+        )
     }
 
     #[test]
@@ -3055,22 +3480,114 @@ int helper(int value) { return value; }
             .iter()
             .filter_map(|d| d["message"].as_str())
             .collect();
-        assert_eq!(msgs, vec!["Unused variable 'x'"], "{:?}", analyzed.diagnostics);
+        assert_eq!(
+            msgs,
+            vec!["Unused variable 'x'"],
+            "{:?}",
+            analyzed.diagnostics
+        );
         let diag = &analyzed.diagnostics[0];
         assert_eq!(diag["severity"], 2, "warning, not error: {diag:?}");
         assert_eq!(diag["range"]["start"]["line"], 1, "{diag:?}");
     }
 
     #[test]
+    fn editor_reports_tautological_overlapping_comparisons() {
+        let source = "int f(int x) { return x < 0 && x >= 10; }\nint g(int x) { return x < 10 || x >= 0; }\n";
+        let analyzed = analyze(source);
+        let diagnostics: Vec<_> = analyzed
+            .diagnostics
+            .iter()
+            .filter(|d| {
+                d["message"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("comparisons always evaluate")
+            })
+            .collect();
+        assert_eq!(diagnostics.len(), 2, "{:?}", analyzed.diagnostics);
+        assert_eq!(
+            diagnostics[0]["message"],
+            "Non-overlapping comparisons always evaluate to false"
+        );
+        assert_eq!(
+            diagnostics[1]["message"],
+            "Overlapping comparisons always evaluate to true"
+        );
+        assert_eq!(diagnostics[0]["range"]["start"]["line"], 0);
+        assert_eq!(diagnostics[0]["range"]["start"]["character"], 22);
+        assert_eq!(diagnostics[0]["range"]["end"]["character"], 38);
+        assert_eq!(diagnostics[1]["range"]["start"]["line"], 1);
+        assert_eq!(diagnostics[1]["range"]["start"]["character"], 22);
+    }
+
+    #[test]
+    fn overlap_comparisons_cover_boundaries_and_avoid_unknown_conversions() {
+        for condition in [
+            "x > 1 && x < 2",
+            "x == 1 && x == 2",
+            "x != 1 || x != 2",
+            "0 > x && 10 <= x",
+            "(x < -10) && (x >= -5)",
+            "x <= 1 || x > 1",
+        ] {
+            let source =
+                format!("int f(int x) {{ int result; result = {condition}; return result; }}");
+            let analyzed = analyze(&source);
+            let count = analyzed
+                .diagnostics
+                .iter()
+                .filter(|d| {
+                    d["message"]
+                        .as_str()
+                        .unwrap_or("")
+                        .contains("comparisons always evaluate")
+                })
+                .count();
+            assert_eq!(count, 1, "{condition}: {:?}", analyzed.diagnostics);
+        }
+        for source in [
+            "int f(int x) { return x <= 0 && x >= 0; }",
+            "int f(int x) { return x < 0 || x > 0; }",
+            "int f(int x, int y) { return x < 0 && y >= 10; }",
+            "int f(unsigned x) { return x < -1 && x >= 10; }",
+            "int f(double x) { return x > 1 && x < 2; }",
+            "int f(int x) { return x++ < 0 && x >= 10; }",
+        ] {
+            let analyzed = analyze(source);
+            assert!(
+                !analyzed.diagnostics.iter().any(|d| d["message"]
+                    .as_str()
+                    .unwrap_or("")
+                    .contains("comparisons always evaluate")),
+                "{source}: {:?}",
+                analyzed.diagnostics
+            );
+        }
+    }
+
+    #[test]
     fn known_calls_do_not_suppress_unused_locals() {
-        for call in ["printf(\"hello\");", "jeti_autoreleasepoolPush();"] {
+        for call in ["printf(\"hello\");", "tuzo_autoreleasepoolPush();"] {
             let source = format!("#include <stdio.h>\nint main(void) {{\n    int alpha, beta, gamma;\n    {call}\n    return beta;\n}}\n");
             let analyzed = analyze(&source);
-            let messages: Vec<_> = analyzed.diagnostics.iter()
-                .filter_map(|d| d["message"].as_str()).collect();
-            assert!(messages.contains(&"Unused variable 'alpha'"), "{call}: {messages:?}");
-            assert!(messages.contains(&"Unused variable 'gamma'"), "{call}: {messages:?}");
-            assert!(!messages.contains(&"Unused variable 'beta'"), "{call}: {messages:?}");
+            let messages: Vec<_> = analyzed
+                .diagnostics
+                .iter()
+                .filter_map(|d| d["message"].as_str())
+                .collect();
+            assert!(
+                messages.contains(&"Unused variable 'alpha'"),
+                "{call}: {messages:?}"
+            );
+            assert!(
+                messages.contains(&"Unused variable 'gamma'"),
+                "{call}: {messages:?}"
+            );
+            assert!(
+                !messages.contains(&"Unused variable 'beta'"),
+                "{call}: {messages:?}"
+            );
         }
     }
 
@@ -3079,55 +3596,133 @@ int helper(int value) { return value; }
         let source = "int main(void) {\n    int alpha, beta, gamma;\n    return 0;\n}\n";
         let analyzed = analyze(source);
         for (name, start, end) in [("alpha", 8, 13), ("beta", 15, 19), ("gamma", 21, 26)] {
-            let diagnostic = analyzed.diagnostics.iter().find(|d|
-                d["message"] == format!("Unused variable '{name}'"))
+            let diagnostic = analyzed
+                .diagnostics
+                .iter()
+                .find(|d| d["message"] == format!("Unused variable '{name}'"))
                 .unwrap_or_else(|| panic!("missing {name}: {:?}", analyzed.diagnostics));
-            assert_eq!(diagnostic["range"], json!({
-                "start": {"line": 1, "character": start},
-                "end": {"line": 1, "character": end}
-            }), "{diagnostic:?}");
+            assert_eq!(
+                diagnostic["range"],
+                json!({
+                    "start": {"line": 1, "character": start},
+                    "end": {"line": 1, "character": end}
+                }),
+                "{diagnostic:?}"
+            );
         }
     }
 
     #[test]
     fn pattern_guard_reads_its_binding() {
-        let analyzed = analyze("@interface Sprite : jeti_root { @public int _id; } @end\nint main(void) { id value = 0; switch (value) { case Sprite *sprite when sprite->_id == 4: break; case Sprite *sprite when sprite->_id == 5: break; default: break; } return 0; }\n");
-        assert!(!analyzed.diagnostics.iter().any(|d|
-            d["message"].as_str().is_some_and(|m| m.contains("Unused variable 'sprite'"))),
-            "{:?}", analyzed.diagnostics);
+        let analyzed = analyze("@interface Sprite : tuzo_root { @public int _id; } @end\nint main(void) { id value = 0; switch (value) { case Sprite *sprite when sprite->_id == 4: break; case Sprite *sprite when sprite->_id == 5: break; default: break; } return 0; }\n");
+        assert!(
+            !analyzed.diagnostics.iter().any(|d| d["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("Unused variable 'sprite'"))),
+            "{:?}",
+            analyzed.diagnostics
+        );
     }
 
     #[test]
     fn catch_parameters_keep_parameter_unused_semantics() {
         let analyzed = analyze("int main(void) { @try { } @catch (id caught) { } return 0; }\n");
-        assert!(!analyzed.diagnostics.iter().any(|d|
-            d["message"].as_str().is_some_and(|m| m.contains("'caught'"))),
-            "{:?}", analyzed.diagnostics);
+        assert!(
+            !analyzed.diagnostics.iter().any(|d| d["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("'caught'"))),
+            "{:?}",
+            analyzed.diagnostics
+        );
     }
 
     #[test]
     fn asm_operands_count_as_reads_and_writes() {
         let analyzed = analyze("int main(void) {\n    int input = 1, output = 0, rw = 2, unused = 3;\n    asm volatile (\"\" : \"=r\"(output), \"+r\"(rw) : \"r\"(input));\n    return 0;\n}\n");
-        let messages: Vec<_> = analyzed.diagnostics.iter()
-            .filter_map(|d| d["message"].as_str()).collect();
-        assert!(messages.contains(&"Unused variable 'unused'"), "{messages:?}");
-        assert!(messages.contains(&"Variable 'output' set but not used"), "{messages:?}");
+        let messages: Vec<_> = analyzed
+            .diagnostics
+            .iter()
+            .filter_map(|d| d["message"].as_str())
+            .collect();
+        assert!(
+            messages.contains(&"Unused variable 'unused'"),
+            "{messages:?}"
+        );
+        assert!(
+            messages.contains(&"Variable 'output' set but not used"),
+            "{messages:?}"
+        );
         for name in ["input", "rw"] {
-            assert!(!messages.iter().any(|m| m.contains(&format!("'{name}'"))), "{messages:?}");
+            assert!(
+                !messages.iter().any(|m| m.contains(&format!("'{name}'"))),
+                "{messages:?}"
+            );
         }
     }
 
     #[test]
     fn unknown_macros_still_protect_hidden_local_reads() {
         let analyzed = analyze("#define READ_HIDDEN() hidden\nint main(void) { int hidden = 1; return READ_HIDDEN(); }\n");
-        assert!(!analyzed.diagnostics.iter().any(|d|
-            d["message"].as_str().is_some_and(|m| m.contains("Unused variable"))),
-            "{:?}", analyzed.diagnostics);
+        assert!(
+            !analyzed.diagnostics.iter().any(|d| d["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("Unused variable"))),
+            "{:?}",
+            analyzed.diagnostics
+        );
+    }
+
+    #[test]
+    fn qualified_free_function_calls_are_checked() {
+        let source = "@namespace TestGeneric\nint hello(int value) { return value; }\n@endnamespace\nint main(void) { TestGeneric::hello(); return 0; }\n";
+        let analyzed = analyze(source);
+        assert!(
+            analyzed.diagnostics.iter().any(|d| d["message"]
+                .as_str()
+                .is_some_and(|message| message.contains("too few arguments")
+                    || message.contains("Too few arguments"))),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let valid = source.replace("TestGeneric::hello()", "TestGeneric::hello(7)");
+        let analyzed = analyze(&valid);
+        assert!(
+            analyzed.diagnostics.is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
+    }
+
+    #[test]
+    fn ordinary_foundation_client_reports_unused_locals() {
+        let source = include_str!("../../../tests/tiny_generic_test.tuzo")
+            .replace("int main() {", "int main() {\n    int unused_client_probe;");
+        let options = AnalysisOptions {
+            search_dirs: vec![concat!(env!("CARGO_MANIFEST_DIR"), "/../../include").into()],
+            ..Default::default()
+        };
+        let analyzed = analyze_for_editor(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/tiny_generic_test.tuzo"
+            ),
+            &source,
+            &options,
+            &no_open_files(),
+        );
+        assert!(
+            analyzed
+                .diagnostics
+                .iter()
+                .any(|d| d["message"] == "Unused variable 'unused_client_probe'"),
+            "{:?}",
+            analyzed.diagnostics
+        );
     }
 
     #[test]
     fn full_syntax_runtime_body_reports_unused_locals() {
-        let source = include_str!("../../../tests/full_syntax_test.jeti").replace(
+        let source = include_str!("../../../tests/full_syntax_test.tuzo").replace(
             "static void sec4_control_runtime(void) {",
             "static void sec4_control_runtime(void) {\n    int unused_runtime_a, unused_runtime_b;",
         );
@@ -3136,12 +3731,23 @@ int helper(int value) { return value; }
             ..Default::default()
         };
         let analyzed = analyze_for_editor(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/full_syntax_test.jeti"),
-            &source, &options, &no_open_files());
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../tests/full_syntax_test.tuzo"
+            ),
+            &source,
+            &options,
+            &no_open_files(),
+        );
         for name in ["unused_runtime_a", "unused_runtime_b"] {
-            assert!(analyzed.diagnostics.iter().any(|d|
-                d["message"] == format!("Unused variable '{name}'")),
-                "missing {name}: {:?}", analyzed.diagnostics);
+            assert!(
+                analyzed
+                    .diagnostics
+                    .iter()
+                    .any(|d| d["message"] == format!("Unused variable '{name}'")),
+                "missing {name}: {:?}",
+                analyzed.diagnostics
+            );
         }
     }
 
@@ -3149,7 +3755,7 @@ int helper(int value) { return value; }
     fn receiver_position_await_send_reports_no_false_syntax_error() {
         // The editor analyzes with `AnalysisOptions::default()` — no C compiler
         // configured — so the parser works from a non-authoritative type table.
-        // jetic's receiver-position form `[(await [api box:2]) value]` was read
+        // tuzoc's receiver-position form `[(await [api box:2]) value]` was read
         // there as a cast `(type) operand`, which ate the receiver and reported
         // "message send has no selector" on code the command line compiles
         // clean. The editor's lenient path must never invent that error.
@@ -3175,16 +3781,29 @@ int helper(int value) { return value; }
     #[test]
     fn outline_comes_from_the_index_with_exact_ranges() {
         let analyzed = analyze(PROGRAM);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
-        let symbols = analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti");
-        let names: Vec<&str> = symbols.iter().map(|s| s["name"].as_str().unwrap()).collect();
-        assert_eq!(names, vec!["Point", "Thing", "Thing", "helper"], "{symbols:#?}");
+        let symbols = analyzed
+            .index
+            .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo");
+        let names: Vec<&str> = symbols
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["Point", "Thing", "Thing", "helper"],
+            "{symbols:#?}"
+        );
 
         // The typedef is a `typedef` detail; the class carries its method.
         assert_eq!(symbols[0]["kind"], 5);
         assert_eq!(symbols[0]["detail"], "typedef");
-        assert_eq!(symbols[1]["detail"], "@interface:jeti_root");
+        assert_eq!(symbols[1]["detail"], "@interface:tuzo_root");
         let methods = symbols[1]["children"].as_array().unwrap();
         assert_eq!(methods.len(), 1);
         assert_eq!(methods[0]["name"], "run:");
@@ -3192,14 +3811,20 @@ int helper(int value) { return value; }
         assert_eq!(methods[0]["detail"], "- run:");
         // The declaration extent is the whole `- (void)run:(Point)where;` line,
         // 0-based line 3 and one past its last character.
-        assert_eq!(methods[0]["range"]["start"], json!({"line": 3, "character": 0}));
-        assert_eq!(methods[0]["range"]["end"], json!({"line": 3, "character": 25}));
+        assert_eq!(
+            methods[0]["range"]["start"],
+            json!({"line": 3, "character": 0})
+        );
+        assert_eq!(
+            methods[0]["range"]["end"],
+            json!({"line": 3, "character": 25})
+        );
     }
 
     #[test]
     fn definition_resolves_the_name_under_the_cursor() {
         let analyzed = analyze(PROGRAM);
-        let path = "/tmp/jeti_lsp_unit/symbols.jeti";
+        let path = "/tmp/tuzo_lsp_unit/symbols.tuzo";
 
         // The class name on the `@interface` line, and its use in a send.
         let position = |line, character| LspPosition { line, character };
@@ -3229,7 +3854,7 @@ int helper(int value) { return value; }
     /// `Core`, the way `@using Game;` lets them.
     const QUALIFIED: &str = "\
 @namespace Game::Core
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)play;
 @end
 @endnamespace
@@ -3242,7 +3867,7 @@ int main(void) {
 
     const KEYWORDS: &str = "\
 @namespace Game
-@interface Max : jeti_root
+@interface Max : tuzo_root
 + (int)max:(int)a b:(int)b;
 @end
 @endnamespace
@@ -3255,19 +3880,19 @@ int main(void) {
 
     const NAMESPACES: &str = "\
 @namespace A
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)fromA;
 @end
 @endnamespace
 
 @namespace B
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)fromB;
 @end
 @endnamespace
 
 @namespace A::Inner
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)deep;
 @end
 @endnamespace
@@ -3283,7 +3908,11 @@ int main() {
     #[test]
     fn a_qualified_name_resolves_one_segment_at_a_time() {
         let analyzed = analyze(NAMESPACES);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         // On `Player` in `A::Player`: that class, and only it.
         let on_player = position(NAMESPACES, "A::Player", 3);
@@ -3326,18 +3955,26 @@ int main() {
             Some(index::Resolved::Symbol("A".to_string()))
         );
         assert_eq!(
-            analyzed.index.definitions_at(NAMESPACES, outermost)[0].range.start.line,
+            analyzed.index.definitions_at(NAMESPACES, outermost)[0]
+                .range
+                .start
+                .line,
             0
         );
 
         // The outline nests what was flattened: `A::Inner` holds its class, and
         // the class's name drops the prefix its container now spells.
-        let symbols = analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti");
-        let names: Vec<&str> = symbols.iter().map(|s| s["name"].as_str().unwrap()).collect();
+        let symbols = analyzed
+            .index
+            .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo");
+        let names: Vec<&str> = symbols
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
         assert_eq!(names, vec!["A", "B", "A::Inner", "main"], "{symbols:#?}");
         let inner = &symbols[2]["children"];
         assert_eq!(inner[0]["name"], "Player");
-        assert_eq!(inner[0]["detail"], "@interface:jeti_root");
+        assert_eq!(inner[0]["detail"], "@interface:tuzo_root");
         // Breadcrumbs come from `containerName`.
         assert_eq!(inner[0]["containerName"], "A::Inner");
 
@@ -3345,8 +3982,16 @@ int main() {
         // another namespace's class that happens to share the short name would
         // be a guess.
         let unknown = "    C::Player *p;";
-        assert_eq!(analyzed.index.resolve_at(unknown, position(unknown, "C::Player", 3)), None);
-        assert!(analyzed.index.definitions_at(unknown, position(unknown, "C::Player", 3)).is_empty());
+        assert_eq!(
+            analyzed
+                .index
+                .resolve_at(unknown, position(unknown, "C::Player", 3)),
+            None
+        );
+        assert!(analyzed
+            .index
+            .definitions_at(unknown, position(unknown, "C::Player", 3))
+            .is_empty());
     }
 
     /// References, like definitions, honor the segment under the cursor: on
@@ -3355,7 +4000,11 @@ int main() {
     #[test]
     fn find_references_lists_one_symbol_s_occurrences_only() {
         let analyzed = analyze(NAMESPACES);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         // Cursor on the `Player` segment of `A::Player` in main.
         let on_player = position(NAMESPACES, "A::Player", 3);
@@ -3380,7 +4029,11 @@ int main() {
     #[test]
     fn selector_and_class_references_are_found_the_same_way() {
         let analyzed = analyze(PROGRAM);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         // Cursor on `run:` in the declaration.
         let references = analyzed
@@ -3402,7 +4055,7 @@ int main() {
     #[test]
     fn names_in_comments_and_strings_are_not_references() {
         const SRC: &str = "\
-@interface Thing : jeti_root
+@interface Thing : tuzo_root
 @end
 
 int main() {
@@ -3413,7 +4066,11 @@ int main() {
 }
 ";
         let analyzed = analyze(SRC);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         let references = analyzed
             .index
@@ -3430,12 +4087,19 @@ int main() {
     #[test]
     fn rename_replaces_the_name_not_the_qualifier() {
         let analyzed = analyze(NAMESPACES);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         // Cursor on the `Player` segment of `A::Player` in main
         // (`    A::Player *p;`: the segment is characters 7..13).
         let on_player = position(NAMESPACES, "A::Player", 5);
-        let range = analyzed.index.rename_range_at(NAMESPACES, on_player).expect("renameable");
+        let range = analyzed
+            .index
+            .rename_range_at(NAMESPACES, on_player)
+            .expect("renameable");
         assert_eq!((range.start.line, range.start.character), (19, 7));
         assert_eq!((range.end.line, range.end.character), (19, 13));
 
@@ -3453,10 +4117,17 @@ int main() {
     #[test]
     fn rename_a_selector_keeps_its_colon() {
         let analyzed = analyze(PROGRAM);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         let on_run = position(PROGRAM, "- (void)run:", 8);
-        let range = analyzed.index.rename_range_at(PROGRAM, on_run).expect("renameable");
+        let range = analyzed
+            .index
+            .rename_range_at(PROGRAM, on_run)
+            .expect("renameable");
         assert_eq!((range.start.line, range.start.character), (3, 8));
         assert_eq!((range.end.line, range.end.character), (3, 12));
 
@@ -3473,12 +4144,12 @@ int main() {
     /// does not exist.
     const SCOPED: &str = "\
 @namespace A
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)fromA;
 @end
 
 @namespace Inner
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)deep;
 @end
 
@@ -3495,7 +4166,7 @@ int useOuter(void) {
 @endnamespace
 
 @namespace B
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)fromB;
 @end
 @endnamespace
@@ -3536,7 +4207,11 @@ int useTop(void) {
         // is indexed for exactly this case.
         let top = on("Player *r;");
         let names: Vec<&str> = top.iter().map(|location| location.name.as_str()).collect();
-        assert_eq!(names, vec!["A::Player", "A::Inner::Player", "B::Player"], "{names:?}");
+        assert_eq!(
+            names,
+            vec!["A::Player", "A::Inner::Player", "B::Player"],
+            "{names:?}"
+        );
     }
 
     /// The `@using` spellings the binder resolves and the AST used to drop: an
@@ -3549,13 +4224,13 @@ int useTop(void) {
     /// bug instead of the resolution.
     const USINGS: &str = "\
 @namespace A
-@interface Player : jeti_root
+@interface Player : tuzo_root
 - (void)fromA;
 @end
 @endnamespace
 
 @namespace B
-@interface Hero : jeti_root
+@interface Hero : tuzo_root
 - (void)fromB;
 @end
 @endnamespace
@@ -3597,21 +4272,23 @@ void runUse(void) {
         // The namespace form introduces no name of its own; the name it spells
         // is the block, which the index already knows.
         assert_eq!(
-            analyzed.index.resolve_at(USINGS, position(USINGS, "@using A;", 7)),
+            analyzed
+                .index
+                .resolve_at(USINGS, position(USINGS, "@using A;", 7)),
             Some(index::Resolved::Symbol("A".to_string()))
         );
     }
 
     #[test]
     /// Hover answers for everything the declaration index cannot: locals and
-    /// receivers (`sp` in `sp.label = nil`), builtin type keywords, Jeti
+    /// receivers (`sp` in `sp.label = nil`), builtin type keywords, Tuzo
     /// keywords, and the C17 library surface the passthrough headers bring.
     fn hover_covers_locals_builtins_keywords_and_c_stdlib() {
         let src = "\
 #include <stdio.h>
 #include <errno.h>
 
-@interface Runner : jeti_root
+@interface Runner : tuzo_root
 @property int label;
 @end
 
@@ -3629,11 +4306,11 @@ int main(void) { return 0; }
         let hover_at = |needle: &str, extra: usize| {
             let pos = position(src, needle, extra);
             let mut server = Server::new(AnalysisOptions::default());
-            let uri = path_to_uri("/tmp/jeti_lsp_unit/hover.jeti");
+            let uri = path_to_uri("/tmp/tuzo_lsp_unit/hover.tuzo");
             server.handle(&json!({
                 "jsonrpc": "2.0", "method": "textDocument/didOpen",
                 "params": { "textDocument": {
-                    "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
                 }},
             }));
             let out = server.handle(&json!({
@@ -3641,13 +4318,18 @@ int main(void) { return 0; }
                 "params": { "textDocument": { "uri": uri },
                             "position": position_json(pos) },
             }));
-            out[0]["result"]["contents"]["value"].as_str().map(String::from)
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .map(String::from)
         };
 
         // The receiver `sp` in `sp.label = nil` — clangd shows the receiver's
         // type; the index-only hover used to answer nothing.
         let value = hover_at("sp.label", 0).expect("sp hover");
-        assert!(value.contains("local variable") && value.contains("Runner"), "{value}");
+        assert!(
+            value.contains("local variable") && value.contains("Runner"),
+            "{value}"
+        );
 
         // A scalar local: `int ticks`.
         let value = hover_at("ticks", 0).expect("ticks hover");
@@ -3656,21 +4338,30 @@ int main(void) { return 0; }
         // A passthrough C function — the clangd-shaped card, extracted from
         // the real toolchain (`cc -E` over the included system headers).
         let value = hover_at("printf", 0).expect("printf hover");
-        assert!(value.contains("**function**") && value.contains("stdio.h"), "{value}");
-        assert!(value.contains("→ int") && value.contains("Parameters:"), "{value}");
+        assert!(
+            value.contains("**function**") && value.contains("stdio.h"),
+            "{value}"
+        );
+        assert!(
+            value.contains("→ int") && value.contains("Parameters:"),
+            "{value}"
+        );
         assert!(value.contains("const char *restrict"), "{value}");
 
         // A passthrough binding — the *use* in `ticks + errno`, not the
         // `#include <errno.h>` line. macOS spells errno as a macro, Linux as
         // an extern variable; both come from the toolchain extraction.
         let value = hover_at("+ errno", 2).expect("errno hover");
-        assert!(value.contains("provided by") && value.contains("errno.h"), "{value}");
+        assert!(
+            value.contains("provided by") && value.contains("errno.h"),
+            "{value}"
+        );
 
         // Builtin type keyword.
         let value = hover_at("int main", 0).expect("int hover");
         assert!(value.contains("builtin integer type"), "{value}");
 
-        // Jeti keyword.
+        // Tuzo keyword.
         let value = hover_at("@interface", 1).expect("keyword hover");
         assert!(value.contains("@interface"), "{value}");
     }
@@ -3693,11 +4384,11 @@ int main(void) { return 0; }
         let hover_at = |needle: &str, extra: usize| {
             let pos = position(src, needle, extra);
             let mut server = Server::new(AnalysisOptions::default());
-            let uri = path_to_uri("/tmp/jeti_lsp_unit/fields.jeti");
+            let uri = path_to_uri("/tmp/tuzo_lsp_unit/fields.tuzo");
             server.handle(&json!({
                 "jsonrpc": "2.0", "method": "textDocument/didOpen",
                 "params": { "textDocument": {
-                    "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
                 }},
             }));
             let out = server.handle(&json!({
@@ -3705,7 +4396,9 @@ int main(void) { return 0; }
                 "params": { "textDocument": { "uri": uri },
                             "position": position_json(pos) },
             }));
-            out[0]["result"]["contents"]["value"].as_str().map(str::to_string)
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .map(str::to_string)
         };
 
         // A union member: clangd spells kind, host, type, size+alignment.
@@ -3713,7 +4406,10 @@ int main(void) { return 0; }
         assert!(value.contains("**field** `i`"), "{value}");
         assert!(value.contains("in `union FsMix`"), "{value}");
         assert!(value.contains("Type: int"), "{value}");
-        assert!(value.contains("Size: 4 bytes, alignment 4 bytes"), "{value}");
+        assert!(
+            value.contains("Size: 4 bytes, alignment 4 bytes"),
+            "{value}"
+        );
 
         // A struct member after padding: same shape, host struct named.
         let value = hover_at("float ratio", 6).expect("struct field hover");
@@ -3742,11 +4438,11 @@ int main(void) {
         let hover_at = |needle: &str, extra: usize| {
             let pos = position(src, needle, extra);
             let mut server = Server::new(AnalysisOptions::default());
-            let uri = path_to_uri("/tmp/jeti_lsp_unit/field_use.jeti");
+            let uri = path_to_uri("/tmp/tuzo_lsp_unit/field_use.tuzo");
             server.handle(&json!({
                 "jsonrpc": "2.0", "method": "textDocument/didOpen",
                 "params": { "textDocument": {
-                    "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
                 }},
             }));
             let out = server.handle(&json!({
@@ -3754,7 +4450,9 @@ int main(void) {
                 "params": { "textDocument": { "uri": uri },
                             "position": position_json(pos) },
             }));
-            out[0]["result"]["contents"]["value"].as_str().map(str::to_string)
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .map(str::to_string)
         };
 
         let value = hover_at("r.lo = 2", 2).expect("member use hover");
@@ -3779,11 +4477,11 @@ int main(void) {
         let hover_at = |needle: &str, extra: usize| {
             let pos = position(src, needle, extra);
             let mut server = Server::new(AnalysisOptions::default());
-            let uri = path_to_uri("/tmp/jeti_lsp_unit/enriched.jeti");
+            let uri = path_to_uri("/tmp/tuzo_lsp_unit/enriched.tuzo");
             server.handle(&json!({
                 "jsonrpc": "2.0", "method": "textDocument/didOpen",
                 "params": { "textDocument": {
-                    "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
                 }},
             }));
             let out = server.handle(&json!({
@@ -3791,7 +4489,9 @@ int main(void) {
                 "params": { "textDocument": { "uri": uri },
                             "position": position_json(pos) },
             }));
-            out[0]["result"]["contents"]["value"].as_str().map(str::to_string)
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .map(str::to_string)
         };
 
         let value = hover_at("int fs_double_it", 12).expect("function hover");
@@ -3826,11 +4526,11 @@ int main(void) { return 0; }
         let hover_at = |needle: &str, extra: usize| {
             let pos = position(src, needle, extra);
             let mut server = Server::new(AnalysisOptions::default());
-            let uri = path_to_uri("/tmp/jeti_lsp_unit/shapes.jeti");
+            let uri = path_to_uri("/tmp/tuzo_lsp_unit/shapes.tuzo");
             server.handle(&json!({
                 "jsonrpc": "2.0", "method": "textDocument/didOpen",
                 "params": { "textDocument": {
-                    "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
                 }},
             }));
             let out = server.handle(&json!({
@@ -3838,13 +4538,18 @@ int main(void) { return 0; }
                 "params": { "textDocument": { "uri": uri },
                             "position": position_json(pos) },
             }));
-            out[0]["result"]["contents"]["value"].as_str().map(str::to_string)
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .map(str::to_string)
         };
 
         let value = hover_at("int (*cb)", 7).expect("fn-ptr field hover");
         assert!(value.contains("**field** `cb`"), "{value}");
         assert!(value.contains("Type: int (*cb)(int)"), "{value}");
-        assert!(value.contains("Size: 8 bytes, alignment 8 bytes"), "{value}");
+        assert!(
+            value.contains("Size: 8 bytes, alignment 8 bytes"),
+            "{value}"
+        );
 
         let value = hover_at("int cells", 4).expect("array field hover");
         assert!(value.contains("**field** `cells`"), "{value}");
@@ -3861,20 +4566,20 @@ int main(void) { return 0; }
 
     #[test]
     /// Hovering an include path answers with a header card — the C-passthrough
-    /// kind for C headers, the inlined kind for `.hje` — instead of nothing.
+    /// kind for C headers, the inlined kind for `.htu` — instead of nothing.
     fn hover_answers_on_include_paths() {
         let src = "\
 #include <stdio.h>
-#import <Foundation/Foundation.hje>
+#import <Foundation/Foundation.htu>
 int main(void) { return 0; }
 ";
         let hover_at = |line: u32, character: u32| {
             let mut server = Server::new(AnalysisOptions::default());
-            let uri = path_to_uri("/tmp/jeti_lsp_unit/headers.jeti");
+            let uri = path_to_uri("/tmp/tuzo_lsp_unit/headers.tuzo");
             server.handle(&json!({
                 "jsonrpc": "2.0", "method": "textDocument/didOpen",
                 "params": { "textDocument": {
-                    "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
                 }},
             }));
             let out = server.handle(&json!({
@@ -3882,7 +4587,9 @@ int main(void) { return 0; }
                 "params": { "textDocument": { "uri": uri },
                             "position": position_json(LspPosition { line, character }) },
             }));
-            out[0]["result"]["contents"]["value"].as_str().map(str::to_string)
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .map(str::to_string)
         };
 
         // On the path, and on either bracket.
@@ -3891,15 +4598,21 @@ int main(void) { return 0; }
         assert!(value.contains("C header"), "{value}");
         let value = hover_at(0, 9).expect("opening bracket hover");
         assert!(value.contains("**header** `stdio.h`"), "{value}");
-        let value = hover_at(1, 12).expect("jeti header hover");
-        assert!(value.contains("**header** `Foundation/Foundation.hje`"), "{value}");
-        assert!(value.contains("Jeti header"), "{value}");
+        let value = hover_at(1, 12).expect("tuzo header hover");
+        assert!(
+            value.contains("**header** `Foundation/Foundation.htu`"),
+            "{value}"
+        );
+        assert!(value.contains("Tuzo header"), "{value}");
         // Off the path: no card, the line's keyword stays grammar-only. (The
         // document's `#import` cannot resolve in the unit harness — no include
         // search path — so later lines have no analysis to hover with; the
         // `#include` keyword itself needs none.)
         let value = hover_at(0, 3);
-        assert!(!value.as_deref().is_some_and(|v| v.contains("**header**")), "{value:?}");
+        assert!(
+            !value.as_deref().is_some_and(|v| v.contains("**header**")),
+            "{value:?}"
+        );
     }
 
     #[test]
@@ -3907,19 +4620,19 @@ int main(void) { return 0; }
     /// the search directory resolves carries a file target, a system header
     /// nothing resolves keeps its range without one.
     fn include_paths_link_to_resolved_files() {
-        let dir = std::env::temp_dir().join("jeti_lsp_unit_links");
+        let dir = std::env::temp_dir().join("tuzo_lsp_unit_links");
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("helper.hje"), "// helper\n").unwrap();
-        let src = "#import <helper.hje>\n#include <jeti_no_such_header_xyz.h>\n";
+        std::fs::write(dir.join("helper.htu"), "// helper\n").unwrap();
+        let src = "#import <helper.htu>\n#include <tuzo_no_such_header_xyz.h>\n";
         let mut server = Server::new(AnalysisOptions {
             search_dirs: vec![dir.to_string_lossy().to_string()],
             ..AnalysisOptions::default()
         });
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/links.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/links.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
             }},
         }));
         let out = server.handle(&json!({
@@ -3929,13 +4642,13 @@ int main(void) { return 0; }
         let links = out[0]["result"].as_array().expect("links array");
         assert_eq!(links.len(), 2, "{links:?}");
 
-        // The whole `<helper.hje>` — brackets included — is one link range
+        // The whole `<helper.htu>` — brackets included — is one link range
         // (end is exclusive, so it stops one past the `>`).
         let resolved = &links[0];
         assert_eq!(resolved["range"]["start"]["character"], 8, "{resolved:?}");
         assert_eq!(resolved["range"]["end"]["character"], 20, "{resolved:?}");
         let target = resolved["target"].as_str().expect("resolved target");
-        assert!(target.ends_with("helper.hje"), "{target}");
+        assert!(target.ends_with("helper.htu"), "{target}");
 
         // A header no search dir and no system dir has: range, no target.
         // (stdio.h *does* resolve once the cc probe lists the SDK — that is
@@ -3950,19 +4663,19 @@ int main(void) { return 0; }
     /// clean while the underline was missing).
     #[test]
     fn a_flags_file_include_dir_reaches_document_links() {
-        let dir = std::env::temp_dir().join("jeti_lsp_unit_links_flags");
+        let dir = std::env::temp_dir().join("tuzo_lsp_unit_links_flags");
         std::fs::create_dir_all(dir.join("include")).unwrap();
-        std::fs::write(dir.join("include/helper.hje"), "// helper\n").unwrap();
+        std::fs::write(dir.join("include/helper.htu"), "// helper\n").unwrap();
         // One flag per line; the relative dir resolves against this file's
         // own directory, clangd's rule.
         std::fs::write(dir.join("compile_flags.txt"), "-I include\n").unwrap();
-        let src = "#import <helper.hje>\n";
+        let src = "#import <helper.htu>\n";
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri(&dir.join("links.jeti").to_string_lossy());
+        let uri = path_to_uri(&dir.join("links.tuzo").to_string_lossy());
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": src,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
             }},
         }));
         let out = server.handle(&json!({
@@ -3972,7 +4685,7 @@ int main(void) { return 0; }
         let links = out[0]["result"].as_array().expect("links array");
         assert_eq!(links.len(), 1, "{links:?}");
         let target = links[0]["target"].as_str().expect("target via flags file");
-        assert!(target.ends_with("include/helper.hje"), "{target}");
+        assert!(target.ends_with("include/helper.htu"), "{target}");
     }
 
     #[test]
@@ -4017,18 +4730,37 @@ static void sec1_c_superset(void) {
 }
 int main(void) { return 0; }
 ";
-        let names = ["namespace", "class", "type", "enum", "function", "variable", "property", "macro", "enumMember"];
+        let names = [
+            "namespace",
+            "class",
+            "type",
+            "enum",
+            "function",
+            "variable",
+            "property",
+            "macro",
+            "enumMember",
+        ];
         let analyzed = analyze(src);
         let data = analyzed.index.semantic_tokens(src);
         let mut i = 0;
         let mut line = 0;
         let mut character = 0;
         while i < data.len() {
-            if data[i] > 0 { line += data[i]; character = data[i + 1]; } else { character += data[i + 1]; }
+            if data[i] > 0 {
+                line += data[i];
+                character = data[i + 1];
+            } else {
+                character += data[i + 1];
+            }
             let (len, ty) = (data[i + 2], data[i + 3]);
             let text: String = src.lines().nth(line as usize).unwrap()
-                [character as usize..(character + len) as usize].to_string();
-            println!("L{line:>3} c{character:>3} {:<10} {ty:<2} `{text}`", names[ty as usize]);
+                [character as usize..(character + len) as usize]
+                .to_string();
+            println!(
+                "L{line:>3} c{character:>3} {:<10} {ty:<2} `{text}`",
+                names[ty as usize]
+            );
             i += 5;
         }
     }
@@ -4110,7 +4842,7 @@ int main(void) { return 0; }
     #[test]
     /// The @property attribute list holds no symbols: clangd answers nothing
     /// there and clang's grammar colors the words (keyword.other.property.
-    /// attribute). Jeti used to hover a bare `copy` as "method copy in
+    /// attribute). Tuzo used to hover a bare `copy` as "method copy in
     /// NPArray" — the member search matched any class's `- copy` — and sent
     /// the same `method` semantic token.
     fn property_attribute_list_is_symbol_free() {
@@ -4147,29 +4879,259 @@ int main(void) { return 0; }
         let tokens = decoded(&data);
         for (character, word) in [(20usize, "nonatomic"), (31, "copy"), (37, "nullable")] {
             assert!(
-                !tokens.iter().any(|(l, c, _)| *l == 1 && *c == character as u32),
+                !tokens
+                    .iter()
+                    .any(|(l, c, _)| *l == 1 && *c == character as u32),
                 "`{word}` must not tokenize inside @property(...)"
             );
         }
         // The method declaration `- (id)copy;` still colors as a method
         // (line 4, `copy` starts at column 6).
         let at = |l: u32, c: u32| -> Option<u32> {
-            tokens.iter().find(|(tl, tc, _)| *tl == l && *tc == c).map(|(_, _, t)| *t)
+            tokens
+                .iter()
+                .find(|(tl, tc, _)| *tl == l && *tc == c)
+                .map(|(_, _, t)| *t)
         };
         assert_eq!(at(3, 6), Some(4), "- copy; is a real method");
 
         // Hovering `copy` inside the attribute list answers nothing.
-        let hover_pos = LspPosition { line: 1, character: 33 };
-        assert!(idx.resolve_at(src, hover_pos).is_none(), "attribute-list copy must not resolve");
+        let hover_pos = LspPosition {
+            line: 1,
+            character: 33,
+        };
+        assert!(
+            idx.resolve_at(src, hover_pos).is_none(),
+            "attribute-list copy must not resolve"
+        );
         // Hovering the `- copy;` declaration still resolves.
-        assert!(idx.resolve_at(src, LspPosition { line: 3, character: 8 }).is_some());
+        assert!(idx
+            .resolve_at(
+                src,
+                LspPosition {
+                    line: 3,
+                    character: 8
+                }
+            )
+            .is_some());
     }
 
     #[test]
-    /// Words inside comments and string literals keep their container's single
-    /// color: the semantic scan runs through the same code mask find-references
-    /// uses, so a keyword *mentioned* (`struct` in a comment, `int` in a
-    /// string) never becomes a token.
+    fn format_placeholders_never_resolve_as_variables() {
+        let src = r#"int main(void) {
+    int d = 7;
+    printf("%d", d);
+    NPLog(@"中文 %d", d);
+    printf("escaped \" %d", d);
+    char c = 'd';
+    // d
+    /* d */
+    return d;
+}
+"#;
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/format_hover.tuzo");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
+            }},
+        }));
+        for (needle, extra, in_string) in [
+            ("%d\"", 1, true),
+            // `NPLog(@"中文 %d", d)` is an `@"…"` object literal, not a char
+            // array: no card, and still no variable.
+            ("中文 %d", "中文 %".len(), false),
+            ("escaped \\\" %d", "escaped \\\" %".len(), true),
+            ("'d'", 1, false),
+            ("// d", 3, false),
+            ("/* d */", 3, false),
+        ] {
+            let pos = position(src, needle, extra);
+            assert_eq!(word_at(src, pos), None, "{needle}");
+            assert_eq!(index::symbol_at(src, pos), None, "{needle}");
+            let idx = server.indexes.get(&uri).unwrap();
+            assert_eq!(idx.resolve_at(src, pos), None, "{needle}");
+            assert!(idx.definitions_at(src, pos).is_empty(), "{needle}");
+            assert!(idx.find_references(src, pos).is_empty(), "{needle}");
+            assert!(idx.rename_range_at(src, pos).is_none(), "{needle}");
+            let out = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 40, "method": "textDocument/hover",
+                "params": { "textDocument": { "uri": uri },
+                            "position": position_json(pos) },
+            }));
+            let value = out[0]["result"]["contents"]["value"].as_str();
+            if in_string {
+                // Text inside a literal never names a variable, but the literal
+                // itself has a type — that card is the answer now.
+                let value = value.unwrap_or_else(|| panic!("literal card: {needle}: {out:?}"));
+                assert!(value.contains("**string-literal**"), "{needle}: {value}");
+                assert!(
+                    !value.contains("`d`"),
+                    "{needle} must not resolve `d`: {value}"
+                );
+            } else {
+                assert!(out[0]["result"].is_null(), "{needle}: {out:?}");
+            }
+        }
+        let pos = position(src, "return d", 7);
+        assert_eq!(word_at(src, pos).as_deref(), Some("d"));
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 41, "method": "textDocument/hover",
+            "params": { "textDocument": { "uri": uri },
+                        "position": position_json(pos) },
+        }));
+        let value = out[0]["result"]["contents"]["value"].as_str().unwrap();
+        assert!(value.contains("**local variable** `d`"), "{value}");
+    }
+
+    /// A C string literal is not a name — every name path answers `None` for a
+    /// cursor inside quotes — but it does have a type, and that is what the
+    /// hover card reports (clangd-parity: `printf`'s format string, `char[N]`
+    /// where N is the decoded content length plus the NUL). An `@"…"` Tuzo
+    /// string object and a `'x'` character literal are not char arrays and
+    /// must stay cardless.
+    #[test]
+    fn string_literal_hover_reports_its_char_array_size() {
+        let src = r#"int main(void) {
+    printf("2.6 typed %s %s %zu\n", 1, 2, 3);
+    printf("中a");
+    NPString *s = @"tuzo";
+    char c = 'x';
+    return 0;
+}
+"#;
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/string_literal_hover.tuzo");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
+            }},
+        }));
+        // The whole `result` (contents + range), so one borrow of `server`
+        // serves every assertion below.
+        let mut hover = |pos: LspPosition| -> Value {
+            let out = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 44, "method": "textDocument/hover",
+                "params": { "textDocument": { "uri": uri },
+                            "position": position_json(pos) },
+            }));
+            out[0]["result"].clone()
+        };
+        let value_of = |result: &Value| -> Option<String> {
+            result["contents"]["value"].as_str().map(str::to_string)
+        };
+        // 20 decoded bytes (`\n` is one) plus the NUL.
+        let result = hover(position(src, "2.6 typed", 0));
+        let card = value_of(&result).expect("format literal has a card");
+        assert!(card.contains("**string-literal**"), "{card}");
+        assert!(
+            card.contains("Type: char[21]"),
+            "`\\n` counts as one byte: {card}"
+        );
+        assert!(card.contains("Size: 21 bytes"), "{card}");
+        // A UTF-8 character counts its own bytes: `中` is three.
+        let result = hover(position(src, "\"中a\"", 1));
+        let card = value_of(&result).expect("literal has a card");
+        assert!(card.contains("Type: char[5]"), "{card}");
+        // The close quote is still inside the literal; the comma after it is not.
+        assert!(
+            !hover(position(src, "\"", 0)).is_null(),
+            "opening quote is inside"
+        );
+        assert!(
+            hover(position(src, ", 1", 0)).is_null(),
+            "past the closing quote"
+        );
+        // The span is the whole literal — the editor highlights it as one unit,
+        // which is what stops the card from looking like a per-word thing.
+        let result = hover(position(src, "typed %s", 2));
+        assert_eq!(
+            result["range"]["start"],
+            json!({ "line": 1, "character": 11 }),
+            "range starts at the opening quote: {result}"
+        );
+        assert_eq!(
+            result["range"]["end"],
+            json!({ "line": 1, "character": 34 }),
+            "range ends just past the closing quote: {result}"
+        );
+        // Neither an object literal nor a character literal is a char array.
+        assert!(
+            hover(position(src, "@\"tuzo\"", 2)).is_null(),
+            "`@\"…\"` is an object"
+        );
+        assert!(
+            hover(position(src, "'x'", 1)).is_null(),
+            "`'x'` is not an array"
+        );
+    }
+
+    #[test]
+    fn hover_separates_class_and_instance_methods() {
+        // The two spellings differ only by the `+`/`-` the declaration is
+        // written with; a card that just says `method` leaves the reader
+        // guessing which one dispatch will use.
+        let src = "\
+@interface Widget : tuzo_root
++ (Widget *)makeNew;
+- (int)computeSize;
+@end
+
+@implementation Widget
++ (Widget *)makeNew { return 0; }
+- (int)computeSize { return 0; }
+@end
+
+int main(void) {
+    Widget *w = [Widget makeNew];
+    [w computeSize];
+    return 0;
+}
+";
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/method_kinds.tuzo");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
+            }},
+        }));
+        let mut hover = |pos: LspPosition| -> String {
+            let out = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 46, "method": "textDocument/hover",
+                "params": { "textDocument": { "uri": uri },
+                            "position": position_json(pos) },
+            }));
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string()
+        };
+        // Declaration sites: the selector sits after `+ (Widget *)`.
+        let card = hover(position(src, "+ (Widget *)makeNew", 13));
+        assert!(card.starts_with("**class-method** `makeNew`"), "{card}");
+        // The `+`/`-` moved into the title, so the detail no longer repeats it.
+        assert!(!card.contains("+ makeNew"), "{card}");
+        let card = hover(position(src, "- (int)computeSize", 8));
+        assert!(
+            card.starts_with("**instance-method** `computeSize`"),
+            "{card}"
+        );
+        assert!(!card.contains("- computeSize"), "{card}");
+        // Use sites answer the same way: a class receiver dispatches a class
+        // method, an object receiver an instance one.
+        let card = hover(position(src, "Widget *w = [Widget makeNew]", 20));
+        assert!(card.starts_with("**class-method** `makeNew`"), "{card}");
+        let card = hover(position(src, "    [w computeSize];", 7));
+        assert!(
+            card.starts_with("**instance-method** `computeSize`"),
+            "{card}"
+        );
+    }
+
+    #[test]
     fn comments_and_strings_never_tokenize() {
         // Line 0's include arms the C table, so the `printf` *mentioned* in
         // the comments would classify as a function if the mask ever slipped.
@@ -4213,13 +5175,21 @@ int main(void) {
         // 5 string literal, 6 local w, 7 printf, 8 return, 9 }.
         for line in [3u32, 4, 5] {
             assert!(
-                !tokens.iter().any(|(l, c)| *l == line && *c >= 4 && (*l, *c) != (5, 16)),
+                !tokens
+                    .iter()
+                    .any(|(l, c)| *l == line && *c >= 4 && (*l, *c) != (5, 16)),
                 "line {line} must carry no semantic tokens: {tokens:?}"
             );
         }
         // The real code around them still classifies.
-        assert!(tokens.iter().any(|(l, c)| *l == 7 && *c == 4), "printf call: {tokens:?}");
-        assert!(tokens.iter().any(|(l, c)| *l == 5 && *c == 16), "variable s: {tokens:?}");
+        assert!(
+            tokens.iter().any(|(l, c)| *l == 7 && *c == 4),
+            "printf call: {tokens:?}"
+        );
+        assert!(
+            tokens.iter().any(|(l, c)| *l == 5 && *c == 16),
+            "variable s: {tokens:?}"
+        );
     }
 
     #[test]
@@ -4257,7 +5227,12 @@ int main(void) {
             out
         };
         let tokens = decoded(&analyze(src).index.semantic_tokens(src));
-        let at = |l: u32, c: u32| tokens.iter().find(|(tl, tc, _)| *tl == l && *tc == c).map(|(_, _, t)| *t);
+        let at = |l: u32, c: u32| {
+            tokens
+                .iter()
+                .find(|(tl, tc, _)| *tl == l && *tc == c)
+                .map(|(_, _, t)| *t)
+        };
         const KEYWORD: u32 = 9;
 
         // Line 1 `async int fetch`: keyword position (followed by a type).
@@ -4265,7 +5240,11 @@ int main(void) {
         // Lines 5–7: a local variable named `async` — identifier position
         // (followed by `=`, `+`, `)`), never a keyword token.
         for (line, col) in [(5u32, 8u32), (6, 4), (6, 12), (7, 17)] {
-            assert_ne!(at(line, col), Some(KEYWORD), "{line}:{col} is an identifier: {tokens:?}");
+            assert_ne!(
+                at(line, col),
+                Some(KEYWORD),
+                "{line}:{col} is an identifier: {tokens:?}"
+            );
         }
     }
 
@@ -4277,7 +5256,7 @@ int main(void) {
     #[test]
     fn completion_after_minus_keeps_the_symbol_list() {
         let src = "\
-@interface Adder : jeti_root
+@interface Adder : tuzo_root
 - (int)add:(int)x to:(int)y;
 @end
 
@@ -4295,12 +5274,18 @@ int main(void) {
         // Right after the `-` of `-1`: the send site is alive and the
         // signature help still answers with the active parameter.
         let pos = position(src, "-1", 1);
-        let help = analyzed.index.signature_help(pos).expect("signature through the minus");
+        let help = analyzed
+            .index
+            .signature_help(pos)
+            .expect("signature through the minus");
         assert_eq!(help.signatures.len(), 1, "{help:?}");
         // The completion prefix at that spot filters to the digit or empty;
         // both paths return the server's own list, never nothing-then-files.
         let prefix = crate::index::typed_name_at(src, pos).unwrap_or_default();
-        assert!(prefix.is_empty() || prefix == "1", "unexpected prefix {prefix:?}");
+        assert!(
+            prefix.is_empty() || prefix == "1",
+            "unexpected prefix {prefix:?}"
+        );
     }
 
     #[test]
@@ -4340,7 +5325,11 @@ int main(void) {
         // Line 5: `    id t = [Token alloc];` — receiver class first, then
         // the class-method selector with bit 0 (static) set.
         assert_eq!(at(5, 12), Some((1, 0)), "receiver class: {toks:?}");
-        assert_eq!(at(5, 18), Some((4, 1)), "class method carries static: {toks:?}");
+        assert_eq!(
+            at(5, 18),
+            Some((4, 1)),
+            "class method carries static: {toks:?}"
+        );
         // A multi-part selector's parts match per colon segment.
         assert!(selector_part_matches("addObject", "addObject:"));
         assert!(selector_part_matches("atIndex", "setObject:atIndex:"));
@@ -4350,11 +5339,11 @@ int main(void) {
     #[test]
     fn hover_and_completion_speak_qualified_names() {
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/namespaces.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/namespaces.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": NAMESPACES,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": NAMESPACES,
             }},
         }));
 
@@ -4382,7 +5371,12 @@ int main(void) {
             "params": { "textDocument": { "uri": uri },
                         "position": position_json(position(NAMESPACES, "B::Player", 3)) },
         }));
-        assert_eq!(out[0]["result"].as_array().unwrap().len(), 1, "{}", out[0]["result"]);
+        assert_eq!(
+            out[0]["result"].as_array().unwrap().len(),
+            1,
+            "{}",
+            out[0]["result"]
+        );
 
         // Completion is filtered by the qualified name in progress. The carets
         // below sit where a writer's caret sits — at the end of the run being
@@ -4406,7 +5400,10 @@ int main(void) {
             items(position(NAMESPACES, "A::Inner::Player", 8)),
             vec!["A::Inner", "A::Inner::Player"]
         );
-        assert_eq!(items(position(NAMESPACES, "A::Player", 9)), vec!["A::Player"]);
+        assert_eq!(
+            items(position(NAMESPACES, "A::Player", 9)),
+            vec!["A::Player"]
+        );
     }
 
     /// Namespaces written as blocks inside one another. Flattening loses the
@@ -4415,7 +5412,7 @@ int main(void) {
     const NESTED_NAMESPACES: &str = "\
 @namespace Game
     @namespace Entities
-        @interface Player : jeti_root
+        @interface Player : tuzo_root
         - (void)deep;
         @end
     @endnamespace
@@ -4430,27 +5427,40 @@ int main() {
     #[test]
     fn nested_namespace_blocks_nest_in_the_outline_and_resolve_to_their_line() {
         let analyzed = analyze(NESTED_NAMESPACES);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
         let text = NESTED_NAMESPACES;
 
         // Each segment answers with the block that declared it, clangd-style:
         // `Game` line 1, `Entities` line 2, `Player` the class.
         for (inside, line) in [(0, 0), (7, 1), (16, 2)] {
-            let definitions =
-                analyzed.index.definitions_at(text, position(text, "Game::Entities::Player *p", inside));
+            let definitions = analyzed
+                .index
+                .definitions_at(text, position(text, "Game::Entities::Player *p", inside));
             assert_eq!(definitions.len(), 1, "byte {inside}: {definitions:?}");
             assert_eq!(definitions[0].range.start.line, line, "byte {inside}");
         }
 
         // The outline is the nesting the source had, with each container named
         // for breadcrumbs.
-        let symbols = analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti");
-        let names: Vec<&str> = symbols.iter().map(|s| s["name"].as_str().unwrap()).collect();
+        let symbols = analyzed
+            .index
+            .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo");
+        let names: Vec<&str> = symbols
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
         assert_eq!(names, vec!["Game", "main"], "{symbols:#?}");
         let entities = &symbols[0]["children"][0];
         assert_eq!(entities["name"], "Entities");
         assert_eq!(entities["containerName"], "Game");
-        assert_eq!(entities["range"]["start"], json!({"line": 1, "character": 4}));
+        assert_eq!(
+            entities["range"]["start"],
+            json!({"line": 1, "character": 4})
+        );
         let player = &entities["children"][0];
         assert_eq!(player["name"], "Player");
         assert_eq!(player["containerName"], "Game::Entities");
@@ -4461,7 +5471,10 @@ int main() {
         let hover = analyzed
             .index
             .resolve_at(text, position(text, "Game::Entities::Player *p", 7));
-        assert_eq!(hover, Some(index::Resolved::Symbol("Game::Entities".to_string())));
+        assert_eq!(
+            hover,
+            Some(index::Resolved::Symbol("Game::Entities".to_string()))
+        );
     }
 
     #[test]
@@ -4474,12 +5487,12 @@ int main() {
 @endnamespace
 
 @namespace Reopened
-@interface One : jeti_root
+@interface One : tuzo_root
 @end
 @endnamespace
 
 @namespace Reopened
-@interface Two : jeti_root
+@interface Two : tuzo_root
 @end
 @endnamespace
 
@@ -4490,27 +5503,47 @@ int main() {
 }
 ";
         let analyzed = analyze(SRC);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
         let text = SRC;
 
-        let symbols = analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti");
-        let names: Vec<&str> = symbols.iter().map(|s| s["name"].as_str().unwrap()).collect();
-        assert_eq!(names, vec!["Empty", "Reopened", "Reopened", "main"], "{symbols:#?}");
-        assert!(symbols[0].get("children").is_none(), "an empty block, {symbols:#?}");
+        let symbols = analyzed
+            .index
+            .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo");
+        let names: Vec<&str> = symbols
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            vec!["Empty", "Reopened", "Reopened", "main"],
+            "{symbols:#?}"
+        );
+        assert!(
+            symbols[0].get("children").is_none(),
+            "an empty block, {symbols:#?}"
+        );
         assert_eq!(symbols[1]["children"][0]["name"], "One");
         assert_eq!(symbols[2]["children"][0]["name"], "Two");
 
         // The name of a reopened namespace answers with both declarations, the
         // way a class split across a header and an implementation does.
-        let definitions =
-            analyzed.index.definitions_at(text, position(text, "Reopened::One", 11));
+        let definitions = analyzed
+            .index
+            .definitions_at(text, position(text, "Reopened::One", 11));
         assert_eq!(definitions.len(), 1, "{definitions:?}");
         assert_eq!(definitions[0].range.start.line, 4);
         let reopenings = analyzed
             .index
             .definitions_at(text, position(text, "Reopened::One", 0));
         assert_eq!(
-            reopenings.iter().map(|d| d.range.start.line).collect::<Vec<_>>(),
+            reopenings
+                .iter()
+                .map(|d| d.range.start.line)
+                .collect::<Vec<_>>(),
             vec![3, 8],
             "{reopenings:?}"
         );
@@ -4521,33 +5554,44 @@ int main() {
         // The block is in another file: the index points into it, and the
         // outline of the file being edited leaves it out — the header shows it
         // when the header itself is open.
-        let dir = std::env::temp_dir().join("jeti_lsp_ns_import");
+        let dir = std::env::temp_dir().join("tuzo_lsp_ns_import");
         std::fs::create_dir_all(&dir).expect("temp dir");
-        let header = dir.join("shapes.hje");
+        let header = dir.join("shapes.htu");
         std::fs::write(
             &header,
-            "@namespace Shapes\n@interface Circle : jeti_root\n- (void)draw;\n@end\n@endnamespace\n",
+            "@namespace Shapes\n@interface Circle : tuzo_root\n- (void)draw;\n@end\n@endnamespace\n",
         )
         .expect("write header");
-        let source = "#import \"shapes.hje\"\n\nint main() {\n    Shapes::Circle *c;\n    return 0;\n}\n";
-        let path = dir.join("main.jeti");
+        let source =
+            "#import \"shapes.htu\"\n\nint main() {\n    Shapes::Circle *c;\n    return 0;\n}\n";
+        let path = dir.join("main.tuzo");
         let analyzed = analyze_for_editor(
             path.to_str().unwrap(),
             source,
             &AnalysisOptions::default(),
             &no_open_files(),
         );
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         let definitions = analyzed
             .index
             .definitions_at(source, position(source, "Shapes::Circle", 3));
         assert_eq!(definitions.len(), 1, "{definitions:?}");
-        assert!(definitions[0].path.ends_with("shapes.hje"), "{definitions:?}");
+        assert!(
+            definitions[0].path.ends_with("shapes.htu"),
+            "{definitions:?}"
+        );
         assert_eq!(definitions[0].range.start.line, 0, "{definitions:?}");
 
         let symbols = analyzed.index.document_symbols(path.to_str().unwrap());
-        let names: Vec<&str> = symbols.iter().map(|s| s["name"].as_str().unwrap()).collect();
+        let names: Vec<&str> = symbols
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
         assert_eq!(names, vec!["main"], "{symbols:#?}");
     }
 
@@ -4559,11 +5603,11 @@ int main() {
         // completable rather than just unknown.
         let source = format!("{NAMESPACES}\nint pending() {{\n    A::\n}}\n");
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/namespaces.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/namespaces.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": source,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": source,
             }},
         }));
         // One past the separator: `A::` has nothing on its right-hand side yet.
@@ -4578,7 +5622,11 @@ int main() {
             .iter()
             .map(|item| item["label"].as_str().unwrap())
             .collect();
-        assert_eq!(labels, vec!["A::Inner", "A::Inner::Player", "A::Player"], "{labels:?}");
+        assert_eq!(
+            labels,
+            vec!["A::Inner", "A::Inner::Player", "A::Player"],
+            "{labels:?}"
+        );
     }
 
     /// A keyword send still being written completes the *next* keyword, not the
@@ -4586,11 +5634,11 @@ int main() {
     #[test]
     fn a_half_written_selector_completes_its_next_keyword() {
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/keywords.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/keywords.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": KEYWORDS,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": KEYWORDS,
             }},
         }));
         let items = |server: &mut Server, needle: &str, column: usize| -> Vec<Value> {
@@ -4611,15 +5659,24 @@ int main() {
         assert_eq!(keyword.len(), 1, "{keyword:?}");
         assert_eq!(keyword[0]["label"], "b:");
         assert_eq!(keyword[0]["detail"], "max:b:", "{keyword:?}");
-        assert_eq!(keyword[0]["textEdit"]["range"]["start"], position_json(position(KEYWORDS, "max:1 b", 6)));
-        assert_eq!(keyword[0]["textEdit"]["range"]["end"], position_json(position(KEYWORDS, "max:1 b", 7)));
+        assert_eq!(
+            keyword[0]["textEdit"]["range"]["start"],
+            position_json(position(KEYWORDS, "max:1 b", 6))
+        );
+        assert_eq!(
+            keyword[0]["textEdit"]["range"]["end"],
+            position_json(position(KEYWORDS, "max:1 b", 7))
+        );
         assert_eq!(keyword[0]["textEdit"]["newText"], "b:");
 
         // `max:1 |`: nothing of the keyword yet, so it is inserted at the caret.
         let inserted = items(&mut server, "max:1 ", 6);
         assert_eq!(inserted.len(), 1, "{inserted:?}");
         assert_eq!(inserted[0]["label"], "b:");
-        assert_eq!(inserted[0]["textEdit"]["range"]["start"], inserted[0]["textEdit"]["range"]["end"]);
+        assert_eq!(
+            inserted[0]["textEdit"]["range"]["start"],
+            inserted[0]["textEdit"]["range"]["end"]
+        );
 
         // `max:1|`: the caret is inside the argument, and the keyword that comes
         // next belongs after the blank the typist has not pressed yet.
@@ -4643,11 +5700,11 @@ int main() {
     #[test]
     fn a_completion_item_replaces_the_typed_name() {
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/replace.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/replace.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": QUALIFIED,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": QUALIFIED,
             }},
         }));
         // The caret sits at the end of the `Core` segment of `Core::Player`.
@@ -4685,7 +5742,10 @@ int main() {
         assert_eq!(labels("Player"), vec!["Game::Core::Player"]);
         assert_eq!(labels("Core::"), vec!["Game::Core::Player"]);
         // The qualified spelling still answers, from its own prefix as well.
-        assert_eq!(labels("Game::Cor"), vec!["Game::Core", "Game::Core::Player"]);
+        assert_eq!(
+            labels("Game::Cor"),
+            vec!["Game::Core", "Game::Core::Player"]
+        );
         // A prefix that starts nowhere offers nothing: the rule looks at segment
         // boundaries, not anywhere inside the name.
         assert!(labels("ame").is_empty(), "{:?}", labels("ame"));
@@ -4709,7 +5769,7 @@ int main() {
         // numbers Class 7, not the SymbolKind's 5).
         let thing = analyzed.index.complete("Thing");
         assert_eq!(thing[0].kind, 7);
-        assert_eq!(thing[0].detail, "@interface:jeti_root");
+        assert_eq!(thing[0].detail, "@interface:tuzo_root");
         // A class declared twice is one candidate, not two.
         assert_eq!(label(analyzed.index.complete("Thing")).len(), 1);
     }
@@ -4717,11 +5777,11 @@ int main() {
     #[test]
     fn hover_describes_the_declaration() {
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/hover.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/hover.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": PROGRAM,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": PROGRAM,
             }},
         }));
 
@@ -4733,8 +5793,11 @@ int main() {
         assert_eq!(contents["kind"], "markdown");
         let value = contents["value"].as_str().unwrap();
         assert!(value.starts_with("**class** `Thing`"), "{value}");
-        assert!(value.contains("@interface:jeti_root"), "{value}");
-        assert!(value.contains("```jeti\n@interface Thing : jeti_root"), "{value}");
+        assert!(value.contains("@interface:tuzo_root"), "{value}");
+        assert!(
+            value.contains("```tuzo\n@interface Thing : tuzo_root"),
+            "{value}"
+        );
         assert!(value.contains("_Declared in "), "{value}");
         assert!(value.contains("_2 declarations_"), "{value}");
 
@@ -4761,7 +5824,7 @@ int main() {
 
     /// Class hierarchy + a local + a class-method send + a scalar local.
     const MEMBERS: &str = "\
-@interface Base : jeti_root
+@interface Base : tuzo_root
 - (void)baseMethod;
 @end
 
@@ -4790,7 +5853,10 @@ int main() {
         let line = text[..index].matches('\n').count();
         let line_start = text[..index].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let character = text[line_start..index].encode_utf16().count();
-        LspPosition { line: line as u32, character: character as u32 }
+        LspPosition {
+            line: line as u32,
+            character: character as u32,
+        }
     }
 
     /// A `LspPosition` as the wire spells it (`LspPosition` itself is a
@@ -4810,7 +5876,7 @@ int main() {
 - (void)taskAction:;
 @end
 
-@interface TaskWorker : jeti_root
+@interface TaskWorker : tuzo_root
 - (void)worker;
 @end
 
@@ -4825,10 +5891,16 @@ int main() {
 @end
 "#;
         let analyzed = analyze(SRC);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         // An `id<Task>` local: the receiver is a protocol, not a class.
-        let receiver = analyzed.index.send_receiver(position(SRC, "[t taskAction", 3));
+        let receiver = analyzed
+            .index
+            .send_receiver(position(SRC, "[t taskAction", 3));
         assert_eq!(
             receiver,
             Some(ReceiverInfo {
@@ -4864,10 +5936,10 @@ int main() {
     #[test]
     fn a_generic_receivers_signature_shows_its_arguments() {
         const SRC: &str = "\
-@interface Thing : jeti_root
+@interface Thing : tuzo_root
 @end
 
-@interface NPBox<T> : jeti_root
+@interface NPBox<T> : tuzo_root
 - (T *)value;
 - (void)store:(T *)thing;
 @end
@@ -4884,7 +5956,11 @@ int main() {
 }
 ";
         let analyzed = analyze(SRC);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
 
         // Inside `[box value]`: the declared `T *` return is the receiver's
         // argument.
@@ -4902,28 +5978,53 @@ int main() {
             .index
             .signature_help(position(SRC, "[box store", 5))
             .expect("a signature under the cursor");
-        assert_eq!(help.signatures[0].parameters, vec!["(Thing *)thing".to_string()], "{help:?}");
-        assert!(help.signatures[0].label.contains("(Thing *)thing"), "{help:?}");
+        assert_eq!(
+            help.signatures[0].parameters,
+            vec!["(Thing *)thing".to_string()],
+            "{help:?}"
+        );
+        assert!(
+            help.signatures[0].label.contains("(Thing *)thing"),
+            "{help:?}"
+        );
     }
 
     #[test]
     fn member_completion_follows_the_class_chain() {
         let analyzed = analyze(MEMBERS);
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
         let labels = |members: Vec<index::Completion>| -> Vec<String> {
             members.into_iter().map(|m| m.label).collect()
         };
 
         // An object receiver gets its class's instance members *and* the
         // inherited ones, but never the class methods.
-        let instance = labels(analyzed.index.member_completion(Some("Widget"), &[], false, ""));
-        assert_eq!(instance, vec!["baseMethod", "count", "widgetMethod:"], "{instance:?}");
+        let instance = labels(
+            analyzed
+                .index
+                .member_completion(Some("Widget"), &[], false, ""),
+        );
+        assert_eq!(
+            instance,
+            vec!["baseMethod", "count", "widgetMethod:"],
+            "{instance:?}"
+        );
         // A class receiver gets the class methods only.
-        let class_methods = labels(analyzed.index.member_completion(Some("Widget"), &[], true, ""));
+        let class_methods = labels(
+            analyzed
+                .index
+                .member_completion(Some("Widget"), &[], true, ""),
+        );
         assert_eq!(class_methods, vec!["make"]);
         // The prefix filters, and the completion kind is the completion enum's
         // (Method = 2).
-        let filtered = analyzed.index.member_completion(Some("Widget"), &[], false, "widget");
+        let filtered = analyzed
+            .index
+            .member_completion(Some("Widget"), &[], false, "widget");
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].label, "widgetMethod:");
         assert_eq!(filtered[0].kind, 2);
@@ -4935,24 +6036,69 @@ int main() {
         let analyzed = analyze(MEMBERS);
 
         // `[self …` — the enclosing method's class, for a selector position.
-        let receiver = analyzed.index.send_receiver(position(MEMBERS, "[self widgetMethod", 6));
-        assert_eq!(receiver, Some(ReceiverInfo { class: Some("Widget".to_string()), protocols: Vec::new(), is_class_receiver: false, type_args: Vec::new() }));
+        let receiver = analyzed
+            .index
+            .send_receiver(position(MEMBERS, "[self widgetMethod", 6));
+        assert_eq!(
+            receiver,
+            Some(ReceiverInfo {
+                class: Some("Widget".to_string()),
+                protocols: Vec::new(),
+                is_class_receiver: false,
+                type_args: Vec::new()
+            })
+        );
 
         // `[w …` — a local, resolved through the scope.
-        let receiver = analyzed.index.send_receiver(position(MEMBERS, "[w widgetMethod", 3));
-        assert_eq!(receiver, Some(ReceiverInfo { class: Some("Widget".to_string()), protocols: Vec::new(), is_class_receiver: false, type_args: Vec::new() }));
+        let receiver = analyzed
+            .index
+            .send_receiver(position(MEMBERS, "[w widgetMethod", 3));
+        assert_eq!(
+            receiver,
+            Some(ReceiverInfo {
+                class: Some("Widget".to_string()),
+                protocols: Vec::new(),
+                is_class_receiver: false,
+                type_args: Vec::new()
+            })
+        );
 
         // `[Widget …` — a class receiver, so class methods answer.
-        let receiver = analyzed.index.send_receiver(position(MEMBERS, "[Widget make", 8));
-        assert_eq!(receiver, Some(ReceiverInfo { class: Some("Widget".to_string()), protocols: Vec::new(), is_class_receiver: true, type_args: Vec::new() }));
+        let receiver = analyzed
+            .index
+            .send_receiver(position(MEMBERS, "[Widget make", 8));
+        assert_eq!(
+            receiver,
+            Some(ReceiverInfo {
+                class: Some("Widget".to_string()),
+                protocols: Vec::new(),
+                is_class_receiver: true,
+                type_args: Vec::new()
+            })
+        );
 
         // On the receiver itself, and inside an argument: not selector
         // positions, so no members (completion falls back to global names).
-        assert_eq!(analyzed.index.send_receiver(position(MEMBERS, "[w widgetMethod", 1)), None);
-        assert_eq!(analyzed.index.send_receiver(position(MEMBERS, "[w widgetMethod:1", 16)), None);
+        assert_eq!(
+            analyzed
+                .index
+                .send_receiver(position(MEMBERS, "[w widgetMethod", 1)),
+            None
+        );
+        assert_eq!(
+            analyzed
+                .index
+                .send_receiver(position(MEMBERS, "[w widgetMethod:1", 16)),
+            None
+        );
         // A scalar receiver has no members to offer, and neither does an
         // unknown name.
-        assert_eq!(analyzed.index.send_receiver(position(MEMBERS, "[scalar widgetMethod", 8)), None);
+        assert_eq!(
+            analyzed
+                .index
+                .send_receiver(position(MEMBERS, "[scalar widgetMethod", 8)),
+            None
+        );
     }
 
     #[test]
@@ -4960,18 +6106,56 @@ int main() {
         // The AST has no node for `w.` until the member name is typed, so this
         // one case reads the text.
         let text = "    w.count;\n";
-        assert_eq!(access_receiver_at(text, LspPosition { line: 0, character: 6 }).as_deref(), Some("w"));
+        assert_eq!(
+            access_receiver_at(
+                text,
+                LspPosition {
+                    line: 0,
+                    character: 6
+                }
+            )
+            .as_deref(),
+            Some("w")
+        );
         let text = "    node->next;\n";
-        assert_eq!(access_receiver_at(text, LspPosition { line: 0, character: 10 }).as_deref(), Some("node"));
+        assert_eq!(
+            access_receiver_at(
+                text,
+                LspPosition {
+                    line: 0,
+                    character: 10
+                }
+            )
+            .as_deref(),
+            Some("node")
+        );
         // Not an access position, and not an identifier.
-        assert_eq!(access_receiver_at("w.count", LspPosition { line: 0, character: 4 }), None);
-        assert_eq!(access_receiver_at("1.", LspPosition { line: 0, character: 2 }), None);
+        assert_eq!(
+            access_receiver_at(
+                "w.count",
+                LspPosition {
+                    line: 0,
+                    character: 4
+                }
+            ),
+            None
+        );
+        assert_eq!(
+            access_receiver_at(
+                "1.",
+                LspPosition {
+                    line: 0,
+                    character: 2
+                }
+            ),
+            None
+        );
     }
 
     /// A hierarchy plus a two-part selector, a class method and a free function,
     /// for signature help.
     const SIGNATURES: &str = "\
-@interface Base : jeti_root
+@interface Base : tuzo_root
 - (void)baseMethod;
 @end
 
@@ -5004,8 +6188,14 @@ int helper(int value, int other) {
             .expect("a signature");
         assert_eq!(help.active_parameter, 0);
         assert_eq!(help.active_signature, 0);
-        assert_eq!(help.signatures[0].label, "- (void)place:(Widget *)w at:(int)index");
-        assert_eq!(help.signatures[0].parameters, vec!["(Widget *)w", "(int)index"]);
+        assert_eq!(
+            help.signatures[0].label,
+            "- (void)place:(Widget *)w at:(int)index"
+        );
+        assert_eq!(
+            help.signatures[0].parameters,
+            vec!["(Widget *)w", "(int)index"]
+        );
 
         // Inside the second argument.
         let help = analyzed
@@ -5024,7 +6214,10 @@ int helper(int value, int other) {
             .index
             .signature_help(position(SIGNATURES, "[self place:", 0))
             .expect("a signature");
-        assert_eq!(help.signatures[0].label, "- (void)place:(Widget *)w at:(int)index");
+        assert_eq!(
+            help.signatures[0].label,
+            "- (void)place:(Widget *)w at:(int)index"
+        );
 
         // A free call, with the argument index following the commas.
         let help = analyzed
@@ -5033,7 +6226,10 @@ int helper(int value, int other) {
             .expect("a signature");
         assert_eq!(help.active_parameter, 0);
         assert_eq!(help.signatures[0].label, "int helper(int value, int other)");
-        assert_eq!(help.signatures[0].parameters, vec!["int value", "int other"]);
+        assert_eq!(
+            help.signatures[0].parameters,
+            vec!["int value", "int other"]
+        );
         let help = analyzed
             .index
             .signature_help(position(SIGNATURES, "helper(1, 2", 12))
@@ -5041,9 +6237,15 @@ int helper(int value, int other) {
         assert_eq!(help.active_parameter, 1);
 
         // A declaration is not a call: no signature there.
-        assert!(analyzed.index.signature_help(position(SIGNATURES, "int helper", 4)).is_none());
+        assert!(analyzed
+            .index
+            .signature_help(position(SIGNATURES, "int helper", 4))
+            .is_none());
         // Neither is a nullary send with nothing to fill in.
-        let help = analyzed.index.signature_help(position(SIGNATURES, "[self baseMethod", 6)).expect("a signature");
+        let help = analyzed
+            .index
+            .signature_help(position(SIGNATURES, "[self baseMethod", 6))
+            .expect("a signature");
         assert!(help.signatures[0].parameters.is_empty());
         assert_eq!(help.signatures[0].label, "- (void)baseMethod");
     }
@@ -5051,11 +6253,11 @@ int helper(int value, int other) {
     #[test]
     fn the_signature_request_answers_from_the_cache() {
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/signature.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/signature.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": SIGNATURES,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": SIGNATURES,
             }},
         }));
 
@@ -5071,8 +6273,14 @@ int helper(int value, int other) {
         let help = &out[0]["result"];
         assert_eq!(help["activeParameter"], 1);
         assert_eq!(help["activeSignature"], 0);
-        assert_eq!(help["signatures"][0]["label"], "- (void)place:(Widget *)w at:(int)index");
-        assert_eq!(help["signatures"][0]["parameters"][1]["label"], "(int)index");
+        assert_eq!(
+            help["signatures"][0]["label"],
+            "- (void)place:(Widget *)w at:(int)index"
+        );
+        assert_eq!(
+            help["signatures"][0]["parameters"][1]["label"],
+            "(int)index"
+        );
 
         // Outside any call the answer is `null`, so the editor shows nothing.
         let out = server.handle(&json!({
@@ -5090,8 +6298,15 @@ int helper(int value, int other) {
                 "position": { "line": cursor.line, "character": cursor.character },
             },
         }));
-        assert_eq!(out[0]["result"]["signatures"][0]["label"], "- (void)baseMethod");
-        assert!(out[0]["result"].get("activeParameter").is_none(), "{}", out[0]["result"]);
+        assert_eq!(
+            out[0]["result"]["signatures"][0]["label"],
+            "- (void)baseMethod"
+        );
+        assert!(
+            out[0]["result"].get("activeParameter").is_none(),
+            "{}",
+            out[0]["result"]
+        );
     }
 
     #[test]
@@ -5101,9 +6316,18 @@ int helper(int value, int other) {
         // outline of what the parser recovered is still there, so one forgotten
         // `;` no longer blanks every request about the file.
         let analyzed = analyze("int main(void) { return 0 }\n");
-        assert!(!analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
-        let symbols = analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti");
-        let names: Vec<&str> = symbols.iter().map(|s| s["name"].as_str().unwrap()).collect();
+        assert!(
+            !analyzed.diagnostics.is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let symbols = analyzed
+            .index
+            .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo");
+        let names: Vec<&str> = symbols
+            .iter()
+            .map(|s| s["name"].as_str().unwrap())
+            .collect();
         assert_eq!(names, vec!["main"], "{symbols:#?}");
         assert!(!analyzed.index.definitions("main").is_empty());
     }
@@ -5112,19 +6336,26 @@ int helper(int value, int other) {
     fn a_front_end_that_cannot_run_offers_no_symbols() {
         // A failure with no positions behind it (here: an import that cannot be
         // opened) yields diagnostics and nothing to answer requests from.
-        let analyzed = analyze("#import \"definitely_missing.hje\"\n");
-        assert!(!analyzed.diagnostics.is_empty(), "{:?}", analyzed.diagnostics);
-        assert!(analyzed.index.document_symbols("/tmp/jeti_lsp_unit/symbols.jeti").is_empty());
+        let analyzed = analyze("#import \"definitely_missing.htu\"\n");
+        assert!(
+            !analyzed.diagnostics.is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        assert!(analyzed
+            .index
+            .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo")
+            .is_empty());
     }
 
     #[test]
     fn definition_and_outline_requests_answer_from_the_cache() {
         let mut server = Server::new(AnalysisOptions::default());
-        let uri = path_to_uri("/tmp/jeti_lsp_unit/request.jeti");
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/request.tuzo");
         server.handle(&json!({
             "jsonrpc": "2.0", "method": "textDocument/didOpen",
             "params": { "textDocument": {
-                "uri": uri, "languageId": "jeti", "version": 1, "text": PROGRAM,
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": PROGRAM,
             }},
         }));
 
@@ -5147,7 +6378,10 @@ int helper(int value, int other) {
         let locations = out[0]["result"].as_array().unwrap();
         assert_eq!(locations.len(), 2);
         assert_eq!(locations[0]["uri"], uri);
-        assert_eq!(locations[0]["range"]["start"], json!({"line": 2, "character": 0}));
+        assert_eq!(
+            locations[0]["range"]["start"],
+            json!({"line": 2, "character": 0})
+        );
 
         // No symbol under the cursor is `null`, never a fabricated target.
         let out = server.handle(&json!({
@@ -5184,12 +6418,13 @@ int helper(int value, int other) {
 
     fn diag_messages(src: &str) -> Vec<String> {
         let doc = analyze_for_editor(
-            "/tmp/jeti_lsp_unit/family.jeti",
+            "/tmp/tuzo_lsp_unit/family.tuzo",
             src,
             &AnalysisOptions::default(),
             &no_open_files(),
         );
-        doc.diagnostics.iter()
+        doc.diagnostics
+            .iter()
             .filter_map(|d| d["message"].as_str().map(clang_case))
             .collect()
     }
@@ -5198,26 +6433,44 @@ int helper(int value, int other) {
     fn editor_messages_are_sentence_cased() {
         // Two sides of one contract: the editor capitalizes the first letter,
         // the terminal keeps clang's lowercase wording verbatim.
-        let lower = Diagnostic::error("/x.jeti", 1, 1, "cast to 'char *' from smaller integer type 'int'");
-        let json = diagnostic_to_json(&lower, "/x.jeti", "int x;\n", &SourceMap::default(), &no_open_files());
+        let lower = Diagnostic::error(
+            "/x.tuzo",
+            1,
+            1,
+            "cast to 'char *' from smaller integer type 'int'",
+        );
+        let json = diagnostic_to_json(
+            &lower,
+            "/x.tuzo",
+            "int x;\n",
+            &SourceMap::default(),
+            &no_open_files(),
+        );
         assert_eq!(
             json["message"],
             "Cast to 'char *' from smaller integer type 'int'"
         );
         assert_eq!(
-            jeti_cst::diagnostic::render_plain(std::slice::from_ref(&lower)),
-            "/x.jeti:1:1: cast to 'char *' from smaller integer type 'int'"
+            tuzo_cst::diagnostic::render_plain(std::slice::from_ref(&lower)),
+            "/x.tuzo:1:1: cast to 'char *' from smaller integer type 'int'"
         );
         // A quoted opening token is left alone: capitalizing inside the quotes
         // would corrupt the identifier the message names.
-        let quoted = Diagnostic::warning("/x.jeti", 1, 1, "'await' has no effect here");
-        let json = diagnostic_to_json(&quoted, "/x.jeti", "int x;\n", &SourceMap::default(), &no_open_files());
+        let quoted = Diagnostic::warning("/x.tuzo", 1, 1, "'await' has no effect here");
+        let json = diagnostic_to_json(
+            &quoted,
+            "/x.tuzo",
+            "int x;\n",
+            &SourceMap::default(),
+            &no_open_files(),
+        );
         assert_eq!(json["message"], "'await' has no effect here");
     }
 
     #[test]
     fn undeclared_identifier_family_matches_clang() {
-        let msgs = diag_messages("\
+        let msgs = diag_messages(
+            "\
 int known(int v) { return v; }
 int main(void) {
     int y = x + 1;      // ① undeclared identifier → error
@@ -5225,8 +6478,13 @@ int main(void) {
     int z = known(2);   // ③ declared → silent
     return y + z;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains("use of undeclared identifier 'x'")), "{msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("use of undeclared identifier 'x'")),
+            "{msgs:?}"
+        );
         assert!(msgs.iter().any(|m| m.contains(
             "call to undeclared function 'ghost_fn'; ISO C99 and later do not support implicit function declarations")),
             "{msgs:?}");
@@ -5235,7 +6493,8 @@ int main(void) {
 
     #[test]
     fn call_family_matches_clang() {
-        let msgs = diag_messages("\
+        let msgs = diag_messages(
+            "\
 int two_args(int a, int b) { return a + b; }
 int one_arg(int a) { return a; }
 int main(void) {
@@ -5247,19 +6506,37 @@ int main(void) {
     r = one_arg(3);           // exact → silent
     return r;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains(
-            "too few arguments to function call, expected 2, have 1")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "too many arguments to function call, expected single argument 'a', have 2 arguments")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "called object type 'int' is not a function or function pointer")), "{msgs:?}");
-        assert_eq!(msgs.len(), 3, "exact-arity calls must stay silent: {msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("too few arguments to function call, expected 2, have 1")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| {
+                m.contains(
+            "too many arguments to function call, expected single argument 'a', have 2 arguments")
+            }),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m
+                    .contains("called object type 'int' is not a function or function pointer")),
+            "{msgs:?}"
+        );
+        assert_eq!(
+            msgs.len(),
+            3,
+            "exact-arity calls must stay silent: {msgs:?}"
+        );
     }
 
     #[test]
     fn assign_family_matches_clang() {
-        let msgs = diag_messages("\
+        let msgs = diag_messages(
+            "\
 struct S { int a; };
 struct T { int b; };
 int main(void) {
@@ -5278,28 +6555,50 @@ int main(void) {
     v = 2;        // int ← int → silent
     return 0;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains(
-            "incompatible pointer types assigning to 'int *' from 'char *'")), "{msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter().any(
+                |m| m.contains("incompatible pointer types assigning to 'int *' from 'char *'")
+            ),
+            "{msgs:?}"
+        );
         assert!(msgs.iter().any(|m| m.contains(
             "incompatible pointer to integer conversion assigning to 'int' from 'int *'; dereference with *")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "incompatible pointer to integer conversion assigning to 'int' from 'int *'; remove &")), "{msgs:?}");
+        assert!(
+            msgs.iter().any(|m| {
+                m.contains(
+            "incompatible pointer to integer conversion assigning to 'int' from 'int *'; remove &")
+            }),
+            "{msgs:?}"
+        );
         assert!(msgs.iter().any(|m| m.contains(
             "incompatible integer to pointer conversion assigning to 'int *' from 'int'; take the address with &")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "assigning to 'struct S' from incompatible type 'int'")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "assigning to 'struct S' from incompatible type 'struct T'")), "{msgs:?}");
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("assigning to 'struct S' from incompatible type 'int'")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("assigning to 'struct S' from incompatible type 'struct T'")),
+            "{msgs:?}"
+        );
         // Zero/int literals stay silent: exactly the six shapes above.
-        let loud = msgs.iter().filter(|m| (m.contains("assigning")
-            || m.contains("conversion")) && !m.contains("set but not used")).count();
+        let loud = msgs
+            .iter()
+            .filter(|m| {
+                (m.contains("assigning") || m.contains("conversion"))
+                    && !m.contains("set but not used")
+            })
+            .count();
         assert_eq!(loud, 6, "silent shapes must not fire: {msgs:?}");
     }
 
     #[test]
     fn const_assign_family_matches_clang_after_declarator_fix() {
-        let msgs = diag_messages("int main(void) {
+        let msgs = diag_messages(
+            "int main(void) {
     const int z = 1;
     int const w = 2;
     int *const cp = 0;
@@ -5310,20 +6609,39 @@ int main(void) {
     q = cp;       // top-level const read → silent (C)
     return 0;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains(
-            "cannot assign to variable 'z' with const-qualified type 'int'")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "cannot assign to variable 'w' with const-qualified type 'int'")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "cannot assign to variable 'cp' with const-qualified type 'int *const'")), "{msgs:?}");
-        let not_unused = msgs.iter().filter(|m| !m.contains("set but not used")).count();
-        assert_eq!(not_unused, 3, "reading a const pointer must stay silent: {msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter().any(
+                |m| m.contains("cannot assign to variable 'z' with const-qualified type 'int'")
+            ),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(
+                |m| m.contains("cannot assign to variable 'w' with const-qualified type 'int'")
+            ),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m
+                .contains("cannot assign to variable 'cp' with const-qualified type 'int *const'")),
+            "{msgs:?}"
+        );
+        let not_unused = msgs
+            .iter()
+            .filter(|m| !m.contains("set but not used"))
+            .count();
+        assert_eq!(
+            not_unused, 3,
+            "reading a const pointer must stay silent: {msgs:?}"
+        );
     }
 
     #[test]
     fn enum_member_case_labels_fold_for_duplicates() {
-        let msgs = diag_messages("enum Color { RED = 1, BLUE };
+        let msgs = diag_messages(
+            "enum Color { RED = 1, BLUE };
 int main(void) {
     int v = 1;
     switch (v) {
@@ -5333,15 +6651,20 @@ int main(void) {
     }
     return 0;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains(
-            "duplicate case value: '1' and 'RED' both equal '1'")), "{msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("duplicate case value: '1' and 'RED' both equal '1'")),
+            "{msgs:?}"
+        );
         assert_eq!(msgs.len(), 1, "distinct members must stay silent: {msgs:?}");
     }
 
     #[test]
     fn nested_calls_in_assignment_values_reach_the_call_family() {
-        let msgs = diag_messages("int one(int a) { return a; }
+        let msgs = diag_messages(
+            "int one(int a) { return a; }
 int wrap(int v) { return v; }
 int main(void) {
     int r = wrap(one(1));    // nested correct → silent
@@ -5349,22 +6672,32 @@ int main(void) {
     r = wrap(one());         // nested too-few → error
     return r;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains(
-            "too many arguments to function call, expected single argument 'a', have 2 arguments")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "too few arguments to function call, expected 1, have 0")), "{msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter().any(|m| {
+                m.contains(
+            "too many arguments to function call, expected single argument 'a', have 2 arguments")
+            }),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("too few arguments to function call, expected 1, have 0")),
+            "{msgs:?}"
+        );
         assert_eq!(msgs.len(), 2, "{msgs:?}");
     }
 
     #[test]
     fn object_pointer_upcast_is_silent_downcast_warns() {
-        let msgs = diag_messages("\
-@interface Foo : jeti_root
+        let msgs = diag_messages(
+            "\
+@interface Foo : tuzo_root
 @end
 @interface Sub : Foo
 @end
-@interface Other : jeti_root
+@interface Other : tuzo_root
 @end
 
 @implementation Foo
@@ -5378,18 +6711,27 @@ int main(void) {
     return;
 }
 @end
-");
-        let warns: Vec<&String> = msgs.iter().filter(|m| m.contains("incompatible pointer types assigning")).collect();
+",
+        );
+        let warns: Vec<&String> = msgs
+            .iter()
+            .filter(|m| m.contains("incompatible pointer types assigning"))
+            .collect();
         assert_eq!(warns.len(), 2, "upcast must be silent: {msgs:?}");
         assert!(msgs.iter().any(|m| m.contains(
             "incompatible pointer types assigning to 'Sub *' from 'Foo *'")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "incompatible pointer types assigning to 'Foo *' from 'Other *'")), "{msgs:?}");
+        assert!(
+            msgs.iter()
+                .any(|m| m
+                    .contains("incompatible pointer types assigning to 'Foo *' from 'Other *'")),
+            "{msgs:?}"
+        );
     }
 
     #[test]
     fn switch_family_matches_clang() {
-        let msgs = diag_messages("\
+        let msgs = diag_messages(
+            "\
 enum Color { RED = 1 };
 int main(void) {
     int v = 1;
@@ -5411,14 +6753,34 @@ int main(void) {
     }
     return 0;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains(
-            "statement requires expression of integer type ('int *' invalid)")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("duplicate case value '1'")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains(
-            "integer constant expression must have integer type, not 'double'")), "{msgs:?}");
-        assert!(msgs.iter().any(|m| m.contains("multiple default labels in one switch")), "{msgs:?}");
-        assert_eq!(msgs.len(), 4, "case-after-default must stay silent: {msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m
+                    .contains("statement requires expression of integer type ('int *' invalid)")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("duplicate case value '1'")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m
+                    .contains("integer constant expression must have integer type, not 'double'")),
+            "{msgs:?}"
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("multiple default labels in one switch")),
+            "{msgs:?}"
+        );
+        assert_eq!(
+            msgs.len(),
+            4,
+            "case-after-default must stay silent: {msgs:?}"
+        );
     }
 
     #[test]
@@ -5426,7 +6788,8 @@ int main(void) {
         // Passthrough headers gate the whitelists: stdlib functions and
         // header-declared bindings (errno, STDIN_FILENO…) must not trip the
         // undeclared checks, while a genuinely undeclared name still does.
-        let msgs = diag_messages("\
+        let msgs = diag_messages(
+            "\
 #include <stdio.h>
 #include <errno.h>
 int main(void) {
@@ -5434,8 +6797,13 @@ int main(void) {
     ghost_fn(1);
     return 0;
 }
-");
-        assert!(msgs.iter().any(|m| m.contains("call to undeclared function 'ghost_fn'")), "{msgs:?}");
+",
+        );
+        assert!(
+            msgs.iter()
+                .any(|m| m.contains("call to undeclared function 'ghost_fn'")),
+            "{msgs:?}"
+        );
         assert!(!msgs.iter().any(|m| m.contains("'printf'")), "{msgs:?}");
         assert!(!msgs.iter().any(|m| m.contains("'errno'")), "{msgs:?}");
     }

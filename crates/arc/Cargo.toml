@@ -1,11 +1,11 @@
 [package]
-name = "jeti-arc"
+name = "tuzo-arc"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-jeti-ast = { path = "../ast" }
-jeti-cfg = { path = "../cfg" }
-jeti-ownership = { path = "../ownership" }
-jeti-cst = { path = "../cst" }
+tuzo-ast = { path = "../ast" }
+tuzo-cfg = { path = "../cfg" }
+tuzo-ownership = { path = "../ownership" }
+tuzo-cst = { path = "../cst" }

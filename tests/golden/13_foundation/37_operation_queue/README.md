@@ -1,6 +1,6 @@
 # 37_operation_queue — NPOperationQueue
 
-**NPOperationQueue** (`include/Foundation/NPOperationQueue.hje/.jeti`) is the
+**NPOperationQueue** (`include/Foundation/NPOperationQueue.htu/.tuzo`) is the
 `NSOperationQueue` port: a resident worker-thread pool draining a FIFO block
 queue, built on `NPThread` + `NPCondition` (runtime thread layer, dual-backend
 Win32 / POSIX). `maxConcurrentOperationCount` is the pool width — 1 is a serial

@@ -1,0 +1,34 @@
+// C11 6.5.1 generic selection: the controlling expression is not evaluated
+// and the association is chosen by its type. Expected stdout:
+//   int long double struct other
+//   10 42 0
+#include <stdio.h>
+
+#define TYPENAME(x) _Generic((x), int: "int", long: "long", double: "double", default: "other")
+
+struct S { int a; };
+
+int calls = 0;
+int bump(void) { calls++; return 1; }
+
+int main(void) {
+    int i = 1;
+    long l = 2;
+    double d = 3;
+    struct S s;
+
+    printf("%s %s %s %s %s\n",
+        TYPENAME(i), TYPENAME(l), TYPENAME(d), TYPENAME(s),
+        _Generic((char)0, char: "char", default: "other"));
+
+    int r = _Generic(i, int: 10, default: 20);
+    int guarded = _Generic(bump(), int: 42, default: 0);
+    printf("%d %d %d\n", r, guarded, calls);
+
+    int *p = 0;
+    const char *cs = "x";
+    printf("%d %d\n",
+        _Generic(p, int *: 1, const char *: 2, default: 3),
+        _Generic(cs, int *: 1, const char *: 2, default: 3));
+    return 0;
+}

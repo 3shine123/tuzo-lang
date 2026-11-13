@@ -1,4 +1,4 @@
-// Assignment-family probe — clang side (mirror of assign_family.jeti). Measure with:
+// Assignment-family probe — clang side (mirror of assign_family.tuzo). Measure with:
 //   /usr/bin/clang -fsyntax-only tests/negative/c_std/assign_family.c
 struct S { int a; };
 struct T { int b; };

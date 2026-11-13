@@ -1,8 +1,8 @@
 [package]
-name = "jeti-cfg"
+name = "tuzo-cfg"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-jeti-ast = { path = "../ast" }
+tuzo-ast = { path = "../ast" }

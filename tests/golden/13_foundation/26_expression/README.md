@@ -14,7 +14,7 @@ P1-5：补上 `NPPredicate` 缺的 **表达式对象层**（对应 ObjC 的 `NSE
 
 `NSExpressionType` 取值逐值对齐系统头文件：
 
-| ObjC 来源 | Jeti 落地名（NP- 前缀） | 值 | 落地 |
+| ObjC 来源 | Tuzo 落地名（NP- 前缀） | 值 | 落地 |
 | --- | --- | --- | --- |
 | `NSConstantValueExpressionType` | `NPConstantValueExpressionType` | 0 | ✅ `+expressionForConstantValue:` |
 | `NSEvaluatedObjectExpressionType` | `NPEvaluatedObjectExpressionType` | 1 | ✅ `+expressionForEvaluatedObject` |
@@ -23,13 +23,13 @@ P1-5：补上 `NPPredicate` 缺的 **表达式对象层**（对应 ObjC 的 `NSE
 | 函数 / 集合运算 | — | 4–7 | ❌ 需运行期按名解析符号 |
 | 子查询 / 聚合 / anyKey / 块 / 条件 | — | 13/14/15/19/20 | ❌ 同上 |
 
-**不做**的类型是明确边界而非静默降级：它们都要运行期按名解析符号，与 Jeti 的静态
+**不做**的类型是明确边界而非静默降级：它们都要运行期按名解析符号，与 Tuzo 的静态
 派发模型冲突（与 KVO、`NSInvocation` 同一条理由）。
 
 ## 键解析与 NPPredicate 同源
 
-键路径经 `jeti_kvc_value` 走**编译期生成的 KVC 访问器表**
-（`JETI_KVC_$_<Class>`），不做运行期反射。键不满足 KVC 时**响亮中止**，与
+键路径经 `tuzo_kvc_value` 走**编译期生成的 KVC 访问器表**
+（`TUZO_KVC_$_<Class>`），不做运行期反射。键不满足 KVC 时**响亮中止**，与
 `NPPredicate` 同款取舍 —— 静态派发下没有可注入异常的运行期，静默返回 nil 会把
 「键写错」变成难以察觉的空值。
 
@@ -45,7 +45,7 @@ P1-5：补上 `NPPredicate` 缺的 **表达式对象层**（对应 ObjC 的 `NSE
 ## 写作约定
 
 - **类方法调用点的实参强转已由 codegen 修好**（本轮）。此前给 `NPString *` 形参
-  传 `@"..."`（发射成 `jeti_stringFromCstr()`，返回 `NPObject *`）、传带类型对象、
+  传 `@"..."`（发射成 `tuzo_stringFromCstr()`，返回 `NPObject *`）、传带类型对象、
   传子类都会报 incompatible pointer types，只能靠 `[NPString stringWithUTF8String:]`
   之类的写法绕开。根因是 `CLASS_METHOD_METADATA` 只登记**实例**方法，类方法查不到
   形参类型；现已补 `CLASS_METHOD_PARAMS` 表，类方法调用点与实例路径一样按形参类型

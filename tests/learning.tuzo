@@ -1,0 +1,20 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+@interface Person : NPObject {
+    int _age;
+}
+@property int age;
+@end
+
+@implementation Person
+@synthesize age = _age;
+@end
+
+int main() {
+    Person *p = [[Person alloc] init];
+    p.age = 18;
+    NPLog(@"%d\n", [p age]);
+    printf("%d\n", [p age]);
+    return 0;
+}

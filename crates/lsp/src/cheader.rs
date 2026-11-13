@@ -102,7 +102,11 @@ impl CSignatures {
                 // away (`va_list` → `char *`).
                 DeclKind::Typedef => format!("type {}", self.resolve_type(&decl.type_spelling)),
             };
-            items.push(SurfaceItem { label: name.clone(), kind: SurfaceKind::Decl(*kind), detail });
+            items.push(SurfaceItem {
+                label: name.clone(),
+                kind: SurfaceKind::Decl(*kind),
+                detail,
+            });
         }
         for (name, macro_def) in &self.macros {
             if !name.starts_with(prefix) {
@@ -113,7 +117,11 @@ impl CSignatures {
             } else {
                 format!("#define({})", macro_def.params.join(", "))
             };
-            items.push(SurfaceItem { label: name.clone(), kind: SurfaceKind::Macro, detail });
+            items.push(SurfaceItem {
+                label: name.clone(),
+                kind: SurfaceKind::Macro,
+                detail,
+            });
         }
         items.sort_by(|a, b| a.label.cmp(&b.label));
         items
@@ -234,7 +242,7 @@ pub fn substitute_params(body: &str, params: &[String], args: &[String]) -> Stri
 /// name with its 1-based position, for the functions whose declarations in the
 /// system headers carry no names at all — macOS spells `printf` as
 /// `int printf(const char * __restrict, ...)`, so the header has no name to
-/// show and every `printf` would go unlabeled while a Jeti function declared
+/// show and every `printf` would go unlabeled while a Tuzo function declared
 /// with names gets a hint. POSIX spells all of these
 /// `… , const char *format, …`, so the name is the standard's, not a guess; a
 /// function outside these families gets nothing rather than an invented label.
@@ -276,14 +284,16 @@ pub fn signatures_for(headers: &[String], dirs: &[String]) -> Arc<CSignatures> {
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     let mut fingerprint = headers.to_vec();
     fingerprint.sort();
-    // The search path decides what `cc -E` can resolve (a quoted `jeti/runtime.h`
+    // The search path decides what `cc -E` can resolve (a quoted `tuzo/runtime.h`
     // is only reachable through the project's `-I` dirs), so it is part of the
     // key — a header that resolves under one path must not answer under another.
     let mut dir_key = dirs.to_vec();
     dir_key.sort();
     fingerprint.push(dir_key.join("\u{1}"));
     let fingerprint = fingerprint.join("\u{1}");
-    let mut guard = cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(hit) = guard.get(&fingerprint) {
         return hit.clone();
     }
@@ -299,9 +309,9 @@ pub fn signatures_for(headers: &[String], dirs: &[String]) -> Arc<CSignatures> {
 /// reaches its terminal without a single hardcoded type name.
 fn probe_builtin_spelling(builtin: &str) -> Option<String> {
     let src = format!(
-        "typedef {builtin} jeti_probe_t;\nvoid jeti_probe_fn(void) {{ jeti_probe_t v; v.jeti_probe_field = 1; }}\n"
+        "typedef {builtin} tuzo_probe_t;\nvoid tuzo_probe_fn(void) {{ tuzo_probe_t v; v.tuzo_probe_field = 1; }}\n"
     );
-    let tmp = std::env::temp_dir().join(format!("jeti-lsp-aka-{}.c", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("tuzo-lsp-aka-{}.c", std::process::id()));
     std::fs::write(&tmp, src).ok()?;
     let output = std::process::Command::new("cc")
         .args(["-fsyntax-only", "-xc", &tmp.to_string_lossy()])
@@ -330,9 +340,9 @@ fn extract(headers: &[String], dirs: &[String]) -> CSignatures {
     let mut table = CSignatures::default();
     // Unique per process: the server and test binaries share /tmp, and a
     // fixed name would let one overwrite the file the other is compiling.
-    let tmp = std::env::temp_dir().join(format!("jeti-lsp-sigscan-{}.c", std::process::id()));
+    let tmp = std::env::temp_dir().join(format!("tuzo-lsp-sigscan-{}.c", std::process::id()));
     // `-I` dirs precede the input file; a quoted include such as
-    // `jeti/runtime.h` is reachable only through them.
+    // `tuzo/runtime.h` is reachable only through them.
     let include_args: Vec<String> = dirs.iter().map(|dir| format!("-I{dir}")).collect();
     for header in headers {
         let source = format!("#include <{header}>\n");
@@ -397,9 +407,7 @@ fn tokenize(text: &str) -> Vec<Tok> {
             tokens.push(Tok::Literal(text[start..i].to_string()));
         } else if b.is_ascii_alphanumeric() || b == b'_' {
             let start = i;
-            while i < bytes.len()
-                && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_')
-            {
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
                 i += 1;
             }
             tokens.push(Tok::Word(text[start..i].to_string()));
@@ -416,7 +424,12 @@ fn tokenize(text: &str) -> Vec<Tok> {
 fn is_noise(word: &str) -> bool {
     matches!(
         word,
-        "__attribute__" | "__asm" | "__asm__" | "__volatile__" | "__restrict" | "__restrict__"
+        "__attribute__"
+            | "__asm"
+            | "__asm__"
+            | "__volatile__"
+            | "__restrict"
+            | "__restrict__"
             | "__extension__"
     )
 }
@@ -547,17 +560,34 @@ fn split_params(tokens: &[Tok]) -> Vec<String> {
 fn is_type_word(word: &str) -> bool {
     matches!(
         word,
-        "void" | "bool" | "char" | "short" | "int" | "long" | "float" | "double"
-            | "signed" | "unsigned" | "const" | "volatile" | "struct" | "union"
-            | "enum" | "extern" | "static" | "inline" | "register" | "_Bool"
+        "void"
+            | "bool"
+            | "char"
+            | "short"
+            | "int"
+            | "long"
+            | "float"
+            | "double"
+            | "signed"
+            | "unsigned"
+            | "const"
+            | "volatile"
+            | "struct"
+            | "union"
+            | "enum"
+            | "extern"
+            | "static"
+            | "inline"
+            | "register"
+            | "_Bool"
     )
 }
 
 /// Does a line-marker path name this header? Component match, so `/x/my` +
 /// `stdio.h` cannot pass for `/x/mystdio.h`.
 fn is_header_file(path: &str, header: &str) -> bool {
-    // The header may carry a path (`jeti/runtime.h`) while the line marker is
-    // absolute (`…/include/jeti/runtime.h`), so match the trailing path rather
+    // The header may carry a path (`tuzo/runtime.h`) while the line marker is
+    // absolute (`…/include/tuzo/runtime.h`), so match the trailing path rather
     // than only the basename.
     path == header || path.ends_with(&format!("/{header}"))
 }
@@ -588,7 +618,9 @@ fn scan_declarations(text: &str, header: &str, table: &mut CSignatures) {
                     let (mut enters, mut returns) = (false, false);
                     while matches!(tokens.get(j), Some(Tok::Word(w)) if w.chars().all(|c| c.is_ascii_digit()))
                     {
-                        let Tok::Word(w) = &tokens[j] else { unreachable!() };
+                        let Tok::Word(w) = &tokens[j] else {
+                            unreachable!()
+                        };
                         enters |= w == "1";
                         returns |= w == "2";
                         j += 1;
@@ -681,7 +713,9 @@ fn scan_declarations(text: &str, header: &str, table: &mut CSignatures) {
                 };
                 if ends_a_declaration(&tokens, close) && !current_header.is_empty() {
                     let name_index = i - 1;
-                    let Tok::Word(name) = &tokens[name_index] else { unreachable!() };
+                    let Tok::Word(name) = &tokens[name_index] else {
+                        unreachable!()
+                    };
                     // A declaration starts with a type; a statement keyword
                     // marks inline-body control flow (`if (x) abort();`), a
                     // `(` in the would-be return type marks a fn-ptr
@@ -703,18 +737,15 @@ fn scan_declarations(text: &str, header: &str, table: &mut CSignatures) {
                         label = rest.to_string();
                     }
                     let params = split_params(&tokens[i + 1..close]);
-                    table
-                        .decls
-                        .entry(name.clone())
-                        .or_insert((
-                            DeclKind::Function,
-                            CDecl {
-                                header: current_header.clone(),
-                                label,
-                                type_spelling: ret,
-                                params,
-                            },
-                        ));
+                    table.decls.entry(name.clone()).or_insert((
+                        DeclKind::Function,
+                        CDecl {
+                            header: current_header.clone(),
+                            label,
+                            type_spelling: ret,
+                            params,
+                        },
+                    ));
                     decl_start = close + 1;
                     i = close + 1;
                     continue;
@@ -726,8 +757,10 @@ fn scan_declarations(text: &str, header: &str, table: &mut CSignatures) {
                 // before `;` or a declarator-list `,`, the declaration led by
                 // `extern`. The extern requirement keeps struct fields
                 // (`typedef struct { int x; } T;`) out of the table.
-                if matches!(tokens.get(i + 1), Some(Tok::Punct(';')) | Some(Tok::Punct(',')))
-                    && i > decl_start
+                if matches!(
+                    tokens.get(i + 1),
+                    Some(Tok::Punct(';')) | Some(Tok::Punct(','))
+                ) && i > decl_start
                     && !is_noise(word)
                     && !current_header.is_empty()
                     && (matches!(&tokens[decl_start], Tok::Word(w) if w == "extern")
@@ -738,18 +771,15 @@ fn scan_declarations(text: &str, header: &str, table: &mut CSignatures) {
                         type_spelling = rest.to_string();
                     }
                     if !type_spelling.is_empty() {
-                        table
-                            .decls
-                            .entry(word.clone())
-                            .or_insert((
-                                DeclKind::Variable,
-                                CDecl {
-                                    header: current_header.clone(),
-                                    label: spell(&tokens[decl_start..=i]),
-                                    type_spelling,
-                                    params: Vec::new(),
-                                },
-                            ));
+                        table.decls.entry(word.clone()).or_insert((
+                            DeclKind::Variable,
+                            CDecl {
+                                header: current_header.clone(),
+                                label: spell(&tokens[decl_start..=i]),
+                                type_spelling,
+                                params: Vec::new(),
+                            },
+                        ));
                         // A declarator list (`extern char *a, *b;`): the next
                         // name's type starts past the comma.
                         if matches!(tokens.get(i + 1), Some(Tok::Punct(','))) {
@@ -780,8 +810,7 @@ fn scan_declarations(text: &str, header: &str, table: &mut CSignatures) {
                                 .iter()
                                 .rposition(|t| *t == Tok::Punct('}'))
                                 .is_some_and(|c| c > open_idx);
-                            closed
-                                && !span[..open_idx].iter().any(|t| *t == Tok::Punct('('))
+                            closed && !span[..open_idx].iter().any(|t| *t == Tok::Punct('('))
                         }
                         None => !span.iter().any(|t| *t == Tok::Punct('(')),
                     };
@@ -805,20 +834,16 @@ fn scan_declarations(text: &str, header: &str, table: &mut CSignatures) {
                             // clangd attributes an alias to the file its
                             // definition physically sits in, not the entry
                             // header that pulled it in.
-                            let defining =
-                                defining_display(stack.last(), header);
-                            table
-                                .decls
-                                .entry(word.clone())
-                                .or_insert((
-                                    DeclKind::Typedef,
-                                    CDecl {
-                                        header: defining,
-                                        label,
-                                        type_spelling,
-                                        params: Vec::new(),
-                                    },
-                                ));
+                            let defining = defining_display(stack.last(), header);
+                            table.decls.entry(word.clone()).or_insert((
+                                DeclKind::Typedef,
+                                CDecl {
+                                    header: defining,
+                                    label,
+                                    type_spelling,
+                                    params: Vec::new(),
+                                },
+                            ));
                         }
                     }
                 }
@@ -969,7 +994,10 @@ extern char *fsc_copy(char *, const char *);
         // The definition is real: object-like keeps its body, function-like
         // keeps its parameter names, and a backslash continuation joins.
         let eof = table.macro_def("EOF").expect("EOF");
-        assert_eq!((eof.params.as_slice(), eof.body.as_str()), (&[][..], "(-1)"));
+        assert_eq!(
+            (eof.params.as_slice(), eof.body.as_str()),
+            (&[][..], "(-1)")
+        );
         let fmt = table.macro_def("FMT").expect("FMT");
         assert_eq!(fmt.params, vec!["a", "b"]);
         assert_eq!(fmt.body, "((a) > (b) ? (a) : (b))");
@@ -988,7 +1016,11 @@ extern char *fsc_copy(char *, const char *);
             &["my_args".to_string(), "fmt".to_string()],
         );
         assert_eq!(out, "__builtin_va_start(my_args, fmt)");
-        let out = substitute_params("((a) > (b) ? (a) : (b))", &["a".into(), "b".into()], &["x".into(), "y".into()]);
+        let out = substitute_params(
+            "((a) > (b) ? (a) : (b))",
+            &["a".into(), "b".into()],
+            &["x".into(), "y".into()],
+        );
         assert_eq!(out, "((x) > (y) ? (x) : (y))");
         // A parameter name that is a prefix of another identifier stays put.
         let out = substitute_params("apa + ap", &["ap".to_string()], &["Z".to_string()]);
@@ -1039,7 +1071,11 @@ extern char *fsc_copy(char *, const char *);
         );
         table.macros.insert(
             "PRIu64".into(),
-            CMacro { header: "inttypes.h".into(), params: Vec::new(), body: "\"lu\"".into() },
+            CMacro {
+                header: "inttypes.h".into(),
+                params: Vec::new(),
+                body: "\"lu\"".into(),
+            },
         );
         table.macros.insert(
             "assert".into(),
@@ -1058,7 +1094,11 @@ extern char *fsc_copy(char *, const char *);
         assert_eq!(printf[0].detail, "int printf(const char *restrict, ...)");
 
         // Declarations and macros in one list, sorted by name.
-        let all: Vec<String> = table.surface("").into_iter().map(|item| item.label).collect();
+        let all: Vec<String> = table
+            .surface("")
+            .into_iter()
+            .map(|item| item.label)
+            .collect();
         assert_eq!(all, vec!["PRIu64", "assert", "errno", "printf", "size_t"]);
 
         let detail = |name: &str| {
@@ -1079,7 +1119,7 @@ extern char *fsc_copy(char *, const char *);
     /// The `aka '…'` spelling is what a typedef chain terminates at, and a
     /// diagnostic without one yields nothing.
     fn aka_parsing() {
-        let stderr = "probe.c:2:30: error: member reference base type 'jeti_probe_t' (aka 'char *') is not a structure or union";
+        let stderr = "probe.c:2:30: error: member reference base type 'tuzo_probe_t' (aka 'char *') is not a structure or union";
         assert_eq!(parse_aka(stderr), Some("char *".to_string()));
         assert_eq!(parse_aka("error: something else"), None);
         assert_eq!(parse_aka("error: aka '' is empty"), None);
@@ -1100,9 +1140,16 @@ extern char *fsc_copy(char *, const char *);
                 },
             )
         };
-        table.decls.insert("va_list".into(), mk("stdarg.h", "__darwin_va_list"));
-        table.decls.insert("__darwin_va_list".into(), mk("sys/_types/_va_list.h", "__builtin_va_list"));
-        table.builtin_resolves.insert("__builtin_va_list".into(), "char *".into());
+        table
+            .decls
+            .insert("va_list".into(), mk("stdarg.h", "__darwin_va_list"));
+        table.decls.insert(
+            "__darwin_va_list".into(),
+            mk("sys/_types/_va_list.h", "__builtin_va_list"),
+        );
+        table
+            .builtin_resolves
+            .insert("__builtin_va_list".into(), "char *".into());
         assert_eq!(table.resolve_type("va_list"), "char *");
         // A non-alias spelling resolves to itself.
         assert_eq!(table.resolve_type("int"), "int");
@@ -1136,15 +1183,17 @@ extern char *fsc_dst, *fsc_src;
 
     #[test]
     fn quoted_c_header_signatures_resolve_through_include_dirs() {
-        // `jeti/runtime.h` reaches generated code through a QUOTED include and is
+        // `tuzo/runtime.h` reaches generated code through a QUOTED include and is
         // only resolvable via the project's `-I` dirs — the gap this closes.
         // (`include/` sits at the workspace root, two levels above this crate.)
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../include");
         let table = signatures_for(
-            &["jeti/runtime.h".to_string()],
+            &["tuzo/runtime.h".to_string()],
             &[root.to_string_lossy().to_string()],
         );
-        let (kind, decl) = table.decl("jeti_release").expect("jeti_release in runtime.h");
+        let (kind, decl) = table
+            .decl("tuzo_release")
+            .expect("tuzo_release in runtime.h");
         assert!(matches!(kind, DeclKind::Function), "{kind:?}");
         assert_eq!(decl.params, vec!["NPObject *obj".to_string()]);
     }

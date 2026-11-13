@@ -1,7 +1,7 @@
-//! Sidecar source-map file (`.jeti.map`) — the versioned JSON schema of 阶段 4
+//! Sidecar source-map file (`.tuzo.map`) — the versioned JSON schema of 阶段 4
 //! (`docs/plans/source_locations_debug_lsp_plan.md` lines 66-74).
 //!
-//! The file maps **generated C lines** back to **Jeti source lines**. Its
+//! The file maps **generated C lines** back to **Tuzo source lines**. Its
 //! ground truth is the `#line` directive stream in the generated C, which is
 //! exactly what the C preprocessor consumes, so the map can never disagree
 //! with what clang diagnostics show. Within one mapping the source line
@@ -14,10 +14,10 @@
 //! ```json
 //! {
 //!   "version": 1,
-//!   "generator": "jetic",
-//!   "primary_source": "main.jeti",
+//!   "generator": "tuzoc",
+//!   "primary_source": "main.tuzo",
 //!   "generated": { "path": "main.c", "hash": "fnv1a64:…" },
-//!   "sources": [ { "id": 0, "path": "main.jeti", "hash": "fnv1a64:…" } ],
+//!   "sources": [ { "id": 0, "path": "main.tuzo", "hash": "fnv1a64:…" } ],
 //!   "mappings": [
 //!     { "c_start": 120, "c_end": 480,
 //!       "c_start_line": 9, "c_start_col": 1, "c_end_line": 11, "c_end_col": 14,
@@ -113,7 +113,7 @@ pub struct Mapping {
 pub struct SourceMapFile {
     pub version: u64,
     pub generator: String,
-    /// The main `.jeti` translation unit this build compiled.
+    /// The main `.tuzo` translation unit this build compiled.
     pub primary_source: String,
     pub generated: GeneratedArtifact,
     /// Sorted by `path` at serialization; `id` follows the sorted order.
@@ -152,6 +152,113 @@ impl ColumnMapping {
     }
 }
 
+/// An Tuzo-side position resolved from a generated-C line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLocation {
+    /// Path exactly as it appeared in the `#line` stream.
+    pub path: String,
+    /// 1-based line in that file.
+    pub line: u32,
+}
+
+impl SourceMapFile {
+    /// Path of a `sources[]` entry, or `None` for an unknown id.
+    pub fn source_path(&self, src_id: u64) -> Option<&str> {
+        self.sources
+            .iter()
+            .find(|s| s.id == src_id)
+            .map(|s| s.path.as_str())
+    }
+
+    /// Follow a 1-based generated-C line back to its Tuzo source position.
+    ///
+    /// CPP `#line` semantics: inside one mapping the source line advances one
+    /// per generated line, so `src_line_start + (c_line - c_start_line)` — the
+    /// same projection the C preprocessor itself applies, which is why clang's
+    /// own diagnostics and this lookup never disagree.
+    ///
+    /// Synthetic regions (compiler-generated code attributed to no source
+    /// file) answer `None`: the adapter's contract is "no source position
+    /// rather than an invented one".
+    pub fn source_location_for_c_line(&self, c_line: u32) -> Option<SourceLocation> {
+        let mapping = self.mappings.iter().find(|m| {
+            !m.synthetic && m.src_id.is_some() && c_line >= m.c_start_line && c_line <= m.c_end_line
+        })?;
+        let src_id = mapping.src_id?;
+        let start = mapping.src_line_start?;
+        let line = start + (c_line - mapping.c_start_line);
+        let path = self.source_path(src_id)?;
+        Some(SourceLocation {
+            path: path.to_string(),
+            line,
+        })
+    }
+
+    /// Generated-C lines one 1-based Tuzo source line compiles to.
+    ///
+    /// A single source line may expand to several C lines and to several
+    /// regions (a statement lowered into more than one site), so this returns
+    /// every hit in `c_line` order. A debugger sets a breakpoint on each of
+    /// them, or moves one to the next line when the first has no code.
+    pub fn c_lines_for_source_line(&self, src_id: u64, src_line: u32) -> Vec<u32> {
+        let mut lines = Vec::new();
+        for m in &self.mappings {
+            if m.synthetic || m.src_id != Some(src_id) {
+                continue;
+            }
+            let (Some(start), Some(end)) = (m.src_line_start, m.src_line_end) else {
+                continue;
+            };
+            if src_line < start || src_line > end {
+                continue;
+            }
+            let first = m.c_start_line;
+            let last = m.c_end_line;
+            let offset = src_line - start;
+            let line = first.saturating_add(offset);
+            if line <= last {
+                lines.push(line);
+            }
+        }
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+
+    /// `sources[]` id for a path, matching exactly or by file name as a
+    /// fallback (`#line` stores whatever path the build used; a consumer may
+    /// be handed an absolute path where the map stored a relative one).
+    pub fn source_id_for_path(&self, path: &str) -> Option<u64> {
+        if let Some(s) = self.sources.iter().find(|s| s.path == path) {
+            return Some(s.id);
+        }
+        let name = std::path::Path::new(path).file_name()?;
+        let hits: Vec<&SourceEntry> = self
+            .sources
+            .iter()
+            .filter(|s| std::path::Path::new(&s.path).file_name() == Some(name))
+            .collect();
+        // Ambiguous file names (two `main.tuzo` in different dirs) fail closed.
+        match hits.as_slice() {
+            [only] => Some(only.id),
+            _ => None,
+        }
+    }
+
+    /// Does this map describe the generated C it sits next to?
+    ///
+    /// The hash is FNV-1a 64 over the artifact's bytes (see `hash_tag`); a
+    /// mismatch means the `.c` was rebuilt without the sidecar, and trusting
+    /// the map would point a debugger at the wrong lines. An empty/absent
+    /// hash is treated as "unknown", not stale — the map was written without
+    /// artifact identity, which older builds did.
+    pub fn generated_is_current(&self, generated_c: &[u8]) -> bool {
+        if self.generated.hash.is_empty() {
+            return true;
+        }
+        self.generated.hash == hash_tag(generated_c)
+    }
+}
 
 impl SourceMapFile {
     pub fn new(generator: &str, primary_source: &str, generated: GeneratedArtifact) -> Self {
@@ -192,10 +299,16 @@ impl SourceMapFile {
     /// mapping covers it. Overlaps are ambiguous and intentionally fail closed.
     pub fn source_offset(&self, c_offset: u64) -> Option<(u64, u64)> {
         let mut matches = self.column_mappings.iter().filter_map(|mapping| {
-            mapping.source_offset(c_offset).map(|offset| (mapping.src_id, offset))
+            mapping
+                .source_offset(c_offset)
+                .map(|offset| (mapping.src_id, offset))
         });
         let found = matches.next()?;
-        if matches.next().is_some() { None } else { Some(found) }
+        if matches.next().is_some() {
+            None
+        } else {
+            Some(found)
+        }
     }
 }
 
@@ -241,13 +354,19 @@ mod tests {
         assert_eq!(mapping.source_offset(103), None);
         assert_eq!(mapping.source_offset(99), None);
 
-        let rewritten = ColumnMapping { src_end: 24, ..mapping };
+        let rewritten = ColumnMapping {
+            src_end: 24,
+            ..mapping
+        };
         assert_eq!(rewritten.source_offset(101), None);
 
         let mut doc = SourceMapFile::new(
-            "jetic",
-            "main.jeti",
-            GeneratedArtifact { path: "main.c".into(), hash: String::new() },
+            "tuzoc",
+            "main.tuzo",
+            GeneratedArtifact {
+                path: "main.c".into(),
+                hash: String::new(),
+            },
         );
         doc.column_mappings.push(mapping);
         let json = doc.to_json();
@@ -255,9 +374,12 @@ mod tests {
         assert_eq!(parsed.column_mappings, doc.column_mappings);
 
         let empty = SourceMapFile::new(
-            "jetic",
-            "main.jeti",
-            GeneratedArtifact { path: "main.c".into(), hash: String::new() },
+            "tuzoc",
+            "main.tuzo",
+            GeneratedArtifact {
+                path: "main.c".into(),
+                hash: String::new(),
+            },
         );
         assert!(!empty.to_json().contains("column_mappings"));
     }
@@ -265,17 +387,161 @@ mod tests {
     #[test]
     fn document_column_lookup_refuses_ambiguous_overlaps() {
         let mut map = SourceMapFile::new(
-            "jetic",
-            "main.jeti",
-            GeneratedArtifact { path: "main.c".into(), hash: String::new() },
+            "tuzoc",
+            "main.tuzo",
+            GeneratedArtifact {
+                path: "main.c".into(),
+                hash: String::new(),
+            },
         );
         map.column_mappings = vec![
-            ColumnMapping { c_start: 5, c_end: 8, src_id: 0, src_start: 10, src_end: 13 },
-            ColumnMapping { c_start: 7, c_end: 9, src_id: 1, src_start: 30, src_end: 32 },
+            ColumnMapping {
+                c_start: 5,
+                c_end: 8,
+                src_id: 0,
+                src_start: 10,
+                src_end: 13,
+            },
+            ColumnMapping {
+                c_start: 7,
+                c_end: 9,
+                src_id: 1,
+                src_start: 30,
+                src_end: 32,
+            },
         ];
         assert_eq!(map.source_offset(6), Some((0, 11)));
         assert_eq!(map.source_offset(7), None);
         assert_eq!(map.source_offset(9), None);
+    }
+
+    /// Two regions + one synthetic: enough to pin CPP `#line` arithmetic,
+    /// multi-site source lines, and synthetic/out-of-range refusal.
+    fn lookup_fixture() -> SourceMapFile {
+        let mut map = SourceMapFile::new(
+            "tuzoc",
+            "main.tuzo",
+            GeneratedArtifact {
+                path: "main.c".into(),
+                hash: hash_tag(b"int main(void){}\n"),
+            },
+        );
+        map.sources = vec![
+            SourceEntry {
+                id: 0,
+                path: "main.tuzo".into(),
+                hash: String::new(),
+            },
+            SourceEntry {
+                id: 1,
+                path: "lib/lib.htu".into(),
+                hash: String::new(),
+            },
+        ];
+        map.mappings = vec![
+            Mapping {
+                c_start: 0,
+                c_end: 100,
+                c_start_line: 2,
+                c_start_col: 1,
+                c_end_line: 6,
+                c_end_col: 1,
+                src_id: Some(0),
+                src_line_start: Some(10),
+                src_line_end: Some(14),
+                kind: "source".into(),
+                synthetic: false,
+            },
+            Mapping {
+                c_start: 100,
+                c_end: 200,
+                c_start_line: 7,
+                c_start_col: 1,
+                c_end_line: 9,
+                c_end_col: 1,
+                src_id: None,
+                src_line_start: None,
+                src_line_end: None,
+                kind: "synthetic".into(),
+                synthetic: true,
+            },
+            Mapping {
+                c_start: 200,
+                c_end: 300,
+                c_start_line: 10,
+                c_start_col: 1,
+                c_end_line: 12,
+                c_end_col: 1,
+                src_id: Some(0),
+                src_line_start: Some(10),
+                src_line_end: Some(12),
+                kind: "source".into(),
+                synthetic: false,
+            },
+        ];
+        map
+    }
+
+    #[test]
+    fn c_line_maps_back_through_line_directive_arithmetic() {
+        let map = lookup_fixture();
+        // Within one mapping the source line advances one per generated line.
+        let at2 = map
+            .source_location_for_c_line(2)
+            .expect("c line 2 is mapped");
+        assert_eq!((at2.path.as_str(), at2.line), ("main.tuzo", 10));
+        let at6 = map
+            .source_location_for_c_line(6)
+            .expect("c line 6 is mapped");
+        assert_eq!((at6.path.as_str(), at6.line), ("main.tuzo", 14));
+        // Synthetic, before the first #line, and past the last region answer
+        // None — the adapter must not invent a source position.
+        assert_eq!(map.source_location_for_c_line(7), None);
+        assert_eq!(map.source_location_for_c_line(1), None);
+        assert_eq!(map.source_location_for_c_line(13), None);
+    }
+
+    #[test]
+    fn one_source_line_reports_every_generated_site() {
+        let map = lookup_fixture();
+        // Source line 10 starts both regions -> two breakpoint sites, in C order.
+        assert_eq!(map.c_lines_for_source_line(0, 10), vec![2, 10]);
+        assert_eq!(map.c_lines_for_source_line(0, 14), vec![6]);
+        assert!(map.c_lines_for_source_line(0, 15).is_empty());
+        // A source file that contributes nothing answers empty rather than
+        // borrowing another file's lines.
+        assert!(map.c_lines_for_source_line(1, 10).is_empty());
+    }
+
+    #[test]
+    fn source_lookup_falls_back_to_file_name_and_fails_closed_when_ambiguous() {
+        let map = lookup_fixture();
+        assert_eq!(map.source_id_for_path("main.tuzo"), Some(0));
+        assert_eq!(map.source_id_for_path("/abs/dir/main.tuzo"), Some(0));
+        assert_eq!(map.source_id_for_path("lib/lib.htu"), Some(1));
+        assert_eq!(map.source_id_for_path("nope.tuzo"), None);
+
+        // Two sources with the same base name: the fallback refuses, an exact
+        // path still resolves.
+        let mut ambiguous = map.clone();
+        ambiguous.sources.push(SourceEntry {
+            id: 2,
+            path: "elsewhere/main.tuzo".into(),
+            hash: String::new(),
+        });
+        assert_eq!(ambiguous.source_id_for_path("/abs/dir/main.tuzo"), None);
+        assert_eq!(ambiguous.source_id_for_path("elsewhere/main.tuzo"), Some(2));
+    }
+
+    #[test]
+    fn stale_detection_compares_the_generated_hash() {
+        let map = lookup_fixture();
+        assert!(map.generated_is_current(b"int main(void){}\n"));
+        assert!(!map.generated_is_current(b"different"));
+        // A map written without artifact identity is "unknown", not stale.
+        let mut unknown = map.clone();
+        unknown.generated.hash = String::new();
+        assert!(unknown.generated_is_current(b"whatever"));
     }
 
     /// Paths and hashes with quotes / backslashes / newlines survive a
@@ -283,8 +549,8 @@ mod tests {
     #[test]
     fn json_round_trips_awkward_paths() {
         let mut f = SourceMapFile::new(
-            "jetic",
-            "dir with \"quotes\"/main.jeti",
+            "tuzoc",
+            "dir with \"quotes\"/main.tuzo",
             GeneratedArtifact {
                 path: "a\\b\\main.c".into(),
                 hash: hash_tag(b"C"),
@@ -292,34 +558,40 @@ mod tests {
         );
         f.sources = vec![SourceEntry {
             id: 0,
-            path: "weird\tname\n.jeti".into(),
+            path: "weird\tname\n.tuzo".into(),
             hash: String::new(),
         }];
         let json = f.to_json();
         assert!(json.contains("\\t") && json.contains("\\n"));
         let back = SourceMapFile::from_json(&json).expect("round trip");
         assert_eq!(back, f);
-        assert_eq!(back.primary_source, "dir with \"quotes\"/main.jeti");
+        assert_eq!(back.primary_source, "dir with \"quotes\"/main.tuzo");
         assert_eq!(back.generated.path, "a\\b\\main.c");
     }
 
     #[test]
     fn from_json_refuses_unknown_version() {
         let f = SourceMapFile::new(
-            "jetic",
-            "main.jeti",
-            GeneratedArtifact { path: "main.c".into(), hash: String::new() },
+            "tuzoc",
+            "main.tuzo",
+            GeneratedArtifact {
+                path: "main.c".into(),
+                hash: String::new(),
+            },
         );
         let json = f.to_json().replace("\"version\": 1", "\"version\": 99");
         let err = SourceMapFile::from_json(&json).unwrap_err();
-        assert!(err.contains("unsupported source-map version 99"), "got: {err}");
+        assert!(
+            err.contains("unsupported source-map version 99"),
+            "got: {err}"
+        );
     }
 
     #[test]
     fn to_json_orders_and_omits_synthetic_source_fields() {
         let mut f = SourceMapFile::new(
-            "jetic",
-            "main.jeti",
+            "tuzoc",
+            "main.tuzo",
             GeneratedArtifact {
                 path: "main.c".into(),
                 hash: hash_tag(b"C"),
@@ -328,12 +600,12 @@ mod tests {
         f.sources = vec![
             SourceEntry {
                 id: 0,
-                path: "main.jeti".into(),
+                path: "main.tuzo".into(),
                 hash: String::new(),
             },
             SourceEntry {
                 id: 1,
-                path: "lib.hje".into(),
+                path: "lib.htu".into(),
                 hash: hash_tag(b"L"),
             },
         ];
@@ -381,7 +653,10 @@ mod tests {
         let back = SourceMapFile::from_json(&json).unwrap();
         assert_eq!(back.sources, f.sources);
         assert_eq!(back.mappings.len(), 2);
-        assert_eq!((back.mappings[0].c_start, back.mappings[1].c_start), (10, 500));
+        assert_eq!(
+            (back.mappings[0].c_start, back.mappings[1].c_start),
+            (10, 500)
+        );
         assert_eq!(back.mappings[0].src_line_start, Some(3));
         assert_eq!(back.mappings[0].src_line_end, Some(40));
         assert!(back.mappings[1].synthetic);

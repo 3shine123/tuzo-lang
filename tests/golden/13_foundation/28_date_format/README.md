@@ -1,6 +1,6 @@
 # 28_date_format — NPDateFormatter
 
-**NPDateFormatter** (`include/Foundation/NPDateFormatter.hje/.jeti`) is the
+**NPDateFormatter** (`include/Foundation/NPDateFormatter.htu/.tuzo`) is the
 `NSDateFormatter` port, v1 scope: ISO 8601, date-only and time-only shapes, and
 a token-subset custom pattern.
 

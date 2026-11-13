@@ -1,9 +1,9 @@
-#include "jeti/layout.h"
-#include "jeti/parser.h"
-#include "jeti/lexer.h"
-#include "jeti/cst.h"
-#include "jeti/symbol.h"
-#include "jeti/binder.h"
+#include "tuzo/layout.h"
+#include "tuzo/parser.h"
+#include "tuzo/lexer.h"
+#include "tuzo/cst.h"
+#include "tuzo/symbol.h"
+#include "tuzo/binder.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -27,7 +27,7 @@ int main(void) {
         "@end";
 
     lexer_t lexer;
-    lexer_init(&lexer, src, strlen(src), "test.jeti");
+    lexer_init(&lexer, src, strlen(src), "test.tuzo");
     parser_t *p = parser_create(&lexer);
     translation_unit_t *unit = parser_parse_translation_unit(p);
     printf("unit->decl_count = %d\n", unit->decl_count);

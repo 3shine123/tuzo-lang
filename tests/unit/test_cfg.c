@@ -1,5 +1,5 @@
-#include "jeti/cfg.h"
-#include "jeti/ast.h"
+#include "tuzo/cfg.h"
+#include "tuzo/ast.h"
 #include <stdio.h>
 #include <stdlib.h>
 

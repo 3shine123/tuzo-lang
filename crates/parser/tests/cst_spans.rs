@@ -9,10 +9,10 @@
 //! an already-consumed name (comma-chain declarators, ivars, enum members) start
 //! at that name.
 
-use jeti_cst::{CstDecl, CstDeclData, CstStmt, CstStmtData};
+use tuzo_cst::{CstDecl, CstDeclData, CstStmt, CstStmtData};
 
-fn parse(src: &str) -> jeti_cst::TranslationUnit {
-    let mut p = jeti_parser::Parser::new(src);
+fn parse(src: &str) -> tuzo_cst::TranslationUnit {
+    let mut p = tuzo_parser::Parser::new(src);
     p.parse_translation_unit().expect("parse")
 }
 
@@ -149,6 +149,10 @@ fn multi_line_bodies_span_lines() {
         CstDeclData::Function { body: Some(b), .. } => b,
         other => panic!("expected function with body: {other:?}"),
     };
-    assert_eq!((body.line, body.column), (1, 14), "body starts on the `{{` line");
+    assert_eq!(
+        (body.line, body.column),
+        (1, 14),
+        "body starts on the `{{` line"
+    );
     assert_eq!(body.end_line, 4, "body ends on the closing brace line");
 }

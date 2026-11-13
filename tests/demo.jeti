@@ -1,9 +1,0 @@
-#include <stdio.h>
-#import <Foundation/Foundation.hje>
-
-int main(void) {
-    @autoreleasepool {
-        NPLog(@"Hello, Jeti!");
-    }
-    return 0;
-}

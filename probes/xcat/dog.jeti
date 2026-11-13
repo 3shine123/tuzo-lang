@@ -1,8 +1,0 @@
-#import <Foundation/Foundation.hje>
-#import "dog.hje"
-@implementation Dog
-- (instancetype)init {
-    self = [super init];
-    return self;
-}
-@end

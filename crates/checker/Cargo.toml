@@ -1,10 +1,10 @@
 [package]
-name = "jeti-checker"
+name = "tuzo-checker"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-jeti-cst = { path = "../cst" }
-jeti-ast = { path = "../ast" }
-jeti-symbol = { path = "../symbol" }
+tuzo-cst = { path = "../cst" }
+tuzo-ast = { path = "../ast" }
+tuzo-symbol = { path = "../symbol" }

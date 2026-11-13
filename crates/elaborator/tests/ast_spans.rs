@@ -1,20 +1,20 @@
 //! AST node extents.
 //!
-//! The CST layer (`tests/cst_spans.rs` in `jeti-parser`) pins the positions the
+//! The CST layer (`tests/cst_spans.rs` in `tuzo-parser`) pins the positions the
 //! parser records; this pins the layer above it: the elaborator copies the CST
 //! extent onto every AST node, and lowering passes keep the extent of the node
 //! they were derived from. A node whose end is `0` has no source origin (the
 //! compiler synthesized it) — resolving it through `SourceMap::span_from_node`
 //! yields a zero-width span rather than a bogus range.
 
-use jeti_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
-use jeti_binder::Binder;
-use jeti_cst::TranslationUnit;
-use jeti_elaborator::Elaborator;
-use jeti_symbol::SymbolTable;
+use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
+use tuzo_binder::Binder;
+use tuzo_cst::TranslationUnit;
+use tuzo_elaborator::Elaborator;
+use tuzo_symbol::SymbolTable;
 
 fn elaborate(src: &str) -> AstUnit {
-    let mut p = jeti_parser::Parser::new(src);
+    let mut p = tuzo_parser::Parser::new(src);
     let mut tu: TranslationUnit = p.parse_translation_unit().expect("parse");
     let mut binder = Binder::new(SymbolTable::new());
     assert_eq!(binder.bind(&mut tu), 0, "bind failed");
@@ -56,7 +56,9 @@ fn elaboration_copies_the_cst_extent_onto_the_ast() {
     // `int x = 42` — columns 1..=11 (the `;` belongs to the statement level).
     assert_eq!(extent_decl(var), (1, 1, 1, 11));
     match &var.data {
-        AstDeclData::Variable { init: Some(init), .. } => {
+        AstDeclData::Variable {
+            init: Some(init), ..
+        } => {
             assert_eq!(extent_expr(init), (1, 9, 1, 11), "the `42` leaf");
             assert!(matches!(init.data, AstExprData::Int(42)));
         }
@@ -69,12 +71,16 @@ fn elaboration_copies_the_cst_extent_onto_the_ast() {
     assert_eq!(extent_decl(fun), (2, 1, 6, 2));
 
     let body = body_of(&unit, "f");
-    assert_eq!(extent_stmt(body), (2, 14, 6, 2), "the body spans its braces");
+    assert_eq!(
+        extent_stmt(body),
+        (2, 14, 6, 2),
+        "the body spans its braces"
+    );
     match &body.data {
         AstStmtData::Compound(stmts) => {
             assert_eq!(stmts.len(), 1);
             let if_stmt = &stmts[0];
-            assert_eq!(if_stmt.kind, jeti_ast::AstStmtKind::If);
+            assert_eq!(if_stmt.kind, tuzo_ast::AstStmtKind::If);
             assert_eq!(extent_stmt(if_stmt), (3, 5, 5, 6), "the whole `if`");
         }
         other => panic!("expected a compound body: {other:?}"),
@@ -143,20 +149,28 @@ fn a_using_does_not_rename_the_declarations_around_it() {
     // how a real file reads.
     let src = "\
 @namespace A
-    @interface Player : jeti_root
+    @interface Player : tuzo_root
     @end
 @endnamespace
 
 @using A::Player;
 
 @namespace B
-    @interface Player : jeti_root
+    @interface Player : tuzo_root
     @end
 @endnamespace
 ";
     let unit = elaborate(src);
-    let names: Vec<&str> = unit.decls.iter().filter_map(|d| d.name.as_deref()).collect();
-    assert_eq!(names, vec!["A::Player", "B::Player"], "each block keeps its own");
+    let names: Vec<&str> = unit
+        .decls
+        .iter()
+        .filter_map(|d| d.name.as_deref())
+        .collect();
+    assert_eq!(
+        names,
+        vec!["A::Player", "B::Player"],
+        "each block keeps its own"
+    );
 }
 
 #[test]
@@ -169,7 +183,7 @@ fn a_namespace_block_is_recorded_with_its_extent() {
     let src = "\
 @namespace Game
     @namespace Entities
-        @interface Player : jeti_root
+        @interface Player : tuzo_root
         - (void)deep;
         @end
     @endnamespace
@@ -186,10 +200,7 @@ int g(void) { return 0; }
         .collect();
     assert_eq!(
         recorded,
-        vec![
-            ("Game", (1, 1, 7, 14)),
-            ("Game::Entities", (2, 5, 6, 18)),
-        ],
+        vec![("Game", (1, 1, 7, 14)), ("Game::Entities", (2, 5, 6, 18)),],
         "source order, outer first, each block's own extent"
     );
 
@@ -209,7 +220,7 @@ fn a_using_declaration_is_recorded_with_its_extent() {
     // needs to point at the declaration itself.
     let src = "\
 @namespace Game
-    @interface Player : jeti_root
+    @interface Player : tuzo_root
     @end
 @endnamespace
 
@@ -222,7 +233,13 @@ fn a_using_declaration_is_recorded_with_its_extent() {
     let recorded: Vec<(&str, Option<&str>, (usize, usize, usize, usize))> = unit
         .usings
         .iter()
-        .map(|u| (u.fqn.as_str(), u.alias.as_deref(), (u.line, u.col, u.end_line, u.end_col)))
+        .map(|u| {
+            (
+                u.fqn.as_str(),
+                u.alias.as_deref(),
+                (u.line, u.col, u.end_line, u.end_col),
+            )
+        })
         .collect();
     assert_eq!(
         recorded,

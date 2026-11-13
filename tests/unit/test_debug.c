@@ -1,14 +1,14 @@
-#include "jeti/binder.h"
-#include "jeti/parser.h"
-#include "jeti/lexer.h"
-#include "jeti/cst.h"
+#include "tuzo/binder.h"
+#include "tuzo/parser.h"
+#include "tuzo/lexer.h"
+#include "tuzo/cst.h"
 #include <stdio.h>
 #include <string.h>
 
 int main(void) {
     const char *src = "@interface Foo\n- (int)bar;\n@end\n\n@implementation Foo\n- (int)bar {\n    return 42;\n}\n@end";
     lexer_t lexer;
-    lexer_init(&lexer, src, strlen(src), "test.jeti");
+    lexer_init(&lexer, src, strlen(src), "test.tuzo");
     parser_t *p = parser_create(&lexer);
     translation_unit_t *u = parser_parse_translation_unit(p);
     if (!u) {

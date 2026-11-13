@@ -10,16 +10,16 @@
 
 | 文件 | 期望 |
 |------|------|
-| `async_test.jeti` | 编译通过，stdout 见 `.out`（blockOn 桥内 await 跨调用链，`result=18`） |
+| `async_test.tuzo` | 编译通过，stdout 见 `.out`（blockOn 桥内 await 跨调用链，`result=18`） |
 
 ```bash
-./target/debug/jetic run tests/golden/34_async/async_test.jeti
+./target/debug/tuzoc run tests/golden/34_async/async_test.tuzo
 ```
 
 ## v1 规则速览（本目录钉住的）
 
 1. **调用 async 方法只有一种形态：`await [f x]`**——裸调用（语句位/表达式位/cast 弃值/
-   return 位/同步方法内）一律 error（负例 `tests/negative/async_call_must_await.jeti`）。
+   return 位/同步方法内）一律 error（负例 `tests/negative/async_call_must_await.tuzo`）。
    旧的"语句位入口就地驱动 / `[t start]` 语句位驱动 / 同步调 async void 自动 wrapper"
    三套特殊行为已全部拆除。
 2. **同步 → 异步唯一显式桥：`[NPTask blockOn:async ^ void { … }]`**——`main`/同步方法里
@@ -38,38 +38,38 @@ desugar 在 AST 层把 async 方法体改写为 M2 状态机；签名 `(async T)
 ```c
 /* 调用点：- (async int)compute:(int)n → 任务工厂（句柄只来自显式 spawn，阶段3） */
 NPTask * compute_(NPObject * self, SEL _cmd, int n) {
-    NPTask * __jeti_task = (NPTask *)(jeti_task_create(
-        jeti_async_state_compute_, self, sizeof(struct compute__frame)));
-    ((struct compute__frame *)__jeti_task->frame)->n = n;
-    return __jeti_task;
+    NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(
+        tuzo_async_state_compute_, self, sizeof(struct compute__frame)));
+    ((struct compute__frame *)__tuzo_task->frame)->n = n;
+    return __tuzo_task;
 }
 
-/* 状态机：await 拆段；入口里 self 已强类型化 ((struct Cls *)__jeti_task->self_obj) */
-__attribute__((weak)) int jeti_async_state_compute_(NPTask * __jeti_task) {
-    switch (__jeti_task->state) {
+/* 状态机：await 拆段；入口里 self 已强类型化 ((struct Cls *)__tuzo_task->self_obj) */
+__attribute__((weak)) int tuzo_async_state_compute_(NPTask * __tuzo_task) {
+    switch (__tuzo_task->state) {
       case 0: {
-        struct compute__frame * __jeti_f = (struct compute__frame *)__jeti_task->frame;
-        int raw = (__jeti_task->state = 2, (long)jeti_task_await(/* 子任务调用 */));
-        __jeti_task->result = (void *)(unsigned)(raw * 2);  /* 体内 `return raw * 2` */
-        __jeti_task->state = -1;
+        struct compute__frame * __tuzo_f = (struct compute__frame *)__tuzo_task->frame;
+        int raw = (__tuzo_task->state = 2, (long)tuzo_task_await(/* 子任务调用 */));
+        __tuzo_task->result = (void *)(unsigned)(raw * 2);  /* 体内 `return raw * 2` */
+        __tuzo_task->state = -1;
         return 1;
       }
     }
-    __jeti_task->state = -1;
+    __tuzo_task->state = -1;
     return 1;
 }
 ```
 
-- `await e` → `(__jeti_task->state = N, jeti_task_await(<e>))`：Comma 求值——先落新状态
-  （下次驱动从这里续），再取值；`e` 是 async 调用时走 `jeti_task_await`（未 start 自动
+- `await e` → `(__tuzo_task->state = N, tuzo_task_await(<e>))`：Comma 求值——先落新状态
+  （下次驱动从这里续），再取值；`e` 是 async 调用时走 `tuzo_task_await`（未 start 自动
   start、结果缓存、可多 await）。
-- **检查层**（`jeti_async::check_unit`，desugar 前跑原始 AST）：
+- **检查层**（`tuzo_async::check_unit`，desugar 前跑原始 AST）：
   - 裸 async 调用 → error（规则 2，五形态全拦）
   - 无标记体内 `await` → error；有标记无 `await` → 合法（规则 1）
   - await 非 async 表达式 → warning（规则 6）
   - `@try` 跨 await → error
   - 旧拼法 `(async NPTask<…>)` → error + 迁移提示
-- runtime（`include/jeti/runtime.{h,c}`）：`NPTask{state,finished,entry,self_obj,frame,
+- runtime（`include/tuzo/runtime.{h,c}`）：`NPTask{state,finished,entry,self_obj,frame,
   result,parent}` + create/resume/finish/join；freestanding 下 blockOn 的阻塞 join
   同样可用（baremetal stress 14 号场景覆盖）。
 
@@ -83,6 +83,6 @@ __attribute__((weak)) int jeti_async_state_compute_(NPTask * __jeti_task) {
 
 ## 负例
 
-`tests/negative/async_call_must_await.jeti`（规则 2 五形态）、
-`tests/negative/async_nptask_*.jeti`（旧拼法迁移错误 / 上下文关键字冲突——
+`tests/negative/async_call_must_await.tuzo`（规则 2 五形态）、
+`tests/negative/async_nptask_*.tuzo`（旧拼法迁移错误 / 上下文关键字冲突——
 `int async = 3;` 必须编过，C 超集铁律）。

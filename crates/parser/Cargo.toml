@@ -1,11 +1,11 @@
 [package]
-name = "jeti-parser"
+name = "tuzo-parser"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-jeti-lexer = { path = "../lexer" }
-jeti-cst = { path = "../cst" }
+tuzo-lexer = { path = "../lexer" }
+tuzo-cst = { path = "../cst" }
 [dev-dependencies]
-jeti-preprocessor = { path = "../preprocessor" }
+tuzo-preprocessor = { path = "../preprocessor" }

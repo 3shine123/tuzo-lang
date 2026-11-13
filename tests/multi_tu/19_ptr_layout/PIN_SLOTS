@@ -7,7 +7,7 @@
 # many selectors the client's own classes bring.
 #
 # Honest scope: this case does NOT fail without the marker, because the
-# Foundation archive's shipped `libjetifoundation.slots` already pins the shared
+# Foundation archive's shipped `libtuzofoundation.slots` already pins the shared
 # prefix both TUs build on — the client's extra selector then lands after the
 # library's own. The abort that a truly unpinned client produces is covered by
 # 10_slots_manifest (library method the client never sees) and by

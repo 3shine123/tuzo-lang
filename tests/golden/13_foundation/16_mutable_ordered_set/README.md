@@ -1,6 +1,6 @@
 # 16_mutable_ordered_set — NPMutableOrderedSet
 
-**NPMutableOrderedSet** (`include/Foundation/NPMutableOrderedSet.hje/.jeti`)
+**NPMutableOrderedSet** (`include/Foundation/NPMutableOrderedSet.htu/.tuzo`)
 is the `NSMutableOrderedSet` port: `NPOrderedSet`'s positional querying over
 `NPSet`'s storage (`_items`/`_count`/`_capacity`), with mutators.
 

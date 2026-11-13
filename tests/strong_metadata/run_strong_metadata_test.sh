@@ -19,11 +19,11 @@
 #   4. R2 OWNERSHIP — two TUs that both `@implementation` the same class are
 #      both owners and must be a duplicate symbol (no flag involved).
 #   5. AUTO-STRONG — the flag is NOT required for the standalone-TU workflow:
-#      a main file (.hje or .jeti) holding an `@implementation` emits STRONG
+#      a main file (.htu or .tuzo) holding an `@implementation` emits STRONG
 #      metadata for its owned class with no flag at all (ownership is derived
 #      from the main file). Guards the rule from regressing into
 #      "must remember -fstrong-metadata by hand".
-#   6. CLIENT STAYS WEAK — a declaration-only `.hje` (no @implementation
+#   6. CLIENT STAYS WEAK — a declaration-only `.htu` (no @implementation
 #      reaching the TU) must NOT go strong: its stubs are the client side of
 #      rule R2 and must lose to the owner's table.
 #
@@ -33,18 +33,18 @@ set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 
-jetic="${JETIC:-}"
-if [[ -z "$jetic" ]]; then
-    for cand in target/debug/jetic target/release/jetic; do
-        if [[ -x "$cand" ]]; then jetic="$cand"; break; fi
+tuzoc="${TUZOC:-}"
+if [[ -z "$tuzoc" ]]; then
+    for cand in target/debug/tuzoc target/release/tuzoc; do
+        if [[ -x "$cand" ]]; then tuzoc="$cand"; break; fi
     done
 fi
-if [[ -z "$jetic" || ! -x "$jetic" ]]; then
-    echo "error: jetic not found (run 'cargo build', or set JETIC=/path/to/jetic)" >&2
+if [[ -z "$tuzoc" || ! -x "$tuzoc" ]]; then
+    echo "error: tuzoc not found (run 'cargo build', or set TUZOC=/path/to/tuzoc)" >&2
     exit 2
 fi
 
-work="$(mktemp -d "${TMPDIR:-/tmp}/jeti_strong_meta.XXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/tuzo_strong_meta.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
 pass=0; fail=0
@@ -52,9 +52,9 @@ ok()   { echo "PASS  $1"; pass=$((pass+1)); }
 bad()  { echo "FAIL  $1"; fail=$((fail+1)); }
 
 lib="$work/lib"
-client="$work/client.jeti"
+client="$work/client.tuzo"
 cat > "$client" <<'EOF'
-#import <Foundation/Foundation.hje>
+#import <Foundation/Foundation.htu>
 #include <stdio.h>
 int main() {
     @autoreleasepool {
@@ -66,7 +66,7 @@ int main() {
 EOF
 
 # ── 1. library metadata is strong (check 1 lives inside the build script) ──
-if JETIC="$jetic" ./tools/build-foundation-lib.sh "$lib" > "$work/lib.log" 2>&1; then
+if TUZOC="$tuzoc" ./tools/build-foundation-lib.sh "$lib" > "$work/lib.log" 2>&1; then
     ok "1. library built with strong metadata (nm verified by the build script)"
 else
     bad "1. library build / strong-metadata verification"
@@ -74,7 +74,7 @@ else
 fi
 
 # ── 2. weak client + strong library: link and run ──
-if "$jetic" "$client" -I include -L "$lib" -ljetifoundation -o "$work/app" > "$work/app.log" 2>&1; then
+if "$tuzoc" "$client" -I include -L "$lib" -ltuzofoundation -o "$work/app" > "$work/app.log" 2>&1; then
     out="$("$work/app" 2>&1)"; rc=$?
     if [[ $rc -eq 0 && "$out" == *"len=5 s=hello"* ]]; then
         ok "2. declaration-only client links against the strong library and runs"
@@ -90,18 +90,18 @@ fi
 # Plan A removed -fstrong-metadata: ownership is derived by construction
 # (R2), so there must be no manual strong-metadata path left. A script still
 # carrying the old spelling must be rejected, not silently accepted.
-cat > "$work/flag_probe.jeti" <<'EOF'
-#import <Foundation/Foundation.hje>
+cat > "$work/flag_probe.tuzo" <<'EOF'
+#import <Foundation/Foundation.htu>
 int main() { return 0; }
 EOF
 # Flag AFTER the input hits the option loop → "Unknown argument"; flag BEFORE
 # the input falls into the positional-input slot → "cannot read" — both orders
 # must fail loudly, and the post-input one must name the flag.
-if "$jetic" "$work/flag_probe.jeti" -fstrong-metadata -I include -o "$work/app_dup" > "$work/dup.log" 2>&1; then
+if "$tuzoc" "$work/flag_probe.tuzo" -fstrong-metadata -I include -o "$work/app_dup" > "$work/dup.log" 2>&1; then
     bad "3. -fstrong-metadata was accepted — the deleted flag still parses"
 else
     if grep -q "Unknown argument: -fstrong-metadata" "$work/dup.log" \
-            && ! "$jetic" -fstrong-metadata "$work/flag_probe.jeti" -I include -o "$work/app_dup2" > "$work/dup2.log" 2>&1; then
+            && ! "$tuzoc" -fstrong-metadata "$work/flag_probe.tuzo" -I include -o "$work/app_dup2" > "$work/dup2.log" 2>&1; then
         ok "3. deleted -fstrong-metadata is rejected loudly (Unknown argument; both arg orders fail)"
     else
         bad "3. old flag failed, but not with the expected diagnostics"
@@ -112,31 +112,31 @@ fi
 # ── 4. rule R2: two owners of the same class must not merge silently ──
 # No flag involved: ownership is derived from the main file, so two TUs that
 # both `@implementation` Widget are both owners and the link must reject them.
-cat > "$work/model.hje" <<'EOF'
+cat > "$work/model.htu" <<'EOF'
 @interface Widget
 - (void)show;
 @end
 EOF
-cat > "$work/lib_a.jeti" <<'EOF'
-#import "model.hje"
+cat > "$work/lib_a.tuzo" <<'EOF'
+#import "model.htu"
 @implementation Widget
 - (void)show { }
 @end
 EOF
-cat > "$work/lib_b.jeti" <<'EOF'
-#import "model.hje"
+cat > "$work/lib_b.tuzo" <<'EOF'
+#import "model.htu"
 @implementation Widget
 - (void)show { }
 @end
 EOF
-cat > "$work/driver.jeti" <<'EOF'
-#import "model.hje"
+cat > "$work/driver.tuzo" <<'EOF'
+#import "model.htu"
 int main() { Widget *w = 0; if (w) { [w show]; } return 0; }
 EOF
-if "$jetic" -rewrite-jeti "$work/lib_a.jeti" -I "$work" -I include -o "$work/a.c" > "$work/a.log" 2>&1 \
-   && "$jetic" -rewrite-jeti "$work/lib_b.jeti" -I "$work" -I include -o "$work/b.c" > "$work/b.log" 2>&1 \
-   && "$jetic" -rewrite-jeti "$work/driver.jeti" -I "$work" -I include -o "$work/driver.c" >> "$work/a.log" 2>&1; then
-    if clang -std=c99 -w "$work/a.c" "$work/b.c" "$work/driver.c" include/jeti/runtime.c \
+if "$tuzoc" -rewrite-tuzo "$work/lib_a.tuzo" -I "$work" -I include -o "$work/a.c" > "$work/a.log" 2>&1 \
+   && "$tuzoc" -rewrite-tuzo "$work/lib_b.tuzo" -I "$work" -I include -o "$work/b.c" > "$work/b.log" 2>&1 \
+   && "$tuzoc" -rewrite-tuzo "$work/driver.tuzo" -I "$work" -I include -o "$work/driver.c" >> "$work/a.log" 2>&1; then
+    if clang -std=c99 -w "$work/a.c" "$work/b.c" "$work/driver.c" include/tuzo/runtime.c \
             -I include -o "$work/dup_impl" > "$work/dup_impl.log" 2>&1; then
         bad "4. two TUs owning the same class linked without error (R2 regression)"
     elif grep -q "duplicate symbol" "$work/dup_impl.log"; then
@@ -186,15 +186,15 @@ check_weak() {
 }
 
 # ── 5. AUTO-STRONG: a main file holding @implementation needs no flag ──
-# Both spellings of a standalone TU — a self-contained .hje and a .jeti — must
+# Both spellings of a standalone TU — a self-contained .htu and a .tuzo — must
 # emit STRONG metadata for the class they own, with no -fstrong-metadata.
-cat > "$work/own_iface.hje" <<'EOF'
+cat > "$work/own_iface.htu" <<'EOF'
 @interface OwnGm : NPObject
 - (int)ping;
 @end
 EOF
-cat > "$work/own.hje" <<'EOF'
-#import <Foundation/Foundation.hje>
+cat > "$work/own.htu" <<'EOF'
+#import <Foundation/Foundation.htu>
 @interface OwnGh : NPObject
 - (int)ping;
 @end
@@ -202,57 +202,57 @@ cat > "$work/own.hje" <<'EOF'
 - (int)ping { return 42; }
 @end
 EOF
-cat > "$work/own.jeti" <<'EOF'
-#import <Foundation/Foundation.hje>
-#import "own_iface.hje"
+cat > "$work/own.tuzo" <<'EOF'
+#import <Foundation/Foundation.htu>
+#import "own_iface.htu"
 @implementation OwnGm : NPObject
 - (int)ping { return 7; }
 @end
 EOF
 gh_ok=1 gm_ok=1
-"$jetic" -rewrite-jeti "$work/own.hje" -I include -o "$work/owngh.c" > "$work/owngh.log" 2>&1 \
+"$tuzoc" -rewrite-tuzo "$work/own.htu" -I include -o "$work/owngh.c" > "$work/owngh.log" 2>&1 \
     && clang -c -w "$work/owngh.c" -o "$work/owngh.o" -I include || gh_ok=0
-"$jetic" -rewrite-jeti "$work/own.jeti" -I "$work" -I include -o "$work/owngm.c" > "$work/owngm.log" 2>&1 \
+"$tuzoc" -rewrite-tuzo "$work/own.tuzo" -I "$work" -I include -o "$work/owngm.c" > "$work/owngm.log" 2>&1 \
     && clang -c -w "$work/owngm.c" -o "$work/owngm.o" -I include || gm_ok=0
 if [[ $gh_ok -eq 1 && $gm_ok -eq 1 ]]; then
-    check_strong "$work/owngh.o" "_JETI_VTABLE_\$_OwnGh" "5a. standalone .hje with @implementation auto-strong (no flag)"
-    check_strong "$work/owngh.o" "_JETI_META_VTABLE_\$_OwnGh_inst" "5b. ... and its meta vtable too"
-    check_strong "$work/owngm.o" "_JETI_VTABLE_\$_OwnGm" "5c. standalone .jeti with @implementation auto-strong (no flag)"
-    check_strong "$work/owngm.o" "_JETI_META_VTABLE_\$_OwnGm_inst" "5d. ... and its meta vtable too"
+    check_strong "$work/owngh.o" "_TUZO_VTABLE_\$_OwnGh" "5a. standalone .htu with @implementation auto-strong (no flag)"
+    check_strong "$work/owngh.o" "_TUZO_META_VTABLE_\$_OwnGh_inst" "5b. ... and its meta vtable too"
+    check_strong "$work/owngm.o" "_TUZO_VTABLE_\$_OwnGm" "5c. standalone .tuzo with @implementation auto-strong (no flag)"
+    check_strong "$work/owngm.o" "_TUZO_META_VTABLE_\$_OwnGm_inst" "5d. ... and its meta vtable too"
 else
     bad "5. could not transpile/compile the standalone-TU probes"
     sed 's/^/      /' "$work/owngh.log" "$work/owngm.log" | tail -12
 fi
 
-# ── 6. CLIENT STAYS WEAK: a declaration-only .hje must not go strong ──
+# ── 6. CLIENT STAYS WEAK: a declaration-only .htu must not go strong ──
 # Its NULL-filled stubs are the client side of rule R2; they must lose to the
 # owner's table, so they have to stay weak even without any flag.
-cat > "$work/client_decl.hje" <<'EOF'
-#import <Foundation/Foundation.hje>
+cat > "$work/client_decl.htu" <<'EOF'
+#import <Foundation/Foundation.htu>
 @interface ClientGadget : NPObject
 - (int)ping;
 @end
 EOF
-if "$jetic" -rewrite-jeti "$work/client_decl.hje" -I include -o "$work/client_decl.c" > "$work/cd.log" 2>&1 \
+if "$tuzoc" -rewrite-tuzo "$work/client_decl.htu" -I include -o "$work/client_decl.c" > "$work/cd.log" 2>&1 \
         && clang -c -w "$work/client_decl.c" -o "$work/client_decl.o" -I include; then
-    check_weak "$work/client_decl.o" "_JETI_VTABLE_\$_ClientGadget" "6. declaration-only .hje stub stays weak (no flag)"
+    check_weak "$work/client_decl.o" "_TUZO_VTABLE_\$_ClientGadget" "6. declaration-only .htu stub stays weak (no flag)"
 else
     bad "6. could not transpile/compile the declaration-only probe"
     sed 's/^/      /' "$work/cd.log" | tail -12
 fi
 
 # ── 7. §9 STRUCT DEDUP: a main file owning the root classes compiles clean ──
-# Section 4 emits guarded fallbacks for jeti_root/NPObject; the class-layout
+# Section 4 emits guarded fallbacks for tuzo_root/NPObject; the class-layout
 # section used to re-emit the same bodies unguarded in the same file — a hard
 # C redefinition error. The dedup records Section 4's bodies, so each root
 # struct is defined exactly once and the Foundation root TU compiles alone.
 dedup_ok=1
-if "$jetic" -rewrite-jeti include/Foundation/NPObject.jeti -I include -o "$work/npo.c" > "$work/npo.log" 2>&1; then
-    root_defs=$(grep -c 'struct jeti_root {' "$work/npo.c")
+if "$tuzoc" -rewrite-tuzo include/Foundation/NPObject.tuzo -I include -o "$work/npo.c" > "$work/npo.log" 2>&1; then
+    root_defs=$(grep -c 'struct tuzo_root {' "$work/npo.c")
     obj_defs=$(grep -c 'struct NPObject {' "$work/npo.c")
     if [[ "$root_defs" == "1" && "$obj_defs" == "1" ]] \
             && clang -c -w "$work/npo.c" -o "$work/npo.o" -I include 2>>"$work/npo.log"; then
-        ok "7. root-struct dedup: NPObject.jeti as a main file compiles clean (one definition each)"
+        ok "7. root-struct dedup: NPObject.tuzo as a main file compiles clean (one definition each)"
     else
         dedup_ok=0
     fi

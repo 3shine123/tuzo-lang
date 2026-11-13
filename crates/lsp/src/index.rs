@@ -27,9 +27,12 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use jeti_ast::ast::{AstDecl, AstDeclData, AstDesignator, AstExpr, AstExprData, AstStmt, AstStmtData, AstType, AstUnit, AstUsing};
-use jeti_cst::source_map::{LspPosition, LspRange, SourceMap};
-use jeti_cst::{CstParam, CstType, TypePrim};
+use tuzo_ast::ast::{
+    AstDecl, AstDeclData, AstDesignator, AstExpr, AstExprData, AstStmt, AstStmtData, AstType,
+    AstUnit, AstUsing,
+};
+use tuzo_cst::source_map::{LspPosition, LspRange, SourceMap};
+use tuzo_cst::{CstParam, CstType, TypePrim};
 use serde_json::{json, Value};
 
 use crate::same_file;
@@ -156,21 +159,21 @@ fn answers_prefix(lookup: &str, prefix: &str) -> bool {
 /// completion protocol expects.
 fn completion_kind(symbol_kind: u8) -> u8 {
     match symbol_kind {
-        kind::NAMESPACE => 9,  // Module
-        kind::CLASS => 7,      // Class
-        kind::METHOD => 2,     // Method
-        kind::PROPERTY => 10,  // Property
-        kind::FIELD => 5,      // Field
-        kind::ENUM => 13,      // Enum
-        kind::INTERFACE => 8,  // Interface
-        kind::FUNCTION => 3,   // Function
-        kind::VARIABLE => 6,   // Variable
-        kind::STRUCT => 22,    // Struct
-        _ => 1,                // Text
+        kind::NAMESPACE => 9, // Module
+        kind::CLASS => 7,     // Class
+        kind::METHOD => 2,    // Method
+        kind::PROPERTY => 10, // Property
+        kind::FIELD => 5,     // Field
+        kind::ENUM => 13,     // Enum
+        kind::INTERFACE => 8, // Interface
+        kind::FUNCTION => 3,  // Function
+        kind::VARIABLE => 6,  // Variable
+        kind::STRUCT => 22,   // Struct
+        _ => 1,               // Text
     }
 }
 
-/// Upper bound on a `textDocument/completion` answer. Real Jeti programs sit far
+/// Upper bound on a `textDocument/completion` answer. Real Tuzo programs sit far
 /// below it (the whole Foundation surface is a few hundred names); the cap only
 /// stops a pathological index from producing a megabyte of JSON.
 const COMPLETION_LIMIT: usize = 2000;
@@ -399,9 +402,9 @@ pub struct SymbolIndex {
     /// written, and the typedef alias → aliased-type map. Built during
     /// `build()` from the same AST every other answer derives from; the
     /// hover cards read these for clangd-parity size/offset lines.
-    pub layouts: HashMap<String, jeti_layout::StructLayout>,
+    pub layouts: HashMap<String, tuzo_layout::StructLayout>,
     pub typedef_types: HashMap<String, AstType>,
-    /// C headers the jeti files inlined into this document bring in, from the
+    /// C headers the tuzo files inlined into this document bring in, from the
     /// same run's source map. The buffer's own includes are read live from its
     /// text — a keystroke can add one before the next analysis settles — while
     /// these can only come from the analysis: an umbrella's
@@ -438,7 +441,7 @@ pub struct SymbolIndex {
     /// Namespace names seen in the qualified names of the index
     /// (`Game`, `Game::Entities`), including every declared block.
     ///
-    /// Jeti's elaborator flattens `@namespace` blocks — members are lifted to
+    /// Tuzo's elaborator flattens `@namespace` blocks — members are lifted to
     /// the top level under their fully-qualified name — so a namespace's own
     /// declaration lives beside the flat stream (`AstUnit::namespaces`) and is
     /// rebuilt as a symbol here. This set is what answers for a namespace that
@@ -483,10 +486,9 @@ impl SymbolIndex {
         };
         let mut index = SymbolIndex::default();
         index.document = document.to_string();
-        index.line_offsets = std::sync::Arc::new(line_offsets(
-            lookup(document).as_deref().unwrap_or(""),
-        ));
-        let (layouts, typedef_types) = jeti_layout::collect_layouts(&ast.decls);
+        index.line_offsets =
+            std::sync::Arc::new(line_offsets(lookup(document).as_deref().unwrap_or("")));
+        let (layouts, typedef_types) = tuzo_layout::collect_layouts(&ast.decls);
         index.layouts = layouts;
         index.typedef_types = typedef_types;
         index.extend_layouts_with_typedef_aggregates(&ast.decls);
@@ -527,7 +529,12 @@ impl SymbolIndex {
     /// `TagKind`, `union` included.
     fn extend_layouts_with_typedef_aggregates(&mut self, decls: &[AstDecl]) {
         for decl in decls {
-            let AstDeclData::Typedef { struct_fields, aliased_type, .. } = &decl.data else {
+            let AstDeclData::Typedef {
+                struct_fields,
+                aliased_type,
+                ..
+            } = &decl.data
+            else {
                 continue;
             };
             self.extend_layouts_with_typedef_aggregates(struct_fields);
@@ -536,13 +543,14 @@ impl SymbolIndex {
             };
             let tag = aliased_type.as_deref().map(|t| t.tag);
             let synth = |name: &str| AstDecl {
-                kind: jeti_ast::AstDeclKind::Struct,
+                kind: tuzo_ast::AstDeclKind::Struct,
                 line: decl.line,
                 col: decl.col,
                 name: Some(name.to_string()),
                 data: AstDeclData::Aggregate {
                     fields: struct_fields.clone(),
-                    is_union: matches!(tag, Some(jeti_cst::TagKind::Union)),
+                    is_union: matches!(tag, Some(tuzo_cst::TagKind::Union)),
+                    is_forward: struct_fields.is_empty(),
                 },
                 attributes: Vec::new(),
                 end_line: decl.end_line,
@@ -560,7 +568,7 @@ impl SymbolIndex {
                     continue;
                 }
                 if let Some(layout) =
-                    jeti_layout::layout_of(&synth(&name), &self.layouts, &self.typedef_types)
+                    tuzo_layout::layout_of(&synth(&name), &self.layouts, &self.typedef_types)
                 {
                     if !layout.name.is_empty() {
                         self.layouts.insert(name, layout);
@@ -575,7 +583,8 @@ impl SymbolIndex {
     /// One pass per child is enough for the shapes programs use; a protocol
     /// cycle would at worst miss a level, never spin.
     fn resolve_protocol_inheritance(&mut self) {
-        let entries: Vec<(String, Vec<String>)> = self.protocol_parents.clone().into_iter().collect();
+        let entries: Vec<(String, Vec<String>)> =
+            self.protocol_parents.clone().into_iter().collect();
         for (name, parents) in entries {
             let mut inherited: Vec<MemberEntry> = Vec::new();
             for parent in parents {
@@ -588,7 +597,10 @@ impl SymbolIndex {
             }
             let members = self.protocols.entry(name).or_default();
             for member in inherited {
-                if !members.iter().any(|existing| existing.label == member.label) {
+                if !members
+                    .iter()
+                    .any(|existing| existing.label == member.label)
+                {
                     members.insert(0, member.clone());
                 }
             }
@@ -642,7 +654,10 @@ impl SymbolIndex {
         let spelling = spelling.trim_end_matches('*').trim();
         if let Some(inner) = spelling.strip_prefix("id<") {
             let protocol = inner.trim_end_matches('>').trim_end_matches('*').trim();
-            return self.by_name.contains_key(protocol).then(|| protocol.to_string());
+            return self
+                .by_name
+                .contains_key(protocol)
+                .then(|| protocol.to_string());
         }
         let base = spelling.split('<').next().unwrap_or(spelling).trim();
         self.by_name.contains_key(base).then(|| base.to_string())
@@ -778,7 +793,10 @@ impl SymbolIndex {
             .min_by_key(|f| {
                 (
                     f.range.end.line.saturating_sub(f.range.start.line),
-                    f.range.end.character.saturating_sub(f.range.start.character),
+                    f.range
+                        .end
+                        .character
+                        .saturating_sub(f.range.start.character),
                 )
             })
     }
@@ -795,7 +813,10 @@ impl SymbolIndex {
             .min_by_key(|u| {
                 (
                     u.range.end.line.saturating_sub(u.range.start.line),
-                    u.range.end.character.saturating_sub(u.range.start.character),
+                    u.range
+                        .end
+                        .character
+                        .saturating_sub(u.range.start.character),
                 )
             })
     }
@@ -809,7 +830,11 @@ impl SymbolIndex {
     /// The local under the cursor plus its enclosing function — the hover
     /// card's "In" line. `local_at` answers completion-shaped questions; this
     /// one carries the scope owner the card spells.
-    pub fn local_hover_at(&self, position: LspPosition, name: &str) -> Option<(ScopeLocal, String)> {
+    pub fn local_hover_at(
+        &self,
+        position: LspPosition,
+        name: &str,
+    ) -> Option<(ScopeLocal, String)> {
         for scope in &self.scopes {
             if let Some(range) = &scope.range {
                 if !(range.start <= position && position <= range.end) {
@@ -826,15 +851,15 @@ impl SymbolIndex {
     /// The C headers a document pulls in — the passthrough surface the toolchain
     /// probe (`cc -E`) extracts symbols from. Every `#include <...>` qualifies;
     /// a quoted `#include "..."` qualifies only when it names a C header (`.h`),
-    /// which is how the runtime reaches generated code (`"jeti/runtime.h"`).
-    /// Quoted `.hje`/`.jeti` are jeti sources and stay out of this table.
+    /// which is how the runtime reaches generated code (`"tuzo/runtime.h"`).
+    /// Quoted `.htu`/`.tuzo` are tuzo sources and stay out of this table.
     /// The C headers the buffer asks for, in source order — the surface the
     /// completion list and the inlay hints answer from.
     ///
-    /// `#import` counts here too: jetic hands a `.h` target straight to the C
+    /// `#import` counts here too: tuzoc hands a `.h` target straight to the C
     /// compiler, so `#import <stdio.h>` is a buffer that calls `printf` and
-    /// compiles (probe: it does). The same word also spells jeti's own imports
-    /// (`#import <Foundation/Foundation.jeti>`, `#import "NPString.hje"`), and
+    /// compiles (probe: it does). The same word also spells tuzo's own imports
+    /// (`#import <Foundation/Foundation.tuzo>`, `#import "NPString.htu"`), and
     /// those are inlined by the preprocessor rather than given to the C
     /// compiler — a `.h` suffix is exactly the split the language draws between
     /// the two, so it is the test applied here.
@@ -901,10 +926,16 @@ impl SymbolIndex {
         let mut tokens: Vec<(u32, u32, u32, u8, u8)> = Vec::new();
         for (i, line) in text.lines().enumerate() {
             let line = line.trim_start();
-            let Some(rest) = line.strip_prefix('#') else { continue };
+            let Some(rest) = line.strip_prefix('#') else {
+                continue;
+            };
             let rest = rest.trim_start();
-            let Some(rest) = rest.strip_prefix("define") else { continue };
-            let Some(rest) = rest.strip_prefix(|c: char| c.is_whitespace()) else { continue };
+            let Some(rest) = rest.strip_prefix("define") else {
+                continue;
+            };
+            let Some(rest) = rest.strip_prefix(|c: char| c.is_whitespace()) else {
+                continue;
+            };
             let name: String = rest
                 .chars()
                 .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
@@ -960,15 +991,21 @@ impl SymbolIndex {
                     }
                 } else if let Some(from) = start.take() {
                     let word = &line[from..col];
-                    let pos = LspPosition { line: i as u32, character: start16 };
+                    let pos = LspPosition {
+                        line: i as u32,
+                        character: start16,
+                    };
                     let rest = &text[line_starts[i] + col..];
                     // Attribute-list words get no semantic token — clang's
                     // grammar colors them (keyword.other.property.attribute);
                     // emitting one turned `copy` into a method (it matched
                     // any class's `- copy` member).
                     let attr_pos = inside_property_attrs(line, from);
-                    if !attr_pos {
-                        if let Some((t, mods)) = self.classify_token(word, pos, &macros, &c_table, rest, access_tail) {
+                    let at_directive = from > 0 && bytes[from - 1] == b'@';
+                    if !attr_pos && !at_directive {
+                        if let Some((t, mods)) =
+                            self.classify_token(word, pos, &macros, &c_table, rest, access_tail)
+                        {
                             let len = word.chars().map(|c| c.len_utf16() as u32).sum();
                             tokens.push((i as u32, start16, len, t, mods));
                         }
@@ -993,10 +1030,16 @@ impl SymbolIndex {
             }
             if let Some(from) = start {
                 let word = &line[from..];
-                let pos = LspPosition { line: i as u32, character: start16 };
+                let pos = LspPosition {
+                    line: i as u32,
+                    character: start16,
+                };
                 let rest = &text[line_starts[i] + line.len()..];
-                if !inside_property_attrs(line, from) {
-                    if let Some((t, mods)) = self.classify_token(word, pos, &macros, &c_table, rest, access_tail) {
+                let at_directive = from > 0 && bytes[from - 1] == b'@';
+                if !inside_property_attrs(line, from) && !at_directive {
+                    if let Some((t, mods)) =
+                        self.classify_token(word, pos, &macros, &c_table, rest, access_tail)
+                    {
                         let len = word.chars().map(|c| c.len_utf16() as u32).sum();
                         tokens.push((i as u32, start16, len, t, mods));
                     }
@@ -1043,8 +1086,13 @@ impl SymbolIndex {
         // spellings join the same suppression.
         if matches!(
             word,
-            "nonnull" | "nullable" | "null_unspecified" | "null_resettable"
-                | "__nullable" | "__nonnull" | "__unsafe_unretained"
+            "nonnull"
+                | "nullable"
+                | "null_unspecified"
+                | "null_resettable"
+                | "__nullable"
+                | "__nonnull"
+                | "__unsafe_unretained"
         ) {
             return None;
         }
@@ -1067,13 +1115,12 @@ impl SymbolIndex {
         // match per colon segment (`addObject:` answers to `addObject`) — the
         // whole-word compare is what left multi-part selectors colorless. A
         // class method carries `static`, clangd's modifier for `+` methods.
-        let find_member =
-            |info: &ClassInfo| {
-                info.members
-                    .iter()
-                    .find(|m| selector_part_matches(word, &m.label))
-                    .map(|m| (m.kind, m.is_class_method))
-            };
+        let find_member = |info: &ClassInfo| {
+            info.members
+                .iter()
+                .find(|m| selector_part_matches(word, &m.label))
+                .map(|m| (m.kind, m.is_class_method))
+        };
         let method_pair = |kind: u8, class_method: bool| -> (u8, u8) {
             if kind == kind::METHOD {
                 (4, if class_method { MOD_STATIC } else { 0 })
@@ -1115,7 +1162,11 @@ impl SymbolIndex {
         // style the system surface (clangd's italics) apart from project
         // classes (the underline).
         if let Some(info) = self.classes.get(word) {
-            let mods = if info.external { MOD_DEFAULT_LIBRARY } else { 0 };
+            let mods = if info.external {
+                MOD_DEFAULT_LIBRARY
+            } else {
+                0
+            };
             return Some((1, mods));
         }
         if self.protocols.contains_key(word)
@@ -1241,7 +1292,10 @@ impl SymbolIndex {
                 .cmp(&a.range.start)
                 .then(a.range.end.cmp(&b.range.end))
         });
-        blocks.into_iter().map(|block| block.name.as_str()).collect()
+        blocks
+            .into_iter()
+            .map(|block| block.name.as_str())
+            .collect()
     }
 
     /// Declarations of the name at `position` — the editor's
@@ -1352,9 +1406,9 @@ impl SymbolIndex {
                 let at = offset_to_position(text, *start);
                 self.resolve_candidate(token, at)
                     .or_else(|| self.resolve_candidate(&format!("{token}:"), at))
-                    .is_some_and(|resolved| {
-                        matches!(&resolved, Resolved::Symbol(name) if name == target)
-                    })
+                    .is_some_and(
+                        |resolved| matches!(&resolved, Resolved::Symbol(name) if name == target),
+                    )
             })
             .collect()
     }
@@ -1372,7 +1426,7 @@ impl SymbolIndex {
         if self.namespaces.contains(&target) {
             return None;
         }
-        let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+        let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
         let is_selector = target.ends_with(':');
         for (token, start, end) in self.scan_target_tokens(text, &target) {
             let (seg_start, seg_end) = rename_segment(&token, start, end, is_selector, text);
@@ -1455,11 +1509,18 @@ impl SymbolIndex {
         // Namespaces are names too: after `Game::` the answers are the names
         // inside it, and a namespace is one of them (`Game::Entities` before
         // the class it holds).
-        for namespace in self.namespaces.iter().filter(|name| name.starts_with(prefix)) {
+        for namespace in self
+            .namespaces
+            .iter()
+            .filter(|name| name.starts_with(prefix))
+        {
             if completions.len() >= COMPLETION_LIMIT {
                 break;
             }
-            if completions.iter().any(|completion| completion.label == *namespace) {
+            if completions
+                .iter()
+                .any(|completion| completion.label == *namespace)
+            {
                 continue;
             }
             completions.push(Completion {
@@ -1493,8 +1554,14 @@ impl SymbolIndex {
                     .unwrap_or(false);
                 self.register_class(name, &decl.data, external);
             }
-            if let (Some(name), AstDeclData::Protocol { parents, required_methods, optional_methods }) =
-                (&decl.name, &decl.data)
+            if let (
+                Some(name),
+                AstDeclData::Protocol {
+                    parents,
+                    required_methods,
+                    optional_methods,
+                },
+            ) = (&decl.name, &decl.data)
             {
                 // A protocol's whole API surface is its selector list — no
                 // parameter types come with it, so members carry no signature.
@@ -1519,8 +1586,15 @@ impl SymbolIndex {
                     self.enum_member_names.insert(member.clone());
                 }
             }
-            if let (Some(name), AstDeclData::Function { return_type, params, has_variadic, .. }) =
-                (&decl.name, &decl.data)
+            if let (
+                Some(name),
+                AstDeclData::Function {
+                    return_type,
+                    params,
+                    has_variadic,
+                    ..
+                },
+            ) = (&decl.name, &decl.data)
             {
                 self.functions.entry(name.clone()).or_insert_with(|| {
                     function_signature(
@@ -1531,7 +1605,8 @@ impl SymbolIndex {
                     )
                 });
             }
-            if let Some(scope) = self.document_scope(decl, container, source_map, document, text_of) {
+            if let Some(scope) = self.document_scope(decl, container, source_map, document, text_of)
+            {
                 self.scopes.push(scope);
             }
             // A declaration this index cannot name itself (a namespace the
@@ -1576,20 +1651,33 @@ impl SymbolIndex {
     ) {
         for decl in decls {
             match &decl.data {
-                AstDeclData::Aggregate { fields, is_union } => {
+                AstDeclData::Aggregate {
+                    fields, is_union, ..
+                } => {
                     if let Some(name) = &decl.name {
-                        self.record_fields(fields.iter(), name, *is_union, decl, source_map, lookup);
+                        self.record_fields(
+                            fields.iter(),
+                            name,
+                            *is_union,
+                            decl,
+                            source_map,
+                            lookup,
+                        );
                     }
                     self.collect_field_positions(fields, source_map, lookup);
                 }
-                AstDeclData::Typedef { struct_fields, aliased_type, .. } => {
+                AstDeclData::Typedef {
+                    struct_fields,
+                    aliased_type,
+                    ..
+                } => {
                     // The layout engine keys a typedef'd aggregate by its alias
                     // (`extend_layouts_with_typedef_aggregates` installs that
                     // entry), so the fields answer under the same name.
                     if let (Some(name), false) = (&decl.name, struct_fields.is_empty()) {
                         let is_union = matches!(
                             aliased_type.as_deref().map(|t| t.tag),
-                            Some(jeti_cst::TagKind::Union)
+                            Some(tuzo_cst::TagKind::Union)
                         );
                         self.record_fields(
                             struct_fields.iter(),
@@ -1602,7 +1690,12 @@ impl SymbolIndex {
                     }
                     self.collect_field_positions(struct_fields, source_map, lookup);
                 }
-                AstDeclData::Class { methods, ivars, impl_vars, .. } => {
+                AstDeclData::Class {
+                    methods,
+                    ivars,
+                    impl_vars,
+                    ..
+                } => {
                     // The layout engine keys a class's implicit ivar aggregate
                     // by the class name; mirror that so ivar hover works too.
                     if let Some(name) = &decl.name {
@@ -1664,7 +1757,16 @@ impl SymbolIndex {
     /// one entry; the first non-empty ancestor wins, since an `@implementation`
     /// records only the implicit root.
     fn register_class(&mut self, name: &str, data: &AstDeclData, external: bool) {
-        let AstDeclData::Class { super_name, methods, properties, ivars, impl_vars, type_params, .. } = data else {
+        let AstDeclData::Class {
+            super_name,
+            methods,
+            properties,
+            ivars,
+            impl_vars,
+            type_params,
+            ..
+        } = data
+        else {
             return;
         };
         let entry = self.classes.entry(name.to_string()).or_default();
@@ -1682,7 +1784,11 @@ impl SymbolIndex {
             .chain(impl_vars.iter())
             .filter_map(class_member);
         for member in members {
-            if !entry.members.iter().any(|existing| existing.label == member.label) {
+            if !entry
+                .members
+                .iter()
+                .any(|existing| existing.label == member.label)
+            {
                 entry.members.push(member);
             }
         }
@@ -1736,7 +1842,10 @@ impl SymbolIndex {
                     owner: "<file>".to_string(),
                     self_type: None,
                     locals: vec![ScopeLocal {
-                        name: name.clone(), class, protocols, type_args,
+                        name: name.clone(),
+                        class,
+                        protocols,
+                        type_args,
                         type_spelling: spelling,
                         decl_line: Some(mapped_line(source_map, decl.line)),
                     }],
@@ -1773,14 +1882,19 @@ impl SymbolIndex {
                 let spelling = cst_type_spell(ty);
                 if class.is_some() || !protocols.is_empty() {
                     scope.locals.push(ScopeLocal {
-                        name: name.clone(), class: class.clone(), protocols: protocols.clone(),
+                        name: name.clone(),
+                        class: class.clone(),
+                        protocols: protocols.clone(),
                         type_args: type_args.clone(),
                         type_spelling: spelling.clone(),
                         decl_line: None,
                     });
                 }
                 scope.hover_locals.push(ScopeLocal {
-                    name: name.clone(), class, protocols, type_args,
+                    name: name.clone(),
+                    class,
+                    protocols,
+                    type_args,
                     type_spelling: spelling.clone(),
                     decl_line: None,
                 });
@@ -1874,7 +1988,11 @@ impl SymbolIndex {
                 return Some(resolved);
             }
         }
-        self.receiver_from_type(&site.receiver_type, &site.receiver_protocols, &site.receiver_type_args)
+        self.receiver_from_type(
+            &site.receiver_type,
+            &site.receiver_protocols,
+            &site.receiver_type_args,
+        )
     }
 
     /// A receiver the checker typed but nobody named: its type is the answer,
@@ -1939,11 +2057,17 @@ impl SymbolIndex {
             if !receiver.type_args.is_empty() && !type_params.is_empty() {
                 signatures = signatures
                     .into_iter()
-                    .map(|signature| substitute_signature(&signature, &type_params, &receiver.type_args))
+                    .map(|signature| {
+                        substitute_signature(&signature, &type_params, &receiver.type_args)
+                    })
                     .collect();
             }
             return Some(SignatureHelp {
-                active_parameter: active_parameter(&site.args, position, signatures[0].parameters.len()),
+                active_parameter: active_parameter(
+                    &site.args,
+                    position,
+                    signatures[0].parameters.len(),
+                ),
                 active_signature: 0,
                 signatures,
             });
@@ -2026,7 +2150,11 @@ impl SymbolIndex {
                 return Some(resolved);
             }
         }
-        self.receiver_from_type(&site.receiver_type, &site.receiver_protocols, &site.receiver_type_args)
+        self.receiver_from_type(
+            &site.receiver_type,
+            &site.receiver_protocols,
+            &site.receiver_type_args,
+        )
     }
 
     /// Every signature declared for `selector` in `class` or its ancestors.
@@ -2039,11 +2167,16 @@ impl SymbolIndex {
             if depth > 32 {
                 break;
             }
-            let Some(info) = self.classes.get(&name) else { break };
+            let Some(info) = self.classes.get(&name) else {
+                break;
+            };
             for member in &info.members {
                 if member.label == selector {
                     if let Some(signature) = &member.signature {
-                        if !signatures.iter().any(|existing| existing.label == signature.label) {
+                        if !signatures
+                            .iter()
+                            .any(|existing| existing.label == signature.label)
+                        {
                             signatures.push(signature.clone());
                         }
                     }
@@ -2055,7 +2188,9 @@ impl SymbolIndex {
     }
 
     fn method_signature_in(&self, class: &str, selector: &str) -> Option<Signature> {
-        self.method_signatures_in(class, selector).into_iter().next()
+        self.method_signatures_in(class, selector)
+            .into_iter()
+            .next()
     }
 
     // -- member completion ---------------------------------------------------
@@ -2095,7 +2230,10 @@ impl SymbolIndex {
             if !local.name.starts_with(prefix) {
                 continue;
             }
-            if completions.iter().any(|completion| completion.label == local.name) {
+            if completions
+                .iter()
+                .any(|completion| completion.label == local.name)
+            {
                 continue;
             }
             completions.push(Completion {
@@ -2196,11 +2334,15 @@ impl SymbolIndex {
             if depth > 32 {
                 break;
             }
-            let Some(info) = self.classes.get(&name) else { break };
+            let Some(info) = self.classes.get(&name) else {
+                break;
+            };
             for member in &info.members {
                 if member.is_class_method == class_receiver
                     && member.label.starts_with(prefix)
-                    && !members.iter().any(|existing| existing.label == member.label)
+                    && !members
+                        .iter()
+                        .any(|existing| existing.label == member.label)
                 {
                     members.push(member.clone());
                 }
@@ -2212,7 +2354,9 @@ impl SymbolIndex {
                 for member in protocol_members {
                     if member.is_class_method == class_receiver
                         && member.label.starts_with(prefix)
-                        && !members.iter().any(|existing| existing.label == member.label)
+                        && !members
+                            .iter()
+                            .any(|existing| existing.label == member.label)
                     {
                         members.push(member.clone());
                     }
@@ -2252,7 +2396,7 @@ impl SymbolIndex {
             start: position,
             end: position,
         };
-        let Some(offset) = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+        let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
             return (caret, Vec::new());
         };
         let Some(head) = send_head(text, offset) else {
@@ -2312,7 +2456,10 @@ impl SymbolIndex {
             }
             let next = format!("{}:", spelled_parts[parts.len()]);
             // Overloads share their keywords: one candidate is enough.
-            if completions.iter().any(|completion| completion.label == next) {
+            if completions
+                .iter()
+                .any(|completion| completion.label == next)
+            {
                 continue;
             }
             completions.push(Completion {
@@ -2412,7 +2559,7 @@ impl Symbol {
             "name": self.name,
             "kind": self.kind,
             "range": range_json(self.range),
-            // The whole declaration is also the "selected" part: Jeti's AST
+            // The whole declaration is also the "selected" part: Tuzo's AST
             // carries one extent per node, and pointing `selectionRange` at a
             // sub-token we did not track would be an invented position.
             "selectionRange": range_json(self.range),
@@ -2433,7 +2580,12 @@ impl Symbol {
 /// Kind + detail for a declaration, or `None` for kinds this index skips.
 fn describe(decl: &AstDecl) -> Option<(u8, String)> {
     Some(match &decl.data {
-        AstDeclData::Class { is_implementation, is_category, super_name, .. } => {
+        AstDeclData::Class {
+            is_implementation,
+            is_category,
+            super_name,
+            ..
+        } => {
             let mut detail = match super_name {
                 Some(super_name) => format!(":{super_name}"),
                 None => String::new(),
@@ -2455,9 +2607,15 @@ fn describe(decl: &AstDecl) -> Option<(u8, String)> {
             };
             (kind::INTERFACE, detail)
         }
-        AstDeclData::Method { is_class_method, .. } => (
+        AstDeclData::Method {
+            is_class_method, ..
+        } => (
             kind::METHOD,
-            format!("{} {}", if *is_class_method { "+" } else { "-" }, decl.name.clone().unwrap_or_default()),
+            format!(
+                "{} {}",
+                if *is_class_method { "+" } else { "-" },
+                decl.name.clone().unwrap_or_default()
+            ),
         ),
         AstDeclData::Property { .. } => (kind::PROPERTY, String::new()),
         AstDeclData::Ivar { .. } => (kind::FIELD, String::new()),
@@ -2466,7 +2624,11 @@ fn describe(decl: &AstDecl) -> Option<(u8, String)> {
         AstDeclData::Typedef { .. } => (kind::CLASS, "typedef".to_string()),
         AstDeclData::Aggregate { is_union, .. } => (
             kind::STRUCT,
-            if *is_union { "union".to_string() } else { "struct".to_string() },
+            if *is_union {
+                "union".to_string()
+            } else {
+                "struct".to_string()
+            },
         ),
         AstDeclData::Enum { .. } => (kind::ENUM, String::new()),
         AstDeclData::Namespace(_) => (kind::NAMESPACE, String::new()),
@@ -2529,7 +2691,13 @@ fn encloses(namespace: &Symbol, symbol: &Symbol) -> bool {
 /// The declarations nested inside `decl` (a class body, a namespace).
 fn nested_decls<'a>(decl: &'a AstDecl) -> Vec<&'a AstDecl> {
     match &decl.data {
-        AstDeclData::Class { methods, ivars, properties, impl_vars, .. } => methods
+        AstDeclData::Class {
+            methods,
+            ivars,
+            properties,
+            impl_vars,
+            ..
+        } => methods
             .iter()
             .chain(properties.iter())
             .chain(ivars.iter())
@@ -2614,10 +2782,10 @@ fn name_end_after(
     while let Some(rel) = line_text.get(search..)?.find(name) {
         let start = search + rel;
         let end = start + name.len();
-        let before_ok = start == 0
-            || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
-        let after_ok = end >= line_text.len()
-            || !(bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_');
+        let before_ok =
+            start == 0 || !(bytes[start - 1].is_ascii_alphanumeric() || bytes[start - 1] == b'_');
+        let after_ok =
+            end >= line_text.len() || !(bytes[end].is_ascii_alphanumeric() || bytes[end] == b'_');
         if before_ok && after_ok {
             let span = source_map.span_from_node(
                 (line as u32, (end + 1) as u32),
@@ -2661,7 +2829,9 @@ fn strip_to_aggregate_name(spelling: &str) -> Option<String> {
 
 fn ast_type_spell(ty: &AstType) -> String {
     let mut s = String::new();
-    if ty.is_const && !ty.is_pointer { s.push_str("const "); }
+    if ty.is_const && !ty.is_pointer {
+        s.push_str("const ");
+    }
     match ty.prim {
         TypePrim::Named => {
             let name = ty.name.clone().unwrap_or_default();
@@ -2671,7 +2841,12 @@ fn ast_type_spell(ty: &AstType) -> String {
                 s.push_str(&name);
             }
             if !ty.type_args.is_empty() {
-                let args = ty.type_args.iter().map(ast_type_spell).collect::<Vec<_>>().join(", ");
+                let args = ty
+                    .type_args
+                    .iter()
+                    .map(ast_type_spell)
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 s.push_str(&format!("<{args}>"));
             }
         }
@@ -2705,7 +2880,9 @@ fn ast_type_spell(ty: &AstType) -> String {
     }
     if ty.is_pointer {
         s.push_str(" *");
-        if ty.is_const { s.push_str(" const"); }
+        if ty.is_const {
+            s.push_str(" const");
+        }
     }
     s
 }
@@ -2713,8 +2890,12 @@ fn ast_type_spell(ty: &AstType) -> String {
 /// Same spelling for a CST type (parameters spell their types in CST).
 fn cst_type_spell(ty: &CstType) -> String {
     let mut s = String::new();
-    if ty.is_const && !ty.is_pointer { s.push_str("const "); }
-    if ty.is_volatile && !ty.is_pointer { s.push_str("volatile "); }
+    if ty.is_const && !ty.is_pointer {
+        s.push_str("const ");
+    }
+    if ty.is_volatile && !ty.is_pointer {
+        s.push_str("volatile ");
+    }
     match ty.prim {
         TypePrim::Named => {
             let name = ty.name.clone().unwrap_or_default();
@@ -2724,7 +2905,12 @@ fn cst_type_spell(ty: &CstType) -> String {
                 s.push_str(&name);
             }
             if !ty.type_args.is_empty() {
-                let args = ty.type_args.iter().map(|t| cst_type_spell(t)).collect::<Vec<_>>().join(", ");
+                let args = ty
+                    .type_args
+                    .iter()
+                    .map(|t| cst_type_spell(t))
+                    .collect::<Vec<_>>()
+                    .join(", ");
                 s.push_str(&format!("<{args}>"));
             }
         }
@@ -2750,12 +2936,15 @@ fn cst_type_spell(ty: &CstType) -> String {
     }
     if ty.is_pointer {
         s.push_str(" *");
-        if ty.is_const { s.push_str(" const"); }
+        if ty.is_const {
+            s.push_str(" const");
+        }
     }
     s
 }
 
-fn ast_type_name(ty: &AstType) -> Option<String> {    match ty.prim {
+fn ast_type_name(ty: &AstType) -> Option<String> {
+    match ty.prim {
         TypePrim::Named => ty.name.clone().or_else(|| ty.class_ref.clone()),
         TypePrim::Class => ty.class_ref.clone().or_else(|| ty.name.clone()),
         TypePrim::Void
@@ -2793,7 +2982,9 @@ fn ast_id_protocols(ty: &AstType) -> Vec<String> {
 /// The CST-side twin of [`ast_id_protocols`], for parameter types, which stay
 /// in CST form in the elaborated AST.
 fn cst_id_protocols(ty: &CstType) -> Vec<String> {
-    (ty.prim == TypePrim::Id).then(|| ty.protocols.clone()).unwrap_or_default()
+    (ty.prim == TypePrim::Id)
+        .then(|| ty.protocols.clone())
+        .unwrap_or_default()
 }
 
 /// The rendered names of a type's generic arguments, in order
@@ -2812,7 +3003,11 @@ fn cst_type_args(ty: &CstType) -> Vec<String> {
 /// class's type parameters, in the label and in every parameter label (the
 /// parameters are substrings of the label, but LSP matches on them
 /// separately).
-fn substitute_signature(signature: &Signature, type_params: &[String], type_args: &[String]) -> Signature {
+fn substitute_signature(
+    signature: &Signature,
+    type_params: &[String],
+    type_args: &[String],
+) -> Signature {
     Signature {
         label: substitute_generic_params(&signature.label, type_params, type_args),
         parameters: signature
@@ -2893,7 +3088,9 @@ fn cst_type_name(ty: &CstType) -> Option<String> {
 fn class_member(decl: &AstDecl) -> Option<MemberEntry> {
     let label = decl.name.clone()?;
     let (kind, detail, is_class_method, type_name) = match &decl.data {
-        AstDeclData::Method { is_class_method, .. } => (
+        AstDeclData::Method {
+            is_class_method, ..
+        } => (
             kind::METHOD,
             format!("{} {label}", if *is_class_method { "+" } else { "-" }),
             *is_class_method,
@@ -2920,18 +3117,32 @@ fn class_member(decl: &AstDecl) -> Option<MemberEntry> {
         _ => return None,
     };
     let signature = match (&decl.data, &label) {
-        (AstDeclData::Method { is_class_method, return_type, params, has_variadic, .. }, name) => {
-            Some(method_signature(
-                *is_class_method,
-                name,
-                return_type.as_deref(),
-                params.as_deref(),
-                *has_variadic,
-            ))
-        }
+        (
+            AstDeclData::Method {
+                is_class_method,
+                return_type,
+                params,
+                has_variadic,
+                ..
+            },
+            name,
+        ) => Some(method_signature(
+            *is_class_method,
+            name,
+            return_type.as_deref(),
+            params.as_deref(),
+            *has_variadic,
+        )),
         _ => None,
     };
-    Some(MemberEntry { label, kind, detail, is_class_method, type_name, signature })
+    Some(MemberEntry {
+        label,
+        kind,
+        detail,
+        is_class_method,
+        type_name,
+        signature,
+    })
 }
 
 /// The signature of a method declaration: `- (void)greet:(NPString *)name`.
@@ -2950,7 +3161,9 @@ fn method_signature(
     let mut label = format!(
         "{} ({})",
         if is_class_method { "+" } else { "-" },
-        return_type.map(render_ast_type).unwrap_or_else(|| "id".to_string())
+        return_type
+            .map(render_ast_type)
+            .unwrap_or_else(|| "id".to_string())
     );
     let mut parameters: Vec<String> = Vec::new();
     let mut param = params;
@@ -3018,7 +3231,9 @@ fn function_signature(
     }
     let label = format!(
         "{} {name}({})",
-        return_type.map(render_ast_type).unwrap_or_else(|| "void".to_string()),
+        return_type
+            .map(render_ast_type)
+            .unwrap_or_else(|| "void".to_string()),
         parts.join(", ")
     );
     Signature { label, parameters }
@@ -3041,8 +3256,7 @@ fn parameter_name(spelling: &str) -> Option<String> {
     if last.is_empty() {
         return None;
     }
-    let is_identifier = last
-        .starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+    let is_identifier = last.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && last
             .chars()
             .all(|c: char| c.is_ascii_alphanumeric() || c == '_');
@@ -3053,8 +3267,16 @@ fn parameter_name(spelling: &str) -> Option<String> {
         return None;
     }
     const NOT_NAMES: &[&str] = &[
-        "const", "volatile", "restrict", "__restrict", "unsigned", "signed",
-        "_Nullable", "_Nonnull", "_Null_unspecified", "_Null_resettable",
+        "const",
+        "volatile",
+        "restrict",
+        "__restrict",
+        "unsigned",
+        "signed",
+        "_Nullable",
+        "_Nonnull",
+        "_Null_unspecified",
+        "_Null_resettable",
     ];
     if NOT_NAMES.contains(&last) {
         return None;
@@ -3070,8 +3292,16 @@ fn parameter_name(spelling: &str) -> Option<String> {
 /// explicit list catches instead.
 fn is_type_dressing(word: &str) -> bool {
     const DRESSING: &[&str] = &[
-        "const", "volatile", "restrict", "__restrict", "__restrict__", "register",
-        "_Nullable", "_Nonnull", "_Null_unspecified", "_Null_resettable",
+        "const",
+        "volatile",
+        "restrict",
+        "__restrict",
+        "__restrict__",
+        "register",
+        "_Nullable",
+        "_Nonnull",
+        "_Null_unspecified",
+        "_Null_resettable",
     ];
     if DRESSING.contains(&word) {
         return true;
@@ -3131,9 +3361,7 @@ fn render_type(parts: TypeParts<'_>) -> String {
         TypePrim::Class => "Class".to_string(),
         TypePrim::Sel => "SEL".to_string(),
         TypePrim::Instancetype => "instancetype".to_string(),
-        TypePrim::Named | TypePrim::Param => {
-            parts.name.unwrap_or("?").to_string()
-        }
+        TypePrim::Named | TypePrim::Param => parts.name.unwrap_or("?").to_string(),
     };
     if parts.is_struct {
         text = format!("struct {text}");
@@ -3171,7 +3399,7 @@ struct BodyWalk<'a> {
     /// Line-start offsets, shared with the index (see [`SymbolIndex::line_offsets`]).
     line_offsets: std::sync::Arc<Vec<usize>>,
     /// Struct/union layouts, for the field names a designator inlay spells.
-    layouts: &'a HashMap<String, jeti_layout::StructLayout>,
+    layouts: &'a HashMap<String, tuzo_layout::StructLayout>,
     source_map: &'a SourceMap,
     text: &'a str,
     /// Expressions that must stay hint-free: the direct base of a member
@@ -3183,10 +3411,9 @@ struct BodyWalk<'a> {
 
 impl BodyWalk<'_> {
     fn range(&self, line: usize, col: usize, end_line: usize, end_col: usize) -> Option<LspRange> {
-        let span = self.source_map.span_from_node(
-            (line as u32, col as u32),
-            (end_line as u32, end_col as u32),
-        );
+        let span = self
+            .source_map
+            .span_from_node((line as u32, col as u32), (end_line as u32, end_col as u32));
         (!span.is_synthetic()).then(|| self.source_map.to_lsp_range(&span, self.text))
     }
 
@@ -3283,7 +3510,13 @@ impl BodyWalk<'_> {
                 let host = self.member_host(cls.as_deref(), obj)?;
                 self.field_spelling(&host, ivar.as_deref()?)
             }
-            AstExprData::PropRef { prop, name, cls, obj, .. } => {
+            AstExprData::PropRef {
+                prop,
+                name,
+                cls,
+                obj,
+                ..
+            } => {
                 let host = self.member_host(cls.as_deref(), obj)?;
                 self.field_spelling(&host, prop.as_deref().unwrap_or(name.as_str()))
             }
@@ -3308,7 +3541,14 @@ impl BodyWalk<'_> {
     /// The position just past the declarator `name` on the declaration's first
     /// line — where a definition-site type inlay sits.
     fn declarator_end(&self, decl: &AstDecl, name: &str) -> Option<LspPosition> {
-        name_end_after(self.text, &self.line_offsets, self.source_map, decl.line, decl.col, name)
+        name_end_after(
+            self.text,
+            &self.line_offsets,
+            self.source_map,
+            decl.line,
+            decl.col,
+            name,
+        )
     }
 
     /// Locals declared by one declaration (including a `T *a, *b;` chain) and by
@@ -3316,7 +3556,13 @@ impl BodyWalk<'_> {
     fn decl(&mut self, decl: &AstDecl) {
         let mut current = Some(decl);
         while let Some(declaration) = current {
-            let AstDeclData::Variable { var_type, init, next, .. } = &declaration.data else {
+            let AstDeclData::Variable {
+                var_type,
+                init,
+                next,
+                ..
+            } = &declaration.data
+            else {
                 return;
             };
             if let (Some(name), Some(ty)) = (&declaration.name, var_type.as_deref()) {
@@ -3324,7 +3570,7 @@ impl BodyWalk<'_> {
                 let protocols = ast_id_protocols(ty);
                 let type_args = ast_type_args(ty);
                 // `__auto_type x = expr;` (GNU C's inference marker, the shape
-                // the EH desugar emits for `__jeti_eh_tmp_N`): the declared
+                // the EH desugar emits for `__tuzo_eh_tmp_N`): the declared
                 // type is a placeholder. The real type is the initializer's,
                 // stamped by the checker — record and show that, never the
                 // marker.
@@ -3351,8 +3597,12 @@ impl BodyWalk<'_> {
                 }
                 if class.is_some() || !protocols.is_empty() {
                     self.locals.push(ScopeLocal {
-                        name: name.clone(), class, protocols, type_args,
-                        type_spelling: spelling.clone(), decl_line: line,
+                        name: name.clone(),
+                        class,
+                        protocols,
+                        type_args,
+                        type_spelling: spelling.clone(),
+                        decl_line: line,
                     });
                 }
                 self.hover_locals.push(ScopeLocal {
@@ -3375,7 +3625,8 @@ impl BodyWalk<'_> {
             // LAST designator (wrapping for a struct, the next index for an
             // array) — never by their position in the list.
             if let (Some(ty), Some(init_expr)) = (var_type.as_deref(), init.as_deref()) {
-                if let AstExprData::InitList(elems) | AstExprData::ArrayLit(elems) = &init_expr.data {
+                if let AstExprData::InitList(elems) | AstExprData::ArrayLit(elems) = &init_expr.data
+                {
                     // Field names, copied out so the loop below does not hold a
                     // borrow of `self.layouts` across the hint pushes.
                     let fields: Vec<String> = if ty.is_struct {
@@ -3445,14 +3696,21 @@ impl BodyWalk<'_> {
             let type_args = cst_type_args(ty);
             if class.is_some() || !protocols.is_empty() {
                 self.locals.push(ScopeLocal {
-                    name: name.clone(), class: class.clone(),
-                    protocols: protocols.clone(), type_args: type_args.clone(),
-                    type_spelling: cst_type_spell(ty), decl_line: None,
+                    name: name.clone(),
+                    class: class.clone(),
+                    protocols: protocols.clone(),
+                    type_args: type_args.clone(),
+                    type_spelling: cst_type_spell(ty),
+                    decl_line: None,
                 });
             }
             self.hover_locals.push(ScopeLocal {
-                name: name.clone(), class, protocols, type_args,
-                type_spelling: cst_type_spell(ty), decl_line: None,
+                name: name.clone(),
+                class,
+                protocols,
+                type_args,
+                type_spelling: cst_type_spell(ty),
+                decl_line: None,
             });
         }
     }
@@ -3477,7 +3735,12 @@ impl BodyWalk<'_> {
                 self.expr(expr);
                 self.stmt(body);
             }
-            AstStmtData::SwitchPat { expr, arms, default_body, .. } => {
+            AstStmtData::SwitchPat {
+                expr,
+                arms,
+                default_body,
+                ..
+            } => {
                 self.expr(expr);
                 for arm in arms {
                     if let Some(guard) = &arm.guard {
@@ -3506,7 +3769,12 @@ impl BodyWalk<'_> {
                 self.stmt(body);
                 self.expr(cond);
             }
-            AstStmtData::For { init, cond, incr, body } => {
+            AstStmtData::For {
+                init,
+                cond,
+                incr,
+                body,
+            } => {
                 if let Some(init) = init {
                     self.stmt(init);
                 }
@@ -3518,12 +3786,20 @@ impl BodyWalk<'_> {
                 }
                 self.stmt(body);
             }
-            AstStmtData::ForIn { var, collection, body } => {
+            AstStmtData::ForIn {
+                var,
+                collection,
+                body,
+            } => {
                 self.expr(var);
                 self.expr(collection);
                 self.stmt(body);
             }
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 self.stmt(try_block);
                 for catch in catches {
                     self.stmt(catch);
@@ -3541,7 +3817,9 @@ impl BodyWalk<'_> {
                 self.stmt(body);
             }
             AstStmtData::Return(Some(expr)) | AstStmtData::Throw(Some(expr)) => self.expr(expr),
-            AstStmtData::Asm { outputs, inputs, .. } => {
+            AstStmtData::Asm {
+                outputs, inputs, ..
+            } => {
                 for operand in outputs.iter().chain(inputs.iter()) {
                     self.expr(&operand.expr);
                 }
@@ -3558,7 +3836,18 @@ impl BodyWalk<'_> {
     /// new one fails the build instead of silently narrowing what is seen.
     fn expr(&mut self, expr: &AstExpr) {
         match &expr.data {
-            AstExprData::MsgSend { receiver, args, selector, .. } => {
+            AstExprData::Generic { control, assocs } => {
+                self.expr(control);
+                for a in assocs {
+                    self.expr(&a.expr);
+                }
+            }
+            AstExprData::MsgSend {
+                receiver,
+                args,
+                selector,
+                ..
+            } => {
                 if let (Some(send), Some(receiver_range)) =
                     (self.expr_range(expr), self.expr_range(receiver))
                 {
@@ -3590,7 +3879,9 @@ impl BodyWalk<'_> {
                     self.expr(arg);
                 }
             }
-            AstExprData::FuncCall { name, callee, args, .. } => {
+            AstExprData::FuncCall {
+                name, callee, args, ..
+            } => {
                 if let Some(range) = self.expr_range(expr) {
                     self.calls.push(CallSite {
                         call: range,
@@ -3610,13 +3901,23 @@ impl BodyWalk<'_> {
                 self.record_chain_base(obj);
                 self.expr(obj);
             }
-            AstExprData::PropRef { prop, name, cls, obj, .. } => {
+            AstExprData::PropRef {
+                prop,
+                name,
+                cls,
+                obj,
+                ..
+            } => {
                 let member = prop.as_deref().unwrap_or(name.as_str());
                 self.member_access(expr, Some(member), cls.as_deref(), obj);
                 self.record_chain_base(obj);
                 self.expr(obj);
             }
-            AstExprData::Unary { operand, is_postfix, .. } => {
+            AstExprData::Unary {
+                operand,
+                is_postfix,
+                ..
+            } => {
                 // An operator glues to its operand, prefix (`*carry`, `&x`) and
                 // postfix (`i++`) alike: a hint inserted between them splits the
                 // pair (`i« -> int»++`). Every tool that ships expression type
@@ -3692,8 +3993,12 @@ impl BodyWalk<'_> {
                     let type_args = ast_type_args(ty);
                     if class.is_some() || !protocols.is_empty() {
                         self.locals.push(ScopeLocal {
-                            name: name.clone(), class, protocols, type_args,
-                            type_spelling: String::new(), decl_line: None,
+                            name: name.clone(),
+                            class,
+                            protocols,
+                            type_args,
+                            type_spelling: String::new(),
+                            decl_line: None,
                         });
                     }
                 }
@@ -3745,7 +4050,8 @@ impl BodyWalk<'_> {
 
 fn range_contains(range: LspRange, position: LspPosition) -> bool {
     let point = (position.line, position.character);
-    (range.start.line, range.start.character) <= point && point <= (range.end.line, range.end.character)
+    (range.start.line, range.start.character) <= point
+        && point <= (range.end.line, range.end.character)
 }
 
 /// Which parameter the cursor is filling in: the argument it sits inside, or how
@@ -3771,7 +4077,8 @@ fn is_qualified_name(name: &str) -> bool {
 
 /// True for a plain identifier (so `self.x`, `[a b]` or `1` never reach the
 /// scope/class lookups as if they were a name).
-fn is_identifier(name: &str) -> bool {    let mut bytes = name.bytes();
+fn is_identifier(name: &str) -> bool {
+    let mut bytes = name.bytes();
     match bytes.next() {
         Some(first) if first.is_ascii_alphabetic() || first == b'_' || first == b'$' => {}
         _ => return false,
@@ -3811,8 +4118,11 @@ pub(crate) fn range_json(range: LspRange) -> Value {
 /// shared span model. A mis-scan can therefore only cause a miss, never a jump
 /// to an invented position.
 pub fn symbol_at(text: &str, position: LspPosition) -> Option<String> {
+    if !code_word_at(text, position) {
+        return None;
+    }
     let bytes = text.as_bytes();
-    let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     if let Some(name) = standalone_name(bytes, text, offset) {
         return Some(name);
     }
@@ -3878,7 +4188,7 @@ impl QualifiedName {
 /// whitespace that no name reaches over.
 fn qualified_at(text: &str, position: LspPosition) -> Option<QualifiedName> {
     let bytes = text.as_bytes();
-    let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let (segment_start, segment_end, on_name) = match word_bounds(bytes, offset) {
         Some((word_start, word_end)) => (word_start, word_end, true),
         None => {
@@ -3929,7 +4239,7 @@ fn compact(name: &str) -> String {
 /// send could take.
 pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
     let bytes = text.as_bytes();
-    let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let (start, end) = typed_name_span(bytes, offset)?;
     Some(compact(&text[start..end]))
 }
@@ -3945,7 +4255,7 @@ pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
 /// the accepted label was inserted after it, writing the namespace twice.
 pub fn typed_name_range(text: &str, position: LspPosition) -> Option<LspRange> {
     let bytes = text.as_bytes();
-    let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let (start, end) = typed_name_span(bytes, offset)?;
     Some(LspRange {
         start: offset_to_position(text, start),
@@ -4137,10 +4447,18 @@ fn is_blank(byte: u8) -> bool {
 /// simply itself, and the index holds the short form of every qualified name it
 /// knows, so an unqualified reference still resolves.
 ///
-/// Per-byte mask of one document: `true` where the byte is code, `false`
-/// inside a comment, a string, a character literal, or a preprocessor line —
-/// the places a reference to a name cannot occur. References are found in the
-/// text, so the same pass that reads the text has to say where it is not code.
+/// Whether the cursor's word belongs to code, using the reference scanner's
+/// literal/comment boundaries and the same one-past-the-word cursor rule.
+pub(crate) fn code_word_at(text: &str, position: LspPosition) -> bool {
+    let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+        return false;
+    };
+    let Some((start, end)) = word_bounds(text.as_bytes(), offset) else {
+        return false;
+    };
+    code_mask(text)[start..end].iter().all(|code| *code)
+}
+
 fn code_mask(text: &str) -> Vec<bool> {
     let bytes = text.as_bytes();
     let mut mask = vec![true; bytes.len()];
@@ -4225,6 +4543,141 @@ fn code_mask(text: &str) -> Vec<bool> {
     mask
 }
 
+/// The `char[N]` size of the C string literal the cursor sits in: its decoded
+/// content length plus the terminating NUL, which is exactly `sizeof` and the
+/// array bound a C compiler gives the literal (`"abc"` → `char[4]`).
+///
+/// `None` when the cursor is not inside a `"…"` literal: not in a comment, not
+/// in a `'x'` character literal, and not in an `@"…"` Tuzo string object (its
+/// type is a Foundation object, not a char array, so a `char[N]` card would lie).
+///
+/// The cursor counts from the opening quote through the closing one, the way
+/// clangd answers anywhere between them. Escapes collapse to the bytes they
+/// spell (`\n` and `\x41` are one byte, `\u00e9` one, a `\`-newline none), and
+/// a source character counts as its own UTF-8 bytes, so a non-ASCII literal
+/// reports the same size the C compiler would store.
+pub(crate) fn string_literal_at(text: &str, position: LspPosition) -> Option<(LspRange, usize)> {
+    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        if b == b'\'' {
+            // Character literal: one character, no array to describe.
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    i += 2;
+                    continue;
+                }
+                let done = bytes[i] == b'\'' || bytes[i] == b'\n';
+                i += 1;
+                if done {
+                    break;
+                }
+            }
+            continue;
+        }
+        if b == b'"' {
+            let start = i;
+            // An `@"…"` literal builds an object, not a char array.
+            let is_tuzo_string = start > 0 && bytes[start - 1] == b'@';
+            let mut decoded = 0usize;
+            let mut j = start + 1;
+            let mut close: Option<usize> = None;
+            while j < bytes.len() {
+                let c = bytes[j];
+                if c == b'\n' {
+                    // Unterminated: the lexer ends the literal at the newline.
+                    break;
+                }
+                if c == b'"' {
+                    close = Some(j);
+                    break;
+                }
+                if c == b'\\' && j + 1 < bytes.len() {
+                    let esc = bytes[j + 1];
+                    match esc {
+                        b'\n' => {
+                            j += 2;
+                            continue;
+                        }
+                        b'x' => {
+                            j += 2;
+                            while j < bytes.len() && bytes[j].is_ascii_hexdigit() {
+                                j += 1;
+                            }
+                        }
+                        b'u' => {
+                            j += 2;
+                            for _ in 0..4 {
+                                if j < bytes.len() && bytes[j].is_ascii_hexdigit() {
+                                    j += 1;
+                                }
+                            }
+                        }
+                        b'U' => {
+                            j += 2;
+                            for _ in 0..8 {
+                                if j < bytes.len() && bytes[j].is_ascii_hexdigit() {
+                                    j += 1;
+                                }
+                            }
+                        }
+                        b'0'..=b'7' => {
+                            j += 1;
+                            for _ in 0..3 {
+                                if j < bytes.len() && (b'0'..=b'7').contains(&bytes[j]) {
+                                    j += 1;
+                                }
+                            }
+                        }
+                        _ => j += 2,
+                    }
+                    decoded += 1;
+                    continue;
+                }
+                j += 1;
+                decoded += 1;
+            }
+            if let Some(close) = close {
+                // From the opening quote through the closing one, inclusive;
+                // the byte just past it already belongs to the next token.
+                if !is_tuzo_string && offset >= start && offset <= close {
+                    // The answer is the whole literal, and so is the span: the
+                    // editor highlights what `range` says, so one card covers
+                    // `"2.7 box %s\n"` instead of the word under the cursor.
+                    let range = LspRange {
+                        start: offset_to_position(text, start),
+                        end: offset_to_position(text, close + 1),
+                    };
+                    return Some((range, decoded + 1));
+                }
+                i = close + 1;
+                continue;
+            }
+            i = j;
+            continue;
+        }
+        i += 1;
+    }
+    None
+}
+
 /// A preprocessor line: first non-blank character is `#`.
 fn is_directive_line(bytes: &[u8], start: usize, end: usize) -> bool {
     let mut j = start;
@@ -4278,13 +4731,22 @@ fn offset_to_position(text: &str, offset: usize) -> LspPosition {
     let line = text[..offset].matches('\n').count();
     let line_start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
     let character = text[line_start..offset].encode_utf16().count();
-    LspPosition { line: line as u32, character: character as u32 }
+    LspPosition {
+        line: line as u32,
+        character: character as u32,
+    }
 }
 
 /// The byte range one rename replaces in one occurrence: the last segment of
 /// a qualified name, the whole bare token, a selector's trailing colon
 /// included (the spelling the text has, when it is there).
-fn rename_segment(token: &str, start: usize, end: usize, is_selector: bool, text: &str) -> (usize, usize) {
+fn rename_segment(
+    token: &str,
+    start: usize,
+    end: usize,
+    is_selector: bool,
+    text: &str,
+) -> (usize, usize) {
     let seg_start = token.rfind("::").map(|i| start + i + 2).unwrap_or(start);
     let mut seg_end = end;
     if is_selector && text.as_bytes().get(seg_end) == Some(&b':') {
@@ -4294,7 +4756,7 @@ fn rename_segment(token: &str, start: usize, end: usize, is_selector: bool, text
 }
 
 /// Is `col` (a BYTE index into `line`) inside the attribute list of an
-/// `@property ( ... )` declaration on that line? Jeti property declarations
+/// `@property ( ... )` declaration on that line? Tuzo property declarations
 /// are single-line, so a line-local scan is exact.
 fn inside_property_attrs(line: &str, col: usize) -> bool {
     let Some(prop) = line.find("@property") else {
@@ -4313,19 +4775,25 @@ fn inside_property_attrs(line: &str, col: usize) -> bool {
 
 /// `inside_property_attrs` over a full document + LSP position.
 fn position_inside_property_attrs(text: &str, position: LspPosition) -> bool {
-    let Some(offset) = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+    let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
         return false;
     };
     let line_start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
-    let line_end = text[offset..].find('\n').map(|i| offset + i).unwrap_or(text.len());
+    let line_end = text[offset..]
+        .find('\n')
+        .map(|i| offset + i)
+        .unwrap_or(text.len());
     inside_property_attrs(&text[line_start..line_end], offset - line_start)
 }
 
 /// A name that is whole by itself — a selector (`greet:from:`) or a declared
 /// keyword part (`run:`) — has one candidate, itself: it is never taken apart.
 fn lookup_names(text: &str, position: LspPosition) -> Vec<String> {
+    if !code_word_at(text, position) {
+        return Vec::new();
+    }
     let bytes = text.as_bytes();
-    let Some(offset) = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+    let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
         return Vec::new();
     };
     // A selector or a declared keyword part is one name however many words it
@@ -4342,7 +4810,6 @@ fn lookup_names(text: &str, position: LspPosition) -> Vec<String> {
     }
     candidates
 }
-
 
 /// Bounds of the identifier the cursor is on, or `None` when there is none. A
 /// cursor one past the end of a word anchors to that word.
@@ -4370,12 +4837,7 @@ fn word_bounds(bytes: &[u8], offset: usize) -> Option<(usize, usize)> {
 
 /// The selector the cursor's word belongs to, when the cursor is inside a
 /// message send *and* its word is part of that send's selector.
-fn selector_at(
-    bytes: &[u8],
-    offset: usize,
-    word_start: usize,
-    word_end: usize,
-) -> Option<String> {
+fn selector_at(bytes: &[u8], offset: usize, word_start: usize, word_end: usize) -> Option<String> {
     let open = opening_bracket_before(bytes, offset)?;
     let runs = send_identifier_runs(bytes, open);
     let keyword_parts: Vec<&(usize, usize, bool)> = runs.iter().filter(|run| run.2).collect();
@@ -4493,9 +4955,23 @@ fn soft_keyword_token(word: &str, rest: &str) -> Option<u8> {
                 return Some(9);
             }
             for kw in [
-                "void", "int", "char", "float", "double", "long", "short",
-                "signed", "unsigned", "bool", "struct", "union", "enum",
-                "const", "volatile", "id", "instancetype",
+                "void",
+                "int",
+                "char",
+                "float",
+                "double",
+                "long",
+                "short",
+                "signed",
+                "unsigned",
+                "bool",
+                "struct",
+                "union",
+                "enum",
+                "const",
+                "volatile",
+                "id",
+                "instancetype",
             ] {
                 if after.starts_with(kw) {
                     let after_kw = &after[kw.len()..];
@@ -4545,12 +5021,57 @@ const MOD_STATIC: u8 = 1;
 const MOD_DEFAULT_LIBRARY: u8 = 2;
 
 const BUILTIN_AND_KEYWORDS: &[&str] = &[
-    "asm", "auto", "bool", "BOOL", "break", "case", "char", "Class", "const", "continue",
-    "default", "do", "double", "else", "enum", "extern", "float", "for", "goto", "id",
-    "if", "inline", "instancetype", "int", "long", "nil", "NO", "register", "restrict",
-    "return", "self", "SEL", "short", "signed", "sizeof", "static", "struct", "super",
-    "switch", "typedef", "union", "unsigned", "void", "volatile", "while", "YES", "_Bool",
-    "__attribute__", "_Nullable", "_Nonnull", "_Complex",
+    "asm",
+    "auto",
+    "bool",
+    "BOOL",
+    "break",
+    "case",
+    "char",
+    "Class",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extern",
+    "float",
+    "for",
+    "goto",
+    "id",
+    "if",
+    "inline",
+    "instancetype",
+    "int",
+    "long",
+    "nil",
+    "NO",
+    "register",
+    "restrict",
+    "return",
+    "self",
+    "SEL",
+    "short",
+    "signed",
+    "sizeof",
+    "static",
+    "struct",
+    "super",
+    "switch",
+    "typedef",
+    "union",
+    "unsigned",
+    "void",
+    "volatile",
+    "while",
+    "YES",
+    "_Bool",
+    "__attribute__",
+    "_Nullable",
+    "_Nonnull",
+    "_Complex",
 ];
 
 /// Identifier *continuation* byte (digits included, digits only start a number).
@@ -4565,7 +5086,7 @@ fn is_ident_byte(byte: u8) -> bool {
 /// node does not exist until its name has been written. Message sends go through
 /// [`SymbolIndex::send_receiver`] instead, which is exact.
 pub fn access_receiver_at(text: &str, position: LspPosition) -> Option<String> {
-    let offset = jeti_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let bytes = text.as_bytes();
     let mut cursor = offset.min(bytes.len());
     if cursor >= 2 && &bytes[cursor - 2..cursor] == b"->" {
@@ -4595,24 +5116,65 @@ fn is_ident_start(byte: u8) -> bool {
 mod tests {
     use super::*;
 
-    /// A buffer inherits the C surface of the jeti files it imports: the
+    #[test]
+    fn objc_at_directives_are_left_to_the_textmate_grammar() {
+        let source = "@interface Person\\n@property int age;\\n- (void)end;\\n@end\\n@implementation Person\\n@synthesize age = _age;\\n- (void)end {}\\n@end";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(source, "/tmp/directives.tuzo");
+        let index = SymbolIndex::build(
+            analysis.ast.as_ref().expect("ast"),
+            &analysis.source_map,
+            &|_| Some(source.to_string()),
+            "/tmp/directives.tuzo",
+        );
+        let encoded = index.semantic_tokens(source);
+        let mut line = 0u32;
+        let mut character = 0u32;
+        for token in encoded.chunks_exact(5) {
+            line += token[0];
+            character = if token[0] == 0 {
+                character + token[1]
+            } else {
+                token[1]
+            };
+            let start = source
+                .split('\n')
+                .take(line as usize)
+                .map(|part| part.encode_utf16().count() + 1)
+                .sum::<usize>()
+                + character as usize;
+            for directive in ["@property", "@end", "@implementation", "@synthesize"] {
+                let mut search = 0;
+                while let Some(relative) = source[search..].find(directive) {
+                    let offset = search + relative;
+                    let word_start = offset + 1;
+                    if source[..word_start].encode_utf16().count() == start {
+                        panic!("semantic token classified {directive}: {:?}", token);
+                    }
+                    search = word_start;
+                }
+            }
+        }
+    }
+
+    /// A buffer inherits the C surface of the tuzo files it imports: the
     /// umbrella's `#include` is a line the buffer never writes, and without it
     /// the header's names stay invisible to completion.
     #[test]
-    fn an_imported_jeti_file_brings_its_c_headers_in() {
-        let dir = std::path::Path::new("/tmp/jeti_lsp_unit/import_graph");
+    fn an_imported_tuzo_file_brings_its_c_headers_in() {
+        let dir = std::path::Path::new("/tmp/tuzo_lsp_unit/import_graph");
         std::fs::create_dir_all(dir).expect("temp dir");
         std::fs::write(
-            dir.join("Ember.hje"),
+            dir.join("Ember.htu"),
             "@interface Ember\n- (int)warm;\n@end\n#include <stdint.h>\n",
         )
         .expect("header");
-        let path = dir.join("main.jeti");
-        let src = "#import \"Ember.hje\"\n\nint main(void) {\n    Ember *e = 0;\n    return 0;\n}\n";
+        let path = dir.join("main.tuzo");
+        let src =
+            "#import \"Ember.htu\"\n\nint main(void) {\n    Ember *e = 0;\n    return 0;\n}\n";
         let mut options = crate::AnalysisOptions::default();
         options.search_dirs.push(dir.to_string_lossy().to_string());
-        let analyzed =
-            crate::analyze_for_editor(&path.to_string_lossy(), src, &options, &|_| None);
+        let analyzed = crate::analyze_for_editor(&path.to_string_lossy(), src, &options, &|_| None);
         assert!(
             analyzed
                 .index
@@ -4622,34 +5184,38 @@ mod tests {
             "the import's own include is part of the surface: {:?}",
             analyzed.index.imported_c_headers
         );
-        assert!(crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(), "{:?}", analyzed.diagnostics);
+        assert!(
+            crate::non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
     }
 
-    /// `#import` is how a buffer spells a C header too — jetic hands a `.h`
+    /// `#import` is how a buffer spells a C header too — tuzoc hands a `.h`
     /// target to the C compiler, so `#import <stdio.h>` compiles and calls
-    /// `printf`. The same word spells jeti's own imports, and those must stay
-    /// out of the C surface: a `.hje`/`.jeti` target is inlined by the
+    /// `printf`. The same word spells tuzo's own imports, and those must stay
+    /// out of the C surface: a `.htu`/`.tuzo` target is inlined by the
     /// preprocessor, not compiled.
     #[test]
-    fn c_headers_in_reads_both_directives_but_leaves_jeti_imports_alone() {
+    fn c_headers_in_reads_both_directives_but_leaves_tuzo_imports_alone() {
         let text = "\
 #include <stdio.h>
 #import <stdlib.h>
-#import <Foundation/Foundation.jeti>
-#import \"NPString.hje\"
-#include \"jeti/runtime.h\"
+#import <Foundation/Foundation.tuzo>
+#import \"NPString.htu\"
+#include \"tuzo/runtime.h\"
 ";
         assert_eq!(
             SymbolIndex::c_headers_in(text),
-            vec!["stdio.h", "stdlib.h", "jeti/runtime.h"]
+            vec!["stdio.h", "stdlib.h", "tuzo/runtime.h"]
         );
     }
 
     /// The class's method count as the AST carries it, and the member labels the
     /// index kept, for one source text.
     fn class_methods_of(src: &str, class: &str) -> (Vec<usize>, Vec<String>) {
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/members.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/members.tuzo");
         let ast = analysis.ast.as_ref().expect("ast");
         let declared: Vec<usize> = ast
             .decls
@@ -4663,7 +5229,7 @@ mod tests {
             ast,
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/members.jeti",
+            "/tmp/members.tuzo",
         );
         let indexed = index
             .classes
@@ -4699,7 +5265,11 @@ mod tests {
         ];
         for (tag, src, class) in shapes {
             let (declared, indexed) = class_methods_of(src, class);
-            assert_eq!(declared, vec![3], "{tag}: the AST's class node lost methods");
+            assert_eq!(
+                declared,
+                vec![3],
+                "{tag}: the AST's class node lost methods"
+            );
             assert_eq!(
                 indexed.len(),
                 3,
@@ -4727,13 +5297,13 @@ int f(int *p, int i, int j) {
     return v;
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints: Vec<(u32, u32, String)> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
@@ -4773,13 +5343,13 @@ int f(int *p, int i, int j) {
 }
 @end
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let labels: Vec<String> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
@@ -4795,14 +5365,21 @@ int f(int *p, int i, int j) {
         let src = "\
 int helper(int value, int other) { return helper(1, 2); }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
-        println!("diagnostics: {:?}", analysis.diagnostics.iter().map(|d| &d.message).collect::<Vec<_>>());
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
+        println!(
+            "diagnostics: {:?}",
+            analysis
+                .diagnostics
+                .iter()
+                .map(|d| &d.message)
+                .collect::<Vec<_>>()
+        );
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         println!("calls: {:?}", index.calls);
         println!("functions: {:?}", index.functions);
@@ -4828,13 +5405,13 @@ int f(void) {
     return 0;
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints: Vec<InlayHint> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
@@ -4851,7 +5428,7 @@ int f(void) {
     #[test]
     fn auto_type_variables_show_their_inferred_type() {
         // `__auto_type` (GNU C; the shape the EH desugar emits for its hoisted
-        // `__jeti_eh_tmp_N`) declares no type — the initializer decides. Both
+        // `__tuzo_eh_tmp_N`) declares no type — the initializer decides. Both
         // the definition and every use must show the inferred type, never the
         // `__auto_type` marker.
         let src = "\
@@ -4860,13 +5437,13 @@ int f(void) {
     return x + 1;
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints: Vec<InlayHint> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
@@ -4888,13 +5465,13 @@ int f(void) {
         // (`(int a) -> int`) is noise — the same choice clangd's inlay hints
         // make. Only USE sites get a hint.
         let src = "int add(int a, int b) { return 0; }\n";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints: Vec<InlayHint> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
@@ -4917,13 +5494,13 @@ int use(void) {
     return a[0] + p.x;
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let labels: Vec<String> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
@@ -4931,7 +5508,11 @@ int use(void) {
             .map(|h| h.label)
             .filter(|l| l.ends_with('='))
             .collect();
-        assert_eq!(labels, vec!["[0]=", "[1]=", "[2]=", ".x=", ".y="], "{labels:?}");
+        assert_eq!(
+            labels,
+            vec!["[0]=", "[1]=", "[2]=", ".x=", ".y="],
+            "{labels:?}"
+        );
     }
 
     #[test]
@@ -4949,13 +5530,13 @@ int use(void) {
     return 0;
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let labels: Vec<String> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
@@ -4972,13 +5553,13 @@ int use(void) {
     #[test]
     fn parameter_inlays_label_the_arguments_of_a_known_call() {
         let src = "int add(int a, int b) { return a + b; } int use_it() { return add(1, 2); }";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 2, "{hints:?}");
@@ -4993,7 +5574,7 @@ int use(void) {
         // The send's arguments sit under their own selector, which already
         // names them: only the free call in the same document is hinted.
         let src = "\
-@interface Thing : jeti_root
+@interface Thing : tuzo_root
 @end
 @implementation Thing
 - (int)take:(int)one other:(int)two { return one + two; }
@@ -5005,13 +5586,13 @@ int main() {
     return add(1, 2);
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         // Multi-line document, so the line is computed, not assumed.
@@ -5020,7 +5601,10 @@ int main() {
             let before = &src[..offset];
             let line = before.matches('\n').count() as u32;
             let column = (offset - before.rfind('\n').map_or(0, |i| i + 1)) as u32;
-            LspPosition { line, character: column }
+            LspPosition {
+                line,
+                character: column,
+            }
         };
         assert_eq!(hints.len(), 2, "{hints:?}");
         assert_eq!(hints[0].position, pos_of("add(1", 4));
@@ -5035,13 +5619,13 @@ int main() {
         // would rather miss than label an argument with a guess. The named
         // call in the same document proves the pipeline ran.
         let src = "int known(int x) { return x; } int main() { return known(1) + mystery(3, 4); }";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
@@ -5051,12 +5635,12 @@ int main() {
         // An unnamed parameter has no name to show, so its argument stays
         // bare (the named call proves the pipeline ran again).
         let src = "int sub(int, int) { return 0; } int known(int x) { return x; } int main() { return sub(1, 2) + known(3); }";
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
@@ -5067,13 +5651,13 @@ int main() {
     #[test]
     fn variadic_calls_hint_only_the_named_parameters() {
         let src = "int logv(const char *fmt, ...) { return 0; } int main() { return logv(\"%d\", 1, 2); }";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
@@ -5099,13 +5683,13 @@ int main() {
     return r.lo + h.full.lo;
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/member.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/member.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/member.jeti",
+            "/tmp/member.tuzo",
         );
         let hints = index.inlay_hints(&crate::cheader::CSignatures::default());
         let pos_of = |needle: &str, inside: usize| -> LspPosition {
@@ -5113,7 +5697,10 @@ int main() {
             let before = &src[..offset];
             let line = before.matches('\n').count() as u32;
             let column = (offset - before.rfind('\n').map_or(0, |i| i + 1)) as u32;
-            LspPosition { line, character: column }
+            LspPosition {
+                line,
+                character: column,
+            }
         };
         let labels_at = |needle: &str| -> Vec<&str> {
             let position = pos_of(needle, needle.len());
@@ -5130,7 +5717,9 @@ int main() {
         // Inner rings stay silent: a hint between `h` and `.full`, or between
         // `h.full` and `.hi`, would split the chain.
         assert!(
-            hints.iter().all(|h| h.label != " -> np_u128" && h.label != " -> Holder"),
+            hints
+                .iter()
+                .all(|h| h.label != " -> np_u128" && h.label != " -> Holder"),
             "{hints:?}"
         );
 
@@ -5159,18 +5748,16 @@ int main() {
         // it a synthetic span, so it is absent from the call's argument list.
         // That is a miss, and misses are acceptable; int literals keep theirs.
         let src = "int main() { return ext(1, 2); }";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
-        let table = crate::cheader::CSignatures::with_function(
-            "ext",
-            vec!["int x".into(), "int y".into()],
-        );
+        let table =
+            crate::cheader::CSignatures::with_function("ext", vec!["int x".into(), "int y".into()]);
         let hints = parameter_hints(index.inlay_hints(&table));
         assert_eq!(hints.len(), 2, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "ext(1", 4));
@@ -5186,13 +5773,13 @@ int main() {
         // The label is a NAME, so a declaration that has none gets none: a type
         // standing where a name goes would misrepresent the hint.
         let src = "int main() { return attr(1); }";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let table = crate::cheader::CSignatures::with_function(
             "attr",
@@ -5209,13 +5796,13 @@ int main() {
         // gives the format parameter; the variadic tail after it still gets
         // nothing.
         let src = "int main() { return printf(\"hi\"); }";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let table = crate::cheader::CSignatures::with_function(
             "printf",
@@ -5267,13 +5854,13 @@ int use(void) {
     return known(r.location);
 }
 ";
-        let mut pipeline = jetic::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(src, "/tmp/y.jeti");
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(src.to_string()),
-            "/tmp/y.jeti",
+            "/tmp/y.tuzo",
         );
         let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
         assert_eq!(hints.len(), 1, "{hints:?}");
@@ -5282,7 +5869,10 @@ int use(void) {
 
     fn at(text: &str, needle: &str, inside: usize) -> LspPosition {
         let column = text.find(needle).expect("needle") + inside;
-        LspPosition { line: 0, character: column as u32 }
+        LspPosition {
+            line: 0,
+            character: column as u32,
+        }
     }
 
     fn symbol(text: &str, needle: &str, inside: usize) -> Option<String> {
@@ -5296,13 +5886,21 @@ int use(void) {
         // Cursor one past the last character still belongs to the word.
         assert_eq!(symbol(text, "NPString *", 8).as_deref(), Some("NPString"));
         assert_eq!(symbol(text, "s =", 0).as_deref(), Some("s"));
-        assert_eq!(symbol(text, "NPStringCreate", 3).as_deref(), Some("NPStringCreate"));
+        assert_eq!(
+            symbol(text, "NPStringCreate", 3).as_deref(),
+            Some("NPStringCreate")
+        );
     }
 
     #[test]
     fn keyword_selector_is_one_symbol_from_every_part() {
         let text = "[dict setObject:value atIndex:0];";
-        for (needle, inside) in [("setObject", 0), ("setObject", 4), ("atIndex", 2), ("atIndex", 6)] {
+        for (needle, inside) in [
+            ("setObject", 0),
+            ("setObject", 4),
+            ("atIndex", 2),
+            ("atIndex", 6),
+        ] {
             assert_eq!(
                 symbol(text, needle, inside).as_deref(),
                 Some("setObject:atIndex:"),
@@ -5339,7 +5937,16 @@ int use(void) {
         // A bracket inside a string literal must not confuse the scan.
         let text = "[log write:@\"] not a send\"];";
         assert_eq!(symbol(text, "write:", 0).as_deref(), Some("write:"));
-        assert_eq!(symbol_at(text, LspPosition { line: 99, character: 0 }), None);
+        assert_eq!(
+            symbol_at(
+                text,
+                LspPosition {
+                    line: 99,
+                    character: 0
+                }
+            ),
+            None
+        );
     }
 
     #[test]
@@ -5348,7 +5955,14 @@ int use(void) {
         // starts at unit 6.
         let text = "@\"中文\" NPString *s;";
         assert_eq!(
-            symbol_at(text, LspPosition { line: 0, character: 6 }).as_deref(),
+            symbol_at(
+                text,
+                LspPosition {
+                    line: 0,
+                    character: 6
+                }
+            )
+            .as_deref(),
             Some("NPString")
         );
     }
@@ -5368,7 +5982,10 @@ int use(void) {
         // The first colon after a segment belongs to it (the cursor one past
         // the end of a word is on that word); the second colon belongs to
         // nobody, exactly as in clangd.
-        assert_eq!(symbol(text, "Game::", 4).as_deref(), Some("Game::Entities::Player"));
+        assert_eq!(
+            symbol(text, "Game::", 4).as_deref(),
+            Some("Game::Entities::Player")
+        );
         assert_eq!(symbol_at(text, at(text, "Game::", 5)), None);
     }
 
@@ -5396,7 +6013,10 @@ int use(void) {
         let text = "    [arr addObject:@\"one\"];\n";
         assert_eq!(typed_name_at(text, at(text, "[arr ", 5)).as_deref(), None);
         // One keystroke in: `a` is what has been typed, not `addObject`.
-        assert_eq!(typed_name_at(text, at(text, "[arr a", 6)).as_deref(), Some("a"));
+        assert_eq!(
+            typed_name_at(text, at(text, "[arr a", 6)).as_deref(),
+            Some("a")
+        );
         // And the whole word once the caret is at its end, where an editor puts
         // it while typing.
         assert_eq!(
@@ -5412,7 +6032,10 @@ int use(void) {
         assert_eq!(symbol_at(text, at(text, "Game::", 6)), None);
         // ...but the separator is what the user has typed, so completion
         // filters by it.
-        assert_eq!(typed_name_at(text, at(text, "Game::", 6)).as_deref(), Some("Game::"));
+        assert_eq!(
+            typed_name_at(text, at(text, "Game::", 6)).as_deref(),
+            Some("Game::")
+        );
         // A single colon is a keyword colon, not a qualifier.
         let call = "[recv setObject:|";
         assert_eq!(typed_name_at(call, at(call, "setObject:", 10)), None);
@@ -5424,7 +6047,10 @@ int use(void) {
         // the line ends there. The scan stops at the newline, so the name is the
         // part that exists — a prefix to complete, not a name to answer for.
         let text = "int pending() {\n    A::\n}\n";
-        let end_of_line = LspPosition { line: 1, character: 7 };
+        let end_of_line = LspPosition {
+            line: 1,
+            character: 7,
+        };
         assert_eq!(typed_name_at(text, end_of_line).as_deref(), Some("A::"));
         assert_eq!(symbol_at(text, end_of_line), None);
     }
@@ -5442,7 +6068,14 @@ int use(void) {
         // A newline ends the scan: a chain is not written across lines.
         let text = "Game::\nPlayer *p;";
         assert_eq!(
-            symbol_at(text, LspPosition { line: 1, character: 0 }).as_deref(),
+            symbol_at(
+                text,
+                LspPosition {
+                    line: 1,
+                    character: 0
+                }
+            )
+            .as_deref(),
             Some("Player")
         );
     }
@@ -5451,7 +6084,7 @@ int use(void) {
 #[cfg(test)]
 mod inlay_anchors {
     use super::*;
-    use jetic::pipeline::Pipeline;
+    use tuzoc::pipeline::Pipeline;
 
     /// The user's screenshot, reproduced end to end: hints inserted
     /// mid-identifier in signatures (`np_u12⟨ -> T⟩8`) and mid-member-chain
@@ -5462,11 +6095,11 @@ mod inlay_anchors {
     fn hints_never_split_a_token_or_a_member_chain() {
         let real_path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../include/Foundation/NPDecimalNumber.jeti"
+            "/../../include/Foundation/NPDecimalNumber.tuzo"
         );
         let real_path = std::fs::canonicalize(real_path).expect("canonicalize");
         let real_path = real_path.to_str().expect("utf8 path");
-        let src = std::fs::read_to_string(real_path).expect("read NPDecimalNumber.jeti");
+        let src = std::fs::read_to_string(real_path).expect("read NPDecimalNumber.tuzo");
         let mut pipeline = Pipeline::new();
         // Mirror the editor: compile_flags.txt gives `-I include` from the
         // workspace root — absolute so the test is cwd-independent.
@@ -5510,7 +6143,13 @@ mod inlay_anchors {
             .expect("r.hi") as u32
             + 4;
         let member = index
-            .member_use_at("hi", LspPosition { line: doc_line as u32, character })
+            .member_use_at(
+                "hi",
+                LspPosition {
+                    line: doc_line as u32,
+                    character,
+                },
+            )
             .expect("r.hi resolves");
         assert_eq!(member.struct_name, "np_u128");
         assert_eq!(member.type_spelling, "uint64_t");
@@ -5549,7 +6188,10 @@ mod inlay_anchors {
                 };
                 let before = before.unwrap_or(' ');
                 if is_ident(before) && is_ident(at) {
-                    return Some(format!("line {}: …{before}⟨{}⟩{at}…", h.position.line, h.label));
+                    return Some(format!(
+                        "line {}: …{before}⟨{}⟩{at}…",
+                        h.position.line, h.label
+                    ));
                 }
                 if is_ident(before) && (at == '.' || at == '[') {
                     return Some(format!(

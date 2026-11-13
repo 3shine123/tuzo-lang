@@ -1,0 +1,51 @@
+// 用例：await 的结构化所有权（awaited-fresh-task 即被释放）
+//   * await 一个「本表达式自己造出来的任务」（async 方法调用 / async 块 IIFE）
+//     就是该任务的唯一所有者：await 既 join 又 free。
+//   * 先前 await 不释放：每 await 一次泄漏 task + frame（约 80B），本用例以
+//     tuzo_task_live_count() 把这条回归钉住。
+//   * 句柄在源码里不可持有（rule 2：裸 async 调用是错误），所以降级保留的
+//     「不消费」形式只是防御路径，见 runtime.h 的 tuzo_task_await_consume 注释。
+// 期望：exit=0，输出 sum=30 / ownership-ok
+#import <Foundation/Foundation.htu>
+#include <stddef.h>
+#include <stdio.h>
+
+size_t tuzo_task_live_count(void);
+
+@interface Worker : tuzo_root
+- (async int)compute:(int)n;
+@end
+
+@implementation Worker
+- (async int)compute:(int)n {
+    return n * 2;
+}
+@end
+
+int main(void) {
+    size_t base = tuzo_task_live_count();
+    Worker *w = [[Worker alloc] init];
+
+    [NPTask blockOn:async ^ void {
+        int sum = 0;
+        // 每次调用各造一个新任务：await 之后存活数必须回落。
+        for (int i = 0; i < 5; i++) {
+            int v = await [w compute:i];
+            sum += v;
+        }
+        // async 块 IIFE 同样是「新造任务」形状。
+        for (int i = 0; i < 5; i++) {
+            long t = await (async ^ int (void) { return 7; })();
+            sum += (int)t;
+        }
+        printf("sum=%d\n", sum);
+    }];
+
+    size_t after = tuzo_task_live_count();
+    if (after != base) {
+        printf("leak: base=%zu after=%zu\n", base, after);
+        return 1;
+    }
+    printf("ownership-ok\n");
+    return 0;
+}

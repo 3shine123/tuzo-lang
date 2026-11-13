@@ -1,8 +1,8 @@
 # 35_thread — NPThread
 
-**NPThread** (`include/Foundation/NPThread.hje/.jeti`) is the `NSThread` port —
+**NPThread** (`include/Foundation/NPThread.htu/.tuzo`) is the `NSThread` port —
 a **real thread** on top of the runtime thread layer
-(`jeti_thread_*`, dual-backend Win32 / POSIX in `include/jeti/runtime.c`; the
+(`tuzo_thread_*`, dual-backend Win32 / POSIX in `include/tuzo/runtime.c`; the
 archive links it with `-fblocks`, Apple clang enables blocks by default while
 Linux needs the flag explicitly).
 
@@ -24,12 +24,12 @@ Three compiler defects surfaced while building this class, all fixed:
    ivar table → every `_body` use was "undeclared identifier"). The ivar stores
    `void *` and the users cast.
 2. **A block literal in argument position emitted a bare `^void(){…}`**, and
-   jetic's `-fblocks` detection greps for `(^` — so the exact shape that needed
+   tuzoc's `-fblocks` detection greps for `(^` — so the exact shape that needed
    the flag was the one that never got it, and clang rejected the syntax.
    Block literals now emit parenthesized (`(^void(){…})`), which is legal C and
    lets the detection see every position.
 3. **`#line` directives were flattened into the middle of inline-emitted lines**
-   (`{ #line 12 "f.jeti" for …` → clang "expected expression"): the
+   (`{ #line 12 "f.tuzo" for …` → clang "expected expression"): the
    inline-statement fallback stripped newlines *after* the directive emitter had
    run. The fallback now emits under `LINE_SUPPRESS`.
 

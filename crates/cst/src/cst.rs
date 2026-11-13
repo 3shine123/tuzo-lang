@@ -3,10 +3,23 @@ use crate::SourceSpan;
 // Type primitives
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypePrim {
-    Void, Char, Short, Int, Long, LongLong,
-    Float, Double, Bool, Signed, Unsigned,
-    Id, Class, Sel, Instancetype,
-    Named, Param,
+    Void,
+    Char,
+    Short,
+    Int,
+    Long,
+    LongLong,
+    Float,
+    Double,
+    Bool,
+    Signed,
+    Unsigned,
+    Id,
+    Class,
+    Sel,
+    Instancetype,
+    Named,
+    Param,
 }
 
 // Aggregate tag keyword. The parser records which of the three C keywords
@@ -61,14 +74,21 @@ pub struct CstType {
     pub is_pointer: bool,
     pub is_const: bool,
     pub is_volatile: bool,
+    /// C99 `restrict` qualifier (`int *restrict p`). Valid only on pointers.
+    pub is_restrict: bool,
     pub is_block: bool,
     pub is_array: bool,
     pub is_struct: bool,
     pub tag: TagKind,
     pub is_fn_ptr: bool,
+    pub is_function_type: bool,
     /// C99 `_Complex` (§6.2.5p13): `float _Complex x`. Pure passthrough — the
     /// base type renders unchanged and `_Complex` is appended when emitting C.
     pub is_complex: bool,
+    /// C11 `_Atomic` applied as a type qualifier (`int _Atomic`).
+    pub is_atomic: bool,
+    /// C11 `_Atomic(type)` type specifier, equivalent to Clang's AtomicType.
+    pub is_atomic_type: bool,
     pub is_block_qual: bool,
     pub is_weak_qual: bool,
     pub is_unsigned: bool,
@@ -105,16 +125,30 @@ impl CstType {
     pub fn new(prim: TypePrim) -> Self {
         CstType {
             prim,
-            is_pointer: false, is_const: false, is_volatile: false,
-            is_block: false, is_array: false, is_struct: false,
+            is_pointer: false,
+            is_const: false,
+            is_volatile: false,
+            is_restrict: false,
+            is_block: false,
+            is_array: false,
+            is_struct: false,
             tag: TagKind::None,
             is_fn_ptr: false,
+            is_function_type: false,
             is_complex: false,
-            is_block_qual: false, is_weak_qual: false, is_unsigned: false,
+            is_atomic: false,
+            is_atomic_type: false,
+            is_block_qual: false,
+            is_weak_qual: false,
+            is_unsigned: false,
             array_size: 0,
-            subtype: None, name: None, block_name: None,
-            block_params: None, next: None,
-            protocols: Vec::new(), type_args: Vec::new(),
+            subtype: None,
+            name: None,
+            block_name: None,
+            block_params: None,
+            next: None,
+            protocols: Vec::new(),
+            type_args: Vec::new(),
             array_size_name: None,
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
@@ -134,17 +168,44 @@ pub enum CstDesignator {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstExprKind {
-    Ident, Integer, Float, String, AtString, Char, Bool,
-    Nil, Null, Self_, Super, Cmd,
-    Selector, Encode, Protocol,
-    ArrayLit, DictLit, NumberLit,
+    Ident,
+    Integer,
+    Float,
+    String,
+    AtString,
+    Char,
+    Bool,
+    Nil,
+    Null,
+    Self_,
+    Super,
+    Cmd,
+    Selector,
+    Encode,
+    Protocol,
+    ArrayLit,
+    DictLit,
+    NumberLit,
     DesignatedInit,
-    Block, InitList,
-    Unary, Binary, Ternary, Assign,
-    Conditional, Cast, Sizeof, Typeof, Alignof,
+    Block,
+    InitList,
+    Unary,
+    Binary,
+    Ternary,
+    Assign,
+    Conditional,
+    Cast,
+    Sizeof,
+    Typeof,
+    Alignof,
     TypeLiteral,
-    MessageSend, DotAccess, Arrow, Subscript,
-    Call, Comma, Paren,
+    MessageSend,
+    DotAccess,
+    Arrow,
+    Subscript,
+    Call,
+    Comma,
+    Paren,
     /// `await <expr>` — suspension point inside an async method. The parser
     /// accepts `await` as a contextual keyword (it stays a legal C
     /// identifier elsewhere, e.g. `int await = 1;`).
@@ -157,28 +218,64 @@ pub enum CstExprKind {
     /// emits one per caught evaluation. The value is the last expression
     /// statement of the body.
     StmtExpr,
+    /// C11 `_Generic ( controlling , assoc-list )` generic selection (§6.5.1).
+    Generic,
 }
 
 // Statement kinds
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstStmtKind {
-    Expr, Compound, If, Switch, Case, Default,
-    While, Do, For, ForIn,
-    Break, Continue, Return, Goto, Label,
-    Try, Catch, Finally, Throw,
-    Synchronized, Autoreleasepool, NoArc, Decl, Asm, Defer,
+    Expr,
+    Compound,
+    If,
+    Switch,
+    Case,
+    Default,
+    While,
+    Do,
+    For,
+    ForIn,
+    Break,
+    Continue,
+    Return,
+    Goto,
+    Label,
+    Try,
+    Catch,
+    Finally,
+    Throw,
+    Synchronized,
+    Autoreleasepool,
+    NoArc,
+    Decl,
+    Asm,
+    Defer,
 }
 
 // Declaration kinds
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CstDeclKind {
-    Function, Variable, Typedef,
-    Struct, Union, Enum,
-    ClassInterface, ClassImplementation,
-    CategoryInterface, CategoryImplementation,
-    Protocol, ForwardClass, ForwardProtocol,
-    Method, Property, Ivar, IvarList,
-    Namespace, Using, Asm, RawLine,
+    Function,
+    Variable,
+    Typedef,
+    Struct,
+    Union,
+    Enum,
+    ClassInterface,
+    ClassImplementation,
+    CategoryInterface,
+    CategoryImplementation,
+    Protocol,
+    ForwardClass,
+    ForwardProtocol,
+    Method,
+    Property,
+    Ivar,
+    IvarList,
+    Namespace,
+    Using,
+    Asm,
+    RawLine,
 }
 
 // Parameter
@@ -219,7 +316,9 @@ pub enum CstExprData {
     FloatRaw(String),
     String(String),
     AtString(String),
-    Char(u8),
+    /// Character constant value. Multi-character constants (`'ntlm'`) are
+    /// `int` in C, so the payload holds the packed value, not one byte.
+    Char(i64),
     Bool(bool),
     Message {
         receiver: Box<CstExpr>,
@@ -312,6 +411,22 @@ pub enum CstExprData {
     /// `({ ... })` statement expression body: the statements exactly as
     /// written, last expression statement included (it carries the value).
     StmtExpr(Vec<CstStmt>),
+    /// C11 `_Generic ( controlling-expression , association-list )` (§6.5.1).
+    /// The controlling expression is not evaluated; the selected association
+    /// is chosen by its type. Tuzoc carries the construct through to the
+    /// generated C, which performs the selection.
+    Generic {
+        control: Box<CstExpr>,
+        assocs: Vec<CstGenericAssoc>,
+    },
+}
+
+/// One association of a `_Generic` selection: `type-name : expr`, or
+/// `default : expr` when `type_name` is `None`.
+#[derive(Debug, Clone)]
+pub struct CstGenericAssoc {
+    pub type_name: Option<CstType>,
+    pub expr: CstExpr,
 }
 
 // Statement node
@@ -354,7 +469,11 @@ pub enum CstPattern {
     /// splices the subject into the dangling operand slots.
     Cond(Box<CstExpr>),
     /// Type test + binding — `case NSString *s:` (declaration-shaped).
-    Bind { ty: Box<CstType>, name: String, name_span: Option<SourceSpan> },
+    Bind {
+        ty: Box<CstType>,
+        name: String,
+        name_span: Option<SourceSpan>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -376,12 +495,12 @@ pub enum CstStmtData {
     SwitchPat {
         expr: Box<CstExpr>,
         /// Flat arm list; the brace structure of the C switch body is not
-        /// preserved (arms are labels, never nested scopes in jeti).
+        /// preserved (arms are labels, never nested scopes in tuzo).
         arms: Vec<CstArm>,
         has_default: bool,
         /// Body of the `default:` arm, grouped with its fallthrough siblings
         /// by the flat-arm collector. The pattern crate emits it as a
-        /// `__jeti_case_d` labeled block; `None` = no default (or the default
+        /// `__tuzo_case_d` labeled block; `None` = no default (or the default
         /// body was not captured, e.g. the single-arm wrapper nodes).
         default_body: Option<Box<CstStmt>>,
     },
@@ -504,6 +623,9 @@ pub enum CstDeclData {
     Aggregate {
         fields: Vec<CstDecl>,
         is_union: bool,
+        /// `struct S;` / `union U;` — a forward declaration with no body.
+        /// An empty `struct S { };` is a *definition* and stays `false`.
+        is_forward: bool,
     },
     Enum {
         members: Vec<String>,

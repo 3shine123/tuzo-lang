@@ -1,4 +1,4 @@
-use jeti_parser::Parser;
+use tuzo_parser::Parser;
 
 #[test]
 fn array_decl_inside_block_literal_keeps_size() {
@@ -13,15 +13,22 @@ int main() {
 "#;
     let mut p = Parser::new(src);
     let unit = p.parse_translation_unit().expect("parse");
-    let main_fn = unit.decls.iter()
+    let main_fn = unit
+        .decls
+        .iter()
         .find(|d| d.name.as_deref() == Some("main"))
         .expect("main");
     let mut found = false;
-    if let jeti_cst::CstDeclData::Function { body: Some(b), .. } = &main_fn.data {
-        if let jeti_cst::CstStmtData::Compound(stmts) = &b.data {
+    if let tuzo_cst::CstDeclData::Function { body: Some(b), .. } = &main_fn.data {
+        if let tuzo_cst::CstStmtData::Compound(stmts) = &b.data {
             for s in stmts {
-                if let jeti_cst::CstStmtData::Decl(d) = &s.data {
-                    if let jeti_cst::CstDeclData::Variable { var_type: Some(_t), initializer, .. } = &d.data {
+                if let tuzo_cst::CstStmtData::Decl(d) = &s.data {
+                    if let tuzo_cst::CstDeclData::Variable {
+                        var_type: Some(_t),
+                        initializer,
+                        ..
+                    } = &d.data
+                    {
                         walk_init(initializer.as_deref(), &mut found);
                     }
                 }
@@ -31,17 +38,27 @@ int main() {
     assert!(found, "block literal with array decl not found in CST");
 }
 
-fn walk_init(e: Option<&jeti_cst::CstExpr>, found: &mut bool) {
+fn walk_init(e: Option<&tuzo_cst::CstExpr>, found: &mut bool) {
     if let Some(e) = e {
-        if let jeti_cst::CstExprData::Block { body: Some(b), .. } = &e.data {
-            if let jeti_cst::CstStmtData::Compound(stmts) = &b.data {
+        if let tuzo_cst::CstExprData::Block { body: Some(b), .. } = &e.data {
+            if let tuzo_cst::CstStmtData::Compound(stmts) = &b.data {
                 for s in stmts {
-                    if let jeti_cst::CstStmtData::Decl(d) = &s.data {
-                        if let jeti_cst::CstDeclData::Variable { var_type: Some(t), .. } = &d.data {
+                    if let tuzo_cst::CstStmtData::Decl(d) = &s.data {
+                        if let tuzo_cst::CstDeclData::Variable {
+                            var_type: Some(t), ..
+                        } = &d.data
+                        {
                             if d.name.as_deref() == Some("buf") {
                                 *found = true;
-                                assert!(t.is_array, "block-local array decl must keep is_array (got is_array={})", t.is_array);
-                                assert_eq!(t.array_size, 128, "block-local array decl must keep size");
+                                assert!(
+                                    t.is_array,
+                                    "block-local array decl must keep is_array (got is_array={})",
+                                    t.is_array
+                                );
+                                assert_eq!(
+                                    t.array_size, 128,
+                                    "block-local array decl must keep size"
+                                );
                             }
                         }
                     }

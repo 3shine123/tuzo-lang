@@ -1,0 +1,70 @@
+#import <Foundation/NPCondition.htu>
+#import <Foundation/NPObject.tuzo>
+
+// NPCondition 实现：内置锁 + 条件变量（运行期线程层，hosted 双后端）。
+// 契约与 ObjC 的 NSCondition 一致：wait 前必须持锁，返回时重新持有。
+
+@implementation NPCondition
+
+- (instancetype)init {
+    self = [super init];
+    if (!self) { return NULL; }
+    _mu = NULL;
+    _cv = NULL;
+#ifndef __TUZO_FREESTANDING
+    _mu = tuzo_mutex_create();
+    _cv = tuzo_cond_create();
+#endif
+    return self;
+}
+
+- (void)dealloc {
+#ifndef __TUZO_FREESTANDING
+    if (_mu) { tuzo_mutex_destroy((tuzo_mutex_t *)_mu); _mu = NULL; }
+    if (_cv) { tuzo_cond_destroy((tuzo_cond_t *)_cv); _cv = NULL; }
+#else
+    _mu = NULL;
+    _cv = NULL;
+#endif
+    [super dealloc];
+}
+
+- (void)lock {
+#ifndef __TUZO_FREESTANDING
+    tuzo_mutex_lock((tuzo_mutex_t *)_mu);
+#endif
+}
+
+- (void)unlock {
+#ifndef __TUZO_FREESTANDING
+    tuzo_mutex_unlock((tuzo_mutex_t *)_mu);
+#endif
+}
+
+- (BOOL)tryLock {
+#ifndef __TUZO_FREESTANDING
+    return (BOOL)tuzo_mutex_trylock((tuzo_mutex_t *)_mu);
+#else
+    return YES;
+#endif
+}
+
+- (void)wait {
+#ifndef __TUZO_FREESTANDING
+    tuzo_cond_wait((tuzo_cond_t *)_cv, (tuzo_mutex_t *)_mu);
+#endif
+}
+
+- (void)signal {
+#ifndef __TUZO_FREESTANDING
+    tuzo_cond_signal((tuzo_cond_t *)_cv);
+#endif
+}
+
+- (void)broadcast {
+#ifndef __TUZO_FREESTANDING
+    tuzo_cond_broadcast((tuzo_cond_t *)_cv);
+#endif
+}
+
+@end

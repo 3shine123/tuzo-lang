@@ -1,4 +1,4 @@
-// bridge.c — the `extern "C"` layer between a Jeti sketch and the board API.
+// bridge.c — the `extern "C"` layer between a Tuzo sketch and the board API.
 //
 // On real hardware this file (or its equivalent) is compiled by the board
 // toolchain, where it can `#include <Arduino.h>` and forward to the C++ core:
@@ -7,11 +7,11 @@
 //     extern "C" void ard_serial_println(const char *s) { Serial.println(s); }
 //
 // It exists because the Arduino core is C++ — `Serial` is a global object,
-// `String` is a class, the HAL leans on overloading — while Jeti emits C99.
+// `String` is a class, the HAL leans on overloading — while Tuzo emits C99.
 // A C superset reaches a C++ library the same way the soma kernel reaches its
 // console: through plain C entry points.
 //
-// On the host the same signatures are stubbed with stdio so the sketch's Jeti
+// On the host the same signatures are stubbed with stdio so the sketch's Tuzo
 // side can be compiled and run for real.
 
 #include <stdio.h>
@@ -50,7 +50,7 @@ void ard_delay(unsigned ms) { g_ms += ms; }
 // ── OLED emulation: the C side of a C++ display library ────────────────────
 // A real sketch links Adafruit_SSD1306 (C++) through extern "C" shims; the host
 // build stands in for the panel with a 4x22 character-cell frame buffer, so
-// oled_status.jeti runs (and prints) without hardware.
+// oled_status.tuzo runs (and prints) without hardware.
 #define OLED_ROWS 4
 #define OLED_COLS 22
 
@@ -93,5 +93,5 @@ int main(void) {
 }
 
 // ── Protocol conformance ───────────────────────────────────────────────────
-// Supplied by include/jeti/runtime_freestanding.c (same metadata-based walk as
+// Supplied by include/tuzo/runtime_freestanding.c (same metadata-based walk as
 // the hosted runtime), so a board port no longer has to carry its own copy.

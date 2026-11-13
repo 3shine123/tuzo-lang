@@ -27,7 +27,7 @@
 ## 为什么消息内的 `await` 要加小括号
 
 **禁令而非优先级规则**：裸写 `[a m:await [a n]]` 会被读成 await 盖住整条
-消息链（Swift `await foo.bar()` 语义），但 Jeti 的 `await` 只作用于紧跟的
+消息链（Swift `await foo.bar()` 语义），但 Tuzo 的 `await` 只作用于紧跟的
 一元表达式——两种读法语义不同，与其发明优先级不如强制读者写出唯一读法：
 
 - 实参位：`[a m:(await [a n])]` —— `(` 把 await 推深一层，禁令只在

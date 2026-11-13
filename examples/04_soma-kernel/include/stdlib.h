@@ -2,6 +2,6 @@
 #define _STDLIB_H
 
 /* Freestanding stub: declared for header compatibility only.
- * The kernel does not provide malloc/free; Jeti code must not use them. */
+ * The kernel does not provide malloc/free; Tuzo code must not use them. */
 
 #endif

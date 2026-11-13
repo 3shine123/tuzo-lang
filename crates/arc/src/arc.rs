@@ -1,11 +1,13 @@
-use jeti_ast::*;
-use jeti_cfg::*;
-use jeti_ownership::*;
-use jeti_cst::TypePrim;
+use tuzo_ast::*;
+use tuzo_cfg::*;
+use tuzo_cst::TypePrim;
+use tuzo_ownership::*;
 
 #[derive(Debug, Clone, Copy)]
 pub enum ArcActionKind {
-    Retain, Release, Autorelease,
+    Retain,
+    Release,
+    Autorelease,
 }
 
 #[derive(Debug, Clone)]
@@ -60,11 +62,14 @@ fn make_release_stmt(target: &AstExpr) -> AstStmt {
     // The release argument must always be an `NPObject *`: synthesized
     // releases reach typed ivar slots (`NPMutableString *`, `FsApi *`, …)
     // and plain C flags every narrowing to the runtime parameter
-    // (-Wincompatible-pointer-types), while jeti's ObjC semantics allow the
+    // (-Wincompatible-pointer-types), while tuzo's ObjC semantics allow the
     // implicit upcast. Spell the upcast in the AST so the emitted call is
     // warning-clean on every backend.
     let cast_arg = AstExpr {
-        kind: AstExprKind::Cast, expr_type: None, line: target.line, col: target.col,
+        kind: AstExprKind::Cast,
+        expr_type: None,
+        line: target.line,
+        col: target.col,
         data: AstExprData::Cast {
             target_type: npobject_ptr_type(),
             expr: Box::new(target.clone()),
@@ -73,11 +78,19 @@ fn make_release_stmt(target: &AstExpr) -> AstStmt {
         end_col: 0,
     };
     AstStmt {
-        kind: AstStmtKind::Expr, line: 0, col: 0,
+        kind: AstStmtKind::Expr,
+        line: 0,
+        col: 0,
         data: AstStmtData::Expr(AstExpr {
-            kind: AstExprKind::FuncCall, expr_type: None, line: 0, col: 0,
+            kind: AstExprKind::FuncCall,
+            expr_type: None,
+            line: 0,
+            col: 0,
             data: AstExprData::FuncCall {
-                func: None, name: "jeti_release".to_string(), callee: None, args: vec![cast_arg],
+                func: None,
+                name: "tuzo_release".to_string(),
+                callee: None,
+                args: vec![cast_arg],
             },
             end_line: 0,
             end_col: 0,
@@ -92,17 +105,24 @@ fn is_object_type(t: &AstType) -> bool {
 }
 
 fn is_scope_stmt(s: &AstStmt) -> bool {
-    matches!(s.data,
-        AstStmtData::Compound(_) |
-        AstStmtData::Autoreleasepool(_) |
-        AstStmtData::Synchronized { .. }
+    matches!(
+        s.data,
+        AstStmtData::Compound(_)
+            | AstStmtData::Autoreleasepool(_)
+            | AstStmtData::Synchronized { .. }
     )
 }
 
 fn var_ref_expr(name: &str) -> AstExpr {
     AstExpr {
-        kind: AstExprKind::VarRef, expr_type: None, line: 0, col: 0,
-        data: AstExprData::VarRef { sym: None, name: name.to_string() },
+        kind: AstExprKind::VarRef,
+        expr_type: None,
+        line: 0,
+        col: 0,
+        data: AstExprData::VarRef {
+            sym: None,
+            name: name.to_string(),
+        },
         end_line: 0,
         end_col: 0,
     }
@@ -116,7 +136,7 @@ fn var_ref_expr(name: &str) -> AstExpr {
 // behind a temporary:
 //
 //     return [[h text] length];  ⇒  __auto_type t = [[h text] length];
-//                                   jeti_release(h);
+//                                   tuzo_release(h);
 //                                   return t;
 //
 // Two rules, pinned down by `tests/arc_order/`:
@@ -135,7 +155,7 @@ static ARC_TMP_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 ///
 /// Two shapes qualify:
 ///   * `return h;` — a bare owned local is handed to the caller.
-///   * `return jeti_autorelease(h);` / `return [h autorelease];` — the object
+///   * `return tuzo_autorelease(h);` / `return [h autorelease];` — the object
 ///     is handed to the autorelease pool; the value the caller receives is
 ///     +0 and must stay valid, so releasing it here would be a premature free.
 ///     Foundation relies on this (`NPArray +arrayWithObjects:count:`).
@@ -148,21 +168,22 @@ fn transferred_var(e: &AstExpr) -> Option<&str> {
     match &e.data {
         AstExprData::VarRef { name, .. } => Some(name.as_str()),
         AstExprData::FuncCall { name, args, .. }
-            if name == "jeti_autorelease" && args.len() == 1 =>
+            if name == "tuzo_autorelease" && args.len() == 1 =>
         {
             match &args[0].data {
                 AstExprData::VarRef { name, .. } => Some(name.as_str()),
                 _ => None,
             }
         }
-        AstExprData::MsgSend { receiver, selector, args, .. }
-            if selector == "autorelease" && args.is_empty() =>
-        {
-            match &receiver.data {
-                AstExprData::VarRef { name, .. } => Some(name.as_str()),
-                _ => None,
-            }
-        }
+        AstExprData::MsgSend {
+            receiver,
+            selector,
+            args,
+            ..
+        } if selector == "autorelease" && args.is_empty() => match &receiver.data {
+            AstExprData::VarRef { name, .. } => Some(name.as_str()),
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -170,11 +191,19 @@ fn transferred_var(e: &AstExpr) -> Option<&str> {
 fn collect_expr_vars(e: &AstExpr, out: &mut Vec<String>) {
     match &e.data {
         AstExprData::VarRef { name, .. } => out.push(name.clone()),
-        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => collect_expr_vars(obj, out),
+        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
+            collect_expr_vars(obj, out)
+        }
         AstExprData::Unary { operand, .. } => collect_expr_vars(operand, out),
-        AstExprData::Cast { expr, .. } | AstExprData::Paren(expr) | AstExprData::Boxed(expr)
+        AstExprData::Cast { expr, .. }
+        | AstExprData::Paren(expr)
+        | AstExprData::Boxed(expr)
         | AstExprData::Await { inner: expr, .. } => collect_expr_vars(expr, out),
-        AstExprData::Binary { left, right, .. } | AstExprData::Assign { target: left, value: right } => {
+        AstExprData::Binary { left, right, .. }
+        | AstExprData::Assign {
+            target: left,
+            value: right,
+        } => {
             collect_expr_vars(left, out);
             collect_expr_vars(right, out);
         }
@@ -185,36 +214,56 @@ fn collect_expr_vars(e: &AstExpr, out: &mut Vec<String>) {
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             collect_expr_vars(receiver, out);
-            for a in args { collect_expr_vars(a, out); }
+            for a in args {
+                collect_expr_vars(a, out);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { collect_expr_vars(c, out); }
-            for a in args { collect_expr_vars(a, out); }
+            if let Some(c) = callee {
+                collect_expr_vars(c, out);
+            }
+            for a in args {
+                collect_expr_vars(a, out);
+            }
         }
         AstExprData::Subscript { object, key } => {
             collect_expr_vars(object, out);
             collect_expr_vars(key, out);
         }
         AstExprData::Comma(es) | AstExprData::ArrayLit(es) | AstExprData::InitList(es) => {
-            for x in es { collect_expr_vars(x, out); }
+            for x in es {
+                collect_expr_vars(x, out);
+            }
         }
         AstExprData::DictLit { keys, values } => {
-            for x in keys { collect_expr_vars(x, out); }
-            for x in values { collect_expr_vars(x, out); }
+            for x in keys {
+                collect_expr_vars(x, out);
+            }
+            for x in values {
+                collect_expr_vars(x, out);
+            }
         }
         AstExprData::DesignatedInit { expr, .. } => collect_expr_vars(expr, out),
-        AstExprData::Sizeof { expr: Some(expr), .. } => collect_expr_vars(expr, out),
+        AstExprData::Sizeof {
+            expr: Some(expr), ..
+        } => collect_expr_vars(expr, out),
         // A block literal's body only RUNS later, but the literal itself is
         // evaluated here — its captures are established at that moment, so a
         // release that follows the evaluation is correctly ordered.
-        AstExprData::Block { body: Some(body), .. } => collect_stmt_vars(body, out),
+        AstExprData::Block {
+            body: Some(body), ..
+        } => collect_stmt_vars(body, out),
         _ => {}
     }
 }
 
 fn collect_stmt_vars(s: &AstStmt, out: &mut Vec<String>) {
     match &s.data {
-        AstStmtData::Compound(v) => for x in v { collect_stmt_vars(x, out); },
+        AstStmtData::Compound(v) => {
+            for x in v {
+                collect_stmt_vars(x, out);
+            }
+        }
         AstStmtData::Expr(e) => collect_expr_vars(e, out),
         AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => collect_expr_vars(e, out),
         AstStmtData::Decl(d) => {
@@ -225,22 +274,43 @@ fn collect_stmt_vars(s: &AstStmt, out: &mut Vec<String>) {
         AstStmtData::If { cond, then, else_ } => {
             collect_expr_vars(cond, out);
             collect_stmt_vars(then, out);
-            if let Some(e) = else_ { collect_stmt_vars(e, out); }
+            if let Some(e) = else_ {
+                collect_stmt_vars(e, out);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             collect_expr_vars(cond, out);
             collect_stmt_vars(body, out);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(x) = init { collect_stmt_vars(x, out); }
-            if let Some(x) = cond { collect_expr_vars(x, out); }
-            if let Some(x) = incr { collect_expr_vars(x, out); }
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(x) = init {
+                collect_stmt_vars(x, out);
+            }
+            if let Some(x) = cond {
+                collect_expr_vars(x, out);
+            }
+            if let Some(x) = incr {
+                collect_expr_vars(x, out);
+            }
             collect_stmt_vars(body, out);
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             collect_stmt_vars(try_block, out);
-            for c in catches { collect_stmt_vars(c, out); }
-            if let Some(f) = finally_block { collect_stmt_vars(f, out); }
+            for c in catches {
+                collect_stmt_vars(c, out);
+            }
+            if let Some(f) = finally_block {
+                collect_stmt_vars(f, out);
+            }
         }
         AstStmtData::Catch { body, .. } => collect_stmt_vars(body, out),
         AstStmtData::Finally(b) => collect_stmt_vars(b, out),
@@ -248,7 +318,8 @@ fn collect_stmt_vars(s: &AstStmt, out: &mut Vec<String>) {
             collect_expr_vars(lock, out);
             collect_stmt_vars(body, out);
         }
-        AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body)
+        AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body)
         | AstStmtData::Defer(body) => collect_stmt_vars(body, out),
         AstStmtData::Switch { expr, body } => {
             collect_expr_vars(expr, out);
@@ -265,7 +336,9 @@ fn collect_stmt_vars(s: &AstStmt, out: &mut Vec<String>) {
 
 /// Does the exit expression read any of `vars`?
 fn exit_expr_reads(e: &AstExpr, vars: &[String]) -> bool {
-    if vars.is_empty() { return false; }
+    if vars.is_empty() {
+        return false;
+    }
     let mut names: Vec<String> = Vec::new();
     collect_expr_vars(e, &mut names);
     names.iter().any(|n| vars.iter().any(|v| v == n))
@@ -281,7 +354,11 @@ fn exit_expr_reads(e: &AstExpr, vars: &[String]) -> bool {
 
 fn collect_captures_stmt(s: &AstStmt, out: &mut Vec<String>) {
     match &s.data {
-        AstStmtData::Compound(v) => for x in v { collect_captures_stmt(x, out); },
+        AstStmtData::Compound(v) => {
+            for x in v {
+                collect_captures_stmt(x, out);
+            }
+        }
         AstStmtData::Expr(e) => collect_captures_expr(e, out),
         AstStmtData::Decl(d) => {
             if let AstDeclData::Variable { init: Some(i), .. } = &d.data {
@@ -292,22 +369,43 @@ fn collect_captures_stmt(s: &AstStmt, out: &mut Vec<String>) {
         AstStmtData::If { cond, then, else_ } => {
             collect_captures_expr(cond, out);
             collect_captures_stmt(then, out);
-            if let Some(e) = else_ { collect_captures_stmt(e, out); }
+            if let Some(e) = else_ {
+                collect_captures_stmt(e, out);
+            }
         }
         AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
             collect_captures_expr(cond, out);
             collect_captures_stmt(body, out);
         }
-        AstStmtData::For { init, cond, incr, body } => {
-            if let Some(x) = init { collect_captures_stmt(x, out); }
-            if let Some(x) = cond { collect_captures_expr(x, out); }
-            if let Some(x) = incr { collect_captures_expr(x, out); }
+        AstStmtData::For {
+            init,
+            cond,
+            incr,
+            body,
+        } => {
+            if let Some(x) = init {
+                collect_captures_stmt(x, out);
+            }
+            if let Some(x) = cond {
+                collect_captures_expr(x, out);
+            }
+            if let Some(x) = incr {
+                collect_captures_expr(x, out);
+            }
             collect_captures_stmt(body, out);
         }
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             collect_captures_stmt(try_block, out);
-            for c in catches { collect_captures_stmt(c, out); }
-            if let Some(f) = finally_block { collect_captures_stmt(f, out); }
+            for c in catches {
+                collect_captures_stmt(c, out);
+            }
+            if let Some(f) = finally_block {
+                collect_captures_stmt(f, out);
+            }
         }
         AstStmtData::Catch { body, .. } => collect_captures_stmt(body, out),
         AstStmtData::Finally(b) => collect_captures_stmt(b, out),
@@ -335,11 +433,19 @@ fn collect_captures_expr(e: &AstExpr, out: &mut Vec<String>) {
     match &e.data {
         // The body's references ARE the capture set.
         AstExprData::Block { body: Some(b), .. } => collect_stmt_vars(b, out),
-        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => collect_captures_expr(obj, out),
+        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
+            collect_captures_expr(obj, out)
+        }
         AstExprData::Unary { operand, .. } => collect_captures_expr(operand, out),
-        AstExprData::Cast { expr, .. } | AstExprData::Paren(expr) | AstExprData::Boxed(expr)
+        AstExprData::Cast { expr, .. }
+        | AstExprData::Paren(expr)
+        | AstExprData::Boxed(expr)
         | AstExprData::Await { inner: expr, .. } => collect_captures_expr(expr, out),
-        AstExprData::Binary { left, right, .. } | AstExprData::Assign { target: left, value: right } => {
+        AstExprData::Binary { left, right, .. }
+        | AstExprData::Assign {
+            target: left,
+            value: right,
+        } => {
             collect_captures_expr(left, out);
             collect_captures_expr(right, out);
         }
@@ -350,22 +456,34 @@ fn collect_captures_expr(e: &AstExpr, out: &mut Vec<String>) {
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             collect_captures_expr(receiver, out);
-            for a in args { collect_captures_expr(a, out); }
+            for a in args {
+                collect_captures_expr(a, out);
+            }
         }
         AstExprData::FuncCall { callee, args, .. } => {
-            if let Some(c) = callee { collect_captures_expr(c, out); }
-            for a in args { collect_captures_expr(a, out); }
+            if let Some(c) = callee {
+                collect_captures_expr(c, out);
+            }
+            for a in args {
+                collect_captures_expr(a, out);
+            }
         }
         AstExprData::Subscript { object, key } => {
             collect_captures_expr(object, out);
             collect_captures_expr(key, out);
         }
         AstExprData::Comma(es) | AstExprData::ArrayLit(es) | AstExprData::InitList(es) => {
-            for x in es { collect_captures_expr(x, out); }
+            for x in es {
+                collect_captures_expr(x, out);
+            }
         }
         AstExprData::DictLit { keys, values } => {
-            for x in keys { collect_captures_expr(x, out); }
-            for x in values { collect_captures_expr(x, out); }
+            for x in keys {
+                collect_captures_expr(x, out);
+            }
+            for x in values {
+                collect_captures_expr(x, out);
+            }
         }
         AstExprData::DesignatedInit { expr, .. } => collect_captures_expr(expr, out),
         _ => {}
@@ -377,7 +495,7 @@ fn collect_captures_expr(e: &AstExpr, out: &mut Vec<String>) {
 // C labels are function-scoped, so `goto` can jump *out of* nested blocks —
 // nobody releases the locals of the scopes it leaves behind, which leaks every
 // owned object declared there (the pattern-switch lowering emits exactly this
-// shape: arm bodies live in nested compounds and `goto __jeti_swN_end` jumps
+// shape: arm bodies live in nested compounds and `goto __tuzo_swN_end` jumps
 // out of them).
 //
 // Each statement list is identified by its SCOPE PATH: the sequence of
@@ -410,13 +528,25 @@ struct LabelInfo {
     index_in_list: usize,
 }
 
-fn walk_labels_gotos_stmt(s: &AstStmt, idx: usize, path: &mut Vec<usize>,
-                          labels: &mut Vec<LabelInfo>, gotos: &mut Vec<RawGoto>) {
+fn walk_labels_gotos_stmt(
+    s: &AstStmt,
+    idx: usize,
+    path: &mut Vec<usize>,
+    labels: &mut Vec<LabelInfo>,
+    gotos: &mut Vec<RawGoto>,
+) {
     path.push(idx);
     match &s.data {
         AstStmtData::Compound(v) => walk_labels_gotos(v, path, labels, gotos),
         other => {
-            let single = AstStmt { kind: s.kind, line: s.line, col: s.col, data: other.clone(), end_line: s.end_line, end_col: s.end_col };
+            let single = AstStmt {
+                kind: s.kind,
+                line: s.line,
+                col: s.col,
+                data: other.clone(),
+                end_line: s.end_line,
+                end_col: s.end_col,
+            };
             walk_labels_gotos(std::slice::from_ref(&single), path, labels, gotos);
             // NOTE: the clone above is only used for traversal; nothing here
             // mutates the AST (the rewriting pass walks separately).
@@ -425,8 +555,12 @@ fn walk_labels_gotos_stmt(s: &AstStmt, idx: usize, path: &mut Vec<usize>,
     path.pop();
 }
 
-fn walk_labels_gotos(list: &[AstStmt], path: &mut Vec<usize>,
-                     labels: &mut Vec<LabelInfo>, gotos: &mut Vec<RawGoto>) {
+fn walk_labels_gotos(
+    list: &[AstStmt],
+    path: &mut Vec<usize>,
+    labels: &mut Vec<LabelInfo>,
+    gotos: &mut Vec<RawGoto>,
+) {
     for (i, s) in list.iter().enumerate() {
         match &s.data {
             // `index_in_list == 0` means the label heads its own block: a jump
@@ -438,7 +572,10 @@ fn walk_labels_gotos(list: &[AstStmt], path: &mut Vec<usize>,
                 index_in_list: i,
             }),
             AstStmtData::Goto(n) => gotos.push(RawGoto {
-                line: s.line, col: s.col, label: n.clone(), path: path.clone(),
+                line: s.line,
+                col: s.col,
+                label: n.clone(),
+                path: path.clone(),
             }),
             _ => {}
         }
@@ -448,18 +585,32 @@ fn walk_labels_gotos(list: &[AstStmt], path: &mut Vec<usize>,
             // wrapper itself — passing it would clone a non-compound and
             // recurse forever.
             AstStmtData::Compound(_) => walk_labels_gotos_stmt(s, i * 2, path, labels, gotos),
-            AstStmtData::Autoreleasepool(b) => walk_labels_gotos_stmt(b, i * 2, path, labels, gotos),
-            AstStmtData::NoArc(b) | AstStmtData::Defer(b) => walk_labels_gotos_stmt(b, i * 2, path, labels, gotos),
-            AstStmtData::Synchronized { body, .. } => walk_labels_gotos_stmt(body, i * 2, path, labels, gotos),
+            AstStmtData::Autoreleasepool(b) => {
+                walk_labels_gotos_stmt(b, i * 2, path, labels, gotos)
+            }
+            AstStmtData::NoArc(b) | AstStmtData::Defer(b) => {
+                walk_labels_gotos_stmt(b, i * 2, path, labels, gotos)
+            }
+            AstStmtData::Synchronized { body, .. } => {
+                walk_labels_gotos_stmt(body, i * 2, path, labels, gotos)
+            }
             AstStmtData::If { then, else_, .. } => {
                 walk_labels_gotos_stmt(then, i * 2, path, labels, gotos);
-                if let Some(e) = else_ { walk_labels_gotos_stmt(e, i * 2 + 1, path, labels, gotos); }
+                if let Some(e) = else_ {
+                    walk_labels_gotos_stmt(e, i * 2 + 1, path, labels, gotos);
+                }
             }
-            AstStmtData::While { body, .. } | AstStmtData::Do { body, .. }
-            | AstStmtData::For { body, .. } | AstStmtData::ForIn { body, .. } => {
+            AstStmtData::While { body, .. }
+            | AstStmtData::Do { body, .. }
+            | AstStmtData::For { body, .. }
+            | AstStmtData::ForIn { body, .. } => {
                 walk_labels_gotos_stmt(body, i * 2, path, labels, gotos);
             }
-            AstStmtData::Try { try_block, catches, finally_block } => {
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
                 walk_labels_gotos_stmt(try_block, i * 2, path, labels, gotos);
                 for (k, c) in catches.iter().enumerate() {
                     walk_labels_gotos_stmt(c, i * 2 + 1 + k, path, labels, gotos);
@@ -468,7 +619,9 @@ fn walk_labels_gotos(list: &[AstStmt], path: &mut Vec<usize>,
                     walk_labels_gotos_stmt(f, i * 2 + 64, path, labels, gotos);
                 }
             }
-            AstStmtData::Catch { body, .. } => walk_labels_gotos_stmt(body, i * 2, path, labels, gotos),
+            AstStmtData::Catch { body, .. } => {
+                walk_labels_gotos_stmt(body, i * 2, path, labels, gotos)
+            }
             AstStmtData::Finally(b) => walk_labels_gotos_stmt(b, i * 2, path, labels, gotos),
             _ => {}
         }
@@ -504,20 +657,32 @@ fn build_goto_plan(body: &AstStmt, errors: &mut Vec<String>) -> Vec<GotoCleanup>
         if common == t.path.len() {
             // The label is in an enclosing list (or the same one): a plain
             // scope exit — release everything the jump leaves behind.
-            plan.push(GotoCleanup { line: g.line, col: g.col, from: Some(common) });
+            plan.push(GotoCleanup {
+                line: g.line,
+                col: g.col,
+                from: Some(common),
+            });
         } else if t.index_in_list == 0 {
             // Jumping INTO a block, but landing on its very first statement:
             // no initializer is skipped (this is the pattern-switch shape
             // `{ label: body }`). Still a scope exit, so release up to the
             // common ancestor.
-            plan.push(GotoCleanup { line: g.line, col: g.col, from: Some(common) });
+            plan.push(GotoCleanup {
+                line: g.line,
+                col: g.col,
+                from: Some(common),
+            });
         } else {
             errors.push(format!(
                 "goto '{}' jumps into a nested or sibling scope past its first statement; \
                  an owned object declared there could be released before it is initialized",
                 g.label
             ));
-            plan.push(GotoCleanup { line: g.line, col: g.col, from: None });
+            plan.push(GotoCleanup {
+                line: g.line,
+                col: g.col,
+                from: None,
+            });
         }
     }
     plan
@@ -527,17 +692,23 @@ fn make_tmp_decl(name: &str, init: AstExpr) -> AstStmt {
     let mut ty = AstType::new(TypePrim::Named);
     ty.name = Some("__auto_type".to_string());
     AstStmt {
-        kind: AstStmtKind::Decl, line: 0, col: 0,
+        kind: AstStmtKind::Decl,
+        line: 0,
+        col: 0,
         data: AstStmtData::Decl(AstDecl {
             kind: AstDeclKind::Variable,
             name: Some(name.to_string()),
-            line: 0, col: 0,
+            line: 0,
+            col: 0,
             data: AstDeclData::Variable {
                 name_span: None,
                 var_type: Some(Box::new(ty)),
                 init: Some(Box::new(init)),
-                is_static: false, is_extern: false, is_const: false,
-                is_block_qual: false, is_weak: false,
+                is_static: false,
+                is_extern: false,
+                is_const: false,
+                is_block_qual: false,
+                is_weak: false,
                 next: None,
             },
             attributes: Vec::new(),
@@ -567,7 +738,9 @@ fn insert_exit_cleanup(
             vars.retain(|v| v != t);
         }
     }
-    if vars.is_empty() { return 1; }
+    if vars.is_empty() {
+        return 1;
+    }
 
     // Either the expression mentions the local outright, or the local is
     // captured by a block that the expression might call. Both force the
@@ -602,18 +775,22 @@ fn insert_exit_cleanup(
     // The temporary carries no ownership of its own — it is a plain copy of the
     // already-computed value, so no retain/release is introduced.
     let seq = ARC_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = format!("__jeti_arc_ret_{}", seq);
+    let tmp = format!("__tuzo_arc_ret_{}", seq);
     let expr = exit_expr.expect("needs_tmp implies an expression").clone();
     let exit_stmt = if is_throw {
         AstStmt {
-            kind: AstStmtKind::Throw, line: 0, col: 0,
+            kind: AstStmtKind::Throw,
+            line: 0,
+            col: 0,
             data: AstStmtData::Throw(Some(Box::new(var_ref_expr(&tmp)))),
             end_line: 0,
             end_col: 0,
         }
     } else {
         AstStmt {
-            kind: AstStmtKind::Return, line: 0, col: 0,
+            kind: AstStmtKind::Return,
+            line: 0,
+            col: 0,
             data: AstStmtData::Return(Some(Box::new(var_ref_expr(&tmp)))),
             end_line: 0,
             end_col: 0,
@@ -649,7 +826,13 @@ struct Scope {
 }
 
 impl Scope {
-    fn new(inside_loop: bool) -> Self { Scope { vars: Vec::new(), declared: Vec::new(), inside_loop } }
+    fn new(inside_loop: bool) -> Self {
+        Scope {
+            vars: Vec::new(),
+            declared: Vec::new(),
+            inside_loop,
+        }
+    }
 }
 
 // Collect all live vars in scopes `stack[from..]` (deduped, top-level last).
@@ -657,7 +840,9 @@ fn collect_vars(stack: &[Scope], from: usize) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for s in stack[from.min(stack.len())..].iter() {
         for n in s.vars.iter() {
-            if !v.contains(n) { v.push(n.clone()); }
+            if !v.contains(n) {
+                v.push(n.clone());
+            }
         }
     }
     v
@@ -685,7 +870,13 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
     /// throwing path — releasing them there (and again at scope end) is a
     /// double free. Locals declared *inside* the `@try` really do go away with
     /// it and are released at the throw site.
-    fn analyze_scope(stmts: &mut Vec<AstStmt>, res: &mut ArcResult, stack: &mut Vec<Scope>, inside_loop: bool, throw_floor: usize) {
+    fn analyze_scope(
+        stmts: &mut Vec<AstStmt>,
+        res: &mut ArcResult,
+        stack: &mut Vec<Scope>,
+        inside_loop: bool,
+        throw_floor: usize,
+    ) {
         stack.push(Scope::new(inside_loop));
         let my_idx = stack.len() - 1;
 
@@ -701,15 +892,25 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
                 let inner: *mut Vec<AstStmt> = match &mut stmts[i].data {
                     AstStmtData::Compound(ref mut inner) => inner as *mut Vec<AstStmt>,
                     AstStmtData::Autoreleasepool(ref mut body) => {
-                        if let AstStmtData::Compound(ref mut inner) = body.data { inner as *mut Vec<AstStmt> } else { std::ptr::null_mut() }
+                        if let AstStmtData::Compound(ref mut inner) = body.data {
+                            inner as *mut Vec<AstStmt>
+                        } else {
+                            std::ptr::null_mut()
+                        }
                     }
                     AstStmtData::Synchronized { ref mut body, .. } => {
-                        if let AstStmtData::Compound(ref mut inner) = body.data { inner as *mut Vec<AstStmt> } else { std::ptr::null_mut() }
+                        if let AstStmtData::Compound(ref mut inner) = body.data {
+                            inner as *mut Vec<AstStmt>
+                        } else {
+                            std::ptr::null_mut()
+                        }
                     }
                     _ => std::ptr::null_mut(),
                 };
                 if !inner.is_null() {
-                    unsafe { recurse_scope(&mut *inner, res, stack, throw_floor); }
+                    unsafe {
+                        recurse_scope(&mut *inner, res, stack, throw_floor);
+                    }
                 }
                 i += 1;
                 continue;
@@ -717,7 +918,12 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
 
             // ── Handle variable declarations ──
             if let AstStmtData::Decl(d) = &stmts[i].data {
-                if let AstDeclData::Variable { init: Some(ref init_val), ref var_type, .. } = d.data {
+                if let AstDeclData::Variable {
+                    init: Some(ref init_val),
+                    ref var_type,
+                    ..
+                } = d.data
+                {
                     if ownership_for_expr(init_val) == Ownership::Retained {
                         if let Some(ref name) = d.name {
                             if var_type.as_ref().map_or(false, |t| is_object_type(t)) {
@@ -738,11 +944,15 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
                 let mut from = stack.len();
                 for idx in (0..stack.len()).rev() {
                     from = idx;
-                    if stack[idx].inside_loop { break; }
+                    if stack[idx].inside_loop {
+                        break;
+                    }
                 }
                 let mut to_release = collect_vars(stack, from);
                 let n = insert_exit_cleanup(stmts, i, &mut to_release, None, false, &res.captured);
-                for s in stack[from..].iter_mut() { s.vars.clear(); }
+                for s in stack[from..].iter_mut() {
+                    s.vars.clear();
+                }
                 i += n;
                 continue;
             }
@@ -756,10 +966,18 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
             // tests/arc_order/05_early_return).
             let is_return = matches!(stmts[i].data, AstStmtData::Return(_));
             if is_return {
-                let ret_expr = match &stmts[i].data { AstStmtData::Return(e) => e.clone(), _ => None };
+                let ret_expr = match &stmts[i].data {
+                    AstStmtData::Return(e) => e.clone(),
+                    _ => None,
+                };
                 let mut all = collect_vars(stack, 0);
                 let _ = insert_exit_cleanup(
-                    stmts, i, &mut all, ret_expr.as_ref().map(|e| e.as_ref()), false, &res.captured,
+                    stmts,
+                    i,
+                    &mut all,
+                    ret_expr.as_ref().map(|e| e.as_ref()),
+                    false,
+                    &res.captured,
                 );
                 // A `return` statement leaves the scope unconditionally: the
                 // statements after it are unreachable, so analyzing them would
@@ -772,14 +990,22 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
 
             // ── Handle throw: evaluate the thrown expression, release, rethrow ──
             if matches!(stmts[i].data, AstStmtData::Throw(_)) {
-                let throw_expr = match &stmts[i].data { AstStmtData::Throw(e) => e.clone(), _ => None };
+                let throw_expr = match &stmts[i].data {
+                    AstStmtData::Throw(e) => e.clone(),
+                    _ => None,
+                };
                 // Only the locals that the @try boundary actually loses get
                 // released here (see `throw_floor`). Outer locals stay live for
                 // the handler in this same function and are released later, on
                 // their own path.
                 let mut all = collect_vars(stack, throw_floor);
                 let _ = insert_exit_cleanup(
-                    stmts, i, &mut all, throw_expr.as_ref().map(|e| e.as_ref()), true, &res.captured,
+                    stmts,
+                    i,
+                    &mut all,
+                    throw_expr.as_ref().map(|e| e.as_ref()),
+                    true,
+                    &res.captured,
                 );
                 // `@throw` leaves the scope unconditionally — same reasoning as
                 // the `return` arm above.
@@ -818,19 +1044,50 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
 
             // ── Handle if/else: recurse into branches ──
             if stmts[i].kind == AstStmtKind::If {
-                let if_taken = std::mem::replace(&mut stmts[i].data, AstStmtData::Expr(AstExpr { kind: AstExprKind::Int, expr_type: None, line: 0, col: 0, data: AstExprData::Int(0), end_line: 0, end_col: 0 }));
-                if let AstStmtData::If { cond, mut then, mut else_ } = if_taken {
+                let if_taken = std::mem::replace(
+                    &mut stmts[i].data,
+                    AstStmtData::Expr(AstExpr {
+                        kind: AstExprKind::Int,
+                        expr_type: None,
+                        line: 0,
+                        col: 0,
+                        data: AstExprData::Int(0),
+                        end_line: 0,
+                        end_col: 0,
+                    }),
+                );
+                if let AstStmtData::If {
+                    cond,
+                    mut then,
+                    mut else_,
+                } = if_taken
+                {
                     if !matches!(then.data, AstStmtData::Compound(_)) {
                         let body = std::mem::replace(&mut then.data, AstStmtData::Compound(vec![]));
-                        then.data = AstStmtData::Compound(vec![AstStmt { kind: then.kind, line: then.line, col: then.col, data: body, end_line: then.end_line, end_col: then.end_col }]);
+                        then.data = AstStmtData::Compound(vec![AstStmt {
+                            kind: then.kind,
+                            line: then.line,
+                            col: then.col,
+                            data: body,
+                            end_line: then.end_line,
+                            end_col: then.end_col,
+                        }]);
                     }
                     if let AstStmtData::Compound(ref mut inner) = then.data {
                         analyze_scope(inner, res, stack, false, throw_floor);
                     }
                     if let Some(ref mut el) = else_ {
                         if !matches!(el.data, AstStmtData::Compound(_)) {
-                            let body = std::mem::replace(&mut el.data, AstStmtData::Compound(vec![]));
-                            el.data = AstStmtData::Compound(vec![AstStmt { kind: el.kind, line: el.line, col: el.col, data: body, end_line: el.end_line, end_col: el.end_col }]);
+                            let body =
+                                std::mem::replace(&mut el.data, AstStmtData::Compound(vec![]));
+                            el.data = AstStmtData::Compound(vec![AstStmt {
+                                kind: el.kind,
+                                line: el.line,
+                                col: el.col,
+                                data: body,
+                                end_line: el.end_line,
+                                end_col: el.end_col,
+                            }]);
                         }
                         if let AstStmtData::Compound(ref mut inner) = el.data {
                             analyze_scope(inner, res, stack, false, throw_floor);
@@ -843,24 +1100,51 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
             }
 
             // ── Handle while, for, for-in: recurse into body (loop scope) ──
-            let is_loop = matches!(stmts[i].kind, AstStmtKind::While | AstStmtKind::For | AstStmtKind::ForIn);
+            let is_loop = matches!(
+                stmts[i].kind,
+                AstStmtKind::While | AstStmtKind::For | AstStmtKind::ForIn
+            );
             if is_loop {
-                let loop_taken = std::mem::replace(&mut stmts[i].data, AstStmtData::Expr(AstExpr { kind: AstExprKind::Int, expr_type: None, line: 0, col: 0, data: AstExprData::Int(0), end_line: 0, end_col: 0 }));
+                let loop_taken = std::mem::replace(
+                    &mut stmts[i].data,
+                    AstStmtData::Expr(AstExpr {
+                        kind: AstExprKind::Int,
+                        expr_type: None,
+                        line: 0,
+                        col: 0,
+                        data: AstExprData::Int(0),
+                        end_line: 0,
+                        end_col: 0,
+                    }),
+                );
                 match loop_taken {
                     AstStmtData::While { cond, mut body } => {
                         recurse_loop_body(&mut body, res, stack, throw_floor);
                         stmts[i].data = AstStmtData::While { cond, body };
                     }
-                    AstStmtData::For { init, cond, incr, mut body } => {
+                    AstStmtData::For {
+                        init,
+                        cond,
+                        incr,
+                        mut body,
+                    } => {
                         // Register an object declared in the for-init (e.g. `for (Mini *o = [[Mini alloc] init]; ...)`)
                         // in the enclosing scope so it's released at scope end. Its declaration
                         // is hoisted out of the for header by codegen.
                         if let Some(ref init_stmt) = init {
                             if let AstStmtData::Decl(d) = &init_stmt.data {
-                                if let AstDeclData::Variable { init: Some(ref init_val), ref var_type, .. } = d.data {
+                                if let AstDeclData::Variable {
+                                    init: Some(ref init_val),
+                                    ref var_type,
+                                    ..
+                                } = d.data
+                                {
                                     if ownership_for_expr(init_val) == Ownership::Retained {
                                         if let Some(ref name) = d.name {
-                                            if var_type.as_ref().map_or(false, |t| is_object_type(t)) {
+                                            if var_type
+                                                .as_ref()
+                                                .map_or(false, |t| is_object_type(t))
+                                            {
                                                 stack[my_idx].vars.push(name.clone());
                                             }
                                         }
@@ -869,11 +1153,24 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
                             }
                         }
                         recurse_loop_body(&mut body, res, stack, throw_floor);
-                        stmts[i].data = AstStmtData::For { init, cond, incr, body };
+                        stmts[i].data = AstStmtData::For {
+                            init,
+                            cond,
+                            incr,
+                            body,
+                        };
                     }
-                    AstStmtData::ForIn { var, collection, mut body } => {
+                    AstStmtData::ForIn {
+                        var,
+                        collection,
+                        mut body,
+                    } => {
                         recurse_loop_body(&mut body, res, stack, throw_floor);
-                        stmts[i].data = AstStmtData::ForIn { var, collection, body };
+                        stmts[i].data = AstStmtData::ForIn {
+                            var,
+                            collection,
+                            body,
+                        };
                     }
                     _ => {}
                 }
@@ -883,37 +1180,70 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
 
             // ── Handle @try/@catch/@finally ──
             if stmts[i].kind == AstStmtKind::Try {
-                let try_taken = std::mem::replace(&mut stmts[i].data, AstStmtData::Expr(AstExpr { kind: AstExprKind::Int, expr_type: None, line: 0, col: 0, data: AstExprData::Int(0), end_line: 0, end_col: 0 }));
-                if let AstStmtData::Try { mut try_block, mut catches, mut finally_block } = try_taken {
+                let try_taken = std::mem::replace(
+                    &mut stmts[i].data,
+                    AstStmtData::Expr(AstExpr {
+                        kind: AstExprKind::Int,
+                        expr_type: None,
+                        line: 0,
+                        col: 0,
+                        data: AstExprData::Int(0),
+                        end_line: 0,
+                        end_col: 0,
+                    }),
+                );
+                if let AstStmtData::Try {
+                    mut try_block,
+                    mut catches,
+                    mut finally_block,
+                } = try_taken
+                {
                     // Everything analyzed from here on is inside this @try (or
                     // its handlers): a `@throw` unwinds no further than this
                     // point, so that depth is the new throw_floor. A nested @try
                     // inside installs its own, deeper floor.
                     let floor = stack.len();
-                    if let AstStmtData::Compound(ref mut inner) = try_block.data { analyze_scope(inner, res, stack, false, floor); }
+                    if let AstStmtData::Compound(ref mut inner) = try_block.data {
+                        analyze_scope(inner, res, stack, false, floor);
+                    }
                     for c in catches.iter_mut() {
                         if let AstStmtData::Catch { ref mut body, .. } = c.data {
-                            if let AstStmtData::Compound(ref mut inner) = body.data { analyze_scope(inner, res, stack, false, floor); }
+                            if let AstStmtData::Compound(ref mut inner) = body.data {
+                                analyze_scope(inner, res, stack, false, floor);
+                            }
                         }
                     }
                     if let Some(ref mut fb) = finally_block {
-                        if let AstStmtData::Compound(ref mut inner) = fb.data { analyze_scope(inner, res, stack, false, floor); }
+                        if let AstStmtData::Compound(ref mut inner) = fb.data {
+                            analyze_scope(inner, res, stack, false, floor);
+                        }
                     }
-                    stmts[i].data = AstStmtData::Try { try_block, catches, finally_block };
+                    stmts[i].data = AstStmtData::Try {
+                        try_block,
+                        catches,
+                        finally_block,
+                    };
                 }
                 i += 1;
                 continue;
             }
 
-            // ── Handle manual `[var release]` / `jeti_release(var)`: forget var everywhere ──
+            // ── Handle manual `[var release]` / `tuzo_release(var)`: forget var everywhere ──
             if let AstStmtData::Expr(e) = &stmts[i].data {
                 match &e.data {
-                    AstExprData::MsgSend { receiver, selector, args, .. } if selector == "release" && args.is_empty() => {
+                    AstExprData::MsgSend {
+                        receiver,
+                        selector,
+                        args,
+                        ..
+                    } if selector == "release" && args.is_empty() => {
                         if let AstExprData::VarRef { name, .. } = &receiver.data {
                             drop_var(stack, name);
                         }
                     }
-                    AstExprData::FuncCall { name, args, .. } if name == "jeti_release" && args.len() == 1 => {
+                    AstExprData::FuncCall { name, args, .. }
+                        if name == "tuzo_release" && args.len() == 1 =>
+                    {
                         if let AstExprData::VarRef { name, .. } = &args[0].data {
                             drop_var(stack, name);
                         }
@@ -947,9 +1277,9 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
         // `@throw`): that statement already released every live local on its own
         // path, and the fall-out path does not exist. Inserting here as well
         // would release twice on the exiting path.
-        let exits_unconditionally = stmts
-            .last()
-            .map_or(false, |s| matches!(s.data, AstStmtData::Return(_) | AstStmtData::Throw(_)));
+        let exits_unconditionally = stmts.last().map_or(false, |s| {
+            matches!(s.data, AstStmtData::Return(_) | AstStmtData::Throw(_))
+        });
         if !exits_unconditionally {
             // Reverse declaration order, matching the exit-point order.
             for name in stack[my_idx].vars.iter().rev() {
@@ -965,18 +1295,35 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
         }
     }
 
-    fn recurse_scope(inner: &mut Vec<AstStmt>, res: &mut ArcResult, stack: &mut Vec<Scope>, throw_floor: usize) {
+    fn recurse_scope(
+        inner: &mut Vec<AstStmt>,
+        res: &mut ArcResult,
+        stack: &mut Vec<Scope>,
+        throw_floor: usize,
+    ) {
         analyze_scope(inner, res, stack, false, throw_floor);
     }
 
-    fn recurse_loop_body(body: &mut AstStmt, res: &mut ArcResult, stack: &mut Vec<Scope>, throw_floor: usize) {
+    fn recurse_loop_body(
+        body: &mut AstStmt,
+        res: &mut ArcResult,
+        stack: &mut Vec<Scope>,
+        throw_floor: usize,
+    ) {
         // Wrap non-compound bodies so releases are inserted in a scope.
         let inner: *mut Vec<AstStmt> = match body.data {
             AstStmtData::Compound(ref mut inner) => inner as *mut Vec<AstStmt>,
             _ => {
                 let wrapped = std::mem::replace(&mut body.data, AstStmtData::Compound(vec![]));
                 if let AstStmtData::Compound(ref mut v) = body.data {
-                    v.push(AstStmt { kind: body.kind, line: body.line, col: body.col, data: wrapped, end_line: body.end_line, end_col: body.end_col });
+                    v.push(AstStmt {
+                        kind: body.kind,
+                        line: body.line,
+                        col: body.col,
+                        data: wrapped,
+                        end_line: body.end_line,
+                        end_col: body.end_col,
+                    });
                 }
                 match body.data {
                     AstStmtData::Compound(ref mut inner) => inner as *mut Vec<AstStmt>,
@@ -985,7 +1332,9 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
             }
         };
         if !inner.is_null() {
-            unsafe { analyze_scope(&mut *inner, res, stack, true, throw_floor); }
+            unsafe {
+                analyze_scope(&mut *inner, res, stack, true, throw_floor);
+            }
         }
     }
 
@@ -1016,12 +1365,19 @@ pub fn arc_optimize_pairs(body: &mut AstStmt) {
     };
     let mut remove: Vec<usize> = Vec::new();
     for i in 0..stmts.len().saturating_sub(1) {
-        if remove.contains(&i) { continue; }
+        if remove.contains(&i) {
+            continue;
+        }
         if let Some(j) = is_retain_release_pair(&stmts[i], &stmts[i + 1]) {
-            if j { remove.push(i); remove.push(i + 1); }
+            if j {
+                remove.push(i);
+                remove.push(i + 1);
+            }
         }
     }
-    if remove.is_empty() { return; }
+    if remove.is_empty() {
+        return;
+    }
     let mut write = 0;
     for i in 0..stmts.len() {
         if !remove.contains(&i) {
@@ -1033,11 +1389,25 @@ pub fn arc_optimize_pairs(body: &mut AstStmt) {
 }
 
 fn is_retain_release_pair(s1: &AstStmt, s2: &AstStmt) -> Option<bool> {
-    let e1 = match &s1.data { AstStmtData::Expr(e) => e, _ => return None };
-    let e2 = match &s2.data { AstStmtData::Expr(e) => e, _ => return None };
-    let (name1, args1) = match &e1.data { AstExprData::FuncCall { name, args, .. } => (name, args), _ => return None };
-    let (name2, args2) = match &e2.data { AstExprData::FuncCall { name, args, .. } => (name, args), _ => return None };
-    if args1.len() != 1 || args2.len() != 1 { return None; }
+    let e1 = match &s1.data {
+        AstStmtData::Expr(e) => e,
+        _ => return None,
+    };
+    let e2 = match &s2.data {
+        AstStmtData::Expr(e) => e,
+        _ => return None,
+    };
+    let (name1, args1) = match &e1.data {
+        AstExprData::FuncCall { name, args, .. } => (name, args),
+        _ => return None,
+    };
+    let (name2, args2) = match &e2.data {
+        AstExprData::FuncCall { name, args, .. } => (name, args),
+        _ => return None,
+    };
+    if args1.len() != 1 || args2.len() != 1 {
+        return None;
+    }
     // The synthesize helper wraps release/retain args in an `(NPObject *)`
     // upcast cast — unwrap it when identifying the variable (the cast is a
     // pure C-pointer spelling, not a different slot).
@@ -1053,9 +1423,11 @@ fn is_retain_release_pair(s1: &AstStmt, s2: &AstStmt) -> Option<bool> {
     };
     let t1 = var_of(&args1[0])?;
     let t2 = var_of(&args2[0])?;
-    if t1 != t2 { return None; }
-    let is_retain = |n: &str| n == "jeti_retain";
-    let is_release = |n: &str| n == "jeti_release";
+    if t1 != t2 {
+        return None;
+    }
+    let is_retain = |n: &str| n == "tuzo_retain";
+    let is_release = |n: &str| n == "tuzo_release";
     if (is_retain(name1) && is_release(name2)) || (is_release(name1) && is_retain(name2)) {
         Some(true)
     } else {
@@ -1089,7 +1461,9 @@ pub fn autorelease_owned_returns(body: &mut AstStmt, selector: &str) {
 /// Literals are excluded — `return @"x"` hands back a constant.
 fn expr_is_owned_creation(e: &AstExpr) -> bool {
     match &e.data {
-        AstExprData::MsgSend { receiver, selector, .. } => {
+        AstExprData::MsgSend {
+            receiver, selector, ..
+        } => {
             let s = selector.as_str();
             if s.starts_with("alloc")
                 || s.starts_with("new")
@@ -1125,7 +1499,7 @@ fn autorelease_returns_stmt(s: &mut AstStmt) {
                     col,
                     data: AstExprData::FuncCall {
                         func: None,
-                        name: "jeti_autorelease".to_string(),
+                        name: "tuzo_autorelease".to_string(),
                         callee: None,
                         args: vec![inner],
                     },
@@ -1150,7 +1524,11 @@ fn autorelease_returns_stmt(s: &mut AstStmt) {
             autorelease_returns_stmt(body);
         }
         AstStmtData::ForIn { body, .. } => autorelease_returns_stmt(body),
-        AstStmtData::Try { try_block, catches, finally_block } => {
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
             autorelease_returns_stmt(try_block);
             for c in catches.iter_mut() {
                 autorelease_returns_stmt(c);

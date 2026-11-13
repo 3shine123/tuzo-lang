@@ -1,0 +1,8 @@
+#import <Foundation/Foundation.htu>
+#import "dog.htu"
+@implementation Dog
+- (instancetype)init {
+    self = [super init];
+    return self;
+}
+@end

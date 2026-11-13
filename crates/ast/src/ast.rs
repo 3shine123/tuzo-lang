@@ -1,4 +1,4 @@
-use jeti_cst::{CstParam, CstType, Nullability, TagKind, TypePrim};
+use tuzo_cst::{CstParam, CstType, Nullability, TagKind, TypePrim};
 
 // ─── Type node ───────────────────────────────────────────────────────────────
 
@@ -7,8 +7,12 @@ pub struct AstType {
     pub prim: TypePrim,
     pub is_pointer: bool,
     pub is_const: bool,
+    pub is_volatile: bool,
+    /// C99 `restrict` qualifier (`int *restrict p`). Valid only on pointers.
+    pub is_restrict: bool,
     pub is_block: bool,
     pub is_fn_ptr: bool,
+    pub is_function_type: bool,
     pub is_array: bool,
     pub is_struct: bool,
     /// Which C keyword introduced this tag (`struct` / `union` / `enum`).
@@ -19,6 +23,10 @@ pub struct AstType {
     /// C99 `_Complex` (§6.2.5p13) — codegen echoes the keyword after the base
     /// type (`float _Complex`).
     pub is_complex: bool,
+    /// C11 `_Atomic` applied as a type qualifier (`int _Atomic`).
+    pub is_atomic: bool,
+    /// C11 `_Atomic(type)` type specifier, equivalent to Clang's AtomicType.
+    pub is_atomic_type: bool,
     pub array_size: i32,
     /// Symbolic array size identifier when the source used a macro/enum
     /// constant (e.g. `FSNode *_children[MAX_CHILDREN];`). When Some, codegen
@@ -43,18 +51,38 @@ pub struct AstType {
     /// access on it was rejected by the C compiler.
     pub anon_struct_body: Option<String>,
     /// Function-pointer type whose parameter list ends in `...` — see
-    /// [`jeti_cst::CstType::is_variadic`]. Codegen must emit the ellipsis.
+    /// [`tuzo_cst::CstType::is_variadic`]. Codegen must emit the ellipsis.
     pub is_variadic: bool,
 }
 
 impl AstType {
     pub fn new(prim: TypePrim) -> Self {
         AstType {
-            prim, is_pointer: false, is_const: false, is_block: false,
-            is_fn_ptr: false, is_array: false, is_struct: false, tag: TagKind::None, is_unsigned: false, is_complex: false, array_size: 0,
-            subtype: None, block_params: None, block_name: None, next: None,
-            type_args: Vec::new(), name: None,
-            class_ref: None, protocol_ref: None, protocol_refs: Vec::new(),
+            prim,
+            is_pointer: false,
+            is_const: false,
+            is_volatile: false,
+            is_restrict: false,
+            is_block: false,
+            is_fn_ptr: false,
+            is_function_type: false,
+            is_array: false,
+            is_struct: false,
+            tag: TagKind::None,
+            is_unsigned: false,
+            is_complex: false,
+            is_atomic: false,
+            is_atomic_type: false,
+            array_size: 0,
+            subtype: None,
+            block_params: None,
+            block_name: None,
+            next: None,
+            type_args: Vec::new(),
+            name: None,
+            class_ref: None,
+            protocol_ref: None,
+            protocol_refs: Vec::new(),
             array_size_name: None,
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
@@ -68,15 +96,28 @@ impl AstType {
         let mut t = AstType::new(ct.prim);
         t.is_pointer = ct.is_pointer;
         t.is_const = ct.is_const;
+        t.is_volatile = ct.is_volatile;
+        t.is_restrict = ct.is_restrict;
         t.is_unsigned = ct.is_unsigned;
         t.is_complex = ct.is_complex;
+        t.is_atomic = ct.is_atomic;
+        t.is_atomic_type = ct.is_atomic_type;
         t.is_struct = ct.is_struct;
         t.tag = ct.tag;
         t.is_block = ct.is_block;
         t.is_fn_ptr = ct.is_fn_ptr;
+        t.is_function_type = ct.is_function_type;
+        t.is_variadic = ct.is_variadic;
+        t.next = ct
+            .next
+            .as_ref()
+            .map(|next| Box::new(Self::from_cst_type(next)));
         t.nulls = ct.nulls;
         t.block_name = ct.block_name.clone();
-        t.block_params = ct.block_params.as_ref().map(|bp| Box::new(AstType::from_cst_type(bp)));
+        t.block_params = ct
+            .block_params
+            .as_ref()
+            .map(|bp| Box::new(AstType::from_cst_type(bp)));
         // Carry the angle surface across: generic arguments AND protocol
         // qualifications. Dropping them here made `NPObject<FSNodeProtocol> *`
         // parameters arrive at the checker as bare `NPObject *`, so the
@@ -84,19 +125,25 @@ impl AstType {
         // rejected legal sends (vfs_event_bus_test `[node nodeName]`). The
         // inverse `to_cst_type` already round-trips both.
         t.protocol_refs = ct.protocols.clone();
-        t.type_args = ct.type_args.iter().map(|a| AstType::from_cst_type(a)).collect();
+        t.type_args = ct
+            .type_args
+            .iter()
+            .map(|a| AstType::from_cst_type(a))
+            .collect();
+        t.anon_struct_body = ct.anon_struct_body.clone();
         if let Some(ref name) = ct.name {
             t.name = Some(name.clone());
             t.class_ref = Some(name.clone());
         }
-        if ct.is_pointer {
-            if let Some(ref sub) = ct.subtype {
+        if let Some(ref sub) = ct.subtype {
+            if ct.is_pointer {
                 if let Some(ref sname) = sub.name {
                     t.name = Some(sname.clone());
                     t.class_ref = Some(sname.clone());
                 }
                 t.prim = sub.prim;
             }
+            t.subtype = Some(Box::new(AstType::from_cst_type(sub)));
         }
         t
     }
@@ -111,30 +158,49 @@ impl AstType {
         let mut ct = CstType::new(self.prim);
         ct.is_pointer = self.is_pointer;
         ct.is_const = self.is_const;
+        ct.is_volatile = self.is_volatile;
+        ct.is_restrict = self.is_restrict;
         ct.is_block = self.is_block;
         ct.is_array = self.is_array;
         ct.is_struct = self.is_struct;
         ct.is_fn_ptr = self.is_fn_ptr;
+        ct.is_function_type = self.is_function_type;
+        ct.is_variadic = self.is_variadic;
+        ct.next = self.next.as_ref().map(|next| Box::new(next.to_cst_type()));
         ct.is_complex = self.is_complex;
+        ct.is_atomic = self.is_atomic;
+        ct.is_atomic_type = self.is_atomic_type;
         ct.is_unsigned = self.is_unsigned;
         ct.tag = self.tag;
         ct.array_size = self.array_size;
         ct.array_size_name = self.array_size_name.clone();
         ct.block_name = self.block_name.clone();
-        ct.block_params = self.block_params.as_ref().map(|bp| Box::new(bp.to_cst_type()));
+        ct.block_params = self
+            .block_params
+            .as_ref()
+            .map(|bp| Box::new(bp.to_cst_type()));
         ct.protocols = self.protocol_refs.clone();
         ct.type_args = self.type_args.iter().map(|t| t.to_cst_type()).collect();
         ct.nulls = self.nulls;
         // from_cst_type pulls a pointer's target name up into the outer type;
         // mirror that by pushing the name back down into the subtype so the
         // round-trip is stable.
-        if self.is_pointer {
-            if let Some(ref name) = self.name {
-                let mut sub = CstType::new(self.prim);
-                sub.name = Some(name.clone());
-                sub.is_struct = self.is_struct;
-                sub.type_args = ct.type_args.clone();
-                ct.subtype = Some(Box::new(sub));
+        if self.is_pointer
+            || self.is_atomic_type
+            || self.is_block
+            || self.is_fn_ptr
+            || self.is_function_type
+        {
+            if let Some(ref sub) = self.subtype {
+                ct.subtype = Some(Box::new(sub.to_cst_type()));
+            } else if self.is_pointer {
+                if let Some(ref name) = self.name {
+                    let mut sub = CstType::new(self.prim);
+                    sub.name = Some(name.clone());
+                    sub.is_struct = self.is_struct;
+                    sub.type_args = ct.type_args.clone();
+                    ct.subtype = Some(Box::new(sub));
+                }
             }
         }
         ct.name = self.name.clone();
@@ -150,6 +216,95 @@ impl AstType {
     }
 }
 
+#[cfg(test)]
+mod type_qualifier_tests {
+    use super::*;
+
+    #[test]
+    fn block_parameter_chain_round_trips() {
+        let mut cst = CstType::new(TypePrim::Int);
+        cst.is_block = true;
+        let mut first = CstType::new(TypePrim::Int);
+        let mut second = CstType::new(TypePrim::Float);
+        second.next = Some(Box::new(CstType::new(TypePrim::Bool)));
+        first.next = Some(Box::new(second));
+        cst.block_params = Some(Box::new(first));
+
+        let ast = AstType::from_cst_type(&cst);
+        let first = ast.block_params.as_ref().unwrap();
+        assert_eq!(first.prim, TypePrim::Int);
+        let second = first.next.as_ref().unwrap();
+        assert_eq!(second.prim, TypePrim::Float);
+        assert_eq!(second.next.as_ref().unwrap().prim, TypePrim::Bool);
+
+        let round_trip = ast.to_cst_type();
+        let first = round_trip.block_params.as_ref().unwrap();
+        assert_eq!(first.prim, TypePrim::Int);
+        let second = first.next.as_ref().unwrap();
+        assert_eq!(second.prim, TypePrim::Float);
+        let third = second.next.as_ref().unwrap();
+        assert_eq!(third.prim, TypePrim::Bool);
+        assert!(third.next.is_none());
+    }
+
+    #[test]
+    fn callable_variadic_marker_round_trips() {
+        for kind in 0..3 {
+            let mut cst = CstType::new(TypePrim::Int);
+            cst.is_block = kind == 0;
+            cst.is_fn_ptr = kind == 1;
+            cst.is_function_type = kind == 2;
+            cst.is_variadic = true;
+
+            let ast = AstType::from_cst_type(&cst);
+            assert!(ast.is_variadic);
+            assert!(ast.to_cst_type().is_variadic);
+        }
+    }
+
+    #[test]
+    fn callable_pointer_return_type_round_trips() {
+        for kind in 0..3 {
+            let mut cst = CstType::new(TypePrim::Int);
+            cst.is_block = kind == 0;
+            cst.is_fn_ptr = kind == 1;
+            cst.is_function_type = kind == 2;
+            let mut result = CstType::new(TypePrim::Int);
+            result.is_pointer = true;
+            let mut pointee = CstType::new(TypePrim::Int);
+            pointee.is_const = true;
+            result.subtype = Some(Box::new(pointee));
+            cst.subtype = Some(Box::new(result));
+
+            let ast = AstType::from_cst_type(&cst);
+            let round_trip = ast.to_cst_type();
+            let result = round_trip.subtype.as_ref().unwrap();
+            assert!(result.is_pointer);
+            let pointee = result.subtype.as_ref().unwrap();
+            assert_eq!(pointee.prim, TypePrim::Int);
+            assert!(pointee.is_const);
+        }
+    }
+
+    #[test]
+    fn volatile_round_trips_through_ast_types() {
+        let mut cst = CstType::new(TypePrim::Int);
+        cst.is_pointer = true;
+        cst.is_volatile = true;
+        let mut base = CstType::new(TypePrim::Int);
+        base.is_volatile = true;
+        cst.subtype = Some(Box::new(base));
+
+        let ast = AstType::from_cst_type(&cst);
+        assert!(ast.is_volatile);
+        assert!(ast.subtype.as_ref().unwrap().is_volatile);
+
+        let round_trip = ast.to_cst_type();
+        assert!(round_trip.is_volatile);
+        assert!(round_trip.subtype.as_ref().unwrap().is_volatile);
+    }
+}
+
 // ─── Expression kinds ────────────────────────────────────────────────────────
 
 /// One link of a C99 designated-initializer designator chain:
@@ -162,13 +317,38 @@ pub enum AstDesignator {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AstExprKind {
-    Int, Float, Char, String, AtString, Bool,
-    Nil, Null, Self_, Super, Selector,
-    VarRef, IvarRef, PropRef,
-    MsgSend, FuncCall,
-    Unary, Binary, Assign, Cast,
-    BlockLit, ArrayLit, InitList, DictLit, DesignatedInit,
-    Subscript, Comma, Paren, Sizeof, Alignof, Ternary, TypeLiteral,
+    Int,
+    Float,
+    Char,
+    String,
+    AtString,
+    Bool,
+    Nil,
+    Null,
+    Self_,
+    Super,
+    Selector,
+    VarRef,
+    IvarRef,
+    PropRef,
+    MsgSend,
+    FuncCall,
+    Unary,
+    Binary,
+    Assign,
+    Cast,
+    BlockLit,
+    ArrayLit,
+    InitList,
+    DictLit,
+    DesignatedInit,
+    Subscript,
+    Comma,
+    Paren,
+    Sizeof,
+    Alignof,
+    Ternary,
+    TypeLiteral,
     /// `await <expr>` — suspension point (async methods only). The async
     /// desugar pass splits the enclosing body at these nodes.
     Await,
@@ -180,6 +360,9 @@ pub enum AstExprKind {
     /// emits one per caught evaluation. The value is the last expression
     /// statement of the body.
     StmtExpr,
+    /// C11 `_Generic` generic selection (§6.5.1) — passed through to the C
+    /// compiler, which selects the association by the controlling type.
+    Generic,
 }
 
 #[derive(Debug, Clone)]
@@ -204,13 +387,26 @@ pub enum AstExprData {
     Float(f64),
     /// Imaginary-suffixed float literal (`2.0i`) preserved verbatim.
     FloatRaw(String),
-    Char(u8),
+    Char(i64),
     String(String),
     AtString(String),
     Bool(bool),
-    VarRef { sym: Option<String>, name: String },
-    IvarRef { ivar: Option<String>, cls: Option<String>, obj: Box<AstExpr> },
-    PropRef { prop: Option<String>, cls: Option<String>, obj: Box<AstExpr>, name: String, is_arrow: bool },
+    VarRef {
+        sym: Option<String>,
+        name: String,
+    },
+    IvarRef {
+        ivar: Option<String>,
+        cls: Option<String>,
+        obj: Box<AstExpr>,
+    },
+    PropRef {
+        prop: Option<String>,
+        cls: Option<String>,
+        obj: Box<AstExpr>,
+        name: String,
+        is_arrow: bool,
+    },
     MsgSend {
         receiver: Box<AstExpr>,
         method: Option<String>,
@@ -227,10 +423,24 @@ pub enum AstExprData {
         callee: Option<Box<AstExpr>>,
         args: Vec<AstExpr>,
     },
-    Unary { op: i32, operand: Box<AstExpr>, is_postfix: bool },
-    Binary { op: i32, left: Box<AstExpr>, right: Box<AstExpr> },
-    Assign { target: Box<AstExpr>, value: Box<AstExpr> },
-    Cast { target_type: AstType, expr: Box<AstExpr> },
+    Unary {
+        op: i32,
+        operand: Box<AstExpr>,
+        is_postfix: bool,
+    },
+    Binary {
+        op: i32,
+        left: Box<AstExpr>,
+        right: Box<AstExpr>,
+    },
+    Assign {
+        target: Box<AstExpr>,
+        value: Box<AstExpr>,
+    },
+    Cast {
+        target_type: AstType,
+        expr: Box<AstExpr>,
+    },
     ArrayLit(Vec<AstExpr>),
     InitList(Vec<AstExpr>),
     /// A single C99 designated-initializer entry inside an `InitList`:
@@ -239,7 +449,10 @@ pub enum AstExprData {
         designators: Vec<AstDesignator>,
         expr: Box<AstExpr>,
     },
-    DictLit { keys: Vec<AstExpr>, values: Vec<AstExpr> },
+    DictLit {
+        keys: Vec<AstExpr>,
+        values: Vec<AstExpr>,
+    },
     Comma(Vec<AstExpr>),
     /// `(expr)` — a grouping the user wrote explicitly. The elaborator used to
     /// unwrap these transparently, which dropped the grouping: `(a = b) != c`
@@ -247,14 +460,29 @@ pub enum AstExprData {
     /// `while ((v = va_arg(ap, int)) != 0)` miscompiled). Keeping the node lets
     /// codegen re-emit the parentheses.
     Paren(Box<AstExpr>),
-    Subscript { object: Box<AstExpr>, key: Box<AstExpr> },
-    Sizeof { type_expr: AstType, expr: Option<Box<AstExpr>> },
+    Subscript {
+        object: Box<AstExpr>,
+        key: Box<AstExpr>,
+    },
+    Sizeof {
+        type_expr: AstType,
+        expr: Option<Box<AstExpr>>,
+    },
     Alignof(AstType),
     /// Async block literal `async T? ^…` (async_soft_keywords_plan §5):
     /// carries its own `is_async` so a plain block never inherits async
     /// context (§5.3-1: `await` inside a plain block is an error).
-    Block { params: Vec<(AstType, String)>, return_type: Option<Box<AstType>>, body: Option<Box<AstStmt>>, is_async: bool },
-    Ternary { cond: Box<AstExpr>, then: Box<AstExpr>, else_: Box<AstExpr> },
+    Block {
+        params: Vec<(AstType, String)>,
+        return_type: Option<Box<AstType>>,
+        body: Option<Box<AstStmt>>,
+        is_async: bool,
+    },
+    Ternary {
+        cond: Box<AstExpr>,
+        then: Box<AstExpr>,
+        else_: Box<AstExpr>,
+    },
     Selector(String),
     TypeLiteral(AstType),
     /// `await <expr>` — the awaited expression (message send / call).
@@ -267,17 +495,52 @@ pub enum AstExprData {
     /// `({ ... })` statement expression body: the statements exactly as
     /// written, last expression statement included (it carries the value).
     StmtExpr(Vec<AstStmt>),
+    /// C11 `_Generic(control, assoc-list)` (§6.5.1). Tuzoc carries it through
+    /// to the generated C; the selected association's type is the construct's
+    /// static type, decided by the C compiler.
+    Generic {
+        control: Box<AstExpr>,
+        assocs: Vec<AstGenericAssoc>,
+    },
+}
+
+/// One association of a `_Generic` selection: `type-name : expr`, or
+/// `default : expr` when `type_name` is `None`.
+#[derive(Debug, Clone)]
+pub struct AstGenericAssoc {
+    pub type_name: Option<AstType>,
+    pub expr: AstExpr,
 }
 
 // ─── Statement kinds ─────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AstStmtKind {
-    Expr, Compound, If, Switch, Case, Default,
-    While, Do, For, ForIn,
-    Break, Continue, Return, Goto, Label,
-    Throw, Try, Catch, Finally,
-    Synchronized, Autoreleasepool, NoArc, Decl, Asm, Defer,
+    Expr,
+    Compound,
+    If,
+    Switch,
+    Case,
+    Default,
+    While,
+    Do,
+    For,
+    ForIn,
+    Break,
+    Continue,
+    Return,
+    Goto,
+    Label,
+    Throw,
+    Try,
+    Catch,
+    Finally,
+    Synchronized,
+    Autoreleasepool,
+    NoArc,
+    Decl,
+    Asm,
+    Defer,
     /// `switch` containing at least one pattern arm — lowered to goto/if
     /// dispatch by the pattern crate (Step 3.95), before ARC sees it.
     SwitchPat,
@@ -321,32 +584,76 @@ pub enum AstPattern {
     /// as the subject placeholder; spliced at lowering.
     Cond(Box<AstExpr>),
     /// Type test + binding — `case NSString *s:`.
-    Bind { ty: Box<AstType>, name: String, name_span: Option<jeti_cst::SourceSpan> },
+    Bind {
+        ty: Box<AstType>,
+        name: String,
+        name_span: Option<tuzo_cst::SourceSpan>,
+    },
 }
 
 #[derive(Debug, Clone)]
 pub enum AstStmtData {
     Expr(AstExpr),
     Compound(Vec<AstStmt>),
-    If { cond: Box<AstExpr>, then: Box<AstStmt>, else_: Option<Box<AstStmt>> },
-    Switch { expr: Box<AstExpr>, body: Box<AstStmt> },
+    If {
+        cond: Box<AstExpr>,
+        then: Box<AstStmt>,
+        else_: Option<Box<AstStmt>>,
+    },
+    Switch {
+        expr: Box<AstExpr>,
+        body: Box<AstStmt>,
+    },
     /// Pattern-dispatch switch (see AstStmtKind::SwitchPat). Flat arm list;
     /// lowered by the pattern crate before ARC.
-    SwitchPat { expr: Box<AstExpr>, arms: Vec<AstArm>, has_default: bool, default_body: Option<Box<AstStmt>> },
-    Case { value: Box<AstExpr>, body: Box<AstStmt> },
+    SwitchPat {
+        expr: Box<AstExpr>,
+        arms: Vec<AstArm>,
+        has_default: bool,
+        default_body: Option<Box<AstStmt>>,
+    },
+    Case {
+        value: Box<AstExpr>,
+        body: Box<AstStmt>,
+    },
     Default(Box<AstStmt>),
-    While { cond: Box<AstExpr>, body: Box<AstStmt> },
-    Do { body: Box<AstStmt>, cond: Box<AstExpr> },
-    For { init: Option<Box<AstStmt>>, cond: Option<Box<AstExpr>>, incr: Option<Box<AstExpr>>, body: Box<AstStmt> },
-    ForIn { var: Box<AstExpr>, collection: Box<AstExpr>, body: Box<AstStmt> },
+    While {
+        cond: Box<AstExpr>,
+        body: Box<AstStmt>,
+    },
+    Do {
+        body: Box<AstStmt>,
+        cond: Box<AstExpr>,
+    },
+    For {
+        init: Option<Box<AstStmt>>,
+        cond: Option<Box<AstExpr>>,
+        incr: Option<Box<AstExpr>>,
+        body: Box<AstStmt>,
+    },
+    ForIn {
+        var: Box<AstExpr>,
+        collection: Box<AstExpr>,
+        body: Box<AstStmt>,
+    },
     Return(Option<Box<AstExpr>>),
     Goto(String),
     Label(String),
     Throw(Option<Box<AstExpr>>),
-    Try { try_block: Box<AstStmt>, catches: Vec<AstStmt>, finally_block: Option<Box<AstStmt>> },
-    Catch { param: CstParam, body: Box<AstStmt> },
+    Try {
+        try_block: Box<AstStmt>,
+        catches: Vec<AstStmt>,
+        finally_block: Option<Box<AstStmt>>,
+    },
+    Catch {
+        param: CstParam,
+        body: Box<AstStmt>,
+    },
     Finally(Box<AstStmt>),
-    Synchronized { lock: Box<AstExpr>, body: Box<AstStmt> },
+    Synchronized {
+        lock: Box<AstExpr>,
+        body: Box<AstStmt>,
+    },
     Autoreleasepool(Box<AstStmt>),
     NoArc(Box<AstStmt>),
     /// `@defer { ... }` — consumed by the defer pass (pipeline Step 3.9),
@@ -375,9 +682,20 @@ pub struct AstAsmOperand {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AstDeclKind {
-    Class, Method, Ivar, Property,
-    Function, Variable, Protocol,
-    Typedef, Struct, Union, Enum, Namespace, Asm, RawLine,
+    Class,
+    Method,
+    Ivar,
+    Property,
+    Function,
+    Variable,
+    Protocol,
+    Typedef,
+    Struct,
+    Union,
+    Enum,
+    Namespace,
+    Asm,
+    RawLine,
     ForwardClass,
 }
 
@@ -396,70 +714,70 @@ pub struct AstDecl {
 }
 
 #[derive(Debug, Clone)]
- pub enum AstDeclData {
-     Class {
-         cls_sym: Option<String>,
-         super_name: Option<String>,
-         /// Protocol names this class conforms to (`@interface X <P> ...`),
-         /// resolved to FQN by the elaborator. Used by the checker's protocol
-         /// conformance check (required methods must be implemented).
-         protocols: Vec<String>,
-         /// Declared generic type parameters in order (`@interface X<K, V>`
-         /// → ["K", "V"]). Codegen uses them to pair each instantiation's
-         /// type_args with the right Param sentinel (`/*K*/`, `/*V*/`) during
-         /// monomorphization; the checker reads them from the symbol table.
-         type_params: Vec<String>,
-         /// Generic bounds: (type-param name, bound name) pairs from
-         /// `@interface Box<T : Greetable>`. Consumed by the checker's
-         /// instantiation-point conformance check; codegen ignores them —
-         /// bounds produce no C (zero codegen, checker-only feature).
-         type_bounds: Vec<(String, String)>,
-         methods: Vec<AstDecl>,
-         ivars: Vec<AstDecl>,
-         properties: Vec<AstDecl>,
-         impl_vars: Vec<AstDecl>,
-         is_implementation: bool,
-         /// True for a category (`@implementation Dog (Tricks)`). A category
-         /// implementation must NOT claim class ownership (R2): its TU emits
-         /// only the method definitions, never the strong class metadata —
-         /// otherwise linking owner + category TUs fails with duplicate
-         /// symbols (probes/xcat P0). See docs/plans/categories_protocol_plan.md D1.
-         is_category: bool,
-     },
-     Method {
-         method_sym: Option<String>,
-         is_class_method: bool,
-         return_type: Option<Box<AstType>>,
-         params: Option<Box<CstParam>>,
-         has_variadic: bool,
-         body: Option<Box<AstStmt>>,
-         /// Trailing `throws` / `throws(T)` annotation from the declaration.
-         /// `None` = not annotated; `Some(T)` = `throws(T)`; `Some(void)` = bare
-         /// `throws` ("declared to throw, type unstated"). Compile-time only
-         /// (checker reconciles it against `@throw` stmts) — never emitted to C.
-         throws: Option<Box<AstType>>,
-         /// `async` return-type modifier (docs/plans/async_nptask_plan.md): set when
-         /// the declaration is spelled `async NPTask<T>`.
-         async_marker: bool,
-     },
- Ivar {
-          ivar_sym: Option<String>,
-          ivar_type: Option<Box<AstType>>,
-          is_weak: bool,
-      },
-     Property {
-         prop_sym: Option<String>,
-         prop_type: Option<Box<AstType>>,
-         getter: Option<String>,
-         setter: Option<String>,
-         is_readonly: bool,
-         is_weak: bool,
-         is_assign: bool,
-         is_retain: bool,
-         is_copy: bool,
-         is_nonatomic: bool,
-         is_dynamic: bool,
-     },
+pub enum AstDeclData {
+    Class {
+        cls_sym: Option<String>,
+        super_name: Option<String>,
+        /// Protocol names this class conforms to (`@interface X <P> ...`),
+        /// resolved to FQN by the elaborator. Used by the checker's protocol
+        /// conformance check (required methods must be implemented).
+        protocols: Vec<String>,
+        /// Declared generic type parameters in order (`@interface X<K, V>`
+        /// → ["K", "V"]). Codegen uses them to pair each instantiation's
+        /// type_args with the right Param sentinel (`/*K*/`, `/*V*/`) during
+        /// monomorphization; the checker reads them from the symbol table.
+        type_params: Vec<String>,
+        /// Generic bounds: (type-param name, bound name) pairs from
+        /// `@interface Box<T : Greetable>`. Consumed by the checker's
+        /// instantiation-point conformance check; codegen ignores them —
+        /// bounds produce no C (zero codegen, checker-only feature).
+        type_bounds: Vec<(String, String)>,
+        methods: Vec<AstDecl>,
+        ivars: Vec<AstDecl>,
+        properties: Vec<AstDecl>,
+        impl_vars: Vec<AstDecl>,
+        is_implementation: bool,
+        /// True for a category (`@implementation Dog (Tricks)`). A category
+        /// implementation must NOT claim class ownership (R2): its TU emits
+        /// only the method definitions, never the strong class metadata —
+        /// otherwise linking owner + category TUs fails with duplicate
+        /// symbols (probes/xcat P0). See docs/plans/categories_protocol_plan.md D1.
+        is_category: bool,
+    },
+    Method {
+        method_sym: Option<String>,
+        is_class_method: bool,
+        return_type: Option<Box<AstType>>,
+        params: Option<Box<CstParam>>,
+        has_variadic: bool,
+        body: Option<Box<AstStmt>>,
+        /// Trailing `throws` / `throws(T)` annotation from the declaration.
+        /// `None` = not annotated; `Some(T)` = `throws(T)`; `Some(void)` = bare
+        /// `throws` ("declared to throw, type unstated"). Compile-time only
+        /// (checker reconciles it against `@throw` stmts) — never emitted to C.
+        throws: Option<Box<AstType>>,
+        /// `async` return-type modifier (docs/plans/async_nptask_plan.md): set when
+        /// the declaration is spelled `async NPTask<T>`.
+        async_marker: bool,
+    },
+    Ivar {
+        ivar_sym: Option<String>,
+        ivar_type: Option<Box<AstType>>,
+        is_weak: bool,
+    },
+    Property {
+        prop_sym: Option<String>,
+        prop_type: Option<Box<AstType>>,
+        getter: Option<String>,
+        setter: Option<String>,
+        is_readonly: bool,
+        is_weak: bool,
+        is_assign: bool,
+        is_retain: bool,
+        is_copy: bool,
+        is_nonatomic: bool,
+        is_dynamic: bool,
+    },
     Function {
         func_sym: Option<String>,
         return_type: Option<Box<AstType>>,
@@ -481,7 +799,7 @@ pub struct AstDecl {
         async_marker: bool,
     },
     Variable {
-        name_span: Option<jeti_cst::SourceSpan>,
+        name_span: Option<tuzo_cst::SourceSpan>,
         var_type: Option<Box<AstType>>,
         init: Option<Box<AstExpr>>,
         is_static: bool,
@@ -494,7 +812,7 @@ pub struct AstDecl {
     Typedef {
         aliased_type: Option<Box<AstType>>,
         struct_fields: Vec<AstDecl>,
-        alias_span: Option<jeti_cst::SourceSpan>,
+        alias_span: Option<tuzo_cst::SourceSpan>,
     },
     Aggregate {
         fields: Vec<AstDecl>,
@@ -503,6 +821,8 @@ pub struct AstDecl {
         /// `struct` — and a `union U2 u;` *use* then mismatched its own
         /// definition. Must survive to codegen.
         is_union: bool,
+        /// `struct S;` forward declaration; `_Atomic(S)` must reject it.
+        is_forward: bool,
     },
     Enum {
         members: Vec<String>,

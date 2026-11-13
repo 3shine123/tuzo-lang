@@ -1,0 +1,8 @@
+#ifndef X4_LIB_HOT
+#define X4_LIB_HOT
+
+@interface Widget : NPObject
+- (int)size;
+@end
+
+#endif

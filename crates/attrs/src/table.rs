@@ -5,7 +5,7 @@
 //   - GCC:   https://gcc.gnu.org/onlinedocs/gcc/Attribute-Index.html
 //
 // Classification:
-//   COMMON_ATTRS     gcc AND clang both accept (usable in --backend=portable)
+//   COMMON_ATTRS     gcc AND clang both accept (usable in --backend=ptuzoble)
 //   CLANG_ONLY_ATTRS only clang accepts     (usable in --backend=clang)
 //   GCC_ONLY_ATTRS   only gcc accepts       (usable in --backend=gcc)
 // Attributes absent from the table are "unknown" — see attrs::classify.

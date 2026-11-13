@@ -1,6 +1,6 @@
 # 21_sort_descriptor — NPSortDescriptor + 多键排序
 
-`NPSortDescriptor` 是 ObjC `NSSortDescriptor` 的**无 KVC 子集**：Jeti 静态派发
+`NPSortDescriptor` 是 ObjC `NSSortDescriptor` 的**无 KVC 子集**：Tuzo 静态派发
 没有 `valueForKey:` 运行期查表，所以描述符不按 key 反射取值，而是持有调用方给的
 **比较块** `int (^)(id, id)`（语义同 `NPArray sortedArrayUsingComparator:`）。
 `key` 只是标签：进 description、帮调用方对齐多键次序，不参与取值。
@@ -20,5 +20,5 @@
 **诚实边界**（与 ObjC 的差异，非降级）：无 KVC，`+sortDescriptorWithKey:ascending:`
 只存标签；ObjC 的 `compare:` 选择子路径（运行期按名反射）不存在。
 
-实现要点：key 是 alloc-init 持有的 `NPString`（`jeti_release` 释放）；比较块按
+实现要点：key 是 alloc-init 持有的 `NPString`（`tuzo_release` 释放）；比较块按
 NPTimer 先例存 `id`（`_Block_copy` 持有），调用点强转。

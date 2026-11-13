@@ -1,4 +1,4 @@
-// unused-comparison family probe — clang side (mirror of unused_cmp_family.jeti).
+// unused-comparison family probe — clang side (mirror of unused_cmp_family.tuzo).
 //   clang -Wall -c tests/negative/c_std/unused_cmp_family.c -o /tmp/x.o
 int main(void) {
     int a = 1;

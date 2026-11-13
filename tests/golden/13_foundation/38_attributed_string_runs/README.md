@@ -1,6 +1,6 @@
 # 38_attributed_string_runs — 区间属性（run）写入
 
-**NPMutableAttributedString** (`include/Foundation/NPMutableAttributedString.hje/.jeti`)
+**NPMutableAttributedString** (`include/Foundation/NPMutableAttributedString.htu/.tuzo`)
 是 `NSMutableAttributedString` 的移植：同一串的不同区间可以带不同属性。
 基类 `NPAttributedString` 只读，写入全部走这个子类。
 

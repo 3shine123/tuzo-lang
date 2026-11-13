@@ -1,7 +1,7 @@
 # examples/04_soma-kernel/Makefile
-# Build a 32-bit protected-mode kernel from NASM + C + Jeti, bootable floppy image.
+# Build a 32-bit protected-mode kernel from NASM + C + Tuzo, bootable floppy image.
 
-JETIC   := ../../target/debug/jetic
+TUZOC   := ../../target/debug/tuzoc
 CC      := clang
 NASM    := nasm
 LD      := i686-elf-ld
@@ -9,7 +9,7 @@ OBJCOPY := i686-elf-objcopy
 
 CFLAGS   := -target i386-none-elf -m32 -ffreestanding -fno-builtin \
             -fno-stack-protector -fno-pic -fno-pie -mno-sse -mno-mmx \
-            -nostdlib -nostdinc -Iinclude -I../../include -D__JETI_FREESTANDING \
+            -nostdlib -nostdinc -Iinclude -I../../include -D__TUZO_FREESTANDING \
             -Wall -Wextra -Wno-unused-parameter -O2
 NASMFLAGS := -f elf32
 LDFLAGS  := -m elf_i386 -T linker.ld -nostdlib
@@ -28,16 +28,16 @@ $(BUILD)/%.o: kernel/%.c kernel/kernel.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-# ---------- Jeti -> C transpile ----------
-$(BUILD)/soma_core.c: jeti/soma_core.jeti
+# ---------- Tuzo -> C transpile ----------
+$(BUILD)/soma_core.c: tuzo/soma_core.tuzo
 	@mkdir -p $(BUILD)
-	$(JETIC) -rewrite-jeti -ffreestanding -o $@ $<
+	$(TUZOC) -rewrite-tuzo -ffreestanding -o $@ $<
 
 $(BUILD)/soma_core.o: $(BUILD)/soma_core.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-# ---------- bare-metal runtime (bump allocator: jeti_alloc/jeti_release) ----------
-$(BUILD)/runtime_freestanding.o: ../../include/jeti/runtime_freestanding.c
+# ---------- bare-metal runtime (bump allocator: tuzo_alloc/tuzo_release) ----------
+$(BUILD)/runtime_freestanding.o: ../../include/tuzo/runtime_freestanding.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -c -o $@ $<
 

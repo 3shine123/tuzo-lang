@@ -1,8 +1,8 @@
 [package]
-name = "jeti-cst-visit"
+name = "tuzo-cst-visit"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-jeti-cst = { path = "../cst" }
+tuzo-cst = { path = "../cst" }
