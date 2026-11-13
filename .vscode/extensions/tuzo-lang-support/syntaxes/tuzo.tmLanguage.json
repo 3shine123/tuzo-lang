@@ -3,6 +3,7 @@
   "scopeName": "source.tuzo",
   "fileTypes": [
     "tuzo",
+    "htu",
     "hot",
     "np",
     "nh"
@@ -784,8 +785,13 @@
     "c-control": {
       "patterns": [
         {
+          "comment": "`return` has its own scope so a theme can color it apart from the other control keywords (the C/C++ grammars do the same with keyword.control.c).",
+          "name": "keyword.control.return",
+          "match": "\\breturn\\b"
+        },
+        {
           "name": "keyword.control",
-          "match": "\\b(?:return|if|else|switch|case|default|while|do|for|break|continue|goto|sizeof)\\b"
+          "match": "\\b(?:if|else|switch|case|default|while|do|for|break|continue|goto|sizeof)\\b"
         }
       ]
     },
