@@ -137,17 +137,46 @@ fn poison_top_guard(cond_stack: &mut Vec<CondFrame>, c_out: &mut Vec<String>) {
     }
 }
 
-/// Split an `#if` directive head from its controlling expression. `#if 1`,
-/// `#if(1)` and `#if!defined(X)` are all valid C (§6.10.1), so only an
-/// identifier character may *not* follow `if` — that case (`#iffy`) is not a
-/// conditional directive at all. `#ifdef`/`#ifndef` are matched first.
-fn strip_if_directive(after: &str) -> Option<&str> {
-    let rest = after.strip_prefix("if")?;
-    match rest.chars().next() {
-        None => Some(rest),
-        Some(c) if !(c.is_ascii_alphanumeric() || c == '_') => Some(rest),
-        _ => None,
+/// Split an `#`-less directive line into its name and the text after it.
+///
+/// A directive name is a whole identifier: `#iffy` and `#elifdefX` are unknown
+/// directives, not `#if`/`#elifdef` followed by the rest of the word
+/// (C23 6.10.1). `#if 1`, `#if(1)` and `#if!defined(X)` still split into
+/// `("if", "1")`, `("if", "(1)")` and `("if", "!defined(X)")`.
+fn split_directive(after: &str) -> (&str, &str) {
+    let end = after
+        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+        .unwrap_or(after.len());
+    (&after[..end], after[end..].trim_start())
+}
+
+/// The macro name an `#ifdef`-family directive tests.
+///
+/// The operand is never macro-expanded and must be a single identifier; clang
+/// words the two failures "macro name missing" (no operand) and "macro name
+/// must be an identifier" (operand starts with something else). Extra tokens
+/// after the name are only a clang warning, so they are ignored.
+pub(crate) fn macro_name_operand(rest: &str) -> Result<&str, &'static str> {
+    let text = rest.trim_start();
+    match text.chars().next() {
+        None => Err("macro name missing"),
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {
+            let end = text
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(text.len());
+            Ok(&text[..end])
+        }
+        Some(_) => Err("macro name must be an identifier"),
     }
+}
+
+/// `macro_name_operand` with the directive's source position attached.
+fn macro_name_operand_at<'a>(
+    rest: &'a str,
+    file_path: &str,
+    line: u32,
+) -> Result<&'a str, String> {
+    macro_name_operand(rest).map_err(|message| format!("{}:{}: {}", file_path, line, message))
 }
 
 /// Recursively resolve #import and collect #include from a single file's content.
@@ -227,47 +256,40 @@ fn resolve_source(
             .iter()
             .all(|f| f.active);
 
-        // Conditional directives: #ifdef / #ifndef / #if / #elif / #else / #endif
+        // Conditional directives: #if / #ifdef / #ifndef / #elif / #elifdef /
+        // #elifndef / #else / #endif. The name is matched as a whole identifier
+        // so `#iffy` or `#elifdefX` stay unknown directives.
         if trimmed.starts_with('#') {
             let after = trimmed[1..].trim_start();
-            if let Some(rest) = after.strip_prefix("ifdef") {
-                let name = rest
-                    .trim()
-                    .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
-                let truthy = parent_active && (defined.contains(&name) || predefined_macro(&name));
-                cond_stack.push(CondFrame {
-                    active: truthy,
-                    any_met: truthy,
-                    guard_name: None,
-                    pending_define: None,
-                    else_seen: false,
-                    dirty: false,
-                });
-                continue;
-            } else if let Some(rest) = after.strip_prefix("ifndef") {
-                let name = rest
-                    .trim()
-                    .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
-                    .next()
-                    .unwrap_or("")
-                    .to_string();
-                let truthy = parent_active && !(defined.contains(&name) || predefined_macro(&name));
-                cond_stack.push(CondFrame {
-                    active: truthy,
-                    any_met: truthy,
+            let (command, rest) = split_directive(after);
+            if command == "ifdef" || command == "ifndef" {
+                // A directive inside a skipped parent group is not processed at
+                // all, operand included (same rule as clang).
+                let (truthy, guard_name) = if active {
+                    let name = macro_name_operand_at(rest, file_path, src_line)?;
+                    let is_defined = defined.contains(name) || predefined_macro(name);
+                    let truthy = is_defined == (command == "ifdef");
                     // Only an active singleton `#ifndef` can be preserved.
-                    guard_name: if truthy { Some(name) } else { None },
+                    (
+                        truthy,
+                        (command == "ifndef" && truthy).then(|| name.to_string()),
+                    )
+                } else {
+                    (false, None)
+                };
+                cond_stack.push(CondFrame {
+                    active: truthy,
+                    any_met: truthy,
+                    guard_name,
                     pending_define: None,
                     else_seen: false,
                     dirty: false,
                 });
                 continue;
-            } else if let Some(rest) = strip_if_directive(after) {
-                let expr = rest.trim();
-                let truthy = parent_active && eval_if_expr(expr, defined, tuzo_macros);
+            } else if command == "if" {
+                // A nested `#if` under a skipped group is not evaluated at all
+                // (clang accepts even a malformed expression there).
+                let truthy = active && eval_if_expr(rest.trim(), defined, tuzo_macros);
                 cond_stack.push(CondFrame {
                     active: truthy,
                     any_met: truthy,
@@ -277,46 +299,43 @@ fn resolve_source(
                     dirty: false,
                 });
                 continue;
-            } else if after.starts_with("elif") {
+            } else if command == "elif" || command == "elifdef" || command == "elifndef" {
                 // An `#elif` inside a self-guard candidate forces flattening.
                 poison_top_guard(cond_stack, c_out);
                 let frame = match cond_stack.last_mut() {
                     None => {
                         return Err(format!(
-                            "{}:{}: #elif without matching #if",
-                            file_path, src_line
+                            "{}:{}: #{} without matching #if",
+                            file_path, src_line, command
                         ))
                     }
                     Some(frame) => frame,
                 };
                 if frame.else_seen {
-                    return Err(format!("{}:{}: #elif after #else", file_path, src_line));
+                    return Err(format!(
+                        "{}:{}: #{} after #else",
+                        file_path, src_line, command
+                    ));
                 }
                 frame.dirty = true;
                 frame.guard_name = None;
-                if frame.any_met {
+                if frame.any_met || !parent_active {
+                    // A skipped group's `#elif` is not evaluated, so a malformed
+                    // operand there is not diagnosed either (clang's rule).
                     frame.active = false;
                 } else {
-                    let condition = if let Some(name) = after.strip_prefix("elifdef") {
-                        let name = name.trim();
-                        defined.contains(name) || predefined_macro(name)
-                    } else if let Some(name) = after.strip_prefix("elifndef") {
-                        let name = name.trim();
-                        !defined.contains(name) && !predefined_macro(name)
+                    let condition = if command == "elif" {
+                        eval_if_expr(rest.trim(), defined, tuzo_macros)
                     } else {
-                        let rest = after["elif".len()..].trim();
-                        let expr = rest
-                            .strip_prefix("if ")
-                            .or_else(|| rest.strip_prefix("if\t"))
-                            .unwrap_or(rest);
-                        eval_if_expr(expr.trim(), defined, tuzo_macros)
+                        let name = macro_name_operand_at(rest, file_path, src_line)?;
+                        let is_defined = defined.contains(name) || predefined_macro(name);
+                        is_defined == (command == "elifdef")
                     };
-                    let result = parent_active && condition;
-                    frame.active = result;
-                    frame.any_met = result;
+                    frame.active = condition;
+                    frame.any_met = condition;
                 }
                 continue;
-            } else if after.starts_with("else") {
+            } else if command == "else" {
                 // An `#else` inside a self-guard candidate forces flattening.
                 poison_top_guard(cond_stack, c_out);
                 let frame = match cond_stack.last_mut() {
@@ -336,7 +355,7 @@ fn resolve_source(
                 frame.guard_name = None;
                 frame.active = !frame.any_met;
                 continue;
-            } else if after.starts_with("endif") {
+            } else if command == "endif" {
                 if let Some(frame) = cond_stack.pop() {
                     if let Some(name) = frame.guard_name {
                         if !frame.dirty {

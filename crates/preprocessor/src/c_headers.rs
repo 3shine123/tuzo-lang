@@ -2,7 +2,7 @@
 // Rui Ueyama; distributed under the MIT license reproduced in LICENSE-CHIBICC.
 // Behavior is aligned with slimcc (the modern fork) for directives chibicc lacks:
 // `#elifdef`/`#elifndef`, `__has_include`, `#warning`, `#line`, and line markers.
-use crate::preprocessor::{column_regions_from, Preprocessor};
+use crate::preprocessor::{column_regions_from, macro_name_operand, Preprocessor};
 use tuzo_cpp::{self as cpp, MacroDef};
 use tuzo_cst::{ColumnRegion, SourceMap, SourceRegistry};
 use std::collections::{HashMap, HashSet};
@@ -326,13 +326,16 @@ impl HeaderPreprocessor<'_> {
             let failure = |message: &str| format!("{}:{}: {}", filename, line_number, message);
             match command {
                 "if" | "ifdef" | "ifndef" => {
+                    // A directive inside a skipped parent group is not
+                    // processed at all, operand included (clang's rule).
                     let truth = if !active {
                         false
                     } else if command == "if" {
                         self.condition(rest, path, next_dir)
                             .map_err(|e| failure(&e))?
                     } else {
-                        self.is_defined(rest) == (command == "ifdef")
+                        let name = macro_name_operand(rest).map_err(|m| failure(m))?;
+                        self.is_defined(name) == (command == "ifdef")
                     };
                     stack.push(Conditional {
                         parent: active,
@@ -352,7 +355,8 @@ impl HeaderPreprocessor<'_> {
                             self.condition(rest, path, next_dir)
                                 .map_err(|e| failure(&e))?
                         } else {
-                            self.is_defined(rest) == (command == "elifdef")
+                            let name = macro_name_operand(rest).map_err(|m| failure(m))?;
+                            self.is_defined(name) == (command == "elifdef")
                         };
                     frame.active = truth;
                     frame.taken |= truth;
@@ -904,6 +908,59 @@ mod tests {
             assert!(Preprocessor::process_c_header(source, "bad.h", &[], &[]).is_err());
             assert!(Preprocessor::process(source, "bad.tuzo", &[], &[]).is_err());
         }
+    }
+
+    #[test]
+    fn c23_conditional_operands_are_diagnosed_like_clang() {
+        for source in [
+            "#if 0\n#elifdef 1\n#endif\n",
+            "#if 0\n#elifndef\n#endif\n",
+            "#if 1\n#ifdef 1\n#endif\n",
+            "#if 1\n#ifndef\n#endif\n",
+        ] {
+            for result in [
+                Preprocessor::process_c_header(source, "bad.h", &[], &[]),
+                Preprocessor::process(source, "bad.tuzo", &[], &[]),
+            ] {
+                let error = result.err().expect(source);
+                assert!(
+                    error.contains("macro name missing")
+                        || error.contains("macro name must be an identifier"),
+                    "{source:?} -> {error}"
+                );
+            }
+        }
+
+        // Only a directive that is actually processed is checked: a skipped
+        // group's nested `#ifdef`, and an `#elif` after a taken branch, are
+        // skipped whole (clang accepts both).
+        for source in [
+            "#if 0\n#ifdef 1\n#endif\n#endif\n",
+            "#if 1\n#elifdef 1\n#endif\n",
+        ] {
+            assert!(
+                Preprocessor::process_c_header(source, "ok.h", &[], &[]).is_ok(),
+                "{source:?}"
+            );
+            assert!(
+                Preprocessor::process(source, "ok.tuzo", &[], &[]).is_ok(),
+                "{source:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn conditional_directive_names_are_whole_identifiers() {
+        // `#elifdefB` used to match the `#elifdef` prefix, so the branch looked
+        // selected whenever `B` was defined; it is an unknown directive.
+        let source = "#define B 1\n#if 0\nint a;\n#elifdefB\nint b;\n#endif\nint c;\n";
+        let result = Preprocessor::process(source, "boundary.tuzo", &[], &[]).unwrap();
+        assert!(!result.resolved_tuzo.contains("int b;"), "{}", result.resolved_tuzo);
+        assert!(result.resolved_tuzo.contains("int c;"));
+
+        // Likewise `#ifdefX` opens no conditional, so its `#endif` is stray.
+        let stray = Preprocessor::process("#define X 1\n#ifdefX\n#endif\n", "boundary.tuzo", &[], &[]);
+        assert!(stray.err().unwrap().contains("#endif without matching #if"));
     }
 
     #[test]
