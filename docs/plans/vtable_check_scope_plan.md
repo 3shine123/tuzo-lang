@@ -10,17 +10,17 @@ Foundation hello-world 现在是 **673 KB**（`-Wl,-dead_strip` 之后；关闭�
 | 组成 | 量 | 说明 |
 |---|---|---|
 | 客户端 TU 自身 | ~204 KB（`.o` 实测） | 53 个弱 stub vtable（每类约 300 槽 × 8 B ≈ 127 KB）+ 元数据 |
-| 被拉入的归档成员 | **51/51，一个不少** | `nm` 实测 52 个 `__jeti_vtable_layout_check` |
+| 被拉入的归档成员 | **51/51，一个不少** | `nm` 实测 52 个 `__tuzo_vtable_layout_check` |
 
-**地板价实验**：只把 `NPString.o` + `NPObject.o` 放进归档再链接，直接缺一堆符号——因为 `NPString.o` 自己的 KVC 包装表就引用了 `NPArray` 的方法（`jeti_kvc_wrap_NPMutableArray_count` 之类）。也就是说依赖闭包会收敛到整个 Foundation，**这不是"链了没人用的代码"，是引用真的存在**。
+**地板价实验**：只把 `NPString.o` + `NPObject.o` 放进归档再链接，直接缺一堆符号——因为 `NPString.o` 自己的 KVC 包装表就引用了 `NPArray` 的方法（`tuzo_kvc_wrap_NPMutableArray_count` 之类）。也就是说依赖闭包会收敛到整个 Foundation，**这不是"链了没人用的代码"，是引用真的存在**。
 
 ## 2. 根因：客户端对"它见到的每个类"都建立了引用
 
-纯声明客户端（`#import <Foundation/Foundation.hje>`）会为伞头里**每一个**类发出三样东西：
+纯声明客户端（`#import <Foundation/Foundation.htu>`）会为伞头里**每一个**类发出三样东西：
 
-1. **弱 stub vtable 实例** `JETI_VTABLE_$_X` —— 槽位里逐个引用该类的方法符号；
-2. **`NPClass` tentative 定义** `NPClass JETI_CLASS_$_X;`（零值，等待库里强定义赢得弱合并）；
-3. **布局校验调用** `jeti_verify_vtable_layout((&JETI_VTABLE_$_X)->__sig, …)`，在每 TU 的构造函数里对**每个**类各来一次。
+1. **弱 stub vtable 实例** `TUZO_VTABLE_$_X` —— 槽位里逐个引用该类的方法符号；
+2. **`NPClass` tentative 定义** `NPClass TUZO_CLASS_$_X;`（零值，等待库里强定义赢得弱合并）；
+3. **布局校验调用** `tuzo_verify_vtable_layout((&TUZO_VTABLE_$_X)->__sig, …)`，在每 TU 的构造函数里对**每个**类各来一次。
 
 三者叠加 = 对全部 51 个归档成员建立强引用 → 链接器必须全部拉入。**dead_strip 救不了**，因为引用是真实的、不是死代码。
 
@@ -35,7 +35,7 @@ Foundation hello-world 现在是 **673 KB**（`-Wl,-dead_strip` 之后；关闭�
 - 以该类为**接收者**的消息发送（`[Foo bar]` / `[foo baz]` 其中 `foo` 的静态类型链含 `Foo`）；
 - **类对象引用**：`[Foo alloc]`、`[Foo class]`、`Foo *x` 声明（声明本身不构成派发，可选）；
 - **ivar/成员**访问该类型的对象；
-- 该类出现在 **protocol 一致性表**或 KVC 表里（`JETI_KVC_$_X` 的宿主）。
+- 该类出现在 **protocol 一致性表**或 KVC 表里（`TUZO_KVC_$_X` 的宿主）。
 
 判定的实现位置在 codegen 之前（`pipeline.rs` 已有 `collect_public_methods` / `collect_owned_classes` 这类 AST 扫描的先例），产出一个 `used_classes: HashSet<String>` 传给 codegen。
 
@@ -53,7 +53,7 @@ Foundation hello-world 现在是 **673 KB**（`-Wl,-dead_strip` 之后；关闭�
 ### 3.4 两个必须实测的边角
 
 1. **`id` 派发角落**：TU 只通过 `id` 派发（无具名类）——必须有代表类兜底，否则漏检。探针要覆盖。
-2. **无 owner 的类**：今天靠 `NPClass` tentative 定义 + 弱 stub 让"只声明、无实现"的类仍能链接（`tests/golden/01_basics/hello.jeti` 的 `Student` 这类纯数据类）。若把"未用类"的 stub 也一并去掉，这类形状会从"运行期崩"变成"链接期报错"——**这是行为变化，需要逐案确认**，必要时只收窄"校验调用"，保留 tentative 定义不动（收益略小但风险最低）。
+2. **无 owner 的类**：今天靠 `NPClass` tentative 定义 + 弱 stub 让"只声明、无实现"的类仍能链接（`tests/golden/01_basics/hello.tuzo` 的 `Student` 这类纯数据类）。若把"未用类"的 stub 也一并去掉，这类形状会从"运行期崩"变成"链接期报错"——**这是行为变化，需要逐案确认**，必要时只收窄"校验调用"，保留 tentative 定义不动（收益略小但风险最低）。
 
 > 项目原则是"漏报可接受、误报不可"。本方案在守卫维度上是**有意收窄**（少校验一些类），但通过 3.3 的论证保证"全局不一致仍必报"，因此不违反该原则；3.4-2 的链接期变化是唯一需要用户拍板的语义取舍。
 
@@ -89,6 +89,6 @@ Foundation hello-world 现在是 **673 KB**（`-Wl,-dead_strip` 之后；关闭�
 
 ## 7. 明确不做
 
-- 不动 `struct jeti_vtable` 的"每 TU 统一布局"模型（那是 `id` 派发能力的来源）。
+- 不动 `struct tuzo_vtable` 的"每 TU 统一布局"模型（那是 `id` 派发能力的来源）。
 - 不为省体积改动态链接（见 §7.2 的已知问题）。
 - 不做符号剥离（`strip`/`-Wl,-x` 相对 dead_strip 仅再省 2–3%，却牺牲可调试性，与 `source_locations_debug_lsp_plan.md` 的调试方向冲突）。

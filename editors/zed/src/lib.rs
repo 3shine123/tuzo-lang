@@ -1,8 +1,8 @@
 use zed_extension_api as zed;
 
-struct JetiExtension;
+struct TuzoExtension;
 
-/// Resolve the `jeti-lsp` binary for the workspace, mirroring the VS Code
+/// Resolve the `tuzo-lsp` binary for the workspace, mirroring the VS Code
 /// extension: the workspace's own `target/debug` / `target/release` builds
 /// win, then `$PATH`.
 ///
@@ -10,9 +10,9 @@ struct JetiExtension;
 ///
 /// * `std::fs` is unusable — the WIT surface has no `stat`, and
 ///   `Path::exists()` silently returns `false` for a file that does exist on
-///   the host. That made an earlier version fall back to a bare `jeti-lsp`,
+///   the host. That made an earlier version fall back to a bare `tuzo-lsp`,
 ///   which Zed resolved inside its own extension work directory
-///   (`extensions/work/jeti/jeti-lsp`), where nothing is installed.
+///   (`extensions/work/tuzo/tuzo-lsp`), where nothing is installed.
 /// * `Worktree::read_text_file` accepts only paths *relative to the worktree
 ///   root* — an absolute path raises `absolute path not allowed`. So the
 ///   probes below are relative, and the absolute command path is built from
@@ -21,7 +21,7 @@ struct JetiExtension;
 /// The probe target is the empty `.cargo-lock` cargo writes into every
 /// profile directory (text, so readable); `Cargo.toml` is the fallback for a
 /// worktree whose ignore rules hide `target/`, pointing at the standard
-/// `cargo build -p jeti-lsp` output.
+/// `cargo build -p tuzo-lsp` output.
 fn resolve_server(worktree: &zed::Worktree) -> String {
     let root = worktree.root_path();
     for profile in ["debug", "release"] {
@@ -29,25 +29,25 @@ fn resolve_server(worktree: &zed::Worktree) -> String {
             .read_text_file(&format!("target/{profile}/.cargo-lock"))
             .is_ok()
         {
-            return format!("{root}/target/{profile}/jeti-lsp");
+            return format!("{root}/target/{profile}/tuzo-lsp");
         }
     }
     if worktree.read_text_file("Cargo.toml").is_ok() {
-        return format!("{root}/target/debug/jeti-lsp");
+        return format!("{root}/target/debug/tuzo-lsp");
     }
     // A globally installed server, or Zed's own work-directory convention
     // (which at least reports the missing binary accurately).
     worktree
-        .which("jeti-lsp")
-        .unwrap_or_else(|| "jeti-lsp".to_string())
+        .which("tuzo-lsp")
+        .unwrap_or_else(|| "tuzo-lsp".to_string())
 }
 
-impl zed::Extension for JetiExtension {
+impl zed::Extension for TuzoExtension {
     fn new() -> Self {
-        JetiExtension
+        TuzoExtension
     }
 
-    /// Launch `jeti-lsp` with the workspace's include paths, matching the VS
+    /// Launch `tuzo-lsp` with the workspace's include paths, matching the VS
     /// Code client's defaults (`include`, then the workspace root). The server
     /// also reads `compile_flags.txt` itself, so per-project flags need no
     /// editor-specific wiring.
@@ -70,4 +70,4 @@ impl zed::Extension for JetiExtension {
     }
 }
 
-zed::register_extension!(JetiExtension);
+zed::register_extension!(TuzoExtension);

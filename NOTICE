@@ -1,8 +1,57 @@
-Jeti — a C-superset systems language with Objective-C-style message dispatch
+Tuzo — a C-superset systems language with Objective-C-style message dispatch
 Copyright 2026 3shine123
 
-This product includes the Jeti compiler (jetic), the Jeti runtime
-(libjeti.a), and the Jeti Foundation library (libjetifoundation.a),
-developed as part of the Jeti language project.
+This product includes the Tuzo compiler (tuzoc), the Tuzo runtime
+(libtuzo.a), and the Tuzo Foundation library (libtuzofoundation.a),
+developed as part of the Tuzo language project.
 
 The async/await semantics are modeled on Swift's concurrency design.
+
+Clang reference notice
+
+The C11 `_Atomic` lexer, parser, declaration-specifier, AST, semantic-boundary,
+and type-printing behavior implemented in this project was informed by the
+corresponding source in the local LLVM Project checkout:
+
+  /Users/cactus/Desktop/llvm-project/clang
+  LLVM revision: 8e8d8275f59dfb334be9b67d9929b92e09f4b1c1
+
+Reference areas included Clang's token definitions, ParseDecl.cpp,
+DeclSpec.h/.cpp, SemaType.cpp (`BuildAtomicType` and atomic qualifiers),
+TypeBase.h, ASTContext.cpp, TypePrinter.cpp, and the related atomic tests.
+This project does not copy Clang source code; the reference was used to align
+the parser/type-layer split and semantic boundaries.
+
+chibicc reference notice
+
+The C header include handling in crates/preprocessor/src/c_headers.rs is
+adapted into Rust from chibicc preprocess.c (search_include_paths,
+read_include_filename, include_file, and the include/conditional directive
+branches of preprocess2), and tokenize.c (newline normalization, backslash
+continuations, and comment handling), Copyright (c) 2019 Rui Ueyama. Tuzo's existing macro
+expander and conditional expression evaluator are reused by the adaptation.
+chibicc is distributed under the MIT license, reproduced in LICENSE-CHIBICC.
+
+Cuik reference notice
+
+The local `/Users/cactus/Desktop/Cuik` checkout is used as a design and
+behavior reference for modular frontend/backend boundaries and IR integration.
+Its LICENSE.txt is MIT, Copyright (c) 2024 Yasser Arguelles Snape. No Cuik
+implementation code is included in Tuzo.
+
+slimcc reference notice
+
+The local `/Users/cactus/Desktop/slimcc` checkout is the primary behavioral
+reference for C header self-parsing and modern C semantics: C23 parsing, type
+semantics, preprocessing (including `__has_include`, `#elifdef`), and tests.
+chibicc remains the attribution source for code already adapted into
+crates/preprocessor/src/c_headers.rs; later behavior should follow slimcc
+where the two differ. Its LICENSE is MIT, Copyright (c) 2019 Rui Ueyama and
+2023-2026 Hsiang-Ying Fu. No slimcc implementation code is included in Tuzo.
+
+The LLVM Project and Clang are distributed under the Apache License 2.0 with
+LLVM Exceptions. The applicable license texts are available in the referenced
+checkout at:
+
+  /Users/cactus/Desktop/llvm-project/clang/LICENSE.TXT
+  /Users/cactus/Desktop/llvm-project/llvm/LICENSE.TXT

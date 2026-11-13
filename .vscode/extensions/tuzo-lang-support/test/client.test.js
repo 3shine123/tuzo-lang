@@ -1,15 +1,15 @@
 'use strict';
 
 /**
- * Drives `lsp-client.js` against the real `jeti-lsp` binary, the way the
+ * Drives `lsp-client.js` against the real `tuzo-lsp` binary, the way the
  * extension drives it — no VS Code needed, because the transport layer has no
  * `vscode` import. This is the end-to-end check that the extension's half of
  * the wiring works: open a buffer, get diagnostics, edit it clean, close it.
  *
- *   cargo build -p jeti-lsp
- *   node .vscode/extensions/jeti-lang-support/test/client.test.js
+ *   cargo build -p tuzo-lsp
+ *   node .vscode/extensions/tuzo-lang-support/test/client.test.js
  *
- * `JETI_LSP=/path/to/jeti-lsp` overrides the binary under test.
+ * `TUZO_LSP=/path/to/tuzo-lsp` overrides the binary under test.
  */
 
 const assert = require('assert');
@@ -18,10 +18,10 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
-const { JetiLanguageClient } = require('../lsp-client');
+const { TuzoLanguageClient } = require('../lsp-client');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const SERVER = process.env.JETI_LSP || path.join(REPO_ROOT, 'target', 'debug', 'jeti-lsp');
+const SERVER = process.env.TUZO_LSP || path.join(REPO_ROOT, 'target', 'debug', 'tuzo-lsp');
 
 /** Latest diagnostics per uri plus waiters, so a publish that lands before the
  *  assertion still counts. */
@@ -59,13 +59,13 @@ function createFeed() {
 
 async function main() {
   if (!fs.existsSync(SERVER)) {
-    console.error(`FAIL: no server at ${SERVER} — run "cargo build -p jeti-lsp" first (or set JETI_LSP)`);
+    console.error(`FAIL: no server at ${SERVER} — run "cargo build -p tuzo-lsp" first (or set TUZO_LSP)`);
     process.exitCode = 1;
     return;
   }
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jeti-lsp-vscode-'));
-  const file = path.join(dir, 'probe.jeti');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tuzo-lsp-vscode-'));
+  const file = path.join(dir, 'probe.tuzo');
   const broken = 'int main(void) { return 0 }\n';
   fs.writeFileSync(file, broken);
   const uri = pathToFileURL(file).toString();
@@ -73,7 +73,7 @@ async function main() {
   const feed = createFeed();
   const logs = [];
   let refreshes = 0;
-  const client = new JetiLanguageClient({
+  const client = new TuzoLanguageClient({
     command: SERVER,
     args: ['--include', path.join(REPO_ROOT, 'include')],
     cwd: REPO_ROOT,
@@ -100,7 +100,7 @@ async function main() {
       [':', '(', ',', '-'],
       'expected completion on selector colons, argument lists, and method prefixes',
     );
-    assert.strictEqual(init.serverInfo.name, 'jeti-lsp');
+    assert.strictEqual(init.serverInfo.name, 'tuzo-lsp');
     console.log('ok  initialize handshake');
 
     // didOpen → publishDiagnostics with the syntax error at line 0, char 25:
@@ -113,7 +113,7 @@ async function main() {
     // The editor shows a sentence: first letter uppercase. The terminal keeps
     // clang's lowercase wording (see `sentence_case` in crates/lsp/src/lib.rs).
     assert.match(first.message, /Expected ';'/);
-    assert.strictEqual(first.source, 'jeti');
+    assert.strictEqual(first.source, 'tuzo');
     console.log(`ok  didOpen → ${reported.length} diagnostic(s): ${first.message}`);
 
     // A syntactically valid buffer still publishes the editor's -Wall family.

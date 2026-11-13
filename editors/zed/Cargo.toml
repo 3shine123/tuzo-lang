@@ -1,5 +1,5 @@
 [package]
-name = "zed-jeti"
+name = "zed-tuzo"
 version = "0.1.0"
 edition = "2021"
 
@@ -9,5 +9,5 @@ crate-type = ["cdylib"]
 [dependencies]
 zed_extension_api = "0.7.0"
 
-# Standalone wasm extension — deliberately outside the jeti-lang workspace.
+# Standalone wasm extension — deliberately outside the tuzo-lang workspace.
 [workspace]

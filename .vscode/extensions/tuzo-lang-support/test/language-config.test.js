@@ -14,11 +14,11 @@
  *     `decreaseIndentPattern` re-indents that line, walking further up past
  *     increase-matching ancestors to find the parent level.
  *
- * Jeti/ObjC style: `@interface` / `@implementation` / `@protocol` and the
+ * Tuzo/ObjC style: `@interface` / `@implementation` / `@protocol` and the
  * `- ()` / `+ ()` members sit at the SAME indentation, so those directives must
  * not increase the indent; `@namespace` is a real block and does.
  *
- *   node .vscode/extensions/jeti-lang-support/test/language-config.test.js
+ *   node .vscode/extensions/tuzo-lang-support/test/language-config.test.js
  */
 
 const assert = require('assert');
@@ -99,11 +99,11 @@ function check(name, fn) {
 
 check('@interface / @implementation / @protocol do not increase the indent', () => {
   for (const line of [
-    '@interface Foo : jeti_root',
-    '@interface Foo : jeti_root <NPCopying>',
+    '@interface Foo : tuzo_root',
+    '@interface Foo : tuzo_root <NPCopying>',
     '@implementation Foo',
     '@protocol Actuator',
-    '    @interface Inner : jeti_root',
+    '    @interface Inner : tuzo_root',
   ]) {
     assert.ok(!increase.test(line), `must not indent after: ${line}`);
   }
@@ -116,7 +116,7 @@ check('@namespace still increases the indent', () => {
 
 check('braces, parens and method headers still increase the indent', () => {
   for (const line of [
-    '@interface Foo : jeti_root {',
+    '@interface Foo : tuzo_root {',
     '- (id)init {',
     'if (x) {',
     'int f(int a,',
@@ -141,7 +141,7 @@ check('@end keeps the indent it inherited; @endnamespace closes the block', () =
 check('top-level class: members flush with @interface', () => {
   assert.deepStrictEqual(
     typeDocument([
-      '@interface Foo : jeti_root',
+      '@interface Foo : tuzo_root',
       '- (instancetype)init;',
       '- (void)dealloc;',
       '@end',
@@ -152,7 +152,7 @@ check('top-level class: members flush with @interface', () => {
       '@end',
     ]),
     [
-      '@interface Foo : jeti_root',
+      '@interface Foo : tuzo_root',
       '- (instancetype)init;',
       '- (void)dealloc;',
       '@end',
@@ -177,13 +177,13 @@ check('@namespace indents everything inside it exactly once', () => {
     typeDocument([
       '@namespace Board',
       '// ── @interface ──',
-      '@interface Servo : jeti_root {',
+      '@interface Servo : tuzo_root {',
       'int _pin;',
       '}',
       '@property int angle;',
       '- (int)angle;',
       '@end',
-      '@interface Other : jeti_root',
+      '@interface Other : tuzo_root',
       '- (void)x;',
       '@end',
       '@endnamespace',
@@ -191,13 +191,13 @@ check('@namespace indents everything inside it exactly once', () => {
     [
       '@namespace Board',
       '    // ── @interface ──',
-      '    @interface Servo : jeti_root {',
+      '    @interface Servo : tuzo_root {',
       '        int _pin;',
       '    }',
       '    @property int angle;',
       '    - (int)angle;',
       '    @end',
-      '    @interface Other : jeti_root',
+      '    @interface Other : tuzo_root',
       '    - (void)x;',
       '    @end',
       '@endnamespace',
@@ -208,7 +208,7 @@ check('@namespace indents everything inside it exactly once', () => {
 check('ivars indent under the brace, @end returns to the class level', () => {
   assert.deepStrictEqual(
     typeDocument([
-      '@interface Foo : jeti_root {',
+      '@interface Foo : tuzo_root {',
       'int a;',
       'int b;',
       '}',
@@ -216,7 +216,7 @@ check('ivars indent under the brace, @end returns to the class level', () => {
       '@end',
     ]),
     [
-      '@interface Foo : jeti_root {',
+      '@interface Foo : tuzo_root {',
       '    int a;',
       '    int b;',
       '}',

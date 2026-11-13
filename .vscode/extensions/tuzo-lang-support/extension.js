@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * VS Code glue for `jeti-lsp`.
+ * VS Code glue for `tuzo-lsp`.
  *
  * Everything protocol-shaped lives in `lsp-client.js` (no `vscode` import, so
  * `test/client.test.js` can drive it against the real server). This file only:
@@ -11,16 +11,16 @@
  *   - renders `publishDiagnostics` into a DiagnosticCollection.
  *
  * Diagnostics are the compiler's own (`Pipeline::analyze`), so what shows up
- * here is what `jetic` reports on the command line.
+ * here is what `tuzoc` reports on the command line.
  */
 
 const fs = require('fs');
 const path = require('path');
 const vscode = require('vscode');
-const { JetiLanguageClient } = require('./lsp-client');
+const { TuzoLanguageClient } = require('./lsp-client');
 
-const LANGUAGE_ID = 'jeti';
-const JETI_EXTENSIONS = ['.jeti', '.hje'];
+const LANGUAGE_ID = 'tuzo';
+const TUZO_EXTENSIONS = ['.tuzo', '.htu'];
 
 /** LSP severity numbers → VS Code's enum. */
 const SEVERITY = new Map([
@@ -30,7 +30,7 @@ const SEVERITY = new Map([
   [4, vscode.DiagnosticSeverity.Hint],
 ]);
 
-/** @type {JetiLanguageClient | null} */
+/** @type {TuzoLanguageClient | null} */
 let client = null;
 /** @type {vscode.DiagnosticCollection | null} */
 let collection = null;
@@ -47,7 +47,7 @@ function log(message) {
 }
 
 /**
- * The status bar item clangd's extension shows ("clangd: idle") — for jeti:
+ * The status bar item clangd's extension shows ("clangd: idle") — for tuzo:
  * which server state the editor is in and which file the analysis belongs to.
  * Never an error indicator: diagnostics live in the Problems panel; this only
  * answers "is the language server alive and watching this file".
@@ -55,9 +55,9 @@ function log(message) {
 function ensureStatus() {
   if (status) return status;
   status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
-  status.name = 'jeti-lsp';
-  status.tooltip = 'jeti-lsp language server';
-  status.command = 'jeti.showServerLog';
+  status.name = 'tuzo-lsp';
+  status.tooltip = 'tuzo-lsp language server';
+  status.command = 'tuzo.showServerLog';
   status.hide();
   return status;
 }
@@ -65,23 +65,23 @@ function ensureStatus() {
 function setServerStatus(phase, detail) {
   const bar = ensureStatus();
   bar.text = detail
-    ? `$(sync~spinner) jeti-lsp: ${phase} · ${detail}`
-    : `$(sync~spinner) jeti-lsp: ${phase}`;
+    ? `$(sync~spinner) tuzo-lsp: ${phase} · ${detail}`
+    : `$(sync~spinner) tuzo-lsp: ${phase}`;
   bar.show();
 }
 
-function hideStatusIfNoJetiTab() {
+function hideStatusIfNoTuzoTab() {
   const active = vscode.window.activeTextEditor;
-  if (active && isJetiDocument(active.document)) return;
+  if (active && isTuzoDocument(active.document)) return;
   status?.hide();
 }
 
 function refreshStatusForActiveTab() {
   const active = vscode.window.activeTextEditor;
-  if (!active || !isJetiDocument(active.document)) {
-    // Not a jeti/hje tab: the item has nothing to say about the file under
+  if (!active || !isTuzoDocument(active.document)) {
+    // Not a tuzo/hot tab: the item has nothing to say about the file under
     // the cursor — hide it instead of showing the previous file's state.
-    hideStatusIfNoJetiTab();
+    hideStatusIfNoTuzoTab();
     return;
   }
   if (!client) {
@@ -97,21 +97,21 @@ function baseName(p) {
   return p.split('/').pop().split('\\').pop();
 }
 
-function isJetiDocument(document) {
+function isTuzoDocument(document) {
   if (document.languageId === LANGUAGE_ID) return true;
   const path_ = document.uri.fsPath;
-  return JETI_EXTENSIONS.some((ext) => path_.endsWith(ext));
+  return TUZO_EXTENSIONS.some((ext) => path_.endsWith(ext));
 }
 
 function settings() {
-  const config = vscode.workspace.getConfiguration('jeti');
+  const config = vscode.workspace.getConfiguration('tuzo');
   return {
-    serverPath: config.get('serverPath') || 'jeti-lsp',
+    serverPath: config.get('serverPath') || 'tuzo-lsp',
     searchPaths: config.get('searchPaths') || ['include', '.'],
     // The build switches that change diagnostics. The editor has to agree with
     // the build, or it reports errors for code the compiler accepts (a legacy
     // MRC file's manual `release` is an ARC error under the compiler's
-    // defaults, and none at all with `-fno-jeti-arc`).
+    // defaults, and none at all with `-fno-tuzo-arc`).
     arc: config.get('arc') !== false,
     flags: config.get('arguments') || [],
   };
@@ -127,7 +127,7 @@ function workspaceRoot() {
  *
  * An explicit path setting (absolute, or relative to the workspace folder) is
  * used as given. A bare name means "the server": this repository's own build
- * output wins so `F5` in the Jeti repo just works, otherwise the name is left
+ * output wins so `F5` in the Tuzo repo just works, otherwise the name is left
  * for the OS to resolve on `PATH`.
  */
 function resolveServerPath(serverPath, root) {
@@ -136,7 +136,7 @@ function resolveServerPath(serverPath, root) {
     return path.isAbsolute(serverPath) ? serverPath : path.join(root || '.', serverPath);
   }
   if (root) {
-    for (const candidate of ['target/debug/jeti-lsp', 'target/release/jeti-lsp']) {
+    for (const candidate of ['target/debug/tuzo-lsp', 'target/release/tuzo-lsp']) {
       const full = path.join(root, candidate);
       if (fs.existsSync(full)) return full;
     }
@@ -163,12 +163,12 @@ function toDiagnostic(diagnostic) {
     diagnostic.message || '',
     SEVERITY.get(diagnostic.severity) ?? vscode.DiagnosticSeverity.Error,
   );
-  converted.source = diagnostic.source || 'jeti';
+  converted.source = diagnostic.source || 'tuzo';
   return converted;
 }
 
 function toDocumentSymbol(symbol) {
-  // Jeti's AST carries one extent per declaration, so the "whole" and the
+  // Tuzo's AST carries one extent per declaration, so the "whole" and the
   // "selected" range are the same thing.
   const range = toRange(symbol.range);
   const converted = new vscode.DocumentSymbol(
@@ -261,13 +261,13 @@ async function start() {
   const command = resolveServerPath(serverPath, root);
   const args = [];
   for (const dir of searchPaths) args.push('--include', resolveSearchPath(dir, root));
-  // A project's own flags, in jetic's spelling (`-eh legacy`, `-fno-checker`, …).
+  // A project's own flags, in tuzoc's spelling (`-eh legacy`, `-fno-checker`, …).
   args.push(...flags);
-  if (!arc) args.push('-fno-jeti-arc');
+  if (!arc) args.push('-fno-tuzo-arc');
   const rootUri = root ? vscode.Uri.file(root).toString() : null;
 
   setServerStatus('starting');
-  client = new JetiLanguageClient({
+  client = new TuzoLanguageClient({
     command, args, cwd: root, onDiagnostics: publish, onLog: log,
     // The server asks for a re-pull after every analysis flush: a fetch that
     // raced the first analysis cached empty tokens, and only this makes the
@@ -277,16 +277,16 @@ async function start() {
   try {
     const result = await client.start({ rootUri });
     const info = result?.serverInfo || {};
-    log(`jeti-lsp started: ${command} ${args.join(' ')} (${info.name || 'jeti-lsp'} ${info.version || ''})`);
+    log(`tuzo-lsp started: ${command} ${args.join(' ')} (${info.name || 'tuzo-lsp'} ${info.version || ''})`);
     refreshStatusForActiveTab();
     return true;
   } catch (error) {
     client.kill();
     client = null;
     setServerStatus('stopped');
-    log(`jeti-lsp failed to start: ${error.message}`);
+    log(`tuzo-lsp failed to start: ${error.message}`);
     vscode.window.showWarningMessage(
-      `Jeti: language server failed to start (${error.message}). Build it with "cargo build -p jeti-lsp" or set "jeti.serverPath".`,
+      `Tuzo: language server failed to start (${error.message}). Build it with "cargo build -p tuzo-lsp" or set "tuzo.serverPath".`,
     );
     return false;
   }
@@ -297,7 +297,7 @@ async function stop() {
   client = null;
   if (!running) return;
   await running.stop().catch(() => running.kill());
-  if (status && vscode.window.activeTextEditor && isJetiDocument(vscode.window.activeTextEditor.document)) {
+  if (status && vscode.window.activeTextEditor && isTuzoDocument(vscode.window.activeTextEditor.document)) {
     setServerStatus('stopped');
   }
 }
@@ -317,11 +317,11 @@ function restart() {
       await start();
       refreshStatusForActiveTab();
     })
-    .catch((error) => log(`jeti restart failed: ${error.message}`));
+    .catch((error) => log(`tuzo restart failed: ${error.message}`));
   return pendingRestart;
 }async function activate(context) {
-  output = vscode.window.createOutputChannel('Jeti');
-  collection = vscode.languages.createDiagnosticCollection('jeti');
+  output = vscode.window.createOutputChannel('Tuzo');
+  collection = vscode.languages.createDiagnosticCollection('tuzo');
   // Fired when the server asks for a semantic-tokens re-pull; handed to the
   // provider registration below as its change event.
   semanticTokensChanged = new vscode.EventEmitter();
@@ -400,10 +400,10 @@ function restart() {
     // editor shows nothing, however many hints the server would return.
     vscode.languages.registerInlayHintsProvider(LANGUAGE_ID, {
       provideInlayHints: async (document, range) => {
-        // `jeti.inlayHints: false` — this editor never asks; the server-side
-        // `-fno-inlay-hints` flag (compile_flags.txt / jeti.arguments) is the
+        // `tuzo.inlayHints: false` — this editor never asks; the server-side
+        // `-fno-inlay-hints` flag (compile_flags.txt / tuzo.arguments) is the
         // project-wide switch that answers every client with an empty set.
-        if (!client || !vscode.workspace.getConfiguration("jeti").get("inlayHints", true)) return [];
+        if (!client || !vscode.workspace.getConfiguration("tuzo").get("inlayHints", true)) return [];
         const hints = await client.inlayHints(document.uri.toString(), {
           start: { line: range.start.line, character: range.start.character },
           end: { line: range.end.line, character: range.end.character },
@@ -412,7 +412,7 @@ function restart() {
       },
     }),
     vscode.workspace.onDidOpenTextDocument((document) => {
-      if (client && isJetiDocument(document)) {
+      if (client && isTuzoDocument(document)) {
         client.openDocument(document.uri.toString(), document.getText());
         refreshStatusForActiveTab();
       }
@@ -423,13 +423,13 @@ function restart() {
     // desynchronized server-side copy is dropped, freezing the diagnostics on
     // stale content. A full replacement can never desync.
     vscode.workspace.onDidChangeTextDocument((event) => {
-      if (!client || !isJetiDocument(event.document)) return;
+      if (!client || !isTuzoDocument(event.document)) return;
       client.changeDocument(event.document.uri.toString(), [
         { text: event.document.getText() },
       ]);
     }),
     vscode.workspace.onDidCloseTextDocument((document) => {
-      if (client && isJetiDocument(document)) {
+      if (client && isTuzoDocument(document)) {
         client.closeDocument(document.uri.toString());
       }
       collection?.delete(document.uri);
@@ -473,20 +473,20 @@ function restart() {
   }
 
   // Status bar + tab tracking. The active-editor hook fires on tab switch,
-  // so switching to a .jeti/.hje tab shows the file the analysis belongs to
+  // so switching to a .tuzo/.htu tab shows the file the analysis belongs to
   // and switching away hides the item — the same behavior clangd's
   // "clangd: idle" item has for C files.
   const bar = ensureStatus();
   context.subscriptions.push(bar);
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor(() => {
-      // Switching away from a jeti/hje tab hides the item — the same behavior
+      // Switching away from a tuzo/hot tab hides the item — the same behavior
       // clangd's "clangd: idle" item has for non-C files.
-      hideStatusIfNoJetiTab();
+      hideStatusIfNoTuzoTab();
       if (!client) return;
       refreshStatusForActiveTab();
     }),
-    vscode.commands.registerCommand('jeti.showServerLog', () => output?.show()),
+    vscode.commands.registerCommand('tuzo.showServerLog', () => output?.show()),
   );
 
   const started = await start();
@@ -495,8 +495,8 @@ function restart() {
   // before bailing out, so a settings change can revive a failed server.
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration(async (event) => {
-      if (event.affectsConfiguration('jeti')) {
-        log('jeti settings changed — restarting the language server');
+      if (event.affectsConfiguration('tuzo')) {
+        log('tuzo settings changed — restarting the language server');
         await restart();
       }
     }),
@@ -507,7 +507,7 @@ function restart() {
 
   // Documents already open when the extension activated.
   for (const document of vscode.workspace.textDocuments) {
-    if (client && isJetiDocument(document)) {
+    if (client && isTuzoDocument(document)) {
       client.openDocument(document.uri.toString(), document.getText());
     }
   }

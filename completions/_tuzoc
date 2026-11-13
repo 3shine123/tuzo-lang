@@ -1,17 +1,17 @@
-#compdef jetic
+#compdef tuzoc
 
-_jetic() {
+_tuzoc() {
     if [[ $CURRENT -eq 2 ]]; then
         if [[ $PREFIX == -* ]]; then
             _arguments \
                 '-Werror[promote warnings to errors]' \
-                '-emit-bridge-header[emit a C bridge header for calling Jeti from C]' \
-                '-rewrite-jeti[transpile to C only (no link)]' \
+                '-emit-bridge-header[emit a C bridge header for calling Tuzo from C]' \
+                '-rewrite-tuzo[transpile to C only (no link)]' \
                 '-v[show verbose transpilation info]' \
                 '--verbose[show verbose transpilation info]' \
                 '--version[print version and exit]' \
-                '-fjeti-arc[enable ARC (default)]' \
-                '-fno-jeti-arc[disable ARC (MRC)]' \
+                '-ftuzo-arc[enable ARC (default)]' \
+                '-fno-tuzo-arc[disable ARC (MRC)]' \
                 '-fno-checker[skip type checking]' \
                 '-eh[exception backend: checked (default) or legacy/sjlj (setjmp/longjmp rollback)]' \
                 '-ffreestanding[bare-metal/freestanding output]' \
@@ -29,7 +29,7 @@ _jetic() {
                 '-asm[link a real assembly file (repeatable)]' \
                 '-arch[target arch]'
         else
-            _values 'jetic command' 'run'
+            _values 'tuzoc command' 'run'
             _files
         fi
         return

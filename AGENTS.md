@@ -1,7 +1,7 @@
-# AGENTS.md — Jeti Language Project
+# AGENTS.md — Tuzo Language Project
 
 > **Read first:** `docs/plans/architecture.md` is the single source of truth for the current
-> architecture (pipeline, `.hje`/`.jeti` semantics, Foundation modes, owner/strong/weak
+> architecture (pipeline, `.htu`/`.tuzo` semantics, Foundation modes, owner/strong/weak
 > metadata, vtable rules, EH backends). This file covers layout, commands, and the
 > rules code changes must follow.
 > **Source locations / debugging / LSP plan:** `docs/plans/source_locations_debug_lsp_plan.md`
@@ -22,31 +22,31 @@ version (`transpiler/`) is **gone** — the compiler is entirely Rust under `cra
 ## Project Layout
 
 ```text
-jeti-lang/
+tuzo-lang/
 ├── crates/                  # Rust workspace — the compiler
 │   ├── lexer/ parser/ cst/ cst_visit/ elaborator/ binder/   # front end
 │   ├── checker/             # type checker (default on)
 │   ├── codegen/             # AST → C99
 │   ├── arc/ eh/ async/ defer/ pattern/ trace/               # lowering passes (pipeline order)
 │   ├── ownership/ preprocessor/ cpp/ symbol/ ast/ attrs/ cfg/ layout/
-│   ├── lsp/                 # jeti-lsp: LSP server (stdio JSON-RPC, diagnostics)
-│   └── jetic/               # CLI driver + pipeline (main.rs, pipeline.rs)
-├── .vscode/extensions/jeti-lang-support/   # VS Code extension: grammar + LSP client
+│   ├── lsp/                 # tuzo-lsp: LSP server (stdio JSON-RPC, diagnostics)
+│   └── tuzoc/               # CLI driver + pipeline (main.rs, pipeline.rs)
+├── .vscode/extensions/tuzo-lang-support/   # VS Code extension: grammar + LSP client
 │                            #   (extension.js glue, lsp-client.js transport, test/ node harness)
 ├── include/
-│   ├── jeti/                # runtime.h / runtime.c / runtime_freestanding.c
-│   └── Foundation/          # 9 classes, each as a .hje (decl) + .jeti (impl) pair,
-│                            #   plus Foundation.hje (decl umbrella) and
-│                            #   Foundation.jeti (self-contained umbrella)
+│   ├── tuzo/                # runtime.h / runtime.c / runtime_freestanding.c
+│   └── Foundation/          # 9 classes, each as a .htu (decl) + .tuzo (impl) pair,
+│                            #   plus Foundation.htu (decl umbrella) and
+│                            #   Foundation.tuzo (self-contained umbrella)
 ├── tests/
 │   ├── multi_tu/            # 12 cross-TU scenarios (vtable/metadata rules)
 │   ├── eh_diff/ eh_matrix/ arc_order/ strong_metadata/ arc_intern/
-│   ├── golden/              # .jeti + expected .out pairs
+│   ├── golden/              # .tuzo + expected .out pairs
 │   ├── stress/              # baremetal / hosted / interop (own runners)
-│   └── *.jeti                 # individual integration programs
-├── compile_flags.txt        # editor flags (jeti-lsp, clangd-style); shipped fully
+│   └── *.tuzo                 # individual integration programs
+├── compile_flags.txt        # editor flags (tuzo-lsp, clangd-style); shipped fully
 │                            #   commented — see its header before touching it
-├── tools/build-foundation-lib.sh   # → target/foundation/libjetifoundation.a
+├── tools/build-foundation-lib.sh   # → target/foundation/libtuzofoundation.a
 ├── test_all.py              # full integration suite (test_all.sh = parallel wrapper)
 ├── docs/                    # plans/ (architecture.md — start here), archive/ (history)
 └── ROADMAP.md               # what is actually not done yet
@@ -54,79 +54,92 @@ jeti-lang/
 
 ## File Extension Convention
 
-- **`.hje`** — Jeti header: declarations (`@interface`, `@protocol`, typedefs, structs).
+- **`.htu`** — Tuzo header: declarations (`@interface`, `@protocol`, typedefs, structs).
   Inlined by the preprocessor via `#import`, never compiled directly.
-- **`.jeti`** — Jeti implementation: `@implementation`, functions, `int main`.
+- **`.tuzo`** — Tuzo implementation: `@implementation`, functions, `int main`.
   Two uses: compiled as its own translation unit (multi-TU mode), or inlined via
   `#import` (self-contained mode).
-- `#import` of `.hje`/`.jeti` is a jeti import; `#include` of `.h`/`.c` passes through to
-  the C compiler verbatim. `.hje` (not `.h`) avoids colliding with C/ObjC system headers.
-- jetic always defines `__JETI__`; headers shared with plain C compilers guard
-  jeti-only syntax with `#ifdef __JETI__` / `#else`.
-- A `.hje` consumed in multi-TU mode must keep **full struct layouts** (ivar section) —
-  Jeti is a C superset, so `@public` ivars, struct fields, and member function pointers
+- `#import` supports both Tuzo and C headers. `.htu`/`.tuzo` imports are inlined;
+  C header imports/includes are retained for generated C and recursively parsed by
+  the Rust header index (partial: typedef names feed the parser; extern function
+  prototypes, non-static objects and enum constants feed the checker as declared
+  names). Header `#import` is once-only by canonical path. `.htu` avoids
+  C/ObjC system-header collisions.
+- tuzoc always defines `__TUZO__`; headers shared with plain C compilers guard
+  tuzo-only syntax with `#ifdef __TUZO__` / `#else`.
+- A `.htu` consumed in multi-TU mode must keep **full struct layouts** (ivar section) —
+  Tuzo is a C superset, so `@public` ivars, struct fields, and member function pointers
   require clients to see the layout. Do not treat opaque structs as the default rule.
 
 ## Build & Test Commands
 
 ```bash
-cargo build                      # debug jetic → target/debug/jetic (test_all uses this)
+cargo build                      # debug tuzoc → target/debug/tuzoc (test_all uses this)
 cargo build --release
 cargo test --workspace           # Rust unit tests
 
-./test_all.sh -j4                # full integration suite (wraps test_all.py; JETIC= overrides binary)
+./test_all.sh -j8                # full integration suite (wraps test_all.py; TUZOC= overrides
+                                 # binary). ALWAYS -j8 — never -j4.
 ./tests/multi_tu/run_multi_tu.sh
 ./tests/eh_matrix/run_eh_matrix.sh
-./tests/eh_diff/run_eh_diff.sh           # JETIC= must be an absolute path
+./tests/eh_diff/run_eh_diff.sh           # TUZOC= must be an absolute path
 ./tests/strong_metadata/run_strong_metadata_test.sh
 ./tests/arc_intern/run_arc_intern_test.sh
 
-cargo build -p jeti-lsp          # → target/debug/jeti-lsp (LSP server over stdio)
-cargo test -p jeti-lsp           # server unit tests + a real subprocess stdio session
+cargo build -p tuzo-lsp          # → target/debug/tuzo-lsp (LSP server over stdio)
+cargo test -p tuzo-lsp           # server unit tests + a real subprocess stdio session
 
-node .vscode/extensions/jeti-lang-support/test/client.test.js     # extension transport ↔ jeti-lsp
-node .vscode/extensions/jeti-lang-support/test/extension.test.js  # VS Code glue, stubbed `vscode`
-node .vscode/extensions/jeti-lang-support/test/language-config.test.js  # Enter/indent rules
+node .vscode/extensions/tuzo-lang-support/test/client.test.js     # extension transport ↔ tuzo-lsp
+node .vscode/extensions/tuzo-lang-support/test/extension.test.js  # VS Code glue, stubbed `vscode`
+node .vscode/extensions/tuzo-lang-support/test/language-config.test.js  # Enter/indent rules
 ./tools/run-vscode-extension.sh  # Extension Development Host with the extension loaded
 
-./tools/build-foundation-lib.sh  # build target/foundation/libjetifoundation.a once
+./tools/build-foundation-lib.sh  # build target/foundation/libtuzofoundation.a once
                                  # (FOUNDATION_SHARED=1 also emits a .dylib/.so/.dll;
                                  #  experimental — see docs/plans/architecture.md §7.2)
+
+# Debugger adapter over the -np-map sidecar (docs/plans/source_locations_debug_lsp_plan.md 阶段 6):
+tuzoc map info    app.tuzo.map                     # what the map covers; STALE if C changed
+tuzoc map to-tuzo app.tuzo.map app.c:120           # generated C line  -> .tuzo/.htu file:line
+tuzoc map to-c    app.tuzo.map src/main.tuzo:42    # Tuzo breakpoint   -> every generated C site
+#   --json for tool integration; exit 0 = answer, 1 = no answer/stale sidecar, 2 = usage.
+#   LLDB front end: `command script import tools/tuzo_lldb.py`, then
+#   tuzo-load / tuzo-breakpoint <path:line> / tuzo-frame(s) / tuzo-hook on|off.
 ```
 
 ## Naming Conventions (used across all docs)
 
-- Project: **Jeti**; compiler binary: **jetic**; runtime lib: **libjeti.a**;
-  Foundation library: **libjetifoundation.a**.
+- Project: **Tuzo**; compiler binary: **tuzoc**; runtime lib: **libtuzo.a**;
+  Foundation library: **libtuzofoundation.a**.
 - Classes keep the NP prefix: `NPObject`, `NPString`, `NPArray`, …
   The prefix comes from **"Nupa"**, the project's original working name before it
-  became Jeti. It is deliberately decoupled from the language name — language
-  renames must NOT touch `NP*` class names (breaking `.jeti` files, bridge headers,
-  `JETI_CLASS_$_NP*` symbols for zero gain). Same for lib names: `libjeti.a` /
-  `libjetifoundation.a` (not libjetia*, a legacy spelling that was removed).
-- Mode names: **self-contained / unity mode** (`#import <Foundation/Foundation.jeti>`) and
-  **precompiled Foundation / multi-TU mode** (`#import <Foundation/Foundation.hje>` +
-  auto-linked `libjetifoundation.a`) — the recommended mode for real projects.
+  became Tuzo. It is deliberately decoupled from the language name — language
+  renames must NOT touch `NP*` class names (breaking `.tuzo` files, bridge headers,
+  `TUZO_CLASS_$_NP*` symbols for zero gain). Same for lib names: `libtuzo.a` /
+  `libtuzofoundation.a` (not libtuzoa*, a legacy spelling that was removed).
+- Mode names: **self-contained / unity mode** (`#import <Foundation/Foundation.tuzo>`) and
+  **precompiled Foundation / multi-TU mode** (`#import <Foundation/Foundation.htu>` +
+  auto-linked `libtuzofoundation.a`) — the recommended mode for real projects.
 - TU roles: **owner TU** (its main file holds the class's `@implementation`) and
-  **declaration-only client** (imports `.hje` only). Historical synonyms
+  **declaration-only client** (imports `.htu` only). Historical synonyms
   (`decl-only`, `pure header`, `P3 header`) are deprecated.
 
 ## Multi-TU / Metadata / Vtable Constraints (iron laws)
 
 1. **Owner rule (R2):** the TU whose **main file** holds `@implementation X` emits
-   X's metadata (`JETI_VTABLE_$_X`, `JETI_CLASS_$_X`, getClass, …) as **strong**
+   X's metadata (`TUZO_VTABLE_$_X`, `TUZO_CLASS_$_X`, getClass, …) as **strong**
    symbols; declaration-only clients emit **weak stubs**. Two main-file
    implementations of the same class fail at link time with a duplicate symbol —
    by design. `-fstrong-metadata` **does not exist**; ownership is derived.
 2. **vtable layout (R1):** `[public segment]` = methods declared in the expanded
-   `#import` set (shared `.hje`), sorted; `[private segment]` = methods only in this
+   `#import` set (shared `.htu`), sorted; `[private segment]` = methods only in this
    TU's main file, appended at the end. Public-segment offsets are identical in all
    TUs. **Private methods only dispatch inside their owner TU** — cross-TU methods
-   must be declared in the shared `.hje`.
+   must be declared in the shared `.htu`.
 3. **`__sig` (R3):** the startup layout-signature check covers the **public segment
    only**; private tail differences are legal. A mismatch aborts loudly (never
    silently misdispatches).
-4. **`jeti_metaInit`** is an idempotent compat backfill for self-contained umbrella
+4. **`tuzo_metaInit`** is an idempotent compat backfill for self-contained umbrella
    builds only; owner/multi-TU paths rely on statically initialized `NPClass`
    metadata and do **not** call it.
 5. **Static dispatch:** there is no `objc_msgSend`. All message sends compile to
@@ -141,10 +154,18 @@ node .vscode/extensions/jeti-lang-support/test/language-config.test.js  # Enter/
 9. **Generics:** compile-time monomorphization is the primary model; bare container
    spellings keep erased-compat behavior (warning, not error).
 
+## Compiler References
+
+- `/Users/cactus/Desktop/Cuik` is an MIT-licensed architecture reference for a modular C frontend and optional IR/backend pipeline. Its README describes the C frontend (`libCuik`) and backend (`tb`) as separately buildable; `docs/STRUCTURE.txt` shows preprocessing, parsing, semantic analysis, and IR generation boundaries. Consult it when designing Tuzo's future multi-backend/IR interfaces. Learn the boundaries and behavior; do not copy implementation code.
+- `/Users/cactus/Desktop/slimcc` is an MIT-licensed C implementation reference, forked from chibicc and substantially extended. Its README reports support from C89 through C23, with C2Y work in progress; inspect its parser, type system, preprocessor, and tests for C23 behavior and compatibility cases. It is the **primary behavioral reference for C header self-parsing** (chibicc is only the attribution source for code already translated in `crates/preprocessor/src/c_headers.rs`); prefer slimcc when the two differ. Use it for behavioral alignment and tests, not as a source to copy.
+- Preserve the applicable MIT notices and source attribution if any code is ever adapted. No Cuik or slimcc implementation code is currently included in Tuzo.
+
 ## Rules for Code Changes
 
-- **C superset iron law:** Jeti must remain a C superset. Never break legal C or
-  existing jeti syntax while adding checks; C-level warnings only add diagnostics,
+- **ASCII paths and commands:** Do not use Cyrillic characters in source text, test fixtures,
+  shell commands, or file paths. Spell Tuzo source extensions using ASCII letters only.
+- **C superset iron law:** Tuzo must remain a C superset. Never break legal C or
+  existing tuzo syntax while adding checks; C-level warnings only add diagnostics,
   never change parsing paths.
 - **Verify before claiming done:** judge "feature works / not implemented" with a
   minimal probe first (past "not implemented" verdicts were disproven by probes);
@@ -152,7 +173,7 @@ node .vscode/extensions/jeti-lang-support/test/language-config.test.js  # Enter/
   `./test_all.sh`, `multi_tu`, plus the affected specialized suite). Never mark an
   unverified fix complete.
 - **Debug via generated C:** first step for miscompiles is
-  `jetic -rewrite-jeti file.jeti -o file.c` and reading the C. `-asm` must come after
+  `tuzoc -rewrite-tuzo file.tuzo -o file.c` and reading the C. `-asm` must come after
   `run` on the command line.
 - **Parser discipline:** a failed `consume()` must not advance (it would eat the next
   declaration's first token); avoid positional line-number surgery when editing
@@ -161,10 +182,10 @@ node .vscode/extensions/jeti-lang-support/test/language-config.test.js  # Enter/
   it — that shape is a message send (`[recv sel]`), which is what lets a missing
   `;` on the previous line report *that* mistake instead of a subscript cascade
   (`bracket_opens_a_message_send`).
-- **Do not resurrect deleted things:** `Foundation.decl.hje`, `make-decl-headers.sh`,
-  and `-fstrong-metadata` are gone on purpose. `Foundation.hje` = declarations only,
-  `Foundation.jeti` = self-contained umbrella.
-- **auto-link gating:** jetic auto-links `libjetifoundation.a` only for
+- **Do not resurrect deleted things:** `Foundation.decl.htu`, `make-decl-headers.sh`,
+  and `-fstrong-metadata` are gone on purpose. `Foundation.htu` = declarations only,
+  `Foundation.tuzo` = self-contained umbrella.
+- **auto-link gating:** tuzoc auto-links `libtuzofoundation.a` only for
   declaration-only clients (source-level transitive `#import` scan decides); a TU
   that inlines Foundation implementations is skipped on purpose — do not "simplify"
   this to a generated-C text heuristic (two such heuristics were already falsified).
@@ -173,7 +194,7 @@ node .vscode/extensions/jeti-lang-support/test/language-config.test.js  # Enter/
   see `docs/plans/architecture.md` §7.2 before touching this.
 - **Source location preservation:** when adding or changing AST/HIR nodes or lowering
   passes, preserve their source origin. New synthesized nodes should be marked or
-  documented as synthetic and retain the originating Jeti span when one exists.
+  documented as synthetic and retain the originating Tuzo span when one exists.
   Do not add a parallel line-number/source-map mechanism: follow
   `docs/plans/source_locations_debug_lsp_plan.md` and keep diagnostics, generated-C mappings,
   LSP, and debugger support on the shared SourceSpan/SourceMap model.

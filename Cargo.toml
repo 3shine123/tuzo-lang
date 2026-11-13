@@ -12,6 +12,8 @@ members = [
     "crates/elaborator",
     "crates/cfg",
     "crates/layout",
+    "crates/tuir",
+    "crates/tuir_builder",
     "crates/ownership",
     "crates/arc",
     "crates/async",
@@ -23,6 +25,6 @@ members = [
     "crates/preprocessor",
     "crates/cpp",
     "crates/attrs",
-    "crates/jetic",
+    "crates/tuzoc",
     "crates/lsp",
 ]

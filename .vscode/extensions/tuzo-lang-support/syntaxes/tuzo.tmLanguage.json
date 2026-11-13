@@ -1,7 +1,9 @@
 {
-  "name": "Jeti",
-  "scopeName": "source.jeti",
+  "name": "Tuzo",
+  "scopeName": "source.tuzo",
   "fileTypes": [
+    "tuzo",
+    "hot",
     "np",
     "nh"
   ],
@@ -34,7 +36,7 @@
       "include": "#objc-at-property"
     },
     {
-      "include": "#jeti-at-await"
+      "include": "#tuzo-at-await"
     },
     {
       "include": "#objc-at-selector"
@@ -49,13 +51,13 @@
       "include": "#objc-at-exception"
     },
     {
-      "include": "#jeti-at-defer"
+      "include": "#tuzo-at-defer"
     },
     {
-      "include": "#jeti-soft-keywords"
+      "include": "#tuzo-soft-keywords"
     },
     {
-      "include": "#jeti-noarc"
+      "include": "#tuzo-noarc"
     },
     {
       "include": "#objc-at-synchronized"
@@ -79,7 +81,7 @@
       "include": "#using-decl"
     },
     {
-      "include": "#jeti-assume-markers"
+      "include": "#tuzo-assume-markers"
     },
     {
       "include": "#objc-types"
@@ -134,11 +136,11 @@
     "comments": {
       "patterns": [
         {
-          "name": "comment.line.double-slash.jeti",
+          "name": "comment.line.double-slash.tuzo",
           "match": "//.*$"
         },
         {
-          "name": "comment.block.jeti",
+          "name": "comment.block.tuzo",
           "begin": "/\\*",
           "end": "\\*/"
         }
@@ -147,7 +149,7 @@
     "preprocessor": {
       "patterns": [
         {
-          "name": "meta.preprocessor.include.jeti",
+          "name": "meta.preprocessor.include.tuzo",
           "match": "^\\s*(#\\s*(?:import|include))\\s+([<\"])([^>\"]*)([>\"])",
           "captures": {
             "1": {
@@ -166,7 +168,7 @@
         },
         {
           "comment": "Function-like #define: the macro name stays unscoped (clang-objc renders it plain) and the parameter list gets variable.parameter.preprocessor (italic in most themes). The replacement body falls through to the top-level patterns so operators/strings/numbers inside it still highlight.",
-          "name": "meta.preprocessor.macro.function-like.jeti",
+          "name": "meta.preprocessor.macro.function-like.tuzo",
           "match": "^\\s*(#\\s*define)\\s+([A-Za-z_][A-Za-z0-9_]*)\\(([^)]*)\\)",
           "captures": {
             "1": {
@@ -179,7 +181,7 @@
         },
         {
           "comment": "Object-like #define: name unscoped, body falls through.",
-          "name": "meta.preprocessor.macro.jeti",
+          "name": "meta.preprocessor.macro.tuzo",
           "match": "^\\s*(#\\s*define)\\s+([A-Za-z_][A-Za-z0-9_]*)\\b",
           "captures": {
             "1": {
@@ -189,7 +191,7 @@
         },
         {
           "comment": "#pragma mark: only the directive colors; the description stays plain (clang-objc keeps it out of any keyword scope).",
-          "name": "meta.preprocessor.pragma.mark.jeti",
+          "name": "meta.preprocessor.pragma.mark.tuzo",
           "match": "^\\s*(#\\s*pragma)\\s+(mark)\\b(.*)$",
           "captures": {
             "1": {
@@ -275,7 +277,7 @@
     "objc-at-interface": {
       "patterns": [
         {
-          "name": "meta.interface-or-protocol.jeti",
+          "name": "meta.interface-or-protocol.tuzo",
           "begin": "(@interface)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
           "beginCaptures": {
             "1": {
@@ -305,7 +307,7 @@
               "include": "#objc-at-property"
             },
             {
-              "include": "#jeti-at-await"
+              "include": "#tuzo-at-await"
             },
             {
               "include": "#objc-at-selector"
@@ -335,7 +337,7 @@
     "objc-at-implementation": {
       "patterns": [
         {
-          "name": "meta.implementation.jeti",
+          "name": "meta.implementation.tuzo",
           "begin": "(@implementation)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
           "beginCaptures": {
             "1": {
@@ -377,7 +379,7 @@
               "include": "#objc-at-property"
             },
             {
-              "include": "#jeti-at-await"
+              "include": "#tuzo-at-await"
             },
             {
               "include": "#objc-at-selector"
@@ -392,10 +394,10 @@
               "include": "#objc-at-exception"
             },
             {
-              "include": "#jeti-at-defer"
+              "include": "#tuzo-at-defer"
             },
             {
-              "include": "#jeti-soft-keywords"
+              "include": "#tuzo-soft-keywords"
             },
             {
               "include": "#method-signature"
@@ -413,7 +415,7 @@
               "include": "#memory-management"
             },
             {
-              "include": "#jeti-noarc"
+              "include": "#tuzo-noarc"
             },
             {
               "include": "#c-types"
@@ -464,14 +466,14 @@
     "objc-at-property": {
       "patterns": [
         {
-          "name": "meta.property-directive.jeti",
-          "begin": "(@property)\\s*",
+          "name": "meta.property-directive.tuzo",
+          "begin": "((@)property)\\s*",
           "beginCaptures": {
-            "1": {
-              "name": "keyword.other.property.objc"
-            }
+            "1": { "name": "storage.type.objc" },
+            "2": { "name": "punctuation.definition.storage.type.objc" }
           },
           "end": "(?=;|$)",
+          "contentName": "meta.property.objc",
           "patterns": [
             {
               "include": "#objc-property-attrs"
@@ -492,7 +494,7 @@
         }
       ]
     },
-    "jeti-at-await": {
+    "tuzo-at-await": {
       "patterns": [
         {
           "name": "keyword.control.await",
@@ -503,7 +505,7 @@
     "objc-at-selector": {
       "patterns": [
         {
-          "name": "meta.selector.jeti",
+          "name": "meta.selector.tuzo",
           "begin": "(@selector)\\s*(\\()",
           "beginCaptures": {
             "1": {
@@ -548,12 +550,12 @@
     "objc-at-exception": {
       "patterns": [
         {
-          "name": "keyword.control.exception",
+          "name": "storage.type.objc",
           "match": "@(?:try|catch|finally|throw)\\b"
         }
       ]
     },
-    "jeti-at-defer": {
+    "tuzo-at-defer": {
       "patterns": [
         {
           "name": "keyword.control.defer",
@@ -561,7 +563,7 @@
         }
       ]
     },
-    "jeti-soft-keywords": {
+    "tuzo-soft-keywords": {
       "patterns": [
         {
           "name": "keyword.control.async",
@@ -569,7 +571,7 @@
         }
       ]
     },
-    "jeti-noarc": {
+    "tuzo-noarc": {
       "patterns": [
         {
           "name": "keyword.control.noarc",
@@ -596,16 +598,22 @@
     "objc-at-protocol-spec": {
       "patterns": [
         {
-          "name": "keyword.control.protocol-specification",
-          "match": "@(?:required|optional)\\b"
+          "name": "storage.type.objc",
+          "match": "(@)(?:required|optional)\\b",
+          "captures": {
+            "1": { "name": "punctuation.definition.storage.type.objc" }
+          }
         }
       ]
     },
     "objc-at-dynamic-synthesize": {
       "patterns": [
         {
-          "name": "keyword.other.property.directive",
-          "match": "@(?:dynamic|synthesize)\\b"
+          "name": "storage.type.objc",
+          "match": "(@)(?:dynamic|synthesize)\\b",
+          "captures": {
+            "1": { "name": "punctuation.definition.storage.type.objc" }
+          }
         }
       ]
     },
@@ -620,7 +628,7 @@
     "namespace-decl": {
       "patterns": [
         {
-          "name": "meta.namespace.jeti",
+          "name": "meta.namespace.tuzo",
           "begin": "(@namespace)\\s+([A-Za-z_][A-Za-z0-9_]*(?:::\\s*[A-Za-z_][A-Za-z0-9_]*)*)",
           "beginCaptures": {
             "1": {
@@ -687,12 +695,12 @@
     },
     "objc-property-attrs": {
       "comment": "clang objective-c.tmLanguage: keyword.other.property.attribute.objc covers the property attribute list AND the bare nullability words in property position (one rule, same scope).",
-      "name": "keyword.other.property.attribute.jeti",
+      "name": "keyword.other.property.attribute.objc",
       "match": "\\b(getter|setter|readonly|readwrite|assign|retain|copy|nonatomic|atomic|strong|weak|nonnull|nullable|null_resettable|null_unspecified|class|direct)\\b"
     },
     "objc-protocol-qualifiers": {
-      "comment": "clang objective-c.tmLanguage: storage.modifier.protocol.objc, included only by the 'method' rule (return type + parameter types). Jeti mirrors that: the include lives solely in method-signature's meta.return-type/meta.argument-type, so ivar nullability stays plain exactly as in clang. The __nullable/__nonnull spellings render the same and join the same class.",
-      "name": "storage.modifier.protocol.jeti",
+      "comment": "clang objective-c.tmLanguage: storage.modifier.protocol.objc, included only by the 'method' rule (return type + parameter types). Tuzo mirrors that: the include lives solely in method-signature's meta.return-type/meta.argument-type, so ivar nullability stays plain exactly as in clang. The __nullable/__nonnull spellings render the same and join the same class.",
+      "name": "storage.modifier.protocol.tuzo",
       "match": "\\b(in|out|inout|oneway|bycopy|byref|nonnull|nullable|_Nonnull|_Nullable|_Null_unspecified|__nullable|__nonnull|__unsafe_unretained)\\b"
     },
     "memory-management": {
@@ -723,7 +731,7 @@
       "comment": "clang objective-c.tmLanguage.json: 调用名按 entity.name.function.objc 命名，整体 meta.function-call；排除表与控制关键字一致，另排除全大写宏名（宏名由预处理规则着红）。",
       "patterns": [
         {
-          "name": "meta.function-call.jeti",
+          "name": "meta.function-call.tuzo",
           "match": "(?<![\\w$])(?!(?:while|for|do|if|else|switch|catch|return|sizeof|typeof|__typeof__|alignof|__alignof__|asm|__asm__|case|default|goto|and|or|not)\\s*\\()(?![A-Z_][A-Z0-9_]*\\s*\\()([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
           "captures": {
             "1": {
@@ -852,7 +860,7 @@
     "block-syntax": {
       "patterns": [
         {
-          "name": "meta.block-literal.jeti",
+          "name": "meta.block-literal.tuzo",
           "match": "\\^(?:\\s*(?:void|int|char|float|double|long|short|unsigned|signed|id|BOOL)\\b)?\\s*\\(",
           "captures": {
             "0": {
@@ -978,9 +986,9 @@
         }
       ]
     },
-    "jeti-assume-markers": {
-      "comment": "clangd colors NS_ASSUME_NONNULL_BEGIN/END uses via the `macro` semantic token (its TextMate grammar has zero ASSUME hits - verified). In Jeti the markers are true syntax (parser nonnull-region toggle, parser.rs parse_declaration), not macros, so the grammar carries the equivalent color with clang's functional-macro scope family.",
-      "name": "entity.name.function.preprocessor.jeti-foundation",
+    "tuzo-assume-markers": {
+      "comment": "clangd colors NS_ASSUME_NONNULL_BEGIN/END uses via the `macro` semantic token (its TextMate grammar has zero ASSUME hits - verified). In Tuzo the markers are true syntax (parser nonnull-region toggle, parser.rs parse_declaration), not macros, so the grammar carries the equivalent color with clang's functional-macro scope family.",
+      "name": "entity.name.function.preprocessor.tuzo-foundation",
       "match": "\\b(NP_ASSUME_NONNULL_BEGIN|NP_ASSUME_NONNULL_END|NS_ASSUME_NONNULL_BEGIN|NS_ASSUME_NONNULL_END)\\b"
     }
   }

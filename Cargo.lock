@@ -142,216 +142,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
-name = "jeti-arc"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cfg",
- "jeti-cst",
- "jeti-ownership",
-]
-
-[[package]]
-name = "jeti-ast"
-version = "0.1.0"
-dependencies = [
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-async"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-binder"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cst",
- "jeti-lexer",
- "jeti-parser",
- "jeti-symbol",
-]
-
-[[package]]
-name = "jeti-cfg"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
-]
-
-[[package]]
-name = "jeti-checker"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cst",
- "jeti-symbol",
-]
-
-[[package]]
-name = "jeti-codegen"
-version = "0.1.0"
-dependencies = [
- "attrs",
- "jeti-ast",
- "jeti-cst",
- "jeti-elaborator",
- "jeti-ownership",
- "jeti-symbol",
-]
-
-[[package]]
-name = "jeti-cpp"
-version = "0.1.0"
-
-[[package]]
-name = "jeti-cst"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "jeti-cst-visit"
-version = "0.1.0"
-dependencies = [
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-defer"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-eh"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-elaborator"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-binder",
- "jeti-cst",
- "jeti-parser",
- "jeti-symbol",
-]
-
-[[package]]
-name = "jeti-layout"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-lexer"
-version = "0.1.0"
-
-[[package]]
-name = "jeti-lsp"
-version = "0.0.8"
-dependencies = [
- "jeti-ast",
- "jeti-checker",
- "jeti-cst",
- "jeti-layout",
- "jetic",
- "lsp-types",
- "serde_json",
-]
-
-[[package]]
-name = "jeti-ownership"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
-]
-
-[[package]]
-name = "jeti-parser"
-version = "0.1.0"
-dependencies = [
- "jeti-cst",
- "jeti-lexer",
- "jeti-preprocessor",
-]
-
-[[package]]
-name = "jeti-pattern"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-preprocessor"
-version = "0.1.0"
-dependencies = [
- "jeti-cpp",
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-symbol"
-version = "0.1.0"
-dependencies = [
- "jeti-cst",
-]
-
-[[package]]
-name = "jeti-trace"
-version = "0.1.0"
-dependencies = [
- "jeti-ast",
- "jeti-cfg",
- "jeti-cst",
- "jeti-ownership",
-]
-
-[[package]]
-name = "jetic"
-version = "0.0.8"
-dependencies = [
- "attrs",
- "cc",
- "clap",
- "clap_complete",
- "jeti-arc",
- "jeti-ast",
- "jeti-async",
- "jeti-binder",
- "jeti-cfg",
- "jeti-checker",
- "jeti-codegen",
- "jeti-cst",
- "jeti-defer",
- "jeti-eh",
- "jeti-elaborator",
- "jeti-parser",
- "jeti-pattern",
- "jeti-preprocessor",
- "jeti-symbol",
- "jeti-trace",
-]
-
-[[package]]
 name = "lsp-types"
 version = "0.97.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -469,6 +259,230 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "tuir"
+version = "0.1.0"
+
+[[package]]
+name = "tuir-builder"
+version = "0.1.0"
+dependencies = [
+ "tuir",
+ "tuzo-ast",
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-arc"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cfg",
+ "tuzo-cst",
+ "tuzo-ownership",
+]
+
+[[package]]
+name = "tuzo-ast"
+version = "0.1.0"
+dependencies = [
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-async"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-binder"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cst",
+ "tuzo-lexer",
+ "tuzo-parser",
+ "tuzo-symbol",
+]
+
+[[package]]
+name = "tuzo-cfg"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+]
+
+[[package]]
+name = "tuzo-checker"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cst",
+ "tuzo-symbol",
+]
+
+[[package]]
+name = "tuzo-codegen"
+version = "0.1.0"
+dependencies = [
+ "attrs",
+ "tuzo-ast",
+ "tuzo-cst",
+ "tuzo-elaborator",
+ "tuzo-ownership",
+ "tuzo-symbol",
+]
+
+[[package]]
+name = "tuzo-cpp"
+version = "0.1.0"
+
+[[package]]
+name = "tuzo-cst"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "tuzo-cst-visit"
+version = "0.1.0"
+dependencies = [
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-defer"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-eh"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-elaborator"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-binder",
+ "tuzo-cst",
+ "tuzo-parser",
+ "tuzo-symbol",
+]
+
+[[package]]
+name = "tuzo-layout"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-lexer"
+version = "0.1.0"
+
+[[package]]
+name = "tuzo-lsp"
+version = "0.0.8"
+dependencies = [
+ "lsp-types",
+ "serde_json",
+ "tuzo-ast",
+ "tuzo-checker",
+ "tuzo-cst",
+ "tuzo-layout",
+ "tuzoc",
+]
+
+[[package]]
+name = "tuzo-ownership"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+]
+
+[[package]]
+name = "tuzo-parser"
+version = "0.1.0"
+dependencies = [
+ "tuzo-cst",
+ "tuzo-lexer",
+ "tuzo-preprocessor",
+]
+
+[[package]]
+name = "tuzo-pattern"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-preprocessor"
+version = "0.1.0"
+dependencies = [
+ "tuzo-cpp",
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-symbol"
+version = "0.1.0"
+dependencies = [
+ "tuzo-cst",
+]
+
+[[package]]
+name = "tuzo-trace"
+version = "0.1.0"
+dependencies = [
+ "tuzo-ast",
+ "tuzo-cfg",
+ "tuzo-cst",
+ "tuzo-ownership",
+]
+
+[[package]]
+name = "tuzoc"
+version = "0.0.8"
+dependencies = [
+ "attrs",
+ "cc",
+ "clap",
+ "clap_complete",
+ "serde_json",
+ "tuzo-arc",
+ "tuzo-ast",
+ "tuzo-async",
+ "tuzo-binder",
+ "tuzo-cfg",
+ "tuzo-checker",
+ "tuzo-codegen",
+ "tuzo-cst",
+ "tuzo-defer",
+ "tuzo-eh",
+ "tuzo-elaborator",
+ "tuzo-parser",
+ "tuzo-pattern",
+ "tuzo-preprocessor",
+ "tuzo-symbol",
+ "tuzo-trace",
 ]
 
 [[package]]

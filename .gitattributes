@@ -1,3 +1,3 @@
-*.jeti linguist-language=Objective-C
-*.hje linguist-language=Objective-C
+*.tuzo linguist-language=Objective-C
+*.htu linguist-language=Objective-C
 tests/*.c linguist-generated=true

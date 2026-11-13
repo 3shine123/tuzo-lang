@@ -1,19 +1,19 @@
-# Jeti 源码位置、调试信息与 LSP 基础设施规划
+# Tuzo 源码位置、调试信息与 LSP 基础设施规划
 
-> 状态：**阶段 1–4 已实施**（`#line` 发射、`-g` 调试构建、`-np-map` sidecar 均已落地；阶段 1 的 CST/AST 节点位置已统一为半开区间 `[start, end)`，表示方式见阶段 1）；**阶段 6 已交付诊断、大纲、跳转定义、悬停、补全（全局名字 + 接收者成员）、signature help、文档同步（全量）、rename/引用查找、编辑合并**（`crates/lsp` 的 `jeti-lsp`：诊断走 `Pipeline::analyze_document`，其余请求都从同一次分析产出的符号索引回答，位置统一经共享 SourceSpan 投影到 UTF-16；VS Code 客户端已接线）；阶段 5 与阶段 6 的调试器适配等仍为规划。本文把编译诊断、生成 C 的源位置、调试信息和未来 LSP 所需的位置信息统一规划；当前实现事实以 `docs/plans/architecture.md` 为准。
+> 状态：**阶段 1–4 已实施**（`#line` 发射、`-g` 调试构建、`-np-map` sidecar 均已落地；阶段 1 的 CST/AST 节点位置已统一为半开区间 `[start, end)`，表示方式见阶段 1）；**阶段 6 已交付诊断、大纲、跳转定义、悬停、补全（全局名字 + 接收者成员）、signature help、文档同步（全量）、rename/引用查找、编辑合并**（`crates/lsp` 的 `tuzo-lsp`：诊断走 `Pipeline::analyze_document`，其余请求都从同一次分析产出的符号索引回答，位置统一经共享 SourceSpan 投影到 UTF-16；VS Code 客户端已接线）；阶段 6 的**调试器适配已交付**（`tuzoc map` 双向翻译 + `tools/tuzo_lldb.py` 的 LLDB 断点/栈帧前端，均消费同一份 `.tuzo.map`）；阶段 5 仍为规划。本文把编译诊断、生成 C 的源位置、调试信息和未来 LSP 所需的位置信息统一规划；当前实现事实以 `docs/plans/architecture.md` 为准。
 
 ## 目标
 
-Jeti 源码中的错误、警告、断点和调试位置应能回到 `.jeti` / `.hje` 的文件、行、列。Clang/GDB/LLDB 继续使用生成 C 的 DWARF，不由 Jeti 手写 DWARF。Jeti AST/HIR 与 codegen 输出共用同一套源位置模型，避免 checker、LSP、source map、调试适配器各自发明映射。
+Tuzo 源码中的错误、警告、断点和调试位置应能回到 `.tuzo` / `.htu` 的文件、行、列。Clang/GDB/LLDB 继续使用生成 C 的 DWARF，不由 Tuzo 手写 DWARF。Tuzo AST/HIR 与 codegen 输出共用同一套源位置模型，避免 checker、LSP、source map、调试适配器各自发明映射。
 
 目标体验：
 
 ```text
-main.jeti:42:13  Jeti 调用表达式
+main.tuzo:42:13  Tuzo 调用表达式
     ↓ codegen/source map
 main.c:120:4   生成代码
     ↓ Clang -g
-DWARF: main.jeti:42
+DWARF: main.tuzo:42
 ```
 
 LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `SourceSpan`，提供语法诊断、补全和跳转。Source map 是编译器输出与调试工具之间的共同基础，不是 LSP 的启动前置条件。
@@ -24,18 +24,18 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 - `crates/cst/src/source_map.rs` 把展开行映射到 `(文件, 行, origin)` 并给出带字节 offset 的 `SourceSpan`：`span_from_inline`（原始 lexer 位置，套用宏列修正）与 `span_from_node`（节点位置，列已是源列，**不**再修正）；`SourceFile::offset_to_lsp` / `lsp_to_offset` 负责 byte ↔ UTF-16 转换，`line_col_to_offset` / `offset_to_line_col` 负责行列 ↔ offset。
 - `-np-map` sidecar 改用 serde/serde_json 序列化（磁盘 schema 不变，仍为版本化 JSON），并补上 `from_json`（拒绝未知 `version`）。
 - Parser、binder、EH、defer、async、checker 等诊断已通过 pipeline 的 `translate_lines` 映射部分行号。
-- codegen 已按 Jeti 节点边界发射 `#line`（阶段 2，默认开，`-fno-line-directives` 关闭）；CLI 把生成 C 通过 stdin 交给 Clang，clang 诊断指向 `.jeti`/`.hje` 源位置。
-- jetic 已有 `-g` 调试构建选项（传 `-g -O0` 给 C 编译器）；`-np-map` 可输出版本化 sidecar source map。
-- AST 降级会生成 ARC、EH、async、defer、pattern 等代码；单纯 `#line` 不能表达一条 Jeti 语句拆成多条 C 语句、变量位置或状态机映射。
+- codegen 已按 Tuzo 节点边界发射 `#line`（阶段 2，默认开，`-fno-line-directives` 关闭）；CLI 把生成 C 通过 stdin 交给 Clang，clang 诊断指向 `.tuzo`/`.htu` 源位置。
+- tuzoc 已有 `-g` 调试构建选项（传 `-g -O0` 给 C 编译器）；`-np-map` 可输出版本化 sidecar source map。
+- AST 降级会生成 ARC、EH、async、defer、pattern 等代码；单纯 `#line` 不能表达一条 Tuzo 语句拆成多条 C 语句、变量位置或状态机映射。
 
 ## 设计原则
 
 1. **位置以源码为准**：内部位置保存规范化源文件身份和半开区间 `[start, end)`；行列用于展示，字节 offset 用于精确切片和增量解析。列的单位（UTF-8 byte、Unicode scalar 或 UTF-16）须由 LSP 协议适配层明确转换，不能混用。
-2. **保留多文件来源**：`#import` 展开后的节点必须继续关联最初的 `.jeti` / `.hje` 文件，不能只保存主文件名或展开行号。
-3. **映射生成代码片段**：codegen 的可归属输出应携带 `SourceSpan`；纯生成辅助代码标记为 synthetic，并可关联触发它的 Jeti span。
+2. **保留多文件来源**：`#import` 展开后的节点必须继续关联最初的 `.tuzo` / `.htu` 文件，不能只保存主文件名或展开行号。
+3. **映射生成代码片段**：codegen 的可归属输出应携带 `SourceSpan`；纯生成辅助代码标记为 synthetic，并可关联触发它的 Tuzo span。
 4. **一个事实源，多种消费者**：诊断格式化、JSON source map、LSP、断点/栈帧映射都消费同一份位置模型。Clang 的 `#line` 是兼容 C 工具链的投影，不是另一份独立映射真相。
 5. **不改变语言语义**：位置改造不改变解析路径、C 超集行为、vtable/owner 规则和 ARC/EH 语义。
-6. **诚实处理降级**：一段 C 对应多个 Jeti 位置时，source map 可记录多个来源/生成种类；第一版 debugger 显示语句级位置，不承诺表达式级单步。
+6. **诚实处理降级**：一段 C 对应多个 Tuzo 位置时，source map 可记录多个来源/生成种类；第一版 debugger 显示语句级位置，不承诺表达式级单步。
 
 ## 分阶段实施
 
@@ -53,32 +53,32 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 ### 阶段 2：按源位置发射 C `#line`
 
 - 在生成 C 的用户代码边界发出 `#line <原始行> "<转义后的路径>"`；路径必须正确转义反斜杠和引号。
-- 进入 runtime shim、静态元数据、vtable 检查器等纯生成区域时切换到稳定的虚拟文件名（例如 `<jeti-generated>`）；回到用户方法或表达式时恢复原始 `.jeti` / `.hje` 位置。
+- 进入 runtime shim、静态元数据、vtable 检查器等纯生成区域时切换到稳定的虚拟文件名（例如 `<tuzo-generated>`）；回到用户方法或表达式时恢复原始 `.tuzo` / `.htu` 位置。
 - imported 方法使用其定义文件的位置；不得把所有展开代码错误映射到 main 文件。
 - `#line` 发射以稳定 SourceSpan 为输入，不通过对生成 C 做文本扫描猜源位置。
 
-验收：由 Jeti 生成的 C 编译错误和启用的 Clang warning 指向原始 Jeti 文件/行；用户可通过 `-rewrite-jeti` 检查生成 C 与 `#line` 边界。测试主文件、导入 `.jeti`、`.hje` 和 synthetic 代码。
+验收：由 Tuzo 生成的 C 编译错误和启用的 Clang warning 指向原始 Tuzo 文件/行；用户可通过 `-rewrite-tuzo` 检查生成 C 与 `#line` 边界。测试主文件、导入 `.tuzo`、`.htu` 和 synthetic 代码。
 
 ### 阶段 3：调试构建选项与 Clang DWARF —— ✅ 已实施
 
-- jetic 提供 `-g`：向 C 编译器传 `-g -O0`，一致地作用于主 TU、额外 TU（multi-TU 子进程转译）和 runtime.c。
+- tuzoc 提供 `-g`：向 C 编译器传 `-g -O0`，一致地作用于主 TU、额外 TU（multi-TU 子进程转译）和 runtime.c。
 - `-g` 与优化级别分开传递（`-g` 不隐含用户 `-O`）；debug preset 固定 `-g -O0`。
-- `#line` + `-g` 下 LLDB 已验证显示 `.jeti` 文件名/行号；首版聚焦语句级停靠。
+- `#line` + `-g` 下 LLDB 已验证显示 `.tuzo` 文件名/行号；首版聚焦语句级停靠。
 - 回归：`cargo test --workspace` 与 `./test_all.sh` 全绿，golden 输出不变。
 
 ### 阶段 4：稳定 source map 文件格式 —— ✅ 已实施
 
-- `-np-map` 在 `.jeti` 源旁落盘 `<input>.jeti.map`，版本化 JSON（`SOURCE_MAP_VERSION = 1`，schema 见 `crates/cst/src/source_map_file.rs`）。
+- `-np-map` 在 `.tuzo` 源旁落盘 `<input>.tuzo.map`，版本化 JSON（`SOURCE_MAP_VERSION = 1`，schema 见 `crates/cst/src/source_map_file.rs`）。
 - 内容：`version` / `generator` / `primary_source` / `generated`（path + FNV-1a 内容哈希）/ `sources`（含各源文件内容哈希）/ `mappings`（生成 C 字节区间 + 行列 → 源行，`kind` 区分 source/synthetic，含 `synthetic` 标志）。
 - 接线：`main.rs`（`-np-map` 解析、落盘）→ `pipeline.ov_map` → transpile 提取 → `pipeline.last_source_map` 回取。
-- `generated.path` 语义：`-rewrite-jeti` 记录真实 `.c` 路径；compile/run 模式 C 经 stdin 进编译器，记 `"<stdin>"`，由内容哈希锚定实际构建的 C 字节。
+- `generated.path` 语义：`-rewrite-tuzo` 记录真实 `.c` 路径；compile/run 模式 C 经 stdin 进编译器，记 `"<stdin>"`，由内容哈希锚定实际构建的 C 字节。
 - 已知边界：sidecar 只覆盖主 TU——multi-TU 模式下额外 TU 的生成 C 是链接后即删的临时文件，`-np-map` 有意不转发给它们。
 - 因为 TU 可能内联多个源文件，schema 使用 `sources[]`，而不是单一 `source` 字段。
-- 每个 mapping 至少包含生成 C 起止 offset/行列、Jeti 源文件 ID 与 span、节点/生成种类、synthetic 标记及可选 origin span。
+- 每个 mapping 至少包含生成 C 起止 offset/行列、Tuzo 源文件 ID 与 span、节点/生成种类、synthetic 标记及可选 origin span。
 - 映射应描述 C 的实际字节范围，并提供 source content hash 或 build identity，防止 IDE 拿旧 map 对新 C。
 - 格式需可增量扩展、稳定排序、路径可移植；调试器和 LSP 不依赖未版本化的内部 Rust struct 序列化。
 
-验收：映射能把 C 行列反查到 Jeti span；多 TU、import、ARC/EH 生成段、文件改名/旧 map 场景有明确处理。
+验收：映射能把 C 行列反查到 Tuzo span；多 TU、import、ARC/EH 生成段、文件改名/旧 map 场景有明确处理。
 
 ### 阶段 5：变量与生成代码调试体验
 
@@ -91,21 +91,41 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 
 - LSP 复用 lexer/parser/checker 的 SourceSpan；先实现语法/类型诊断，再补全和定义跳转。无需等待 source-map sidecar 或 DWARF。
   （诊断、大纲、定义跳转、悬停、补全、signature help 与文档同步均已落地；见下面的各条"进展"。）
-- 调试器适配器消费 sidecar，把 Jeti 断点转换成可执行源码行/PC，把生成 C 栈帧和运行时 crash 位置映射回 Jeti。
-- source map 同时支持展开导入源与主 TU，并允许一条 Jeti 语句映射到多段 C。
+- 调试器适配器消费 sidecar，把 Tuzo 断点转换成可执行源码行/PC，把生成 C 栈帧和运行时 crash 位置映射回 Tuzo。
+- source map 同时支持展开导入源与主 TU，并允许一条 Tuzo 语句映射到多段 C。
 - 先支持 LLDB/GDB 的文件行断点与栈帧回映；单步、变量显示和 async await 逐步扩展。
+
+**进展（调试器适配 —— 已落地，语言与 codegen 零改动）**
+
+翻译点只有一个：`tuzoc map`（`crates/tuzoc/src/map_cmd.rs`），消费 `-np-map` 写出的 sidecar，
+查表 API 复用 `tuzo_cst::source_map_file`（与 LSP 同一份模型，不另立映射）。
+
+- `SourceMapFile` 新增双向查找：`source_location_for_c_line`（生成 C 行 → 源位置，按 CPP `#line`
+  语义 `src_line_start + (c_line - c_start_line)` 推进）、`c_lines_for_source_line`（一条源行 → 全部 C 站点，
+  同源行多处降级时返回多个断点位置）、`source_id_for_path`（精确路径优先，仅文件名回退，重名歧义 fail closed）、
+  `generated_is_current`（FNV-1a 64 比对生成 C 与侧车记录，陈旧即拒）。
+- 命令：`tuzoc map to-tuzo <sidecar> <c-line|file.c:line>`、`tuzoc map to-c <sidecar> <path:line>`、
+  `tuzoc map info <sidecar>`，均支持 `--json`（供工具集成）；退出码 0=有答案、1=无答案或陈旧侧车、
+  2=用法错误。陈旧侧车默认硬拒（指错行比没有答案更糟），`--ignore-stale` 可覆盖。
+- LLDB 前端 `tools/tuzo_lldb.py`（模块名不能带连字符，故用下划线）：`tuzo-load` / `tuzo-breakpoint`
+  （一条 Tuzo 行 → 为每个 C 站点各设一个断点；生成 C 是临时文件已删除时退回按 `#line` 的源断点）/
+  `tuzo-frame` / `tuzo-frames`（帧本来就被 `#line` 标到 `.tuzo` 时直接采纳，只有生成 C 帧才查表）/
+  `tuzo-hook on|off`（停止钩子自动标注 Tuzo 位置）/ `tuzo-c-line`（单次翻译）。
+- GDB 走同一子命令的 shell 形式；单步、变量显示、async 状态机逐步仍待后续阶段。
+- 回归：`crates/cst` 的 4 条单测钉住行算术/多站点/路径回退/陈旧检测；真实 LLDB 会话已验证断点命中
+  `dbg.tuzo:20` 且 `tuzo-frame(s)` 回映一致。
 
 **进展（语法/类型诊断 MVP —— 骨架已落地）**
 
-- 新增 crate `crates/lsp`（`jeti-lsp`，lib + bin）。bin 只做 stdio 帧读写；协议状态机、诊断投影和 URI 处理都在 lib 里，可在无子进程的情况下测试。
-- 诊断来源是编译器自己的前端：`Pipeline::analyze`（`crates/jetic/src/pipeline.rs`）按 CLI 同样的顺序跑
+- 新增 crate `crates/lsp`（`tuzo-lsp`，lib + bin）。bin 只做 stdio 帧读写；协议状态机、诊断投影和 URI 处理都在 lib 里，可在无子进程的情况下测试。
+- 诊断来源是编译器自己的前端：`Pipeline::analyze`（`crates/tuzoc/src/pipeline.rs`）按 CLI 同样的顺序跑
   preprocess → parse → bind → elaborate →（checked EH / `@defer` / legacy `@finally` / pattern / async desugar）→ checker，
   返回结构化 `Diagnostic`，**不做 ARC、不做 codegen**。因此 LSP 报出的就是 CLI 会报的同一条诊断，没有第二套 linter。
   与 `transpile` 共享 `Pipeline::prepare`（预处理 + 解析），前端装配只有一份。
 - 位置只跨界一次：`Diagnostic::to_source_span()` → `SourceSpan::to_lsp_range(text)`，即 byte 列 → UTF-16 code unit
   的唯一投影点（§32）。诊断指向的文件决定用哪份文本做投影（导入头文件用头文件自己的列）。
 - 已支持的协议子集：`initialize` / `initialized` / `shutdown` / `exit`，`textDocument/didOpen|didChange|didClose`，
-  **full sync**（`textDocumentSync: 1`），服务端推送 `textDocument/publishDiagnostics`（错误=1，警告=2，note=3，`source: "jeti"`）。
+  **full sync**（`textDocumentSync: 1`），服务端推送 `textDocument/publishDiagnostics`（错误=1，警告=2，note=3，`source: "tuzo"`）。
 - 诊断宽度：parser 诊断本来就用 token 长度给出 `end_col`；checker 的 error/warning 录制点已从单 caret 升级到
   `check_error_over` / `check_warning_over`（节点同一行且有更宽的 span 时用节点自身区间，否则退回单 caret，
   绝不编造区间）。合成节点（`end == 0`）与多行节点保持单 caret。
@@ -120,7 +140,7 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   报成一条 error（`missing terminating '"' character`，clang 的措辞，位置就是那个字面量）。以前这种漏写会让 lexer
   一路吞到文件尾，只有 clang 在生成的 C 上报错（位置还隔着 `#line`），编辑器则一声不吭。恢复出的文本照常继续解析，
   所以后面的声明不会被这条错误连带吃掉；CLI 依旧拒绝生成代码。
-- 运算符之后缺表达式（`int a =;` / `a =;` / `1 +;` / `1 ? : 2`）：clang 报 `Expected expression`，jetic 以前却
+- 运算符之后缺表达式（`int a =;` / `a =;` / `1 +;` / `1 ? : 2`）：clang 报 `Expected expression`，tuzoc 以前却
   **静默放过**——初始值、赋值右侧、十级二元运算、三元的两个分支共 17 处，都是"运算符已消费、表达式成为必需"
   的位置，右侧的 `?` 把空结果无声地传上去，调用方把初始值留成 None，一路零诊断，直到 clang 拒绝生成的 C。
   同族的还有六处更糟：cast 的操作数、逗号运算符的第二操作数、下标的索引、case 标签的常量（含多值逗号表）与
@@ -129,8 +149,8 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   的意外 token 上），逐行报、不级联（`int a = 1 +;` 只报这一行；`f(1 +)` 由 panic 锁存保证只报一次）。空表达式
   **在运算符之前**仍是合法省略——`for(;;)`、`return;`、初始值列表与枚举成员的尾逗号、零实参调用 `f()` 有
   前瞻守卫或独立解析路径，照旧干净。单测在 `crates/parser/tests/error_recovery.rs`（缺失表达式族 + 合法空位
-  不误报），负例文档在 `tests/negative/missing_expression.jeti`。
-- **语法错误的措辞与定位对齐 clang**（逐样例对照实测）：jetic 原先的 caret 停在**缺失处的前一个 token**
+  不误报），负例文档在 `tests/negative/missing_expression.tuzo`。
+- **语法错误的措辞与定位对齐 clang**（逐样例对照实测）：tuzoc 原先的 caret 停在**缺失处的前一个 token**
   （`int a = 1⏎` 指在 `1` 上，clang 指在 `1` 之后的行尾），`expected` 消息带自创后缀（`after args`、
   `after subscript`、`in ternary`）且引号风格混用（`expected ; after typedef` 无引号）。对齐后的规则：
   - **caret 落在洞里**——同一行有意外 token 就指它（`f(1;` → `;`），洞在行尾就指 previous 末尾+1（与 clang
@@ -141,16 +161,16 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
     `after expression`（表达式语句）、`after return statement`、`after do/while statement`、`after @class`。
   - **`)` `]` `}` `:` `(` `>` `=` `<` 用 clang 的裸形式**（`expected ')'`），上下文交给 caret 与将来的
     `to match this` note；`if`/`while`/`for`/`switch`/`typeof`/`@selector`/`@protocol`/`@encode`/
-    `@synchronized` 之后的 `(` 用 clang 的带引号关键字形式（`after 'if'`）。jetic 自创的 `(got integer)`
+    `@synchronized` 之后的 `(` 用 clang 的带引号关键字形式（`after 'if'`）。tuzoc 自创的 `(got integer)`
     后缀删除——clang 靠 caret 表达这个信息。
-  - **同位同消息去重**：clang 对文件末尾两个未闭合大括号只报一条 `expected '}'`（加 note），jetic 的嵌套
+  - **同位同消息去重**：clang 对文件末尾两个未闭合大括号只报一条 `expected '}'`（加 note），tuzoc 的嵌套
     复合语句各自 consume 失败会报两条——按（文件、重映射行、列、消息）与上一条相同则丢弃。对比键用**重映射
     后**的位置：拿原始 token 行号对诊断的重映射行号，设了 SourceMap 就永远对不上，守卫形同虚设。
-  - jeti 特有语法（`@using`、`throws(...)`、`async` 的 `^`）clang 无对应措辞，保留 jetic 自己的（引号风格
-    统一）。clang 对若干空位本就是合法省略或只给 warning（`int ;`、`return;`、成员列表尾逗号），jetic
+  - tuzo 特有语法（`@using`、`throws(...)`、`async` 的 `^`）clang 无对应措辞，保留 tuzoc 自己的（引号风格
+    统一）。clang 对若干空位本就是合法省略或只给 warning（`int ;`、`return;`、成员列表尾逗号），tuzoc
     照旧放行。
-  - 验收：12 个破坏样例 clang/jetic 并排比对，语法层 12/12 同位同消息（唯一"差异"是 clang 在
-    `a[1 = 2;` 上先报一条**语义**错 `expression is not assignable`，属 checker 范畴；jetic 的
+  - 验收：12 个破坏样例 clang/tuzoc 并排比对，语法层 12/12 同位同消息（唯一"差异"是 clang 在
+    `a[1 = 2;` 上先报一条**语义**错 `expression is not assignable`，属 checker 范畴；tuzoc 的
     `expected ']'` 与 clang 的第二条完全一致）。clang 的 `to match this '('/'{'` note **已做**（2026-10-18）：`advance()` 维护
     开括号栈（kind+raw line/col），closer consume 失败时对最近同型开括号发 NOTE（不计错、
     不锁 panic；全表扫描去重，error-then-note 交替时 repeats_last 会漏）。单测断言随新位置更新（`error_recovery.rs`、`crates/lsp` 的两个钉旧 caret 的用例）。
@@ -184,8 +204,8 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 - URI：靶点在被编辑的文档里就原样复用客户端给的 URI（避免 macOS `/var` → `/private/var` 规范化后
   编辑器为同一文件再开一个标签）；靶点在导入的头文件里才做绝对化 + 规范化（`file_uri`），否则相对路径
   会变成打不开的 `file://relative/...`。
-- 回归：`cargo test -p jeti-lsp`（18 个单测 + 真实子进程会话，覆盖 outline、跳到同文件的两处声明、
-  跳到 `include/Foundation/NPString.hje`、以及 miss 返回 `null`）；`test/extension.test.js` 覆盖两个 provider
+- 回归：`cargo test -p tuzo-lsp`（18 个单测 + 真实子进程会话，覆盖 outline、跳到同文件的两处声明、
+  跳到 `include/Foundation/NPString.htu`、以及 miss 返回 `null`）；`test/extension.test.js` 覆盖两个 provider
   的 VS Code 类型换算。
 
 **进展（悬停 + 补全 —— 已落地）**
@@ -240,7 +260,7 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   就解析不过，而解析错误不会阻止 AST 与索引。
 - 顺带补上索引的一处漏子：`visit` 原先对"自己没名字的容器"直接 `continue`，把它下面的声明也一起跳过；
   现在无论容器能否命名都往下走，无名容器由它的孩子顶替。
-- 回归：`cargo test -p jeti-lsp`（新增限定名分段解析、分隔符补全前缀、同名类互不混淆等单测，以及
+- 回归：`cargo test -p tuzo-lsp`（新增限定名分段解析、分隔符补全前缀、同名类互不混淆等单测，以及
   真实子进程会话里 `greet:from:` 这类 selector 仍按整名解析）；探测脚本对 `tests/golden/12_namespace/`
   逐个位置验证过。
 - 未做（已由下一节解决）：**不带限定名**的引用（`Player *p;`）当时仍走短名表，不同命名空间同名时依旧都命中。
@@ -266,8 +286,8 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   `@namespace Entities` 行，在 `Player` → 类；两层块的大纲是 `Game ▸ Entities ▸ Player ▸ deep`，每层
   `containerName` 依次为 `Game`、`Game::Entities`。索引里"只由前缀得知的命名空间"（`Resolved::Namespace`）
   仍然保留，现在只服务"名字里写了 FQN、却没有块"的情况。
-- 回归：`cargo test --workspace`、`cargo test -p jeti-lsp`（新增嵌套块的大纲/定义单测）、
-  `crates/elaborator/tests/ast_spans.rs`（新增"块范围被记录"用例）、`./test_all.sh -j4`（基线不变——`decls`
+- 回归：`cargo test --workspace`、`cargo test -p tuzo-lsp`（新增嵌套块的大纲/定义单测）、
+  `crates/elaborator/tests/ast_spans.rs`（新增"块范围被记录"用例）、`./test_all.sh -j8`（基线不变——`decls`
   没变，生成的 C 自然不变，这也是选这条路最直接的收益）。
 
 **进展（不带限定名的引用：按块范围消歧 —— 已落地）**
@@ -283,9 +303,9 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   顶层名、以及没有块能解释的名字，仍旧走短名表：不多此一举，也就不会把一个本来正确的答案改坏。
 - 效果：`@namespace A` 里写 `Player *p;` → `A::Player`（只这一份）；同一个名字写在顶层 → 仍是短名表，
   按源码顺序给全部（这正是 clangd 对"没有作用域能解释它"的名字的行为）。悬停/补全读的是同一个答案。
-- 回归：`cargo test -p jeti-lsp`（新增"块内裸名解析到块内那一份"单测，并去掉一条原先依赖歧义的断言——
-  它的位置其实落在 `A` 块内部，属于这次要修的形状）；探测脚本 `ns_scoped.jeti` 逐位置验证（块内两层、
-  顶层三份）；`./test_all.sh -j4` 基线不变（不动声明流，生成的 C 不变）。
+- 回归：`cargo test -p tuzo-lsp`（新增"块内裸名解析到块内那一份"单测，并去掉一条原先依赖歧义的断言——
+  它的位置其实落在 `A` 块内部，属于这次要修的形状）；探测脚本 `ns_scoped.tuzo` 逐位置验证（块内两层、
+  顶层三份）；`./test_all.sh -j8` 基线不变（不动声明流，生成的 C 不变）。
 
 **进展（`@using`：别名与导入名解析 —— 已落地）**
 
@@ -308,8 +328,8 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   C 里合成同一个符号。这是既有 bug（HEAD 上可复现），修它要动 binder/elaborator 对"声明名只由所在命名空间
   限定"的规则，宜单独一次改动。
 - 回归：`crates/elaborator/tests/ast_spans.rs`（新增"using 被记录 + 不进 `decls`"用例）、
-  `cargo test -p jeti-lsp`（新增别名/导入名解析单测，其中刻意让两个类的短名不同——短名相同正是上面那个
-  bug 的形状，钉住它就会把 bug 当成语义）、`cargo test --workspace`、`./test_all.sh -j4` 基线不变。
+  `cargo test -p tuzo-lsp`（新增别名/导入名解析单测，其中刻意让两个类的短名不同——短名相同正是上面那个
+  bug 的形状，钉住它就会把 bug 当成语义）、`cargo test --workspace`、`./test_all.sh -j8` 基线不变。
 
 **进展（项目配置文件：compile_commands.json / compile_flags.txt —— 已落地）**
 
@@ -322,8 +342,8 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   避免嵌套项目误吃父项目的文件；同一目录内 `compile_commands.json` 优先。
   文档尚未存盘也能定位：`canonical()` 会规范化到最近存在的祖先再补回剩余路径
   （macOS 上 `/tmp` → `/private/tmp` 这类差异因此不会让匹配失败）。
-- 只接受**改变诊断**的开关（`-I`/`--include`、`-fno-jeti-arc`、`-fno-checker`、`-eh`），其它（`-o`、`-g`…）忽略；
-  `-D` 不适用——jetic 没有用户宏开关。解析用**与服务端命令行同一个** `apply_flags`，
+- 只接受**改变诊断**的开关（`-I`/`--include`、`-fno-tuzo-arc`、`-fno-checker`、`-eh`），其它（`-o`、`-g`…）忽略；
+  `-D` 不适用——tuzoc 没有用户宏开关。解析用**与服务端命令行同一个** `apply_flags`，
   所以一个 flag 在命令行、配置文件、编辑器设置三处含义一致。
 - 合并规则：项目文件**细化**编辑器设置——目录相加、关掉的开关保持关掉、`-eh` 以文件里的显式值为准。
 - 缓存：`compile_commands.json` 可能很大而每次敲键都分析一次，所以按文件 + mtime 缓存，变了才重读；
@@ -331,9 +351,9 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 - 证据：单测覆盖 per-file 命中 / 推断 / 向上搜索在工作区根停止 / 坏 JSON 视为不存在 / `-o` 的值不被当成目录；
   会话测试起真实二进制、只给 `rootUri`，让服务器自己找到 `compile_flags.txt` 并断言零诊断；
   `compile_commands.json` 也用真实探测验证过（MRC 文件 0 诊断）。
-- `compile_flags.txt` 的 `#` 注释是 jetic 的**扩展**（clangd 的实现是"逐行 trim、跳过空行、其余整行作为一个参数"，
+- `compile_flags.txt` 的 `#` 注释是 tuzoc 的**扩展**（clangd 的实现是"逐行 trim、跳过空行、其余整行作为一个参数"，
   没有注释语法；注释行会让 clangd 的编译命令变成 unknown argument）。本仓库根目录就放了一个**全注释**的
-  `compile_flags.txt`：默认什么也不做，取消注释 `-fno-jeti-arc` 即可让整棵树按 MRC 分析（对应测试脚本的
+  `compile_flags.txt`：默认什么也不做，取消注释 `-fno-tuzo-arc` 即可让整棵树按 MRC 分析（对应测试脚本的
   ARC→MRC 回退）。文件头注释写明了来龙去脉，别当垃圾删掉。
 - 参数解析的一处友好化：`compile_flags.txt` 是"一行一个参数"，所以 `-I include` 会作为一个整体到达，
   取 `-I` 后面的值时 trim 掉空格（clangd 在这种情况下会失败，这里按用户显然的意图处理）。
@@ -341,20 +361,20 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 
 **进展（编辑器与构建一致：诊断开关 —— 已落地）**
 
-- 起因：在编辑器里打开一个 MRC 风格的测试文件（`tests/tt.jeti`，`dealloc` 里手写 `[_next release]`），
-  波浪线报 `explicit 'release' not allowed in ARC mode`。**这不是误报**：`jetic tests/tt.jeti -o …`
-  在同样的 65:9 报同样的错，`-fno-jeti-arc` 下则完全干净。该文件之所以在测试里能过，是因为
-  **MRC 重试在 `test_all.py` 里**（第 223 行依次试 ARC / MRC），`jetic` 自己不做这件事。
+- 起因：在编辑器里打开一个 MRC 风格的测试文件（`tests/tt.tuzo`，`dealloc` 里手写 `[_next release]`），
+  波浪线报 `explicit 'release' not allowed in ARC mode`。**这不是误报**：`tuzoc tests/tt.tuzo -o …`
+  在同样的 65:9 报同样的错，`-fno-tuzo-arc` 下则完全干净。该文件之所以在测试里能过，是因为
+  **MRC 重试在 `test_all.py` 里**（第 223 行依次试 ARC / MRC），`tuzoc` 自己不做这件事。
   也就是说：编辑器和编译器说的话一致，缺的是"编辑器不知道这个项目是 MRC 构建的"。
-- 修法：`jeti-lsp` 接受 CLI 自己的诊断相关开关 —— `-fno-jeti-arc`、`-fno-checker`、`-eh checked|legacy|sjlj`
+- 修法：`tuzo-lsp` 接受 CLI 自己的诊断相关开关 —— `-fno-tuzo-arc`、`-fno-checker`、`-eh checked|legacy|sjlj`
   （只接受**改变诊断**的那些；`-o`/`-g` 之类与编辑器无关，直接忽略）。这些开关经
   `AnalysisOptions` 进入每次分析的 `Pipeline`（`no_arc` / `no_checker` / `eh_checked`），
   与 `transpile` 用的是同一批字段。
-- 扩展侧：`jeti.arc`（布尔，默认 true；关掉即 `-fno-jeti-arc`）与 `jeti.arguments`（字符串数组，
-  用 `jetic` 的拼写传项目自己的开关）。改设置会重启服务器。
-- 证据：`tests/tt.jeti` 在默认下 7 条诊断，加 `-fno-jeti-arc` 后 **0 条**；单测钉住"同一段 MRC 代码：
-  默认报 ARC 错误 / `no_arc` 下干净且符号索引照常"，会话测试用真实二进制跑 `-fno-jeti-arc` 断言零诊断，
-  `test/extension.test.js` 断言 `jeti.arc:false` + `jeti.arguments` 确实进入 spawn 参数。
+- 扩展侧：`tuzo.arc`（布尔，默认 true；关掉即 `-fno-tuzo-arc`）与 `tuzo.arguments`（字符串数组，
+  用 `tuzoc` 的拼写传项目自己的开关）。改设置会重启服务器。
+- 证据：`tests/tt.tuzo` 在默认下 7 条诊断，加 `-fno-tuzo-arc` 后 **0 条**；单测钉住"同一段 MRC 代码：
+  默认报 ARC 错误 / `no_arc` 下干净且符号索引照常"，会话测试用真实二进制跑 `-fno-tuzo-arc` 断言零诊断，
+  `test/extension.test.js` 断言 `tuzo.arc:false` + `tuzo.arguments` 确实进入 spawn 参数。
 - 边界（仍然诚实）：编辑器只报告"按这些开关编译时会报什么"；它不链接、不运行，
   也不替用户猜项目该怎么构建——构建设置由用户显式说明。
 
@@ -397,11 +417,11 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   改到更长的标识符），只发生在 LSP 渲染好的 signature 字符串上：AST、类型判定、符号表、生成的 C 一概不碰，
   编译器侧的泛型机制（单态化、实例化点 conformance）零改动。嵌套泛型实参只渲染外层名字
   （`NPBox<NPArray<Foo>>` 显示 `NPArray`）；v1 只覆盖消息发送的接收者，泛型自由函数未覆盖。
-- 回归：`cargo test -p jeti-lsp` 现为 26 个单测 + 会话测试（会话里断言两段 selector 的 `activeParameter=1`、
+- 回归：`cargo test -p tuzo-lsp` 现为 26 个单测 + 会话测试（会话里断言两段 selector 的 `activeParameter=1`、
   label 与参数标签逐字正确）；`test/extension.test.js` 覆盖 `SignatureHelp`/`SignatureInformation`/
   `ParameterInformation` 的换算。
 
-- 回归：`cargo test -p jeti-lsp` 现为 23 个单测 + 会话测试（会话里断言 `[s UTF8S` 只给出 `UTF8String`；
+- 回归：`cargo test -p tuzo-lsp` 现为 23 个单测 + 会话测试（会话里断言 `[s UTF8S` 只给出 `UTF8String`；
   单测钉住"receiver/实参位不给成员"、"类接收者只给类方法"、"继承成员可见"、"标量接收者无成员"）；
   `test/extension.test.js` 覆盖同一路径经 VS Code provider 的换算。
 
@@ -415,7 +435,7 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   限定名 `A::Player` 的 qualifier 保留不动；选择子连同尾冒号一起搬（`greet:` 整体改名）。
   命名空间暂拒（返回 null）：没有一致的引用集，宁缺毋滥。
 - `id<P>` 协议成员补全：协议声明与继承链进入索引，`id<P>` 接收者补全并入自身 + 全部父协议的选择子。
-- 回归：`cargo test -p jeti-lsp` 现含 find-references 3 个单测（命名空间同名排除 / 选择子与类引用 /
+- 回归：`cargo test -p tuzo-lsp` 现含 find-references 3 个单测（命名空间同名排除 / 选择子与类引用 /
   注释字符串排除）、rename 2 个（qualifier 保留 / 选择子带冒号）、泛型签名 1 个（`NPBox<Thing>` 渲染
   `-(Thing *)value`）。
 
@@ -443,7 +463,7 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 - 回归：两个旧单测按新契约适配（编辑本身不推送，下一条消息携带前一状态诊断）；会话测试两处
   didChange 流程重排（删 `;` 的诊断随"插回 `;`"那条消息到达，清洁状态随空编辑到达）；新增单测
   "时钟单独到期也能 flush"（受控时钟验证 `next_flush_in`/`flush_due` 契约：窗内不到期、到点即期、
-  一次 flush 后清除）。`cargo test -p jeti-lsp` 全绿（59 单测 + 4 会话）。
+  一次 flush 后清除）。`cargo test -p tuzo-lsp` 全绿（59 单测 + 4 会话）。
 
 - **头文件缓存：实测后决定不做**（原规划为"头文件文本/解析结果复用"专项；测量数据推翻了前提）：
   | 场景 | 总耗时 |
@@ -459,38 +479,38 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 
 **进展（编辑器客户端 —— 已接线）**
 
-- `.vscode/extensions/jeti-lang-support` 在语法高亮之外加了 language client，分两层：
+- `.vscode/extensions/tuzo-lang-support` 在语法高亮之外加了 language client，分两层：
   `lsp-client.js` 只做传输与会话状态（**不 import `vscode`**，所以 node harness 能直接驱动真实
-  `jeti-lsp` 二进制）；`extension.js` 只做 VS Code 胶水（设置解析、文档事件转发、
+  `tuzo-lsp` 二进制）；`extension.js` 只做 VS Code 胶水（设置解析、文档事件转发、
   `publishDiagnostics` → `DiagnosticCollection`、LSP severity → VS Code severity）。
 - 无 npm 依赖（只用 `vscode` 与 node 内建模块），不需要 `npm install`，因此不引入 `node_modules`
   和打包工具链。将来要做补全/悬停/跳转这类请求时，再评估换成 `vscode-languageclient`。
-- 设置：`jeti.serverPath`（给路径就按路径；给裸名字先在工作区里找 `target/debug|release/jeti-lsp`，
-  再走 `PATH`）、`jeti.searchPaths`（→ `--include`，相对工作区根；文档自身目录永远优先）。
+- 设置：`tuzo.serverPath`（给路径就按路径；给裸名字先在工作区里找 `target/debug|release/tuzo-lsp`，
+  再走 `PATH`）、`tuzo.searchPaths`（→ `--include`，相对工作区根；文档自身目录永远优先）。
   改设置会重启服务器。
 - 试用：`./tools/run-vscode-extension.sh [项目目录]` 起一个 Extension Development Host 窗口
   （`--extensionDevelopmentPath`，不装进用户自己的编辑器配置）；持久安装走
   `vsce package` + `code --install-extension`，`.vscodeignore` 保证测试目录不进 VSIX。
 - 验证分工：`test/client.test.js`（真实子进程跑 initialize / didOpen / didChange / didClose /
   shutdown）与 `test/extension.test.js`（stub 掉 `vscode`，覆盖设置解析、事件转发、
-  LSP→VS Code 诊断换算、非 `jeti` 文档被忽略）都能在 CI 跑；`package.json` 走
+  LSP→VS Code 诊断换算、非 `tuzo` 文档被忽略）都能在 CI 跑；`package.json` 走
   `vsce package` + 装进临时 `--extensions-dir` 验证过 VS Code 会接受这个清单。
   **没有**做无头断言的是真实 VS Code 窗口里的交互——那需要人工在 dev host 里看一眼。
-- 回归：`cargo test -p jeti-lsp`（含真实子进程的 stdio 会话集成测试）；CLI 侧 `cargo test --workspace`、`./test_all.sh`、
+- 回归：`cargo test -p tuzo-lsp`（含真实子进程的 stdio 会话集成测试）；CLI 侧 `cargo test --workspace`、`./test_all.sh`、
   `multi_tu` / `eh_matrix` / `eh_diff` 保持全绿（诊断文案形状不变，checker 注释宽度按 clang `~~~~^~~~~` 惯例加宽）。
 
 ## 回归矩阵
 
-- 单文件与多 TU；主 `.jeti`、导入 `.jeti`、`.hje`；相对/绝对路径及路径含空格。
-- C compiler error 和 warning 的文件行号；`-rewrite-jeti` 输出的 `#line` 检查。
+- 单文件与多 TU；主 `.tuzo`、导入 `.tuzo`、`.htu`；相对/绝对路径及路径含空格。
+- C compiler error 和 warning 的文件行号；`-rewrite-tuzo` 输出的 `#line` 检查。
 - ARC、checked EH、defer、pattern switch、async lowering 对源位置的保留。
-- Clang `-g -O0` 下 LLDB/GDB 的文件定位；C 代码断点和 Jeti 断点映射。
+- Clang `-g -O0` 下 LLDB/GDB 的文件定位；C 代码断点和 Tuzo 断点映射。
 - 现有 checker/parser 诊断、C superset 与 golden 输出语义不变。
 - 后端能力要明示：`#line` 属于 C 预处理器；DWARF 首先验证 Clang。GCC/其他后端分别验收，不默认推断兼容。
 
 ## 非目标与限制
 
 - 第一版不手写 DWARF，也不承诺优化构建中的完整变量位置。
-- `#line` 能修正文件名和行号，不能单独表达一个 Jeti 表达式生成的多条 C、ARC/EH 控制流、async 状态机或断点语义。
+- `#line` 能修正文件名和行号，不能单独表达一个 Tuzo 表达式生成的多条 C、ARC/EH 控制流、async 状态机或断点语义。
 - LSP 的语法高亮/补全/跳转/诊断可先基于 parser/AST 独立交付；source map 主要连接生成 C、原生调试信息和 debugger adapter。
 - source map 不等同于 JavaScript source map 的既定格式；采用自有版本化 schema，除非未来工具链互操作证明兼容格式有益。

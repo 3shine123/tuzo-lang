@@ -7,15 +7,17 @@
 
 ## 1. 决策（已定）
 
-1. **jetic 默认不吞后端报错。** 旧 `main.rs` 恒推 `-w` 已删；警告透传后，
-   generated C 必须对干净 `.jeti` 达到"零警告"——合成代码警戒要在 codegen
+1. **tuzoc 默认不吞后端报错。** 旧 `main.rs` 恒推 `-w` 已删；警告透传后，
+   generated C 必须对干净 `.tuzo` 达到"零警告"——合成代码警戒要在 codegen
    源头修，不许用 `-w` 掩盖。
 2. **C 级语法/类型判错由 checker（前端）自实现**，依据 ISO/IEC 9899（C17，
    C23 差异单列），措辞自写、位置走 SourceSpan 单一投影。
-3. **oracle 是 clang 的行为，不是它的源码。** 禁止阅读clang/gcc 源码；一切
-   判罚（报不报、warning 还是 error、caret 在哪）以对
-   `/usr/bin/clang` 的实测为准——与 expected 家族对齐的方法论相同：
-   探针 → 测量 → 冻结措辞 → 单测 → 回归。
+3. **Clang 可作实现参考与行为 oracle，但不能代替 Tuzo 前端。** 允许参考本地
+   Clang 源码、文档和测试来理解实现与边界；每项 C 语义仍由 Tuzo 自己实现，
+   checker 不调用 Clang/libclang 作正式判定。诊断是否产生、严重度和位置以 C
+   标准及明确选定的 Clang 版本行为对照为依据；出现标准与 Clang 扩展差异时
+   记录差异并由 Tuzo 作出决定。流程：源码/规范研读 → 最小探针 → 测量 →
+   冻结预期 → 单测 → 回归。
 4. 分层只留一行：**类型级、源级可见 → checker；代码生成/链接/汇编域 →
    后端透传 error（警告若源自合成代码须清零而非透传）。**
 
@@ -82,7 +84,7 @@
   `-Wvoid-pointer-to-int-cast`、`-Wpointer-to-int-cast`，warning
   —— **已实现并双侧冻结**：`tests/negative/c_std/cast_family.*` +
   README 矩阵（2026-10-18 测量；同宽静默、函数设计符静默、
-  `&`→`T *` 推导修正、async/eh 合成 cast 靠 `__jeti_` 内部引用过滤）
+  `&`→`T *` 推导修正、async/eh 合成 cast 靠 `__tuzo_` 内部引用过滤）
 - `%`（6.5.5）：操作数须整型 → error；`/0`、`%0` 常量零 → `[度]`
 - 移位（6.5.7）：非整型操作数 → error；负/超宽移位数 → `[度]`
 - 关系（6.5.8）：不类似的指针互相比较 → warning `[测]`
@@ -106,8 +108,8 @@
   顶层 const 读取 `q = cp` 按 C 静默）。
 - return（6.8.6.4）：void 函数 return 带值 → error `[测]`；
   非 void 落尾无 return → clang 默认对非空函数有 `-Wreturn-type`（warning）`[测]`
-- switch（6.8.4.2）：条件须整型 → error（Jeti pattern 分支豁免：
-  对象 switch 是 Jeti 扩展语法，仅对 C 常量形态分支执行本约束）；
+- switch（6.8.4.2）：条件须整型 → error（Tuzo pattern 分支豁免：
+  对象 switch 是 Tuzo 扩展语法，仅对 C 常量形态分支执行本约束）；
   case 值重复 → error；default 多个 → error；case 非常量 → error
   —— **已实现并双侧冻结**：`tests/negative/c_std/switch_family.*`
   （2026-10-18）。`case 1.5` 措辞 `integer constant expression must have
@@ -141,7 +143,7 @@
 - `[度]` 中后置候选：unsequenced（6.5 求值对面，clang `-Wunsequenced`
   非默认？→ 测后再排队）、溢出常量折叠族、别名
 - clang/GNU 扩展类警告中的 `unused` 族：**已由 checker 自己实现**，默认静默，
-  由 jetic 自己的 `-Wall` 打开（不透传 clang 的 `-Wall`），措辞与 clang 冻结一致
+  由 tuzoc 自己的 `-Wall` 打开（不透传 clang 的 `-Wall`），措辞与 clang 冻结一致
   并双侧对照冻结：`tests/negative/c_std/README.md` 的
   `unused_family` / `unused_typedef_static` 两节（2026-10-18 / 2026-11-08 测量）。
   覆盖：`unused variable 'x'`、`set but not used`、for-in 绑定、
@@ -154,7 +156,7 @@
 ## 3. 现状差距
 
 `crates/checker` 今日覆盖：ARC 内存模型/空安全/throws 对账/格式串/泛型/
-消息解析 —— 全部是 Jeti 语义域；C17 约束族（G-ex/G-decl/G-init/G-expr/G-tu）
+消息解析 —— 全部是 Tuzo 语义域；C17 约束族（G-ex/G-decl/G-init/G-expr/G-tu）
 中 **G-expr 五族已实现并冻结**（cast 往返、未声明标识符、调用、赋值、
 switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵），
 其余（G-init/G-tu/G-ex 及 G-expr 余量：下标/成员访问/自增/一元/sizeof/
@@ -171,10 +173,10 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
 ## 4. 里程碑
 
 - **Phase 0（已完成 2026-10-18）透传转换落地**：全库（代表 TU
-  `full_syntax_test.jeti`）合成 C 警告清零——clang `-fsyntax-only` 仅剩
+  `full_syntax_test.tuzo`）合成 C 警告清零——clang `-fsyntax-only` 仅剩
   §1.22 故意保留的三条 int/ptr 往返警告与探针命令行假象。落地位置：
   ① ARC dealloc 合成释放点补 `(NPObject *)`（codegen）；② ARC pass
-  AST 注入的 `jeti_release` 参数同样补上（arc `make_release_stmt`，
+  AST 注入的 `tuzo_release` 参数同样补上（arc `make_release_stmt`，
   retain/release 配对识别同步拆 Cast）；③ KVC 包装器返回值补 `(id)`
   （codegen）；④ `-Wparentheses-equality`：if/while/do 条件加
   `emit_condition`——Binary 自身括号 bug #6 保留，只去掉 if/while 外壳
@@ -187,13 +189,13 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
   臂扩类型驱动上转（`@"…"` → `NPString *`）；⑨ plain-C 函数签名注册表
   `FUNC_PARAM_TYPES`（Function decl 转换时登记），FuncCall 参数按声明
   类型上转（`fs_take_fn(@"s")` 族）；⑩ respondsToSelector 合成帮手
-  接收者上转；⑪ async `jeti_task_create` self 补 `NPObject *`
+  接收者上转；⑪ async `tuzo_task_create` self 补 `NPObject *`
   （类方法 self 是 NPClass*）；⑫ async 语句位 await 整句包 `(void)`
   （unused-value 4→0），并修 M2/tolevel 双包裹（`is_void_cast` 去重）；
   ⑬ await 标量恢复按声明业务类型精确收窄（`printf("%d", await t:int)`
   不再 -Wformat）；⑭ EH 方法体尾护在 `if (flag==1) return 0;` 后补
   无条件零返回（clang 证不了 flag∈{0,1}；同 block-literal 修复理由；
-  值类型才加，void 免噪声）；⑮ jetic 驱动尾随 `-x none` 只在后有
+  值类型才加，void 免噪声）；⑮ tuzoc 驱动尾随 `-x none` 只在后有
   文件输入时才发（eh_diff 7 个 diff 污染的根因之一是驱动命令行假象）。
   全基线回归绿：cargo test --workspace / test_all 482/493 0 失败 /
   multi_tu 16/16 / eh_matrix 18/18 / **eh_diff 8/8** / strong_metadata
@@ -204,7 +206,7 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
   进入非注册 runtime 原型的路径仍依赖 FUNC_PARAM_TYPES 登记面。
 - **Phase 1 矩阵测量（已完成 2026-10-18）**：`tests/negative/c_std/`
   对照 corpus 扩到 5 族（cast / undecl / call / assign / switch，每对
-  `.c`/`.jeti` 同源，正例+反例齐备），矩阵入同目录 README.md（报/不报、
+  `.c`/`.tuzo` 同源，正例+反例齐备），矩阵入同目录 README.md（报/不报、
   severity、caret 位、缺口显式记录）。clang oracle 探针（/tmp probe_*）：
   未声明标识符、too few/many（单参命名形）、called-object、const 赋值、
   指针互赋 warning、int↔指针 error+hint、struct←标量/异名 struct、
@@ -214,7 +216,7 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
   调用族（arity 三形 + called-object + 未声明函数）、赋值族（warning/
   error 不对称 + hint + ObjC 通配策略）、switch/case 四形、cast 往返
   （Phase 0 已含）。checker 单测 per family（lsp harness，clang 冻结
-  措辞逐条断言）+ `-Werror` 贯通单测（jetic pipeline）。
+  措辞逐条断言）+ `-Werror` 贯通单测（tuzoc pipeline）。
   前置基建：`function_returns`/`function_param_names`/`function_variadic`
   三表、`block_alias_names`（block+fn-ptr typedef）、
   `feed_included_headers`（stdlib 函数/绑定双表豁免）、克隆求值深度闸门
@@ -227,7 +229,7 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
   （39 ARC→MRC 与 Phase 0 完全一致）、multi_tu 16/16、eh_matrix 18/18、
   eh_diff 8/8、strong_metadata 10/10、arc_intern PASS。
 - **Phase 3 全量铺开**：G-init/G-tu/G-ex 余量按表逐族推进，每族一 PR。
-- **Phase 4 验收基准**：全语料 clang vs jetic 双向 matrix 一致率 ≥
+- **Phase 4 验收基准**：全语料 clang vs tuzoc 双向 matrix 一致率 ≥
   12/12 同构（解析层前例），matrix.md 入 tests/negative 文档；回归全绿。
 
 ## 5. 措辞与严重度冻结规则
@@ -237,7 +239,7 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
   实测产物，非源码拷贝）。
 - severity 默认每族一个决定（存储为常量表），**默认严重度 = 与 clang 实测
   一致**（多为 warning，逐条同severity同caret位）；`-Werror` 统一升级路径
-  已有（`jetic -Werror`），给 checker warnings 对其打通（2026-10-18 用户
+  已有（`tuzoc -Werror`），给 checker warnings 对其打通（2026-10-18 用户
   裁决：clang 对齐 + `-Werror`，不采用"约束违反一律 error"路线）。
 - 每条消息尾部不带标记类别（不仿 `-Wxxx` 标签），类别映射存表供未来
   `-W(no)-family` 开关扩展。
@@ -246,8 +248,8 @@ switch/case —— 见 §2 各条目与 `tests/negative/c_std/README.md` 矩阵�
 
 ## 6. 风险与护栏
 
-- **Jeti 扩展与 C 约束冲突点**（对象 switch、@ 前缀、typed container、
-  `@'c'`、算子语义）：约束检查先过「Jeti 扩展形态识别」，只在 C 形态
+- **Tuzo 扩展与 C 约束冲突点**（对象 switch、@ 前缀、typed container、
+  `@'c'`、算子语义）：约束检查先过「Tuzo 扩展形态识别」，只在 C 形态
   分支触警报，绝不让检查改变已合法的 parsing 路径（C 超集铁律）。
 - **新诊断不得改变可编译性**：全部新条目默认 warning（除标准明确必须
   error 的类别），默认线在温和区间，`-Werror` 才提升，等用户 opt-in。

@@ -9,8 +9,8 @@
 
 ## Symptom
 
-`tests/full_syntax_test.jeti` ran fine most of the time but intermittently died
-with **no stdout at all** and a signal exit — `jetic run` reported exit 1
+`tests/full_syntax_test.tuzo` ran fine most of the time but intermittently died
+with **no stdout at all** and a signal exit — `tuzoc run` reported exit 1
 because `.code()` is `None` for a signal; the raw binary exited 139. It looked
 like a startup crash.
 
@@ -20,34 +20,34 @@ far enough to print, and the real defect surfaced.
 
 ## Root cause
 
-`jeti_stringFromCstr` interns `@"..."` literals into a static table. Before the
+`tuzo_stringFromCstr` interns `@"..."` literals into a static table. Before the
 fix it **aliased** the object's initial `+1` instead of taking a reference of
 its own, despite the comment claiming *"The table owns its +1 forever"*:
 
 ```c
-NPObject *obj = jeti_alloc(&JETI_CLASS_$_NPString);   /* refcount 1 */
+NPObject *obj = tuzo_alloc(&TUZO_CLASS_$_NPString);   /* refcount 1 */
 ...
-if (jeti_intern_count < 256) {
-    jeti_intern_table[jeti_intern_count].cstr = str->_cstr;
-    jeti_intern_table[jeti_intern_count].obj  = obj;   /* <-- no retain */
-    jeti_intern_count++;
+if (tuzo_intern_count < 256) {
+    tuzo_intern_table[tuzo_intern_count].cstr = str->_cstr;
+    tuzo_intern_table[tuzo_intern_count].obj  = obj;   /* <-- no retain */
+    tuzo_intern_count++;
 }
 ```
 
 Now consider a **direct ivar assignment** of a literal:
 
-```jeti
-sp->_tag = @"t";          /* emitted: sp->_tag = jeti_stringFromCstr("t"); */
+```tuzo
+sp->_tag = @"t";          /* emitted: sp->_tag = tuzo_stringFromCstr("t"); */
 ```
 
 ARC does **not** retain here (the RHS is treated as borrowed/`+0`), but the
 synthesised ARC dealloc **does** release every owned object ivar:
 
 ```c
-static void FsSprite__jeti_arc_dealloc(NPObject *self, SEL _cmd) {
+static void FsSprite__tuzo_arc_dealloc(NPObject *self, SEL _cmd) {
     NPObject_dealloc(self, _cmd);
-    jeti_release(((struct FsSprite *)self)->_tag);     /* 1 -> 0 */
-    jeti_release(((struct FsSprite *)self)->_label);
+    tuzo_release(((struct FsSprite *)self)->_tag);     /* 1 -> 0 */
+    tuzo_release(((struct FsSprite *)self)->_label);
 }
 ```
 
@@ -56,8 +56,8 @@ So the release consumed the *intern table's* reference, `NPString_dealloc` freed
 interning lookup walked that table and `strcmp()`d freed memory:
 
 ```c
-for (int i = 0; i < jeti_intern_count; i++)
-    if (jeti_intern_table[i].cstr == cstr || strcmp(jeti_intern_table[i].cstr, cstr) == 0)
+for (int i = 0; i < tuzo_intern_count; i++)
+    if (tuzo_intern_table[i].cstr == cstr || strcmp(tuzo_intern_table[i].cstr, cstr) == 0)
 ```
 
 A second, broader reading: the same imbalance would over-release *any* `+0`
@@ -70,38 +70,38 @@ the ivar is the sole reference, which is why they were where it detonated.
 ```text
 ==ERROR: AddressSanitizer: heap-use-after-free ... READ of size 2
     #0 strcmp
-    #1 jeti_stringFromCstr
+    #1 tuzo_stringFromCstr
     #2 main
 freed by:
     #1 NPString_dealloc
-    #2 jeti_release
-    #3 Holder__jeti_arc_dealloc
-    #4 jeti_release
+    #2 tuzo_release
+    #3 Holder__tuzo_arc_dealloc
+    #4 tuzo_release
     #5 main
 previously allocated by:
-    #1 jeti_stringFromCstr
+    #1 tuzo_stringFromCstr
     #2 main
-SUMMARY: AddressSanitizer: heap-use-after-free in jeti_stringFromCstr
+SUMMARY: AddressSanitizer: heap-use-after-free in tuzo_stringFromCstr
 ```
 
-`tests/full_syntax_test.jeti` showed the identical stack with `sec2_objects` /
+`tests/full_syntax_test.tuzo` showed the identical stack with `sec2_objects` /
 `sec3_expressions` in place of `main`.
 
 ## Fix
 
-`crates/codegen/src/codegen.rs`, the hosted branch of `jeti_stringFromCstr`,
+`crates/codegen/src/codegen.rs`, the hosted branch of `tuzo_stringFromCstr`,
 immediately before the table store:
 
 ```c
-jeti_retain(obj);   /* the table owns its +1 forever */
+tuzo_retain(obj);   /* the table owns its +1 forever */
 ```
 
 ## Verification
 
-* `tests/full_syntax_test.jeti` under ASan (`JETI_CC="clang -fsanitize=address -g -O0"`):
+* `tests/full_syntax_test.tuzo` under ASan (`TUZO_CC="clang -fsanitize=address -g -O0"`):
   runs to `ALL SECTIONS DONE`, exit 0, **zero** AddressSanitizer reports
   (previously: heap-use-after-free, exit 134).
-* `jetic run tests/full_syntax_test.jeti -asm tests/full_syntax_test.s -I tests`:
+* `tuzoc run tests/full_syntax_test.tuzo -asm tests/full_syntax_test.s -I tests`:
   exit 0 with all 86 lines (previously exit 1 and zero output).
 * `test_all` ARC→MRC `SUSPECT` count: **1 → 0**.
 * `tests/arc_intern/run_arc_intern_test.sh` asserts the defect stays away.

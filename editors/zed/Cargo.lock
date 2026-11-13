@@ -752,7 +752,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "zed-jeti"
+name = "zed-tuzo"
 version = "0.1.0"
 dependencies = [
  "zed_extension_api",

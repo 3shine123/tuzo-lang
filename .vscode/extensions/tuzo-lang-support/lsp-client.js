@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Minimal LSP client for `jeti-lsp`.
+ * Minimal LSP client for `tuzo-lsp`.
  *
  * Only the transport and session bookkeeping live here — there is no `vscode`
  * import, so a plain node harness can drive the whole thing against the real
@@ -14,14 +14,14 @@
  * requests (completion, hover, definition) means adding request helpers here;
  * at that point it is worth reconsidering `vscode-languageclient`.
  *
- * Set `JETI_LSP_TRACE=1` to dump the raw protocol frames to stderr.
+ * Set `TUZO_LSP_TRACE=1` to dump the raw protocol frames to stderr.
  */
 
 const { spawn } = require('child_process');
 
 const CONTENT_LENGTH = /^content-length:\s*(\d+)\s*$/i;
 
-class JetiLanguageClient {
+class TuzoLanguageClient {
   /**
    * @param {object} options
    * @param {string} options.command   Server executable (absolute path or PATH name).
@@ -36,9 +36,9 @@ class JetiLanguageClient {
    *   Server stderr and protocol-level notes.
    */
   constructor({ command, args = [], cwd, onDiagnostics, onLog, onSemanticTokensRefresh }) {
-    if (!command) throw new Error('jeti language client: no server command');
+    if (!command) throw new Error('tuzo language client: no server command');
     if (typeof onDiagnostics !== 'function') {
-      throw new Error('jeti language client: onDiagnostics is required');
+      throw new Error('tuzo language client: onDiagnostics is required');
     }
     this.command = command;
     this.args = args;
@@ -57,7 +57,7 @@ class JetiLanguageClient {
 
   /** Spawn the server and complete the `initialize` handshake. */
   async start({ rootUri = null, timeoutMs = 20000 } = {}) {
-    if (this.process) throw new Error('jeti language client: already started');
+    if (this.process) throw new Error('tuzo language client: already started');
     this.process = spawn(this.command, this.args, {
       cwd: this.cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -69,7 +69,7 @@ class JetiLanguageClient {
     });
     this.process.on('exit', (code, signal) => {
       this.stopped = true;
-      this._failAll(new Error(`jeti-lsp exited (code=${code}, signal=${signal})`));
+      this._failAll(new Error(`tuzo-lsp exited (code=${code}, signal=${signal})`));
     });
 
     const result = await this._withTimeout(
@@ -86,7 +86,7 @@ class JetiLanguageClient {
   }
 
   /** `textDocument/didOpen`; full sync, so the whole text travels. */
-  openDocument(uri, text, languageId = 'jeti') {
+  openDocument(uri, text, languageId = 'tuzo') {
     const version = 1;
     this.versions.set(uri, version);
     this.notify('textDocument/didOpen', {
@@ -226,7 +226,7 @@ class JetiLanguageClient {
       await this._withTimeout(this.request('shutdown', null), timeoutMs, 'shutdown');
       this.notify('exit', null);
     } catch (error) {
-      this.onLog(`jeti-lsp shutdown failed: ${error.message}\n`);
+      this.onLog(`tuzo-lsp shutdown failed: ${error.message}\n`);
       proc.kill();
     }
     this.process = null;
@@ -240,7 +240,7 @@ class JetiLanguageClient {
   kill() {
     this.process?.kill();
     this.process = null;
-    this._failAll(new Error('jeti-lsp killed'));
+    this._failAll(new Error('tuzo-lsp killed'));
   }
 
   request(method, params) {
@@ -260,10 +260,10 @@ class JetiLanguageClient {
 
   _send(message) {
     if (!this.process) {
-      throw new Error(`jeti language client: cannot send ${message.method}, server is not running`);
+      throw new Error(`tuzo language client: cannot send ${message.method}, server is not running`);
     }
     const body = Buffer.from(JSON.stringify(message), 'utf8');
-    if (process.env.JETI_LSP_TRACE) {
+    if (process.env.TUZO_LSP_TRACE) {
       this.onLog(`>>> ${message.method || message.id} ${JSON.stringify(message.params ?? null)}\n`);
     }
     this.process.stdin.write(`Content-Length: ${body.length}\r\n\r\n`);
@@ -279,7 +279,7 @@ class JetiLanguageClient {
       const length = this._contentLength(headers);
       if (length === null) {
         // Unframed garbage: drop the header block rather than spin forever.
-        this.onLog(`jeti-lsp: framing error in headers ${JSON.stringify(headers)}\n`);
+        this.onLog(`tuzo-lsp: framing error in headers ${JSON.stringify(headers)}\n`);
         this.buffer = this.buffer.slice(headerEnd + 4);
         continue;
       }
@@ -304,10 +304,10 @@ class JetiLanguageClient {
     try {
       message = JSON.parse(body);
     } catch (error) {
-      this.onLog(`jeti-lsp: unparseable message ${JSON.stringify(body)}\n`);
+      this.onLog(`tuzo-lsp: unparseable message ${JSON.stringify(body)}\n`);
       return;
     }
-    if (process.env.JETI_LSP_TRACE) {
+    if (process.env.TUZO_LSP_TRACE) {
       this.onLog(`<<< ${message.method || message.id} ${JSON.stringify(message.params ?? message.result ?? message.error ?? null)}\n`);
     }
     if (message.id !== undefined && (message.result !== undefined || message.error !== undefined)) {
@@ -352,11 +352,11 @@ class JetiLanguageClient {
     if (!timeoutMs) return promise;
     let timer;
     const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`jeti-lsp: ${what} timed out after ${timeoutMs}ms`)), timeoutMs);
+      timer = setTimeout(() => reject(new Error(`tuzo-lsp: ${what} timed out after ${timeoutMs}ms`)), timeoutMs);
       timer.unref?.();
     });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
   }
 }
 
-module.exports = { JetiLanguageClient };
+module.exports = { TuzoLanguageClient };

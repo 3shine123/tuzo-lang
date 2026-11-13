@@ -1,4 +1,4 @@
-_jetic() {
+_tuzoc() {
     local i cur prev opts cmd
     COMPREPLY=()
     if [[ "${BASH_VERSINFO[0]}" -ge 4 ]]; then
@@ -10,16 +10,16 @@ _jetic() {
     cmd=""
     opts=""
 
-    # Include the current word so `jetic run<Tab>` (no trailing space) is
+    # Include the current word so `tuzoc run<Tab>` (no trailing space) is
     # detected as the `run` subcommand rather than re-offering "run".
     for i in "${COMP_WORDS[@]:0:COMP_CWORD+1}"
     do
         case "${cmd},${i}" in
             ",$1")
-                cmd="jetic"
+                cmd="tuzoc"
                 ;;
-            jetic,run)
-                cmd="jetic__subcmd__run"
+            tuzoc,run)
+                cmd="tuzoc__subcmd__run"
                 ;;
             *)
                 ;;
@@ -27,14 +27,14 @@ _jetic() {
     done
 
     case "${cmd}" in
-        jetic)
-            opts="-v -o -I -L -l -S -Werror -eh -emit-bridge-header -rewrite-jeti --verbose --version -fjeti-arc -fno-jeti-arc -fno-checker -ffreestanding -nostdinc -no-comments -trace-refcount -trace-max-iters -trace-no-color -backend -asm -arch --gen-completions run"
+        tuzoc)
+            opts="-v -o -I -L -l -S -Werror -eh -emit-bridge-header -rewrite-tuzo --verbose --version -ftuzo-arc -fno-tuzo-arc -fno-checker -ffreestanding -nostdinc -no-comments -trace-refcount -trace-max-iters -trace-no-color -backend -asm -arch --gen-completions run"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
-                -rewrite-jeti)
+                -rewrite-tuzo)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
@@ -50,11 +50,11 @@ _jetic() {
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
-                -fjeti-arc)
+                -ftuzo-arc)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
-                -fno-jeti-arc)
+                -fno-tuzo-arc)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
@@ -121,7 +121,7 @@ _jetic() {
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
             return 0
             ;;
-        jetic__subcmd__run)
+        tuzoc__subcmd__run)
             opts=""
             if [[ ${cur} == -* ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
@@ -144,7 +144,7 @@ _jetic() {
 }
 
 if [[ "${BASH_VERSINFO[0]}" -eq 4 && "${BASH_VERSINFO[1]}" -ge 4 || "${BASH_VERSINFO[0]}" -gt 4 ]]; then
-    complete -F _jetic -o nosort -o bashdefault -o default jetic
+    complete -F _tuzoc -o nosort -o bashdefault -o default tuzoc
 else
-    complete -F _jetic -o bashdefault -o default jetic
+    complete -F _tuzoc -o bashdefault -o default tuzoc
 fi

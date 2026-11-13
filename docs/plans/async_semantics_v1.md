@@ -1,4 +1,4 @@
-# Jeti Async Semantics v1（冻结稿）
+# Tuzo Async Semantics v1（冻结稿）
 
 > 2026-10-14 定稿。决策来源：`Claude、GPT建议.txt` 两轮评审 + 实现接地核查。
 > 本文件是 async 后续所有改动的**规则依据**：先冻结语义，再改编译器。
@@ -37,7 +37,7 @@
 `async ^ …` —— `async` 修饰符在 `^` **之前**，块内布局与普通块完全一致
 （返回类型在 `^` **之后**，可省略走推导）：`async ^{ … }`、
 `async ^ int (int x) { … }`、`async ^(int x) { … }`（返回推导）。
-`async` 仍是软关键字（标识符用法不受影响）；Jeti 扩展语法豁免：
+`async` 仍是软关键字（标识符用法不受影响）；Tuzo 扩展语法豁免：
 `async` 后随 `^` 恒为 async 块起点，无 XOR 回退——变量名 `async` 与
 `^` 运算组合不受支持。用户 typedef 名叫 `async` 时，`^async(int v)`
 仍是普通块（返回类型为该 typedef），与 async 块永不共享语法槽。
@@ -86,11 +86,11 @@ A. 无带值 `return` → `void`；B. 有带值 `return` → 按其结果类型�
 
 1. ~~**async 帧内 `self->ivar` 访问编译不过**~~ **已修（阶段2 会话）**：类名穿进
    `desugar_method_m2`（AsyncCtx 挂 `self_cls`），`self` 重写为
-   `((struct Cls *)__jeti_task->self_obj)` Cast 包裹，块 thunk 路径同样穿透。
+   `((struct Cls *)__tuzo_task->self_obj)` Cast 包裹，块 thunk 路径同样穿透。
 2. **`parent` 字段被调度队列复用**（`sched_enqueue` 当链表 next）——spawn 的
    父子追踪开工前必须拆别名。
 3. **await 一次泄漏 task+frame ~80B**（所有权未决）——spawn 前须定句柄所有权。
-4. legacy 后端下 `throws` 注解不随降级传入 `jeti_async_state_*`（checker 误报
+4. legacy 后端下 `throws` 注解不随降级传入 `tuzo_async_state_*`（checker 误报
    escapes）——诊断措辞问题；`@try` 跨 await 仅 checked 支持（jmp_buf 语义），
    该报错本身正确，保留。
 5. `typedef async void (^ClickHandler)(int);` 的 typedef 位拼法未验证——spawn
@@ -105,7 +105,7 @@ A. 无带值 `return` → `void`；B. 有带值 `return` → 按其结果类型�
 - **阶段 2（最小闭环主切换）**：先修前置 1；然后"async 调用必须 await +
   删语句位驱动与自动 wrapper + blockOn 入口"；golden 34/37/47 与
   full_syntax 5.7/§5.10 重定基线；M2 状态机保留。✅ 完成（含前置 1 修复、
-  golden 48 基线、负例 `tests/negative/async_call_must_await.jeti`）。
+  golden 48 基线、负例 `tests/negative/async_call_must_await.tuzo`）。
 - **阶段 3（显式并发）**：先拆前置 2/3，定任务所有权与句柄丢弃规则（未 await
   的 spawn 失败去哪、退出时是否等待）；再落 spawn / 句柄 await / 失败在
   await 时浮出。**cancel/whenAll 不在本阶段**——父任务关系与取消传播另立

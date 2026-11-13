@@ -5,12 +5,12 @@
  * document-event wiring, and the LSP→VS Code diagnostic conversion — without
  * VS Code: `require('vscode')` is intercepted and answered with a small stub,
  * and the document events are fired by hand. The server underneath is the real
- * `jeti-lsp` binary, so this covers the whole path an editor takes.
+ * `tuzo-lsp` binary, so this covers the whole path an editor takes.
  *
- *   cargo build -p jeti-lsp
- *   node .vscode/extensions/jeti-lang-support/test/extension.test.js
+ *   cargo build -p tuzo-lsp
+ *   node .vscode/extensions/tuzo-lang-support/test/extension.test.js
  *
- * `JETI_LSP=/path/to/jeti-lsp` overrides the binary (as `jeti.serverPath`).
+ * `TUZO_LSP=/path/to/tuzo-lsp` overrides the binary (as `tuzo.serverPath`).
  */
 
 const assert = require('assert');
@@ -21,7 +21,7 @@ const path = require('path');
 const { pathToFileURL } = require('url');
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
-const SERVER = process.env.JETI_LSP || path.join(REPO_ROOT, 'target', 'debug', 'jeti-lsp');
+const SERVER = process.env.TUZO_LSP || path.join(REPO_ROOT, 'target', 'debug', 'tuzo-lsp');
 
 // ---------------------------------------------------------------------------
 // The `vscode` stub. Only what extension.js touches.
@@ -229,7 +229,7 @@ const vscode = {
 };
 
 const defaults = {
-  serverPath: 'jeti-lsp',
+  serverPath: 'tuzo-lsp',
   searchPaths: ['include', '.'],
   arc: true,
   inlayHints: true,
@@ -282,7 +282,7 @@ function documentFor(file, text) {
   const state = { text };
   return {
     uri: { fsPath: file, toString: () => pathToFileURL(file).toString() },
-    languageId: 'jeti',
+    languageId: 'tuzo',
     getText: () => state.text,
     // Apply the editor's content changes to the buffer (in reverse, so the
     // earlier positions stay valid), as VS Code does before notifying.
@@ -328,14 +328,14 @@ function positionOf(text, needle, extra = 0) {
 
 async function main() {
   if (!fs.existsSync(SERVER)) {
-    console.error(`FAIL: no server at ${SERVER} — run "cargo build -p jeti-lsp" first (or set JETI_LSP)`);
+    console.error(`FAIL: no server at ${SERVER} — run "cargo build -p tuzo-lsp" first (or set TUZO_LSP)`);
     process.exitCode = 1;
     return;
   }
-  if (process.env.JETI_LSP) overrides.serverPath = process.env.JETI_LSP;
+  if (process.env.TUZO_LSP) overrides.serverPath = process.env.TUZO_LSP;
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jeti-lsp-ext-'));
-  const file = path.join(dir, 'probe.jeti');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tuzo-lsp-ext-'));
+  const file = path.join(dir, 'probe.tuzo');
   const broken = 'int main(void) { return 0 }\n';
   const fixed = 'int main(void) { return 0; }\n';
   const uri = pathToFileURL(file).toString();
@@ -346,17 +346,17 @@ async function main() {
     await extension.activate(context);
     assert.deepStrictEqual(warnings, [], `unexpected warning: ${warnings.join('; ')}`);
     assert.ok(
-      outputLines.some((line) => line.includes('jeti-lsp started')),
+      outputLines.some((line) => line.includes('tuzo-lsp started')),
       `expected a start log line, got: ${outputLines.join(' | ')}`,
     );
     assert.ok(
-      outputLines.some((line) => line.includes(path.join('target', 'debug', 'jeti-lsp'))),
-      'a bare "jeti-lsp" setting should prefer the workspace build output',
+      outputLines.some((line) => line.includes(path.join('target', 'debug', 'tuzo-lsp'))),
+      'a bare "tuzo-lsp" setting should prefer the workspace build output',
     );
     console.log('ok  activate → server started from the workspace build output');
 
-    const collection = () => collections.get('jeti');
-    assert.ok(collection(), 'expected a "jeti" diagnostic collection');
+    const collection = () => collections.get('tuzo');
+    assert.ok(collection(), 'expected a "tuzo" diagnostic collection');
 
     // The client legend must carry every type the server can emit — a type
     // index past the legend makes VS Code silently drop the token (the
@@ -380,7 +380,7 @@ async function main() {
     }, 'diagnostics for the opened buffer');
     assert.strictEqual(diagnostics.length, 1);
     assert.strictEqual(diagnostics[0].severity, vscode.DiagnosticSeverity.Error);
-    assert.strictEqual(diagnostics[0].source, 'jeti');
+    assert.strictEqual(diagnostics[0].source, 'tuzo');
     assert.deepStrictEqual(diagnostics[0].range.start, { line: 0, character: 25 });
     assert.match(diagnostics[0].message, /Expected ';'/);
     console.log(`ok  didOpen → collection has ${diagnostics.length} diagnostic: ${diagnostics[0].message}`);
@@ -409,15 +409,15 @@ async function main() {
     await waitUntil(() => !collection().has(uri), 'the closed document to be dropped');
     console.log('ok  didClose → entry dropped');
 
-    // A non-jeti document is ignored (no crash, no publish).
+    // A non-tuzo document is ignored (no crash, no publish).
     fire('open', {
       uri: { fsPath: '/tmp/other.txt', toString: () => 'file:///tmp/other.txt' },
       languageId: 'plaintext',
       getText: () => 'hi',
     });
     await new Promise((resolve) => setTimeout(resolve, 100));
-    assert.ok(!collection().has('file:///tmp/other.txt'), 'non-jeti documents must not be sent');
-    console.log('ok  non-jeti document ignored');
+    assert.ok(!collection().has('file:///tmp/other.txt'), 'non-tuzo documents must not be sent');
+    console.log('ok  non-tuzo document ignored');
 
     // A syntax error and a type error on the *same* expression both reach VS
     // Code. The server reports both; the editor's hover shows one marker at a
@@ -438,7 +438,7 @@ async function main() {
     // Outline and definition go through the registered providers, convert to VS
     // Code types, and answer from the server's index.
     const program = [
-      '#import <Foundation/Foundation.hje>',
+      '#import <Foundation/Foundation.htu>',
       '',
       '@interface Greeter : NPObject',
       '- (void)greet:(NPString *)name from:(NPString *)where;',
@@ -469,7 +469,7 @@ async function main() {
     const names = symbols.map((symbol) => symbol.name);
     assert.deepStrictEqual(names, ['Greeter', 'Greeter', 'main'], JSON.stringify(symbols.map((s) => s.name)));
     assert.strictEqual(symbols[1].kind, vscode.SymbolKind.Class);
-    assert.strictEqual(symbols[1].detail, '@implementation:jeti_root');
+    assert.strictEqual(symbols[1].detail, '@implementation:tuzo_root');
     assert.strictEqual(symbols[1].children.length, 1);
     assert.strictEqual(symbols[1].children[0].name, 'greet:from:');
     assert.strictEqual(symbols[1].children[0].kind, vscode.SymbolKind.Method);
@@ -486,7 +486,7 @@ async function main() {
     const imported = await definitionProvider.provideDefinition(programDocument, positionOf(program, 'NPString *s'));
     assert.strictEqual(imported.length, 1);
     assert.ok(
-      imported[0].uri.toString().endsWith('include/Foundation/NPString.hje'),
+      imported[0].uri.toString().endsWith('include/Foundation/NPString.htu'),
       `expected a Foundation header, got ${imported[0].uri}`,
     );
 
@@ -501,7 +501,7 @@ async function main() {
     const hover = await hoverProvider.provideHover(programDocument, positionOf(program, 'NPString *s'));
     assert.ok(hover instanceof vscode.Hover);
     assert.ok(hover.contents.value.startsWith('**class** `NPString`'), hover.contents.value);
-    assert.ok(hover.contents.value.includes('NPString.hje'), hover.contents.value);
+    assert.ok(hover.contents.value.includes('NPString.htu'), hover.contents.value);
     const noHover = await hoverProvider.provideHover(programDocument, new vscode.Position(1, 0));
     assert.strictEqual(noHover, undefined);
     console.log('ok  hover provider → markdown, and nothing for a non-symbol');
@@ -583,7 +583,7 @@ async function main() {
     // types — class names and locals included. An empty answer here is the
     // "everything falls back to the grammar" bug: variables go white and no
     // theme can help, because no semantic token ever arrives.
-    const tokenFile = path.join(dir, 'tokens.jeti');
+    const tokenFile = path.join(dir, 'tokens.tuzo');
     const tokenText = [
       '@interface Token : NPObject',
       '@end',
@@ -596,7 +596,7 @@ async function main() {
     const tokenUri = pathToFileURL(tokenFile).toString();
     fire('open', documentFor(tokenFile, tokenText));
     await waitUntil(
-      () => collections.get('jeti').get(tokenUri) !== undefined,
+      () => collections.get('tuzo').get(tokenUri) !== undefined,
       'the token probe document to publish once',
     );
     const tokenProvider = providers.get('semanticTokens');
@@ -634,7 +634,7 @@ async function main() {
     // registration VS Code never asks, which is the "no gray hints at all"
     // failure mode. A free call with a known signature yields one hint per
     // named parameter, at the argument's own position.
-    const inlayFile = path.join(dir, 'inlays.jeti');
+    const inlayFile = path.join(dir, 'inlays.tuzo');
     const inlayText = [
       'int add(int a, int b) { return a + b; }',
       'int main(void) { return add(1, 2); }',
@@ -643,7 +643,7 @@ async function main() {
     const inlayUri = pathToFileURL(inlayFile).toString();
     fire('open', documentFor(inlayFile, inlayText));
     await waitUntil(
-      () => collections.get('jeti').get(inlayUri) !== undefined,
+      () => collections.get('tuzo').get(inlayUri) !== undefined,
       'the inlay probe document to publish once',
     );
     const inlayProvider = providers.get('inlayHints');
@@ -675,21 +675,21 @@ async function main() {
     );
     console.log('ok  inlay hints flow end-to-end (parameter names + types from the real server)');
 
-    // Build switches reach the server: `jeti.arc: false` must spawn with
-    // `-fno-jeti-arc`, which is what makes an MRC project stop showing ARC
+    // Build switches reach the server: `tuzo.arc: false` must spawn with
+    // `-fno-tuzo-arc`, which is what makes an MRC project stop showing ARC
     // errors (the analysis then matches the build).
     overrides.arc = false;
     overrides.arguments = ['-fno-checker'];
     outputLines.length = 0;
-    fire('config', { affectsConfiguration: (section) => section === 'jeti' });
+    fire('config', { affectsConfiguration: (section) => section === 'tuzo' });
     await waitUntil(
-      () => outputLines.some((line) => line.includes('jeti-lsp started')),
+      () => outputLines.some((line) => line.includes('tuzo-lsp started')),
       'the restarted server with the project flags',
     );
-    const started = outputLines.find((line) => line.includes('jeti-lsp started'));
-    assert.ok(started.includes('-fno-jeti-arc'), started);
+    const started = outputLines.find((line) => line.includes('tuzo-lsp started'));
+    assert.ok(started.includes('-fno-tuzo-arc'), started);
     assert.ok(started.includes('-fno-checker'), started);
-    console.log('ok  jeti.arc / jeti.arguments → passed to the server');
+    console.log('ok  tuzo.arc / tuzo.arguments → passed to the server');
     overrides.arc = true;
     overrides.arguments = [];
 
@@ -709,8 +709,8 @@ async function main() {
 
     outputLines.length = 0;
     overrides.serverPath = SERVER;
-    fire('config', { affectsConfiguration: (section) => section === 'jeti' });
-    await waitUntil(() => outputLines.some((line) => line.includes('jeti-lsp started')), 'the restarted server');
+    fire('config', { affectsConfiguration: (section) => section === 'tuzo' });
+    await waitUntil(() => outputLines.some((line) => line.includes('tuzo-lsp started')), 'the restarted server');
     fire('open', documentFor(file, broken));
     const revived = await waitUntil(() => {
       const entries = collection().get(uri);

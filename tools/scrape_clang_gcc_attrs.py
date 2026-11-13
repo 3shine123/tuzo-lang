@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate the jeti attribute classification table from the official
+"""Regenerate the tuzo attribute classification table from the official
 Clang and GCC documentation.
 
 Scrapes:
@@ -142,7 +142,7 @@ def main():
 //   - GCC:   https://gcc.gnu.org/onlinedocs/gcc/Attribute-Index.html
 //
 // Classification:
-//   COMMON_ATTRS     gcc AND clang both accept (usable in --backend=portable)
+//   COMMON_ATTRS     gcc AND clang both accept (usable in --backend=ptuzoble)
 //   CLANG_ONLY_ATTRS only clang accepts     (usable in --backend=clang)
 //   GCC_ONLY_ATTRS   only gcc accepts       (usable in --backend=gcc)
 // Attributes absent from the table are "unknown" — see attrs::classify.

@@ -1,9 +1,9 @@
 {
-  "name": "jeti-lang",
-  "displayName": "Jeti Language",
-  "description": "Syntax highlighting and language support for Jeti — a statically-dispatched Objective-C dialect",
+  "name": "tuzo-lang",
+  "displayName": "Tuzo Language",
+  "description": "Syntax highlighting and language support for Tuzo — a statically-dispatched Objective-C dialect",
   "version": "0.0.8",
-  "publisher": "jeti-lang",
+  "publisher": "tuzo-lang",
   "engines": {
     "vscode": "^1.80.0"
   },
@@ -13,34 +13,34 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:jeti"
+    "onLanguage:tuzo"
   ],
   "contributes": {
     "languages": [
       {
-        "id": "jeti",
+        "id": "tuzo",
         "aliases": [
-          "Jeti",
-          "jeti",
-          ".jeti"
+          "Tuzo",
+          "tuzo",
+          ".tuzo"
         ],
         "extensions": [
-          ".jeti",
-          ".hje"
+          ".tuzo",
+          ".htu"
         ],
         "configuration": "./language-configuration.json"
       }
     ],
     "grammars": [
       {
-        "language": "jeti",
-        "scopeName": "source.jeti",
-        "path": "./syntaxes/jeti.tmLanguage.json"
+        "language": "tuzo",
+        "scopeName": "source.tuzo",
+        "path": "./syntaxes/tuzo.tmLanguage.json"
       }
     ],
     "semanticTokenScopes": [
       {
-        "language": "jeti",
+        "language": "tuzo",
         "scopes": {
           "namespace": [
             "entity.name.type.namespace",
@@ -73,7 +73,7 @@
             "variable.other.member"
           ],
           "macro": [
-            "entity.name.function.preprocessor.jeti-foundation",
+            "entity.name.function.preprocessor.tuzo-foundation",
             "entity.name.function.preprocessor",
             "constant.other.macro"
           ],
@@ -89,14 +89,14 @@
       }
     ],
     "configuration": {
-      "title": "Jeti",
+      "title": "Tuzo",
       "properties": {
-        "jeti.serverPath": {
+        "tuzo.serverPath": {
           "type": "string",
-          "default": "jeti-lsp",
-          "markdownDescription": "Path to the `jeti-lsp` executable. A bare name is resolved against `PATH`, after checking the workspace's own `target/debug/jeti-lsp` and `target/release/jeti-lsp` (so working inside the Jeti repository needs no configuration). Build it with `cargo build -p jeti-lsp`."
+          "default": "tuzo-lsp",
+          "markdownDescription": "Path to the `tuzo-lsp` executable. A bare name is resolved against `PATH`, after checking the workspace's own `target/debug/tuzo-lsp` and `target/release/tuzo-lsp` (so working inside the Tuzo repository needs no configuration). Build it with `cargo build -p tuzo-lsp`."
         },
-        "jeti.searchPaths": {
+        "tuzo.searchPaths": {
           "type": "array",
           "items": {
             "type": "string"
@@ -107,23 +107,23 @@
           ],
           "markdownDescription": "Directories passed to the server as `--include`, used to resolve `#import`. Relative entries are resolved against the workspace folder; the directory of each open document is always searched first."
         },
-        "jeti.arc": {
+        "tuzo.arc": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Analyze in ARC mode (the compiler's default). Turn this off for projects built with `-fno-jeti-arc` (manual retain/release), so the editor stops reporting `explicit 'release' not allowed in ARC mode` for code that builds. The setting is passed to the server as `-fno-jeti-arc`."
+          "markdownDescription": "Analyze in ARC mode (the compiler's default). Turn this off for projects built with `-fno-tuzo-arc` (manual retain/release), so the editor stops reporting `explicit 'release' not allowed in ARC mode` for code that builds. The setting is passed to the server as `-fno-tuzo-arc`."
         },
-        "jeti.inlayHints": {
+        "tuzo.inlayHints": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Show inline parameter-name and type hints (gray text over the source). Turn this off to stop asking the server for hints in this editor. A project-wide switch also exists: write `-fno-inlay-hints` in `compile_flags.txt` (or pass it via `jeti.arguments`) — the server then answers every hint request with an empty set, for all clients."
+          "markdownDescription": "Show inline parameter-name and type hints (gray text over the source). Turn this off to stop asking the server for hints in this editor. A project-wide switch also exists: write `-fno-inlay-hints` in `compile_flags.txt` (or pass it via `tuzo.arguments`) — the server then answers every hint request with an empty set, for all clients."
         },
-        "jeti.arguments": {
+        "tuzo.arguments": {
           "type": "array",
           "items": {
             "type": "string"
           },
           "default": [],
-          "markdownDescription": "Extra arguments for the language server, using `jetic`'s own spellings. Only the switches that change diagnostics are understood: `-fno-jeti-arc`, `-fno-checker`, `-fno-inlay-hints`, `-eh legacy`. Anything else (build output paths, `-g`, …) is ignored — the editor never links or runs code."
+          "markdownDescription": "Extra arguments for the language server, using `tuzoc`'s own spellings. Only the switches that change diagnostics are understood: `-fno-tuzo-arc`, `-fno-checker`, `-fno-inlay-hints`, `-eh legacy`. Anything else (build output paths, `-g`, …) is ignored — the editor never links or runs code."
         }
       }
     }

@@ -1,4 +1,4 @@
-; Jeti syntax highlighting for Zed — captures follow Zed's theme names
+; Tuzo syntax highlighting for Zed — captures follow Zed's theme names
 ; (https://docs.zed.dev/themes#theme-colors).
 
 ; ---------------------------------------------------------------- comments
@@ -76,8 +76,8 @@
 
 ; --------------------------------------------------------------------- types
 
-; Types: builtin spellings, and capitalized user names — Jeti Foundation
-; classes are all NP-prefixed, so this catches them and any Jeti class.
+; Types: builtin spellings, and capitalized user names — Tuzo Foundation
+; classes are all NP-prefixed, so this catches them and any Tuzo class.
 (type_name) @type
 (struct_specifier "struct" @keyword.type)
 (union_specifier "union" @keyword.type)

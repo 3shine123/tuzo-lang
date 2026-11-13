@@ -1,23 +1,23 @@
 # Foundation Gap Plan — ObjC 对照缺口清单
 
-> 对照 ObjC Foundation，列出 Jeti Foundation 尚未实现的类与能力。**Jeti 库前缀是
+> 对照 ObjC Foundation，列出 Tuzo Foundation 尚未实现的类与能力。**Tuzo 库前缀是
 > `NP-`**（源自 Nupa，与语言名解耦，见 AGENTS.md 命名约定）；表内 ObjC 类名只作
 > 对照来源，落地时一律取 NP- 拼写。
 >
-> 现有基线（27 个类）：`NPObject`/`jeti_root`、`NPString`/`NPMutableString`、
+> 现有基线（27 个类）：`NPObject`/`tuzo_root`、`NPString`/`NPMutableString`、
 > `NPArray`/`NPMutableArray`、`NPDictionary`/`NPMutableDictionary`、
 > `NPSet`/`NPMutableSet`/`NPOrderedSet`/`NPCountedSet`、`NPData`/`NPMutableData`、
 > `NPDate`、`NPEnumerator`、`NPError`、`NPFileManager`、`NPPredicate`、
 > `NPProcessInfo`、`NPCache`、`NPNotificationCenter`、`NPNull`、`NPValue`、
 > `NPTask`、`NPTimer`、`NPRunLoop`。
 >
-> 新增类必须遵守：NP- 前缀；`.hje` 声明 + `.jeti` 实现成对；两个伞头同步接入；
+> 新增类必须遵守：NP- 前缀；`.htu` 声明 + `.tuzo` 实现成对；两个伞头同步接入；
 > 低碰撞选择子不再是硬约束（同名选择子按接收者类解析），但仍避开与高频用户
 > 方法名同形同签名的组合；行为对齐 ObjC，除需 ObjC 运行时动态性的部分。
 
 ## 一、集合与容器（扩展现有家族）
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSMutableOrderedSet` | `NPMutableOrderedSet<T>` | 有序集合可变版；现只有不可变 `NPOrderedSet` |
 | `NSIndexSet` | `NPIndexSet` | 整数集合（区间运算：`indexesInRange:`、`enumerate:`） |
@@ -30,7 +30,7 @@
 
 ## 二、字符串处理
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSCharacterSet` | `NPCharacterSet` | 字符集（扫描器/分词/trim 依赖；先做内置类别：字母、数字、空白等） |
 | `NSMutableCharacterSet` | `NPMutableCharacterSet` | 同上可变版 |
@@ -43,7 +43,7 @@
 
 ## 三、数值与格式化
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSDecimalNumber` | `NPDecimalNumber` | 十进制精确运算（避免二进制浮点误差；金融场景刚需） |
 | `NSDecimalNumberHandler` | `NPDecimalNumberHandler` | 舍入/精度策略 |
@@ -58,7 +58,7 @@
 
 ## 四、谓词 / 表达式 / 排序
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSExpression` | `NPExpression` | 谓词的表达式层；若 `NPPredicate` 只做了比较算子则为半成品，需核对补齐 |
 | `NSSortDescriptor` | `NPSortDescriptor` | 键排序描述符（`sortedArrayUsingDescriptors:`） |
@@ -66,7 +66,7 @@
 
 ## 五、并发与调度
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSLock` | `NPLock` | 互斥锁；依赖真实线程层（运行期目前单线程事件泵） |
 | `NSRecursiveLock` | `NPRecursiveLock` | 同上 |
@@ -79,7 +79,7 @@
 
 ## 六、网络 / IO / 进程
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSURL` | `NPURL` | URL 解析（scheme/host/path/query 拆装；纯数据，零网络依赖，优先） |
 | `NSURLComponents` | `NPURLComponents` | 结构化拆装 |
@@ -87,14 +87,14 @@
 | `NSURLSession` / `NSURLConnection` | `NPURLSession` | 真网络栈；需先引入 socket 层，量大后置 |
 | `NSInputStream` / `NSOutputStream` | `NPInputStream` / `NPOutputStream` | 流式 IO |
 | `NSStream` | `NPStream` | 上述两类的共同基类 |
-| `NSTask`（进程版） | `NPProcess`（改名避撞） | 子进程执行；**注意** ObjC 的 `NSTask` 是子进程，Jeti 的 `NPTask` 已被 async 任务占用——落地名用 `NPProcess` |
+| `NSTask`（进程版） | `NPProcess`（改名避撞） | 子进程执行；**注意** ObjC 的 `NSTask` 是子进程，Tuzo 的 `NPTask` 已被 async 任务占用——落地名用 `NPProcess` |
 | `NSPipe` | `NPPipe` | 进程管道 |
 | `NSUUID` | `NPUUID` | UUID 生成/解析（v4 随机即可起步） |
 | `NSProcessInfo` 补齐 | `NPProcessInfo` 补齐 | 环境变量、`globallyUniqueString`、操作系统版本细节核对 |
 
 ## 七、通知与 KVO/KVC
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSNotification` | `NPNotification` | 独立通知对象（name/object/userInfo）；核对 `NPNotificationCenter` 是否已内联 |
 | `NSNotificationQueue` | `NPNotificationQueue` | 合并/去重投递（coalescing） |
@@ -103,7 +103,7 @@
 
 ## 八、归档与序列化
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSCoding` / `NSSecureCoding` | `NPCoding` 协议 | 归档协议（`encodeWithCoder:` / `initWithCoder:`） |
 | `NSKeyedArchiver` / `NSKeyedUnarchiver` | `NPKeyedArchiver` / `NPKeyedUnarchiver` | 键控归档 |
@@ -112,10 +112,10 @@
 
 ## 九、其他
 
-| ObjC 来源 | Jeti 落地名 | 说明 |
+| ObjC 来源 | Tuzo 落地名 | 说明 |
 |---|---|---|
 | `NSBundle` | `NPBundle` | 资源包定位（可执行文件所在目录、资源查找） |
-| `NSException` | 核对现状 | Jeti 已有 throw/catch 机制；确认是否有独立异常类型，无则评估是否需要 ObjC 形态的 `NSException` |
+| `NSException` | 核对现状 | Tuzo 已有 throw/catch 机制；确认是否有独立异常类型，无则评估是否需要 ObjC 形态的 `NSException` |
 | `NSGarbageCollector` | （不做） | ObjC 已废弃 |
 | `NSDebug*` | （后置） | 调试设施 |
 
@@ -133,7 +133,7 @@
    `NPDateComponents`（Hinnant 整数算法）、`NPDecimalNumber`（128 位十进制，
    38 位精度）。
    **P2/P3 并发栈已补全**（运行期线程层落地后）：运行期新增
-   `jeti_thread_*/jeti_mutex_*/jeti_cond_*` 双后端原语（Win32 CRITICAL_SECTION +
+   `tuzo_thread_*/tuzo_mutex_*/tuzo_cond_*` 双后端原语（Win32 CRITICAL_SECTION +
    CONDITION_VARIABLE / POSIX pthread，`runtime.h`/`runtime.c`，freestanding 不
    编译），hosted 引用计数原子化；`NPThread`（真线程 + join）、`NPCondition`
    （mutex+cond 一体）、`NPOperationQueue`（工作线程池，FIFO/
@@ -152,8 +152,8 @@
 
 ## 落地纪律（每个新类都要过一遍）
 
-- NP- 前缀；`.hje`/`.jeti` 成对；两个伞头（`Foundation.hje`/`Foundation.jeti`）接入。
-- 重建 `libjetifoundation.a` 后 `.slots` 冻结清单随之增长；客户端需重编。
+- NP- 前缀；`.htu`/`.tuzo` 成对；两个伞头（`Foundation.htu`/`Foundation.tuzo`）接入。
+- 重建 `libtuzofoundation.a` 后 `.slots` 冻结清单随之增长；客户端需重编。
 - golden 归入 `tests/golden/13_foundation/<NN>_<name>/`，不外层散开。
 - 行为对齐 ObjC；做不到的（动态性依赖）写进"诚实边界"，不静默降级。
 - 探针先行（`probes/`），实证后再写实现。

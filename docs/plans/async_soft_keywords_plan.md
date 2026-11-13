@@ -5,7 +5,7 @@
 > (第四代 `(async NPTask<T>)`)、`@await` 拼写、以及"不引入 try await +
 > `@try` 跨 await 禁止"(§9:`try await` 引入,与 `@try` 共存,用户示例实证);
 > 其余定案全部继续沿用:lazy 任务、语句位自动驱动(hosted)、机制/调度分层、
-> freestanding 不自动驱动、blocking wrapper。机制层(runtime `jeti_task_*`)零改动。
+> freestanding 不自动驱动、blocking wrapper。机制层(runtime `tuzo_task_*`)零改动。
 > 核心原则不变:**异步语义属于语言,调度策略属于运行时或库。**
 > 来源:用户 2026-10-10 定案 + AI 参考提案(Objective-C 异步代码块语法设计)。
 
@@ -62,7 +62,7 @@ Result *result2 = try await [service performTask];
 
 ### 2.1 用户完整示例(第二批定案,2026-10-10;验收基准)
 
-> 原例为 NS 拼写,按本节头注纪律转写:Foundation.h→Foundation.hje、
+> 原例为 NS 拼写,按本节头注纪律转写:Foundation.h→Foundation.htu、
 > NSObject→NPObject、NSString→NPString、NSArray→NPArray、NSLog→NPLog。
 > 展示形态:语句位 IIFE 异步块(两例)、`try await` + 尾随 `throws`(§9)、
 > async × 泛型返回(§9.2)、`try await` 与 `@try` 共存(例1)、`@[]` 数组
@@ -98,7 +98,7 @@ Result *result2 = try await [service performTask];
 
 ```objc
 // 例2:async 方法尾随 throws;异步块定义于同步方法体内,定义即调用
-#import <Foundation/Foundation.hje>
+#import <Foundation/Foundation.htu>
 
 @interface User : NPObject
 @property (nonatomic, copy) NPString *name;
@@ -327,7 +327,7 @@ async void ^(void) {
 | 项 | 处理 |
 |---|---|
 | `@await` 拼写 | 废除,不再接受;专用 token `AtAwait` 删除,负测试锁定 |
-| 旧方法签名 `(async NPTask<T>)` | **语义改变**:新模型 `async T` 的 T 是业务类型,`async NPTask<int>` 会变成"业务类型 = 任务句柄"。存量用点(`tests/full_syntax_test.jeti`、`tests/eh_matrix/samples/async_eh` 等)须迁移到 `(async T)`;迁移完成前 checker 对 `async NPTask<…>` 形态发 error(不静默) |
+| 旧方法签名 `(async NPTask<T>)` | **语义改变**:新模型 `async T` 的 T 是业务类型,`async NPTask<int>` 会变成"业务类型 = 任务句柄"。存量用点(`tests/full_syntax_test.tuzo`、`tests/eh_matrix/samples/async_eh` 等)须迁移到 `(async T)`;迁移完成前 checker 对 `async NPTask<…>` 形态发 error(不静默) |
 | 存量 C 代码函数名 `await` | `await(x)` 判定为运算符,需改名(§3.2 已接受) |
 | `require_nptask_async` 检查 | 删除(async 后不限 NPTask) |
 | 普通 block 体内 await | 由"静默吞掉"(降级缺失)改为 checker **error**(§5.3-1) |
@@ -346,7 +346,7 @@ async void ^(void) {
 
 ## 8. 实施切分与遗留问题
 
-实施顺序(机制层 runtime `jeti_task_*` **零改动**):
+实施顺序(机制层 runtime `tuzo_task_*` **零改动**):
 
 1. **词法/parser**:删 `AtAwait`;`await` 软关键字判定表(§3);`async` 函数位
    lookahead(§4.2);`async Ret? ^` 块字面量解析(省略形先可解析)。
@@ -376,7 +376,7 @@ async void ^(void) {
 
 > **本节整体取代第二批 `try await` 强制设计**。用户 2026-10-12 拍板"那就
 > B":异步失败处理与同步异常完全同构,不引入任何强制级编译期检查。动因是
-> 三探针实证:(a)同步 `throws` 本就是文档性标注——Jeti 从未有编译期错误
+> 三探针实证:(a)同步 `throws` 本就是文档性标注——Tuzo 从未有编译期错误
 > 强制,异步单侧强制制造不对称;(b)纯 `@try/@catch` 的运行时语义当时已
 > 完整成立;(c)"两套 throws"拼写怪异(裸 `throws` vs `throws`)。
 
@@ -390,7 +390,7 @@ async void ^(void) {
   废除。`throws` 回归**文档性**——记录失败类型,与同步侧一致,无调用点
   强制。
 - **运行时零改动**:失败通道(`failed` flag、flag 重武装、错误值走 `result`
-  槽)对标记完全无感,全部保留;`__jeti_try_await_propagate`/passthrough 宏
+  槽)对标记完全无感,全部保留;`__tuzo_try_await_propagate`/passthrough 宏
   留存但不再被生成代码引用。
 - **无处理失败 = 顶层 loud abort**(带异常类名,不静默)——与同步 `@throw`
   无人接的行为同构。旧 §9.3 唯一锁定点"失败不允许静默吞掉"保持成立。
@@ -399,9 +399,9 @@ async void ^(void) {
 
 | 探针 | 测试 | 结果 |
 |---|---|---|
-| hole.jeti | throws-less 方法裸 `@throw`,无 try 无 @try 地 await | 编译零拦截;运行时 abort(类名正确,无静默垃圾) |
-| hole2.jeti | **无 try 关键字**,纯 `@try` 包 await | `@catch` 接住——运行时标记无关成立 |
-| sync_throws.jeti | 同步 `throws` 函数无 `@try` 调用 | 编译零拦截——同步侧本就无强制 |
+| hole.tuzo | throws-less 方法裸 `@throw`,无 try 无 @try 地 await | 编译零拦截;运行时 abort(类名正确,无静默垃圾) |
+| hole2.tuzo | **无 try 关键字**,纯 `@try` 包 await | `@catch` 接住——运行时标记无关成立 |
+| sync_throws.tuzo | 同步 `throws` 函数无 `@try` 调用 | 编译零拦截——同步侧本就无强制 |
 
 ### 9.3 统一语法(定稿形态,已运行验证)
 
@@ -423,7 +423,7 @@ static int divide(int a, int b) throws(MathError *) {
 2. **处理异步失败 = 普通 `@try/@catch`**——运行时已实证(§9.2 hole2);
 3. **同步失败同理**(既有行为,一字未动)。
 
-完整示例见 `probes/try_await/bprime_demo.jeti`(同步 + 异步并排,三种模式
+完整示例见 `probes/try_await/bprime_demo.tuzo`(同步 + 异步并排,三种模式
 一次跑通:`a=7 / api error caught / math error caught / main done`)。
 
 ### 9.4 实现差量(全部为删除或改拼写)
@@ -431,7 +431,7 @@ static int divide(int a, int b) throws(MathError *) {
 | 位置 | 动作 |
 |---|---|
 | parser | `try` 软关键字块与 `next_is_await_operator` 删除;裸 `throws` 尾解析删除 |
-| async pass | 旧 §9.2 的 failable_sels / iface_throws / check_failable_awaits / collect_failable_awaits 全删;await 降级的 `__jeti_try_await_passthrough` 分支删(may_fail 恒 false) |
+| async pass | 旧 §9.2 的 failable_sels / iface_throws / check_failable_awaits / collect_failable_awaits 全删;await 降级的 `__tuzo_try_await_passthrough` 分支删(may_fail 恒 false) |
 | cst/ast/elaborator | `Await.may_fail`、`Method.async_throws` 字段删除 |
 | checker | 合成 Method 的 async_throws 填充删除 |
 | codegen | `async_sig_marks` 的 `!` 标记删除(golden 34/37 无 throws 方法,指纹不变) |
@@ -444,7 +444,7 @@ static int divide(int a, int b) throws(MathError *) {
   + 签名 throws 对账)、§9.3("无 try = error 还是 warning"问题随强制删除
   而消失)**全部作废**。
 - 仍成立的两条事实:checked 后端下**挂起返回不得触发 `@finally`/`@catch`**
-  (旧 §9.4 实现注意——flag 区分挂起与错误,`jeti_task_await` 实现不变);
+  (旧 §9.4 实现注意——flag 区分挂起与错误,`tuzo_task_await` 实现不变);
   异步失败传播已在 checked 后端完整实证,sjlj 后端仍不在本轮范围。
 - 历史清算链:旧遗留 ③"不引入 try await"作废(第二批)→ 第二批强制设计
   作废(B′)——等价于以更彻底的方式回到最初立场,但**保留**了第二批的

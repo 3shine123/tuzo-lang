@@ -4,10 +4,11 @@ CompileFlags:
     - "-I${workspaceRoot}/include"
     - "-I${workspaceRoot}/transpiler/include"
     - "-I${workspaceRoot}/builddir"
-    - "-DJETI_VERSION=\"0.1.0\""
+    - "-DTUZO_VERSION=\"0.1.0\""
     - "-Wall"
     - "-Wextra"
     - "-Wpedantic"
+    - "-Wno-dollar-in-identifier-extension"
   CompilationDatabase: builddir
 
 Diagnostics:

@@ -1,33 +1,33 @@
-# Jeti 命名规范（Jeti Naming Convention）
+# Tuzo Naming Convention
 
-> 状态：2026-08-13 更新（对齐当前 codegen/runtime 实际符号）
-> 对标 Objective-C Runtime 命名体系：Jeti 有的必须跟 ObjC 的分类和命名方式一致，没有的坚决不引入。
+> Status: updated 2026-11-10 (adds the segmented linkage-symbol ABI for function / method implementations)
+> Modeled on the Objective-C Runtime naming system: anything Tuzo has must match ObjC's classification and naming; anything ObjC's runtime offers that Tuzo does not need is deliberately not introduced.
 
 ---
 
-## 1. 分类体系总览
+## 1. Classification Overview
 
-| 类别 | ObjC 例子 | Jeti 例子 | 命名规则 |
+| Category | ObjC example | Tuzo example | Naming rule |
 |---|---|---|---|
-| 框架类 | `NSObject`, `NSString` | `NPObject`, `NPString`, `NPArray` | CamelCase + `NP` 前缀 |
-| 运行时 C API（基础） | `objc_alloc`, `objc_release` | `jeti_alloc`, `jeti_release` | snake_case + `jeti_` 前缀 |
-| 运行时 C API（方法级） | `objc_autoreleasePoolPush` | `jeti_autoreleasepoolPush` | 直译 ObjC 方法名的 CamelCase |
-| 运行时元数据变量 | `objc_class` 外部符号 | `JETI_CLASS_$_X` | 全大写 + `_` / `$_` 分隔 |
-| 运行时类型 | `objc_object`, `objc_class` | `struct jeti_vtable`, `struct jeti_root` | snake_case + `jeti_` 前缀 |
-| 编译器内部符号 | `__block_impl`, `_cmd` | `__jeti_byref_X`, `_cmd` | `__` 前缀（编译器保留） |
-| Block 展开（gcc/portable） | `__block_invoke_(...)` | `__jeti_block_{N}` | `__jeti_` 前缀 |
-| Ivar 私有变量 | `_name`（属性合成） | `_name`（@synthesize） | `_` 单下划线前缀 |
+| Framework classes | `NSObject`, `NSString` | `NPObject`, `NPString`, `NPArray` | CamelCase + `NP` prefix |
+| Runtime C API (basic) | `objc_alloc`, `objc_release` | `tuzo_alloc`, `tuzo_release` | snake_case + `tuzo_` prefix |
+| Runtime C API (method-level) | `objc_autoreleasePoolPush` | `tuzo_autoreleasepoolPush` | CamelCase mirroring the ObjC method name |
+| Runtime metadata variables | `objc_class` external symbols | `TUZO_CLASS_$_X` | ALL CAPS + `_` / `$_` separators |
+| Runtime types | `objc_object`, `objc_class` | `struct tuzo_vtable`, `struct tuzo_root` | snake_case + `tuzo_` prefix |
+| Compiler-internal symbols | `__block_impl`, `_cmd` | `__tuzo_byref_X`, `_cmd` | `__` prefix (compiler-reserved) |
+| Block expansion (gcc/ptuzoble) | `__block_invoke_(...)` | `__tuzo_block_{N}` | `__tuzo_` prefix |
+| Private ivars | `_name` (property synthesis) | `_name` (@synthesize) | single `_` prefix |
 
 ---
 
-## 2. 框架类（CamelCase + NP 前缀）
+## 2. Framework Classes (CamelCase + NP prefix)
 
-ObjC 的 `NS`/`CF`/`CG` 前缀 → Jeti 用 `NP`。
+ObjC's `NS`/`CF`/`CG` prefixes → Tuzo uses `NP`.
 
-| 当前 | 规范 | 对应 ObjC |
+| Current | Canonical | ObjC counterpart |
 |---|---|---|
 | `NPObject` | ✅ | `NSObject` |
-| `NPClass` | ✅ | 运行时元类型 |
+| `NPClass` | ✅ | runtime metatype |
 | `NPString` | ✅ | `NSString` |
 | `NPMutableString` | ✅ | `NSMutableString` |
 | `NPArray` | ✅ | `NSArray` |
@@ -35,192 +35,247 @@ ObjC 的 `NS`/`CF`/`CG` 前缀 → Jeti 用 `NP`。
 | `NPDictionary` | ✅ | `NSDictionary` |
 | `NPMutableDictionary` | ✅ | `NSMutableDictionary` |
 
-> 类名用 `NP`（Jeti）前缀，与 ObjC 的 `NS` 一一对应；后续新增容器（`NPSet`/`NPOrderedSet` 等）沿用。
+> Classes keep the `NP` (Tuzo) prefix, matching ObjC's `NS` one-to-one; future containers (`NPSet`/`NPOrderedSet`, …) follow the same rule.
 
 ---
 
-## 3. 运行时 C API（`jeti_` 前缀）
+## 3. Runtime C API (`tuzo_` prefix)
 
-ObjC 用 `objc_` 前缀 → Jeti 用 `jeti_`。
+ObjC uses `objc_` → Tuzo uses `tuzo_`.
 
-### 3.1 基础内存 / 引用计数（snake_case）
+### 3.1 Basic memory / reference counting (snake_case)
 
-| 符号 | 对应 | 说明 |
+| Symbol | Counterpart | Purpose |
 |---|---|---|
-| `jeti_alloc` | `objc_alloc` | 分配实例 |
-| `jeti_init` | `objc_init` | 初始化 |
-| `jeti_retain` / `jeti_release` | `objc_retain`/`objc_release` | RC +/−1 |
-| `jeti_autorelease` | `objc_autorelease` | 池化释放 |
-| `jeti_free` / `jeti_malloc` | 裸机分配器 | bump allocator |
+| `tuzo_alloc` | `objc_alloc` | allocate an instance |
+| `tuzo_init` | `objc_init` | initialize |
+| `tuzo_retain` / `tuzo_release` | `objc_retain`/`objc_release` | RC +/−1 |
+| `tuzo_autorelease` | `objc_autorelease` | pool the release |
+| `tuzo_free` / `tuzo_malloc` | bare-metal allocator | bump allocator |
 
-### 3.2 方法级 / 池 / 元数据（直译 ObjC 方法名，CamelCase）
+### 3.2 Method-level / pool / metadata (CamelCase mirroring ObjC method names)
 
-| 符号 | 说明 |
+| Symbol | Purpose |
 |---|---|
-| `jeti_metaInit` | 初始化类元数据（弱符号） |
-| `jeti_autoreleasepoolPush` / `jeti_autoreleasepoolPop` | 自动释放池 |
-| `jeti_stringFromCstr` | C 串 → `NPString`（codegen 弱发射） |
-| `jeti_isKindOf` | 类型判断（保留 CamelCase，不转 snake） |
-| `jeti_array_create` | `@[...]` 字面量的运行时构造 |
-| `jeti_dictionary_create` | `@{...}` 字面量的运行时构造（交替 key/value varargs） |
-| `jeti_weakRegister` / `jeti_weakUnregister` / `jeti_weakClearAll` | 弱引用 |
+| `tuzo_metaInit` | initialize class metadata (weak symbol) |
+| `tuzo_autoreleasepoolPush` / `tuzo_autoreleasepoolPop` | autorelease pool |
+| `tuzo_stringFromCstr` | C string → `NPString` (weakly emitted by codegen) |
+| `tuzo_isKindOf` | type check (keeps CamelCase, not snake) |
+| `tuzo_array_create` | runtime construction of `@[...]` literals |
+| `tuzo_dictionary_create` | runtime construction of `@{...}` literals (alternating key/value varargs) |
+| `tuzo_weakRegister` / `tuzo_weakUnregister` / `tuzo_weakClearAll` | weak references |
 
-> **关于 snake 与 Camel 混用**：基础内存/RC 函数沿用早期 snake_case（`jeti_alloc`…）；后加的、直接对应某条 ObjC 方法语义的函数按 ObjC 方法名 CamelCase（`jeti_metaInit`、`jeti_autoreleasepoolPush`）。两者都以 `jeti_` 前缀开头，不冲突。
+> **On mixing snake and Camel**: the basic memory/RC functions keep the early snake_case (`tuzo_alloc`…); later functions that directly mirror an ObjC method's semantics take the method's CamelCase (`tuzo_metaInit`, `tuzo_autoreleasepoolPush`). Both start with `tuzo_` and do not collide.
 
 ---
 
-## 4. 运行时类型（snake_case + jeti_ 前缀）
+## 4. Runtime Types (snake_case + tuzo_ prefix)
 
-| 当前 | 说明 |
+| Current | Purpose |
 |---|---|
-| `struct jeti_root` | 隐式根类 |
-| `struct jeti_vtable` | 统一实例 VTable |
-| `struct jeti_X_meta_vtable` | 类（meta）VTable |
-| `enum jeti_vtable_index` | 全局方法索引枚举 |
-| `jeti_autoreleasepool_t` | 自动释放池句柄 |
+| `struct tuzo_root` | implicit root class |
+| `struct tuzo_vtable` | uniform instance vtable |
+| `struct tuzo_X_meta_vtable` | class (meta) vtable |
+| `enum tuzo_vtable_index` | global method-index enum |
+| `tuzo_autoreleasepool_t` | autorelease pool handle |
 
-### 4.1 运行时**内部**实现类型用 `np_` 前缀（重要：命名空间分层）
+### 4.1 Runtime-internal implementation types use the `np_` prefix (imptuzont: namespace layering)
 
-| 当前 | 说明 |
+| Current | Purpose |
 |---|---|
-| `struct np_vtable` / `np_vtable_t` | 运行时内部 vtable（isa + 方法指针数组） |
-| `struct np_class` / `np_class_t` | 运行时内部 class |
-| `struct np_object` / `np_object_t` | 运行时内部对象头 |
-| `np_class_register` / `np_class_create` / `np_object_alloc` … | 内部实现 API |
+| `struct np_vtable` / `np_vtable_t` | runtime-internal vtable (isa + method-pointer array) |
+| `struct np_class` / `np_class_t` | runtime-internal class |
+| `struct np_object` / `np_object_t` | runtime-internal object header |
+| `np_class_register` / `np_class_create` / `np_object_alloc` … | internal implementation API |
 
-> **为什么不是 `jeti_`**：codegen 为每个类生成的实例 VTable 也叫
-> `struct jeti_vtable`，其字段是**具体的方法槽**（`dealloc`、`count`…）；
-> 而运行时内部的 `struct np_vtable` 只有 `isa` + 方法指针数组。两者是不同的
-> 布局。若内部类型也改成 `jeti_vtable`，两个结构会撞成同一个名字，生成的 C
-> 会报 `field designator does not refer to any field in type 'struct jeti_vtable'`。
-> 因此内部实现类型统一用 `np_`，与 codegen 生成的 `jeti_` 命名空间隔离。
+> **Why not `tuzo_`**: codegen's per-class instance vtable is also called
+> `struct tuzo_vtable`, but its fields are concrete method slots (`dealloc`,
+> `count`…), while the runtime-internal `struct np_vtable` only has `isa` +
+> a method-pointer array — different layouts. If the internal type were also
+> named `tuzo_vtable`, the two structs would collide and the generated C would
+> fail with `field designator does not refer to any field in type 'struct tuzo_vtable'`.
+> Internal implementation types therefore uniformly use `np_`, isolated from
+> codegen's generated `tuzo_` namespace.
 
 ---
 
-## 5. 类元数据变量（全大写 + `$_` / `_` 分隔）
+## 5. Class Metadata Variables (ALL CAPS + `$_` / `_` separators)
 
-Jeti 每个类生成一组全大写的元数据符号，分隔符随后端：
+Tuzo generates a set of ALL-CAPS metadata symbols per class; the separator depends on the backend:
 
-| 后端 | 分隔符 | 例子 |
+| Backend | Separator | Example |
 |---|---|---|
-| clang / gcc | `$_` | `JETI_CLASS_$_NPString` |
-| portable | `_` | `JETI_CLASS_NPString` |
+| clang / gcc | `$_` | `TUZO_CLASS_$_NPString` |
+| ptuzoble | `_` | `TUZO_CLASS_NPString` |
 
-| 符号 | 例子（NPString） | 说明 |
+| Symbol | Example (NPString) | Purpose |
 |---|---|---|
-| `JETI_CLASS_$_X` | `JETI_CLASS_$_NPString` | 类对象实例 |
-| `JETI_VTABLE_$_X` | `JETI_VTABLE_$_NPString` | 实例 VTable |
-| `JETI_META_VTABLE_$_X` | `JETI_META_VTABLE_$_NPString` | 类（meta）VTable |
-| `JETI_GETCLASS_$_X` | `JETI_GETCLASS_$_NPString` | 返回 `&JETI_CLASS_$_X` |
+| `TUZO_CLASS_$_X` | `TUZO_CLASS_$_NPString` | class object instance |
+| `TUZO_VTABLE_$_X` | `TUZO_VTABLE_$_NPString` | instance vtable |
+| `TUZO_META_VTABLE_$_X` | `TUZO_META_VTABLE_$_NPString` | class (meta) vtable |
+| `TUZO_GETCLASS_$_X` | `TUZO_GETCLASS_$_NPString` | returns `&TUZO_CLASS_$_X` |
 
-> 根类：`JETI_CLASS_$_jeti_root`；另有 `JETI_ROOT_DEFINED` 宏标记根类已定义。
+> Root class: `TUZO_CLASS_$_tuzo_root`; the `TUZO_ROOT_DEFINED` macro marks the root class as defined.
 
 ---
 
-## 6. 选择器常量（`__jeti_sel_` 前缀）
+## 5.1 Linkage-Symbol ABI for Function and Method Implementations
+
+Implementation linkage names use the GNU extension allowing `$` in identifiers, rather than strict ISO C identifiers. Join typed segments with a single `$` (without wrapping the whole name): `N_name` for each namespace, `F_name` for a namespace function, `T_name` for the owning class, and `IM_base` / `CM_base` for an instance / class method's selector base. No `tuzo_` prefix is added. Global C functions, including `main`, keep their original names.
+
+Source names (namespaces, functions, classes, selector bases, and later selector labels) are preserved verbatim, including all original underscores. For example, `-[A::B::C hello_world]` becomes `N_A$N_B$T_C$IM_hello_world$A_0`. Namespace path `A::B` and the single namespace `A__N_B` now encode differently, as `N_A$N_B` and `N_A__N_B`. This does not guarantee collision-free encoding: the source lexer allows `$`, so names containing `$` need an additional strategy and are not currently guaranteed; generic-name flattening also retains its existing rules.
+
+Every method appends `A_n`, where `n` is the total selector argument count (the number of colons), including `A_0` for a method with no arguments. Each second and later argument then appends `A_label` using its verbatim selector label. An empty later label appends `A_`. There is no separate empty segment for the first argument: its label is already the selector base. Parameter variable names do not participate in the ABI.
+
+| Source symbol | C linkage name |
+|---|---|
+| Global function `hello` / `main` | `hello` / `main` |
+| `TestGeneric::hello` | `N_TestGeneric$F_hello` |
+| `A::B::hello` | `N_A$N_B$F_hello` |
+| `-[C hello]` | `T_C$IM_hello$A_0` |
+| `+[C hello]` | `T_C$CM_hello$A_0` |
+| `-[C hello:]` | `T_C$IM_hello$A_1` |
+| `-[C hello:add:]` | `T_C$IM_hello$A_2$A_add` |
+| `-[C hello:add:withB:]` | `T_C$IM_hello$A_3$A_add$A_withB` |
+| `+[C hello::]` | `T_C$CM_hello$A_2$A_` |
+| `-[A::B::C hello]` | `N_A$N_B$T_C$IM_hello$A_0` |
+| `+[A::B::C hello]` | `N_A$N_B$T_C$CM_hello$A_0` |
+| `-[C setObject:atIndex:]` | `T_C$IM_setObject$A_2$A_atIndex` |
+
+Instance and class methods use the same argument encoding; only `IM` / `CM` differs. For example:
+
+```tuzo
+- (void)setObject:(id)object atIndex:(int)index;
+- (void)setObject:(id)object XX:(int)x atIndex:(int)index;
+```
+
+These produce `T_Container$IM_setObject$A_2$A_atIndex` and `T_Container$IM_setObject$A_3$A_XX$A_atIndex`, respectively, when declared on `Container`. Renaming `object`, `x`, or `index` does not change the linkage names.
+
+Definitions, prototypes, calls, function address-of, implementation addresses stored in vtables, and internal implementation declarations and calls in bridge headers must use this encoding. C type names, metadata names, selector constants, and vtable slot keys keep their existing rules, including `$_` where already used. §10's readable C bridge wrapper names remain unchanged. Automatic bridge export of namespace free functions is not implemented yet.
+
+Dollar signs in C identifiers are a GNU extension, not strict ISO C. For clangd, add the following to `.clangd` to suppress precisely the dollar-identifier extension warning:
+
+```yaml
+CompileFlags:
+  Add: [-Wno-dollar-in-identifier-extension]
+```
+
+This ABI change requires Foundation, application object files, libraries, and bridge headers to be rebuilt or regenerated with the same compiler version, including methods on global classes. Do not mix artifacts from different implementation-symbol ABIs. Metadata still follows §5.
+
+---
+
+## 6. Selector Constants (`__tuzo_sel_` prefix)
 
 ```
-__jeti_sel_{selector名}   selector 用 `_` 代替 `:` 
-__jeti_sel_init                       → init
-__jeti_sel_stringWithUTF8String_      → stringWithUTF8String:
-__jeti_sel_timsort_count_using_       → timsort:count:using:
+__tuzo_sel_{selector name}   the selector's `:` becomes `_`
+__tuzo_sel_init                       → init
+__tuzo_sel_stringWithUTF8String_      → stringWithUTF8String:
+__tuzo_sel_timsort_count_using_       → timsort:count:using:
 ```
 
-常量本体是 `static const SEL`（`.name` + FNV-1a `.hash`）。
+The constant itself is a `static const SEL` (`.name` + FNV-1a `.hash`).
 
 ---
 
-## 7. Block 展开命名（`__jeti_` 前缀，gcc/portable）
+## 7. Block Expansion Naming (`__tuzo_` prefix, gcc/ptuzoble)
 
-| 符号 | 例子 | 说明 |
+| Symbol | Example | Purpose |
 |---|---|---|
-| `__jeti_block_{N}` | `__jeti_block_0` | 每个字面量的静态 invoke 函数 |
-| `struct __jeti_block_layout_{N}` | `struct __jeti_block_layout_0` | 每个字面量的布局 | 
-| `struct __jeti_block_header` | `struct __jeti_block_header` | 所有展开块共享的头（isa/flags/reserved/invoke） |
-| `__jeti_byref_{变量名}` | `__jeti_byref_counter` | `__block` 变量包装 struct |
+| `__tuzo_block_{N}` | `__tuzo_block_0` | static invoke function for each literal |
+| `struct __tuzo_block_layout_{N}` | `struct __tuzo_block_layout_0` | per-literal layout |
+| `struct __tuzo_block_header` | `struct __tuzo_block_header` | header shared by all expanded blocks (isa/flags/reserved/invoke) |
+| `__tuzo_byref_{variable}` | `__tuzo_byref_counter` | `__block` variable wrapper struct |
 
 ---
 
-## 8. 编译器内部符号（`__` 前缀）
+## 8. Compiler-Internal Symbols (`__` prefix)
 
-| 当前 | 说明 |
+| Current | Purpose |
 |---|---|
-| `__jeti_sel_NAME` | 选择器常量 |
-| `__jeti_tmp_{N}` | 表达式中临时变量 |
-| `__jeti_pool` | `@autoreleasepool` 池变量 |
-| `__jeti_exception_buf` / `__jeti_exception_value` | `@try/@catch` 异常状态 |
-| `__jeti_saved` / `__jeti_state` | 嵌套 try 的 jmp_buf 保存 |
-| `_cmd` / `self` | 同 ObjC |
+| `__tuzo_sel_NAME` | selector constant |
+| `__tuzo_tmp_{N}` | expression temporaries |
+| `__tuzo_pool` | `@autoreleasepool` pool variable |
+| `__tuzo_exception_buf` / `__tuzo_exception_value` | `@try/@catch` exception state |
+| `__tuzo_saved` / `__tuzo_state` | nested-try jmp_buf saves |
+| `_cmd` / `self` | same as ObjC |
 
 ---
 
-## 9. Ivar 命名（`_` 单下划线前缀）
+## 9. Ivar Naming (single `_` prefix)
 
-```jeti
+```tuzo
 @property int age;
-@synthesize age = _age;   // ivar 名为 _age
+@synthesize age = _age;   // ivar name is _age
 ```
 
-实例方法参数/局部变量**不用**下划线；只有合成 ivar 用 `_` 前缀。
+Instance-method parameters / local variables do **not** use underscores; only synthesized ivars take the `_` prefix.
 
 ---
 
-## 10. 桥接头命名（`--emit-bridge-header`）
+## 10. Bridge Header Naming (`--emit-bridge-header`)
 
-C 侧调用 Jeti 对象方法的包装函数：
+**Bridge naming:** C wrappers use the full segmented method symbol from §5.1 followed by `_bridge`. Do not generate the old lossy `tuzo_{ClassName}_{method}` spelling for the new API.
 
-```
-jeti_{类名}_{方法名}             数组类方法名
-jeti_NPString_stringWithUTF8String_   → 类方法
-jeti_NPString_UTF8String              → 实例方法
-
-格外显式初始化：jeti_metaInit()
-```
-
-见 README/CHINESE「C 桥接」小节。
-
----
-
-## 11. 不引入的 ObjC 运行时特性（当前 & 未来规划）
-
-当前**不引入**（VTable 编译期固定）：
-
-| ObjC 特性 | 原因 |
+| Role | Example |
 |---|---|
-| `objc_msgSend` | Jeti 用 vtable 下标直接派发 |
-| `objc_getClass` / `objc_setClass` / `class_addMethod` | 类元数据编译期定死 |
-| `objc_setAssociatedObject` / `object_setIvar` | ivar 布局编译期固定 |
-| Method Swizzling | VTable 编译期固定，不支持运行时替换 |
-| `NSInvocation` / `NSProxy` | 过于动态 |
-| `respondsToSelector` / `mirroring` | VTable 索引固定，运行时无动态查找 |
+| Method implementation | `T_Container$IM_sum$A_2$A_with` |
+| C bridge wrapper | `T_Container$IM_sum$A_2$A_with_bridge` |
+| C call | `T_Container$IM_sum$A_2$A_with_bridge(container, 10, 20)` |
+| Class-method bridge | `T_Counter$CM_add$A_2$A_to_bridge(10, 20)` |
 
-> **未来规划（主静辅动）**：为模组/游戏预留"边界动态"，已出规划文档 `~/Desktop/Jeti-主静辅动-动态特性规划.md`。届时将**新增**：
-> - `jeti_classNamed(const char *)`（运行时类注册表）
-> - `jeti_respondsToSelector(id, SEL)`
-> - `jeti_performSelector...`（受限签名）
-> - `jeti_overrideMethod(...)`（vtable 槽替换 = 模组覆盖）
-> 核心热路径保持静态；不引入 `objc_msgSend` 全量动态派发。
+Instance wrappers take a typed receiver and source method parameters. Class wrappers bind the named class receiver and take only source method parameters. Both hide `SEL _cmd` and receiver conversions. Names preserve namespace, owner, method kind, selector arity and labels; generic identity must follow the eventual structured generic encoding, not a new bridge-specific flattening.
+
+The target wrappers are external functions declared in the generated header, with definitions emitted according to owner/specialization rules. They perform normal Tuzo message dispatch, including override and nil semantics, and preserve the checked-EH boundary guard and documented ARC ownership contract. The separate-C-caller regression covers override, nil, class methods, checked EH and symbol conflicts.
+
+`_bridge` is a role suffix, not a proof of global uniqueness. Bridge generation diagnoses collisions with declarations in the current translation unit and between generated wrappers. Cross-translation-unit duplicate definitions remain linker errors. Variadic methods currently have no bridge wrapper: forwarding their arguments requires a separately defined ABI.
+
+**Current implementation:** the generator emits external functions with the full segmented implementation symbol followed by `_bridge`. The generated C definition dispatches through the receiver's instance vtable, or the named class's meta-vtable for class methods; instance nil receivers return the C zero value, and checked EH is guarded at the C boundary. Definitions are emitted only by the owning translation unit, while the bridge header contains declarations. `$` remains a compiler extension in C identifiers, as described in §5.1.
+
+Explicit initialization, where required, remains `tuzo_metaInit()`.
 
 ---
 
-## 12. 已解决的历史命名
+## 11. ObjC Runtime Features NOT Introduced (current & future plans)
 
-以下变更**已完成**，不再作为待办：
+Currently **not introduced** (vtable fixed at compile time):
 
-| 符号 | 旧 → 新 | 状态 |
+| ObjC feature | Reason |
+|---|---|
+| `objc_msgSend` | Tuzo dispatches via direct vtable indexing |
+| `objc_getClass` / `objc_setClass` / `class_addMethod` | class metadata fixed at compile time |
+| `objc_setAssociatedObject` / `object_setIvar` | ivar layout fixed at compile time |
+| Method Swizzling | vtable fixed at compile time; no runtime replacement |
+| `NSInvocation` / `NSProxy` | too dynamic |
+| `respondsToSelector` / `mirroring` | vtable indices fixed; no runtime lookup |
+
+> **Future plans (static-core, dynamic-edge)**: for mods/games, a "boundary dynamic" layer is reserved — see the planning document `~/Desktop/Tuzo-主静辅动-动态特性规划.md`. It would **add**:
+> - `tuzo_classNamed(const char *)` (runtime class registry)
+> - `tuzo_respondsToSelector(id, SEL)`
+> - `tuzo_performSelector...` (restricted signatures)
+> - `tuzo_overrideMethod(...)` (vtable slot replacement = mod override)
+> Core hot paths stay static; no full `objc_msgSend` dynamic dispatch.
+
+---
+
+## 12. Settled Historical Namings
+
+The following changes are **complete** and no longer open items:
+
+| Symbol | Old → New | Status |
 |---|---|---|
-| 隐式根类 | `__jeti_root` → `jeti_root` | ✅ 完成（`struct jeti_root`、`jeti_root_init` 等） |
-| 根类元数据 | `jeti___jeti_root_class` → `JETI_CLASS_$_jeti_root` | ✅ 完成（随 §5 全大写规范） |
-| 元数据变量 | `jeti_{类}_class` → `JETI_CLASS_$_X` | ✅ 完成 |
-| 类型判断 | `jeti_isKindOf` 保留 CamelCase（不回退 snake） | ✅ 定案 |
+| Implicit root class | `__tuzo_root` → `tuzo_root` | ✅ done (`struct tuzo_root`, `tuzo_root_init`, …) |
+| Root class metadata | `tuzo___tuzo_root_class` → `TUZO_CLASS_$_tuzo_root` | ✅ done (follows §5 ALL-CAPS rule) |
+| Metadata variables | `tuzo_{Class}_class` → `TUZO_CLASS_$_X` | ✅ done |
+| Type check | `tuzo_isKindOf` keeps CamelCase (no snake fallback) | ✅ settled |
 
 ---
 
-## 13. 快速记忆
+## 13. Quick Reference
 
-- **类**：`NP` + CamelCase（`NPArray`）
-- **运行时函数**：`jeti_` + （基础 snake / 方法级 Camel）
-- **元数据**：`JETI_{KIND}_$_名字`
-- **编译器符号**：`__jeti_` 开头
-- **ivar**：`_` 单下划线
-- **C 侧桥接**：`jeti_{类}_{方法}`
+- **Classes**: `NP` + CamelCase (`NPArray`)
+- **Runtime functions**: `tuzo_` + (basic snake / method-level Camel)
+- **Metadata**: `TUZO_{KIND}_$_NAME`
+- **Implementation linkage names**: typed segments joined by a single `$`, source names preserved verbatim, and method argument count `A_n` (§5.1)
+- **Compiler symbols**: `__tuzo_` prefix
+- **ivars**: single `_` prefix
+- **C-side bridge**: full segmented method symbol + `_bridge`
