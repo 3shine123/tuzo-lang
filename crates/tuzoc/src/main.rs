@@ -122,6 +122,9 @@ struct TuPass<'a> {
     /// Opt-in C23 source dialect (`-std=c23`); child TUs must parse with the
     /// same dialect as the main one or a C23 spelling could disagree.
     c23: bool,
+    /// Ask a sibling TU's rewrite pass for its own `.tuzo.map`, so a
+    /// multi-input debug build has a sidecar for every source, not just main.
+    tuzo_map: bool,
     verbose: bool,
 }
 
@@ -214,6 +217,13 @@ impl TuPass<'_> {
             out_demands.to_string(),
         ];
         cmd.extend(self.common_args());
+        // The main TU's manifest-only pre-pass (capture) is not a build
+        // artifact; writing its sidecar would just be overwritten by the
+        // in-process transpile, and a failure in between would leave a map
+        // for code that was never compiled.
+        if self.tuzo_map && !capture {
+            cmd.push("-np-map".into());
+        }
         for inst in forced {
             cmd.push("--generic-instantiation".into());
             cmd.push(inst.clone());
@@ -1371,6 +1381,12 @@ fn compile_to_binary(
         clang_args.push("-framework".to_string());
         clang_args.push(fw.clone());
     }
+    // Legacy (sjlj) EH keeps the synchronous async driver: longjmp cannot
+    // unwind across a coroutine stack, so runtime.c must not switch to the
+    // stackful scheduler on those builds.
+    if !eh_checked {
+        clang_args.push("-D__TUZO_ASYNC_M2".to_string());
+    }
     clang_args.push("-I".to_string());
     clang_args.push(include_root.to_string_lossy().to_string());
     clang_args.push("-I".to_string());
@@ -1398,11 +1414,22 @@ fn compile_to_binary(
     } else {
         // Link a prebuilt static libtuzo if one is available; otherwise compile
         // the bundled runtime.c source. Never both (duplicate symbols).
-        if let Some(lib_path) = find_libtuzo(lib_dirs) {
+        // Legacy (sjlj) EH needs the source build: the prebuilt archive always
+        // carries the stackful scheduler, and longjmp cannot cross its stacks.
+        let source_runtime = if !eh_checked {
+            if verbose {
+                eprintln!("[tuzoc]   legacy EH: compiling runtime.c with __TUZO_ASYNC_M2");
+            }
+            true
+        } else if let Some(lib_path) = find_libtuzo(lib_dirs) {
             clang_args.push("-L".to_string());
             clang_args.push(lib_path);
             clang_args.push("-ltuzo".to_string());
+            false
         } else {
+            true
+        };
+        if source_runtime {
             if !has_file_inputs {
                 // Reset the language mode after the stdin code before the
                 // runtime source (no other file inputs followed).
@@ -1849,6 +1876,12 @@ fn main() {
         println!("                        tuzoc map to-c    <sidecar> <source-path:line> [--json]");
         println!("                        tuzoc map info    <sidecar> [--json]");
         println!(
+            "                        tuzoc map async   <sidecar> <state-fn> <state> [--json]"
+        );
+        println!(
+            "                        tuzoc map column  <sidecar> <source-path:line> <c-col> [--json]"
+        );
+        println!(
             "                      A stale sidecar (generated C no longer matches its recorded"
         );
         println!("                      hash) is refused; --ignore-stale overrides. See");
@@ -1890,9 +1923,9 @@ fn main() {
         println!("  -fno-line-directives                 Disable #line emission: clang");
         println!("                                     diagnostics then report <stdin>");
         println!("                                     instead of .tuzo/.htu locations");
-        println!("  -np-map                              Emit a versioned .tuzo.map sidecar next");
-        println!("                                     to the .tuzo source, mapping generated");
-        println!("                                     C lines back to .tuzo/.htu sources");
+        println!("  -np-map                              Emit a versioned .tuzo.map sidecar for");
+        println!("                                     each .tuzo input (one per TU), mapping");
+        println!("                                     generated C lines back to .tuzo/.htu sources");
         println!("  -fno-dead-strip                      Keep unreferenced code/data at link");
         println!("                                     time. Dead stripping is ON by default");
         println!("                                     (-Wl,-dead_strip on macOS, --gc-sections");
@@ -2508,6 +2541,7 @@ fn main() {
             nostdinc,
             no_comments,
             c23,
+            tuzo_map,
             verbose,
         };
         let tmp_base = |tag: &str| {
@@ -2698,6 +2732,7 @@ fn main() {
                     nostdinc,
                     no_comments,
                     c23,
+                    tuzo_map: false,
                     verbose,
                 };
                 extra_c_files.extend(instantiate_shipped_templates(&pass, &manifests, &demands));
@@ -2926,7 +2961,7 @@ mod clang_diagnostic_mapping_tests {
         let c_start = c_text.find("nope").unwrap() as u64;
         let source_start = source_text.find("nope").unwrap() as u64;
         let map = SourceMapFile {
-            version: 1,
+            version: 2,
             generator: "test".into(),
             primary_source: source_path.into(),
             generated: GeneratedArtifact {
@@ -2958,6 +2993,8 @@ mod clang_diagnostic_mapping_tests {
                 src_start: source_start,
                 src_end: source_start + 4,
             }],
+            async_states: Vec::new(),
+            expr_points: Vec::new(),
         };
         let sources = vec![(source_path.into(), source_text.into())];
         let diagnostics = "source.tuzo:40:10: error: bad\nsource.tuzo:40:1: warning: synthetic\nexternal.c:1:1: error: external\n";

@@ -137,16 +137,19 @@ typedef int (*BinOp)(int, int);
     kputdec(r);
 }
 @end
+@endnamespace
 
 static inline int twice(int v) { return 2 * v; }
 
+// main is the C entry point, so it lives outside @namespace (a namespaced
+// free function is emitted as N_Freestanding$F_main and never linked as main).
 int main(void) {
     tuzo_meta_init();
     kputs("freestanding features: ");
 
     // classes + inheritance + super + generics
     Freestanding::Box<int> *box = [[Freestanding::Box<int> alloc] initWithValue:11];
-    Cell *c = [[Cell alloc] initWithN:twice(5)];
+    Freestanding::Cell *c = [[Freestanding::Cell alloc] initWithN:twice(5)];
     [c exerciceAll];
     kputdec([box value]);
     kputs("/");
@@ -162,4 +165,3 @@ int main(void) {
     kputs(" PASS\n");
     return 0;
 }
-@endnamespace

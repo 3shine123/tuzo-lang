@@ -17,8 +17,12 @@
 //! misrejected.
 
 mod table;
+mod std_attr;
 
 pub use table::{CLANG_ONLY_ATTRS, COMMON_ATTRS, GCC_ONLY_ATTRS};
+pub use std_attr::{
+    resolve_attribute, resolve_groups, StdAttr, StdAttrKind,
+};
 
 /// Which compiler(s) accept a given attribute name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

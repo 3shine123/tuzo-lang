@@ -1,0 +1,66 @@
+// Test: a task's C frame survives real suspension (M3 stackful coroutines).
+// The M2 fallback must satisfy the same observable semantics: locals defined
+// before an await keep their values, nested and repeated awaits resume in the
+// same frame, and a held handle caches its result across repeated awaits.
+// Expected: exit=0, output resume-ok
+#import <Foundation/Foundation.htu>
+#include <stddef.h>
+#include <stdio.h>
+
+size_t tuzo_task_live_count(void);
+
+@interface Chain : NPObject
+- (async int)leaf:(int)n;
+- (async int)middle:(int)n;
+- (async int)outer:(int)n;
+@end
+
+@implementation Chain
+- (async int)leaf:(int)n {
+    return n + 1;
+}
+
+- (async int)middle:(int)n {
+    int keep = n * 100;
+    int got = await [self leaf:n];
+    if (keep != n * 100) return -1;
+    if (got != n + 1) return -1;
+    return keep + got;
+}
+
+- (async int)outer:(int)n {
+    int base = n + 1000;
+    int mid = await [self middle:n];
+    if (base != n + 1000) return -1;
+    int last = await [self leaf:mid];
+    return base + mid + last;
+}
+@end
+
+int main(void) {
+    size_t base = tuzo_task_live_count();
+    Chain *c = [[Chain alloc] init];
+    int bad = 0;
+    [NPTask blockOn:async ^ void {
+        NPTask<int> *t1 = [NPTask spawn:async ^ int { return await [c outer:1]; }];
+        NPTask<int> *t2 = [NPTask spawn:async ^ int { return await [c outer:2]; }];
+        int r1 = await t1;
+        int r2 = await t2;
+        if (r1 != 1206) bad = 1;
+        if (r2 != 1409) bad = 1;
+        int again = await t1;
+        if (again != r1) bad = 1;
+        tuzo_task_dispose(t1);
+        tuzo_task_dispose(t2);
+    }];
+    if (bad) {
+        printf("resume-mismatch\n");
+        return 1;
+    }
+    if (tuzo_task_live_count() != base) {
+        printf("leak: base=%zu after=%zu\n", base, tuzo_task_live_count());
+        return 1;
+    }
+    printf("resume-ok\n");
+    return 0;
+}

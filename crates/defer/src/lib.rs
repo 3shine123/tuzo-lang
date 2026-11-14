@@ -219,6 +219,11 @@ fn desugar_stmt(
         }
         AstStmtData::Decl(d) => desugar_decl_exprs(d, diags),
         AstStmtData::Expr(e) => desugar_expr(e, diags),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                desugar_stmt(inner, pending, jump, diags);
+            }
+        }
         AstStmtData::Goto(_) | AstStmtData::Label(_) | AstStmtData::Asm { .. } => {}
     }
 }

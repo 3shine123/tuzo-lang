@@ -1,0 +1,62 @@
+// golden/61 — explicit concurrency (`+[NPTask spawn:<async block>]`).
+//
+// Async Semantics v1 rule 4: spawn is the only place a task handle is born.
+//   * a HELD handle may be awaited repeatedly (result cached); the holder
+//     disposes it after the last await (`tuzo_task_dispose`);
+//   * `await [NPTask spawn:…]` (fresh handle) joins AND consumes it;
+//   * a spawned failure surfaces at the awaiting `try await` site;
+//   * spawn records the creating task as `parent` (identity only in v1).
+#import <Foundation/Foundation.htu>
+#import <stdio.h>
+
+@interface Work : NPObject
+- (async int)compute:(int)n;
+- (async int)fail:(int)c throws(NPError *);
+- (async int)runFail:(int)c;
+@end
+
+@implementation Work
+- (async int)compute:(int)n { return n * 2; }
+
+- (async int)fail:(int)c throws(NPError *) {
+    (void)c;
+    @throw [[NPError alloc] init];
+}
+
+- (async int)runFail:(int)c {
+    @try {
+        return await [NPTask spawn:async ^ int { return await [self fail:c]; }];
+    }
+    @catch (NPError *e) {
+        return -1;
+    }
+}
+@end
+
+int main(void) {
+    // Sync context may spawn; the handle is joined later through blockOn.
+    NPTask<int> *outer = [NPTask spawn:async ^ int { return 7; }];
+    [NPTask blockOn:async ^ void {
+        Work *w = [[Work alloc] init];
+        size_t base = tuzo_task_live_count();
+
+        NPTask<int> *t = [NPTask spawn:async ^ int { return await [w compute:21]; }];
+        int a = await t;
+        int b = await t;
+        printf("held=%d %d\n", a, b);
+        tuzo_task_dispose(t);
+
+        int f = await [NPTask spawn:async ^ int { return await [w compute:5]; }];
+        printf("fresh=%d\n", f);
+
+        int bad = await [w runFail:1];
+        printf("failed=%d\n", bad);
+        printf("leak=%d\n", (int)(tuzo_task_live_count() - base));
+
+        int j = await outer;
+        tuzo_task_dispose(outer);
+        printf("joined=%d\n", j);
+    }];
+    printf("live-final=%d\n", (int)tuzo_task_live_count());
+    return 0;
+}

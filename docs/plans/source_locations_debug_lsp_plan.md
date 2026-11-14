@@ -1,6 +1,6 @@
 # Tuzo 源码位置、调试信息与 LSP 基础设施规划
 
-> 状态：**阶段 1–4 已实施**（`#line` 发射、`-g` 调试构建、`-np-map` sidecar 均已落地；阶段 1 的 CST/AST 节点位置已统一为半开区间 `[start, end)`，表示方式见阶段 1）；**阶段 6 已交付诊断、大纲、跳转定义、悬停、补全（全局名字 + 接收者成员）、signature help、文档同步（全量）、rename/引用查找、编辑合并**（`crates/lsp` 的 `tuzo-lsp`：诊断走 `Pipeline::analyze_document`，其余请求都从同一次分析产出的符号索引回答，位置统一经共享 SourceSpan 投影到 UTF-16；VS Code 客户端已接线）；阶段 6 的**调试器适配已交付**（`tuzoc map` 双向翻译 + `tools/tuzo_lldb.py` 的 LLDB 断点/栈帧前端，均消费同一份 `.tuzo.map`）；阶段 5 仍为规划。本文把编译诊断、生成 C 的源位置、调试信息和未来 LSP 所需的位置信息统一规划；当前实现事实以 `docs/plans/architecture.md` 为准。
+> 状态：**阶段 1–4 已实施**（`#line` 发射、`-g` 调试构建、`-np-map` sidecar 均已落地；阶段 1 的 CST/AST 节点位置已统一为半开区间 `[start, end)`，表示方式见阶段 1）；**阶段 6 已交付诊断、大纲、跳转定义、悬停、补全（全局名字 + 接收者成员）、signature help、文档同步（全量）、rename/引用查找、编辑合并**（`crates/lsp` 的 `tuzo-lsp`：诊断走 `Pipeline::analyze_document`，其余请求都从同一次分析产出的符号索引回答，位置统一经共享 SourceSpan 投影到 UTF-16；VS Code 客户端已接线）；阶段 6 的**调试器适配已交付**（`tuzoc map` 双向翻译 + `tools/tuzo_lldb.py` 的 LLDB 断点/栈帧前端，均消费同一份 `.tuzo.map`；多 TU 构建为每个输入写一份 sidecar，可一次加载多份并按源文件选择）；阶段 5 的用户变量视图、源码级单步、优化变量状态与 async state → `await` 源行映射已交付，见下。本文把编译诊断、生成 C 的源位置、调试信息和未来 LSP 所需的位置信息统一规划；当前实现事实以 `docs/plans/architecture.md` 为准。
 
 ## 目标
 
@@ -68,7 +68,7 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 
 ### 阶段 4：稳定 source map 文件格式 —— ✅ 已实施
 
-- `-np-map` 在 `.tuzo` 源旁落盘 `<input>.tuzo.map`，版本化 JSON（`SOURCE_MAP_VERSION = 1`，schema 见 `crates/cst/src/source_map_file.rs`）。
+- `-np-map` 在 `.tuzo` 源旁落盘 `<input>.tuzo.map`，版本化 JSON（`SOURCE_MAP_VERSION = 3`，版本 2 新增可选 `async_states[]`，版本 3 新增可选 `expr_points[]`；读取端仍接受版本 1/2，schema 见 `crates/cst/src/source_map_file.rs`）。
 - 内容：`version` / `generator` / `primary_source` / `generated`（path + FNV-1a 内容哈希）/ `sources`（含各源文件内容哈希）/ `mappings`（生成 C 字节区间 + 行列 → 源行，`kind` 区分 source/synthetic，含 `synthetic` 标志）。
 - 接线：`main.rs`（`-np-map` 解析、落盘）→ `pipeline.ov_map` → transpile 提取 → `pipeline.last_source_map` 回取。
 - `generated.path` 语义：`-rewrite-tuzo` 记录真实 `.c` 路径；compile/run 模式 C 经 stdin 进编译器，记 `"<stdin>"`，由内容哈希锚定实际构建的 C 字节。
@@ -86,6 +86,20 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
 - 评估 C `artificial` 属性及 Clang 支持范围，只对内部辅助函数/变量使用；不能依赖属性替代 source map。
 - 对 ARC retain/release、checked EH 守卫、pattern dispatch 和 async 状态机记录 origin span 与生成类别。
 - async await 的状态机位置、优化后的变量 location、表达式级 stepping 作为独立能力逐项验收。
+
+**进展（用户变量视图与源码级单步 —— 已落地，语言与 codegen 零改动）**
+
+- 用户局部变量名在生成 C 中保留，`#line` + DWARF 已能让 LLDB 在 `.tuzo` 行停住并显示参数/局部变量；`-g -np-map` 构建的纯 C、struct、Foundation 对象探针均已实测。
+- Clang **不支持**对变量使用 `__attribute__((artificial))`（只接受 inline 函数，其他位置报 `-Wignored-attributes`），因此不能靠属性把 lowering 临时变量从 DWARF 隐藏。
+- `tools/tuzo_lldb.py` 新增 `tuzo-vars [--all]`：显示 frame #0 的 Tuzo 位置与用户变量，默认过滤 `__tuzo_` 前缀的编译器临时变量（ARC dispatch、EH guard、async state 均使用保留前缀），并对 struct 做一层 `{field=value}` 展开；`--all` 保留全部变量用于排查 lowering。async 状态机帧会额外展开 `__tuzo_f` 中捕获的用户字段（例如 async block 的 `w`），与栈上局部变量合并展示。
+- 新增 `tuzo-next` / `tuzo-step`：反复执行 LLDB step-over/step-in，直到 frame #0 映射的 Tuzo 源行变化。一条源行对应多个生成 C 站点时不会在同一行反复停；空白/纯注释行会被跳过；`tuzo-step` 若落入无源位置的 lowering helper 会退化为 step-over。同一行的断点命中发生在调用执行之前时会保留 step-in 意图，因此 `await` 行可以继续步入 async 方法体（实测停在 `- (async int)compute:` 的源行）。只有 `#line`、没有 `.tuzo.map` 时也可用。
+- 优化构建（实测 `-g -O2`）：DWARF 仍保留变量名和类型，但 LLDB 报告 `<no location, value may have been optimized out>`；`tuzo-vars` 识别该状态并显示 `<optimized out>`，不再误印类型名或 struct 字段。
+- `.tuzo.map` 版本 2 新增可选 `async_states[]`：从最终生成 C 中提取 `__tuzo_task->state = N`，按 `(tuzo_async_state_* 函数, N)` 记录对应的 `await` 源行；`tuzoc map async` 查询该表，LLDB 的 `tuzo-async` 会沿栈找最近的 async 状态机帧并打印 state → `file:line`。实测 state 2 → 第 33 行、state 3 → 第 38 行；停在被 await 的方法体内时也能通过外层帧回答。
+- 表达式级 stepping 已落地：codegen 在每个有源位置的表达式前写 `/*__TUZO_EXPR_<gen>_<id>__*/` 标记，剥离标记时记录其生成 C 字节 offset；`.tuzo.map` 版本 3 的 `expr_points[]` 以生成 C `(line, col)` → 源 `(path, line, col)` 记录这些起点。LLDB 的 `#line` 只修正文件/行，列仍是生成 C 的物理列，因此 `tuzoc map column <sidecar> <path:line> <c-col>` 按“同一源行上不超过该列的最内层表达式起点”回映；两个表达式同列时失败关闭（不猜）。`tuzo-step-expr [--over]` 逐条机器指令前进，直到 frame #0 的 `(源行, 物理列)` 变化再翻译；无 `#line` 的 helper/prologue 给 64 条指令的宽限，仍无源位置则 step-out（`--over` 直接越过调用）。`tuzo-where` 打印当前位置、源码行和 caret。实测一行 `int c = add(a * b, a + b);` 依次停在表达式列 17/21/24/28/13，`--over` 不进入 `add`，默认进入并停在 `return x + y`。
+- 位置粒度限制：`CgExpr` 不保存运算符自身的源列，因此停在运算符（例如 `*`）的指令会回映到其左操作数起点；这是“最内层表达式起点”的 v1 语义，不是错误停顿。
+- async 恢复位置已落地（2026-11-14，M3）：hosted + checked EH 构建中每个任务跑在自己的 `ucontext` 栈上，`await` 原地挂起整条 C 调用链，恢复点就是 `await` 表达式本身（细节见 `docs/plans/async_semantics_v1.md` §5 阶段 3）。LLDB 断点落在 `await` 下一行时，`frame #0` 的局部变量是挂起前的真实值；实测 `keep=100/200`、`base=1001/1002`，`bt` 显示 `coro_trampoline` → `_ctx_start`。`-eh legacy`（sjlj 无法跨协程栈展开）与 freestanding 继续用同步 M2 驱动。
+- 状态机脚手架的行号修正（2026-11-14）：`#line` 去重原先只比较“上一次发射的源行”，忽略了 `switch`/`case`/`{` 等结构行产生的物理换行，导致 `__tuzo_f` 声明、`case 2:` 与兜底 `state=-1` 漂移到不相关的真实源码行——断点会落在函数入口且局部变量未初始化（实测 leaf 的 `case 1` 块被标成第 14/16/20 行）。`maybe_emit_line` 现在按“自上次指令以来的实际换行数”计算有效行号（并校验指令文本确认仍在同一输出缓冲区），脚手架统一回落方法签名行。修复后 `breakpoint --line 20/27` 各只有一个真实位置。
+- 未覆盖：预编译 Foundation 若构建时没有 `-g`，step-in 只能落到调用后的下一源行。
 
 ### 阶段 6：LSP 与调试器适配
 
@@ -105,14 +119,23 @@ LSP 不必等待 native debugger：它可直接消费 parser/CST/AST 和同一 `
   同源行多处降级时返回多个断点位置）、`source_id_for_path`（精确路径优先，仅文件名回退，重名歧义 fail closed）、
   `generated_is_current`（FNV-1a 64 比对生成 C 与侧车记录，陈旧即拒）。
 - 命令：`tuzoc map to-tuzo <sidecar> <c-line|file.c:line>`、`tuzoc map to-c <sidecar> <path:line>`、
-  `tuzoc map info <sidecar>`，均支持 `--json`（供工具集成）；退出码 0=有答案、1=无答案或陈旧侧车、
-  2=用法错误。陈旧侧车默认硬拒（指错行比没有答案更糟），`--ignore-stale` 可覆盖。
+  `tuzoc map async <sidecar> <function> <state>`、`tuzoc map column <sidecar> <path:line> <c-column>`、
+  `tuzoc map info <sidecar>`，均支持 `--json`（供工具集成）；
+  退出码 0=有答案、1=无答案或陈旧侧车、2=用法错误。陈旧侧车默认硬拒（指错行比没有答案更糟），`--ignore-stale` 可覆盖。
+  `async` 回答某个 `tuzo_async_state_*` 函数的 state 号对应的 `await` 源行；state 号按函数独立编号，所以查询键是 `(function, state)`。
+  `column` 把 `#line` 保留的物理生成 C 列换成同一源行上最内层表达式的源列（见阶段 5 的 `expr_points`）。
 - LLDB 前端 `tools/tuzo_lldb.py`（模块名不能带连字符，故用下划线）：`tuzo-load` / `tuzo-breakpoint`
   （一条 Tuzo 行 → 为每个 C 站点各设一个断点；生成 C 是临时文件已删除时退回按 `#line` 的源断点）/
   `tuzo-frame` / `tuzo-frames`（帧本来就被 `#line` 标到 `.tuzo` 时直接采纳，只有生成 C 帧才查表）/
   `tuzo-hook on|off`（停止钩子自动标注 Tuzo 位置）/ `tuzo-c-line`（单次翻译）。
-- GDB 走同一子命令的 shell 形式；单步、变量显示、async 状态机逐步仍待后续阶段。
-- 回归：`crates/cst` 的 4 条单测钉住行算术/多站点/路径回退/陈旧检测；真实 LLDB 会话已验证断点命中
+- LLDB 前端另提供 `tuzo-vars` / `tuzo-next` / `tuzo-step` / `tuzo-step-expr [--over]` / `tuzo-where` /
+  `tuzo-async`（变量视图、源行级单步、表达式级单步、当前位置、最近 async state → `await` 源行）；
+  GDB 走同一子命令的 shell 形式。
+- 多 TU 调试：`-np-map` 为每个 `.tuzo` 输入各写一份 sidecar（主 TU 与 sibling 同一规则）；
+  `tuzo-load` 接受多份 map，断点与翻译按源文件选择覆盖它的那份，async 按状态函数选 map。
+  实测原生多输入构建同时加载 main/lib 两份 map，`lib.tuzo` 断点命中，`tuzo-frames` 跨两个 TU 回映一致。
+- 回归：`crates/cst` 的 4 条单测钉住行算术/多站点/路径回退/陈旧检测；`crates/tuzoc/tests/multi_tu_map.rs`
+  钉住多输入构建为每个 TU 写 sidecar；真实 LLDB 会话已验证断点命中
   `dbg.tuzo:20` 且 `tuzo-frame(s)` 回映一致。
 
 **进展（语法/类型诊断 MVP —— 骨架已落地）**

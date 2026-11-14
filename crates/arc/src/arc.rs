@@ -58,6 +58,19 @@ fn npobject_ptr_type() -> AstType {
     t
 }
 
+/// Empty expression used while a statement node is temporarily moved out.
+fn placeholder_expr() -> AstExpr {
+    AstExpr {
+        kind: AstExprKind::Int,
+        expr_type: None,
+        line: 0,
+        col: 0,
+        data: AstExprData::Int(0),
+        end_line: 0,
+        end_col: 0,
+    }
+}
+
 fn make_release_stmt(target: &AstExpr) -> AstStmt {
     // The release argument must always be an `NPObject *`: synthesized
     // releases reach typed ivar slots (`NPMutableString *`, `FsApi *`, …)
@@ -330,6 +343,11 @@ fn collect_stmt_vars(s: &AstStmt, out: &mut Vec<String>) {
             collect_stmt_vars(body, out);
         }
         AstStmtData::Default(body) => collect_stmt_vars(body, out),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                collect_stmt_vars(inner, out);
+            }
+        }
         _ => {}
     }
 }
@@ -425,6 +443,11 @@ fn collect_captures_stmt(s: &AstStmt, out: &mut Vec<String>) {
             collect_captures_stmt(body, out);
         }
         AstStmtData::Default(b) => collect_captures_stmt(b, out),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                collect_captures_stmt(inner, out);
+            }
+        }
         _ => {}
     }
 }
@@ -591,6 +614,11 @@ fn walk_labels_gotos(
             AstStmtData::NoArc(b) | AstStmtData::Defer(b) => {
                 walk_labels_gotos_stmt(b, i * 2, path, labels, gotos)
             }
+            AstStmtData::Attributed {
+                statement: Some(inner),
+                ..
+            } => walk_labels_gotos_stmt(inner, i * 2, path, labels, gotos),
+            AstStmtData::Attributed { statement: None, .. } => {}
             AstStmtData::Synchronized { body, .. } => {
                 walk_labels_gotos_stmt(body, i * 2, path, labels, gotos)
             }
@@ -886,6 +914,61 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
             // ── @noarc blocks: skip entirely (no ARC analysis) ──
             if matches!(stmts[i].data, AstStmtData::NoArc(_)) {
                 i += 1;
+                continue;
+            }
+            // ── C23 statement attributes: analyze the wrapped statement in its
+            // own (non-loop) scope, then put the attributes back on the first
+            // statement that analysis produced (an exit cleanup may have been
+            // inserted ahead of it). The scope is non-loop so `break`/`continue`
+            // still find the real enclosing loop. ──
+            if matches!(stmts[i].kind, AstStmtKind::Attributed)
+                || matches!(stmts[i].data, AstStmtData::Attributed { .. })
+            {
+                let taken = std::mem::replace(
+                    &mut stmts[i].data,
+                    AstStmtData::Expr(placeholder_expr()),
+                );
+                if let AstStmtData::Attributed {
+                    attributes,
+                    statement,
+                } = taken
+                {
+                    match statement {
+                        None => {
+                            stmts[i].data = AstStmtData::Attributed {
+                                attributes,
+                                statement: None,
+                            };
+                            i += 1;
+                        }
+                        Some(inner) => {
+                            let mut analyzed = vec![*inner];
+                            analyze_scope(&mut analyzed, res, stack, false, throw_floor);
+                            if let Some(first) = analyzed.first_mut() {
+                                let first_data =
+                                    std::mem::replace(&mut first.data, AstStmtData::Expr(placeholder_expr()));
+                                let first_stmt = AstStmt {
+                                    kind: first.kind,
+                                    line: first.line,
+                                    col: first.col,
+                                    data: first_data,
+                                    end_line: first.end_line,
+                                    end_col: first.end_col,
+                                };
+                                first.kind = AstStmtKind::Attributed;
+                                first.data = AstStmtData::Attributed {
+                                    attributes,
+                                    statement: Some(Box::new(first_stmt)),
+                                };
+                            }
+                            let n = analyzed.len();
+                            stmts.splice(i..=i, analyzed);
+                            i += if n == 0 { 1 } else { n };
+                        }
+                    }
+                } else {
+                    i += 1;
+                }
                 continue;
             }
             // ── Handle nested scopes (recurse) ──
@@ -1543,6 +1626,11 @@ fn autorelease_returns_stmt(s: &mut AstStmt) {
         AstStmtData::Synchronized { body, .. } => autorelease_returns_stmt(body),
         AstStmtData::Autoreleasepool(b) | AstStmtData::NoArc(b) | AstStmtData::Defer(b) => {
             autorelease_returns_stmt(b)
+        }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                autorelease_returns_stmt(inner);
+            }
         }
         _ => {}
     }

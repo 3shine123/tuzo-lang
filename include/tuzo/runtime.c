@@ -1,8 +1,23 @@
+/* ucontext is the stackful-async backend. On Darwin the declarations are
+ * hidden unless an X/Open feature level is requested; request it before any
+ * system header. The coroutine path is hosted POSIX only — bare metal keeps
+ * the synchronous M2 driver in runtime_freestanding.c, and `-eh legacy`
+ * builds pass -D__TUZO_ASYNC_M2 (longjmp cannot cross coroutine stacks). */
+#if !defined(__TUZO_FREESTANDING) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 700
+#endif
+
 #include "tuzo/runtime.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include <time.h>
+
+#if !defined(__TUZO_FREESTANDING) && !defined(__TUZO_ASYNC_M2) \
+    && (defined(__APPLE__) || defined(__linux__))
+#include <ucontext.h>
+#define TUZO_STACKFUL_ASYNC 1
+#endif
 
 // ─── TUZO_CLASS_$_tuzo_root (defined weak; codegen's tuzo_metaInit fills it) ──
 
@@ -419,11 +434,142 @@ void tuzo_task_set_allocator(tuzo_task_alloc_fn alloc, tuzo_task_free_fn free_fn
 
 size_t tuzo_task_live_count(void) { return task_live; }
 
+/* READY → RUNNING → SUSPENDED → … → DONE, as a tiny explicit queue. Declared
+ * up here because the stackful scheduler paths (resume/join/await) use them
+ * before the queue helpers below. */
+static NPTask *sched_head = NULL;
+static NPTask *sched_tail = NULL;
+static NPTask *sched_current = NULL;
+
+// ─── Stackful async (hosted POSIX, M3) ──────────────────────────────────────
+//
+// Each task owns a C stack. `await` suspends the whole C call chain by
+// swapping out of the task's stack, so the resumption point IS the await
+// expression — the generated state machine still runs its first case to
+// completion, and the later cases stay unreachable bookkeeping (the same
+// state writes also feed `.tuzo.map` async_states for the debugger).
+//
+// The scheduler resumes tasks through `sched_home`: the ucontext saved at the
+// `swapcontext` inside tuzo_task_resume. A task that awaits simply swaps back
+// there; the scheduler loop then continues with the ready queue. There is no
+// second "step" entry into a suspended task, which is what makes locals on the
+// coroutine stack survive suspension without lifting them into the frame.
+#if defined(TUZO_STACKFUL_ASYNC)
+
+#define TUZO_TASK_STACK_BYTES (256u * 1024u)
+#define TUZO_TASK_STACK_POOL 8
+
+typedef struct tuzo_coro {
+    ucontext_t ctx;
+    void *stack;
+    size_t stack_size;
+    int started;         /* trampoline not entered yet */
+    NPTask *waiting;     /* child this task is suspended on (NULL = runnable) */
+    NPTask *wait_next;   /* link in that child's waiter list */
+    NPTask *waiters;     /* tasks suspended on THIS task */
+    int eh_flag;         /* saved checked-EH flag/value across a switch */
+    id eh_val;
+    tuzo_autoreleasepool_t *pool; /* saved autorelease-pool stack top */
+} tuzo_coro;
+
+/* The scheduler's resume point for the innermost tuzo_sched_run /
+ * tuzo_task_resume. Single-threaded by design (the runtime has no locks). */
+static ucontext_t *sched_home = NULL;
+
+/* One task starts at a time; avoids passing a pointer through makecontext's
+ * int-typed variadic arguments. */
+static NPTask *coro_starting = NULL;
+
+static void *stack_pool[TUZO_TASK_STACK_POOL];
+static int stack_pool_n = 0;
+
+static tuzo_coro *coro_of(NPTask *t) { return (tuzo_coro *)t->coro; }
+
+static void *coro_stack_acquire(void) {
+    if (stack_pool_n > 0) return stack_pool[--stack_pool_n];
+    /* Coroutine stacks are host memory, not the injectable task allocator:
+     * a bare-metal pool allocator must never be asked for 256 KiB stacks. */
+    return malloc(TUZO_TASK_STACK_BYTES);
+}
+
+static void coro_stack_release(void *stack) {
+    if (!stack) return;
+    if (stack_pool_n < TUZO_TASK_STACK_POOL) stack_pool[stack_pool_n++] = stack;
+    else free(stack);
+}
+
+static void coro_trampoline(void);
+
+static int coro_init(NPTask *t) {
+    if (t->coro) return 0;
+    tuzo_coro *c = (tuzo_coro *)calloc(1, sizeof(*c));
+    if (!c) return -1;
+    c->stack_size = TUZO_TASK_STACK_BYTES;
+    c->stack = coro_stack_acquire();
+    if (!c->stack || getcontext(&c->ctx) != 0) {
+        coro_stack_release(c->stack);
+        free(c);
+        return -1;
+    }
+    c->ctx.uc_stack.ss_sp = c->stack;
+    c->ctx.uc_stack.ss_size = c->stack_size;
+    c->ctx.uc_link = NULL;
+    makecontext(&c->ctx, coro_trampoline, 0);
+    t->coro = c;
+    return 0;
+}
+
+/* Wake every task suspended on `t` and hand control back to the scheduler.
+ * The entry function has returned (int protocol ignored: `finished` is the
+ * single completion source; `tuzo_task_fail` may already have set it). */
+static void coro_finish(NPTask *t) {
+    t->finished = 1;
+    tuzo_coro *c = coro_of(t);
+    NPTask *w = c ? c->waiters : NULL;
+    if (c) c->waiters = NULL;
+    while (w) {
+        tuzo_coro *wc = coro_of(w);
+        NPTask *next = wc ? wc->wait_next : NULL;
+        if (wc) {
+            wc->wait_next = NULL;
+            wc->waiting = NULL;
+        }
+        tuzo_task_start(w);
+        w = next;
+    }
+    if (sched_home) setcontext(sched_home);
+    abort(); /* a task must never run without a scheduler resume point */
+}
+
+static void coro_trampoline(void) {
+    NPTask *t = coro_starting;
+    coro_starting = NULL;
+    if (!t) abort();
+    /* Each task gets its own scope: an implicit autorelease pool keeps
+     * autoreleased temporaries from escaping into (or outliving) the
+     * creator's stack-bound pool. */
+    tuzo_autoreleasepool_t *pool = tuzo_autoreleasepoolPush();
+    if (t->entry) (void)t->entry(t);
+    tuzo_autoreleasepoolPop(pool);
+    coro_finish(t);
+}
+
+#endif /* TUZO_STACKFUL_ASYNC */
+
+
 /* One place frees a task, so the live counter can never drift from the
  * injectable allocator (bare-metal pool included). */
 static void task_destroy(NPTask *t) {
     if (!t) return;
     ensure_default_allocator();
+#if defined(TUZO_STACKFUL_ASYNC)
+    if (t->coro) {
+        tuzo_coro *c = (tuzo_coro *)t->coro;
+        coro_stack_release(c->stack);
+        free(c);
+        t->coro = NULL;
+    }
+#endif
     if (t->frame) task_free_fn(t->frame);
     task_free_fn(t);
     if (task_live) task_live--;
@@ -443,12 +589,46 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
     t->parent = NULL;
+    t->qnext = NULL;
+    t->coro = NULL;
     t->queued = 0;  /* scheduler idempotency flag reads this before enqueue */
     return t;
 }
 
 int tuzo_task_resume(NPTask *task) {
     if (!task || task->finished) return 1;
+#if defined(TUZO_STACKFUL_ASYNC)
+    if (!task->coro && coro_init(task) != 0) {
+        fprintf(stderr, "fatal: cannot allocate a task coroutine stack\n");
+        abort();
+    }
+    tuzo_coro *c = coro_of(task);
+    if (c->waiting) return 0; /* suspended at an await; its child wakes it */
+    /* Save the scheduler's per-thread state, install the task's, and switch.
+     * The task swaps back here when it suspends or finishes. */
+    ucontext_t home;
+    ucontext_t *previous_home = sched_home;
+    sched_home = &home;
+    int sched_eh_flag = __tuzo_eh_flag;
+    id sched_eh_val = __tuzo_eh_val;
+    tuzo_autoreleasepool_t *sched_pool = current_pool;
+    __tuzo_eh_flag = c->eh_flag;
+    __tuzo_eh_val = c->eh_val;
+    current_pool = c->pool;
+    if (!c->started) {
+        c->started = 1;
+        coro_starting = task; /* consumed by the trampoline on first entry */
+    }
+    swapcontext(&home, &c->ctx);
+    c->eh_flag = __tuzo_eh_flag;
+    c->eh_val = __tuzo_eh_val;
+    c->pool = current_pool;
+    __tuzo_eh_flag = sched_eh_flag;
+    __tuzo_eh_val = sched_eh_val;
+    current_pool = sched_pool;
+    sched_home = previous_home;
+    return task->finished ? 1 : 0;
+#else
     if (task->entry) {
         if (task->entry(task) != 0) {
             task->finished = 1;
@@ -457,6 +637,7 @@ int tuzo_task_resume(NPTask *task) {
         task->finished = 1;
     }
     return task->finished ? 1 : 0;
+#endif
 }
 
 void tuzo_task_finish(NPTask *task) {
@@ -478,9 +659,25 @@ void tuzo_task_fail(NPTask *task, NPObject *err) {
 
 void *tuzo_task_join(NPTask *task) {
     if (!task) return NULL;
+#if defined(TUZO_STACKFUL_ASYNC)
+    while (!task->finished) {
+        if (sched_head) {
+            tuzo_sched_run();
+            continue;
+        }
+        tuzo_coro *c = coro_of(task);
+        if (c && c->waiting) {
+            fprintf(stderr, "fatal: async deadlock: the awaited task is itself "
+                            "waiting and nothing is runnable\n");
+            abort();
+        }
+        (void)tuzo_task_resume(task);
+    }
+#else
     while (!task->finished) {
         (void)tuzo_task_resume(task);
     }
+#endif
     void *result = task->result;
     task_destroy(task);
     return result;
@@ -488,7 +685,7 @@ void *tuzo_task_join(NPTask *task) {
 
 void tuzo_task_dispose(NPTask *task) {
     /* A task still linked in the ready queue keeps its memory: the queue walks
-     * `parent` and would step into a freed object. Join/await it first. */
+     * `qnext` and would step into a freed object. Join/await it first. */
     if (!task || !task->finished || task->queued) return;
     task_destroy(task);
 }
@@ -500,10 +697,6 @@ void tuzo_task_dispose(NPTask *task) {
 
 /* READY → RUNNING → SUSPENDED → … → DONE, as a tiny explicit queue. */
 enum { TASK_READY = 0, TASK_QUEUED = 1, TASK_DONE = 2 };
-
-static NPTask *sched_head = NULL;
-static NPTask *sched_tail = NULL;
-static NPTask *sched_current = NULL;
 
 NPTask *tuzo_task_current(void) { return sched_current; }
 
@@ -525,8 +718,8 @@ void __tuzo_try_await_propagate(void) {
 }
 
 static void sched_enqueue(NPTask *t) {
-    t->parent = NULL;          /* reuse `parent` as the queue link */
-    if (sched_tail) sched_tail->parent = t;
+    t->qnext = NULL;
+    if (sched_tail) sched_tail->qnext = t;
     else sched_head = t;
     sched_tail = t;
     t->queued = 1;
@@ -535,8 +728,23 @@ static void sched_enqueue(NPTask *t) {
 int tuzo_task_start(NPTask *task) {
     if (!task || task->finished) return task != NULL;
     if (task->queued) return 1;                 /* idempotent */
+#if defined(TUZO_STACKFUL_ASYNC)
+    if (task->coro && coro_of(task)->waiting) return 1; /* parked at an await */
+    if (!task->coro && coro_init(task) != 0) {
+        fprintf(stderr, "fatal: cannot allocate a task coroutine stack\n");
+        abort();
+    }
+#endif
     sched_enqueue(task);
     return 1;
+}
+
+NPTask *tuzo_task_spawn(NPTask *task) {
+    if (!task) return NULL;
+    /* Identity only: cancellation propagation is a later spec (rule 4). */
+    task->parent = sched_current;
+    (void)tuzo_task_start(task);
+    return task;
 }
 
 void tuzo_task_mark_ready(NPTask *task) {
@@ -550,7 +758,7 @@ void tuzo_sched_run(void) {
     tuzo_sched_poll();
     while (sched_head) {
         NPTask *t = sched_head;
-        sched_head = t->parent;
+        sched_head = t->qnext;
         if (!sched_head) sched_tail = NULL;
         t->queued = 0;
         if (t->finished) continue;
@@ -564,12 +772,48 @@ void tuzo_sched_run(void) {
 
 void *tuzo_task_await(NPTask *task) {
     if (!task) return NULL;
-    if (task == sched_current) {
+    NPTask *current = sched_current;
+    if (task == current) {
         /* self-await cycle: fatal by design (no thread to make progress) */
         fprintf(stderr, "fatal: task awaits itself\n");
         abort();
     }
     (void)tuzo_task_start(task);
+#if defined(TUZO_STACKFUL_ASYNC)
+    if (!task->finished) {
+        if (current) {
+            /* True suspension: park this whole C call chain on its own stack
+             * until the child finishes, then continue at this exact await
+             * expression. The scheduler keeps running other ready tasks. */
+            tuzo_coro *self = coro_of(current);
+            tuzo_coro *child = coro_of(task);
+            if (!self || !child || !sched_home) {
+                fprintf(stderr, "fatal: await outside the coroutine scheduler\n");
+                abort();
+            }
+            self->waiting = task;
+            self->wait_next = child->waiters;
+            child->waiters = current;
+            swapcontext(&self->ctx, sched_home);
+            /* coro_finish cleared waiting and re-enqueued us. */
+        } else {
+            /* Top-level synchronous context: block-drive the scheduler. */
+            while (!task->finished) {
+                if (sched_head) {
+                    tuzo_sched_run();
+                    continue;
+                }
+                tuzo_coro *child = coro_of(task);
+                if (child && child->waiting) {
+                    fprintf(stderr, "fatal: async deadlock: the awaited task is "
+                                    "itself waiting and nothing is runnable\n");
+                    abort();
+                }
+                (void)tuzo_task_resume(task);
+            }
+        }
+    }
+#else
     /* Blocking drive, top-level or in-task alike (M2 synchronous-drive
      * model): cooperative single-thread — an in-task await on an independent
      * nested task can drive it to completion inline; only a cycle deadlocks,
@@ -578,6 +822,7 @@ void *tuzo_task_await(NPTask *task) {
         if (sched_head) { tuzo_sched_run(); continue; }
         (void)tuzo_task_resume(task);
     }
+#endif
     /* try-await error propagation (§9): a failed child re-arms the checked-EH
      * flag with its error value. The awaiting site's ordinary EH call-site
      * guard then routes the failure outward (@catch / @finally / further

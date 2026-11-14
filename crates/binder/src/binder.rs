@@ -465,6 +465,11 @@ impl Binder {
             CstStmtData::Decl(ref mut d) => {
                 self.bind_decl(d);
             }
+            CstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    self.bind_stmt(inner);
+                }
+            }
             _ => {}
         }
     }

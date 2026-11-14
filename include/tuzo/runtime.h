@@ -273,7 +273,13 @@ struct NPTask {
     NPObject *self_obj;                 /* receiver the method runs on */
     void *frame;                        /* lifted locals (per-method struct) */
     void *result;                       /* return value slot (caller casts) */
-    NPTask *parent;                   /* awaiting task that created us, if any */
+    NPTask *parent;                     /* awaiting task that created us, if any */
+    NPTask *qnext;                      /* ready-queue link (mechanism only;
+                                           never aliased with `parent`) */
+    void *coro;                         /* hosted stackful-scheduler state
+                                           (ucontext + stack); NULL when the
+                                           runtime drives tasks synchronously
+                                           (M2 fallback / bare metal) */
 };
 
 /* Create a task. `frame_size` is the size of the method's lifted-locals
@@ -329,6 +335,13 @@ void tuzo_task_set_allocator(tuzo_task_alloc_fn alloc, tuzo_task_free_fn free_fn
 
 /* READY → enqueue. Idempotent: starting a started/finished task is a no-op. */
 int tuzo_task_start(NPTask *task);
+
+/* Explicit concurrency entry (`+[NPTask spawn:<async block>]`, Async Semantics
+ * v1 rule 4): records the currently running task as `parent` (identity only —
+ * no cancellation propagation in v1) and enqueues the task. Returns the same
+ * handle; NULL in, NULL out. The caller owns the returned handle: await it or
+ * dispose it after it finishes. */
+NPTask *tuzo_task_spawn(NPTask *task);
 
 /* Suspend the caller until `task` finishes; returns its (cached) result.
  * Auto-starts a not-yet-started task. Safe to call repeatedly — the result

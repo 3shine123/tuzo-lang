@@ -102,9 +102,13 @@ node .vscode/extensions/tuzo-lang-support/test/language-config.test.js  # Enter/
 tuzoc map info    app.tuzo.map                     # what the map covers; STALE if C changed
 tuzoc map to-tuzo app.tuzo.map app.c:120           # generated C line  -> .tuzo/.htu file:line
 tuzoc map to-c    app.tuzo.map src/main.tuzo:42    # Tuzo breakpoint   -> every generated C site
+tuzoc map async   app.tuzo.map <state-fn> <state>  # async state       -> await .tuzo file:line
+tuzoc map column  app.tuzo.map <path:line> <c-col> # generated C column -> expression start
 #   --json for tool integration; exit 0 = answer, 1 = no answer/stale sidecar, 2 = usage.
 #   LLDB front end: `command script import tools/tuzo_lldb.py`, then
-#   tuzo-load / tuzo-breakpoint <path:line> / tuzo-frame(s) / tuzo-hook on|off.
+#   tuzo-load <map...> (one per TU) / tuzo-breakpoint <path:line> / tuzo-frame(s) /
+#   tuzo-vars / tuzo-next / tuzo-step / tuzo-step-expr [--over] / tuzo-where /
+#   tuzo-async / tuzo-hook on|off.
 ```
 
 ## Naming Conventions (used across all docs)
@@ -153,6 +157,23 @@ tuzoc map to-c    app.tuzo.map src/main.tuzo:42    # Tuzo breakpoint   -> every 
    (alias `-eh sjlj`) is the old setjmp/longjmp backend, kept as an explicit fallback.
 9. **Generics:** compile-time monomorphization is the primary model; bare container
    spellings keep erased-compat behavior (warning, not error).
+10. **Async suspension (M3):** hosted + checked-EH builds run each task on its own
+    `ucontext` stack (`runtime.c`, guarded by `TUZO_STACKFUL_ASYNC`); `await` swaps
+    out and the resume point is the `await` expression itself. `-eh legacy` and
+    freestanding builds use the synchronous M2 driver instead. **`-eh legacy`
+    compiles `runtime.c` from source with `-D__TUZO_ASYNC_M2`** — the prebuilt
+    `libtuzo.a` always carries the stackful scheduler, and `longjmp` must never
+    cross a coroutine stack. Do not wire `tuzo_sched_run`/`tuzo_task_resume` to
+    re-enter a parked task: `coro.waiting` guards it, `coro_finish` wakes waiters.
+    `.tuzo.map` async states remain the ordinal bookkeeping they always were.
+
+### `#line` emission
+
+- `maybe_emit_line` dedups by the line the **next physical line will actually
+  carry**: newlines written since the last directive advance the effective source
+  line, and a directive is re-emitted when drift would misattribute scaffolding
+  (async `case` labels, `__tuzo_f` decls) to a real source line. Keep this
+  invariant when adding multi-line structural emission (switch/case/braces).
 
 ## Compiler References
 

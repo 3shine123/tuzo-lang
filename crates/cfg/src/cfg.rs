@@ -145,6 +145,17 @@ impl CfgBuilder {
     }
 
     fn build_stmt(&mut self, s: &AstStmt, break_target: Option<i32>, continue_target: Option<i32>) {
+        // C23 attributes wrap a statement (`[[likely]] if ...`) or stand alone
+        // (`[[fallthrough]];`). Build the wrapped statement so its control flow
+        // shapes the graph; the wrapper itself carries no branches.
+        if let AstStmtData::Attributed {
+            statement: Some(inner),
+            ..
+        } = &s.data
+        {
+            self.build_stmt(inner, break_target, continue_target);
+            return;
+        }
         match s.kind {
             AstStmtKind::Expr | AstStmtKind::Decl => {
                 let bb = self.ensure_block();

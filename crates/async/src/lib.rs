@@ -21,10 +21,12 @@
 //!   1. async classification (body contains `await` — chain infection),
 //!   2. `@try` spanning an await rejection.
 //!
-//! Note (docs/plans/async_nptask_plan.md): bare async calls from sync contexts are
-//! LEGAL — form A (lazy task creation, handle is a first-class value). The
-//! old M1 sync-context call check was removed when `NPTask<T>` handles
-//! became real values; `[task start]` / `await` drive them afterwards.
+//! Concurrency entry (stage 3): `+[NPTask spawn:<async block>]` lowers to
+//! `tuzo_task_spawn(thunk(...))` — enqueue the task and hand back the live
+//! handle. The handle's owner awaits it (repeatable, cached) and releases it
+//! with `tuzo_task_dispose`; a fresh `await [NPTask spawn:…]` joins and frees.
+//! See `docs/plans/async_semantics_v1.md` §5 stage 3 for the frozen ownership
+//! rules (no implicit scope-exit join).
 
 use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstExprKind, AstStmt, AstStmtData};
 
@@ -103,6 +105,9 @@ pub fn stmt_contains_await(s: &AstStmt) -> bool {
         }
         AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => stmt_contains_await(body),
         AstStmtData::Decl(d) => decl_contains_await(d),
+        AstStmtData::Attributed { statement, .. } => {
+            statement.as_deref().map_or(false, stmt_contains_await)
+        }
         _ => false,
     }
 }
@@ -300,6 +305,11 @@ fn collect_body_locals(s: &AstStmt, out: &mut std::collections::HashMap<String, 
                 collect_body_locals(f, out);
             }
         }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                collect_body_locals(inner, out);
+            }
+        }
         _ => collect_expr_locals_stmt_expr(s, out),
     }
 }
@@ -316,6 +326,27 @@ fn collect_body_locals(s: &AstStmt, out: &mut std::collections::HashMap<String, 
 fn body_scope_locals(body: &AstStmt) -> std::collections::HashMap<String, (AstType, bool)> {
     let mut out = std::collections::HashMap::new();
     collect_scope_locals(body, &mut out);
+    out
+}
+
+/// Enclosing-locals table for a function/method scope: parameters first, then
+/// body locals. Closures capture parameters too; leaving them out made a block
+/// inside a method reference the param raw (`use of undeclared identifier`).
+fn scope_locals_with_params(
+    params: Option<&tuzo_cst::CstParam>,
+    body: &AstStmt,
+) -> std::collections::HashMap<String, (AstType, bool)> {
+    let mut out = std::collections::HashMap::new();
+    let mut cur = params;
+    while let Some(p) = cur {
+        if let (Some(n), Some(t)) = (&p.name, p.par_type.as_deref()) {
+            if !n.is_empty() {
+                out.insert(n.clone(), (AstType::from_cst_type(t), false));
+            }
+        }
+        cur = p.next.as_deref();
+    }
+    out.extend(body_scope_locals(body));
     out
 }
 
@@ -391,6 +422,11 @@ fn collect_scope_locals(s: &AstStmt, out: &mut std::collections::HashMap<String,
             }
             if let Some(f) = finally_block {
                 collect_scope_locals(f, out);
+            }
+        }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                collect_scope_locals(inner, out);
             }
         }
         _ => {}
@@ -578,6 +614,11 @@ fn collect_free_idents_stmt(s: &AstStmt, out: &mut std::collections::HashSet<Str
                 collect_free_idents_stmt(f, out);
             }
         }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                collect_free_idents_stmt(inner, out);
+            }
+        }
         _ => {}
     }
 }
@@ -647,6 +688,11 @@ fn collect_expr_locals_stmt_expr(s: &AstStmt, out: &mut std::collections::HashMa
         }
         AstStmtData::Switch { expr, .. } => collect_expr_locals(expr, out),
         AstStmtData::Case { value, .. } => collect_expr_locals(value, out),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                collect_expr_locals_stmt_expr(inner, out);
+            }
+        }
         _ => {}
     }
 }
@@ -768,6 +814,9 @@ fn stmt_suspends(s: &AstStmt, ctx: &SelCtx) -> bool {
         AstStmtData::Switch { expr, body } => expr_suspends(expr, ctx) || stmt_suspends(body, ctx),
         AstStmtData::Case { body, .. } | AstStmtData::Default(body) => stmt_suspends(body, ctx),
         AstStmtData::Decl(d) => decl_suspends(d, ctx),
+        AstStmtData::Attributed { statement, .. } => {
+            statement.as_deref().map_or(false, |inner| stmt_suspends(inner, ctx))
+        }
         _ => false,
     }
 }
@@ -822,6 +871,13 @@ fn expr_yields_task_static(e: &AstExpr, ctx: &SelCtx) -> bool {
         AstExprData::MsgSend {
             receiver, selector, ..
         } => {
+            // `await [NPTask spawn:async ^…]` is a real task wait; without
+            // this arm the rule-6 lint would call it a no-op before lowering.
+            if selector == "spawn:"
+                && matches!(&receiver.data, AstExprData::VarRef { name, .. } if name == "NPTask")
+            {
+                return true;
+            }
             let sel = selector.replace(':', "");
             let rc = receiver_class_name(receiver, ctx);
             ctx.scope.yields_task_for(rc.as_deref(), &sel)
@@ -929,6 +985,11 @@ fn warn_await_on_sync_stmt(s: &AstStmt, ctx: &SelCtx, warns: &mut Vec<String>) {
         AstStmtData::Synchronized { lock, body, .. } => {
             warn_await_on_sync_expr(lock, ctx, warns);
             warn_await_on_sync_stmt(body, ctx, warns);
+        }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                warn_await_on_sync_stmt(inner, ctx, warns);
+            }
         }
         _ => {}
     }
@@ -1096,6 +1157,11 @@ fn check_call_site_discipline_stmt(s: &AstStmt, ctx: &SelCtx, errs: &mut Vec<Str
         AstStmtData::Synchronized { lock, body, .. } => {
             check_call_site_discipline_expr(lock, false, ctx, errs);
             check_call_site_discipline_stmt(body, ctx, errs);
+        }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                check_call_site_discipline_stmt(inner, ctx, errs);
+            }
         }
         _ => {}
     }
@@ -1575,6 +1641,11 @@ fn check_stmt_async_ctx(s: &AstStmt, owner: &str, in_async: bool, diags: &mut As
             check_expr_async_ctx(lock, owner, in_async, diags);
             check_stmt_async_ctx(body, owner, in_async, diags);
         }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                check_stmt_async_ctx(inner, owner, in_async, diags);
+            }
+        }
         _ => {}
     }
 }
@@ -1756,6 +1827,11 @@ fn check_stmt_for_try_await(s: &AstStmt, owner: &str, diags: &mut AsyncDiagnosti
             check_stmt_for_try_await(body, owner, diags);
         }
         AstStmtData::Default(body) => check_stmt_for_try_await(body, owner, diags),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                check_stmt_for_try_await(inner, owner, diags);
+            }
+        }
         _ => {}
     }
 }
@@ -1909,6 +1985,11 @@ fn lower_task_starts_stmt(s: &mut AstStmt, ctx: &mut AsyncCtx) {
             lower_task_starts_stmt(body, ctx);
         }
         AstStmtData::Default(body) => lower_task_starts_stmt(body, ctx),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                lower_task_starts_stmt(inner, ctx);
+            }
+        }
         _ => {}
     }
 }
@@ -2072,6 +2153,20 @@ fn desugar_method_m2(
     //    (M3 lifts cross-await locals when real suspension exists.)
     let _ = &frame_fields;
 
+    // A parameter (or an async-block capture, which becomes a thunk param)
+    // declared as `NPTask<T> *` is a handle for this body: `await handle`
+    // must drive it, not pass it through. Without this a spawned task captured
+    // by `blockOn:` yielded the raw NPTask* where its business value was
+    // expected.
+    for (n, t) in params {
+        if t.is_pointer && t.name.as_deref() == Some("NPTask") {
+            async_ctx.task_vars.insert(n.clone());
+            async_ctx.task_var_obj.insert(
+                n.clone(),
+                t.type_args.first().map_or(false, type_is_object),
+            );
+        }
+    }
     // 3b. Lower awaits with a state counter: each await bumps the counter so
     // the state machine has one state per suspension point (all running
     // synchronously in M2's drive model).
@@ -2994,6 +3089,14 @@ fn expr_yields_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
         AstExprData::MsgSend {
             receiver, selector, ..
         } => {
+            // `[NPTask spawn:async ^…]` yields a live handle before lowering —
+            // it is the only concurrency entry (rule 4), so an await on it is
+            // legitimate even though NPTask declares no async methods.
+            if selector == "spawn:"
+                && matches!(&receiver.data, AstExprData::VarRef { name, .. } if name == "NPTask")
+            {
+                return true;
+            }
             let sel = selector.replace(':', "");
             let sel_ctx = SelCtx {
                 scope: &ctx.scope,
@@ -3003,7 +3106,9 @@ fn expr_yields_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
             let rc = receiver_class_name(receiver, &sel_ctx);
             ctx.scope.yields_task_for(rc.as_deref(), &sel)
         }
-        AstExprData::FuncCall { name, .. } => ctx.async_block_fns.contains(name),
+        AstExprData::FuncCall { name, .. } => {
+            name == TASK_SPAWN_FN || ctx.async_block_fns.contains(name)
+        }
         AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
             expr_yields_task(inner, ctx)
         }
@@ -3045,7 +3150,9 @@ fn expr_yields_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
 fn creates_the_awaited_task(e: &AstExpr, ctx: &AsyncCtx) -> bool {
     match &e.data {
         AstExprData::MsgSend { .. } => expr_yields_task(e, ctx),
-        AstExprData::FuncCall { name, .. } => ctx.async_block_fns.contains(name),
+        AstExprData::FuncCall { name, .. } => {
+            name == TASK_SPAWN_FN || ctx.async_block_fns.contains(name)
+        }
         AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } => {
             creates_the_awaited_task(inner, ctx)
         }
@@ -3103,6 +3210,11 @@ fn lower_awaits_m2(s: &mut AstStmt, entry: &str, state: &mut i32, ctx: &mut Asyn
         }
         AstStmtData::Return(Some(e)) => lower_awaits_m2_expr(e, state, ctx),
         AstStmtData::Decl(d) => lower_awaits_m2_decl(d, state, ctx),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                lower_awaits_m2(inner, entry, state, ctx);
+            }
+        }
         _ => {}
     }
     let _ = entry;
@@ -3380,6 +3492,11 @@ fn rewrite_entry_refs_stmt(s: &mut AstStmt, params: &[(String, AstType)], self_c
             rewrite_entry_refs_expr(lock, params, self_cls);
             rewrite_entry_refs_stmt(body, params, self_cls);
         }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                rewrite_entry_refs_stmt(inner, params, self_cls);
+            }
+        }
         _ => {}
     }
 }
@@ -3639,6 +3756,11 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
             }
             rewrite_returns_stmt(body, returns_object);
         }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                rewrite_returns_stmt(inner, returns_object);
+            }
+        }
         _ => {}
     }
 }
@@ -3778,6 +3900,7 @@ fn cst_param(type_name: &str, name: &str) -> tuzo_cst::CstParam {
         external_name: None,
         next: None,
         attributes: Vec::new(),
+        std_attributes: Vec::new(),
     }
 }
 
@@ -3992,7 +4115,7 @@ pub fn desugar_unit_m2(unit: &mut tuzo_ast::AstUnit) -> (Vec<String>, Vec<String
                         let mut locals = param_locals(params.as_deref());
                         locals.extend(body_locals(b));
                         ctx.local_classes = locals;
-                        ctx.enclosing_locals = body_scope_locals(b);
+                        ctx.enclosing_locals = scope_locals_with_params(params.as_deref(), b);
                         lower_async_blocks_stmt(b, &mut block_thunk_seq, &mut top_decls2, &mut ctx);
                     }
                 }
@@ -4007,7 +4130,7 @@ pub fn desugar_unit_m2(unit: &mut tuzo_ast::AstUnit) -> (Vec<String>, Vec<String
                 let mut locals = param_locals(params.as_deref());
                 locals.extend(body_locals(b));
                 ctx.local_classes = locals;
-                ctx.enclosing_locals = body_scope_locals(b);
+                ctx.enclosing_locals = scope_locals_with_params(params.as_deref(), b);
                 lower_async_blocks_stmt(b, &mut block_thunk_seq, &mut top_decls2, &mut ctx);
             }
             _ => {}
@@ -4039,7 +4162,7 @@ pub fn desugar_unit_m2(unit: &mut tuzo_ast::AstUnit) -> (Vec<String>, Vec<String
                     let mut locals = param_locals(params.as_deref());
                     locals.extend(body_locals(b));
                     ctx.local_classes = locals;
-                    ctx.enclosing_locals = body_scope_locals(b);
+                    ctx.enclosing_locals = scope_locals_with_params(params.as_deref(), b);
                     // Extract param list (name, type) from CstParam chain.
                     let mut plist: Vec<(String, AstType)> = Vec::new();
                     let mut p = params.as_ref().map(|b| &**b);
@@ -4284,6 +4407,11 @@ fn lower_toplevel_awaits_stmt(s: &mut AstStmt, ctx: &AsyncCtx) {
             lower_toplevel_awaits_stmt(body, ctx);
         }
         AstStmtData::Default(body) => lower_toplevel_awaits_stmt(body, ctx),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                lower_toplevel_awaits_stmt(inner, ctx);
+            }
+        }
         _ => {}
     }
 }
@@ -4395,13 +4523,53 @@ fn lower_async_blocks_stmt(
             lower_async_blocks_expr(expr, seq, top_decls, ctx);
             lower_async_blocks_stmt(body, seq, top_decls, ctx);
         }
-        AstStmtData::Case { body, .. } => lower_async_blocks_stmt(body, seq, top_decls, ctx),
+        AstStmtData::Case { value, body } => {
+            lower_async_blocks_expr(value, seq, top_decls, ctx);
+            lower_async_blocks_stmt(body, seq, top_decls, ctx);
+        }
+        AstStmtData::ForIn {
+            var,
+            collection,
+            body,
+        } => {
+            lower_async_blocks_expr(var, seq, top_decls, ctx);
+            lower_async_blocks_expr(collection, seq, top_decls, ctx);
+            lower_async_blocks_stmt(body, seq, top_decls, ctx);
+        }
+        AstStmtData::Throw(Some(e)) => lower_async_blocks_expr(e, seq, top_decls, ctx),
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
+            lower_async_blocks_stmt(try_block, seq, top_decls, ctx);
+            for c in catches.iter_mut() {
+                lower_async_blocks_stmt(c, seq, top_decls, ctx);
+            }
+            if let Some(f) = finally_block {
+                lower_async_blocks_stmt(f, seq, top_decls, ctx);
+            }
+        }
+        AstStmtData::Synchronized { lock, body } => {
+            lower_async_blocks_expr(lock, seq, top_decls, ctx);
+            lower_async_blocks_stmt(body, seq, top_decls, ctx);
+        }
+        AstStmtData::Catch { body, .. }
+        | AstStmtData::Finally(body)
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body)
+        | AstStmtData::Defer(body) => lower_async_blocks_stmt(body, seq, top_decls, ctx),
         AstStmtData::Compound(stmts) => {
             for st in stmts.iter_mut() {
                 lower_async_blocks_stmt(st, seq, top_decls, ctx);
             }
         }
         AstStmtData::Decl(d) => lower_async_blocks_decl(d, seq, top_decls, ctx),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                lower_async_blocks_stmt(inner, seq, top_decls, ctx);
+            }
+        }
         _ => {}
     }
 }
@@ -4424,6 +4592,141 @@ fn lower_async_blocks_decl(
         _ => {}
     }
 }
+
+/// Runtime entry emitted for `+[NPTask spawn:<async block>]` (rule 4).
+const TASK_SPAWN_FN: &str = "tuzo_task_spawn";
+
+/// Why a `blockOn:`/`spawn:` argument did not yield an async block. The two
+/// bridge sites word their own diagnostics from this shape.
+enum AsyncBlockArgError {
+    PlainBlock,
+    /// `(^{ … })` — a parenthesized plain block, worth a targeted fix-it.
+    ParenthesizedPlainBlock,
+    NotABlock,
+}
+
+/// Take the pieces of an `async ^…` argument (looking through one grouping
+/// paren) so a bridge site can build its thunk.
+#[allow(clippy::type_complexity)]
+fn take_bridged_async_block(
+    arg: &mut AstExpr,
+) -> Result<
+    (
+        Vec<(AstType, String)>,
+        Option<Box<AstType>>,
+        Option<Box<AstStmt>>,
+    ),
+    AsyncBlockArgError,
+> {
+    if let AstExprData::Paren(inner) = &mut arg.data {
+        if matches!(&inner.data, AstExprData::Block { is_async: true, .. }) {
+            let blk = std::mem::replace(&mut **inner, int_expr(0, arg.line, arg.col));
+            *arg = blk;
+        }
+    }
+    match &mut arg.data {
+        AstExprData::Block {
+            params,
+            return_type,
+            body,
+            is_async,
+        } => {
+            if !*is_async {
+                return Err(AsyncBlockArgError::PlainBlock);
+            }
+            Ok((
+                std::mem::take(params),
+                return_type.take(),
+                body.take(),
+            ))
+        }
+        AstExprData::Paren(inner)
+            if matches!(&inner.data, AstExprData::Block { is_async: false, .. }) =>
+        {
+            Err(AsyncBlockArgError::ParenthesizedPlainBlock)
+        }
+        _ => Err(AsyncBlockArgError::NotABlock),
+    }
+}
+
+/// Lower a bridged async block into a top-level thunk and return the call that
+/// creates its task handle (captures + hidden self argument appended).
+fn build_bridged_async_block_call(
+    params: Vec<(AstType, String)>,
+    return_type: Option<Box<AstType>>,
+    mut body: Option<Box<AstStmt>>,
+    seq: &mut usize,
+    top_decls: &mut Vec<AstDecl>,
+    ctx: &mut AsyncCtx,
+    line: usize,
+    col: usize,
+) -> AstExpr {
+    let thunk_name = format!("tuzo_async_block_{}", seq);
+    *seq += 1;
+    let return_type = elided_block_return_type(return_type, body.as_deref(), ctx, line, col);
+    // Nested async blocks inside the bridged body must become thunks BEFORE
+    // this thunk's M2 desugar sees them — otherwise they lower as plain C
+    // blocks and their awaits never suspend (probe-verified: an inner
+    // `return await [a calc:x];` miscompiled to a synchronous vtable call
+    // inside a plain block). The return type is classified first; the comma
+    // form the lowering produces is unclassifiable.
+    if let Some(ref mut b) = body {
+        // Nested blocks capture from THIS block's params/locals, not from the
+        // surrounding method body — without this merge a spawn/blockOn nested
+        // inside another async block referenced an uncaptured local
+        // (`use of undeclared identifier` in the generated C).
+        let saved = ctx.enclosing_locals.clone();
+        for (t, n) in &params {
+            ctx.enclosing_locals.insert(n.clone(), (t.clone(), false));
+        }
+        ctx.enclosing_locals.extend(body_scope_locals(b));
+        lower_async_blocks_stmt(b, seq, top_decls, ctx);
+        ctx.enclosing_locals = saved;
+    }
+    // Enclosing locals the body reads ride along as extra thunk params →
+    // frame fields: the M2 model has no closure environment, and without them
+    // the lifted entry references the caller's names raw.
+    let captures = async_block_captures(&params, body.as_deref(), ctx);
+    let mut thunk_params = params.clone();
+    thunk_params.extend(captures.iter().map(|(n, t)| (t.clone(), n.clone())));
+    build_async_block_thunk(
+        &thunk_name,
+        &thunk_params,
+        return_type.as_deref(),
+        body,
+        top_decls,
+        ctx,
+    );
+    ctx.async_block_fns.insert(thunk_name.clone());
+    ctx.block_ret_obj.insert(
+        thunk_name.clone(),
+        return_type.as_deref().map_or(false, type_is_object),
+    );
+    let mut call_args: Vec<AstExpr> = captures
+        .iter()
+        .map(|(n, _)| ident_expr(n, line, col))
+        .collect();
+    // Hidden self capture stays LAST, matching the thunk signature order
+    // (params, captures, self_cap).
+    if ctx.in_method {
+        call_args.push(ident_expr("self", line, col));
+    } else {
+        call_args.push(AstExpr {
+            kind: AstExprKind::Cast,
+            expr_type: None,
+            line,
+            col,
+            data: AstExprData::Cast {
+                target_type: named_type("NPObject", true),
+                expr: Box::new(int_expr(0, line, col)),
+            },
+            end_line: 0,
+            end_col: 0,
+        });
+    }
+    call_expr(&thunk_name, call_args, line, col)
+}
+
 
 fn lower_async_blocks_expr(
     e: &mut AstExpr,
@@ -4465,140 +4768,90 @@ fn lower_async_blocks_expr(
                     return;
                 }
                 if let [arg] = &mut args[..] {
-                    // `(async ^{…})` — a parenthesized block argument: look
-                    // through the Paren so the paren spelling takes the bridge
-                    // too. Without this the arm below misses, the call falls
-                    // through to a vtable dispatch for a selector NPTask does
-                    // not declare, and clang rejects the generated C
-                    // (`NPTask->blockOn_` — probe-verified). The block expr is
-                    // moved out whole (kind/line/col preserved); the Paren
-                    // wrapper is not preserved across the bridge — the thunk
-                    // call replaces the whole message-send expression.
-                    if let AstExprData::Paren(inner) = &mut arg.data {
-                        if matches!(&inner.data, AstExprData::Block { is_async: true, .. }) {
-                            let blk =
-                                std::mem::replace(&mut **inner, int_expr(0, arg.line, arg.col));
-                            *arg = blk;
-                        }
-                    }
-                    if let AstExprData::Block {
-                        params,
-                        return_type,
-                        body,
-                        is_async,
-                    } = &mut arg.data
-                    {
-                        if *is_async {
-                            let params = std::mem::take(params);
-                            let return_type = return_type.take();
-                            let mut body = body.take();
-                            let line = e.line;
-                            let col = e.col;
-                            let thunk_name = format!("tuzo_async_block_{}", seq);
-                            *seq += 1;
-                            let return_type = elided_block_return_type(
-                                return_type,
-                                body.as_deref(),
-                                ctx,
-                                line,
-                                col,
+                    match take_bridged_async_block(arg) {
+                        Ok((params, return_type, body)) => {
+                            let call = build_bridged_async_block_call(
+                                params, return_type, body, seq, top_decls, ctx, e.line, e.col,
                             );
-                            // Nested async blocks inside the bridged body must
-                            // become thunks BEFORE this thunk's M2 desugar sees
-                            // them — otherwise they lower as plain C blocks and
-                            // their awaits never suspend (probe-verified: an
-                            // inner `return await [a calc:x];` miscompiled to a
-                            // synchronous vtable call inside a plain block).
-                            // Classify FIRST (above), lower AFTER — the comma
-                            // form the lowering produces is unclassifiable.
-                            if let Some(ref mut b) = body {
-                                lower_async_blocks_stmt(b, seq, top_decls, ctx);
-                            }
-                            // Enclosing locals the body reads ride along as
-                            // extra thunk params → frame fields: the M2 model
-                            // has no closure environment, and without them the
-                            // lifted entry referenced the caller's names raw
-                            // (`use of undeclared identifier 'local'`).
-                            let captures = async_block_captures(&params, body.as_deref(), ctx);
-                            let mut thunk_params = params.clone();
-                            thunk_params
-                                .extend(captures.iter().map(|(n, t)| (t.clone(), n.clone())));
-                            build_async_block_thunk(
-                                &thunk_name,
-                                &thunk_params,
-                                return_type.as_deref(),
-                                body,
-                                top_decls,
-                                ctx,
-                            );
-                            ctx.async_block_fns.insert(thunk_name.clone());
-                            ctx.block_ret_obj.insert(
-                                thunk_name.clone(),
-                                return_type.as_deref().map_or(false, type_is_object),
-                            );
-                            // Hidden capture argument: live `self` inside a
-                            // method, `(NPObject *)0` in plain functions/main
-                            // (same rule as the IIFE arm).
-                            let capture = if ctx.in_method {
-                                ident_expr("self", line, col)
-                            } else {
-                                AstExpr {
-                                    kind: AstExprKind::Cast,
-                                    expr_type: None,
-                                    line,
-                                    col,
-                                    data: AstExprData::Cast {
-                                        target_type: named_type("NPObject", true),
-                                        expr: Box::new(int_expr(0, line, col)),
-                                    },
-                                    end_line: 0,
-                                    end_col: 0,
-                                }
-                            };
-                            let mut call_args: Vec<AstExpr> = captures
-                                .iter()
-                                .map(|(n, _)| ident_expr(n, line, col))
-                                .collect();
-                            // Hidden self capture stays LAST, matching the thunk
-                            // signature order (params, captures, self_cap).
-                            call_args.push(capture);
-                            let call = call_expr(&thunk_name, call_args, line, col);
                             *e = AstExpr {
                                 kind: AstExprKind::Await,
                                 expr_type: None,
-                                line,
-                                col,
+                                line: e.line,
+                                col: e.col,
                                 data: AstExprData::Await {
                                     inner: Box::new(call),
                                 },
                                 end_line: 0,
                                 end_col: 0,
                             };
-                            return;
                         }
-                        // A plain block is synchronous and cannot be driven by
-                        // the bridge — rule 3 names the `async ^` spelling. A
-                        // silent fall-through here emitted `NPTask->blockOn_`
-                        // (probe-verified): codegen has no blockOn vtable slot,
-                        // and clang rejected it with an unrelated-looking error.
-                        ctx.errors.push(format!(
-                            "{0}:{1}: +[NPTask blockOn:] requires an async block — write 'async ^{{ … }}'; a plain block is synchronous and cannot be driven by the bridge (rule 3)",
-                            e.line, e.col));
-                        return;
+                        Err(AsyncBlockArgError::PlainBlock) => {
+                            // A plain block is synchronous and cannot be driven
+                            // by the bridge — rule 3 names the `async ^` spelling.
+                            // A silent fall-through here emitted `NPTask->blockOn_`
+                            // (probe-verified): codegen has no blockOn vtable slot,
+                            // and clang rejected it with an unrelated-looking error.
+                            ctx.errors.push(format!(
+                                "{0}:{1}: +[NPTask blockOn:] requires an async block — write 'async ^{{ … }}'; a plain block is synchronous and cannot be driven by the bridge (rule 3)",
+                                e.line, e.col));
+                        }
+                        Err(AsyncBlockArgError::ParenthesizedPlainBlock) => {
+                            ctx.errors.push(format!(
+                                "{0}:{1}: +[NPTask blockOn:] requires an async block argument — write '[NPTask blockOn:async ^{{ … }}]' — a plain block is synchronous and cannot be driven by the bridge (rule 3)",
+                                e.line, e.col));
+                        }
+                        Err(AsyncBlockArgError::NotABlock) => {
+                            ctx.errors.push(format!(
+                                "{0}:{1}: +[NPTask blockOn:] requires an async block argument — write '[NPTask blockOn:async ^{{ … }}]' (rule 3)",
+                                e.line, e.col));
+                        }
                     }
-                    // Wrong shape entirely: a paren-wrapped plain block gets
-                    // the same fix-it; anything else is a shape error.
-                    let is_paren_plain_block = matches!(&arg.data, AstExprData::Paren(inner)
-                        if matches!(&inner.data, AstExprData::Block { is_async: false, .. }));
-                    ctx.errors.push(format!(
-                        "{0}:{1}: +[NPTask blockOn:] requires an async block argument — write '[NPTask blockOn:async ^{{ … }}]'{2} (rule 3)",
-                        e.line, e.col,
-                        if is_paren_plain_block { " — a plain block is synchronous and cannot be driven by the bridge" } else { "" }));
                     return;
                 }
                 // Arity: `blockOn:` takes exactly one argument.
                 ctx.errors.push(format!(
                     "{0}:{1}: +[NPTask blockOn:] takes exactly one async block argument — write '[NPTask blockOn:async ^{{ … }}]' (rule 3)",
+                    e.line, e.col));
+                return;
+            }
+            // ── +[NPTask spawn:<async block>] — the concurrency entry (rule 4).
+            // The block still lowers to the same lazy thunk; spawn is what
+            // enqueues it (tuzo_task_spawn) and hands back the live handle.
+            // Any `spawn:`-prefixed selector on NPTask is bridge territory,
+            // exactly like blockOn: above.
+            if selector.starts_with("spawn:")
+                && matches!(&receiver.data, AstExprData::VarRef { name, .. } if name == "NPTask")
+            {
+                if selector != "spawn:" {
+                    ctx.errors.push(format!(
+                        "{0}:{1}: +[NPTask spawn:] takes exactly one async block argument — write '[NPTask spawn:async ^{{ … }}]' (rule 4)",
+                        e.line, e.col));
+                    return;
+                }
+                if let [arg] = &mut args[..] {
+                    match take_bridged_async_block(arg) {
+                        Ok((params, return_type, body)) => {
+                            let call = build_bridged_async_block_call(
+                                params, return_type, body, seq, top_decls, ctx, e.line, e.col,
+                            );
+                            *e = call_expr(TASK_SPAWN_FN, vec![call], e.line, e.col);
+                        }
+                        Err(AsyncBlockArgError::PlainBlock)
+                        | Err(AsyncBlockArgError::ParenthesizedPlainBlock) => {
+                            ctx.errors.push(format!(
+                                "{0}:{1}: +[NPTask spawn:] requires an async block — write 'async ^{{ … }}'; a plain block is synchronous and cannot be spawned (rule 4)",
+                                e.line, e.col));
+                        }
+                        Err(AsyncBlockArgError::NotABlock) => {
+                            ctx.errors.push(format!(
+                                "{0}:{1}: +[NPTask spawn:] requires an async block argument — write '[NPTask spawn:async ^{{ … }}]' (rule 4)",
+                                e.line, e.col));
+                        }
+                    }
+                    return;
+                }
+                ctx.errors.push(format!(
+                    "{0}:{1}: +[NPTask spawn:] takes exactly one async block argument — write '[NPTask spawn:async ^{{ … }}]' (rule 4)",
                     e.line, e.col));
                 return;
             }
@@ -4850,6 +5103,7 @@ fn build_async_block_thunk(
         external_name: None,
         next: None,
         attributes: Vec::new(),
+        std_attributes: Vec::new(),
     }));
     for (pt, pn) in params.iter().rev() {
         next = Some(Box::new(tuzo_cst::CstParam {
@@ -4858,6 +5112,7 @@ fn build_async_block_thunk(
             external_name: None,
             next,
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
         }));
     }
     let head = next;

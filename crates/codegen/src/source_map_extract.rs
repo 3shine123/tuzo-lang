@@ -21,9 +21,10 @@
 
 use std::fs;
 
-use crate::codegen::EmittedTokenMapping;
+use crate::codegen::{EmittedExprPoint, EmittedTokenMapping};
 use tuzo_cst::source_map_file::{
-    hash_tag, ColumnMapping, GeneratedArtifact, Mapping, SourceEntry, SourceMapFile,
+    hash_tag, AsyncStateMapping, ColumnMapping, ExprPoint, GeneratedArtifact, Mapping, SourceEntry,
+    SourceMapFile,
 };
 
 use crate::codegen::SYNTHETIC_FILE;
@@ -38,6 +39,7 @@ pub struct ExtractOptions<'a> {
     /// `(path as spelled in the #line stream, content)` pairs.
     pub source_contents: &'a [(String, String)],
     pub token_mappings: &'a [EmittedTokenMapping],
+    pub expr_points: &'a [EmittedExprPoint],
 }
 
 struct DirEvent {
@@ -223,6 +225,123 @@ fn source_hash(path: &str, opts: &ExtractOptions) -> String {
     }
 }
 
+/// Async lowering writes `__tuzo_task->state = N` before each awaited
+/// expression. The state number is per `tuzo_async_state_*` function, so the
+/// map records `(function, state) -> await source line`. Reading it back from
+/// the finished C text keeps the existing single-ground-truth rule: the same
+/// bytes the `#line` mappings were extracted from.
+fn extract_async_states(
+    c_text: &str,
+    line_starts: &[usize],
+    mappings: &[Mapping],
+) -> Vec<AsyncStateMapping> {
+    const STATE_FN: &str = "tuzo_async_state_";
+    const STATE_FIELD: &str = "__tuzo_task->state";
+    let bytes = c_text.as_bytes();
+
+    // Every declared/defined state-machine symbol, in byte order. A state
+    // assignment belongs to the last symbol that starts before it.
+    let mut functions: Vec<(usize, String)> = Vec::new();
+    let mut search = 0;
+    while let Some(rel) = c_text[search..].find(STATE_FN) {
+        let at = search + rel;
+        let mut end = at + STATE_FN.len();
+        while bytes
+            .get(end)
+            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'$')
+        {
+            end += 1;
+        }
+        let mut after = end;
+        while bytes.get(after).is_some_and(u8::is_ascii_whitespace) {
+            after += 1;
+        }
+        // Only declarations/definitions, not calls such as
+        // `tuzo_task_create(tuzo_async_state_x, ...)`: the return-type `int`
+        // must be the last token before the name on this line.
+        let line_start = c_text[..at].rfind('\n').map_or(0, |i| i + 1);
+        let prefix = c_text[line_start..at].trim_end();
+        let has_int_return = prefix.strip_suffix("int").is_some_and(|before| {
+            before
+                .chars()
+                .last()
+                .is_none_or(|c| !c.is_ascii_alphanumeric() && c != '_')
+        });
+        if has_int_return && bytes.get(after) == Some(&b'(') {
+            functions.push((at, c_text[at..end].to_string()));
+        }
+        search = end.max(at + 1);
+    }
+
+    let mut out = Vec::new();
+    let mut search = 0;
+    while let Some(rel) = c_text[search..].find(STATE_FIELD) {
+        let at = search + rel;
+        let mut i = at + STATE_FIELD.len();
+        while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        if bytes.get(i) != Some(&b'=') {
+            search = at + STATE_FIELD.len();
+            continue;
+        }
+        i += 1;
+        while bytes.get(i).is_some_and(u8::is_ascii_whitespace) {
+            i += 1;
+        }
+        let digits_start = i;
+        while bytes.get(i).is_some_and(u8::is_ascii_digit) {
+            i += 1;
+        }
+        if i == digits_start
+            || bytes
+                .get(i)
+                .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'.')
+        {
+            search = i.max(at + STATE_FIELD.len());
+            continue;
+        }
+        let state: u32 = match c_text[digits_start..i].parse() {
+            Ok(state) if state > 0 => state,
+            _ => {
+                search = i;
+                continue;
+            }
+        };
+        let function = functions
+            .iter()
+            .rev()
+            .find(|(start, _)| *start < at)
+            .map(|(_, name)| name.clone());
+        let mapping = mappings
+            .iter()
+            .find(|m| !m.synthetic && m.c_start <= at as u64 && (at as u64) < m.c_end);
+        if let (Some(function), Some(mapping), Some(src_id), Some(src_line_start)) = (
+            function,
+            mapping,
+            mapping.and_then(|m| m.src_id),
+            mapping.and_then(|m| m.src_line_start),
+        ) {
+            let c_line = line_starts.partition_point(|start| *start <= at) as u32;
+            let src_line =
+                src_line_start.saturating_add(c_line.saturating_sub(mapping.c_start_line));
+            if !out
+                .iter()
+                .any(|m: &AsyncStateMapping| m.function == function && m.state == state)
+            {
+                out.push(AsyncStateMapping {
+                    function,
+                    state,
+                    src_id,
+                    src_line,
+                });
+            }
+        }
+        search = i;
+    }
+    out
+}
+
 /// Extract the sidecar source map from the final generated C text — the exact
 /// bytes that reach disk, so every offset below is byte-identical to the
 /// written `.c` file.
@@ -244,6 +363,7 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
                 .iter()
                 .map(|mapping| mapping.source_path.as_str()),
         )
+        .chain(opts.expr_points.iter().map(|point| point.source_path.as_str()))
         .collect();
     paths.sort_unstable();
     paths.dedup();
@@ -323,6 +443,41 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
         },
     );
     f.sources = sources;
+    f.async_states = extract_async_states(c_text, &line_starts, &mappings);
+    // Expression points: markers were emitted in evaluation order, so a
+    // later marker at the same generated offset is the more deeply nested
+    // expression and wins.
+    let mut points: std::collections::BTreeMap<(u32, u32), ExprPoint> =
+        std::collections::BTreeMap::new();
+    for emitted in opts.expr_points {
+        let Ok(c_start) = usize::try_from(emitted.c_start) else {
+            continue;
+        };
+        if c_start > c_text.len() {
+            continue;
+        }
+        let line_index = line_starts.partition_point(|&start| start <= c_start) - 1;
+        let c_line = line_index as u32 + 1;
+        let c_col = (c_start - line_starts[line_index]) as u32 + 1;
+        let Some(src_id) = paths
+            .iter()
+            .position(|path| *path == emitted.source_path)
+            .map(|id| id as u64)
+        else {
+            continue;
+        };
+        points.insert(
+            (c_line, c_col),
+            ExprPoint {
+                c_line,
+                c_col,
+                src_id,
+                src_line: emitted.src_line,
+                src_col: emitted.src_col,
+            },
+        );
+    }
+    f.expr_points = points.into_values().collect();
     f.mappings = mappings;
     f.column_mappings = opts
         .token_mappings
@@ -382,6 +537,7 @@ mod tests {
             primary_source: "main.tuzo".into(),
             source_contents: contents,
             token_mappings: &[],
+            expr_points: &[],
         }
     }
 
@@ -401,6 +557,7 @@ mod tests {
             primary_source: "main.tuzo".into(),
             source_contents: &contents,
             token_mappings: &tokens,
+            expr_points: &[],
         };
         let map = extract_source_map(c_text, &opts);
         assert_eq!(map.sources.len(), 1);
@@ -416,6 +573,75 @@ mod tests {
             }]
         );
         assert_eq!(map.source_offset(6), Some((0, 6)));
+    }
+
+    #[test]
+    fn expression_points_get_generated_line_and_column() {
+        let c_text = "#line 8 \"main.tuzo\"\n    int c = add((a * b), (a + b));\n";
+        let points = vec![
+            EmittedExprPoint {
+                c_start: c_text.find("add").unwrap() as u64,
+                source_path: "main.tuzo".into(),
+                src_line: 8,
+                src_col: 13,
+            },
+            EmittedExprPoint {
+                c_start: c_text.find("a * b").unwrap() as u64,
+                source_path: "main.tuzo".into(),
+                src_line: 8,
+                src_col: 17,
+            },
+        ];
+        let contents = vec![("main.tuzo".to_string(), "x\n".repeat(8))];
+        let opts = ExtractOptions {
+            generated_path: "main.c".into(),
+            primary_source: "main.tuzo".into(),
+            source_contents: &contents,
+            token_mappings: &[],
+            expr_points: &points,
+        };
+        let map = extract_source_map(c_text, &opts);
+        let add_col = c_text[..c_text.find("add").unwrap()].rsplit('\n').next().unwrap().len() + 1;
+        assert_eq!(map.expr_points.len(), 2);
+        assert_eq!(map.expr_points[0].c_line, 2);
+        assert_eq!(map.expr_points[0].c_col, add_col as u32);
+        assert_eq!(
+            map.source_column_for_c_column(0, 8, add_col as u32).map(|p| p.col),
+            Some(13)
+        );
+    }
+
+    #[test]
+    fn async_state_assignments_map_to_their_await_lines() {
+        let c_text = "#line 10 \"main.tuzo\"\n\
+                      int tuzo_async_state_f(NPTask *__tuzo_task) {\n\
+                      #line 33 \"main.tuzo\"\n\
+                          __tuzo_task->state = 2, await_first();\n\
+                          __tuzo_task->state = 3, await_second();\n\
+                      }\n";
+        let m = extract_source_map(c_text, &opts(&[]));
+        assert_eq!(m.async_states.len(), 2);
+        assert_eq!(m.async_states[0].function, "tuzo_async_state_f");
+        assert_eq!(m.async_states[0].state, 2);
+        assert_eq!(m.async_states[0].src_line, 33);
+        assert_eq!(m.source_path(m.async_states[0].src_id), Some("main.tuzo"));
+        assert_eq!(m.async_states[1].state, 3);
+        assert_eq!(m.async_states[1].src_line, 34);
+    }
+
+    #[test]
+    fn async_calls_do_not_define_the_enclosing_state_function() {
+        let c_text = "#line 10 \"main.tuzo\"\n\
+                      int tuzo_async_state_f(NPTask *__tuzo_task) {\n\
+                      #line 20 \"main.tuzo\"\n\
+                          tuzo_task_create(tuzo_async_state_other, 0);\n\
+                          __tuzo_task->state = 4, await_x();\n\
+                      }\n";
+        let m = extract_source_map(c_text, &opts(&[]));
+        assert_eq!(m.async_states.len(), 1);
+        assert_eq!(m.async_states[0].function, "tuzo_async_state_f");
+        assert_eq!(m.async_states[0].state, 4);
+        assert_eq!(m.async_states[0].src_line, 21);
     }
 
     #[test]

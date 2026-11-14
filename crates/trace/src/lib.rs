@@ -447,6 +447,11 @@ impl<'a> Tracer<'a> {
             AstStmtData::Switch { body, .. } => self.trace_stmt(body),
             AstStmtData::Case { body, .. } => self.trace_stmt(body),
             AstStmtData::Default(b) => self.trace_stmt(b),
+            AstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    self.trace_stmt(inner);
+                }
+            }
             _ => {}
         }
     }
@@ -1064,6 +1069,9 @@ fn body_has_unwired_shape(s: &AstStmt) -> bool {
                     .map_or(false, body_has_unwired_shape)
         }
         AstStmtData::Catch { body, .. } => body_has_unwired_shape(body),
+        AstStmtData::Attributed { statement, .. } => statement
+            .as_deref()
+            .map_or(false, body_has_unwired_shape),
         _ => false,
     }
 }
@@ -1161,6 +1169,9 @@ fn body_returns_creation(body: &AstStmt) -> bool {
                     .as_deref()
                     .map_or(false, body_returns_creation)
         }
+        AstStmtData::Attributed { statement, .. } => statement
+            .as_deref()
+            .map_or(false, body_returns_creation),
         _ => false,
     }
 }
@@ -1291,6 +1302,11 @@ fn walk_stmt(s: &AstStmt, out: &mut Vec<String>, in_block: bool) {
         AstStmtData::Switch { body, .. } => walk_stmt(body, out, in_block),
         AstStmtData::Case { body, .. } => walk_stmt(body, out, in_block),
         AstStmtData::Default(b) => walk_stmt(b, out, in_block),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                walk_stmt(inner, out, in_block);
+            }
+        }
         _ => {}
     }
 }
@@ -1763,6 +1779,7 @@ mod tests {
                     external_name: None,
                     next: None,
                     attributes: vec![],
+                    std_attributes: Vec::new(),
                 },
                 body: Box::new(AstStmt {
                     kind: AstStmtKind::Compound,

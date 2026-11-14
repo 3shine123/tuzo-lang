@@ -1,4 +1,4 @@
-# golden/42 — `switch` 模式匹配（M1）
+# golden/41 — `switch` 模式匹配（M1）
 
 ## 语法
 
@@ -81,11 +81,41 @@ fallthrough、`-Wswitch` 行为与 checker 的枚举穷尽性检查完全不受�
 裸标签紧跟模式臂（`case 7:` 下面直接 `case > 3:`）视为 **fallthrough**：
 链尾的模式臂是下一个臂，不是常量臂的 body。
 
-## M2 候补
+## M2 穷尽性（保守口径，已落地）
 
-- 穷尽性分析（对象 subject + `Bind` 臂缺 `default` 时警告）。阻塞点：pattern
-  降级在 checker 之前跑完，枚举成员表在 checker 手里，`SwitchPat` 到不了
-  checker；需要把该检查前移到一个带类型信息的 pass，或让 checker 接手
-  `SwitchPat`（会牵动 ARC/EH 的 pass 顺序）。
+只在**同时满足**以下条件时报错：
+
+1. subject 的静态类型是本 TU 可见的枚举（`enum Tag`、`typedef enum {...} Alias`，
+   或经由 `enum_alias_tags` 解析的别名）；
+2. 每个臂都是**已知枚举成员的普通常量臂**（`case RED:`）；
+3. 没有 `default:`。
+
+缺成员时报
+`switch over enum '<T>' does not cover member(s): '<M>' — add the missing case(s) or a default arm`。
+
+以下形态一律视为**不确定、不检查**（避免误报合法代码，方向与 checker 其余部分一致）：
+
+- 类型绑定臂（`case T *x:`）、悬空比较臂（`case > 10:`）、对象字面量臂；
+- 任一臂带 `when` guard；
+- 非常量成员标签（整数字面量、宏、`A | B` 等表达式）；
+- subject 不是可见枚举（标量、`id`、只在 `#include` 头里声明的枚举）。
+
+落点说明：全常量 switch 不进入 `SwitchPat`，因此上述规则由 checker 的普通
+`Switch` 路径执行（`check_switch_exhaustiveness`）。`SwitchPat` 在 checker
+之前已被 pattern pass 降级，checker 里同口径的 `SwitchPat` 分支是防御性的：
+若未来 pass 顺序变化，它仍会检查而不是静默跳过。
+
+回归：
+
+- 正例/不误报：`enum_exhaustiveness_test.tuzo`（完整覆盖、tag/typedef 两种拼写、
+  `default:`、非成员常量、混入模式臂各一条）；
+- 负例：`enum_missing_member-F.tuzo`（typedef 枚举缺 `TZ_BLUE`）；
+- 单测：`crates/checker` 的 `switch_pat_enum_exhaustiveness_*` 覆盖
+  `SwitchPat` 防御分支的报告与全部放行形态。
+
+## 后续候补
+
 - `case is` / `case as` 模式（as 需类型转换语义）。
 - 或模式（`case NPString *s, NPNumber *n:`）。
+- 完整穷尽性（对象类型族、绑定后的可达性分析）需要 checker 接管 `SwitchPat`
+  或把 pattern 降级移到 checker 之后；当前保守口径刻意不做。

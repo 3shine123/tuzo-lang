@@ -270,6 +270,10 @@ pub enum CstStmtKind {
     Decl,
     Asm,
     Defer,
+    /// C23 attribute-declaration (`[[fallthrough]];`) or a statement carrying
+    /// leading standard attributes (`[[likely]] if (...)`,
+    /// `[[maybe_unused]] label:`).
+    Attributed,
 }
 
 // Declaration kinds
@@ -305,7 +309,11 @@ pub struct CstParam {
     pub name: Option<String>,
     pub external_name: Option<String>,
     pub next: Option<Box<CstParam>>,
+    /// Raw `__attribute__((...))` spellings.
     pub attributes: Vec<String>,
+    /// C23 standard attribute groups (`[[maybe_unused]]`) on this parameter.
+    /// Kept apart from the GNU spelling, like every other declaration.
+    pub std_attributes: Vec<CstAttributeGroup>,
 }
 
 // Expression node
@@ -581,6 +589,12 @@ pub enum CstStmtData {
         labels: Vec<String>,
     },
     Decl(CstDecl),
+    /// C23 statement attributes. `statement: None` is an attribute-declaration
+    /// (`[[fallthrough]];`); `Some` is a statement prefixed by attributes.
+    Attributed {
+        attributes: Vec<CstAttributeGroup>,
+        statement: Option<Box<CstStmt>>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -686,6 +700,11 @@ pub enum CstDeclData {
     Enum {
         members: Vec<String>,
         values: Vec<CstExpr>,
+        /// C23 standard attribute groups written after each enumerator
+        /// (`A [[deprecated]], B`), aligned with `members`. An enumerator
+        /// has no attribute position before its identifier, so these are
+        /// suffix-only (6.7.3.3 enumerator grammar).
+        member_std_attributes: Vec<Vec<CstAttributeGroup>>,
         /// C23 fixed underlying type (`enum E : unsigned char { ... }`,
         /// ISO/IEC 9899:2024 6.7.3.3). `None` for a plain enum. Whether the
         /// spelling names an integer type is decided after parsing.

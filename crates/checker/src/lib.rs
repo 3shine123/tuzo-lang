@@ -3806,6 +3806,9 @@ impl Checker {
         match &s.data {
             AstStmtData::Return(_) | AstStmtData::Throw(_) | AstStmtData::Goto(_) => true,
             AstStmtData::Compound(inner) => inner.last().is_some_and(Self::exits_unconditionally),
+            AstStmtData::Attributed { statement, .. } => {
+                statement.as_deref().is_some_and(Self::exits_unconditionally)
+            }
             AstStmtData::If { then, else_, .. } => match else_ {
                 Some(e) => Self::exits_unconditionally(then) && Self::exits_unconditionally(e),
                 None => false,
@@ -7199,6 +7202,36 @@ impl Checker {
                 self.check_switch_family(s_line, s_col, s_end_line, s_end_col, expr, body);
                 self.check_switch_exhaustiveness(expr, body);
             }
+            AstStmtData::SwitchPat {
+                expr,
+                arms,
+                has_default,
+                default_body,
+            } => {
+                // Normally unreachable: the pattern pass (Step 3.95) lowers
+                // every pattern switch to goto/if before the checker. Handled
+                // anyway so a future pass-order change cannot switch type
+                // checking off for an entire switch.
+                self.check_expr(&mut *expr);
+                for arm in arms.iter_mut() {
+                    self.scope_vars.push(Vec::new());
+                    if let AstPattern::Bind { ty, name, .. } = &arm.pattern {
+                        self.scope_vars
+                            .last_mut()
+                            .expect("scope frame just pushed")
+                            .push((name.clone(), (**ty).clone()));
+                    }
+                    if let Some(guard) = arm.guard.as_deref_mut() {
+                        self.check_expr(guard);
+                    }
+                    self.check_stmt(&mut *arm.body);
+                    self.scope_vars.pop();
+                }
+                if let Some(body) = default_body.as_deref_mut() {
+                    self.check_stmt(body);
+                }
+                self.check_switch_pat_exhaustiveness(&*expr, arms, *has_default);
+            }
             AstStmtData::Case { value, body } => {
                 self.check_expr(&mut *value);
                 self.check_stmt(&mut *body);
@@ -7314,6 +7347,11 @@ impl Checker {
                     }
                 }
             }
+            AstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    self.check_stmt(inner);
+                }
+            }
             _ => {}
         }
     }
@@ -7356,6 +7394,9 @@ impl Checker {
             AstStmtData::Expr(e) => Self::expr_has_throw(e),
             AstStmtData::Decl(d) => Self::decl_has_throw(d),
             AstStmtData::Return(Some(e)) => Self::expr_has_throw(e),
+            AstStmtData::Attributed { statement, .. } => {
+                statement.as_deref().is_some_and(Self::stmt_has_throw)
+            }
             _ => false,
         }
     }
@@ -7483,6 +7524,11 @@ impl Checker {
                 Self::collect_decl_names_stmt(body, out)
             }
             AstStmtData::Switch { body, .. } => Self::collect_decl_names_stmt(body, out),
+            AstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    Self::collect_decl_names_stmt(inner, out);
+                }
+            }
             _ => {}
         }
     }
@@ -8081,21 +8127,12 @@ impl Checker {
         }
     }
 
-    /// Enum exhaustiveness for a plain-C `switch` (pattern arms are lowered
-    /// to goto/if by the pattern pass BEFORE the checker runs, so any
-    /// `Switch` node that reaches here is an ordinary C switch whose cases
-    /// are constant expressions).
-    ///
-    /// Fires only when the subject's static type is an enum this TU can see
-    /// the member list of (tag decl, or typedef alias → tag). Any other
-    /// subject — scalars, `id`, enums declared only in a `#include`d C
-    /// header — stays silent: same conservative direction as the rest of
-    /// this checker (a missed exhaustiveness costs nothing; a false one
-    /// rejects legal C). A `default:` arm opts out, exactly like C's
-    /// `-Wswitch`.
-    fn check_switch_exhaustiveness(&mut self, expr: &AstExpr, body: &AstStmt) {
-        let type_name = expr.expr_type.as_ref().and_then(|t| t.name.clone());
-        let Some(name) = type_name else { return };
+    /// Resolve a switch subject's static type to an enum whose member list
+    /// this TU can see. Returns the spelling used in diagnostics (the alias
+    /// or tag the type node carries) plus that enum's members. `None` keeps
+    /// every non-enum or unknown-enum subject silent.
+    fn visible_enum_members(&self, expr: &AstExpr) -> Option<(String, Vec<String>)> {
+        let name = expr.expr_type.as_ref().and_then(|t| t.name.clone())?;
         // Member list: three spellings reach here. (1) `enum Color c` — the
         // type node carries the tag. (2) `typedef enum {Up, Down} Direction;`
         // — the PARSER rewrites this to a plain Enum decl named `Direction`
@@ -8110,11 +8147,54 @@ impl Checker {
             self.enum_alias_tags
                 .get(&name)
                 .and_then(|tag| self.enum_members.get(tag).cloned())
-        });
-        let Some(members) = members else { return };
+        })?;
         if members.is_empty() {
+            return None;
+        }
+        Some((name, members))
+    }
+
+    /// Report the members a qualifying switch fails to cover. Callers have
+    /// already established that every label is a known member constant and
+    /// that no `default:` arm exists.
+    fn report_missing_enum_members(
+        &mut self,
+        subject: &AstExpr,
+        name: &str,
+        members: &[String],
+        covered: &[String],
+    ) {
+        let missing: Vec<&String> = members.iter().filter(|m| !covered.contains(m)).collect();
+        if missing.is_empty() {
             return;
         }
+        let list = missing
+            .iter()
+            .map(|m| format!("'{}'", m))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.check_error_over(subject.line, subject.col, subject.end_line, subject.end_col, &format!(
+            "switch over enum '{}' does not cover member(s): {} — add the missing case(s) or a default arm",
+            name, list));
+    }
+
+    /// Enum exhaustiveness for a plain-C `switch` (pattern arms are lowered
+    /// to goto/if by the pattern pass BEFORE the checker runs, so any
+    /// `Switch` node that reaches here is an ordinary C switch whose cases
+    /// are constant expressions).
+    ///
+    /// Fires only when the subject's static type is an enum this TU can see
+    /// the member list of (tag decl, or typedef alias → tag), every label is
+    /// a plain `VarRef` naming a known member, and there is no `default:`.
+    /// Anything else — scalars, `id`, enums declared only in a `#include`d C
+    /// header, an integer literal / macro / expression label — stays silent:
+    /// same conservative direction as the rest of this checker (a missed
+    /// exhaustiveness costs nothing; a false one rejects legal C). A
+    /// `default:` arm opts out, exactly like C's `-Wswitch`.
+    fn check_switch_exhaustiveness(&mut self, expr: &AstExpr, body: &AstStmt) {
+        let Some((name, members)) = self.visible_enum_members(expr) else {
+            return;
+        };
 
         // Collect the case labels of THIS switch: the body's top-level
         // Case/Default statements. Case bodies are NOT descended into — a
@@ -8165,18 +8245,52 @@ impl Checker {
         if has_default || !all_recognized {
             return;
         }
-        let missing: Vec<&String> = members.iter().filter(|m| !covered.contains(m)).collect();
-        if missing.is_empty() {
+        self.report_missing_enum_members(expr, &name, &members, &covered);
+    }
+
+    /// Conservative enum exhaustiveness for a `SwitchPat`.
+    ///
+    /// The pattern pass (pipeline Step 3.95) lowers every `SwitchPat` to
+    /// goto/if before the checker runs, in both `transpile` and
+    /// `analyze_document`, so this normally has nothing to do. It exists so
+    /// the rule stays attached to the node itself: if a future pass-order
+    /// change lets a pattern switch through, the checker must not silently
+    /// accept a missing enum member.
+    ///
+    /// Same conservative gate as [`Self::check_switch_exhaustiveness`]: all
+    /// arms must be `Const` expressions that are plain `VarRef`s naming known
+    /// members, none may carry a `when` guard, and there must be no
+    /// `default:`. Type bindings, dangling comparisons, object literals,
+    /// guards, and other constant expressions are all "not provable" and
+    /// stay silent.
+    fn check_switch_pat_exhaustiveness(
+        &mut self,
+        expr: &AstExpr,
+        arms: &[AstArm],
+        has_default: bool,
+    ) {
+        if has_default {
             return;
         }
-        let list = missing
-            .iter()
-            .map(|m| format!("'{}'", m))
-            .collect::<Vec<_>>()
-            .join(", ");
-        self.check_error_over(expr.line, expr.col, expr.end_line, expr.end_col, &format!(
-            "switch over enum '{}' does not cover member(s): {} — add the missing case(s) or a default arm",
-            name, list));
+        let Some((name, members)) = self.visible_enum_members(expr) else {
+            return;
+        };
+        let mut covered: Vec<String> = Vec::new();
+        for arm in arms {
+            if arm.guard.is_some() {
+                return;
+            }
+            match &arm.pattern {
+                AstPattern::Const(value) => match &value.data {
+                    AstExprData::VarRef { name, .. } if members.iter().any(|m| m == name) => {
+                        covered.push(name.clone());
+                    }
+                    _ => return,
+                },
+                AstPattern::Cond(_) | AstPattern::Bind { .. } => return,
+            }
+        }
+        self.report_missing_enum_members(expr, &name, &members, &covered);
     }
 
     /// Collect enum member tables and typedef→enum-tag aliases from the
@@ -8193,6 +8307,7 @@ impl Checker {
                 underlying_col,
                 underlying_end_line,
                 underlying_end_col,
+                ..
             } => {
                 if let Some(tag) = &decl.name {
                     self.enum_members.insert(tag.clone(), members.clone());
@@ -9009,6 +9124,11 @@ impl Checker {
                 self.check_atomic_stmt(b);
             }
             AstStmtData::Expr(e) => self.check_atomic_expr(e),
+            AstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    self.check_atomic_stmt(inner);
+                }
+            }
             _ => {}
         }
     }
@@ -10100,6 +10220,11 @@ impl Checker {
                 }
             }
             AstStmtData::Catch { body, .. } => self.scan_block_returns(body, found, failed),
+            AstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    self.scan_block_returns(inner, found, failed);
+                }
+            }
             _ => {}
         }
     }
@@ -10553,6 +10678,11 @@ impl Checker {
                 }
                 for i in inputs.iter_mut() {
                     self.resolve_autotype_expr(&mut i.expr);
+                }
+            }
+            AstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    self.resolve_autotype_stmt(inner);
                 }
             }
             _ => {}
@@ -11669,5 +11799,182 @@ mod tests {
         named.name = Some("int".into());
         assert!(c.arg_type_ok(&named, &AstType::new(TypePrim::Int)));
         assert!(!c.arg_type_ok(&named, &AstType::new(TypePrim::Char)));
+    }
+
+    fn enum_subject(name: &str) -> AstExpr {
+        let mut ty = AstType::new(TypePrim::Named);
+        ty.name = Some(name.into());
+        ty.tag = TagKind::Enum;
+        AstExpr {
+            kind: AstExprKind::VarRef,
+            expr_type: Some(Box::new(ty)),
+            line: 3,
+            col: 12,
+            data: AstExprData::VarRef {
+                sym: None,
+                name: "c".into(),
+            },
+            end_line: 3,
+            end_col: 13,
+        }
+    }
+
+    fn const_pattern(name: &str) -> AstPattern {
+        AstPattern::Const(Box::new(AstExpr {
+            kind: AstExprKind::VarRef,
+            expr_type: None,
+            line: 4,
+            col: 14,
+            data: AstExprData::VarRef {
+                sym: None,
+                name: name.into(),
+            },
+            end_line: 4,
+            end_col: 14 + name.len(),
+        }))
+    }
+
+    fn pat_arm(pattern: AstPattern, guard: Option<AstExpr>) -> AstArm {
+        AstArm {
+            pattern,
+            guard: guard.map(Box::new),
+            body: Box::new(AstStmt {
+                kind: AstStmtKind::Compound,
+                line: 4,
+                col: 20,
+                data: AstStmtData::Compound(Vec::new()),
+                end_line: 4,
+                end_col: 21,
+            }),
+            line: 4,
+            col: 9,
+            end_line: 4,
+            end_col: 20,
+        }
+    }
+
+    fn check_pat_switch(arms: Vec<AstArm>, has_default: bool) -> Checker {
+        let mut c = Checker::new(None);
+        c.enum_members.insert(
+            "Color".into(),
+            vec!["RED".into(), "GREEN".into(), "BLUE".into()],
+        );
+        let subject = enum_subject("Color");
+        c.check_switch_pat_exhaustiveness(&subject, &arms, has_default);
+        c
+    }
+
+    #[test]
+    fn switch_pat_enum_exhaustiveness_reports_missing_member() {
+        let c = check_pat_switch(
+            vec![
+                pat_arm(const_pattern("RED"), None),
+                pat_arm(const_pattern("GREEN"), None),
+            ],
+            false,
+        );
+        assert!(c.has_error, "a missing member must be an error");
+        assert!(
+            c.diagnostics
+                .iter()
+                .any(|d| d.message.contains("does not cover member(s): 'BLUE'")),
+            "diagnostic must name the missing member: {:?}",
+            c.diagnostics
+        );
+    }
+
+    #[test]
+    fn switch_pat_enum_exhaustiveness_accepts_full_coverage() {
+        let c = check_pat_switch(
+            vec![
+                pat_arm(const_pattern("RED"), None),
+                pat_arm(const_pattern("GREEN"), None),
+                pat_arm(const_pattern("BLUE"), None),
+            ],
+            false,
+        );
+        assert!(!c.has_error, "full coverage must stay silent: {:?}", c.diagnostics);
+    }
+
+    #[test]
+    fn switch_pat_enum_exhaustiveness_stays_silent_when_uncertain() {
+        // Each of these makes member identity / reachability unprovable; a
+        // false positive would reject legal code, so every shape must opt out.
+        let default_arm = check_pat_switch(
+            vec![
+                pat_arm(const_pattern("RED"), None),
+                pat_arm(const_pattern("GREEN"), None),
+            ],
+            true,
+        );
+        assert!(!default_arm.has_error, "default: opts out");
+
+        let guard_arm = check_pat_switch(
+            vec![
+                pat_arm(const_pattern("RED"), None),
+                pat_arm(
+                    const_pattern("GREEN"),
+                    Some(AstExpr {
+                        kind: AstExprKind::Int,
+                        expr_type: None,
+                        line: 4,
+                        col: 30,
+                        data: AstExprData::Int(1),
+                        end_line: 4,
+                        end_col: 31,
+                    }),
+                ),
+            ],
+            false,
+        );
+        assert!(!guard_arm.has_error, "a `when` guard opts out");
+
+        let bind_arm = check_pat_switch(
+            vec![
+                pat_arm(const_pattern("RED"), None),
+                pat_arm(
+                    AstPattern::Bind {
+                        ty: Box::new(AstType::new(TypePrim::Void)),
+                        name: "s".into(),
+                        name_span: None,
+                    },
+                    None,
+                ),
+            ],
+            false,
+        );
+        assert!(!bind_arm.has_error, "a type binding opts out");
+
+        let cond_arm = check_pat_switch(
+            vec![
+                pat_arm(const_pattern("RED"), None),
+                pat_arm(
+                    AstPattern::Cond(Box::new(AstExpr {
+                        kind: AstExprKind::Int,
+                        expr_type: None,
+                        line: 4,
+                        col: 15,
+                        data: AstExprData::Int(10),
+                        end_line: 4,
+                        end_col: 17,
+                    })),
+                    None,
+                ),
+            ],
+            false,
+        );
+        assert!(!cond_arm.has_error, "a dangling comparison opts out");
+
+        let non_member_const = check_pat_switch(
+            vec![
+                pat_arm(const_pattern("RED"), None),
+                pat_arm(const_pattern("UNRELATED"), None),
+            ],
+            false,
+        );
+        assert!(
+            !non_member_const.has_error,
+            "a constant that is not a member of this enum opts out"
+        );
     }
 }

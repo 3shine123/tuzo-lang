@@ -1,7 +1,7 @@
-// C23 standard attributes (`[[...]]`): the structured attribute model keeps
-// each attribute group and re-emits it at a legal C23 position. `gnu::packed`
-// still changes layout (the C compiler applies it), and `deprecated` survives
-// on a typedef and a function.
+// C23 standard attributes (`[[...]]`): the structured attribute model parses
+// each attribute into its semantic kind and regenerates canonical C23 output.
+// `gnu::packed` still changes layout (the C compiler applies it), and
+// `deprecated` survives on a typedef and a function.
 //
 // Differential origin: crates/tuzoc/tests/c23_attributes.rs.
 #include <stdio.h>

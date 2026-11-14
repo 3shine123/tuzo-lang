@@ -377,9 +377,20 @@ fn bit_width_of(decl: &AstDecl) -> Option<u64> {
 
 fn is_packed(decl: &AstDecl) -> bool {
     decl.attributes.iter().any(|a| a.contains("packed"))
+        || attrs::resolve_groups(&decl.std_attributes)
+            .iter()
+            .any(|a| a.kind == attrs::StdAttrKind::Packed)
 }
 
 fn explicit_alignment(decl: &AstDecl) -> Option<u64> {
+    if let Some(alignment) = attrs::resolve_groups(&decl.std_attributes)
+        .into_iter()
+        .find(|a| a.kind == attrs::StdAttrKind::Aligned)
+        .and_then(|a| a.align_value())
+        .filter(|alignment| *alignment > 0)
+    {
+        return Some(alignment);
+    }
     decl.attributes.iter().find_map(|attr| {
         let (name, argument) = attr.split_once('(')?;
         if name.trim() != "aligned" {
@@ -491,7 +502,16 @@ pub fn layout_of(
             });
             continue;
         }
-        let falign = if packed { 1 } else { tl.alignment };
+        let field_packed = packed
+            || attrs::resolve_groups(&f.std_attributes)
+                .iter()
+                .any(|a| a.kind == attrs::StdAttrKind::Packed);
+        let field_alignment = explicit_alignment(f).unwrap_or(1);
+        let falign = if field_packed {
+            1
+        } else {
+            tl.alignment.max(field_alignment)
+        };
         if *is_union {
             out_fields.push(FieldLayout {
                 name: f.name.clone().unwrap_or_default(),
@@ -813,6 +833,57 @@ mod tests {
         assert_eq!(l.fields[1].offset, 1);
     }
 
+    fn std_group(namespace: Option<&str>, name: &str, args: Option<Vec<tuzo_cst::CstAttributeToken>>) -> tuzo_cst::CstAttributeGroup {
+        tuzo_cst::CstAttributeGroup {
+            items: vec![tuzo_cst::CstAttribute {
+                namespace: namespace.map(str::to_string),
+                name: name.to_string(),
+                arguments: args,
+                span: None,
+            }],
+            span: None,
+        }
+    }
+
+    #[test]
+    fn c23_packed_attribute_drives_layout() {
+        // [[gnu::packed]]: the layout engine consumes the semantic kind, not
+        // the `__attribute__` text spelling. size 5, align 1.
+        let mut d = aggregate(
+            "CP",
+            vec![
+                ivar("c", prim(TypePrim::Char), vec![]),
+                ivar("v", prim(TypePrim::Int), vec![]),
+            ],
+            vec![],
+            false,
+        );
+        d.std_attributes = vec![std_group(Some("gnu"), "packed", None)];
+        let (m, _) = collect_layouts(&[d]);
+        let l = &m["CP"];
+        assert!(l.is_packed);
+        assert_eq!((l.size, l.alignment), (5, 1));
+        assert_eq!(l.fields[1].offset, 1);
+    }
+
+    #[test]
+    fn c23_aligned_attribute_is_read_from_its_argument() {
+        let mut d = aggregate(
+            "CA",
+            vec![ivar("c", prim(TypePrim::Char), vec![])],
+            vec![],
+            false,
+        );
+        d.std_attributes = vec![std_group(
+            Some("gnu"),
+            "aligned",
+            Some(vec![tuzo_cst::CstAttributeToken::Literal("8".into())]),
+        )];
+        let (m, _) = collect_layouts(&[d]);
+        let l = &m["CA"];
+        assert_eq!((l.size, l.alignment), (8, 8));
+    }
+
     #[test]
     fn packed_aligned_keeps_packed_fields_and_aligned_tail() {
         let d = aggregate(
@@ -1047,6 +1118,7 @@ mod c23_enum_layout_tests {
             data: AstDeclData::Enum {
                 members: vec!["A".into()],
                 values: Vec::new(),
+                member_std_attributes: Vec::new(),
                 underlying: Some(Box::new(underlying)),
                 underlying_line: 1,
                 underlying_col: 10,
@@ -1150,6 +1222,7 @@ mod c23_enum_layout_tests {
             data: AstDeclData::Enum {
                 members: vec!["A".into()],
                 values: Vec::new(),
+                member_std_attributes: Vec::new(),
                 underlying: None,
                 underlying_line: 0,
                 underlying_col: 0,

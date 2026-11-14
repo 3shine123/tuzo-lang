@@ -3850,6 +3850,11 @@ impl BodyWalk<'_> {
                 self.stmt(body);
             }
             AstStmtData::Return(Some(expr)) | AstStmtData::Throw(Some(expr)) => self.expr(expr),
+            AstStmtData::Attributed { statement, .. } => {
+                if let Some(inner) = statement {
+                    self.stmt(inner);
+                }
+            }
             AstStmtData::Asm {
                 outputs, inputs, ..
             } => {

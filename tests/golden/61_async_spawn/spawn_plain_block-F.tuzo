@@ -1,0 +1,12 @@
+// Negative sample for golden/61: spawn takes an ASYNC block (rule 4).
+// A plain block is synchronous and cannot be spawned; this must fail to
+// transpile with the rule-4 diagnostic.
+#import <Foundation/Foundation.htu>
+#import <stdio.h>
+
+int main(void) {
+    NPTask<int> *t = [NPTask spawn:^{ return 1; }];
+    (void)t;
+    printf("unreachable\n");
+    return 0;
+}

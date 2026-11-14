@@ -9,8 +9,13 @@
 //! ```text
 //! tuzoc map to-tuzo <sidecar> <c-line|file:line> [--generated <c.c>] [--json]
 //! tuzoc map to-c    <sidecar> <source-path:line> [--json]
+//! tuzoc map async   <sidecar> <function> <state> [--json]
+//! tuzoc map column  <sidecar> <source-path:line> <c-column> [--json]
 //! tuzoc map info    <sidecar> [--generated <c.c>] [--json]
 //! ```
+//!
+//! A multi-input build writes one sidecar per translated TU; each invocation
+//! reads the one that covers the source or generated file it was given.
 //!
 //! Exit codes: 0 = answer printed, 1 = no answer (unmapped/out of range) or a
 //! stale sidecar, 2 = usage error. A stale map is a hard error by default: a
@@ -31,6 +36,10 @@ const EXIT_USAGE: i32 = 2;
 fn usage() {
     eprintln!("usage: tuzoc map to-tuzo <sidecar.tuzo.map> <c-line|file.c:line> [--generated <c.c>] [--json]");
     eprintln!("       tuzoc map to-c    <sidecar.tuzo.map> <source-path:line> [--json]");
+    eprintln!("       tuzoc map async   <sidecar.tuzo.map> <function> <state> [--json]");
+    eprintln!(
+        "       tuzoc map column  <sidecar.tuzo.map> <source-path:line> <c-column> [--json]"
+    );
     eprintln!("       tuzoc map info    <sidecar.tuzo.map> [--generated <c.c>] [--json]");
     eprintln!();
     eprintln!(
@@ -226,6 +235,142 @@ fn cmd_to_c(args: &Args) -> i32 {
     0
 }
 
+/// `async <function> <state>` — async state number -> `await` source line.
+fn cmd_async_state(args: &Args) -> i32 {
+    let Some(sidecar) = args.positional.first() else {
+        eprintln!("error: async needs a sidecar path");
+        return EXIT_USAGE;
+    };
+    let Some(function) = args.positional.get(1) else {
+        eprintln!("error: async needs an async state-machine function name");
+        return EXIT_USAGE;
+    };
+    let Some(state_arg) = args.positional.get(2) else {
+        eprintln!("error: async needs a state number");
+        return EXIT_USAGE;
+    };
+    let Ok(state) = state_arg.trim().parse::<u32>() else {
+        eprintln!("error: '{}' is not a state number", state_arg.trim());
+        return EXIT_USAGE;
+    };
+    let map = match load_sidecar(sidecar, args.generated.as_deref(), args.ignore_stale) {
+        Ok(map) => map,
+        Err(e) => {
+            eprintln!("error: {}", e.message);
+            return e.code;
+        }
+    };
+    let Some(found) = map
+        .async_states
+        .iter()
+        .find(|entry| entry.function == *function && entry.state == state)
+    else {
+        let mut functions: Vec<&str> = map
+            .async_states
+            .iter()
+            .map(|entry| entry.function.as_str())
+            .collect();
+        functions.sort_unstable();
+        functions.dedup();
+        let hint = if functions.is_empty() {
+            "this sidecar has no async states (non-async build, or map version 1)".to_string()
+        } else {
+            format!("known async functions: {}", functions.join(", "))
+        };
+        eprintln!("error: no async state {state} for function '{function}' ({hint})");
+        return EXIT_NO_ANSWER;
+    };
+    let Some(path) = map.source_path(found.src_id) else {
+        eprintln!(
+            "error: state {state} refers to unknown source id {}",
+            found.src_id
+        );
+        return EXIT_NO_ANSWER;
+    };
+    if args.json {
+        let doc = serde_json::json!({
+            "function": found.function.clone(),
+            "state": found.state,
+            "path": path,
+            "line": found.src_line,
+        });
+        println!("{doc}");
+    } else {
+        println!("{path}:{}", found.src_line);
+    }
+    0
+}
+
+/// `column <source-path:line> <c-column>` — expression-level position.
+///
+/// LLDB keeps the `#line` file/line but reports the physical generated-C
+/// column. This resolves that column to the innermost expression start on the
+/// same Tuzo line (the lookup used by `tuzo-step-expr`).
+fn cmd_column(args: &Args) -> i32 {
+    let Some(sidecar) = args.positional.first() else {
+        eprintln!("error: column needs a sidecar path");
+        return EXIT_USAGE;
+    };
+    let Some(pos_arg) = args.positional.get(1) else {
+        eprintln!("error: column needs <source-path:line>");
+        return EXIT_USAGE;
+    };
+    let Some(col_arg) = args.positional.get(2) else {
+        eprintln!("error: column needs a generated-C column number");
+        return EXIT_USAGE;
+    };
+    let Some((path, line)) = pos_arg.rsplit_once(':') else {
+        eprintln!("error: expected <source-path:line>, got '{pos_arg}'");
+        return EXIT_USAGE;
+    };
+    let Ok(line) = line.trim().parse::<u32>() else {
+        eprintln!("error: '{}' is not a line number", line.trim());
+        return EXIT_USAGE;
+    };
+    let Ok(c_col) = col_arg.trim().parse::<u32>() else {
+        eprintln!("error: '{}' is not a column number", col_arg.trim());
+        return EXIT_USAGE;
+    };
+    let map = match load_sidecar(sidecar, args.generated.as_deref(), args.ignore_stale) {
+        Ok(map) => map,
+        Err(e) => {
+            eprintln!("error: {}", e.message);
+            return e.code;
+        }
+    };
+    let Some(src_id) = map.source_id_for_path(path) else {
+        let known: Vec<&str> = map.sources.iter().map(|s| s.path.as_str()).collect();
+        eprintln!(
+            "error: '{path}' is not a source of this build (sources: {})",
+            known.join(", ")
+        );
+        return EXIT_NO_ANSWER;
+    };
+    match map.source_column_for_c_column(src_id, line, c_col) {
+        Some(loc) => {
+            if args.json {
+                let doc = serde_json::json!({
+                    "path": loc.path,
+                    "line": loc.line,
+                    "column": loc.col,
+                    "c_column": c_col,
+                });
+                println!("{doc}");
+            } else {
+                println!("{}:{}:{}", loc.path, loc.line, loc.col);
+            }
+            0
+        }
+        None => {
+            eprintln!(
+                "error: no expression starts at or before column {c_col} on {}:{line}",
+                map.source_path(src_id).unwrap_or(path)
+            );
+            EXIT_NO_ANSWER
+        }
+    }
+}
+
 fn map_source_range(map: &SourceMapFile, src_id: u64) -> String {
     let mut lo = u32::MAX;
     let mut hi = 0u32;
@@ -267,6 +412,13 @@ fn cmd_info(args: &Args) -> i32 {
         Err(_) => false,
     };
     let synthetic = map.mappings.iter().filter(|m| m.synthetic).count();
+    let mut async_functions: Vec<&str> = map
+        .async_states
+        .iter()
+        .map(|entry| entry.function.as_str())
+        .collect();
+    async_functions.sort_unstable();
+    async_functions.dedup();
     if args.json {
         let doc = serde_json::json!({
             "version": map.version,
@@ -280,6 +432,9 @@ fn cmd_info(args: &Args) -> i32 {
             "mappings": map.mappings.len() - synthetic,
             "synthetic_mappings": synthetic,
             "column_mappings": map.column_mappings.len(),
+            "expr_points": map.expr_points.len(),
+            "async_states": map.async_states.len(),
+            "async_functions": async_functions,
             "stale": stale,
         });
         println!("{doc}");
@@ -293,6 +448,11 @@ fn cmd_info(args: &Args) -> i32 {
             "mappings:       {} source, {synthetic} synthetic",
             map.mappings.len() - synthetic
         );
+        println!("expr points:    {}", map.expr_points.len());
+        if !map.async_states.is_empty() {
+            println!("async states:   {}", map.async_states.len());
+            println!("async functions: {}", async_functions.join(", "));
+        }
         if stale {
             println!("status:         STALE (generated C no longer matches the recorded hash)");
         }
@@ -326,6 +486,8 @@ pub fn run(args: &[String]) -> i32 {
     let code = match sub.as_str() {
         "to-tuzo" | "c-to-tuzo" => cmd_to_tuzo(&rest),
         "to-c" | "tuzo-to-c" => cmd_to_c(&rest),
+        "async" => cmd_async_state(&rest),
+        "column" => cmd_column(&rest),
         "info" => cmd_info(&rest),
         other => {
             eprintln!("error: unknown map subcommand '{other}'");

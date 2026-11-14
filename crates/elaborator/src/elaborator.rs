@@ -1869,6 +1869,22 @@ impl Elaborator {
                     end_col: cs.end_column,
                 }
             }
+            CstStmtData::Attributed {
+                attributes,
+                statement,
+            } => AstStmt {
+                kind: AstStmtKind::Attributed,
+                line,
+                col,
+                data: AstStmtData::Attributed {
+                    attributes: attributes.clone(),
+                    statement: statement
+                        .as_ref()
+                        .map(|s| Box::new(self.convert_stmt(s).unwrap_or_else(make_compound_stmt))),
+                },
+                end_line: cs.end_line,
+                end_col: cs.end_column,
+            },
             CstStmtData::Decl(cd) => {
                 if let Some(ad) = self.convert_decl(cd) {
                     AstStmt {
@@ -2428,6 +2444,7 @@ impl Elaborator {
             CstDeclData::Enum {
                 members,
                 values,
+                member_std_attributes,
                 underlying,
                 underlying_line,
                 underlying_col,
@@ -2441,6 +2458,7 @@ impl Elaborator {
                 data: AstDeclData::Enum {
                     members: members.clone(),
                     values: values.iter().filter_map(|v| self.convert_expr(v)).collect(),
+                    member_std_attributes: member_std_attributes.clone(),
                     underlying: underlying
                         .as_ref()
                         .and_then(|t| self.convert_type(t))

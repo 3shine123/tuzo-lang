@@ -82,7 +82,7 @@ C99 codegen 仅在有可证明等价的降级时发射；不得通过 C 编译�
 
 ## 6. 首批切片顺序
 
-首批实现限定为**结构化 C23 属性模型**：属性组/项/命名空间/参数 token tree/span，先解析和无损回显，GNU attribute 行为不变；标准属性 checker 语义另开切片。完成后优先推进 `_BitInt` 类型链（lexer/parser/type/checker/target ABI/codegen），因为它贯穿整数模型与 ABI，是验证 C23 类型契约的关键切片。`constexpr` 与 TUIR 的依赖更广，排在类型表示和常量表达式设施之后。`#embed` 暂缓到资源边界和预处理接口评审通过。
+首批实现限定为**结构化 C23 属性模型**：属性组/项/命名空间/参数 token tree/span，先解析为封闭语义 kind，再由语义重新生成规范 C23 `[[...]]` 输出（参数按语义规范化，不做 GNU 文本替换，也不透传源 token）；使用属性时生成 C 需要 C23，无属性的翻译单元仍可输出 C99；GNU attribute 行为不变；标准属性 checker 语义另开切片。完成后优先推进 `_BitInt` 类型链（lexer/parser/type/checker/target ABI/codegen），因为它贯穿整数模型与 ABI，是验证 C23 类型契约的关键切片。`constexpr` 与 TUIR 的依赖更广，排在类型表示和常量表达式设施之后。`#embed` 暂缓到资源边界和预处理接口评审通过。
 
 ## 7. 冻结决策记录
 

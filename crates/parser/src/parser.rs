@@ -4309,6 +4309,7 @@ impl<'a> Parser<'a> {
                         name: None,
                         external_name: None,
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
                         next: None,
                     };
                     if self.is_name_token() {
@@ -5715,6 +5716,54 @@ impl<'a> Parser<'a> {
 
     fn parse_statement(&mut self) -> Option<CstStmt> {
         let (stmt_line, stmt_col) = (self.current.line, self.current.column);
+        // C23 statement attributes (6.8): an attribute-declaration
+        // (`[[fallthrough]];`) or an attribute-specifier-sequence prefixed to a
+        // statement/label. A declaration (`[[deprecated]] int x;`) keeps its
+        // attributes on the declaration node itself.
+        if self.at_c23_attribute_specifier() {
+            let attributes = self.parse_c23_attribute_specifiers();
+            if self.match_token(TokenKind::Semicolon) {
+                return Some(CstStmt {
+                    kind: CstStmtKind::Attributed,
+                    line: stmt_line,
+                    column: stmt_col,
+                    data: CstStmtData::Attributed {
+                        attributes,
+                        statement: None,
+                    },
+                    end_line: self.previous.end_line,
+                    end_column: self.previous.end_col,
+                });
+            }
+            if self.is_declaration_start() {
+                if let Some(mut d) = self.parse_declaration() {
+                    d.std_attributes.splice(0..0, attributes);
+                    return Some(CstStmt {
+                        kind: CstStmtKind::Decl,
+                        line: d.line,
+                        column: d.column,
+                        data: CstStmtData::Decl(d),
+                        end_line: self.previous.end_line,
+                        end_column: self.previous.end_col,
+                    });
+                }
+            }
+            if let Some(inner) = self.parse_statement() {
+                let (end_line, end_column) = (inner.end_line, inner.end_column);
+                return Some(CstStmt {
+                    kind: CstStmtKind::Attributed,
+                    line: stmt_line,
+                    column: stmt_col,
+                    data: CstStmtData::Attributed {
+                        attributes,
+                        statement: Some(Box::new(inner)),
+                    },
+                    end_line,
+                    end_column,
+                });
+            }
+            return None;
+        }
         // `#pragma mark ...` pass-through — kept at its source position.
         if self.current.kind == TokenKind::Keyword && self.current.keyword == KeywordKind::Pragma {
             if let Some(d) = self.parse_raw_pragma_decl() {
@@ -6578,6 +6627,7 @@ impl<'a> Parser<'a> {
                     external_name: None,
                     next: None,
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                 };
                 if self.match_token(TokenKind::LParen) {
                     param.par_type = self.parse_type_full().map(Box::new);
@@ -7214,6 +7264,7 @@ impl<'a> Parser<'a> {
                 // mig_reply_error_t *x` (Apple's mig_errors.h expands
                 // `__unused` there). They qualify this parameter.
                 let mut leading_param_attrs = self.parse_attributes();
+                let mut leading_param_std_attrs = self.parse_c23_attribute_specifiers();
                 let ptype = self.parse_type_annotated();
                 if let Some(mut pt) = ptype {
                     let pname = if self.is_name_token() {
@@ -7242,11 +7293,14 @@ impl<'a> Parser<'a> {
                     // Parameter-level attributes: `int x __attribute__((unused))`
                     let mut param_attrs = self.parse_attributes();
                     param_attrs.splice(0..0, std::mem::take(&mut leading_param_attrs));
+                    let mut param_std_attrs = std::mem::take(&mut leading_param_std_attrs);
+                    param_std_attrs.extend(self.parse_c23_attribute_specifiers());
                     params.push(CstParam {
                         par_type: Some(Box::new(pt)),
                         name: if pname.is_empty() { None } else { Some(pname) },
                         external_name: None,
                         attributes: param_attrs,
+                        std_attributes: param_std_attrs,
                         next: None,
                     });
                 } else {
@@ -7677,8 +7731,9 @@ impl<'a> Parser<'a> {
     /// C23 6.7.13 attribute specifier: `[[ attribute-list ]]`.
     ///
     /// Groups are preserved structurally (namespace, name, argument token
-    /// tree) and kept apart from GNU `__attribute__` spellings. No standard
-    /// attribute is interpreted here; codegen re-emits the structure.
+    /// tree) and kept apart from GNU `__attribute__` spellings. The `attrs`
+    /// crate resolves them to `StdAttrKind`; codegen regenerates canonical
+    /// C23 from that meaning rather than re-emitting the source tokens.
     fn parse_c23_attribute_specifiers(&mut self) -> Vec<CstAttributeGroup> {
         let mut groups = Vec::new();
         while self.at_c23_attribute_specifier() {
@@ -8541,6 +8596,7 @@ impl<'a> Parser<'a> {
                     name: pname,
                     external_name: None,
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                     next: None,
                 });
                 cursor = next;
@@ -9580,7 +9636,7 @@ impl<'a> Parser<'a> {
     /// rejected, as clang does.
     fn parse_proto_array_suffixes(&mut self, base: CstType) -> CstType {
         let mut suffixes = Vec::new();
-        while self.check(TokenKind::LBracket) {
+        while !self.at_c23_attribute_specifier() && self.check(TokenKind::LBracket) {
             suffixes.push(self.parse_param_array_suffix());
         }
         if suffixes.is_empty() {
@@ -9626,8 +9682,11 @@ impl<'a> Parser<'a> {
             self.match_keyword(KeywordKind::Extension); // __extension__ prefix
             // Leading member attributes: `__attribute__((__unused__)) long
             // __padding;` (darwin dirent.h). They precede the type and apply to
-            // every declarator in the member declaration.
+            // every declarator in the member declaration. C23 `[[...]]` sits
+            // in the same declaration-specifier position and follows the same
+            // rule.
             let leading_field_attrs = self.parse_attributes();
+            let mut leading_field_std_attrs = self.parse_c23_attribute_specifiers();
             if let Some(ftype) = self.parse_type_full() {
                 // `_Alignas` seen in this member's specifiers (either before
                 // the type or between base type and declarator); it belongs to
@@ -9666,8 +9725,11 @@ impl<'a> Parser<'a> {
                     // declarators below.
                     let mut field_type = ftype.clone();
                     // Array field(s): name[size1][size2]... — loop so
-                    // multi-dimensional arrays nest correctly.
-                    while self.match_token(TokenKind::LBracket) {
+                    // multi-dimensional arrays nest correctly. A `[[` here is
+                    // a C23 attribute specifier, never an array dimension.
+                    while !self.at_c23_attribute_specifier()
+                        && self.match_token(TokenKind::LBracket)
+                    {
                         let mut array_type = CstType::new(TypePrim::Named);
                         array_type.subtype = Some(Box::new(field_type));
                         array_type.is_array = true;
@@ -9690,6 +9752,11 @@ impl<'a> Parser<'a> {
                     // an identifier width (macro) is recorded verbatim and
                     // left for the layout engine to skip (not folded).
                     let mut field_attrs: Vec<String> = leading_field_attrs.clone();
+                    // C23 member attributes sit between the declarator and a
+                    // bit-field width: `int x [[deprecated]] : 3;`. A
+                    // specifier after the width is not a legal C23 position.
+                    let mut field_std_attrs = leading_field_std_attrs.clone();
+                    field_std_attrs.extend(self.parse_c23_attribute_specifiers());
                     let width = self.parse_bitfield_width();
                     let has_bitfield = width.is_some();
                     if let Some(width_text) = width {
@@ -9727,7 +9794,7 @@ impl<'a> Parser<'a> {
                             is_weak: false,
                         },
                         attributes: field_attrs,
-                        std_attributes: Vec::new(),
+                        std_attributes: field_std_attrs,
 
                         end_line: self.previous.end_line,
                         end_column: self.previous.end_col,
@@ -9755,7 +9822,9 @@ impl<'a> Parser<'a> {
                     if self.is_name_token() {
                         let fname = self.current_text().to_string();
                         self.advance();
-                        while self.match_token(TokenKind::LBracket) {
+                        while !self.at_c23_attribute_specifier()
+                            && self.match_token(TokenKind::LBracket)
+                        {
                             let mut array_type = CstType::new(TypePrim::Named);
                             array_type.subtype = Some(Box::new(this_type));
                             array_type.is_array = true;
@@ -9772,6 +9841,8 @@ impl<'a> Parser<'a> {
                         // `struct S { _Alignas(16) int a, b; }` aligns every
                         // declarator, so each comma field repeats the specifier.
                         let mut field_attrs: Vec<String> = leading_field_attrs.clone();
+                        let mut field_std_attrs = leading_field_std_attrs.clone();
+                        field_std_attrs.extend(self.parse_c23_attribute_specifiers());
                         // Bit-field suffix belongs to EACH declarator:
                         // `unsigned a:7, b:1;` — both fields carry a width.
                         let width = self.parse_bitfield_width();
@@ -9811,7 +9882,7 @@ impl<'a> Parser<'a> {
                                 is_weak: false,
                             },
                             attributes: field_attrs,
-                            std_attributes: Vec::new(),
+                            std_attributes: field_std_attrs,
 
                             end_line: self.previous.end_line,
                             end_column: self.previous.end_col,
@@ -9988,6 +10059,7 @@ impl<'a> Parser<'a> {
                 data: CstDeclData::Enum {
                     members,
                     values,
+                    member_std_attributes: Vec::new(),
                     underlying,
                     underlying_line: ul_line,
                     underlying_col: ul_col,
@@ -10016,6 +10088,7 @@ impl<'a> Parser<'a> {
         if self.check(TokenKind::LBrace) {
             self.advance();
             let mut next_val: i64 = 0;
+            let mut member_std_attributes: Vec<Vec<CstAttributeGroup>> = Vec::new();
             // Enumerators already assigned (this enum plus every earlier one in
             // the file): an enumerator value may reference an earlier member of
             // the SAME enum (`B = A + 1`) or a constant from another enum
@@ -10035,9 +10108,12 @@ impl<'a> Parser<'a> {
                     // name and its value (`DISPATCH_WALLTIME_NOW
                     // DISPATCH_ENUM_API_AVAILABLE(...) = ~1ull`, dispatch/time.h).
                     // They have no runtime effect; consume them so the value
-                    // and separator stay reachable.
+                    // and separator stay reachable. C23 standard attributes use
+                    // the same enumerator suffix position (`A [[deprecated]]`).
                     self.parse_attributes();
+                    let enumerator_std_attrs = self.parse_c23_attribute_specifiers();
                     members.push(mname.clone());
+                    member_std_attributes.push(enumerator_std_attrs);
                     // Value: folded when the parser can compute it, kept as the
                     // parsed expression when it is a legal integer constant
                     // whose value needs type layout (`sizeof(struct S)` in the
@@ -10114,6 +10190,7 @@ impl<'a> Parser<'a> {
                 data: CstDeclData::Enum {
                     members,
                     values,
+                    member_std_attributes,
                     underlying,
                     underlying_line: ul_line,
                     underlying_col: ul_col,
@@ -11055,6 +11132,7 @@ impl<'a> Parser<'a> {
                     name: None,
                     external_name: Some(sel_part),
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                     next: None,
                 };
                 // Type name (optional)
@@ -11155,6 +11233,7 @@ impl<'a> Parser<'a> {
                                 name: None,
                                 external_name: Some(next_part),
                                 attributes: Vec::new(),
+                                std_attributes: Vec::new(),
                                 next: None,
                             };
                             if self.match_token(TokenKind::LParen) {
@@ -11204,6 +11283,7 @@ impl<'a> Parser<'a> {
                         name: if pname.is_empty() { None } else { Some(pname) },
                         external_name: None,
                         attributes: Vec::new(),
+                        std_attributes: Vec::new(),
                         next: None,
                     };
                     tail = &mut tail.insert(Box::new(p)).next;

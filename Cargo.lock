@@ -55,6 +55,9 @@ dependencies = [
 [[package]]
 name = "attrs"
 version = "0.1.0"
+dependencies = [
+ "tuzo-cst",
+]
 
 [[package]]
 name = "bitflags"
@@ -388,6 +391,7 @@ dependencies = [
 name = "tuzo-layout"
 version = "0.1.0"
 dependencies = [
+ "attrs",
  "tuzo-ast",
  "tuzo-cst",
 ]

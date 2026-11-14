@@ -1,5 +1,11 @@
 # NPTask 异步设计定稿
 
+> **2026-11-14 状态补注**：本文的 `@await` 语法与“语句位自动驱动”已被
+> `docs/plans/async_semantics_v1.md` 反转（`await` 是唯一调用形态，spawn 是唯一
+> 句柄来源）。调度实现见同文件 §5 阶段 3：hosted + checked EH 为栈式协程
+> （M3，真正挂起），`-eh legacy` / freestanding 为同步 M2 驱动。本文仅保留
+> 声明侧标记与任务类型的历史定案。
+>
 > 状态：**设计定稿（2026-10-09 定案）；入口语义已实施**——hosted 语句位自动驱动已落地
 > （`crates/async`：`drive_entry_call` / `lower_task_starts_expr(drive=true)`），golden 37 绿；
 > Foundation `NPTask.htu/.tuzo` 薄壳与单态化接线尚未实施（见 §实施计划）。本文取代 `NPAsync<T>` 声明标记旧案（见

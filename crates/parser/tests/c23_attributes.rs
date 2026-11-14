@@ -204,3 +204,58 @@ fn attribute_at_statement_start_opens_a_declaration() {
         other => panic!("attribute at statement start is not a declaration: {other:?}"),
     }
 }
+
+fn function_body_stmts(src: &str) -> Vec<tuzo_cst::CstStmt> {
+    let decls = parse(src);
+    let body = match &decls[0].data {
+        CstDeclData::Function { body: Some(body), .. } => body,
+        other => panic!("expected a function body: {other:?}"),
+    };
+    match &body.data {
+        CstStmtData::Compound(stmts) => stmts.clone(),
+        other => panic!("expected a compound statement: {other:?}"),
+    }
+}
+
+#[test]
+fn attribute_declaration_is_a_statement() {
+    // `[[fallthrough]];` is a C23 attribute-declaration: an attribute with no
+    // statement, not a declaration (dropping it loses the fallthrough).
+    let stmts = function_body_stmts("void f(void) { [[fallthrough]]; }");
+    let CstStmtData::Attributed {
+        attributes,
+        statement: None,
+    } = &stmts[0].data
+    else {
+        panic!("expected an attribute-declaration: {:?}", stmts[0]);
+    };
+    assert_eq!(attributes[0].items[0].name, "fallthrough");
+}
+
+#[test]
+fn attribute_prefixed_statement_wraps_the_inner_statement() {
+    let stmts = function_body_stmts("void f(void) { [[likely]] if (1) { } }");
+    let CstStmtData::Attributed {
+        attributes,
+        statement: Some(inner),
+    } = &stmts[0].data
+    else {
+        panic!("expected an attributed statement: {:?}", stmts[0]);
+    };
+    assert_eq!(attributes[0].items[0].name, "likely");
+    assert_eq!(inner.kind, tuzo_cst::CstStmtKind::If);
+}
+
+#[test]
+fn attribute_prefixed_label_wraps_the_label() {
+    let stmts = function_body_stmts("void f(void) { [[maybe_unused]] lbl: ; }");
+    let CstStmtData::Attributed {
+        attributes,
+        statement: Some(inner),
+    } = &stmts[0].data
+    else {
+        panic!("expected an attributed label: {:?}", stmts[0]);
+    };
+    assert_eq!(attributes[0].items[0].name, "maybe_unused");
+    assert_eq!(inner.kind, tuzo_cst::CstStmtKind::Label);
+}

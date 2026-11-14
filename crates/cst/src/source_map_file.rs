@@ -9,11 +9,11 @@
 //! mapping covering N C lines starting at `src_line_start` spans source lines
 //! `src_line_start ..= src_line_start + N - 1` (stored as `src_line_end`).
 //!
-//! Schema (version 1):
+//! Schema (version 3):
 //!
 //! ```json
 //! {
-//!   "version": 1,
+//!   "version": 3,
 //!   "generator": "tuzoc",
 //!   "primary_source": "main.tuzo",
 //!   "generated": { "path": "main.c", "hash": "fnv1a64:…" },
@@ -23,6 +23,13 @@
 //!       "c_start_line": 9, "c_start_col": 1, "c_end_line": 11, "c_end_col": 14,
 //!       "src_id": 0, "src_line_start": 3, "src_line_end": 5,
 //!       "kind": "source", "synthetic": false }
+//!   ],
+//!   "async_states": [
+//!     { "function": "tuzo_async_state_compute_", "state": 2,
+//!       "src_id": 0, "src_line": 33 }
+//!   ],
+//!   "expr_points": [
+//!     { "c_line": 44, "c_col": 18, "src_id": 0, "src_line": 8, "src_col": 17 }
 //!   ]
 //! }
 //! ```
@@ -43,6 +50,17 @@
 //!   `"source"` / `"synthetic"` (later phases add ARC/EH/pattern/async kinds
 //!   — the field is a plain string so consumers must treat unknown kinds as
 //!   synthetic-ish and keep parsing).
+//! - `async_states[]` (version 2, optional) maps one state-machine state
+//!   number to the `await` source line it belongs to. State numbers are
+//!   per async function, so the key is `(function, state)`; the function is
+//!   the generated `tuzo_async_state_*` symbol a debugger sees on the stack.
+//! - `expr_points[]` (version 3, optional) records the source position of
+//!   every expression start, keyed by the **generated-C** line/column DWARF
+//!   reports. With `#line`, LLDB keeps the Tuzo file/line but the column is
+//!   the physical generated-C column; a query `(source line, C column)`
+//!   therefore resolves to the innermost expression at or before that
+//!   column. This is what makes expression-level stepping possible without
+//!   splitting a Tuzo statement into several C statements.
 //!
 //! JSON is written and read through `serde` (the reader is what the 阶段 6
 //! LSP/debugger-adapter consumers use; the writer stays the compiler's). The
@@ -56,7 +74,9 @@
 use serde::{Deserialize, Serialize};
 
 /// Bumped on any schema change; consumers must refuse unknown versions.
-pub const SOURCE_MAP_VERSION: u64 = 1;
+/// Version 2 adds the optional `async_states` table; version 3 adds
+/// `expr_points`.
+pub const SOURCE_MAP_VERSION: u64 = 3;
 
 /// One `#include`d / `#import`ed source file named by the `#line` stream.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -108,6 +128,44 @@ pub struct Mapping {
     pub synthetic: bool,
 }
 
+/// One async state-machine state and the `await` source line it represents.
+///
+/// State numbers restart per async function, so a lookup must match the
+/// generated function name as well as the number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AsyncStateMapping {
+    /// Generated state-machine symbol, e.g. `tuzo_async_state_compute_`.
+    pub function: String,
+    /// 1-based state value written before the awaited expression runs.
+    pub state: u32,
+    /// Index into `sources[]`.
+    pub src_id: u64,
+    /// 1-based source line of the `await`.
+    pub src_line: u32,
+}
+
+/// One expression start recorded for expression-level stepping.
+///
+/// The generated position is where the expression's first C token lands
+/// (1-based line/byte-column in the generated C, matching DWARF); the source
+/// position is where the programmer wrote that expression.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExprPoint {
+    pub c_line: u32,
+    pub c_col: u32,
+    pub src_id: u64,
+    pub src_line: u32,
+    pub src_col: u32,
+}
+
+/// A Tuzo-side position with a column, resolved from an expression point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceColumn {
+    pub path: String,
+    pub line: u32,
+    pub col: u32,
+}
+
 /// The complete sidecar document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceMapFile {
@@ -124,6 +182,14 @@ pub struct SourceMapFile {
     /// when codegen can prove a one-to-one byte correspondence.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub column_mappings: Vec<ColumnMapping>,
+    /// Async state numbers and the `await` lines they belong to. Optional:
+    /// non-async builds omit the field entirely.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub async_states: Vec<AsyncStateMapping>,
+    /// Expression starts keyed by generated-C position. Optional: maps built
+    /// without debug line directives have none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub expr_points: Vec<ExprPoint>,
 }
 
 /// A byte-for-byte token correspondence between generated C and source text.
@@ -270,6 +336,8 @@ impl SourceMapFile {
             sources: Vec::new(),
             mappings: Vec::new(),
             column_mappings: Vec::new(),
+            async_states: Vec::new(),
+            expr_points: Vec::new(),
         }
     }
 
@@ -279,20 +347,79 @@ impl SourceMapFile {
         let mut doc = self.clone();
         doc.sources.sort_by_key(|s| s.id);
         doc.mappings.sort_by_key(|m| m.c_start);
+        doc.expr_points
+            .sort_by_key(|p| (p.c_line, p.c_col, p.src_line, p.src_col));
         serde_json::to_string_pretty(&doc).expect("SourceMapFile always serializes")
     }
 
     /// Parse a sidecar document. An unknown `version` is refused so a consumer
     /// never trusts a schema it does not understand (阶段 6 LSP/debugger).
+    /// Version 1 is still accepted: `async_states` defaults to empty.
     pub fn from_json(text: &str) -> Result<SourceMapFile, String> {
         let doc: SourceMapFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        if doc.version != SOURCE_MAP_VERSION {
+        if doc.version == 0 || doc.version > SOURCE_MAP_VERSION {
             return Err(format!(
-                "unsupported source-map version {} (expected {})",
+                "unsupported source-map version {} (expected 1..={})",
                 doc.version, SOURCE_MAP_VERSION
             ));
         }
         Ok(doc)
+    }
+
+    /// Resolve a DWARF `(Tuzo line, generated C column)` pair to the source
+    /// column of the innermost expression starting at or before that column.
+    ///
+    /// LLDB reports the `#line` file/line but keeps the physical generated-C
+    /// column. Expression points are recorded in source order, so the greatest
+    /// `c_col <= column` on that source line is the expression the instruction
+    /// belongs to. If two generated lines mapped to the same source line
+    /// disagree about that column, the answer is ambiguous and fails closed.
+    pub fn source_column_for_c_column(
+        &self,
+        src_id: u64,
+        src_line: u32,
+        c_col: u32,
+    ) -> Option<SourceColumn> {
+        let mut best: Option<&ExprPoint> = None;
+        for point in self.expr_points.iter().filter(|point| {
+            point.src_id == src_id && point.src_line == src_line && point.c_col <= c_col
+        }) {
+            match best {
+                Some(current) if point.c_col < current.c_col => {}
+                Some(current) if point.c_col == current.c_col => {
+                    if point.src_col != current.src_col {
+                        return None;
+                    }
+                }
+                _ => best = Some(point),
+            }
+        }
+        let point = best?;
+        let path = self.source_path(point.src_id)?.to_string();
+        Some(SourceColumn {
+            path,
+            line: point.src_line,
+            col: point.src_col,
+        })
+    }
+
+    /// Resolve an exact generated-C `(line, column)` to a source column. Used
+    /// by tools that consume the C file directly rather than DWARF.
+    pub fn source_column_for_c_position(
+        &self,
+        c_line: u32,
+        c_col: u32,
+    ) -> Option<SourceColumn> {
+        let point = self
+            .expr_points
+            .iter()
+            .find(|point| point.c_line == c_line && point.c_col == c_col)?;
+        let path = self.source_path(point.src_id)?.to_string();
+        Some(SourceColumn {
+            path,
+            line: point.src_line,
+            col: point.src_col,
+        })
     }
 
     /// Resolve a generated-C byte offset only when exactly one proven token
@@ -579,11 +706,92 @@ mod tests {
                 hash: String::new(),
             },
         );
-        let json = f.to_json().replace("\"version\": 1", "\"version\": 99");
+        let json = f.to_json().replace("\"version\": 3", "\"version\": 99");
         let err = SourceMapFile::from_json(&json).unwrap_err();
         assert!(
             err.contains("unsupported source-map version 99"),
             "got: {err}"
+        );
+    }
+
+    #[test]
+    fn from_json_accepts_v1_without_async_states() {
+        let f = SourceMapFile::new(
+            "tuzoc",
+            "main.tuzo",
+            GeneratedArtifact {
+                path: "main.c".into(),
+                hash: String::new(),
+            },
+        );
+        let json = f.to_json().replace("\"version\": 3", "\"version\": 1");
+        let back = SourceMapFile::from_json(&json).expect("version 1 is still readable");
+        assert!(back.async_states.is_empty());
+        assert!(back.expr_points.is_empty());
+    }
+
+    #[test]
+    fn expression_column_lookup_picks_innermost_point_and_fails_closed() {
+        let mut f = SourceMapFile::new(
+            "tuzoc",
+            "main.tuzo",
+            GeneratedArtifact {
+                path: "main.c".into(),
+                hash: String::new(),
+            },
+        );
+        f.sources = vec![SourceEntry {
+            id: 0,
+            path: "main.tuzo".into(),
+            hash: String::new(),
+        }];
+        f.expr_points = vec![
+            ExprPoint {
+                c_line: 44,
+                c_col: 13,
+                src_id: 0,
+                src_line: 8,
+                src_col: 13,
+            },
+            ExprPoint {
+                c_line: 44,
+                c_col: 18,
+                src_id: 0,
+                src_line: 8,
+                src_col: 17,
+            },
+            ExprPoint {
+                c_line: 44,
+                c_col: 22,
+                src_id: 0,
+                src_line: 8,
+                src_col: 21,
+            },
+        ];
+        assert_eq!(
+            f.source_column_for_c_column(0, 8, 20),
+            Some(SourceColumn {
+                path: "main.tuzo".into(),
+                line: 8,
+                col: 17,
+            })
+        );
+        assert_eq!(
+            f.source_column_for_c_position(44, 22).map(|p| p.col),
+            Some(21)
+        );
+        assert_eq!(f.source_column_for_c_column(0, 9, 20), None);
+        f.expr_points.push(ExprPoint {
+            c_line: 46,
+            c_col: 22,
+            src_id: 0,
+            src_line: 8,
+            src_col: 99,
+        });
+        assert_eq!(
+            f.source_column_for_c_column(0, 8, 22),
+            None,
+            "same column from two generated lines with different sources is ambiguous"
         );
     }
 

@@ -387,6 +387,10 @@ fn single_return(stmt: &AstStmt) -> Option<&AstExpr> {
     match &stmt.data {
         AstStmtData::Return(expr) => expr.as_deref(),
         AstStmtData::Compound(stmts) if stmts.len() == 1 => single_return(&stmts[0]),
+        AstStmtData::Attributed {
+            statement: Some(inner),
+            ..
+        } => single_return(inner),
         _ => None,
     }
 }
@@ -455,6 +459,7 @@ mod tests {
             external_name: None,
             next: None,
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
         };
         first.next = Some(Box::new(CstParam {
             par_type: Some(Box::new(int_type().to_cst_type())),
@@ -462,6 +467,7 @@ mod tests {
             external_name: None,
             next: None,
             attributes: Vec::new(),
+            std_attributes: Vec::new(),
         }));
         let unit = tuzo_ast::AstUnit {
             decls: vec![AstDecl {

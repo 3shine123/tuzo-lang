@@ -1044,6 +1044,7 @@ impl Pipeline {
                 primary_source: filename.to_string(),
                 source_contents: &self.last_source_contents,
                 token_mappings: &emitted.token_mappings,
+                expr_points: &emitted.expr_points,
             };
             self.last_source_map = Some(tuzo_codegen::source_map_extract::extract_source_map(
                 &c_code, &opts,

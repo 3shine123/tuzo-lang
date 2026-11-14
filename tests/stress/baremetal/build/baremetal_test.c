@@ -132,57 +132,57 @@ static int tuzo_struct_eq_Ops(struct Ops a, struct Ops b) {
 }
 
 /* -------------- Section 6 · Function prototypes -------------- */
-NPObject * Metal__Err_alloc(NPClass * self, SEL _cmd);
-NPObject * Metal__Err_init(NPObject * self, SEL _cmd);
-int Metal__Err_tag(NPObject * self, SEL _cmd);
-int Metal__Err_heart(NPObject * self, SEL _cmd);
-int Metal__Err_errorCode(NPObject * self, SEL _cmd);
-void Metal__Err_setCode_(NPObject * self, SEL _cmd, int c);
-NPObject * Metal__OtherErr_alloc(NPClass * self, SEL _cmd);
-NPObject * Metal__OtherErr_init(NPObject * self, SEL _cmd);
-int Metal__OtherErr_errorCode(NPObject * self, SEL _cmd);
-NPObject * Metal__SubErr_alloc(NPClass * self, SEL _cmd);
-NPObject * Metal__SubErr_init(NPObject * self, SEL _cmd);
-int Metal__Widget_make_plus_(NPClass * self, SEL _cmd, int b, int delta);
-NPObject * Metal__Widget_alloc(NPClass * self, SEL _cmd);
-NPObject * Metal__Widget_init(NPObject * self, SEL _cmd);
-NPObject * Metal__Widget_initWithUid_weight_(NPObject * self, SEL _cmd, int u, int w);
-int Metal__Widget_tag(NPObject * self, SEL _cmd);
-int Metal__Widget_heart(NPObject * self, SEL _cmd);
-int Metal__Widget_weight(NPObject * self, SEL _cmd);
-void Metal__Widget_setWeight_(NPObject * self, SEL _cmd, int w);
-int Metal__Widget_addTo_times_(NPObject * self, SEL _cmd, int v, int k);
-NPTask * Metal__Widget_sumAsync_(NPObject * self, SEL _cmd, int v);
-NPTask * Metal__Widget_awaitMake(NPClass * self, SEL _cmd);
-NPTask * Metal__Widget_awaitSum_(NPClass * self, SEL _cmd, Metal__Widget * ww);
-NPObject * Metal__Widget_retain(NPObject * self, SEL _cmd);
-void Metal__Widget_release(NPObject * self, SEL _cmd);
-NPObject * Metal__Widget_autorelease(NPObject * self, SEL _cmd);
-void Metal__Widget_dealloc(NPObject * self, SEL _cmd);
-_Bool Metal__Widget_isKindOfClass_(NPObject * self, SEL _cmd, NPClass * cls);
-_Bool Metal__Widget_isEqual_(NPObject * self, SEL _cmd, NPObject * object);
-NPObject * Metal__TurboWidget_alloc(NPClass * self, SEL _cmd);
-NPObject * Metal__TurboWidget_init(NPObject * self, SEL _cmd);
-int Metal__TurboWidget_tag(NPObject * self, SEL _cmd);
-int Metal__TurboWidget_boost(NPObject * self, SEL _cmd);
-void Metal__TurboWidget_setBoost_(NPObject * self, SEL _cmd, int b);
-NPObject * Metal__Array_alloc(NPClass * self, SEL _cmd);
-NPObject * Metal__Array_init(NPObject * self, SEL _cmd);
-void Metal__Array_add_(NPObject * self, SEL _cmd, NPObject * obj);
-unsigned Metal__Array_count(NPObject * self, SEL _cmd);
-NPObject * Metal__Array_objectAtIndex_(NPObject * self, SEL _cmd, unsigned i);
-NPObject * Box_alloc(NPClass * self, SEL _cmd);
-NPObject * Box_init(NPObject * self, SEL _cmd);
-void Box_set_(NPObject * self, SEL _cmd, NPObject * v);
-NPObject * Box_value(NPObject * self, SEL _cmd);
-NPObject * Animal_alloc(NPClass * self, SEL _cmd);
-NPObject * Animal_init(NPObject * self, SEL _cmd);
-int Animal_speak(NPObject * self, SEL _cmd);
-void Animal_setVoice_(NPObject * self, SEL _cmd, int v);
-NPObject * Dog_alloc(NPClass * self, SEL _cmd);
-NPObject * Dog_init(NPObject * self, SEL _cmd);
-int Dog_speak(NPObject * self, SEL _cmd);
-void Dog_setLeash_(NPObject * self, SEL _cmd, int l);
+NPObject * N_Metal$T_Err$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Metal$T_Err$IM_init$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_Err$IM_tag$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_Err$IM_heart$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_Err$IM_errorCode$A_0(NPObject * self, SEL _cmd);
+void N_Metal$T_Err$IM_setCode$A_1(NPObject * self, SEL _cmd, int c);
+NPObject * N_Metal$T_OtherErr$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Metal$T_OtherErr$IM_init$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_OtherErr$IM_errorCode$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Metal$T_SubErr$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Metal$T_SubErr$IM_init$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_Widget$CM_make$A_2$A_plus(NPClass * self, SEL _cmd, int b, int delta);
+NPObject * N_Metal$T_Widget$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Metal$T_Widget$IM_init$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Metal$T_Widget$IM_initWithUid$A_2$A_weight(NPObject * self, SEL _cmd, int u, int w);
+int N_Metal$T_Widget$IM_tag$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_Widget$IM_heart$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_Widget$IM_weight$A_0(NPObject * self, SEL _cmd);
+void N_Metal$T_Widget$IM_setWeight$A_1(NPObject * self, SEL _cmd, int w);
+int N_Metal$T_Widget$IM_addTo$A_2$A_times(NPObject * self, SEL _cmd, int v, int k);
+NPTask * N_Metal$T_Widget$IM_sumAsync$A_1(NPObject * self, SEL _cmd, int v);
+NPTask * N_Metal$T_Widget$CM_awaitMake$A_0(NPClass * self, SEL _cmd);
+NPTask * N_Metal$T_Widget$CM_awaitSum$A_1(NPClass * self, SEL _cmd, Metal__Widget * ww);
+NPObject * N_Metal$T_Widget$IM_retain$A_0(NPObject * self, SEL _cmd);
+void N_Metal$T_Widget$IM_release$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Metal$T_Widget$IM_autorelease$A_0(NPObject * self, SEL _cmd);
+void N_Metal$T_Widget$IM_dealloc$A_0(NPObject * self, SEL _cmd);
+_Bool N_Metal$T_Widget$IM_isKindOfClass$A_1(NPObject * self, SEL _cmd, NPClass * cls);
+_Bool N_Metal$T_Widget$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPObject * N_Metal$T_TurboWidget$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Metal$T_TurboWidget$IM_init$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_TurboWidget$IM_tag$A_0(NPObject * self, SEL _cmd);
+int N_Metal$T_TurboWidget$IM_boost$A_0(NPObject * self, SEL _cmd);
+void N_Metal$T_TurboWidget$IM_setBoost$A_1(NPObject * self, SEL _cmd, int b);
+NPObject * N_Metal$T_Array$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Metal$T_Array$IM_init$A_0(NPObject * self, SEL _cmd);
+void N_Metal$T_Array$IM_add$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+unsigned N_Metal$T_Array$IM_count$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Metal$T_Array$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, unsigned i);
+NPObject * T_Box$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * T_Box$IM_init$A_0(NPObject * self, SEL _cmd);
+void T_Box$IM_set$A_1(NPObject * self, SEL _cmd, NPObject * v);
+NPObject * T_Box$IM_value$A_0(NPObject * self, SEL _cmd);
+NPObject * T_Animal$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * T_Animal$IM_init$A_0(NPObject * self, SEL _cmd);
+int T_Animal$IM_speak$A_0(NPObject * self, SEL _cmd);
+void T_Animal$IM_setVoice$A_1(NPObject * self, SEL _cmd, int v);
+NPObject * T_Dog$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * T_Dog$IM_init$A_0(NPObject * self, SEL _cmd);
+int T_Dog$IM_speak$A_0(NPObject * self, SEL _cmd);
+void T_Dog$IM_setLeash$A_1(NPObject * self, SEL _cmd, int l);
 int tuzo_async_state_sumAsync_(NPTask * __tuzo_task);
 int tuzo_async_state_awaitMake(NPTask * __tuzo_task);
 int tuzo_async_state_awaitSum_(NPTask * __tuzo_task);
@@ -196,27 +196,27 @@ void kputhex(unsigned v);
 int asm_square(int v);
 int asm_add3(int a, int b, int c);
 unsigned asm_rotr32(unsigned v, unsigned r);
-int bump(void );
-void check_struct_eq(void );
-char * mode_name(int m);
-unsigned loopsum(int n);
-int poke_tag(Metal__Widget * w);
-int poke_id_proto(NPObject * t);
-void rethrow_err(Metal__Err * e);
-void bare_rethrow_err(Metal__Err * e);
-int local_catch(int n, Metal__Err * e);
-void defer_order(void );
-int defer_return(int n);
-void pattern_scalar(int pv);
-void pattern_obj(NPObject * obj);
-int nn_sum(const int * a, const int * b);
-char * mode_name2(enum Mode m);
-int sync_early(Metal__Widget * w);
+static int bump(void );
+static void check_struct_eq(void );
+static char * mode_name(int m);
+static unsigned loopsum(int n);
+static int poke_tag(Metal__Widget * w);
+static int poke_id_proto(NPObject * t);
+static void rethrow_err(Metal__Err * e);
+static void bare_rethrow_err(Metal__Err * e);
+static int local_catch(int n, Metal__Err * e);
+static void defer_order(void );
+static int defer_return(int n);
+static void pattern_scalar(int pv);
+static void pattern_obj(NPObject * obj);
+static int nn_sum(const int * a, const int * b);
+static char * mode_name2(enum Mode m);
+static int sync_early(Metal__Widget * w);
 int main(void);
-NPObject * Box_int_ptr_alloc(NPClass * self, SEL _cmd);
-NPObject * Box_int_ptr_init(NPObject * self, SEL _cmd);
-void Box_int_ptr_set_(NPObject * self, SEL _cmd, int * v);
-int * Box_int_ptr_value(NPObject * self, SEL _cmd);
+NPObject * T_Box_int_ptr$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * T_Box_int_ptr$IM_init$A_0(NPObject * self, SEL _cmd);
+void T_Box_int_ptr$IM_set$A_1(NPObject * self, SEL _cmd, int * v);
+int * T_Box_int_ptr$IM_value$A_0(NPObject * self, SEL _cmd);
 
 /* ------------- Section 7 · File-level variables -------------- */
 static int g_hits = 0;
@@ -745,7 +745,7 @@ void tuzo_metaInit(void);
 /* VTable instance: Animal */
 struct tuzo_vtable TUZO_VTABLE_$_Animal = {
     .__sig = 0xcbf29ce484222325ULL,
-    .__layout_sig = 0xdf73cd283bb71e01ULL,
+    .__layout_sig = 0xd35a488495bcd337ULL,
     .__layout_text = "Animal < tuzo_root | int voice",
     .UTF8String = NULL,
     .UUIDString = NULL,
@@ -869,7 +869,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Animal = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Animal_init,
+    .init = (NPObject * (*)(NPObject *, SEL))T_Animal$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1065,8 +1065,8 @@ struct tuzo_vtable TUZO_VTABLE_$_Animal = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .speak = (int (*)(NPObject *, SEL))Animal_speak,
-    .setVoice_ = (void (*)(NPObject *, SEL, int))Animal_setVoice_,
+    .speak = (int (*)(NPObject *, SEL))T_Animal$IM_speak$A_0,
+    .setVoice_ = (void (*)(NPObject *, SEL, int))T_Animal$IM_setVoice$A_1,
     .set_ = NULL,
     .value = NULL,
     .add_ = NULL,
@@ -1088,7 +1088,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Animal = {
 /* VTable instance: Box */
 struct tuzo_vtable TUZO_VTABLE_$_Box = {
     .__sig = 0xcbf29ce484222325ULL,
-    .__layout_sig = 0x68f17749c7550309ULL,
+    .__layout_sig = 0xb272ddceca78ddfbULL,
     .__layout_text = "Box < tuzo_root | NPObject * _v",
     .UTF8String = NULL,
     .UUIDString = NULL,
@@ -1212,7 +1212,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Box = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Box_init,
+    .init = (NPObject * (*)(NPObject *, SEL))T_Box$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1410,8 +1410,8 @@ struct tuzo_vtable TUZO_VTABLE_$_Box = {
     .re_searchFrom_len_pos_length_ = NULL,
     .speak = NULL,
     .setVoice_ = NULL,
-    .set_ = (void (*)(NPObject *, SEL, NPObject *))Box_set_,
-    .value = (NPObject * (*)(NPObject *, SEL))Box_value,
+    .set_ = (void (*)(NPObject *, SEL, NPObject *))T_Box$IM_set$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))T_Box$IM_value$A_0,
     .add_ = NULL,
     .tag = NULL,
     .heart = NULL,
@@ -1431,7 +1431,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Box = {
 /* VTable instance: Box<int *> */
 struct tuzo_vtable TUZO_VTABLE_$_Box_int_ptr = {
     .__sig = 0xcbf29ce484222325ULL,
-    .__layout_sig = 0x2e0fa03c47a76626ULL,
+    .__layout_sig = 0x76d944b0e8ef6fb0ULL,
     .__layout_text = "Box_int_ptr < tuzo_root | int * _v",
     .UTF8String = NULL,
     .UUIDString = NULL,
@@ -1555,7 +1555,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Box_int_ptr = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Box_int_ptr_init,
+    .init = (NPObject * (*)(NPObject *, SEL))T_Box_int_ptr$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1753,8 +1753,8 @@ struct tuzo_vtable TUZO_VTABLE_$_Box_int_ptr = {
     .re_searchFrom_len_pos_length_ = NULL,
     .speak = NULL,
     .setVoice_ = NULL,
-    .set_ = (void (*)(NPObject *, SEL, NPObject *))Box_int_ptr_set_,
-    .value = (NPObject * (*)(NPObject *, SEL))Box_int_ptr_value,
+    .set_ = (void (*)(NPObject *, SEL, NPObject *))T_Box_int_ptr$IM_set$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))T_Box_int_ptr$IM_value$A_0,
     .add_ = NULL,
     .tag = NULL,
     .heart = NULL,
@@ -1774,7 +1774,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Box_int_ptr = {
 /* VTable instance: Metal::Array */
 struct tuzo_vtable TUZO_VTABLE_$_Metal__Array = {
     .__sig = 0xcbf29ce484222325ULL,
-    .__layout_sig = 0x59528d919a08cf34ULL,
+    .__layout_sig = 0x8873a15aea332a4eULL,
     .__layout_text = "Metal__Array < tuzo_root | NPObject *[8] _items | int _n",
     .UTF8String = NULL,
     .UUIDString = NULL,
@@ -1826,7 +1826,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Array = {
     .contentsOfDirectoryAtPath_ = NULL,
     .copy = NULL,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (unsigned (*)(NPObject *, SEL))Metal__Array_count,
+    .count = (unsigned (*)(NPObject *, SEL))N_Metal$T_Array$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -1898,7 +1898,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Array = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Metal__Array_init,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Metal$T_Array$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1975,7 +1975,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Array = {
     .numberOfCaptureGroups = NULL,
     .numberOfMatchesInString_ = NULL,
     .object = NULL,
-    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, unsigned))Metal__Array_objectAtIndex_,
+    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, unsigned))N_Metal$T_Array$IM_objectAtIndex$A_1,
     .objectForKey_ = NULL,
     .observerCount = NULL,
     .operatingSystem = NULL,
@@ -2098,7 +2098,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Array = {
     .setVoice_ = NULL,
     .set_ = NULL,
     .value = NULL,
-    .add_ = (void (*)(NPObject *, SEL, NPObject *))Metal__Array_add_,
+    .add_ = (void (*)(NPObject *, SEL, NPObject *))N_Metal$T_Array$IM_add$A_1,
     .tag = NULL,
     .heart = NULL,
     .errorCode = NULL,
@@ -2117,7 +2117,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Array = {
 /* VTable instance: Metal::Err */
 struct tuzo_vtable TUZO_VTABLE_$_Metal__Err = {
     .__sig = 0xcbf29ce484222325ULL,
-    .__layout_sig = 0xd82f4b2bb04046a4ULL,
+    .__layout_sig = 0xf347ab87e85ec472ULL,
     .__layout_text = "Metal__Err < tuzo_root | int code",
     .UTF8String = NULL,
     .UUIDString = NULL,
@@ -2241,7 +2241,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Err = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Metal__Err_init,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Metal$T_Err$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -2442,10 +2442,10 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Err = {
     .set_ = NULL,
     .value = NULL,
     .add_ = NULL,
-    .tag = (int (*)(NPObject *, SEL))Metal__Err_tag,
-    .heart = (int (*)(NPObject *, SEL))Metal__Err_heart,
-    .errorCode = (int (*)(NPObject *, SEL))Metal__Err_errorCode,
-    .setCode_ = (void (*)(NPObject *, SEL, int))Metal__Err_setCode_,
+    .tag = (int (*)(NPObject *, SEL))N_Metal$T_Err$IM_tag$A_0,
+    .heart = (int (*)(NPObject *, SEL))N_Metal$T_Err$IM_heart$A_0,
+    .errorCode = (int (*)(NPObject *, SEL))N_Metal$T_Err$IM_errorCode$A_0,
+    .setCode_ = (void (*)(NPObject *, SEL, int))N_Metal$T_Err$IM_setCode$A_1,
     .initWithUid_weight_ = NULL,
     .weight = NULL,
     .setWeight_ = NULL,
@@ -2460,7 +2460,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Err = {
 /* VTable instance: Metal::OtherErr */
 struct tuzo_vtable TUZO_VTABLE_$_Metal__OtherErr = {
     .__sig = 0xcbf29ce484222325ULL,
-    .__layout_sig = 0xa6a8b401205f9762ULL,
+    .__layout_sig = 0x227953d9f44c96c4ULL,
     .__layout_text = "Metal__OtherErr < tuzo_root | int code",
     .UTF8String = NULL,
     .UUIDString = NULL,
@@ -2584,7 +2584,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__OtherErr = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Metal__OtherErr_init,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Metal$T_OtherErr$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -2787,7 +2787,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__OtherErr = {
     .add_ = NULL,
     .tag = NULL,
     .heart = NULL,
-    .errorCode = (int (*)(NPObject *, SEL))Metal__OtherErr_errorCode,
+    .errorCode = (int (*)(NPObject *, SEL))N_Metal$T_OtherErr$IM_errorCode$A_0,
     .setCode_ = NULL,
     .initWithUid_weight_ = NULL,
     .weight = NULL,
@@ -2803,7 +2803,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__OtherErr = {
 /* VTable instance: Metal::Widget */
 struct tuzo_vtable TUZO_VTABLE_$_Metal__Widget = {
     .__sig = 0xcbf29ce484222325ULL,
-    .__layout_sig = 0xfd42e4c588993dadULL,
+    .__layout_sig = 0xfa18bc7eb74cbf63ULL,
     .__layout_text = "Metal__Widget < tuzo_root | int uid | int weight",
     .UTF8String = NULL,
     .UUIDString = NULL,
@@ -2870,7 +2870,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Widget = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))Metal__Widget_dealloc,
+    .dealloc = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -2927,7 +2927,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Widget = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Metal__Widget_init,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Metal$T_Widget$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -2963,10 +2963,10 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Widget = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))Metal__Widget_isEqual_,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))N_Metal$T_Widget$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))Metal__Widget_isKindOfClass_,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))N_Metal$T_Widget$IM_isKindOfClass$A_1,
     .isKindOf_ = NULL,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
@@ -3025,7 +3025,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Widget = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))Metal__Widget_release,
+    .release = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -3043,7 +3043,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Widget = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))Metal__Widget_retain,
+    .retain = (NPObject * (*)(NPObject *, SEL))N_Metal$T_Widget$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -3128,16 +3128,16 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__Widget = {
     .set_ = NULL,
     .value = NULL,
     .add_ = NULL,
-    .tag = (int (*)(NPObject *, SEL))Metal__Widget_tag,
-    .heart = (int (*)(NPObject *, SEL))Metal__Widget_heart,
+    .tag = (int (*)(NPObject *, SEL))N_Metal$T_Widget$IM_tag$A_0,
+    .heart = (int (*)(NPObject *, SEL))N_Metal$T_Widget$IM_heart$A_0,
     .errorCode = NULL,
     .setCode_ = NULL,
-    .initWithUid_weight_ = (NPObject * (*)(NPObject *, SEL, int, int))Metal__Widget_initWithUid_weight_,
-    .weight = (int (*)(NPObject *, SEL))Metal__Widget_weight,
-    .setWeight_ = (void (*)(NPObject *, SEL, int))Metal__Widget_setWeight_,
-    .addTo_times_ = (int (*)(NPObject *, SEL, int, int))Metal__Widget_addTo_times_,
-    .sumAsync_ = (NPTask * (*)(NPObject *, SEL, int))Metal__Widget_sumAsync_,
-    .autorelease = (NPObject * (*)(NPObject *, SEL))Metal__Widget_autorelease,
+    .initWithUid_weight_ = (NPObject * (*)(NPObject *, SEL, int, int))N_Metal$T_Widget$IM_initWithUid$A_2$A_weight,
+    .weight = (int (*)(NPObject *, SEL))N_Metal$T_Widget$IM_weight$A_0,
+    .setWeight_ = (void (*)(NPObject *, SEL, int))N_Metal$T_Widget$IM_setWeight$A_1,
+    .addTo_times_ = (int (*)(NPObject *, SEL, int, int))N_Metal$T_Widget$IM_addTo$A_2$A_times,
+    .sumAsync_ = (NPTask * (*)(NPObject *, SEL, int))N_Metal$T_Widget$IM_sumAsync$A_1,
+    .autorelease = (NPObject * (*)(NPObject *, SEL))N_Metal$T_Widget$IM_autorelease$A_0,
     .boost = NULL,
     .setBoost_ = NULL,
     .setLeash_ = NULL,
@@ -3270,7 +3270,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__SubErr = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Metal__SubErr_init,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Metal$T_SubErr$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -3471,10 +3471,10 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__SubErr = {
     .set_ = NULL,
     .value = NULL,
     .add_ = NULL,
-    .tag = (int (*)(NPObject *, SEL))Metal__Err_tag,
-    .heart = (int (*)(NPObject *, SEL))Metal__Err_heart,
-    .errorCode = (int (*)(NPObject *, SEL))Metal__Err_errorCode,
-    .setCode_ = (void (*)(NPObject *, SEL, int))Metal__Err_setCode_,
+    .tag = (int (*)(NPObject *, SEL))N_Metal$T_Err$IM_tag$A_0,
+    .heart = (int (*)(NPObject *, SEL))N_Metal$T_Err$IM_heart$A_0,
+    .errorCode = (int (*)(NPObject *, SEL))N_Metal$T_Err$IM_errorCode$A_0,
+    .setCode_ = (void (*)(NPObject *, SEL, int))N_Metal$T_Err$IM_setCode$A_1,
     .initWithUid_weight_ = NULL,
     .weight = NULL,
     .setWeight_ = NULL,
@@ -3556,7 +3556,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__TurboWidget = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))Metal__Widget_dealloc,
+    .dealloc = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -3613,7 +3613,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__TurboWidget = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Metal__TurboWidget_init,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Metal$T_TurboWidget$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -3649,10 +3649,10 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__TurboWidget = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))Metal__Widget_isEqual_,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))N_Metal$T_Widget$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))Metal__Widget_isKindOfClass_,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))N_Metal$T_Widget$IM_isKindOfClass$A_1,
     .isKindOf_ = NULL,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
@@ -3711,7 +3711,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__TurboWidget = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))Metal__Widget_release,
+    .release = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -3729,7 +3729,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__TurboWidget = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))Metal__Widget_retain,
+    .retain = (NPObject * (*)(NPObject *, SEL))N_Metal$T_Widget$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -3814,18 +3814,18 @@ struct tuzo_vtable TUZO_VTABLE_$_Metal__TurboWidget = {
     .set_ = NULL,
     .value = NULL,
     .add_ = NULL,
-    .tag = (int (*)(NPObject *, SEL))Metal__TurboWidget_tag,
-    .heart = (int (*)(NPObject *, SEL))Metal__Widget_heart,
+    .tag = (int (*)(NPObject *, SEL))N_Metal$T_TurboWidget$IM_tag$A_0,
+    .heart = (int (*)(NPObject *, SEL))N_Metal$T_Widget$IM_heart$A_0,
     .errorCode = NULL,
     .setCode_ = NULL,
-    .initWithUid_weight_ = (NPObject * (*)(NPObject *, SEL, int, int))Metal__Widget_initWithUid_weight_,
-    .weight = (int (*)(NPObject *, SEL))Metal__Widget_weight,
-    .setWeight_ = (void (*)(NPObject *, SEL, int))Metal__Widget_setWeight_,
-    .addTo_times_ = (int (*)(NPObject *, SEL, int, int))Metal__Widget_addTo_times_,
-    .sumAsync_ = (NPTask * (*)(NPObject *, SEL, int))Metal__Widget_sumAsync_,
-    .autorelease = (NPObject * (*)(NPObject *, SEL))Metal__Widget_autorelease,
-    .boost = (int (*)(NPObject *, SEL))Metal__TurboWidget_boost,
-    .setBoost_ = (void (*)(NPObject *, SEL, int))Metal__TurboWidget_setBoost_,
+    .initWithUid_weight_ = (NPObject * (*)(NPObject *, SEL, int, int))N_Metal$T_Widget$IM_initWithUid$A_2$A_weight,
+    .weight = (int (*)(NPObject *, SEL))N_Metal$T_Widget$IM_weight$A_0,
+    .setWeight_ = (void (*)(NPObject *, SEL, int))N_Metal$T_Widget$IM_setWeight$A_1,
+    .addTo_times_ = (int (*)(NPObject *, SEL, int, int))N_Metal$T_Widget$IM_addTo$A_2$A_times,
+    .sumAsync_ = (NPTask * (*)(NPObject *, SEL, int))N_Metal$T_Widget$IM_sumAsync$A_1,
+    .autorelease = (NPObject * (*)(NPObject *, SEL))N_Metal$T_Widget$IM_autorelease$A_0,
+    .boost = (int (*)(NPObject *, SEL))N_Metal$T_TurboWidget$IM_boost$A_0,
+    .setBoost_ = (void (*)(NPObject *, SEL, int))N_Metal$T_TurboWidget$IM_setBoost$A_1,
     .setLeash_ = NULL,
 };
 
@@ -3956,7 +3956,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Dog = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))Dog_init,
+    .init = (NPObject * (*)(NPObject *, SEL))T_Dog$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -4152,8 +4152,8 @@ struct tuzo_vtable TUZO_VTABLE_$_Dog = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .speak = (int (*)(NPObject *, SEL))Dog_speak,
-    .setVoice_ = (void (*)(NPObject *, SEL, int))Animal_setVoice_,
+    .speak = (int (*)(NPObject *, SEL))T_Dog$IM_speak$A_0,
+    .setVoice_ = (void (*)(NPObject *, SEL, int))T_Animal$IM_setVoice$A_1,
     .set_ = NULL,
     .value = NULL,
     .add_ = NULL,
@@ -4169,72 +4169,72 @@ struct tuzo_vtable TUZO_VTABLE_$_Dog = {
     .autorelease = NULL,
     .boost = NULL,
     .setBoost_ = NULL,
-    .setLeash_ = (void (*)(NPObject *, SEL, int))Dog_setLeash_,
+    .setLeash_ = (void (*)(NPObject *, SEL, int))T_Dog$IM_setLeash$A_1,
 };
 
 /* Meta vtable instance: Animal */
 struct TUZO_META_VTABLE_$_Animal TUZO_META_VTABLE_$_Animal_inst = {
-    .alloc = Animal_alloc,
+    .alloc = T_Animal$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Animal,
 };
 
 /* Meta vtable instance: Box */
 struct TUZO_META_VTABLE_$_Box TUZO_META_VTABLE_$_Box_inst = {
-    .alloc = Box_alloc,
+    .alloc = T_Box$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Box,
 };
 
 /* Meta vtable instance: Box<int *> */
 struct TUZO_META_VTABLE_$_Box_int_ptr TUZO_META_VTABLE_$_Box_int_ptr_inst = {
-    .alloc = Box_int_ptr_alloc,
+    .alloc = T_Box_int_ptr$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Box_int_ptr,
 };
 
 /* Meta vtable instance: Metal::Array */
 struct TUZO_META_VTABLE_$_Metal__Array TUZO_META_VTABLE_$_Metal__Array_inst = {
-    .alloc = Metal__Array_alloc,
+    .alloc = N_Metal$T_Array$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Metal__Array,
 };
 
 /* Meta vtable instance: Metal::Err */
 struct TUZO_META_VTABLE_$_Metal__Err TUZO_META_VTABLE_$_Metal__Err_inst = {
-    .alloc = Metal__Err_alloc,
+    .alloc = N_Metal$T_Err$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Metal__Err,
 };
 
 /* Meta vtable instance: Metal::OtherErr */
 struct TUZO_META_VTABLE_$_Metal__OtherErr TUZO_META_VTABLE_$_Metal__OtherErr_inst = {
-    .alloc = Metal__OtherErr_alloc,
+    .alloc = N_Metal$T_OtherErr$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Metal__OtherErr,
 };
 
 /* Meta vtable instance: Metal::Widget */
 struct TUZO_META_VTABLE_$_Metal__Widget TUZO_META_VTABLE_$_Metal__Widget_inst = {
-    .make_plus_ = Metal__Widget_make_plus_,
-    .alloc = Metal__Widget_alloc,
-    .awaitMake = Metal__Widget_awaitMake,
-    .awaitSum_ = Metal__Widget_awaitSum_,
+    .make_plus_ = N_Metal$T_Widget$CM_make$A_2$A_plus,
+    .alloc = N_Metal$T_Widget$CM_alloc$A_0,
+    .awaitMake = N_Metal$T_Widget$CM_awaitMake$A_0,
+    .awaitSum_ = N_Metal$T_Widget$CM_awaitSum$A_1,
     .class = TUZO_GETCLASS_$_Metal__Widget,
 };
 
 /* Meta vtable instance: Metal::SubErr */
 struct TUZO_META_VTABLE_$_Metal__SubErr TUZO_META_VTABLE_$_Metal__SubErr_inst = {
-    .alloc = Metal__SubErr_alloc,
+    .alloc = N_Metal$T_SubErr$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Metal__SubErr,
 };
 
 /* Meta vtable instance: Metal::TurboWidget */
 struct TUZO_META_VTABLE_$_Metal__TurboWidget TUZO_META_VTABLE_$_Metal__TurboWidget_inst = {
-    .make_plus_ = Metal__Widget_make_plus_,
-    .alloc = Metal__TurboWidget_alloc,
-    .awaitMake = Metal__Widget_awaitMake,
-    .awaitSum_ = Metal__Widget_awaitSum_,
+    .make_plus_ = N_Metal$T_Widget$CM_make$A_2$A_plus,
+    .alloc = N_Metal$T_TurboWidget$CM_alloc$A_0,
+    .awaitMake = N_Metal$T_Widget$CM_awaitMake$A_0,
+    .awaitSum_ = N_Metal$T_Widget$CM_awaitSum$A_1,
     .class = TUZO_GETCLASS_$_Metal__TurboWidget,
 };
 
 /* Meta vtable instance: Dog */
 struct TUZO_META_VTABLE_$_Dog TUZO_META_VTABLE_$_Dog_inst = {
-    .alloc = Dog_alloc,
+    .alloc = T_Dog$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Dog,
 };
 
@@ -4398,7 +4398,7 @@ NPClass TUZO_CLASS_$_Metal__Widget = {
         .class_vtable = &TUZO_META_VTABLE_$_Metal__Widget_inst,
         .protocols = TUZO_PROTOS_$_Metal__Widget,
         .protocol_count = 1,
-        .dealloc = (void (*)(NPObject *, SEL))Metal__Widget_dealloc,
+        .dealloc = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_Metal__SubErr = {
         .name = "Metal::SubErr",
@@ -4418,7 +4418,7 @@ NPClass TUZO_CLASS_$_Metal__TurboWidget = {
         .class_vtable = &TUZO_META_VTABLE_$_Metal__TurboWidget_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))Metal__Widget_dealloc,
+        .dealloc = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_Dog = {
         .name = "Dog",
@@ -4435,19 +4435,19 @@ static const char *const __tuzo_vtable_method_list_36260e973ec922f9 = "UTF8Strin
 
 __attribute__((constructor)) static void __tuzo_vtable_layout_check(void) {
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Animal)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Animal", "baremetal_test.tuzo");
-    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Animal)->__layout_sig, 0xdf73cd283bb71e01ULL, (&TUZO_VTABLE_$_Animal)->__layout_text, "Animal < tuzo_root | int voice");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Animal)->__layout_sig, 0xd35a488495bcd337ULL, (&TUZO_VTABLE_$_Animal)->__layout_text, "Animal < tuzo_root | int voice");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Box)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Box", "baremetal_test.tuzo");
-    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Box)->__layout_sig, 0x68f17749c7550309ULL, (&TUZO_VTABLE_$_Box)->__layout_text, "Box < tuzo_root | NPObject * _v");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Box)->__layout_sig, 0xb272ddceca78ddfbULL, (&TUZO_VTABLE_$_Box)->__layout_text, "Box < tuzo_root | NPObject * _v");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Box_int_ptr)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Box<int *>", "baremetal_test.tuzo");
-    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Box_int_ptr)->__layout_sig, 0x2e0fa03c47a76626ULL, (&TUZO_VTABLE_$_Box_int_ptr)->__layout_text, "Box_int_ptr < tuzo_root | int * _v");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Box_int_ptr)->__layout_sig, 0x76d944b0e8ef6fb0ULL, (&TUZO_VTABLE_$_Box_int_ptr)->__layout_text, "Box_int_ptr < tuzo_root | int * _v");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Metal__Array)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Metal::Array", "baremetal_test.tuzo");
-    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__Array)->__layout_sig, 0x59528d919a08cf34ULL, (&TUZO_VTABLE_$_Metal__Array)->__layout_text, "Metal__Array < tuzo_root | NPObject *[8] _items | int _n");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__Array)->__layout_sig, 0x8873a15aea332a4eULL, (&TUZO_VTABLE_$_Metal__Array)->__layout_text, "Metal__Array < tuzo_root | NPObject *[8] _items | int _n");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Metal__Err)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Metal::Err", "baremetal_test.tuzo");
-    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__Err)->__layout_sig, 0xd82f4b2bb04046a4ULL, (&TUZO_VTABLE_$_Metal__Err)->__layout_text, "Metal__Err < tuzo_root | int code");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__Err)->__layout_sig, 0xf347ab87e85ec472ULL, (&TUZO_VTABLE_$_Metal__Err)->__layout_text, "Metal__Err < tuzo_root | int code");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Metal__OtherErr)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Metal::OtherErr", "baremetal_test.tuzo");
-    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__OtherErr)->__layout_sig, 0xa6a8b401205f9762ULL, (&TUZO_VTABLE_$_Metal__OtherErr)->__layout_text, "Metal__OtherErr < tuzo_root | int code");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__OtherErr)->__layout_sig, 0x227953d9f44c96c4ULL, (&TUZO_VTABLE_$_Metal__OtherErr)->__layout_text, "Metal__OtherErr < tuzo_root | int code");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Metal__Widget)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Metal::Widget", "baremetal_test.tuzo");
-    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__Widget)->__layout_sig, 0xfd42e4c588993dadULL, (&TUZO_VTABLE_$_Metal__Widget)->__layout_text, "Metal__Widget < tuzo_root | int uid | int weight");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__Widget)->__layout_sig, 0xfa18bc7eb74cbf63ULL, (&TUZO_VTABLE_$_Metal__Widget)->__layout_text, "Metal__Widget < tuzo_root | int uid | int weight");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Metal__SubErr)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Metal::SubErr", "baremetal_test.tuzo");
     tuzo_verify_layout_sig((&TUZO_VTABLE_$_Metal__SubErr)->__layout_sig, 0x52fa59a6e78eda9bULL, (&TUZO_VTABLE_$_Metal__SubErr)->__layout_text, "Metal__SubErr < Metal__Err | int spare");
     tuzo_verify_vtable_layout((&TUZO_VTABLE_$_Metal__TurboWidget)->__sig, 0xcbf29ce484222325ULL, __tuzo_vtable_method_list_36260e973ec922f9, "Metal::TurboWidget", "baremetal_test.tuzo");
@@ -4525,7 +4525,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_Metal__Widget_inst,
         .protocols = TUZO_PROTOS_$_Metal__Widget,
         .protocol_count = 1,
-        .dealloc = (void (*)(NPObject *, SEL))Metal__Widget_dealloc,
+        .dealloc = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_Metal__SubErr = (NPClass){
         .name = "Metal::SubErr",
@@ -4545,7 +4545,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_Metal__TurboWidget_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))Metal__Widget_dealloc,
+        .dealloc = (void (*)(NPObject *, SEL))N_Metal$T_Widget$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_Dog = (NPClass){
         .name = "Dog",
@@ -4563,369 +4563,330 @@ __attribute__((weak)) void tuzo_meta_init(void) { tuzo_metaInit(); }
 
 /* --------------- Section 12 · Runtime support ---------------- */
 /* --------------- Section 13 · Function bodies ---------------- */
-/* +[Err alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Err_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Err$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 128 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[Err init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Err_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Err$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 129 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Err tag] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Err_tag(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_Err$IM_tag$A_0(NPObject * self, SEL _cmd) {
 #line 130 "baremetal_test.tuzo"
     return 100;
 }
 
-/* -[Err heart] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Err_heart(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_Err$IM_heart$A_0(NPObject * self, SEL _cmd) {
 #line 131 "baremetal_test.tuzo"
     return 1;
 }
 
-/* -[Err errorCode] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Err_errorCode(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_Err$IM_errorCode$A_0(NPObject * self, SEL _cmd) {
 #line 132 "baremetal_test.tuzo"
     return ((struct Metal__Err *)self)->code;
 }
 
-/* -[Err setCode:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Metal__Err_setCode_(NPObject * self, SEL _cmd, int c) {
+__attribute__((weak)) void N_Metal$T_Err$IM_setCode$A_1(NPObject * self, SEL _cmd, int c) {
 #line 133 "baremetal_test.tuzo"
     ((struct Metal__Err *)self)->code = c;
 }
 
-/* +[OtherErr alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__OtherErr_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_OtherErr$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 142 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[OtherErr init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__OtherErr_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_OtherErr$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 143 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[OtherErr errorCode] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__OtherErr_errorCode(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_OtherErr$IM_errorCode$A_0(NPObject * self, SEL _cmd) {
 #line 144 "baremetal_test.tuzo"
     return ((struct Metal__OtherErr *)self)->code;
 }
 
-/* +[SubErr alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__SubErr_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_SubErr$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 154 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[SubErr init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__SubErr_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_SubErr$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 155 "baremetal_test.tuzo"
     return self;
 }
 
-/* +[Widget make:plus:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Widget_make_plus_(NPClass * self, SEL _cmd, int b, int delta) {
+__attribute__((weak)) int N_Metal$T_Widget$CM_make$A_2$A_plus(NPClass * self, SEL _cmd, int b, int delta) {
 #line 184 "baremetal_test.tuzo"
     return ((b * 2) + delta);
 }
 
-/* +[Widget alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Widget_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Widget$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 187 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[Widget init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Widget_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Widget$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 188 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Widget initWithUid:weight:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Widget_initWithUid_weight_(NPObject * self, SEL _cmd, int u, int w) {
+__attribute__((weak)) NPObject * N_Metal$T_Widget$IM_initWithUid$A_2$A_weight(NPObject * self, SEL _cmd, int u, int w) {
 #line 189 "baremetal_test.tuzo"
     ((struct Metal__Widget *)self)->uid = u;
+#line 189 "baremetal_test.tuzo"
     ((struct Metal__Widget *)self)->weight = w;
+#line 189 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Widget tag] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Widget_tag(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_Widget$IM_tag$A_0(NPObject * self, SEL _cmd) {
 #line 190 "baremetal_test.tuzo"
     return ((struct Metal__Widget *)self)->uid;
 }
 
-/* -[Widget heart] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Widget_heart(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_Widget$IM_heart$A_0(NPObject * self, SEL _cmd) {
 #line 191 "baremetal_test.tuzo"
     return (((struct Metal__Widget *)self)->weight > 0) ? 1 : 0;
 }
 
-/* -[Widget weight] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Widget_weight(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_Widget$IM_weight$A_0(NPObject * self, SEL _cmd) {
 #line 192 "baremetal_test.tuzo"
     return ((struct Metal__Widget *)self)->weight;
 }
 
-/* -[Widget setWeight:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Metal__Widget_setWeight_(NPObject * self, SEL _cmd, int w) {
+__attribute__((weak)) void N_Metal$T_Widget$IM_setWeight$A_1(NPObject * self, SEL _cmd, int w) {
 #line 193 "baremetal_test.tuzo"
     ((struct Metal__Widget *)self)->weight = w;
 }
 
-/* -[Widget addTo:times:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__Widget_addTo_times_(NPObject * self, SEL _cmd, int v, int k) {
+__attribute__((weak)) int N_Metal$T_Widget$IM_addTo$A_2$A_times(NPObject * self, SEL _cmd, int v, int k) {
 #line 194 "baremetal_test.tuzo"
     return (v + (k * ((struct Metal__Widget *)self)->uid));
 }
 
-/* -[Widget sumAsync:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * Metal__Widget_sumAsync_(NPObject * self, SEL _cmd, int v) {
+__attribute__((weak)) NPTask * N_Metal$T_Widget$IM_sumAsync$A_1(NPObject * self, SEL _cmd, int v) {
 #line 195 "baremetal_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_sumAsync_, (struct NPObject *)self, sizeof(struct sumAsync__frame)));
+#line 195 "baremetal_test.tuzo"
     ((struct sumAsync__frame *)__tuzo_task->frame)->v = v;
+#line 195 "baremetal_test.tuzo"
     return __tuzo_task;
 }
 
-/* +[Widget awaitMake] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * Metal__Widget_awaitMake(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPTask * N_Metal$T_Widget$CM_awaitMake$A_0(NPClass * self, SEL _cmd) {
 #line 199 "baremetal_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_awaitMake, (struct NPObject *)self, sizeof(struct awaitMake_frame)));
+#line 199 "baremetal_test.tuzo"
     return __tuzo_task;
 }
 
-/* +[Widget awaitSum:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * Metal__Widget_awaitSum_(NPClass * self, SEL _cmd, Metal__Widget * ww) {
+__attribute__((weak)) NPTask * N_Metal$T_Widget$CM_awaitSum$A_1(NPClass * self, SEL _cmd, Metal__Widget * ww) {
 #line 205 "baremetal_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_awaitSum_, (struct NPObject *)self, sizeof(struct awaitSum__frame)));
+#line 205 "baremetal_test.tuzo"
     ((struct awaitSum__frame *)__tuzo_task->frame)->ww = ww;
+#line 205 "baremetal_test.tuzo"
     return __tuzo_task;
 }
 
-/* -[Widget retain] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Widget_retain(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Widget$IM_retain$A_0(NPObject * self, SEL _cmd) {
 #line 211 "baremetal_test.tuzo"
     tuzo_retain(self);
+#line 211 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Widget release] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Metal__Widget_release(NPObject * self, SEL _cmd) {
+__attribute__((weak)) void N_Metal$T_Widget$IM_release$A_0(NPObject * self, SEL _cmd) {
 #line 212 "baremetal_test.tuzo"
     tuzo_release(self);
 }
 
-/* -[Widget autorelease] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Widget_autorelease(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Widget$IM_autorelease$A_0(NPObject * self, SEL _cmd) {
 #line 213 "baremetal_test.tuzo"
     return tuzo_autorelease(self);
 }
 
-/* -[Widget dealloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Metal__Widget_dealloc(NPObject * self, SEL _cmd) {
+__attribute__((weak)) void N_Metal$T_Widget$IM_dealloc$A_0(NPObject * self, SEL _cmd) {
 }
 
-/* -[Widget isKindOfClass:] */
-__attribute__((weak)) _Bool Metal__Widget_isKindOfClass_(NPObject * self, SEL _cmd, NPClass * cls) {
+__attribute__((weak)) _Bool N_Metal$T_Widget$IM_isKindOfClass$A_1(NPObject * self, SEL _cmd, NPClass * cls) {
 #line 215 "baremetal_test.tuzo"
     return tuzo_isKindOfClass(self, cls);
 }
 
-/* -[Widget isEqual:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) _Bool Metal__Widget_isEqual_(NPObject * self, SEL _cmd, NPObject * object) {
+__attribute__((weak)) _Bool N_Metal$T_Widget$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object) {
 #line 216 "baremetal_test.tuzo"
     return (self == object);
 }
 
-/* +[TurboWidget init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__TurboWidget_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_TurboWidget$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 230 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[TurboWidget tag] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__TurboWidget_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_TurboWidget$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 231 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[TurboWidget setBoost:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__TurboWidget_tag(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_TurboWidget$IM_tag$A_0(NPObject * self, SEL _cmd) {
 #line 232 "baremetal_test.tuzo"
     __auto_type __tuzo_eh_tmp_0 = (&TUZO_VTABLE_$_Metal__Widget)->tag(self, __tuzo_sel_tag);
+#line 232 "baremetal_test.tuzo"
     return (__tuzo_eh_tmp_0 + ((struct Metal__TurboWidget *)self)->boost);
 }
 
-/* -[TurboWidget boost] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Metal__TurboWidget_boost(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Metal$T_TurboWidget$IM_boost$A_0(NPObject * self, SEL _cmd) {
 #line 233 "baremetal_test.tuzo"
     return ((struct Metal__TurboWidget *)self)->boost;
 }
 
-/* -[TurboWidget setBoost_] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Metal__TurboWidget_setBoost_(NPObject * self, SEL _cmd, int b) {
+__attribute__((weak)) void N_Metal$T_TurboWidget$IM_setBoost$A_1(NPObject * self, SEL _cmd, int b) {
 #line 234 "baremetal_test.tuzo"
     ((struct Metal__TurboWidget *)self)->boost = b;
 }
 
-/* +[Array alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Array_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Array$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 249 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[Array init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Array_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Metal$T_Array$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 250 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Array add:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Metal__Array_add_(NPObject * self, SEL _cmd, NPObject * obj) {
+__attribute__((weak)) void N_Metal$T_Array$IM_add$A_1(NPObject * self, SEL _cmd, NPObject * obj) {
 #line 251 "baremetal_test.tuzo"
     if (((struct Metal__Array *)self)->_n < 8) {
+#line 251 "baremetal_test.tuzo"
         ((struct Metal__Array *)self)->_items[((struct Metal__Array *)self)->_n] = obj;
+#line 251 "baremetal_test.tuzo"
         (((struct Metal__Array *)self)->_n)++;
     }
 }
 
-/* -[Array count] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) unsigned Metal__Array_count(NPObject * self, SEL _cmd) {
+__attribute__((weak)) unsigned N_Metal$T_Array$IM_count$A_0(NPObject * self, SEL _cmd) {
 #line 252 "baremetal_test.tuzo"
     return (unsigned)((struct Metal__Array *)self)->_n;
 }
 
-/* -[Array objectAtIndex:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Metal__Array_objectAtIndex_(NPObject * self, SEL _cmd, unsigned i) {
+__attribute__((weak)) NPObject * N_Metal$T_Array$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, unsigned i) {
 #line 253 "baremetal_test.tuzo"
     return ((struct Metal__Array *)self)->_items[i];
 }
 
-/* +[Box alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Box_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Box$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 272 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[Box init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Box_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Box$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 273 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Box set:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Box_set_(NPObject * self, SEL _cmd, NPObject * v) {
+__attribute__((weak)) void T_Box$IM_set$A_1(NPObject * self, SEL _cmd, NPObject * v) {
 #line 274 "baremetal_test.tuzo"
     ((struct Box *)self)->_v = v;
 }
 
-/* -[Box value] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Box_value(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Box$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 275 "baremetal_test.tuzo"
     return ((struct Box *)self)->_v;
 }
 
-/* +[Animal alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Animal_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Animal$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 288 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[Animal init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Animal_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Animal$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 289 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Animal speak] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Animal_speak(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int T_Animal$IM_speak$A_0(NPObject * self, SEL _cmd) {
 #line 290 "baremetal_test.tuzo"
     return ((struct Animal *)self)->voice;
 }
 
-/* -[Animal setVoice:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Animal_setVoice_(NPObject * self, SEL _cmd, int v) {
+__attribute__((weak)) void T_Animal$IM_setVoice$A_1(NPObject * self, SEL _cmd, int v) {
 #line 291 "baremetal_test.tuzo"
     ((struct Animal *)self)->voice = v;
 }
 
-/* +[Dog alloc] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Dog_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Dog$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 303 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[Dog init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Dog_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Dog$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 304 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Dog speak] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int Dog_speak(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int T_Dog$IM_speak$A_0(NPObject * self, SEL _cmd) {
 #line 305 "baremetal_test.tuzo"
     __auto_type __tuzo_eh_tmp_1 = (&TUZO_VTABLE_$_Animal)->speak(self, __tuzo_sel_speak);
+#line 305 "baremetal_test.tuzo"
     return (__tuzo_eh_tmp_1 + ((struct Dog *)self)->leash);
 }
 
-/* -[Dog setLeash_] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Dog_setLeash_(NPObject * self, SEL _cmd, int l) {
+__attribute__((weak)) void T_Dog$IM_setLeash$A_1(NPObject * self, SEL _cmd, int l) {
 #line 306 "baremetal_test.tuzo"
     ((struct Dog *)self)->leash = l;
 }
@@ -4934,28 +4895,39 @@ __attribute__((weak)) void Dog_setLeash_(NPObject * self, SEL _cmd, int l) {
 __attribute__((weak)) int tuzo_async_state_sumAsync_(NPTask * __tuzo_task) {
 #line 195 "baremetal_test.tuzo"
     switch (__tuzo_task->state) {
+#line 195 "baremetal_test.tuzo"
         case 1:
+#line 195 "baremetal_test.tuzo"
             {
+#line 195 "baremetal_test.tuzo"
                 struct sumAsync__frame * __tuzo_f = (struct sumAsync__frame *)__tuzo_task->frame;
-#line 196 "baremetal_test.tuzo"
-                int r = ({ NPObject *__tuzo_tmp_4 = ((NPObject *)((struct Metal__Widget *)__tuzo_task->self_obj)); __tuzo_tmp_4 ? ((int (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_4->isa->vtable)->addTo_times_)(__tuzo_tmp_4, __tuzo_sel_addTo_times_, __tuzo_f->v, 2) : (int){0}; });
-#line 197 "baremetal_test.tuzo"
+                int r = ({ NPObject *__tuzo_tmp_3 = ((NPObject *)((struct Metal__Widget *)__tuzo_task->self_obj)); __tuzo_tmp_3 ? ((int (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_3->isa->vtable)->addTo_times_)(__tuzo_tmp_3, __tuzo_sel_addTo_times_, __tuzo_f->v, 2) : (int){0}; });
                 {
+#line 197 "baremetal_test.tuzo"
                     __tuzo_task->result = (void *)(unsigned long)(r + __tuzo_f->v);
+#line 197 "baremetal_test.tuzo"
                     __tuzo_task->state = -1;
+#line 197 "baremetal_test.tuzo"
                     return 1;
                 }
 #line 195 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 195 "baremetal_test.tuzo"
                 return 1;
             }
+#line 195 "baremetal_test.tuzo"
         case 2:
+#line 195 "baremetal_test.tuzo"
             {
+#line 195 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 195 "baremetal_test.tuzo"
                 return 1;
             }
     }
+#line 195 "baremetal_test.tuzo"
     __tuzo_task->state = -1;
+#line 195 "baremetal_test.tuzo"
     return 1;
 }
 
@@ -4963,28 +4935,34 @@ __attribute__((weak)) int tuzo_async_state_sumAsync_(NPTask * __tuzo_task) {
 __attribute__((weak)) int tuzo_async_state_awaitMake(NPTask * __tuzo_task) {
 #line 199 "baremetal_test.tuzo"
     switch (__tuzo_task->state) {
+#line 199 "baremetal_test.tuzo"
         case 1:
+#line 199 "baremetal_test.tuzo"
             {
+#line 199 "baremetal_test.tuzo"
                 struct awaitMake_frame * __tuzo_f = (struct awaitMake_frame *)__tuzo_task->frame;
-#line 200 "baremetal_test.tuzo"
-                int awaited = Metal__Widget_make_plus_(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_make_plus_, 10, 3);
-#line 201 "baremetal_test.tuzo"
+                int awaited = N_Metal$T_Widget$CM_make$A_2$A_plus(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_make_plus_, 10, 3);
                 kputs("[R5] await make:plus:=");
-#line 202 "baremetal_test.tuzo"
                 kputdec(awaited);
-#line 203 "baremetal_test.tuzo"
                 kputs("\n");
 #line 199 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 199 "baremetal_test.tuzo"
                 return 1;
             }
+#line 199 "baremetal_test.tuzo"
         case 2:
+#line 199 "baremetal_test.tuzo"
             {
+#line 199 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 199 "baremetal_test.tuzo"
                 return 1;
             }
     }
+#line 199 "baremetal_test.tuzo"
     __tuzo_task->state = -1;
+#line 199 "baremetal_test.tuzo"
     return 1;
 }
 
@@ -4992,28 +4970,34 @@ __attribute__((weak)) int tuzo_async_state_awaitMake(NPTask * __tuzo_task) {
 __attribute__((weak)) int tuzo_async_state_awaitSum_(NPTask * __tuzo_task) {
 #line 205 "baremetal_test.tuzo"
     switch (__tuzo_task->state) {
+#line 205 "baremetal_test.tuzo"
         case 1:
+#line 205 "baremetal_test.tuzo"
             {
+#line 205 "baremetal_test.tuzo"
                 struct awaitSum__frame * __tuzo_f = (struct awaitSum__frame *)__tuzo_task->frame;
-#line 206 "baremetal_test.tuzo"
-                int av = (__tuzo_task->state = 2, (int)(long)tuzo_task_await(({ NPObject *__tuzo_tmp_5 = ((NPObject *)(__tuzo_f->ww)); __tuzo_tmp_5 ? ((NPTask * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_5->isa->vtable)->sumAsync_)(__tuzo_tmp_5, __tuzo_sel_sumAsync_, 5) : 0; })));
-#line 207 "baremetal_test.tuzo"
+                int av = (__tuzo_task->state = 2, (int)(long)tuzo_task_await_consume(({ NPObject *__tuzo_tmp_4 = ((NPObject *)(__tuzo_f->ww)); __tuzo_tmp_4 ? ((NPTask * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_4->isa->vtable)->sumAsync_)(__tuzo_tmp_4, __tuzo_sel_sumAsync_, 5) : 0; })));
                 kputs("[R8] async marker sum=");
-#line 208 "baremetal_test.tuzo"
                 kputdec(av);
-#line 209 "baremetal_test.tuzo"
                 kputs("\n");
 #line 205 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 205 "baremetal_test.tuzo"
                 return 1;
             }
+#line 205 "baremetal_test.tuzo"
         case 2:
+#line 205 "baremetal_test.tuzo"
             {
+#line 205 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 205 "baremetal_test.tuzo"
                 return 1;
             }
     }
+#line 205 "baremetal_test.tuzo"
     __tuzo_task->state = -1;
+#line 205 "baremetal_test.tuzo"
     return 1;
 }
 
@@ -5021,20 +5005,32 @@ __attribute__((weak)) int tuzo_async_state_awaitSum_(NPTask * __tuzo_task) {
 __attribute__((weak)) int tuzo_async_state_tuzo_async_block_0(NPTask * __tuzo_task) {
 #line 643 "baremetal_test.tuzo"
     switch (__tuzo_task->state) {
+#line 643 "baremetal_test.tuzo"
         case 1:
+#line 643 "baremetal_test.tuzo"
             {
+#line 643 "baremetal_test.tuzo"
                 struct tuzo_async_block_0_frame * __tuzo_f = (struct tuzo_async_block_0_frame *)__tuzo_task->frame;
-                (void)(__tuzo_task->state = 2, (long)tuzo_task_await(Metal__Widget_awaitMake(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_awaitMake)));
+#line 643 "baremetal_test.tuzo"
+                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(N_Metal$T_Widget$CM_awaitMake$A_0(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_awaitMake)));
+#line 643 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 643 "baremetal_test.tuzo"
                 return 1;
             }
+#line 643 "baremetal_test.tuzo"
         case 2:
+#line 643 "baremetal_test.tuzo"
             {
+#line 643 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 643 "baremetal_test.tuzo"
                 return 1;
             }
     }
+#line 643 "baremetal_test.tuzo"
     __tuzo_task->state = -1;
+#line 643 "baremetal_test.tuzo"
     return 1;
 }
 
@@ -5042,6 +5038,7 @@ __attribute__((weak)) int tuzo_async_state_tuzo_async_block_0(NPTask * __tuzo_ta
 __attribute__((weak)) NPTask * tuzo_async_block_0(NPObject * __tuzo_self_cap) {
 #line 643 "baremetal_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_tuzo_async_block_0, (struct NPObject *)__tuzo_self_cap, sizeof(struct tuzo_async_block_0_frame)));
+#line 643 "baremetal_test.tuzo"
     return __tuzo_task;
 }
 
@@ -5049,24 +5046,32 @@ __attribute__((weak)) NPTask * tuzo_async_block_0(NPObject * __tuzo_self_cap) {
 __attribute__((weak)) int tuzo_async_state_tuzo_async_block_1(NPTask * __tuzo_task) {
 #line 725 "baremetal_test.tuzo"
     switch (__tuzo_task->state) {
+#line 725 "baremetal_test.tuzo"
         case 1:
+#line 725 "baremetal_test.tuzo"
             {
+#line 725 "baremetal_test.tuzo"
                 struct tuzo_async_block_1_frame * __tuzo_f = (struct tuzo_async_block_1_frame *)__tuzo_task->frame;
-#line 726 "baremetal_test.tuzo"
-                Metal__Widget * wsum = (Metal__Widget *)({ NPObject *__tuzo_tmp_6 = ((NPObject *)(Metal__Widget_alloc(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_6 ? ((NPObject * (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_6->isa->vtable)->initWithUid_weight_)(__tuzo_tmp_6, __tuzo_sel_initWithUid_weight_, 7, 30) : 0; });
-#line 727 "baremetal_test.tuzo"
-                (void)(__tuzo_task->state = 2, (long)tuzo_task_await(Metal__Widget_awaitSum_(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_awaitSum_, (Metal__Widget *)(wsum))));
+                Metal__Widget * wsum = (Metal__Widget *)({ NPObject *__tuzo_tmp_5 = ((NPObject *)(N_Metal$T_Widget$CM_alloc$A_0(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_5 ? ((NPObject * (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_5->isa->vtable)->initWithUid_weight_)(__tuzo_tmp_5, __tuzo_sel_initWithUid_weight_, 7, 30) : 0; });
+                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(N_Metal$T_Widget$CM_awaitSum$A_1(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_awaitSum_, (Metal__Widget *)(wsum))));
 #line 725 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 725 "baremetal_test.tuzo"
                 return 1;
             }
+#line 725 "baremetal_test.tuzo"
         case 2:
+#line 725 "baremetal_test.tuzo"
             {
+#line 725 "baremetal_test.tuzo"
                 __tuzo_task->state = -1;
+#line 725 "baremetal_test.tuzo"
                 return 1;
             }
     }
+#line 725 "baremetal_test.tuzo"
     __tuzo_task->state = -1;
+#line 725 "baremetal_test.tuzo"
     return 1;
 }
 
@@ -5074,41 +5079,32 @@ __attribute__((weak)) int tuzo_async_state_tuzo_async_block_1(NPTask * __tuzo_ta
 __attribute__((weak)) NPTask * tuzo_async_block_1(NPObject * __tuzo_self_cap) {
 #line 725 "baremetal_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_tuzo_async_block_1, (struct NPObject *)__tuzo_self_cap, sizeof(struct tuzo_async_block_1_frame)));
+#line 725 "baremetal_test.tuzo"
     return __tuzo_task;
 }
 
-void kputs(const char * s);
-
-void kputdec(int v);
-
-void kputhex(unsigned v);
-
-int asm_square(int v);
-
-int asm_add3(int a, int b, int c);
-
-unsigned asm_rotr32(unsigned v, unsigned r);
-
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int bump(void ) {
+static int bump(void ) {
 #line 39 "baremetal_test.tuzo"
     return ++g_hits;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void check_struct_eq(void ) {
+static void check_struct_eq(void ) {
 #line 45 "baremetal_test.tuzo"
     struct Point p1;
+#line 45 "baremetal_test.tuzo"
     p1.x = 1;
+#line 45 "baremetal_test.tuzo"
     p1.y = 2;
-#line 46 "baremetal_test.tuzo"
     struct Point p2;
+#line 46 "baremetal_test.tuzo"
     p2.x = 1;
+#line 46 "baremetal_test.tuzo"
     p2.y = 2;
-#line 47 "baremetal_test.tuzo"
     struct Point * pp = &p1;
-#line 48 "baremetal_test.tuzo"
     if (tuzo_struct_eq_Point(p1, p2)) {
+#line 48 "baremetal_test.tuzo"
         kputs("[C3] Point ==  OK\n");
     }
     else {
@@ -5117,32 +5113,42 @@ __attribute__((weak)) void check_struct_eq(void ) {
     }
 #line 50 "baremetal_test.tuzo"
     if (pp == &p1) {
+#line 50 "baremetal_test.tuzo"
         kputs("[C4] ptr == &obj OK (pointer semantics kept)\n");
     }
     else {
 #line 51 "baremetal_test.tuzo"
         kputs("[C4] ptr == FAIL\n");
     }
-#line 53 "baremetal_test.tuzo"
     struct Ops a;
+#line 53 "baremetal_test.tuzo"
     a.num = 1;
+#line 53 "baremetal_test.tuzo"
     a.fn = &asm_square;
+#line 53 "baremetal_test.tuzo"
     a.at.x = 7;
+#line 53 "baremetal_test.tuzo"
     a.at.y = 8;
-#line 54 "baremetal_test.tuzo"
     struct Ops b;
+#line 54 "baremetal_test.tuzo"
     b.num = 1;
+#line 54 "baremetal_test.tuzo"
     b.fn = &asm_square;
+#line 54 "baremetal_test.tuzo"
     b.at.x = 7;
+#line 54 "baremetal_test.tuzo"
     b.at.y = 8;
-#line 55 "baremetal_test.tuzo"
     struct Ops c;
+#line 55 "baremetal_test.tuzo"
     c.num = 2;
+#line 55 "baremetal_test.tuzo"
     c.fn = &asm_square;
+#line 55 "baremetal_test.tuzo"
     c.at.x = 7;
+#line 55 "baremetal_test.tuzo"
     c.at.y = 8;
-#line 56 "baremetal_test.tuzo"
     if (tuzo_struct_eq_Ops(a, b)) {
+#line 56 "baremetal_test.tuzo"
         kputs("[C1] struct Ops ==  OK\n");
     }
     else {
@@ -5151,6 +5157,7 @@ __attribute__((weak)) void check_struct_eq(void ) {
     }
 #line 58 "baremetal_test.tuzo"
     if (tuzo_struct_eq_Ops(a, c) == 0) {
+#line 58 "baremetal_test.tuzo"
         kputs("[C2] struct Ops !=  OK\n");
     }
     else {
@@ -5159,12 +5166,16 @@ __attribute__((weak)) void check_struct_eq(void ) {
     }
 #line 63 "baremetal_test.tuzo"
     struct Ops d;
+#line 63 "baremetal_test.tuzo"
     d.num = 0;
+#line 63 "baremetal_test.tuzo"
     d.fn = &asm_square;
+#line 63 "baremetal_test.tuzo"
     d.at.x = 0;
+#line 63 "baremetal_test.tuzo"
     d.at.y = 0;
-#line 64 "baremetal_test.tuzo"
     if (d.fn(9) == 81) {
+#line 64 "baremetal_test.tuzo"
         kputs("[C8] member fn-ptr call OK\n");
     }
     else {
@@ -5177,87 +5188,82 @@ __attribute__((weak)) void check_struct_eq(void ) {
     }
 }
 
-__attribute__((weak)) char * mode_name(int m) {
+static char * mode_name(int m) {
 #line 72 "baremetal_test.tuzo"
     switch (m) {
-#line 73 "baremetal_test.tuzo"
         case MODE_OFF:
+#line 73 "baremetal_test.tuzo"
             return "off";
-#line 74 "baremetal_test.tuzo"
         case MODE_ON:
+#line 74 "baremetal_test.tuzo"
             return "on";
-#line 75 "baremetal_test.tuzo"
         case MODE_TURBO:
+#line 75 "baremetal_test.tuzo"
             return "turbo";
     }
-#line 77 "baremetal_test.tuzo"
     return "?";
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) unsigned loopsum(int n) {
+static unsigned loopsum(int n) {
 #line 82 "baremetal_test.tuzo"
     unsigned acc = 0;
-#line 83 "baremetal_test.tuzo"
     for (int i = 0;  (i < n); (i)++) {
+#line 83 "baremetal_test.tuzo"
         (acc += (unsigned)i);
     }
 #line 84 "baremetal_test.tuzo"
     int j = n;
-#line 85 "baremetal_test.tuzo"
     while (j > 0) {
+#line 85 "baremetal_test.tuzo"
         (acc += 1U);
+#line 85 "baremetal_test.tuzo"
         (j)--;
     }
 #line 86 "baremetal_test.tuzo"
     do {
+#line 86 "baremetal_test.tuzo"
         (acc += 2U);
     }
     while (0);
 #line 87 "baremetal_test.tuzo"
     unsigned mask = 4042322160U;
-#line 88 "baremetal_test.tuzo"
     (mask |= 65535U);
+#line 88 "baremetal_test.tuzo"
     (mask &= 4294902015U);
+#line 88 "baremetal_test.tuzo"
     (mask ^= 4278255360U);
-#line 89 "baremetal_test.tuzo"
     (mask <<= 2);
+#line 89 "baremetal_test.tuzo"
     (mask >>= 1);
-#line 90 "baremetal_test.tuzo"
     (acc ^= mask);
-#line 91 "baremetal_test.tuzo"
     acc = (acc > 1000U) ? (acc - 1000U) : acc;
-#line 92 "baremetal_test.tuzo"
     char buf[3] = "AB";
-#line 93 "baremetal_test.tuzo"
     unsigned char * p = (unsigned char *)buf;
-#line 94 "baremetal_test.tuzo"
     unsigned char first = *p;
-#line 95 "baremetal_test.tuzo"
     unsigned char next = ((*p))++;
-#line 96 "baremetal_test.tuzo"
     (acc += ((unsigned)first + (unsigned)next));
-#line 97 "baremetal_test.tuzo"
     return acc;
 }
 
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int poke_tag(Metal__Widget * w) {
+static int poke_tag(Metal__Widget * w) {
 #line 310 "baremetal_test.tuzo"
-    return ({ NPObject *__tuzo_tmp_7 = ((NPObject *)(w)); __tuzo_tmp_7 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_7->isa->vtable)->tag)(__tuzo_tmp_7, __tuzo_sel_tag) : (int){0}; });
+    return ({ NPObject *__tuzo_tmp_6 = ((NPObject *)(w)); __tuzo_tmp_6 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_6->isa->vtable)->tag)(__tuzo_tmp_6, __tuzo_sel_tag) : (int){0}; });
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int poke_id_proto(NPObject * t) {
+static int poke_id_proto(NPObject * t) {
 #line 311 "baremetal_test.tuzo"
-    return ({ NPObject *__tuzo_tmp_8 = ((NPObject *)(t)); __tuzo_tmp_8 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_8->isa->vtable)->tag)(__tuzo_tmp_8, __tuzo_sel_tag) : (int){0}; });
+    return ({ NPObject *__tuzo_tmp_7 = ((NPObject *)(t)); __tuzo_tmp_7 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_7->isa->vtable)->tag)(__tuzo_tmp_7, __tuzo_sel_tag) : (int){0}; });
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void rethrow_err(Metal__Err * e) {
+static void rethrow_err(Metal__Err * e) {
 #line 316 "baremetal_test.tuzo"
     {
+#line 316 "baremetal_test.tuzo"
         NPObject * __tuzo_eh_thrown_2 = (NPObject *)e;
 #line 1 "<tuzo-generated>"
         __tuzo_eh_val = __tuzo_eh_thrown_2;
@@ -5270,9 +5276,10 @@ __attribute__((weak)) void rethrow_err(Metal__Err * e) {
     }
 }
 
-__attribute__((weak)) void bare_rethrow_err(Metal__Err * e) {
+static void bare_rethrow_err(Metal__Err * e) {
 #line 320 "baremetal_test.tuzo"
     {
+#line 320 "baremetal_test.tuzo"
         NPObject * __tuzo_eh_thrown_3 = (NPObject *)e;
 #line 1 "<tuzo-generated>"
         __tuzo_eh_val = __tuzo_eh_thrown_3;
@@ -5285,19 +5292,20 @@ __attribute__((weak)) void bare_rethrow_err(Metal__Err * e) {
     }
 }
 
-__attribute__((weak)) int local_catch(int n, Metal__Err * e) {
+static int local_catch(int n, Metal__Err * e) {
 #line 325 "baremetal_test.tuzo"
     {
+#line 325 "baremetal_test.tuzo"
         int __tuzo_eh_saved_4 = __tuzo_eh_flag;
 #line 1 "<tuzo-generated>"
         __tuzo_eh_flag = 0;
 #line 325 "baremetal_test.tuzo"
         int __tuzo_eh_done_4 = 0;
+#line 325 "baremetal_test.tuzo"
         {
-#line 326 "baremetal_test.tuzo"
             if (n < 0) {
-#line 327 "baremetal_test.tuzo"
                 {
+#line 327 "baremetal_test.tuzo"
                     NPObject * __tuzo_eh_thrown_5 = (NPObject *)e;
 #line 1 "<tuzo-generated>"
                     __tuzo_eh_val = __tuzo_eh_thrown_5;
@@ -5308,22 +5316,45 @@ __attribute__((weak)) int local_catch(int n, Metal__Err * e) {
             }
             if (__tuzo_eh_flag == 0) {
                 {
-#line 329 "baremetal_test.tuzo"
-                    return (n * 3);
+#line 325 "baremetal_test.tuzo"
+                    {
+#line 325 "baremetal_test.tuzo"
+                        __auto_type __tuzo_eh_ret_4 = (n * 3);
+#line 325 "baremetal_test.tuzo"
+                        if ((__tuzo_eh_flag == 1) && (__tuzo_eh_done_4 == 0)) {
+#line 325 "baremetal_test.tuzo"
+                            if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_Metal__Err)) {
+#line 1 "<tuzo-generated>"
+                                __tuzo_eh_done_4 = 1;
+                                __tuzo_eh_flag = 0;
+#line 325 "baremetal_test.tuzo"
+                                __attribute__((unused)) Metal__Err * caught;
+#line 330 "baremetal_test.tuzo"
+                                {
+                                    return -1;
+                                }
+                            }
+                        }
+#line 325 "baremetal_test.tuzo"
+                        if (__tuzo_eh_done_4 != 1) {
+#line 325 "baremetal_test.tuzo"
+                            return __tuzo_eh_ret_4;
+                        }
+                    }
                 }
             }
         }
 #line 325 "baremetal_test.tuzo"
         if ((__tuzo_eh_flag == 1) && (__tuzo_eh_done_4 == 0)) {
+#line 325 "baremetal_test.tuzo"
             if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_Metal__Err)) {
 #line 1 "<tuzo-generated>"
                 __tuzo_eh_done_4 = 1;
                 __tuzo_eh_flag = 0;
 #line 325 "baremetal_test.tuzo"
-                Metal__Err * caught;
+                __attribute__((unused)) Metal__Err * caught;
 #line 330 "baremetal_test.tuzo"
                 {
-#line 331 "baremetal_test.tuzo"
                     return -1;
                 }
             }
@@ -5337,28 +5368,32 @@ __attribute__((weak)) int local_catch(int n, Metal__Err * e) {
     return 0;
 }
 
-__attribute__((weak)) void defer_order(void ) {
+static void defer_order(void ) {
 #line 337 "baremetal_test.tuzo"
     kputs("[D1] enter\n");
 #line 340 "baremetal_test.tuzo"
     kputs("[D1] body end\n");
 #line 339 "baremetal_test.tuzo"
     {
+#line 339 "baremetal_test.tuzo"
         kputs("[D1] defer B (registered second)\n");
     }
 #line 338 "baremetal_test.tuzo"
     {
+#line 338 "baremetal_test.tuzo"
         kputs("[D1] defer A (registered first)\n");
     }
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int defer_return(int n) {
+static int defer_return(int n) {
 #line 345 "baremetal_test.tuzo"
     if (n > 0) {
+#line 345 "baremetal_test.tuzo"
         {
 #line 344 "baremetal_test.tuzo"
             {
+#line 344 "baremetal_test.tuzo"
                 kputs("[D2] defer ran on return\n");
             }
 #line 345 "baremetal_test.tuzo"
@@ -5369,75 +5404,83 @@ __attribute__((weak)) int defer_return(int n) {
     {
 #line 344 "baremetal_test.tuzo"
         {
+#line 344 "baremetal_test.tuzo"
             kputs("[D2] defer ran on return\n");
         }
-#line 346 "baremetal_test.tuzo"
         return -n;
     }
 #line 344 "baremetal_test.tuzo"
     {
+#line 344 "baremetal_test.tuzo"
         kputs("[D2] defer ran on return\n");
     }
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void pattern_scalar(int pv) {
+static void pattern_scalar(int pv) {
 #line 351 "baremetal_test.tuzo"
     {
+#line 351 "baremetal_test.tuzo"
         __auto_type __tuzo_sw = pv;
+#line 351 "baremetal_test.tuzo"
         if (__tuzo_sw > 100) {
+#line 351 "baremetal_test.tuzo"
             goto __tuzo_case_0_0;
         }
+#line 351 "baremetal_test.tuzo"
         if ((__tuzo_sw > 40) && (pv < 45)) {
+#line 351 "baremetal_test.tuzo"
             goto __tuzo_case_0_1;
         }
+#line 351 "baremetal_test.tuzo"
         if ((__tuzo_sw > 0) && (__tuzo_sw < 40)) {
+#line 351 "baremetal_test.tuzo"
             goto __tuzo_case_0_2;
         }
+#line 351 "baremetal_test.tuzo"
         goto __tuzo_case_0_d;
-#line 352 "baremetal_test.tuzo"
         {
+#line 352 "baremetal_test.tuzo"
 __tuzo_case_0_0:
+#line 352 "baremetal_test.tuzo"
             {
-#line 353 "baremetal_test.tuzo"
                 kputs("[P1] big\n");
-#line 354 "baremetal_test.tuzo"
                 goto __tuzo_sw0_end;
             }
         }
 #line 355 "baremetal_test.tuzo"
         {
+#line 355 "baremetal_test.tuzo"
 __tuzo_case_0_1:
+#line 355 "baremetal_test.tuzo"
             {
-#line 356 "baremetal_test.tuzo"
                 kputs("[P1] mid (when) OK\n");
-#line 357 "baremetal_test.tuzo"
                 goto __tuzo_sw0_end;
             }
         }
 #line 358 "baremetal_test.tuzo"
         {
+#line 358 "baremetal_test.tuzo"
 __tuzo_case_0_2:
+#line 358 "baremetal_test.tuzo"
             {
-#line 359 "baremetal_test.tuzo"
                 kputs("[P1] small\n");
-#line 360 "baremetal_test.tuzo"
                 goto __tuzo_sw0_end;
             }
         }
 #line 351 "baremetal_test.tuzo"
         {
+#line 351 "baremetal_test.tuzo"
 __tuzo_case_0_d:
 #line 361 "baremetal_test.tuzo"
             {
-#line 362 "baremetal_test.tuzo"
                 kputs("[P1] default\n");
-#line 363 "baremetal_test.tuzo"
                 goto __tuzo_sw0_end;
             }
         }
 #line 351 "baremetal_test.tuzo"
         {
+#line 351 "baremetal_test.tuzo"
 __tuzo_sw0_end:
 #line 1 "<tuzo-generated>"
             {
@@ -5446,63 +5489,62 @@ __tuzo_sw0_end:
     }
 }
 
-__attribute__((weak)) void pattern_obj(NPObject * obj) {
+static void pattern_obj(NPObject * obj) {
 #line 370 "baremetal_test.tuzo"
     {
+#line 370 "baremetal_test.tuzo"
         NPObject * __tuzo_sw = (NPObject *)obj;
-#line 371 "baremetal_test.tuzo"
         Dog * d = (Dog *)(NPObject *)__tuzo_sw;
 #line 376 "baremetal_test.tuzo"
         Animal * a = (Animal *)(NPObject *)__tuzo_sw;
 #line 370 "baremetal_test.tuzo"
         if (tuzo_isKindOfClass((NPObject *)__tuzo_sw, &TUZO_CLASS_$_Dog)) {
+#line 370 "baremetal_test.tuzo"
             goto __tuzo_case_1_0;
         }
+#line 370 "baremetal_test.tuzo"
         if (tuzo_isKindOfClass((NPObject *)__tuzo_sw, &TUZO_CLASS_$_Animal)) {
+#line 370 "baremetal_test.tuzo"
             goto __tuzo_case_1_1;
         }
+#line 370 "baremetal_test.tuzo"
         goto __tuzo_case_1_d;
-#line 371 "baremetal_test.tuzo"
         {
+#line 371 "baremetal_test.tuzo"
 __tuzo_case_1_0:
+#line 371 "baremetal_test.tuzo"
             {
-#line 372 "baremetal_test.tuzo"
                 kputs("[P2] dog arm speak=");
-#line 373 "baremetal_test.tuzo"
-                kputdec(({ NPObject *__tuzo_tmp_9 = ((NPObject *)(d)); __tuzo_tmp_9 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_9->isa->vtable)->speak)(__tuzo_tmp_9, __tuzo_sel_speak) : (int){0}; }));
-#line 374 "baremetal_test.tuzo"
+                kputdec(({ NPObject *__tuzo_tmp_8 = ((NPObject *)(d)); __tuzo_tmp_8 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_8->isa->vtable)->speak)(__tuzo_tmp_8, __tuzo_sel_speak) : (int){0}; }));
                 kputs("\n");
-#line 375 "baremetal_test.tuzo"
                 goto __tuzo_sw1_end;
             }
         }
 #line 376 "baremetal_test.tuzo"
         {
+#line 376 "baremetal_test.tuzo"
 __tuzo_case_1_1:
+#line 376 "baremetal_test.tuzo"
             {
-#line 377 "baremetal_test.tuzo"
                 kputs("[P2] animal arm speak=");
-#line 378 "baremetal_test.tuzo"
-                kputdec(({ NPObject *__tuzo_tmp_10 = ((NPObject *)(a)); __tuzo_tmp_10 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_10->isa->vtable)->speak)(__tuzo_tmp_10, __tuzo_sel_speak) : (int){0}; }));
-#line 379 "baremetal_test.tuzo"
+                kputdec(({ NPObject *__tuzo_tmp_9 = ((NPObject *)(a)); __tuzo_tmp_9 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_9->isa->vtable)->speak)(__tuzo_tmp_9, __tuzo_sel_speak) : (int){0}; }));
                 kputs("\n");
-#line 380 "baremetal_test.tuzo"
                 goto __tuzo_sw1_end;
             }
         }
 #line 370 "baremetal_test.tuzo"
         {
+#line 370 "baremetal_test.tuzo"
 __tuzo_case_1_d:
 #line 381 "baremetal_test.tuzo"
             {
-#line 382 "baremetal_test.tuzo"
                 kputs("[P2] obj default\n");
-#line 383 "baremetal_test.tuzo"
                 goto __tuzo_sw1_end;
             }
         }
 #line 370 "baremetal_test.tuzo"
         {
+#line 370 "baremetal_test.tuzo"
 __tuzo_sw1_end:
 #line 1 "<tuzo-generated>"
             {
@@ -5511,33 +5553,33 @@ __tuzo_sw1_end:
     }
 }
 
-__attribute__((weak)) int nn_sum(const int * a, const int * b) {
+static int nn_sum(const int * a, const int * b) {
 #line 390 "baremetal_test.tuzo"
     return (*a + (b ? *b : 0));
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) char * mode_name2(enum Mode m) {
+static char * mode_name2(enum Mode m) {
 #line 395 "baremetal_test.tuzo"
     switch (m) {
-#line 396 "baremetal_test.tuzo"
         case MODE_OFF:
+#line 396 "baremetal_test.tuzo"
             return "off2";
-#line 397 "baremetal_test.tuzo"
         case MODE_TURBO:
+#line 397 "baremetal_test.tuzo"
             return "turbo2";
-#line 398 "baremetal_test.tuzo"
         default:
+#line 398 "baremetal_test.tuzo"
             return "?2";
     }
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int sync_early(Metal__Widget * w) {
+static int sync_early(Metal__Widget * w) {
 #line 405 "baremetal_test.tuzo"
     {
-        __attribute__((cleanup(tuzo_syncAutoCleanup)))         long __tuzo_sync_0 = tuzo_syncLock((void *)w);
-#line 406 "baremetal_test.tuzo"
+#line 405 "baremetal_test.tuzo"
+        __attribute__((cleanup(tuzo_syncAutoCleanup))) long __tuzo_sync_0 = tuzo_syncLock((void *)w);
         return 7;
     }
 }
@@ -5554,104 +5596,96 @@ __attribute__((weak)) int main(void) {
         {
 #line 416 "baremetal_test.tuzo"
             kputs("[C5] mode(TURBO)=");
+#line 416 "baremetal_test.tuzo"
             kputs(mode_name(MODE_TURBO));
+#line 416 "baremetal_test.tuzo"
             kputs("\n");
-#line 417 "baremetal_test.tuzo"
             kputs("[C6] loopsum(10)=");
-#line 418 "baremetal_test.tuzo"
             kputdec((int)loopsum(10));
-#line 419 "baremetal_test.tuzo"
             kputs("\n");
 #line 422 "baremetal_test.tuzo"
             kputs("[N1] +make:plus: = ");
+            __auto_type __tuzo_eh_tmp_6 = N_Metal$T_Widget$CM_make$A_2$A_plus(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_make_plus_, 20, 1);
 #line 423 "baremetal_test.tuzo"
-            __auto_type __tuzo_eh_tmp_6 = Metal__Widget_make_plus_(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_make_plus_, 20, 1);
             kputdec(__tuzo_eh_tmp_6);
-#line 424 "baremetal_test.tuzo"
             kputs("\n");
 #line 427 "baremetal_test.tuzo"
-            Metal__Widget * w = (Metal__Widget *)({ NPObject *__tuzo_tmp_11 = ((NPObject *)(Metal__Widget_alloc(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_11 ? ((NPObject * (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_11->isa->vtable)->initWithUid_weight_)(__tuzo_tmp_11, __tuzo_sel_initWithUid_weight_, 7, 30) : 0; });
-#line 428 "baremetal_test.tuzo"
+            Metal__Widget * w = (Metal__Widget *)({ NPObject *__tuzo_tmp_10 = ((NPObject *)(N_Metal$T_Widget$CM_alloc$A_0(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_10 ? ((NPObject * (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_10->isa->vtable)->initWithUid_weight_)(__tuzo_tmp_10, __tuzo_sel_initWithUid_weight_, 7, 30) : 0; });
             kputs("[N2] tag=");
-            __auto_type __tuzo_eh_tmp_7 = ({ NPObject *__tuzo_tmp_12 = ((NPObject *)(w)); __tuzo_tmp_12 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_12->isa->vtable)->tag)(__tuzo_tmp_12, __tuzo_sel_tag) : (int){0}; });
+#line 428 "baremetal_test.tuzo"
+            __auto_type __tuzo_eh_tmp_7 = ({ NPObject *__tuzo_tmp_11 = ((NPObject *)(w)); __tuzo_tmp_11 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_11->isa->vtable)->tag)(__tuzo_tmp_11, __tuzo_sel_tag) : (int){0}; });
+#line 428 "baremetal_test.tuzo"
             kputdec(__tuzo_eh_tmp_7);
-#line 429 "baremetal_test.tuzo"
             kputs(" weight=");
-            __auto_type __tuzo_eh_tmp_8 = ({ NPObject *__tuzo_tmp_13 = ((NPObject *)(w)); __tuzo_tmp_13 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_13->isa->vtable)->weight)(__tuzo_tmp_13, __tuzo_sel_weight) : (int){0}; });
+#line 429 "baremetal_test.tuzo"
+            __auto_type __tuzo_eh_tmp_8 = ({ NPObject *__tuzo_tmp_12 = ((NPObject *)(w)); __tuzo_tmp_12 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_12->isa->vtable)->weight)(__tuzo_tmp_12, __tuzo_sel_weight) : (int){0}; });
+#line 429 "baremetal_test.tuzo"
             kputdec(__tuzo_eh_tmp_8);
-#line 430 "baremetal_test.tuzo"
             kputs(" addTo:10 times:3=");
-            __auto_type __tuzo_eh_tmp_9 = ({ NPObject *__tuzo_tmp_14 = ((NPObject *)(w)); __tuzo_tmp_14 ? ((int (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_14->isa->vtable)->addTo_times_)(__tuzo_tmp_14, __tuzo_sel_addTo_times_, 10, 3) : (int){0}; });
+#line 430 "baremetal_test.tuzo"
+            __auto_type __tuzo_eh_tmp_9 = ({ NPObject *__tuzo_tmp_13 = ((NPObject *)(w)); __tuzo_tmp_13 ? ((int (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)__tuzo_tmp_13->isa->vtable)->addTo_times_)(__tuzo_tmp_13, __tuzo_sel_addTo_times_, 10, 3) : (int){0}; });
+#line 430 "baremetal_test.tuzo"
             kputdec(__tuzo_eh_tmp_9);
-#line 431 "baremetal_test.tuzo"
             kputs("\n");
-#line 432 "baremetal_test.tuzo"
-            ({ NPObject *__tuzo_tmp_15 = ((NPObject *)(w)); __tuzo_tmp_15 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_15->isa->vtable)->setWeight_)(__tuzo_tmp_15, __tuzo_sel_setWeight_, 99) : 0; });
-#line 433 "baremetal_test.tuzo"
+            ({ NPObject *__tuzo_tmp_14 = ((NPObject *)(w)); __tuzo_tmp_14 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_14->isa->vtable)->setWeight_)(__tuzo_tmp_14, __tuzo_sel_setWeight_, 99) : 0; });
             kputs("[N3] setWeight→");
-            __auto_type __tuzo_eh_tmp_10 = ({ NPObject *__tuzo_tmp_16 = ((NPObject *)(w)); __tuzo_tmp_16 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_16->isa->vtable)->weight)(__tuzo_tmp_16, __tuzo_sel_weight) : (int){0}; });
+#line 433 "baremetal_test.tuzo"
+            __auto_type __tuzo_eh_tmp_10 = ({ NPObject *__tuzo_tmp_15 = ((NPObject *)(w)); __tuzo_tmp_15 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_15->isa->vtable)->weight)(__tuzo_tmp_15, __tuzo_sel_weight) : (int){0}; });
+#line 433 "baremetal_test.tuzo"
             kputdec(__tuzo_eh_tmp_10);
-#line 434 "baremetal_test.tuzo"
             kputs(" uid(arrow public)=");
+#line 434 "baremetal_test.tuzo"
             kputdec(w->uid);
-#line 435 "baremetal_test.tuzo"
             kputs("\n");
 #line 438 "baremetal_test.tuzo"
-            Metal__TurboWidget * tw = (Metal__TurboWidget *)({ NPObject *__tuzo_tmp_17 = ((NPObject *)(Metal__TurboWidget_alloc(&TUZO_CLASS_$_Metal__TurboWidget, __tuzo_sel_alloc))); __tuzo_tmp_17 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_17->isa->vtable)->init)(__tuzo_tmp_17, __tuzo_sel_init) : 0; });
-#line 439 "baremetal_test.tuzo"
-            ({ NPObject *__tuzo_tmp_18 = ((NPObject *)(tw)); __tuzo_tmp_18 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_18->isa->vtable)->setBoost_)(__tuzo_tmp_18, __tuzo_sel_setBoost_, 1000) : 0; });
-#line 440 "baremetal_test.tuzo"
-            ({ NPObject *__tuzo_tmp_19 = ((NPObject *)(tw)); __tuzo_tmp_19 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_19->isa->vtable)->setWeight_)(__tuzo_tmp_19, __tuzo_sel_setWeight_, 5) : 0; });
-#line 441 "baremetal_test.tuzo"
+            Metal__TurboWidget * tw = (Metal__TurboWidget *)({ NPObject *__tuzo_tmp_16 = ((NPObject *)(N_Metal$T_TurboWidget$CM_alloc$A_0(&TUZO_CLASS_$_Metal__TurboWidget, __tuzo_sel_alloc))); __tuzo_tmp_16 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_16->isa->vtable)->init)(__tuzo_tmp_16, __tuzo_sel_init) : 0; });
+            ({ NPObject *__tuzo_tmp_17 = ((NPObject *)(tw)); __tuzo_tmp_17 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_17->isa->vtable)->setBoost_)(__tuzo_tmp_17, __tuzo_sel_setBoost_, 1000) : 0; });
+            ({ NPObject *__tuzo_tmp_18 = ((NPObject *)(tw)); __tuzo_tmp_18 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_18->isa->vtable)->setWeight_)(__tuzo_tmp_18, __tuzo_sel_setWeight_, 5) : 0; });
             kputs("[N4] TurboWidget tag(super+boost)=");
+            __auto_type __tuzo_eh_tmp_11 = ({ NPObject *__tuzo_tmp_19 = ((NPObject *)(tw)); __tuzo_tmp_19 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_19->isa->vtable)->tag)(__tuzo_tmp_19, __tuzo_sel_tag) : (int){0}; });
 #line 442 "baremetal_test.tuzo"
-            __auto_type __tuzo_eh_tmp_11 = ({ NPObject *__tuzo_tmp_20 = ((NPObject *)(tw)); __tuzo_tmp_20 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_20->isa->vtable)->tag)(__tuzo_tmp_20, __tuzo_sel_tag) : (int){0}; });
             kputdec(__tuzo_eh_tmp_11);
-#line 443 "baremetal_test.tuzo"
             kputs("\n");
 #line 446 "baremetal_test.tuzo"
             kputs("[N5] poke id<Tagged>=");
+#line 446 "baremetal_test.tuzo"
             kputdec(poke_id_proto((NPObject *)w));
-#line 447 "baremetal_test.tuzo"
             kputs("\n");
 #line 450 "baremetal_test.tuzo"
-            Metal__Array * arr = (Metal__Array *)({ NPObject *__tuzo_tmp_21 = ((NPObject *)(Metal__Array_alloc(&TUZO_CLASS_$_Metal__Array, __tuzo_sel_alloc))); __tuzo_tmp_21 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_21->isa->vtable)->init)(__tuzo_tmp_21, __tuzo_sel_init) : 0; });
-#line 451 "baremetal_test.tuzo"
-            ({ NPObject *__tuzo_tmp_22 = ((NPObject *)(arr)); __tuzo_tmp_22 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_22->isa->vtable)->add_)(__tuzo_tmp_22, __tuzo_sel_add_, (NPObject *)(w)) : 0; });
-#line 452 "baremetal_test.tuzo"
-            ({ NPObject *__tuzo_tmp_23 = ((NPObject *)(arr)); __tuzo_tmp_23 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_23->isa->vtable)->add_)(__tuzo_tmp_23, __tuzo_sel_add_, (NPObject *)(tw)) : 0; });
-#line 453 "baremetal_test.tuzo"
+            Metal__Array * arr = (Metal__Array *)({ NPObject *__tuzo_tmp_20 = ((NPObject *)(N_Metal$T_Array$CM_alloc$A_0(&TUZO_CLASS_$_Metal__Array, __tuzo_sel_alloc))); __tuzo_tmp_20 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_20->isa->vtable)->init)(__tuzo_tmp_20, __tuzo_sel_init) : 0; });
+            ({ NPObject *__tuzo_tmp_21 = ((NPObject *)(arr)); __tuzo_tmp_21 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_21->isa->vtable)->add_)(__tuzo_tmp_21, __tuzo_sel_add_, (NPObject *)(w)) : 0; });
+            ({ NPObject *__tuzo_tmp_22 = ((NPObject *)(arr)); __tuzo_tmp_22 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_22->isa->vtable)->add_)(__tuzo_tmp_22, __tuzo_sel_add_, (NPObject *)(tw)) : 0; });
             kputs("[N6] for-in custom:");
-#line 454 "baremetal_test.tuzo"
             {
+#line 454 "baremetal_test.tuzo"
                 NPObject * __tuzo_fi = (NPObject *)arr;
-                for (unsigned long __tuzo_fi_i = 0;  (__tuzo_fi_i < ({ NPObject *__tuzo_tmp_24 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_24 ? ((unsigned (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_24->isa->vtable)->count)(__tuzo_tmp_24, __tuzo_sel_count) : (unsigned){0}; })); (__tuzo_fi_i)++) {
-                    NPObject * x = (NPObject *)(({ NPObject *__tuzo_tmp_25 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_25 ? ((NPObject * (*)(NPObject *, SEL, unsigned))((struct tuzo_vtable *)__tuzo_tmp_25->isa->vtable)->objectAtIndex_)(__tuzo_tmp_25, __tuzo_sel_objectAtIndex_, __tuzo_fi_i) : 0; }));
+#line 454 "baremetal_test.tuzo"
+                for (unsigned long __tuzo_fi_i = 0;  (__tuzo_fi_i < ({ NPObject *__tuzo_tmp_23 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_23 ? ((unsigned (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_23->isa->vtable)->count)(__tuzo_tmp_23, __tuzo_sel_count) : (unsigned){0}; })); (__tuzo_fi_i)++) {
+#line 454 "baremetal_test.tuzo"
+                    NPObject * x = (NPObject *)(({ NPObject *__tuzo_tmp_24 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_24 ? ((NPObject * (*)(NPObject *, SEL, unsigned))((struct tuzo_vtable *)__tuzo_tmp_24->isa->vtable)->objectAtIndex_)(__tuzo_tmp_24, __tuzo_sel_objectAtIndex_, __tuzo_fi_i) : 0; }));
+                    __auto_type __tuzo_eh_tmp_12 = ({ NPObject *__tuzo_tmp_25 = ((NPObject *)(x)); __tuzo_tmp_25 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_25->isa->vtable)->tag)(__tuzo_tmp_25, __tuzo_sel_tag) : (int){0}; });
 #line 455 "baremetal_test.tuzo"
-                    __auto_type __tuzo_eh_tmp_12 = ({ NPObject *__tuzo_tmp_26 = ((NPObject *)(x)); __tuzo_tmp_26 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_26->isa->vtable)->tag)(__tuzo_tmp_26, __tuzo_sel_tag) : (int){0}; });
                     kputdec(__tuzo_eh_tmp_12);
-#line 456 "baremetal_test.tuzo"
                     kputs(" ");
                 }
             }
 #line 458 "baremetal_test.tuzo"
             kputs("\n");
 #line 461 "baremetal_test.tuzo"
-            Metal__Err * e = (Metal__Err *)({ NPObject *__tuzo_tmp_27 = ((NPObject *)(Metal__Err_alloc(&TUZO_CLASS_$_Metal__Err, __tuzo_sel_alloc))); __tuzo_tmp_27 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_27->isa->vtable)->init)(__tuzo_tmp_27, __tuzo_sel_init) : 0; });
-#line 462 "baremetal_test.tuzo"
-            ({ NPObject *__tuzo_tmp_28 = ((NPObject *)(e)); __tuzo_tmp_28 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_28->isa->vtable)->setCode_)(__tuzo_tmp_28, __tuzo_sel_setCode_, 42) : 0; });
-#line 463 "baremetal_test.tuzo"
+            Metal__Err * e = (Metal__Err *)({ NPObject *__tuzo_tmp_26 = ((NPObject *)(N_Metal$T_Err$CM_alloc$A_0(&TUZO_CLASS_$_Metal__Err, __tuzo_sel_alloc))); __tuzo_tmp_26 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_26->isa->vtable)->init)(__tuzo_tmp_26, __tuzo_sel_init) : 0; });
+            ({ NPObject *__tuzo_tmp_27 = ((NPObject *)(e)); __tuzo_tmp_27 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_27->isa->vtable)->setCode_)(__tuzo_tmp_27, __tuzo_sel_setCode_, 42) : 0; });
             {
+#line 463 "baremetal_test.tuzo"
                 int __tuzo_eh_saved_13 = __tuzo_eh_flag;
 #line 1 "<tuzo-generated>"
                 __tuzo_eh_flag = 0;
 #line 463 "baremetal_test.tuzo"
                 int __tuzo_eh_done_13 = 0;
+#line 463 "baremetal_test.tuzo"
                 {
-#line 464 "baremetal_test.tuzo"
                     bump();
-#line 465 "baremetal_test.tuzo"
                     {
+#line 465 "baremetal_test.tuzo"
                         NPObject * __tuzo_eh_thrown_14 = (NPObject *)e;
 #line 1 "<tuzo-generated>"
                         __tuzo_eh_val = __tuzo_eh_thrown_14;
@@ -5668,47 +5702,46 @@ __attribute__((weak)) int main(void) {
                 }
 #line 463 "baremetal_test.tuzo"
                 if ((__tuzo_eh_flag == 1) && (__tuzo_eh_done_13 == 0)) {
+#line 463 "baremetal_test.tuzo"
                     if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_Metal__Err)) {
 #line 1 "<tuzo-generated>"
                         __tuzo_eh_done_13 = 1;
                         __tuzo_eh_flag = 0;
 #line 463 "baremetal_test.tuzo"
-                        Metal__Err * err = (Metal__Err *)__tuzo_eh_val;
+                        __attribute__((unused)) Metal__Err * err = (Metal__Err *)__tuzo_eh_val;
 #line 468 "baremetal_test.tuzo"
                         {
-#line 469 "baremetal_test.tuzo"
                             kputs("[N7] caught Err code=");
+                            __auto_type __tuzo_eh_tmp_15 = ({ NPObject *__tuzo_tmp_28 = ((NPObject *)(err)); __tuzo_tmp_28 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_28->isa->vtable)->errorCode)(__tuzo_tmp_28, __tuzo_sel_errorCode) : (int){0}; });
 #line 470 "baremetal_test.tuzo"
-                            __auto_type __tuzo_eh_tmp_15 = ({ NPObject *__tuzo_tmp_29 = ((NPObject *)(err)); __tuzo_tmp_29 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_29->isa->vtable)->errorCode)(__tuzo_tmp_29, __tuzo_sel_errorCode) : (int){0}; });
                             kputdec(__tuzo_eh_tmp_15);
-#line 471 "baremetal_test.tuzo"
                             kputs("\n");
                         }
                     }
                 }
 #line 463 "baremetal_test.tuzo"
                 if ((__tuzo_eh_flag == 1) && (__tuzo_eh_done_13 == 0)) {
+#line 463 "baremetal_test.tuzo"
                     if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_Metal__OtherErr)) {
 #line 1 "<tuzo-generated>"
                         __tuzo_eh_done_13 = 1;
                         __tuzo_eh_flag = 0;
 #line 463 "baremetal_test.tuzo"
-                        Metal__OtherErr * oe;
+                        __attribute__((unused)) Metal__OtherErr * oe;
 #line 473 "baremetal_test.tuzo"
                         {
-#line 474 "baremetal_test.tuzo"
                             kputs("[N7] wrong handler!\n");
                         }
                     }
                 }
 #line 463 "baremetal_test.tuzo"
                 {
+#line 463 "baremetal_test.tuzo"
                     int __tuzo_eh_saved_16 = __tuzo_eh_flag;
 #line 1 "<tuzo-generated>"
                     __tuzo_eh_flag = 0;
 #line 476 "baremetal_test.tuzo"
                     {
-#line 477 "baremetal_test.tuzo"
                         kputs("[N7] finally ran\n");
                     }
 #line 1 "<tuzo-generated>"
@@ -5720,29 +5753,27 @@ __attribute__((weak)) int main(void) {
                 {
 #line 481 "baremetal_test.tuzo"
                     kputs("[N7b] throws local=");
-#line 482 "baremetal_test.tuzo"
                     kputdec(local_catch(7, e));
 #line 1 "<tuzo-generated>"
                     if (__tuzo_eh_flag == 0) {
                         {
 #line 483 "baremetal_test.tuzo"
                             kputs("/");
-#line 484 "baremetal_test.tuzo"
                             kputdec(local_catch(-7, e));
 #line 1 "<tuzo-generated>"
                             if (__tuzo_eh_flag == 0) {
                                 {
 #line 485 "baremetal_test.tuzo"
                                     kputs(" (expect 21/-1)\n");
-#line 486 "baremetal_test.tuzo"
                                     {
+#line 486 "baremetal_test.tuzo"
                                         int __tuzo_eh_saved_17 = __tuzo_eh_flag;
 #line 1 "<tuzo-generated>"
                                         __tuzo_eh_flag = 0;
 #line 486 "baremetal_test.tuzo"
                                         int __tuzo_eh_done_17 = 0;
+#line 486 "baremetal_test.tuzo"
                                         {
-#line 487 "baremetal_test.tuzo"
                                             rethrow_err(e);
 #line 1 "<tuzo-generated>"
                                             if (__tuzo_eh_flag == 0) {
@@ -5754,20 +5785,19 @@ __attribute__((weak)) int main(void) {
                                         }
 #line 486 "baremetal_test.tuzo"
                                         if ((__tuzo_eh_flag == 1) && (__tuzo_eh_done_17 == 0)) {
+#line 486 "baremetal_test.tuzo"
                                             if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_Metal__Err)) {
 #line 1 "<tuzo-generated>"
                                                 __tuzo_eh_done_17 = 1;
                                                 __tuzo_eh_flag = 0;
 #line 486 "baremetal_test.tuzo"
-                                                Metal__Err * err2 = (Metal__Err *)__tuzo_eh_val;
+                                                __attribute__((unused)) Metal__Err * err2 = (Metal__Err *)__tuzo_eh_val;
 #line 490 "baremetal_test.tuzo"
                                                 {
-#line 491 "baremetal_test.tuzo"
                                                     kputs("[N7b] typed rethrow caught code=");
+                                                    __auto_type __tuzo_eh_tmp_18 = ({ NPObject *__tuzo_tmp_29 = ((NPObject *)(err2)); __tuzo_tmp_29 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_29->isa->vtable)->errorCode)(__tuzo_tmp_29, __tuzo_sel_errorCode) : (int){0}; });
 #line 492 "baremetal_test.tuzo"
-                                                    __auto_type __tuzo_eh_tmp_18 = ({ NPObject *__tuzo_tmp_30 = ((NPObject *)(err2)); __tuzo_tmp_30 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_30->isa->vtable)->errorCode)(__tuzo_tmp_30, __tuzo_sel_errorCode) : (int){0}; });
                                                     kputdec(__tuzo_eh_tmp_18);
-#line 493 "baremetal_test.tuzo"
                                                     kputs("\n");
                                                 }
                                             }
@@ -5779,26 +5809,27 @@ __attribute__((weak)) int main(void) {
                                         {
 #line 495 "baremetal_test.tuzo"
                                             {
+#line 495 "baremetal_test.tuzo"
                                                 int __tuzo_eh_saved_19 = __tuzo_eh_flag;
 #line 1 "<tuzo-generated>"
                                                 __tuzo_eh_flag = 0;
 #line 495 "baremetal_test.tuzo"
                                                 int __tuzo_eh_done_19 = 0;
+#line 495 "baremetal_test.tuzo"
                                                 {
-#line 496 "baremetal_test.tuzo"
                                                     bare_rethrow_err(e);
                                                 }
 #line 495 "baremetal_test.tuzo"
                                                 if ((__tuzo_eh_flag == 1) && (__tuzo_eh_done_19 == 0)) {
+#line 495 "baremetal_test.tuzo"
                                                     if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_Metal__Err)) {
 #line 1 "<tuzo-generated>"
                                                         __tuzo_eh_done_19 = 1;
                                                         __tuzo_eh_flag = 0;
 #line 495 "baremetal_test.tuzo"
-                                                        Metal__Err * err3;
+                                                        __attribute__((unused)) Metal__Err * err3;
 #line 498 "baremetal_test.tuzo"
                                                         {
-#line 499 "baremetal_test.tuzo"
                                                             kputs("[N7b] bare rethrow caught\n");
                                                         }
                                                     }
@@ -5810,16 +5841,12 @@ __attribute__((weak)) int main(void) {
                                                 {
 #line 503 "baremetal_test.tuzo"
                                                     SEL s = __tuzo_sel_setWeight_;
-#line 504 "baremetal_test.tuzo"
                                                     kputs("[N8] @selector built, tag via send=");
+                                                    __auto_type __tuzo_eh_tmp_20 = ({ NPObject *__tuzo_tmp_30 = ((NPObject *)(w)); __tuzo_tmp_30 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_30->isa->vtable)->tag)(__tuzo_tmp_30, __tuzo_sel_tag) : (int){0}; });
 #line 505 "baremetal_test.tuzo"
-                                                    __auto_type __tuzo_eh_tmp_20 = ({ NPObject *__tuzo_tmp_31 = ((NPObject *)(w)); __tuzo_tmp_31 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_31->isa->vtable)->tag)(__tuzo_tmp_31, __tuzo_sel_tag) : (int){0}; });
                                                     kputdec(__tuzo_eh_tmp_20);
-#line 506 "baremetal_test.tuzo"
                                                     kputs(" (sel non-null: ");
-#line 507 "baremetal_test.tuzo"
                                                     kputdec((s.name != 0) ? 1 : 0);
-#line 508 "baremetal_test.tuzo"
                                                     kputs(")\n");
 #line 511 "baremetal_test.tuzo"
                                                     struct __tuzo_byref_base {
@@ -5837,67 +5864,52 @@ __attribute__((weak)) int main(void) {
                                                     IntBin mix = (^int(int a, int b) { base.__forwarding->__value = (base.__forwarding->__value + a); return ((a * b) + base.__forwarding->__value); });
 #line 516 "baremetal_test.tuzo"
                                                     kputs("[N9] block(2,3)=");
-#line 517 "baremetal_test.tuzo"
                                                     kputdec(mix(2, 3));
 #line 1 "<tuzo-generated>"
                                                     if (__tuzo_eh_flag == 0) {
                                                         {
 #line 518 "baremetal_test.tuzo"
                                                             kputs(" base after=");
-#line 519 "baremetal_test.tuzo"
                                                             kputdec(base.__forwarding->__value);
-#line 520 "baremetal_test.tuzo"
                                                             kputs("\n");
 #line 523 "baremetal_test.tuzo"
                                                             int stored = 555;
-#line 524 "baremetal_test.tuzo"
-                                                            Box * box = (Box *)({ NPObject *__tuzo_tmp_32 = ((NPObject *)(({ NPObject *__tuzo_tmp_33 = ((NPObject *)(&TUZO_CLASS_$_Box_int_ptr)); __tuzo_tmp_33 ? Box_int_ptr_alloc(__tuzo_tmp_33, __tuzo_sel_alloc) : 0; }))); __tuzo_tmp_32 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_32->isa->vtable)->init)(__tuzo_tmp_32, __tuzo_sel_init) : 0; });
-#line 525 "baremetal_test.tuzo"
-                                                            ({ NPObject *__tuzo_tmp_34 = ((NPObject *)(box)); __tuzo_tmp_34 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_34->isa->vtable)->set_)(__tuzo_tmp_34, __tuzo_sel_set_, (NPObject *)(&stored)) : 0; });
-#line 526 "baremetal_test.tuzo"
+                                                            Box * box = (Box *)({ NPObject *__tuzo_tmp_31 = ((NPObject *)(({ NPObject *__tuzo_tmp_32 = ((NPObject *)(&TUZO_CLASS_$_Box_int_ptr)); __tuzo_tmp_32 ? T_Box_int_ptr$CM_alloc$A_0(__tuzo_tmp_32, __tuzo_sel_alloc) : 0; }))); __tuzo_tmp_31 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_31->isa->vtable)->init)(__tuzo_tmp_31, __tuzo_sel_init) : 0; });
+                                                            ({ NPObject *__tuzo_tmp_33 = ((NPObject *)(box)); __tuzo_tmp_33 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_33->isa->vtable)->set_)(__tuzo_tmp_33, __tuzo_sel_set_, (NPObject *)(&stored)) : 0; });
                                                             kputs("[N10] box value=");
+                                                            __auto_type __tuzo_eh_tmp_21 = ({ NPObject *__tuzo_tmp_34 = ((NPObject *)(box)); __tuzo_tmp_34 ? T_Box_int_ptr$IM_value$A_0(__tuzo_tmp_34, __tuzo_sel_value) : 0; });
 #line 527 "baremetal_test.tuzo"
-                                                            __auto_type __tuzo_eh_tmp_21 = ({ NPObject *__tuzo_tmp_35 = ((NPObject *)(box)); __tuzo_tmp_35 ? Box_int_ptr_value(__tuzo_tmp_35, __tuzo_sel_value) : 0; });
                                                             kputdec(*(int *)__tuzo_eh_tmp_21);
-#line 528 "baremetal_test.tuzo"
                                                             kputs("\n");
 #line 531 "baremetal_test.tuzo"
                                                             unsigned in1 = 21;
-    unsigned out1 = 0;
-    unsigned out2 = 0;
+                                                            unsigned out1 = 0;
+                                                            unsigned out2 = 0;
 #line 532 "baremetal_test.tuzo"
                                                             __asm__ __volatile__ ("mul %w0, %w1, %w1" : "=r"(out1) : "r"(in1) : );
-#line 533 "baremetal_test.tuzo"
                                                             __asm__ __volatile__ ("add %w[result], %w[a], %w[b]" : [result] "=r"(out2) : [a] "r"(in1), [b] "r"(in1) : );
 #line 536 "baremetal_test.tuzo"
                                                             kputs("[A1] inline mul=");
+#line 536 "baremetal_test.tuzo"
                                                             kputdec((int)out1);
-#line 537 "baremetal_test.tuzo"
                                                             kputs(" named add=");
+#line 537 "baremetal_test.tuzo"
                                                             kputdec((int)out2);
-#line 538 "baremetal_test.tuzo"
                                                             kputs("\n");
 #line 540 "baremetal_test.tuzo"
                                                             unsigned rv = asm_rotr32(4026531855U, 4);
-#line 541 "baremetal_test.tuzo"
                                                             kputs("[A2] ext asm rotr(0xF000000F,4)=");
-#line 542 "baremetal_test.tuzo"
                                                             kputhex(rv);
-#line 543 "baremetal_test.tuzo"
                                                             kputs("\n");
 #line 545 "baremetal_test.tuzo"
                                                             int goto_val = 5;
-#line 546 "baremetal_test.tuzo"
                                                             __asm__ goto ("cmp %w0, #5; b.eq %l1" :  : "r"(goto_val) : "cc" : asm_hit);
-#line 547 "baremetal_test.tuzo"
                                                             kputs("[A3] asm goto: not taken\n");
 #line 1 "<tuzo-generated>"
                                                             tuzo_release((struct NPObject *)box);
 #line 548 "baremetal_test.tuzo"
                                                             goto skip_hit;
-#line 549 "baremetal_test.tuzo"
 asm_hit:
-#line 550 "baremetal_test.tuzo"
                                                             kputs("[A3] asm goto: TAKEN (wrong branch!)\n");
 #line 1 "<tuzo-generated>"
                                                             tuzo_release((struct NPObject *)box);
@@ -5905,53 +5917,43 @@ asm_hit:
                                                             goto skip_hit;
 #line 553 "baremetal_test.tuzo"
 skip_hit:
-#line 554 "baremetal_test.tuzo"
                                                             kputs("[A3] asm goto done\n");
 #line 557 "baremetal_test.tuzo"
                                                             IntFn f1 = &asm_square;
-#line 558 "baremetal_test.tuzo"
                                                             kputs("[A4] fnptr asm_square(9)=");
-#line 559 "baremetal_test.tuzo"
                                                             kputdec(f1(9));
 #line 1 "<tuzo-generated>"
                                                             if (__tuzo_eh_flag == 0) {
                                                                 {
 #line 560 "baremetal_test.tuzo"
                                                                     kputs(" add3(1,2,3)=");
-#line 561 "baremetal_test.tuzo"
                                                                     kputdec(asm_add3(1, 2, 3));
-#line 562 "baremetal_test.tuzo"
                                                                     kputs("\n");
 #line 565 "baremetal_test.tuzo"
                                                                     {
-                                                                        __attribute__((cleanup(tuzo_syncAutoCleanup)))                                                                         long __tuzo_sync_2 = tuzo_syncLock((void *)w);
+#line 565 "baremetal_test.tuzo"
+                                                                        __attribute__((cleanup(tuzo_syncAutoCleanup))) long __tuzo_sync_2 = tuzo_syncLock((void *)w);
+                                                                        __auto_type __tuzo_eh_tmp_22 = ({ NPObject *__tuzo_tmp_35 = ((NPObject *)(w)); __tuzo_tmp_35 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_35->isa->vtable)->weight)(__tuzo_tmp_35, __tuzo_sel_weight) : (int){0}; });
 #line 566 "baremetal_test.tuzo"
-                                                                        __auto_type __tuzo_eh_tmp_22 = ({ NPObject *__tuzo_tmp_36 = ((NPObject *)(w)); __tuzo_tmp_36 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_36->isa->vtable)->weight)(__tuzo_tmp_36, __tuzo_sel_weight) : (int){0}; });
-                                                                        ({ NPObject *__tuzo_tmp_37 = ((NPObject *)(w)); __tuzo_tmp_37 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_37->isa->vtable)->setWeight_)(__tuzo_tmp_37, __tuzo_sel_setWeight_, (__tuzo_eh_tmp_22 + 1)) : 0; });
+                                                                        ({ NPObject *__tuzo_tmp_36 = ((NPObject *)(w)); __tuzo_tmp_36 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_36->isa->vtable)->setWeight_)(__tuzo_tmp_36, __tuzo_sel_setWeight_, (__tuzo_eh_tmp_22 + 1)) : 0; });
                                                                     }
-#line 568 "baremetal_test.tuzo"
                                                                     kputs("[M1] synchronized weight=");
+                                                                    __auto_type __tuzo_eh_tmp_23 = ({ NPObject *__tuzo_tmp_37 = ((NPObject *)(w)); __tuzo_tmp_37 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_37->isa->vtable)->weight)(__tuzo_tmp_37, __tuzo_sel_weight) : (int){0}; });
 #line 569 "baremetal_test.tuzo"
-                                                                    __auto_type __tuzo_eh_tmp_23 = ({ NPObject *__tuzo_tmp_38 = ((NPObject *)(w)); __tuzo_tmp_38 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_38->isa->vtable)->weight)(__tuzo_tmp_38, __tuzo_sel_weight) : (int){0}; });
                                                                     kputdec(__tuzo_eh_tmp_23);
-#line 570 "baremetal_test.tuzo"
                                                                     kputs("\n");
 #line 572 "baremetal_test.tuzo"
                                                                     {
-#line 573 "baremetal_test.tuzo"
-                                                                        Metal__Widget * m = (Metal__Widget *)({ NPObject *__tuzo_tmp_39 = ((NPObject *)(Metal__Widget_alloc(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_39 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_39->isa->vtable)->init)(__tuzo_tmp_39, __tuzo_sel_init) : 0; });
-#line 574 "baremetal_test.tuzo"
-                                                                        ({ NPObject *__tuzo_tmp_40 = ((NPObject *)(m)); __tuzo_tmp_40 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_40->isa->vtable)->retain)(__tuzo_tmp_40, __tuzo_sel_retain) : 0; });
-#line 575 "baremetal_test.tuzo"
+                                                                        Metal__Widget * m = (Metal__Widget *)({ NPObject *__tuzo_tmp_38 = ((NPObject *)(N_Metal$T_Widget$CM_alloc$A_0(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_38 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_38->isa->vtable)->init)(__tuzo_tmp_38, __tuzo_sel_init) : 0; });
+                                                                        ({ NPObject *__tuzo_tmp_39 = ((NPObject *)(m)); __tuzo_tmp_39 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_39->isa->vtable)->retain)(__tuzo_tmp_39, __tuzo_sel_retain) : 0; });
                                                                         kputs("[M2] noarc manual rc=");
+#line 575 "baremetal_test.tuzo"
                                                                         kputdec((((int)m->uid * 0) + 1));
+#line 575 "baremetal_test.tuzo"
                                                                         kputs(" (alive)\n");
-#line 576 "baremetal_test.tuzo"
+                                                                        ({ NPObject *__tuzo_tmp_40 = ((NPObject *)(m)); __tuzo_tmp_40 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_40->isa->vtable)->release)(__tuzo_tmp_40, __tuzo_sel_release) : 0; });
                                                                         ({ NPObject *__tuzo_tmp_41 = ((NPObject *)(m)); __tuzo_tmp_41 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_41->isa->vtable)->release)(__tuzo_tmp_41, __tuzo_sel_release) : 0; });
-#line 577 "baremetal_test.tuzo"
-                                                                        ({ NPObject *__tuzo_tmp_42 = ((NPObject *)(m)); __tuzo_tmp_42 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_42->isa->vtable)->release)(__tuzo_tmp_42, __tuzo_sel_release) : 0; });
                                                                     }
-#line 579 "baremetal_test.tuzo"
                                                                     kputs("[M2] noarc survived\n");
 #line 581 "baremetal_test.tuzo"
                                                                     {
@@ -5959,11 +5961,8 @@ skip_hit:
                                                                         tuzo_autoreleasepool_t * __tuzo_pool = tuzo_autoreleasepoolPush();
 #line 585 "baremetal_test.tuzo"
                                                                         {
-#line 586 "baremetal_test.tuzo"
-                                                                            Metal__Widget * tmp = (Metal__Widget *)({ NPObject *__tuzo_tmp_43 = ((NPObject *)(Metal__Widget_alloc(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_43 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_43->isa->vtable)->init)(__tuzo_tmp_43, __tuzo_sel_init) : 0; });
-#line 587 "baremetal_test.tuzo"
-                                                                            ({ NPObject *__tuzo_tmp_44 = ((NPObject *)(tmp)); __tuzo_tmp_44 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_44->isa->vtable)->autorelease)(__tuzo_tmp_44, __tuzo_sel_autorelease) : 0; });
-#line 588 "baremetal_test.tuzo"
+                                                                            Metal__Widget * tmp = (Metal__Widget *)({ NPObject *__tuzo_tmp_42 = ((NPObject *)(N_Metal$T_Widget$CM_alloc$A_0(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_42 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_42->isa->vtable)->init)(__tuzo_tmp_42, __tuzo_sel_init) : 0; });
+                                                                            ({ NPObject *__tuzo_tmp_43 = ((NPObject *)(tmp)); __tuzo_tmp_43 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_43->isa->vtable)->autorelease)(__tuzo_tmp_43, __tuzo_sel_autorelease) : 0; });
                                                                             kputs("[M3] autoreleased obj in pool\n");
                                                                         }
 #line 1 "<tuzo-generated>"
@@ -5973,65 +5972,52 @@ skip_hit:
                                                                     kputs("[M3] pool popped\n");
 #line 594 "baremetal_test.tuzo"
                                                                     Metal__Ghost * ghost = (Metal__Ghost *)0;
-#line 595 "baremetal_test.tuzo"
-                                                                    int dead = ({ NPObject *__tuzo_tmp_45 = ((NPObject *)(ghost)); __tuzo_tmp_45 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_45->isa->vtable)->tag)(__tuzo_tmp_45, __tuzo_sel_tag) : (int){0}; });
-#line 596 "baremetal_test.tuzo"
+                                                                    int dead = ({ NPObject *__tuzo_tmp_44 = ((NPObject *)(ghost)); __tuzo_tmp_44 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_44->isa->vtable)->tag)(__tuzo_tmp_44, __tuzo_sel_tag) : (int){0}; });
                                                                     kputs("[N8b] msg to nil →");
+#line 596 "baremetal_test.tuzo"
                                                                     kputdec(dead);
+#line 596 "baremetal_test.tuzo"
                                                                     kputs("\n");
 #line 598 "baremetal_test.tuzo"
                                                                     kputs("[N8c] w resp tag=");
-#line 599 "baremetal_test.tuzo"
                                                                     __auto_type __tuzo_eh_tmp_24 = tuzo_resp_tag((NPObject *)w);
+#line 599 "baremetal_test.tuzo"
                                                                     kputdec(__tuzo_eh_tmp_24 ? 1 : 0);
-#line 600 "baremetal_test.tuzo"
                                                                     kputs(" w resp missing=");
-#line 601 "baremetal_test.tuzo"
                                                                     __auto_type __tuzo_eh_tmp_25 = 0;
+#line 601 "baremetal_test.tuzo"
                                                                     kputdec(__tuzo_eh_tmp_25 ? 1 : 0);
-#line 602 "baremetal_test.tuzo"
                                                                     kputs(" nil resp=");
-#line 603 "baremetal_test.tuzo"
                                                                     __auto_type __tuzo_eh_tmp_26 = tuzo_resp_tag((NPObject *)ghost);
+#line 603 "baremetal_test.tuzo"
                                                                     kputdec(__tuzo_eh_tmp_26 ? 1 : 0);
-#line 604 "baremetal_test.tuzo"
                                                                     kputs("\n");
 #line 607 "baremetal_test.tuzo"
                                                                     __typeof__(in1) t2 = (in1 * 2);
-#line 608 "baremetal_test.tuzo"
                                                                     int biased = __builtin_expect((t2 > 40), 1);
 #line 1 "<tuzo-generated>"
                                                                     if (__tuzo_eh_flag == 0) {
                                                                         {
 #line 609 "baremetal_test.tuzo"
                                                                             kputs("[C7] typeof+expect=");
-#line 610 "baremetal_test.tuzo"
                                                                             kputdec((int)t2);
-#line 611 "baremetal_test.tuzo"
                                                                             kputs("/");
-#line 612 "baremetal_test.tuzo"
                                                                             kputdec(biased);
-#line 613 "baremetal_test.tuzo"
                                                                             kputs(" sizeof(struct Ops)=");
-#line 614 "baremetal_test.tuzo"
                                                                             kputdec((int)sizeof(struct Ops));
-#line 615 "baremetal_test.tuzo"
                                                                             kputs(" bump()=");
-#line 616 "baremetal_test.tuzo"
                                                                             kputdec(bump());
-#line 617 "baremetal_test.tuzo"
                                                                             kputs("\n");
 #line 620 "baremetal_test.tuzo"
                                                                             kputs("[N11] poke_tag(w)=");
-#line 621 "baremetal_test.tuzo"
                                                                             kputdec(poke_tag(w));
-#line 622 "baremetal_test.tuzo"
                                                                             kputs("\n");
 #line 625 "baremetal_test.tuzo"
                                                                             __auto_type __tuzo_eh_tmp_27 = &TUZO_CLASS_$_Metal__Widget;
-                                                                            __auto_type __tuzo_eh_tmp_28 = ({ NPObject *__tuzo_tmp_46 = ((NPObject *)(w)); __tuzo_tmp_46 ? ((_Bool (*)(NPObject *, SEL, NPClass *))((struct tuzo_vtable *)__tuzo_tmp_46->isa->vtable)->isKindOfClass_)(__tuzo_tmp_46, __tuzo_sel_isKindOfClass_, (NPClass *)(__tuzo_eh_tmp_27)) : (_Bool){0}; });
+#line 625 "baremetal_test.tuzo"
+                                                                            __auto_type __tuzo_eh_tmp_28 = ({ NPObject *__tuzo_tmp_45 = ((NPObject *)(w)); __tuzo_tmp_45 ? ((_Bool (*)(NPObject *, SEL, NPClass *))((struct tuzo_vtable *)__tuzo_tmp_45->isa->vtable)->isKindOfClass_)(__tuzo_tmp_45, __tuzo_sel_isKindOfClass_, (NPClass *)(__tuzo_eh_tmp_27)) : (_Bool){0}; });
+#line 625 "baremetal_test.tuzo"
                                                                             if (__tuzo_eh_tmp_28) {
-#line 626 "baremetal_test.tuzo"
                                                                                 kputs("[R1] isKindOfClass OK\n");
                                                                             }
                                                                             else {
@@ -6040,9 +6026,10 @@ skip_hit:
                                                                             }
 #line 629 "baremetal_test.tuzo"
                                                                             __auto_type __tuzo_eh_tmp_29 = &TUZO_CLASS_$_Metal__TurboWidget;
-                                                                            __auto_type __tuzo_eh_tmp_30 = ({ NPObject *__tuzo_tmp_47 = ((NPObject *)(w)); __tuzo_tmp_47 ? ((_Bool (*)(NPObject *, SEL, NPClass *))((struct tuzo_vtable *)__tuzo_tmp_47->isa->vtable)->isKindOfClass_)(__tuzo_tmp_47, __tuzo_sel_isKindOfClass_, (NPClass *)(__tuzo_eh_tmp_29)) : (_Bool){0}; });
+#line 629 "baremetal_test.tuzo"
+                                                                            __auto_type __tuzo_eh_tmp_30 = ({ NPObject *__tuzo_tmp_46 = ((NPObject *)(w)); __tuzo_tmp_46 ? ((_Bool (*)(NPObject *, SEL, NPClass *))((struct tuzo_vtable *)__tuzo_tmp_46->isa->vtable)->isKindOfClass_)(__tuzo_tmp_46, __tuzo_sel_isKindOfClass_, (NPClass *)(__tuzo_eh_tmp_29)) : (_Bool){0}; });
+#line 629 "baremetal_test.tuzo"
                                                                             if (__tuzo_eh_tmp_30) {
-#line 630 "baremetal_test.tuzo"
                                                                                 kputs("[R2] isKindOfClass(sub) FAIL\n");
                                                                             }
                                                                             else {
@@ -6050,19 +6037,21 @@ skip_hit:
                                                                                 kputs("[R2] isKindOfClass(sub) correctly NO\n");
                                                                             }
 #line 633 "baremetal_test.tuzo"
-                                                                            __auto_type __tuzo_eh_tmp_31 = ({ NPObject *__tuzo_tmp_48 = ((NPObject *)(w)); __tuzo_tmp_48 ? ((_Bool (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_48->isa->vtable)->isEqual_)(__tuzo_tmp_48, __tuzo_sel_isEqual_, (NPObject *)(w)) : (_Bool){0}; });
+                                                                            __auto_type __tuzo_eh_tmp_31 = ({ NPObject *__tuzo_tmp_47 = ((NPObject *)(w)); __tuzo_tmp_47 ? ((_Bool (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_47->isa->vtable)->isEqual_)(__tuzo_tmp_47, __tuzo_sel_isEqual_, (NPObject *)(w)) : (_Bool){0}; });
+#line 633 "baremetal_test.tuzo"
                                                                             if (__tuzo_eh_tmp_31) {
+#line 633 "baremetal_test.tuzo"
                                                                                 kputs("[R3] isEqual self OK\n");
                                                                             }
                                                                             else {
 #line 634 "baremetal_test.tuzo"
                                                                                 kputs("[R3] isEqual FAIL\n");
                                                                             }
-#line 636 "baremetal_test.tuzo"
                                                                             __block Metal__Widget * __attribute__((cleanup(tuzo_weakAutoCleanup))) wweak = w;
                                                                             tuzo_weakRegister((NPObject **)&wweak, (NPObject *)w);
 #line 637 "baremetal_test.tuzo"
                                                                             if (wweak) {
+#line 637 "baremetal_test.tuzo"
                                                                                 kputs("[R4] __weak alias OK\n");
                                                                             }
                                                                             else {
@@ -6070,87 +6059,61 @@ skip_hit:
                                                                                 kputs("[R4] __weak FAIL\n");
                                                                             }
 #line 643 "baremetal_test.tuzo"
-                                                                            (void)(long)tuzo_task_await(tuzo_async_block_0((NPObject *)0));
+                                                                            (void)(long)tuzo_task_await_consume(tuzo_async_block_0((NPObject *)0));
 #line 649 "baremetal_test.tuzo"
                                                                             defer_order();
-#line 650 "baremetal_test.tuzo"
                                                                             kputs("[D3] defer_return(5)=");
-#line 651 "baremetal_test.tuzo"
                                                                             kputdec(defer_return(5));
-#line 652 "baremetal_test.tuzo"
                                                                             kputs("\n");
 #line 655 "baremetal_test.tuzo"
                                                                             int nn_a = 40;
-    int nn_b = 2;
+                                                                            int nn_b = 2;
 #line 656 "baremetal_test.tuzo"
                                                                             kputs("[C9] nn_sum(40,2)=");
-#line 657 "baremetal_test.tuzo"
                                                                             kputdec(nn_sum(&nn_a, &nn_b));
-#line 658 "baremetal_test.tuzo"
                                                                             kputs(" nn_sum(40,0)=");
-#line 659 "baremetal_test.tuzo"
                                                                             kputdec(nn_sum(&nn_a, 0));
-#line 660 "baremetal_test.tuzo"
                                                                             int nullable = 5;
-#line 661 "baremetal_test.tuzo"
                                                                             kputs(" int nullable=");
-#line 662 "baremetal_test.tuzo"
                                                                             kputdec(nullable);
-#line 663 "baremetal_test.tuzo"
                                                                             kputs("\n");
 #line 666 "baremetal_test.tuzo"
                                                                             kputs("[C10] mode_name2(TURBO)=");
-#line 667 "baremetal_test.tuzo"
                                                                             kputs(mode_name2(MODE_TURBO));
-#line 668 "baremetal_test.tuzo"
                                                                             int in = 6;
-#line 669 "baremetal_test.tuzo"
                                                                             kputs(" in*7=");
-#line 670 "baremetal_test.tuzo"
                                                                             kputdec((in * 7));
-#line 671 "baremetal_test.tuzo"
                                                                             kputs("\n");
 #line 674 "baremetal_test.tuzo"
                                                                             int bm_arr[8];
-#line 675 "baremetal_test.tuzo"
                                                                             bm_arr[0] = 3;
-#line 676 "baremetal_test.tuzo"
                                                                             kputs("[C11] bm_arr[0]=");
-#line 677 "baremetal_test.tuzo"
                                                                             kputdec(bm_arr[0]);
-#line 678 "baremetal_test.tuzo"
                                                                             kputs(" (the BM_TAG #define line must be absent from the generated C)\n");
 #line 681 "baremetal_test.tuzo"
                                                                             pattern_scalar(42);
-#line 682 "baremetal_test.tuzo"
                                                                             pattern_scalar(7);
-#line 683 "baremetal_test.tuzo"
                                                                             pattern_scalar(999);
 #line 686 "baremetal_test.tuzo"
-                                                                            Animal * pet = (Animal *)({ NPObject *__tuzo_tmp_49 = ((NPObject *)(Animal_alloc(&TUZO_CLASS_$_Animal, __tuzo_sel_alloc))); __tuzo_tmp_49 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_49->isa->vtable)->init)(__tuzo_tmp_49, __tuzo_sel_init) : 0; });
-#line 687 "baremetal_test.tuzo"
-                                                                            ({ NPObject *__tuzo_tmp_50 = ((NPObject *)(pet)); __tuzo_tmp_50 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_50->isa->vtable)->setVoice_)(__tuzo_tmp_50, __tuzo_sel_setVoice_, 5) : 0; });
-#line 688 "baremetal_test.tuzo"
-                                                                            Dog * rex = (Dog *)({ NPObject *__tuzo_tmp_51 = ((NPObject *)(Dog_alloc(&TUZO_CLASS_$_Dog, __tuzo_sel_alloc))); __tuzo_tmp_51 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_51->isa->vtable)->init)(__tuzo_tmp_51, __tuzo_sel_init) : 0; });
-#line 689 "baremetal_test.tuzo"
-                                                                            ({ NPObject *__tuzo_tmp_52 = ((NPObject *)(rex)); __tuzo_tmp_52 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_52->isa->vtable)->setVoice_)(__tuzo_tmp_52, __tuzo_sel_setVoice_, 11) : 0; });
-#line 690 "baremetal_test.tuzo"
+                                                                            Animal * pet = (Animal *)({ NPObject *__tuzo_tmp_48 = ((NPObject *)(T_Animal$CM_alloc$A_0(&TUZO_CLASS_$_Animal, __tuzo_sel_alloc))); __tuzo_tmp_48 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_48->isa->vtable)->init)(__tuzo_tmp_48, __tuzo_sel_init) : 0; });
+                                                                            ({ NPObject *__tuzo_tmp_49 = ((NPObject *)(pet)); __tuzo_tmp_49 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_49->isa->vtable)->setVoice_)(__tuzo_tmp_49, __tuzo_sel_setVoice_, 5) : 0; });
+                                                                            Dog * rex = (Dog *)({ NPObject *__tuzo_tmp_50 = ((NPObject *)(T_Dog$CM_alloc$A_0(&TUZO_CLASS_$_Dog, __tuzo_sel_alloc))); __tuzo_tmp_50 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_50->isa->vtable)->init)(__tuzo_tmp_50, __tuzo_sel_init) : 0; });
+                                                                            ({ NPObject *__tuzo_tmp_51 = ((NPObject *)(rex)); __tuzo_tmp_51 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_51->isa->vtable)->setVoice_)(__tuzo_tmp_51, __tuzo_sel_setVoice_, 11) : 0; });
                                                                             pattern_obj((NPObject *)rex);
-#line 691 "baremetal_test.tuzo"
                                                                             pattern_obj((NPObject *)pet);
-#line 692 "baremetal_test.tuzo"
                                                                             pattern_obj((NPObject *)w);
 #line 695 "baremetal_test.tuzo"
                                                                             kputs("[N12] for-in typed:");
-#line 696 "baremetal_test.tuzo"
                                                                             {
+#line 696 "baremetal_test.tuzo"
                                                                                 NPObject * __tuzo_fi = (NPObject *)arr;
-                                                                                for (unsigned long __tuzo_fi_i = 0;  (__tuzo_fi_i < ({ NPObject *__tuzo_tmp_53 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_53 ? ((unsigned (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_53->isa->vtable)->count)(__tuzo_tmp_53, __tuzo_sel_count) : (unsigned){0}; })); (__tuzo_fi_i)++) {
-                                                                                    Metal__Widget * item = (Metal__Widget *)({ NPObject *__tuzo_tmp_54 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_54 ? ((NPObject * (*)(NPObject *, SEL, unsigned))((struct tuzo_vtable *)__tuzo_tmp_54->isa->vtable)->objectAtIndex_)(__tuzo_tmp_54, __tuzo_sel_objectAtIndex_, __tuzo_fi_i) : 0; });
+#line 696 "baremetal_test.tuzo"
+                                                                                for (unsigned long __tuzo_fi_i = 0;  (__tuzo_fi_i < ({ NPObject *__tuzo_tmp_52 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_52 ? ((unsigned (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_52->isa->vtable)->count)(__tuzo_tmp_52, __tuzo_sel_count) : (unsigned){0}; })); (__tuzo_fi_i)++) {
+#line 696 "baremetal_test.tuzo"
+                                                                                    Metal__Widget * item = (Metal__Widget *)({ NPObject *__tuzo_tmp_53 = ((NPObject *)(__tuzo_fi)); __tuzo_tmp_53 ? ((NPObject * (*)(NPObject *, SEL, unsigned))((struct tuzo_vtable *)__tuzo_tmp_53->isa->vtable)->objectAtIndex_)(__tuzo_tmp_53, __tuzo_sel_objectAtIndex_, __tuzo_fi_i) : 0; });
+                                                                                    __auto_type __tuzo_eh_tmp_32 = ({ NPObject *__tuzo_tmp_54 = ((NPObject *)(item)); __tuzo_tmp_54 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_54->isa->vtable)->tag)(__tuzo_tmp_54, __tuzo_sel_tag) : (int){0}; });
 #line 697 "baremetal_test.tuzo"
-                                                                                    __auto_type __tuzo_eh_tmp_32 = ({ NPObject *__tuzo_tmp_55 = ((NPObject *)(item)); __tuzo_tmp_55 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_55->isa->vtable)->tag)(__tuzo_tmp_55, __tuzo_sel_tag) : (int){0}; });
                                                                                     kputdec(__tuzo_eh_tmp_32);
-#line 698 "baremetal_test.tuzo"
                                                                                     kputs(" ");
                                                                                 }
                                                                             }
@@ -6158,26 +6121,23 @@ skip_hit:
                                                                             kputs("\n");
 #line 703 "baremetal_test.tuzo"
                                                                             kputs("[M4] sync early=");
-#line 704 "baremetal_test.tuzo"
                                                                             kputdec(sync_early(w));
-#line 705 "baremetal_test.tuzo"
                                                                             kputdec(sync_early(w));
-#line 706 "baremetal_test.tuzo"
                                                                             kputs(" (relock survived)\n");
 #line 709 "baremetal_test.tuzo"
-                                                                            Metal__SubErr * se = (Metal__SubErr *)({ NPObject *__tuzo_tmp_56 = ((NPObject *)(Metal__SubErr_alloc(&TUZO_CLASS_$_Metal__SubErr, __tuzo_sel_alloc))); __tuzo_tmp_56 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_56->isa->vtable)->init)(__tuzo_tmp_56, __tuzo_sel_init) : 0; });
-#line 710 "baremetal_test.tuzo"
-                                                                            ({ NPObject *__tuzo_tmp_57 = ((NPObject *)(se)); __tuzo_tmp_57 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_57->isa->vtable)->setCode_)(__tuzo_tmp_57, __tuzo_sel_setCode_, 99) : 0; });
-#line 711 "baremetal_test.tuzo"
+                                                                            Metal__SubErr * se = (Metal__SubErr *)({ NPObject *__tuzo_tmp_55 = ((NPObject *)(N_Metal$T_SubErr$CM_alloc$A_0(&TUZO_CLASS_$_Metal__SubErr, __tuzo_sel_alloc))); __tuzo_tmp_55 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_55->isa->vtable)->init)(__tuzo_tmp_55, __tuzo_sel_init) : 0; });
+                                                                            ({ NPObject *__tuzo_tmp_56 = ((NPObject *)(se)); __tuzo_tmp_56 ? ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_56->isa->vtable)->setCode_)(__tuzo_tmp_56, __tuzo_sel_setCode_, 99) : 0; });
                                                                             {
+#line 711 "baremetal_test.tuzo"
                                                                                 int __tuzo_eh_saved_33 = __tuzo_eh_flag;
 #line 1 "<tuzo-generated>"
                                                                                 __tuzo_eh_flag = 0;
 #line 711 "baremetal_test.tuzo"
                                                                                 int __tuzo_eh_done_33 = 0;
+#line 711 "baremetal_test.tuzo"
                                                                                 {
-#line 712 "baremetal_test.tuzo"
                                                                                     {
+#line 712 "baremetal_test.tuzo"
                                                                                         NPObject * __tuzo_eh_thrown_34 = (NPObject *)se;
 #line 1 "<tuzo-generated>"
                                                                                         __tuzo_eh_val = __tuzo_eh_thrown_34;
@@ -6194,20 +6154,19 @@ skip_hit:
                                                                                 }
 #line 711 "baremetal_test.tuzo"
                                                                                 if ((__tuzo_eh_flag == 1) && (__tuzo_eh_done_33 == 0)) {
+#line 711 "baremetal_test.tuzo"
                                                                                     if (__tuzo_eh_isa((NPObject *)__tuzo_eh_val, &TUZO_CLASS_$_Metal__Err)) {
 #line 1 "<tuzo-generated>"
                                                                                         __tuzo_eh_done_33 = 1;
                                                                                         __tuzo_eh_flag = 0;
 #line 711 "baremetal_test.tuzo"
-                                                                                        Metal__Err * err4 = (Metal__Err *)__tuzo_eh_val;
+                                                                                        __attribute__((unused)) Metal__Err * err4 = (Metal__Err *)__tuzo_eh_val;
 #line 715 "baremetal_test.tuzo"
                                                                                         {
-#line 716 "baremetal_test.tuzo"
                                                                                             kputs("[N13] parent catch code=");
+                                                                                            __auto_type __tuzo_eh_tmp_35 = ({ NPObject *__tuzo_tmp_57 = ((NPObject *)(err4)); __tuzo_tmp_57 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_57->isa->vtable)->errorCode)(__tuzo_tmp_57, __tuzo_sel_errorCode) : (int){0}; });
 #line 717 "baremetal_test.tuzo"
-                                                                                            __auto_type __tuzo_eh_tmp_35 = ({ NPObject *__tuzo_tmp_58 = ((NPObject *)(err4)); __tuzo_tmp_58 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_58->isa->vtable)->errorCode)(__tuzo_tmp_58, __tuzo_sel_errorCode) : (int){0}; });
                                                                                             kputdec(__tuzo_eh_tmp_35);
-#line 718 "baremetal_test.tuzo"
                                                                                             kputs("\n");
                                                                                         }
                                                                                     }
@@ -6218,26 +6177,15 @@ skip_hit:
                                                                             if (__tuzo_eh_flag == 0) {
                                                                                 {
 #line 725 "baremetal_test.tuzo"
-                                                                                    (void)(long)tuzo_task_await(tuzo_async_block_1((NPObject *)0));
+                                                                                    (void)(long)tuzo_task_await_consume(tuzo_async_block_1((NPObject *)0));
 #line 731 "baremetal_test.tuzo"
                                                                                     {
-#line 732 "baremetal_test.tuzo"
-                                                                                        Metal__Widget * src = (Metal__Widget *)({ NPObject *__tuzo_tmp_59 = ((NPObject *)(Metal__Widget_alloc(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_59 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_59->isa->vtable)->init)(__tuzo_tmp_59, __tuzo_sel_init) : 0; });
-#line 733 "baremetal_test.tuzo"
+                                                                                        Metal__Widget * src = (Metal__Widget *)({ NPObject *__tuzo_tmp_58 = ((NPObject *)(N_Metal$T_Widget$CM_alloc$A_0(&TUZO_CLASS_$_Metal__Widget, __tuzo_sel_alloc))); __tuzo_tmp_58 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_58->isa->vtable)->init)(__tuzo_tmp_58, __tuzo_sel_init) : 0; });
                                                                                         __block Metal__Widget * __attribute__((cleanup(tuzo_weakAutoCleanup))) wz;
-#line 734 "baremetal_test.tuzo"
-                                                                                        {
-                                                                                            __auto_type __tuzo_weak_val_3 = src;
-                                                                                            tuzo_weakUnregister((NPObject **)&wz);
-                                                                                            wz = __tuzo_weak_val_3;
-                                                                                            tuzo_weakRegister((NPObject **)&wz, (NPObject *)__tuzo_weak_val_3);
-                                                                                        }
-#line 735 "baremetal_test.tuzo"
+                                                                                        wz = src;
                                                                                         if (wz)                                                                                         kputs("[R6] weak assign alias OK\n");
                                                                                         else                                                                                         kputs("[R6] weak assign FAIL\n");
-#line 737 "baremetal_test.tuzo"
-                                                                                        ({ NPObject *__tuzo_tmp_60 = ((NPObject *)(src)); __tuzo_tmp_60 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_60->isa->vtable)->release)(__tuzo_tmp_60, __tuzo_sel_release) : 0; });
-#line 738 "baremetal_test.tuzo"
+                                                                                        ({ NPObject *__tuzo_tmp_59 = ((NPObject *)(src)); __tuzo_tmp_59 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_59->isa->vtable)->release)(__tuzo_tmp_59, __tuzo_sel_release) : 0; });
                                                                                         if (!wz)                                                                                         kputs("[R7] weak zeroed OK\n");
                                                                                         else                                                                                         kputs("[R7] weak zero FAIL\n");
                                                                                     }
@@ -6288,29 +6236,25 @@ skip_hit:
     }
 }
 
-/* +[Box<int *> alloc] */
-__attribute__((weak)) NPObject * Box_int_ptr_alloc(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Box_int_ptr$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 272 "baremetal_test.tuzo"
     return tuzo_alloc(self);
 }
 
-/* -[Box<int *> init] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * Box_int_ptr_init(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * T_Box_int_ptr$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 273 "baremetal_test.tuzo"
     return self;
 }
 
-/* -[Box<int *> set:] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void Box_int_ptr_set_(NPObject * self, SEL _cmd, int * v) {
+__attribute__((weak)) void T_Box_int_ptr$IM_set$A_1(NPObject * self, SEL _cmd, int * v) {
 #line 274 "baremetal_test.tuzo"
     ((struct Box_int_ptr *)self)->_v = v;
 }
 
-/* -[Box<int *> value] */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int * Box_int_ptr_value(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int * T_Box_int_ptr$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 275 "baremetal_test.tuzo"
     return ((struct Box_int_ptr *)self)->_v;
 }

@@ -578,6 +578,10 @@ pub enum AstStmtKind {
     Decl,
     Asm,
     Defer,
+    /// C23 attribute-declaration (`[[fallthrough]];`) or a statement carrying
+    /// leading standard attributes (`[[likely]] if (...)`,
+    /// `[[maybe_unused]] label:`).
+    Attributed,
     /// `switch` containing at least one pattern arm — lowered to goto/if
     /// dispatch by the pattern crate (Step 3.95), before ARC sees it.
     SwitchPat,
@@ -706,6 +710,12 @@ pub enum AstStmtData {
         labels: Vec<String>,
     },
     Decl(AstDecl),
+    /// C23 statement attributes. `statement: None` is an attribute-declaration
+    /// (`[[fallthrough]];`); `Some` is a statement prefixed by attributes.
+    Attributed {
+        attributes: Vec<CstAttributeGroup>,
+        statement: Option<Box<AstStmt>>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -867,6 +877,10 @@ pub enum AstDeclData {
     Enum {
         members: Vec<String>,
         values: Vec<AstExpr>,
+        /// C23 standard attribute groups written after each enumerator,
+        /// aligned with `members`. Suffix-only: the grammar has no position
+        /// before an enumerator identifier.
+        member_std_attributes: Vec<Vec<CstAttributeGroup>>,
         /// C23 fixed underlying type (6.7.3.3). It decides the enumerators'
         /// type and the enumeration's ABI (size/alignment), so it must survive
         /// to codegen instead of being dropped as enum spelling.

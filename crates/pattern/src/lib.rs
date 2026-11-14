@@ -157,6 +157,11 @@ pub fn lower_stmt(s: &mut AstStmt) {
         | AstStmtData::Autoreleasepool(body)
         | AstStmtData::NoArc(body)
         | AstStmtData::Defer(body) => lower_stmt(body),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                lower_stmt(inner);
+            }
+        }
         _ => {}
     }
 }
@@ -533,6 +538,11 @@ fn rewrite_breaks(s: &mut AstStmt, end_label: &str) {
         AstStmtData::Synchronized { body, .. }
         | AstStmtData::Autoreleasepool(body)
         | AstStmtData::NoArc(body) => rewrite_breaks(body, end_label),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                rewrite_breaks(inner, end_label);
+            }
+        }
         _ => {}
     }
 }

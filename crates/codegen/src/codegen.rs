@@ -1,4 +1,4 @@
-use attrs::Backend;
+use attrs::{resolve_attribute, Backend, StdAttr, StdAttrKind};
 use tuzo_ast::*;
 use tuzo_cst::source_map::SourceMap;
 use tuzo_cst::{
@@ -22,10 +22,27 @@ struct LineCtx {
     sm: SourceMap,
     cur_file: String,
     cur_line: u32,
+    /// `out.len()` right after `cur_line`'s directive was written, plus the
+    /// directive text, so drift is only trusted when the same buffer is still
+    /// being written (helper bodies are emitted into their own strings).
+    /// Lines emitted since then keep incrementing the effective source line,
+    /// so dedup must compare the drifted value — otherwise scaffolding lines
+    /// (`case 1:`, `{`, generated frame decls) land on unrelated source lines
+    /// and the debugger stops there with uninitialised locals.
+    line_anchor: usize,
+    line_directive: String,
     emit_lines: bool,
     token_sources: Vec<(u64, String, u64, u64)>,
     next_token_id: u64,
     token_prefix: String,
+    /// Expression start positions in source order: `(id, path, line, col)`.
+    /// A marker is emitted before the expression's first C token; stripping
+    /// turns it into the generated-C offset the debugger's DWARF column
+    /// belongs to, which is what makes expression-level stepping possible
+    /// without splitting statements (plan 阶段 5).
+    expr_sources: Vec<(u64, String, u32, u32)>,
+    next_expr_id: u64,
+    expr_prefix: String,
 }
 
 #[derive(Debug, Clone)]
@@ -37,10 +54,21 @@ pub struct EmittedTokenMapping {
     pub src_end: u64,
 }
 
+/// One expression start: the generated-C offset where its first token lands
+/// and the `.tuzo`/`.htu` position the programmer wrote it at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmittedExprPoint {
+    pub c_start: u64,
+    pub source_path: String,
+    pub src_line: u32,
+    pub src_col: u32,
+}
+
 #[derive(Debug, Clone)]
 pub struct EmittedC {
     pub code: String,
     pub token_mappings: Vec<EmittedTokenMapping>,
+    pub expr_points: Vec<EmittedExprPoint>,
 }
 
 thread_local! {
@@ -58,7 +86,8 @@ fn escape_line_path(p: &str) -> String {
 pub(crate) const SYNTHETIC_FILE: &str = "<tuzo-generated>";
 
 /// Emit a `#line` directive (at column 0) if the statement's source position
-/// differs from the last emitted one. No-op when line directives are off.
+/// differs from the one the next physical line will actually carry. No-op when
+/// line directives are off.
 fn maybe_emit_line(flat_line: usize, out: &mut String) {
     if LINE_SUPPRESS.with(|s| *s.borrow()) {
         return;
@@ -75,7 +104,26 @@ fn maybe_emit_line(flat_line: usize, out: &mut String) {
         } else {
             (file, line)
         };
-        if target_file == ctx.cur_file && target_line == ctx.cur_line {
+        // Each newline written since the last directive advances the line the
+        // compiler will attribute to the next one, even when the source
+        // position did not change.
+        let same_buffer = out.len() >= ctx.line_anchor
+            && ctx.line_anchor >= ctx.line_directive.len()
+            && out[ctx.line_anchor - ctx.line_directive.len()..ctx.line_anchor]
+                == *ctx.line_directive;
+        let effective_line = if same_buffer {
+            let from = ctx.line_anchor;
+            let emitted = out.as_bytes()[from..].iter().filter(|b| **b == b'\n').count();
+            ctx.cur_line.saturating_add(emitted as u32)
+        } else {
+            ctx.cur_line
+        };
+        if target_file == ctx.cur_file && target_line == effective_line {
+            return;
+        }
+        // Generated (synthetic) regions tolerate line drift: they are not user
+        // source, and re-anchoring every generated line would bloat the C.
+        if target_file == SYNTHETIC_FILE && ctx.cur_file == SYNTHETIC_FILE {
             return;
         }
         // The directive must sit at the start of its own line. Mid-line calls
@@ -86,14 +134,12 @@ fn maybe_emit_line(flat_line: usize, out: &mut String) {
         if !out.is_empty() && !out.ends_with('\n') {
             return;
         }
-        let _ = write!(
-            out,
-            "#line {} \"{}\"\n",
-            target_line,
-            escape_line_path(&target_file)
-        );
+        let directive = format!("#line {} \"{}\"\n", target_line, escape_line_path(&target_file));
+        out.push_str(&directive);
         ctx.cur_file = target_file;
         ctx.cur_line = target_line;
+        ctx.line_anchor = out.len();
+        ctx.line_directive = directive;
     });
 }
 
@@ -122,6 +168,8 @@ fn reset_line_synthetic(out: &mut String) {
         let _ = write!(out, "#line 1 \"{}\"\n", SYNTHETIC_FILE);
         ctx.cur_file = SYNTHETIC_FILE.to_string();
         ctx.cur_line = 1;
+        ctx.line_anchor = out.len();
+        ctx.line_directive = format!("#line 1 \"{}\"\n", SYNTHETIC_FILE);
     });
 }
 
@@ -875,6 +923,7 @@ pub enum CgStmtKind {
     Label,
     Decl,
     Asm,
+    Attributed,
 }
 
 #[derive(Debug, Clone)]
@@ -959,6 +1008,12 @@ pub enum CgStmtData {
     /// Whole-source-line pass-through (`_Pragma("...")`, `#pragma mark`):
     /// re-emitted verbatim at its original statement position.
     RawLine(String),
+    /// C23 statement attributes. `statement: None` is an attribute-declaration
+    /// (`[[fallthrough]];`); `Some` is a statement prefixed by attributes.
+    Attributed {
+        attributes: Vec<CstAttributeGroup>,
+        statement: Option<Box<CgStmt>>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1012,10 +1067,10 @@ pub enum CgDeclData {
     Typedef {
         alias: String,
         type_str: String,
-        struct_fields: Vec<(String, String, Vec<String>)>,
+        struct_fields: Vec<(String, String, Vec<String>, Vec<CstAttributeGroup>)>,
     },
     Struct {
-        fields: Vec<(String, String, Vec<String>)>,
+        fields: Vec<(String, String, Vec<String>, Vec<CstAttributeGroup>)>,
         is_union: bool,
     },
     ExternFunc {
@@ -1033,7 +1088,8 @@ pub enum CgDeclData {
         labels: Vec<String>,
     },
     Enum {
-        members: Vec<(String, String)>,
+        /// `(name, value, C23 standard attributes)`.
+        members: Vec<(String, String, Vec<CstAttributeGroup>)>,
         /// C23 fixed underlying type spelling (`unsigned char`), emitted back
         /// verbatim: it decides the enumerators' type and the enum's ABI.
         underlying: Option<String>,
@@ -6337,6 +6393,20 @@ fn convert_stmt(
                 },
             }
         }
+        AstStmtData::Attributed {
+            attributes,
+            statement,
+        } => CgStmt {
+            kind: CgStmtKind::Attributed,
+            line,
+            col,
+            data: CgStmtData::Attributed {
+                attributes: attributes.clone(),
+                statement: statement
+                    .as_ref()
+                    .map(|s| Box::new(convert_stmt(s, class_infos))),
+            },
+        },
         // Deliberate catch-all: every AstStmtData variant is matched above, so this
         // arm is currently unreachable. It stays as a net so a newly added variant
         // degrades to a marked stub rather than a non-exhaustive-match build error.
@@ -6389,6 +6459,7 @@ fn convert_decl(
                         .map(|t| ast_type_to_c_str(t))
                         .unwrap_or_else(|| "int".into());
                     let mut cg_params = Vec::new();
+                    let mut param_std_attrs: Vec<Vec<CstAttributeGroup>> = Vec::new();
                     let mut p = params.as_ref().map(|b| &**b);
                     while let Some(param) = p {
                         let pt = param
@@ -6397,13 +6468,25 @@ fn convert_decl(
                             .map(|t| cst_type_to_c_str(t))
                             .unwrap_or_else(|| "int".into());
                         let pn = param_attr_decl(param);
+                        param_std_attrs.push(param.std_attributes.clone());
                         cg_params.push((pt, pn));
                         p = param.next.as_ref().map(|n| &**n);
                     }
                     // Record the declared signature so later Call sites in
                     // this unit can spell the implicit id↔class-pointer
-                    // casts plain C requires.
+                    // casts plain C requires. Attributes are emission-only and
+                    // must not reach the signature table.
                     register_func_sig(&name, &cg_params);
+                    for (i, (pt, _)) in cg_params.iter_mut().enumerate() {
+                        if let Some(groups) = param_std_attrs.get(i) {
+                            if !groups.is_empty() {
+                                let mut prefixed = String::new();
+                                emit_std_attrs_prefix(groups, &mut prefixed);
+                                prefixed.push_str(pt);
+                                *pt = prefixed;
+                            }
+                        }
+                    }
                     // Set the enclosing function's return type so `convert_stmt`
                     // for Return can add covariant subclass casts.
                     *CURRENT_RETURN_TYPE.lock().unwrap() = Some(rt.clone());
@@ -6654,7 +6737,7 @@ fn convert_decl(
                             if ftype.contains("(*") || ftype.contains("(^") {
                                 fname = String::new();
                             }
-                            (ftype, fname, f.attributes.clone())
+                            (ftype, fname, f.attributes.clone(), f.std_attributes.clone())
                         })
                         .collect();
                     (alias_type_str, fields, has_declarator_name)
@@ -6752,7 +6835,12 @@ fn convert_decl(
                     std_attributes: Vec::new(),
                 });
             } else {
-                let mut fields_simple: Vec<(String, String, Vec<String>)> = Vec::new();
+                let mut fields_simple: Vec<(
+                    String,
+                    String,
+                    Vec<String>,
+                    Vec<CstAttributeGroup>,
+                )> = Vec::new();
                 for f in fields {
                     if let AstDeclData::Ivar { ivar_type, .. } = &f.data {
                         let mut ft = ivar_type
@@ -6775,7 +6863,12 @@ fn convert_decl(
                         if ft.contains("(*") || ft.contains("(^") {
                             fn_ = String::new();
                         }
-                        fields_simple.push((ft, fn_, f.attributes.clone()));
+                        fields_simple.push((
+                            ft,
+                            fn_,
+                            f.attributes.clone(),
+                            f.std_attributes.clone(),
+                        ));
                     }
                 }
                 result.push(CgDecl {
@@ -6795,13 +6888,15 @@ fn convert_decl(
                 AstDeclData::Enum {
                     members,
                     values,
+                    member_std_attributes,
                     underlying,
                     ..
                 } => {
-                    let members: Vec<(String, String)> = members
+                    let members: Vec<(String, String, Vec<CstAttributeGroup>)> = members
                         .iter()
                         .zip(values.iter())
-                        .map(|(m, v)| {
+                        .enumerate()
+                        .map(|(i, (m, v))| {
                             let val = match &v.data {
                                 AstExprData::Int(i) => format!("{}", i),
                                 // A layout-dependent value (`sizeof(struct S)`,
@@ -6814,7 +6909,14 @@ fn convert_decl(
                                     text
                                 }
                             };
-                            (m.clone(), val)
+                            (
+                                m.clone(),
+                                val,
+                                member_std_attributes
+                                    .get(i)
+                                    .cloned()
+                                    .unwrap_or_default(),
+                            )
                         })
                         .collect();
                     let underlying = underlying.as_ref().map(|t| ast_type_to_c_str(t.as_ref()));
@@ -6996,8 +7098,10 @@ fn emit_struct_eq_functions(unit: &CgUnit, out: &mut String) {
         return;
     }
     // Field tables for every typedef-struct / plain struct in the unit.
-    let mut fields_of: std::collections::HashMap<&str, &Vec<(String, String, Vec<String>)>> =
-        std::collections::HashMap::new();
+    let mut fields_of: std::collections::HashMap<
+        &str,
+        &Vec<(String, String, Vec<String>, Vec<CstAttributeGroup>)>,
+    > = std::collections::HashMap::new();
     for decl in &unit.decls {
         match &decl.data {
             CgDeclData::Typedef {
@@ -7018,7 +7122,10 @@ fn emit_struct_eq_functions(unit: &CgUnit, out: &mut String) {
     // handled by the caller (arrays compare via memcmp before this runs).
     fn nested_value_tag<'a>(
         ft: &'a str,
-        fields_of: &'a std::collections::HashMap<&str, &Vec<(String, String, Vec<String>)>>,
+        fields_of: &'a std::collections::HashMap<
+            &str,
+            &'a Vec<(String, String, Vec<String>, Vec<CstAttributeGroup>)>,
+        >,
     ) -> Option<&'a str> {
         let bare = ft.trim().trim_end_matches('*').trim();
         let cand: &'a str = bare
@@ -7046,7 +7153,7 @@ fn emit_struct_eq_functions(unit: &CgUnit, out: &mut String) {
     while i < tags.len() {
         let fields = fields_of.get(tags[i].as_str());
         if let Some(fields) = fields {
-            for (ft, _, _) in fields.iter() {
+            for (ft, _, _, _) in fields.iter() {
                 if let Some(inner) = nested_value_tag(ft, &fields_of) {
                     let inner = inner.to_string();
                     if !tags.contains(&inner) {
@@ -7081,7 +7188,7 @@ fn emit_struct_eq_functions(unit: &CgUnit, out: &mut String) {
         match fields_of.get(tag.as_str()) {
             Some(fields) if !fields.is_empty() => {
                 let mut parts: Vec<String> = Vec::new();
-                for (ft, fn_, _) in fields.iter() {
+                for (ft, fn_, _, _) in fields.iter() {
                     if is_array_type(ft) {
                         parts.push(format!("memcmp(a.{fn_}, b.{fn_}, sizeof a.{fn_}) == 0"));
                     } else if let Some(inner) = nested_value_tag(ft, &fields_of) {
@@ -7107,8 +7214,15 @@ fn emit_struct_eq_functions(unit: &CgUnit, out: &mut String) {
     }
 }
 
-fn emit_struct_field(ft: &str, fn_: &str, fattrs: &[String], out: &mut String) {
+fn emit_struct_field(
+    ft: &str,
+    fn_: &str,
+    fattrs: &[String],
+    std_attrs: &[CstAttributeGroup],
+    out: &mut String,
+) {
     out.push_str("    ");
+    emit_std_attrs_prefix(std_attrs, out);
     if ft.contains("(*") || ft.contains("(^") {
         out.push_str(ft);
     } else if let Some(close) = ft.rfind('}') {
@@ -7176,7 +7290,7 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
         alias: String,
         attributes: Vec<String>,
         std_attributes: Vec<CstAttributeGroup>,
-        fields: Vec<(String, String, Vec<String>)>,
+        fields: Vec<(String, String, Vec<String>, Vec<CstAttributeGroup>)>,
         /// Index into `unit.decls` — i.e. the position in the source, which is
         /// what pass-through lines have to line up with.
         decl_idx: usize,
@@ -7230,7 +7344,7 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
         .iter()
         .map(|d| {
             let mut s = std::collections::HashSet::new();
-            for (ft, _, _) in &d.fields {
+            for (ft, _, _, _) in &d.fields {
                 let mut rest: &str = ft;
                 while let Some(pos) = rest.find("struct ") {
                     rest = &rest[pos + 7..];
@@ -7280,16 +7394,16 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
             emit_attrs_prefix(&d.attributes, out);
             emit_std_attrs_prefix(&d.std_attributes, out);
             let _ = write!(out, "{} {{\n", d.tag);
-            for (ft, fn_, fattrs) in &d.fields {
-                emit_struct_field(ft, fn_, fattrs, out);
+            for (ft, fn_, fattrs, fstd_attrs) in &d.fields {
+                emit_struct_field(ft, fn_, fattrs, fstd_attrs, out);
             }
             let _ = write!(out, "}} {};\n", d.alias);
         } else {
             let _ = write!(out, "{} ", agg_keyword(d.is_union));
             emit_std_attrs_prefix(&d.std_attributes, out);
             let _ = write!(out, "{} {{\n", d.tag);
-            for (ft, fn_, fattrs) in &d.fields {
-                emit_struct_field(ft, fn_, fattrs, out);
+            for (ft, fn_, fattrs, fstd_attrs) in &d.fields {
+                emit_struct_field(ft, fn_, fattrs, fstd_attrs, out);
             }
             out.push_str("}");
             emit_attrs_prefix(&d.attributes, out);
@@ -7399,10 +7513,47 @@ fn param_attr_decl(param: &CstParam) -> String {
     n
 }
 
+/// Length of a leading C23 attribute-specifier prefix (`[[a]] [[b(...)]]`),
+/// including any whitespace between groups. Nested brackets in arguments are
+/// balanced, so `[[gnu::aligned(16)]]` and `[[a([1])]]` both work.
+fn leading_c23_attr_len(text: &str) -> Option<usize> {
+    if !text.starts_with("[[") {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut last_end = 0usize;
+    for (i, ch) in text.char_indices() {
+        match ch {
+            '[' => depth += 1,
+            ']' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    last_end = i + 1;
+                    // Continue only when another group follows.
+                    let rest = text[last_end..].trim_start();
+                    if !rest.starts_with("[[") {
+                        return Some(last_end);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// Format a parameter declaration, handling block types specially.
 /// Block types like `void (^)(char)` with name `resultBlock` must be emitted
 /// as `void (^resultBlock)(char)`, not `void (^)(char) resultBlock`.
 fn format_param_decl(pt: &str, pn: &str) -> String {
+    // C23 parameter attributes lead the declaration-specifiers. Peel them
+    // before the declarator checks below: `split_array_type` would otherwise
+    // mistake the `[` of `[[maybe_unused]]` for an array suffix.
+    let trimmed = pt.trim_start();
+    if let Some(attr_len) = leading_c23_attr_len(trimmed) {
+        let (attrs, rest) = trimmed.split_at(attr_len);
+        return format!("{} {}", attrs, format_param_decl(rest.trim_start(), pn));
+    }
     // Check if this is a block type: contains `(^)`
     if let Some(block_pos) = pt.find("(^)") {
         let before = &pt[..block_pos];
@@ -10985,7 +11136,43 @@ fn emit_condition(cond: &CgExpr, out: &mut String) {
     }
 }
 
+/// Write a strippable marker for the expression's first source position.
+///
+/// The marker is a comment, so it cannot change C semantics; the strip pass
+/// removes it and records the offset the following token lands on. DWARF then
+/// reports `(Tuzo line, generated C column)` for every expression evaluation
+/// site, and the map turns that column back into the user's source column.
+fn emit_expr_position(e: &CgExpr, out: &mut String) {
+    if e.line == 0 {
+        return;
+    }
+    let mut marker = None;
+    LINE_CTX.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        let Some(ctx) = slot.as_mut() else { return };
+        let line = e.line as u32;
+        let col = e.col as u32;
+        let span = ctx.sm.span_from_node((line, col), (line, col));
+        if span.is_synthetic() || span.start_line == 0 || span.start_col == 0 {
+            return;
+        }
+        let id = ctx.next_expr_id;
+        ctx.next_expr_id += 1;
+        ctx.expr_sources.push((
+            id,
+            ctx.sm.registry().path_of(span.file).to_string(),
+            span.start_line,
+            span.start_col,
+        ));
+        marker = Some((ctx.expr_prefix.clone(), id));
+    });
+    if let Some((prefix, id)) = marker {
+        let _ = write!(out, "{}{}__*/", prefix, id);
+    }
+}
+
 fn emit_expr(e: &CgExpr, out: &mut String) {
+    emit_expr_position(e, out);
     match &e.data {
         CgExprData::Int(val) => {
             // Suffix-carrying literals must keep their suffix in the emitted
@@ -11997,6 +12184,41 @@ pub fn emit_stmt(s: &CgStmt, out: &mut String, indent: usize) {
             out.push_str(text);
             out.push('\n');
         }
+        CgStmtData::Attributed {
+            attributes,
+            statement,
+        } => {
+            // Statement attributes are regenerated as canonical C23 here. A
+            // null statement produces an attribute declaration
+            // (`[[fallthrough]];`); any other attributed statement keeps the
+            // attribute as a prefix (`[[likely]] if (...)`, `[[maybe_unused]]
+            // label:`), which C23 permits.
+            let mut rendered = String::new();
+            if emit_std_attrs_prefix(attributes, &mut rendered) {
+                if statement.is_none() {
+                    rendered.pop();
+                }
+                out.push_str(&ind);
+                out.push_str(&rendered);
+                match statement {
+                    Some(st) => {
+                        // The inner statement continues on the attribute
+                        // line; suppress `#line` so no directive lands
+                        // mid-line when the source lines differ.
+                        with_line_suppressed(|| emit_stmt(st, out, 0));
+                    }
+                    None => out.push_str(";\n"),
+                }
+                return;
+            }
+            match statement {
+                Some(st) => emit_stmt(st, out, indent),
+                None => {
+                    out.push_str(&ind);
+                    out.push_str(";\n");
+                }
+            }
+        }
         CgStmtData::Decl {
             decl_type,
             name,
@@ -12163,7 +12385,7 @@ pub fn emit_stmt(s: &CgStmt, out: &mut String, indent: usize) {
                     }
                 } else {
                     // Fallback (shouldn't reach here)
-                    if attributes.is_empty() {
+                    if attributes.is_empty() && std_attributes.is_empty() {
                         out.push_str(&ind);
                     }
                     out.push_str(decl_type);
@@ -12197,7 +12419,7 @@ pub fn emit_stmt(s: &CgStmt, out: &mut String, indent: usize) {
                     out.push_str(";\n");
                 }
             } else {
-                if attributes.is_empty() {
+                if attributes.is_empty() && std_attributes.is_empty() {
                     out.push_str(&ind);
                 }
                 if *is_static {
@@ -12397,28 +12619,98 @@ fn emit_std_attr_tokens(tokens: &[CstAttributeToken], out: &mut String) {
     }
 }
 
-/// C23 `[[...]]` groups. Placement follows C23: an attribute of a tag type
-/// belongs after the `struct`/`union`/`enum` keyword, while declaration
-/// attributes (`deprecated`, `nodiscard`, …) stay in the prefix position.
-fn emit_std_attrs_prefix(groups: &[CstAttributeGroup], out: &mut String) {
+/// Re-emit C23 `[[...]]` groups from their parsed semantic meaning.
+///
+/// The front end parses each item into `attrs::StdAttr` (`Packed`, `Deprecated`,
+/// `Gnu`, ...). Output is built from that meaning — canonical names and parsed
+/// arguments — not copied token-for-token from the source and never rewritten
+/// to a private GNU `__attribute__` spelling. A translation unit that uses any
+/// standard attribute therefore produces C23; without attributes the output
+/// stays C99.
+///
+/// Placement follows C23: tag attributes belong after the
+/// `struct`/`union`/`enum` keyword, declaration attributes in prefix position.
+/// Returns whether anything was written.
+fn emit_std_attr_groups(groups: &[CstAttributeGroup], out: &mut String) -> bool {
+    let mut emitted = false;
     for group in groups {
-        out.push_str("[[");
-        for (i, item) in group.items.iter().enumerate() {
-            if i > 0 {
-                out.push_str(", ");
-            }
-            if let Some(namespace) = &item.namespace {
-                out.push_str(namespace);
-                out.push_str("::");
-            }
-            out.push_str(&item.name);
-            if let Some(arguments) = &item.arguments {
-                out.push('(');
-                emit_std_attr_tokens(arguments, out);
-                out.push(')');
-            }
+        let items: Vec<String> = group
+            .items
+            .iter()
+            .map(|item| render_std_attr(&resolve_attribute(item)))
+            .collect();
+        if items.is_empty() {
+            continue;
         }
-        out.push_str("]] ");
+        if emitted {
+            out.push(' ');
+        }
+        out.push_str("[[");
+        out.push_str(&items.join(", "));
+        out.push_str("]]");
+        emitted = true;
+    }
+    emitted
+}
+
+fn render_std_attr(attr: &StdAttr) -> String {
+    let (namespace, name) = match attr.kind {
+        StdAttrKind::Deprecated => (None, "deprecated"),
+        StdAttrKind::MaybeUnused => (None, "maybe_unused"),
+        StdAttrKind::Nodiscard => (None, "nodiscard"),
+        StdAttrKind::Noreturn => (None, "noreturn"),
+        StdAttrKind::Fallthrough => (None, "fallthrough"),
+        StdAttrKind::Nonnull => (None, "nonnull"),
+        StdAttrKind::Likely => (None, "likely"),
+        StdAttrKind::Unlikely => (None, "unlikely"),
+        StdAttrKind::Unsequenced => (None, "unsequenced"),
+        StdAttrKind::Reproducible => (None, "reproducible"),
+        StdAttrKind::Packed => (Some("gnu"), "packed"),
+        StdAttrKind::Aligned => (Some("gnu"), "aligned"),
+        StdAttrKind::Gnu => (Some("gnu"), attr.name.as_str()),
+        StdAttrKind::Clang => (Some("clang"), attr.name.as_str()),
+        StdAttrKind::Unknown => (attr.namespace.as_deref(), attr.name.as_str()),
+    };
+    let mut text = String::new();
+    if let Some(namespace) = namespace {
+        text.push_str(namespace);
+        text.push_str("::");
+    }
+    text.push_str(name);
+    if attr.kind == StdAttrKind::Aligned {
+        if let Some(value) = attr.align_value() {
+            text.push('(');
+            let _ = write!(text, "{}", value);
+            text.push(')');
+        } else if let Some(arguments) = &attr.arguments {
+            text.push('(');
+            emit_std_attr_tokens(arguments, &mut text);
+            text.push(')');
+        }
+    } else if let Some(arguments) = &attr.arguments {
+        text.push('(');
+        emit_std_attr_tokens(arguments, &mut text);
+        text.push(')');
+    }
+    text
+}
+
+fn emit_std_attrs_prefix(groups: &[CstAttributeGroup], out: &mut String) -> bool {
+    let emitted = emit_std_attr_groups(groups, out);
+    if emitted {
+        out.push(' ');
+    }
+    emitted
+}
+
+/// C23 declarator/parameter/enumerator attributes stay after the declarator:
+/// `int x [[deprecated]]`, `A [[deprecated]]`,
+/// `int f(int x [[maybe_unused]])`.
+fn emit_std_attrs_suffix(groups: &[CstAttributeGroup], out: &mut String) {
+    let mut tmp = String::new();
+    if emit_std_attr_groups(groups, &mut tmp) {
+        out.push(' ');
+        out.push_str(&tmp);
     }
 }
 
@@ -12450,7 +12742,7 @@ fn enum_underlying_spelling(spelling: &str, typedefs: &HashMap<&str, &str>) -> S
 /// fixed-type header and no body.
 fn emit_enum_decl(
     name: &str,
-    members: &[(String, String)],
+    members: &[(String, String, Vec<CstAttributeGroup>)],
     underlying: Option<&str>,
     is_forward: bool,
     attributes: &[String],
@@ -12469,11 +12761,13 @@ fn emit_enum_decl(
         return;
     }
     out.push_str(" {\n");
-    for (i, (m, v)) in members.iter().enumerate() {
+    for (i, (m, v, member_attrs)) in members.iter().enumerate() {
         if i > 0 {
             out.push_str(",\n");
         }
-        let _ = write!(out, "    {} = {}", m, v);
+        let _ = write!(out, "    {}", m);
+        emit_std_attrs_suffix(member_attrs, out);
+        let _ = write!(out, " = {}", v);
     }
     out.push_str("\n};\n");
 }
@@ -12721,8 +13015,8 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
             let _ = write!(out, "{} ", agg_keyword(*is_union));
             emit_std_attrs_prefix(&d.std_attributes, out);
             let _ = write!(out, "{} {{\n", d.name);
-            for (ft, fn_, fattrs) in fields {
-                emit_struct_field(ft, fn_, fattrs, out);
+            for (ft, fn_, fattrs, fstd_attrs) in fields {
+                emit_struct_field(ft, fn_, fattrs, fstd_attrs, out);
             }
             out.push_str("}");
             emit_attrs_prefix(&d.attributes, out);
@@ -12872,16 +13166,19 @@ struct LineCtxGuard;
 impl LineCtxGuard {
     fn install(sm: &SourceMap, emit_lines: bool, c_headers: &[String]) -> Self {
         let mut generation = 0u64;
-        let token_prefix = loop {
-            let prefix = format!("/*__TUZO_SOURCE_TOKEN_{}_", generation);
-            if !sm
-                .registry()
-                .files
-                .iter()
-                .any(|file| file.text.contains(&prefix))
-                && !c_headers.iter().any(|header| header.contains(&prefix))
-            {
-                break prefix;
+        let (token_prefix, expr_prefix) = loop {
+            let token = format!("/*__TUZO_SOURCE_TOKEN_{}_", generation);
+            let expr = format!("/*__TUZO_EXPR_{}_", generation);
+            let collides = |prefix: &str| {
+                sm
+                    .registry()
+                    .files
+                    .iter()
+                    .any(|file| file.text.contains(prefix))
+                    || c_headers.iter().any(|header| header.contains(prefix))
+            };
+            if !collides(&token) && !collides(&expr) {
+                break (token, expr);
             }
             generation += 1;
         };
@@ -12890,10 +13187,15 @@ impl LineCtxGuard {
                 sm: sm.clone(),
                 cur_file: String::new(),
                 cur_line: 0,
+                line_anchor: 0,
+                line_directive: String::new(),
                 emit_lines,
                 token_sources: Vec::new(),
                 next_token_id: 0,
                 token_prefix,
+                expr_sources: Vec::new(),
+                next_expr_id: 0,
+                expr_prefix,
             });
         });
         LineCtxGuard
@@ -14883,20 +15185,34 @@ pub fn emit_unit_with_headers_provenance(
     }
 
     let normalized = normalize_t_sentinels_text(&out);
-    let (token_sources, token_prefix) = LINE_CTX.with(|cell| {
+    let (token_sources, token_prefix, expr_sources, expr_prefix) = LINE_CTX.with(|cell| {
         cell.borrow()
             .as_ref()
-            .map(|ctx| (ctx.token_sources.clone(), ctx.token_prefix.clone()))
+            .map(|ctx| {
+                (
+                    ctx.token_sources.clone(),
+                    ctx.token_prefix.clone(),
+                    ctx.expr_sources.clone(),
+                    ctx.expr_prefix.clone(),
+                )
+            })
             .unwrap_or_default()
     });
-    let (code, token_mappings) = if token_prefix.is_empty() {
-        (normalized, Vec::new())
+    let (code, token_mappings, expr_points) = if token_prefix.is_empty() {
+        (normalized, Vec::new(), Vec::new())
     } else {
-        strip_source_token_markers(&normalized, &token_sources, &token_prefix)
+        strip_source_token_markers(
+            &normalized,
+            &token_sources,
+            &token_prefix,
+            &expr_sources,
+            &expr_prefix,
+        )
     };
     EmittedC {
         code,
         token_mappings,
+        expr_points,
     }
 }
 
@@ -14904,25 +15220,62 @@ fn strip_source_token_markers(
     text: &str,
     sources: &[(u64, String, u64, u64)],
     prefix: &str,
-) -> (String, Vec<EmittedTokenMapping>) {
+    expr_sources: &[(u64, String, u32, u32)],
+    expr_prefix: &str,
+) -> (String, Vec<EmittedTokenMapping>, Vec<EmittedExprPoint>) {
     let mut code = String::with_capacity(text.len());
     let mut mappings = Vec::new();
+    let mut expr_points = Vec::new();
     let mut rest = text;
-    while let Some(marker_start) = rest.find(prefix) {
+    loop {
+        let token_at = rest.find(prefix);
+        let expr_at = rest.find(expr_prefix);
+        let Some(marker_start) = (match (token_at, expr_at) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }) else {
+            break;
+        };
+        code.push_str(&rest[..marker_start]);
+        let is_expr = expr_at.is_some_and(|at| at == marker_start);
+        let active_prefix = if is_expr { expr_prefix } else { prefix };
         let after_marker = &rest[marker_start..];
         let Some(marker_end_rel) = after_marker.find("__*/") else {
-            code.push_str(rest);
-            return (code, mappings);
+            // Unterminated marker: keep the remainder verbatim.
+            code.push_str(after_marker);
+            rest = "";
+            break;
         };
         let marker_end = marker_start + marker_end_rel + 4;
-        let id_text = &rest[marker_start + prefix.len()..marker_end - 4];
+        let id_text = &rest[marker_start + active_prefix.len()..marker_end - 4];
         let Ok(id) = id_text.parse::<u64>() else {
-            code.push_str(&rest[..marker_end]);
+            code.push_str(&rest[marker_start..marker_end]);
             rest = &rest[marker_end..];
             continue;
         };
+        if is_expr {
+            let Some((_, path, src_line, src_col)) =
+                expr_sources.iter().find(|entry| entry.0 == id)
+            else {
+                code.push_str(&rest[marker_start..marker_end]);
+                rest = &rest[marker_end..];
+                continue;
+            };
+            // The marker itself is removed; the following token starts at
+            // exactly this offset, which is the column DWARF will report.
+            expr_points.push(EmittedExprPoint {
+                c_start: code.len() as u64,
+                source_path: path.clone(),
+                src_line: *src_line,
+                src_col: *src_col,
+            });
+            rest = &rest[marker_end..];
+            continue;
+        }
         let Some((_, path, src_start, src_end)) = sources.iter().find(|entry| entry.0 == id) else {
-            code.push_str(&rest[..marker_end]);
+            code.push_str(&rest[marker_start..marker_end]);
             rest = &rest[marker_end..];
             continue;
         };
@@ -14935,11 +15288,10 @@ fn strip_source_token_markers(
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'_')
         }) {
-            code.push_str(&rest[..marker_end]);
+            code.push_str(&rest[marker_start..marker_end]);
             rest = after;
             continue;
         }
-        code.push_str(&rest[..marker_start]);
         let token_start = code.len();
         rest = after;
         code.push_str(token.unwrap());
@@ -14953,7 +15305,7 @@ fn strip_source_token_markers(
         rest = &rest[token_len..];
     }
     code.push_str(rest);
-    (code, mappings)
+    (code, mappings, expr_points)
 }
 
 pub fn emit_unit(unit: &CgUnit) -> String {
@@ -15025,16 +15377,18 @@ mod source_token_marker_tests {
         assert_eq!(prefix, "/*__TUZO_SOURCE_TOKEN_1_");
         let text = format!("{} {}0__*/value", raw, prefix);
         let sources = vec![(0, "main.tuzo".into(), 4, 9)];
-        let (code, mappings) = strip_source_token_markers(&text, &sources, &prefix);
+        let (code, mappings, points) =
+            strip_source_token_markers(&text, &sources, &prefix, &[], "/*__TUZO_EXPR_0_");
         assert_eq!(code, format!("{} value", raw));
         assert_eq!(mappings.len(), 1);
+        assert!(points.is_empty());
         assert_eq!(
             &code[mappings[0].c_start as usize..mappings[0].c_end as usize],
             "value"
         );
         let unknown = format!("{}99__*/value", prefix);
         assert_eq!(
-            strip_source_token_markers(&unknown, &sources, &prefix).0,
+            strip_source_token_markers(&unknown, &sources, &prefix, &[], "/*__TUZO_EXPR_0_").0,
             unknown
         );
     }

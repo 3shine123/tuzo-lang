@@ -1,0 +1,14 @@
+// EXPECTED FAIL: conservative enum exhaustiveness.
+// The subject is a visible enum, every arm is a plain constant naming a known
+// member, and there is no `default:` — so the missing TZ_BLUE is an error.
+
+typedef enum { TZ_RED, TZ_GREEN, TZ_BLUE } TzColor;
+
+int main() {
+    TzColor c = TZ_RED;
+    switch (c) {
+        case TZ_RED: break;
+        case TZ_GREEN: break;
+    }
+    return 0;
+}

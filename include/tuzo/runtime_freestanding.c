@@ -278,6 +278,8 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
     t->parent = NULL;
+    t->qnext = NULL;
+    t->coro = NULL;  /* stackful scheduler is hosted-only; M2 drives here */
     t->queued = 0;  /* scheduler idempotency flag reads this before enqueue */
     return t;
 }
@@ -310,7 +312,7 @@ void *tuzo_task_join(NPTask *task) {
 
 void tuzo_task_dispose(NPTask *task) {
     /* A task still linked in the ready queue keeps its memory: the queue walks
-     * `parent` and would step into a freed object. Join/await it first. */
+     * `qnext` and would step into a freed object. Join/await it first. */
     if (!task || !task->finished || task->queued) return;
     task_destroy(task);
 }
@@ -330,8 +332,8 @@ static NPTask *sched_current = NULL;
 NPTask *tuzo_task_current(void) { return sched_current; }
 
 static void sched_enqueue(NPTask *t) {
-    t->parent = NULL;          /* `parent` reused as the queue link */
-    if (sched_tail) sched_tail->parent = t;
+    t->qnext = NULL;
+    if (sched_tail) sched_tail->qnext = t;
     else sched_head = t;
     sched_tail = t;
     t->queued = 1;
@@ -342,6 +344,14 @@ int tuzo_task_start(NPTask *task) {
     if (task->queued) return 1;                 /* idempotent */
     sched_enqueue(task);
     return 1;
+}
+
+NPTask *tuzo_task_spawn(NPTask *task) {
+    if (!task) return NULL;
+    /* Identity only: cancellation propagation is a later spec (rule 4). */
+    task->parent = sched_current;
+    (void)tuzo_task_start(task);
+    return task;
 }
 
 void tuzo_task_mark_ready(NPTask *task) {
@@ -436,7 +446,7 @@ void tuzo_sched_run(void) {
     tuzo_sched_poll();
     while (sched_head) {
         NPTask *t = sched_head;
-        sched_head = t->parent;
+        sched_head = t->qnext;
         if (!sched_head) sched_tail = NULL;
         t->queued = 0;
         if (t->finished) continue;

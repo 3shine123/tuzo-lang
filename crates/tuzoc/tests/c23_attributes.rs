@@ -1,14 +1,17 @@
-//! C23 `[[...]]` attributes survive `-rewrite-tuzo` at the positions C23
-//! allows: declaration prefixes, after a tag keyword, and before `typedef`.
-//! Semantics are Clang's; this pins the emission shape only.
+//! C23 `[[...]]` attributes are self-parsed into a semantic attribute model
+//! (`tuzo-attrs`) and regenerated as canonical C23. Tuzo never substitutes a
+//! private GNU spelling and never passes the source tokens through unchanged:
+//! the emitted attribute is rebuilt from its resolved kind and arguments. A
+//! translation unit using attributes therefore requires C23 at the C compiler;
+//! attribute-free output stays C99.
 //!
 //! Codegen's method metadata is a process-global `OnceLock`, so the whole
-//! fixture is transpiled once.
+//! fixture is transpiled once in a single test.
 
 use tuzoc::pipeline::Pipeline;
 
 #[test]
-fn c23_attributes_are_re_emitted_at_valid_positions() {
+fn c23_attributes_are_self_parsed_and_regenerated_as_c23() {
     let src = "\
 [[deprecated]] int old_value(void) { return 1; }
 
@@ -22,55 +25,123 @@ typedef int Width [[deprecated]];
 
 [[gnu::packed]] struct P2 { char c; int i; };
 
+[[nodiscard]] static int answer(void) { return 42; }
+
+[[noreturn]] static void spin(void) {
+    for (;;) { }
+}
+
 int main(void) {
     [[deprecated]] int local = old_value();
     T t = local;
     OldWidth w = t;
     Width width = w;
-    return width + (int)sizeof(struct Packed) + (int)sizeof(struct P2);
+    int y = 1;
+    switch (y) {
+    case 0:
+        [[fallthrough]];
+    case 1:
+        break;
+    }
+    [[likely]] if (y) { y++; }
+    [[maybe_unused]] lbl: y += 2;
+    if (y == 4) goto lbl;
+    if (y == 6) spin();
+    return width + answer() + y
+        + (int)sizeof(struct Packed) + (int)sizeof(struct P2);
 }
 ";
     let c = Pipeline::new()
         .transpile(src, "c23_attributes.tuzo")
         .expect("transpile");
 
-    assert!(
-        c.contains("[[deprecated]] int old_value(void"),
-        "function attribute lost:\n{c}"
-    );
-    assert!(
-        c.contains("struct [[gnu::packed]] Packed {"),
-        "tag attribute must follow the `struct` keyword:\n{c}"
-    );
+    // Every attribute is emitted in canonical C23 form, rebuilt from the
+    // resolved semantic kind rather than copied from the source spelling.
     assert!(
         c.contains("[[deprecated]] typedef int T;"),
-        "typedef attribute must lead the declaration:\n{c}"
-    );
-    assert!(
-        c.contains("[[deprecated]]") && c.contains("int local"),
-        "statement-local attribute lost:\n{c}"
+        "type attribute was not regenerated:\n{c}"
     );
     assert!(
         c.contains("[[deprecated]] typedef int Width;"),
-        "trailing declarator attribute must normalize to the prefix:\n{c}"
+        "trailing typedef attribute was not regenerated:\n{c}"
     );
+    assert!(
+        c.contains("struct [[gnu::packed]] Packed {"),
+        "tag layout attribute must follow the `struct` keyword:\n{c}"
+    );
+    assert!(
+        c.contains("struct [[gnu::packed]] P2 {"),
+        "the struct after the typedef lost its layout attribute:\n{c}"
+    );
+    assert!(
+        c.contains("[[deprecated]] int old_value(void )"),
+        "function attribute was not regenerated:\n{c}"
+    );
+    assert!(
+        c.contains("[[nodiscard]] static int answer(void )"),
+        "nodiscard attribute was not regenerated:\n{c}"
+    );
+    assert!(
+        c.contains("[[noreturn]] static void spin(void )"),
+        "noreturn attribute was not regenerated:\n{c}"
+    );
+    assert!(
+        c.contains("[[deprecated]] int local"),
+        "the statement-local declaration lost its attribute:\n{c}"
+    );
+    assert!(
+        c.contains("[[fallthrough]];"),
+        "attribute declaration was not regenerated:\n{c}"
+    );
+    assert!(
+        c.contains("[[likely]] if (y)"),
+        "statement attribute must prefix the statement:\n{c}"
+    );
+    assert!(
+        c.contains("[[maybe_unused]] lbl:"),
+        "label attribute must prefix the label:\n{c}"
+    );
+
     assert_eq!(
         c.matches("[[deprecated]]").count(),
         5,
-        "attribute counts changed:\n{c}"
-    );
-
-    // A typedef's terminating `;` ends the declaration: the attribute group
-    // that follows belongs to the next declaration. Parsing specifiers after
-    // the `;` used to duplicate the typedef's attribute and strip the next
-    // struct's (a silent `packed` ABI change).
-    assert!(
-        c.contains("struct [[gnu::packed]] P2 {"),
-        "the struct after the typedef lost its attribute:\n{c}"
+        "an attribute was duplicated or lost:\n{c}"
     );
     assert_eq!(
         c.matches("[[gnu::packed]]").count(),
         2,
-        "attribute duplicated or lost:\n{c}"
+        "layout attribute duplicated or lost:\n{c}"
+    );
+    assert_eq!(
+        c.matches("[[").count(),
+        14,
+        "unexpected C23 attributes in output:\n{c}"
+    );
+
+    // No attribute is rewritten to a compiler-private GNU spelling and none
+    // is copied through verbatim from the source.
+    assert!(
+        !c.contains("__attribute__((deprecated))"),
+        "deprecated was rewritten to a GNU spelling:\n{c}"
+    );
+    assert!(
+        !c.contains("__attribute__((packed))"),
+        "packed was rewritten to a GNU spelling:\n{c}"
+    );
+    assert!(
+        !c.contains("__attribute__((warn_unused_result))"),
+        "nodiscard was rewritten to a GNU spelling:\n{c}"
+    );
+    assert!(
+        !c.contains("__attribute__((noreturn))"),
+        "noreturn was rewritten to a GNU spelling:\n{c}"
+    );
+    assert!(
+        !c.contains("__attribute__((unused))"),
+        "maybe_unused was rewritten to a GNU spelling:\n{c}"
+    );
+    assert!(
+        !c.contains("__attribute__((fallthrough))"),
+        "fallthrough was rewritten to a GNU spelling:\n{c}"
     );
 }

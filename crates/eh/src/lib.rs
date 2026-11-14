@@ -132,6 +132,11 @@ fn check_stmt_top(stmt: &AstStmt, in_block: bool, d: &mut EhDiagnostics) {
         AstStmtData::Expr(e) => check_expr_blocks(e, d),
         AstStmtData::Decl(decl) => check_decl_stmt(decl, d),
         AstStmtData::Return(Some(e)) => check_expr_blocks(e, d),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                check_stmt_top(inner, in_block, d);
+            }
+        }
         _ => {}
     }
 }
@@ -557,6 +562,11 @@ fn splice_finally_stmt(s: &mut AstStmt) {
         | AstStmtData::NoArc(body) => splice_finally_stmt(body),
         AstStmtData::Catch { body, .. } => splice_finally_stmt(body),
         AstStmtData::Finally(b) => splice_finally_stmt(b),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                splice_finally_stmt(inner);
+            }
+        }
         AstStmtData::Try {
             try_block,
             catches,
@@ -687,6 +697,9 @@ fn stmt_has_eh_ident(s: &tuzo_ast::AstStmt) -> bool {
     use tuzo_ast::AstStmtData as S;
     match &s.data {
         S::Expr(e) => expr_has_eh_ident(e),
+        S::Attributed { statement, .. } => statement
+            .as_deref()
+            .map_or(false, |inner| stmt_has_eh_ident(inner)),
         S::Compound(v) => v.iter().any(stmt_has_eh_ident),
         S::If { cond, then, else_ } => {
             expr_has_eh_ident(cond)
@@ -1113,6 +1126,9 @@ impl EffectTable {
             AstStmtData::Case { body, .. } | AstStmtData::Default(body) => self.body_throws(body),
             AstStmtData::Synchronized { body, .. } => self.body_throws(body),
             AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => self.body_throws(body),
+            AstStmtData::Attributed { statement, .. } => {
+                statement.as_deref().map_or(false, |s| self.body_throws(s))
+            }
             _ => false,
         }
     }
@@ -1269,6 +1285,9 @@ impl EffectTable {
             AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => {
                 self.stmt_may_arm(body)
             }
+            AstStmtData::Attributed { statement, .. } => {
+                statement.as_deref().map_or(false, |s| self.stmt_may_arm(s))
+            }
             _ => false,
         }
     }
@@ -1401,6 +1420,16 @@ fn auto_type() -> AstType {
 ///   - expressions containing an owned call (see `owns_result`) are untouched
 fn hoist_stmt_calls(s: &mut AstStmt) -> Vec<AstStmt> {
     let mut pre: Vec<AstStmt> = Vec::new();
+    if let AstStmtData::Attributed {
+        statement: Some(inner),
+        ..
+    } = &mut s.data
+    {
+        // Temporaries hoisted out of the attributed statement land in front of
+        // the attribute wrapper; that is equivalent because the wrapper only
+        // annotates its statement.
+        return hoist_stmt_calls(inner);
+    }
     let (line, col) = (s.line, s.col);
     match &mut s.data {
         AstStmtData::Expr(e) => hoist_expr(e, true, &mut pre, line, col),
@@ -1635,6 +1664,11 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
             rewrite_stmt(body, zero_ret, fx);
         }
         AstStmtData::Default(body) => rewrite_stmt(body, zero_ret, fx),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                rewrite_stmt(inner, zero_ret, fx);
+            }
+        }
         // Try/Catch/Finally are handled by rewrite_try below; other leaf
         // statements (Break, Continue, Goto, Label, Asm, bare Return) have
         // no call sites.
@@ -2118,6 +2152,11 @@ fn splice_catch_check_before_returns(
         AstStmtData::Finally(b) => {
             splice_catch_check_before_returns(b, checks, done, seq, line, col);
         }
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                splice_catch_check_before_returns(inner, checks, done, seq, line, col);
+            }
+        }
         _ => {}
     }
 }
@@ -2178,6 +2217,11 @@ fn splice_finally_before_exits(s: &mut AstStmt, fin: &AstStmt) {
         }
         AstStmtData::Catch { body, .. } => splice_finally_before_exits(body, fin),
         AstStmtData::Finally(b) => splice_finally_before_exits(b, fin),
+        AstStmtData::Attributed { statement, .. } => {
+            if let Some(inner) = statement {
+                splice_finally_before_exits(inner, fin);
+            }
+        }
         _ => {}
     }
 }
@@ -2413,6 +2457,9 @@ fn stmt_refs_name(s: &AstStmt, name: &str) -> bool {
         }
         AstStmtData::Default(body) => stmt_refs_name(body, name),
         AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => stmt_refs_name(body, name),
+        AstStmtData::Attributed { statement, .. } => statement
+            .as_deref()
+            .map_or(false, |inner| stmt_refs_name(inner, name)),
         _ => false,
     }
 }
@@ -2575,6 +2622,7 @@ mod tests {
                     external_name: None,
                     next: None,
                     attributes: Vec::new(),
+                    std_attributes: Vec::new(),
                 },
                 body: Box::new(AstStmt {
                     kind: tuzo_ast::AstStmtKind::Compound,
