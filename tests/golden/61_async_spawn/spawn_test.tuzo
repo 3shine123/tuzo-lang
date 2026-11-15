@@ -39,7 +39,7 @@ int main(void) {
     [NPTask blockOn:async ^ void {
         Work *w = [[Work alloc] init];
         size_t base = tuzo_task_live_count();
-
+        
         NPTask<int> *t = [NPTask spawn:async ^ int { return await [w compute:21]; }];
         int a = await t;
         int b = await t;

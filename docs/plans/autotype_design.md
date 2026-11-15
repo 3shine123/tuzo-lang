@@ -6,9 +6,9 @@
 
 ## 1. 目标与术语
 
-`autotype` 是 Tuzo 提供的局部变量类型推导标记。它占据声明中的**类型位置**，由变量初始化表达式推导出完整静态类型。它不是 Objective-C 的 `instancetype`：后者是方法类型模型中的内建类型，`autotype` 则根据 initializer 确定变量类型。
+`autotype` 是 Tuzo 的静态类型推导标记。局部变量、实例字段和实例方法返回类型分别由 initializer 与方法体的 `return` 表达式推导完整静态类型。它不是 Objective-C 的 `instancetype`：后者是方法类型模型中的内建类型，`autotype` 则依据编译期可见表达式类型推导。
 
-保留 C 的 `auto` 存储类别原义；不得把它重新解释成类型推导标记。`autotype` 不引入后置返回类型，也不改变函数或方法返回类型规则。
+保留 C 的 `auto` 存储类别原义；不得把它重新解释成类型推导标记。`autotype` 不引入后置返回类型。
 
 ## 2. 语法与适用位置
 
@@ -16,9 +16,18 @@
 autotype count = 42;
 autotype text = [NPString stringWithUTF8String:"hello"];
 autotype callback = ^(int value) { return value + 1; };
+
+@interface Counter : NPObject {
+    autotype _value = 41;          // instance field default
+}
+@end
+
+@implementation Counter
+static autotype _bump = 1;         // file-level static field
+@end
 ```
 
-首版仅允许 `autotype` 用于**有 initializer 的块作用域局部变量声明**，包括普通复合语句和 `for` 初始化声明。它不用于全局/文件作用域变量、静态存储期变量、ivar、参数、typedef、函数/方法返回类型或字段声明。
+`autotype` 可用于有 initializer 的块作用域局部变量声明（包括 `for` 初始化声明）、`@interface` 花括号内的实例字段（ivar）声明、`@implementation` 内的文件级 `static` 字段声明，以及具有方法体的非虚、非协议实例方法返回类型。方法返回推导须有至少一条有值返回；所有有值返回的静态类型必须一致，且不得出现无值返回、递归调用或类型不完整的返回表达式。接口声明可写 `autotype`，但必须在同一翻译单元中有对应的可推导方法实现；单独导入的头文件应写显式返回类型。普通 C 函数、类方法、虚/协议方法、属性、参数、typedef 和 struct/union 字段暂不支持。构造函数赋值不反向推导字段类型；无 initializer 的字段不推导。块作用域内的 `static autotype` 仍然拒绝（其 initializer 必须是 C 常量表达式，推导会掩盖该约束）；文件级 `static autotype` 的 initializer 在类初始化钩子中执行，无常量表达式限制。显式类型字段也可以带 initializer，同样由该钩子执行。
 
 `autotype` 是类型拼写，不是无条件保留的 lexer 硬关键字。仅当 parser 已处于声明的类型位置，且 `autotype` 后续 token 形状符合类型声明时，才识别此标记；其他位置仍按普通标识符处理。该规则需使既有 C/Tuzo 标识符用法不被无关改动破坏。具体 parser 判定须以正反例测试冻结，不能依赖“看到单词就改 token 种类”。
 
@@ -37,6 +46,8 @@ autotype callback = ^(int value) { return value + 1; };
 
 推导本身只决定静态类型。若结果属于 Tuzo 对象指针，ARC 对局部变量的初始化、赋值和销毁沿用该类型下显式声明变量的既有规则；不得因类型由 `autotype` 得到而改变 retain/release、weak、autoreleasing 或逃逸行为。Block 同理，采用现有 Block 声明和捕获规则。
 
+实例字段的 initializer 不是 C 静态初始化，而是由 `tuzo_alloc` 在零初始化实例上执行的普通赋值；因此不受“文件级 static initializer 必须是常量表达式”的限制。它沿用现有 ivar 赋值语义（不额外插入 retain），字段的释放仍由类 dealloc wrapper 负责。
+
 checker、ARC、EH、async、defer、pattern、codegen 与 LSP 对该局部变量都必须观察到推导后的真实类型，不能把用户变量的类型留作 `autotype` 占位符或 GNU `__auto_type` 名称。编译器内部 lowering 继续使用 `__auto_type` 不等于用户语言层支持 GNU 声明，也不构成该规范的实现。
 
 ## 5. 目标与裸机规则
@@ -53,8 +64,9 @@ checker、ARC、EH、async、defer、pattern、codegen 与 LSP 对该局部变�
 
 ## 7. 明确不在首版范围内
 
-- 函数或方法返回类型推导；不新增后置返回类型。
-- 文件作用域、静态变量、ivar、参数、typedef 或字段的推导。
+- 函数或方法返回类型推导；不新增后置返回类型（实例方法返回推导见 §2）。
+- 属性、参数、typedef 或 struct/union 字段的推导。
+- 文件作用域非 `static` 变量、块作用域 `static` 变量的推导。
 - 多 declarator、引用类型、推导占位符上的限定符/指针/数组修饰。
 - 从多条控制流路径或后续赋值反向推导/合并类型；只看该声明 initializer 的静态类型。
 - 从 `nil`、无目标类型的空集合/aggregate initializer 推测类或容器元素类型。
@@ -67,7 +79,7 @@ checker、ARC、EH、async、defer、pattern、codegen 与 LSP 对该局部变�
 - 标量、指针、const pointee、具名 aggregate、Block、`id`、`instancetype`、`nullptr_t`、`_BitInt`。
 - Tuzo 对象指针和 ARC 初始化/离开作用域；Block 变量和捕获。
 - 已具体化泛型实例、类型参数上下文及 `id`/`instancetype` 擦除行为。
-- `nil`、无目标类型空 initializer、未定型表达式、缺 initializer、多个 declarator、全局/ivar/参数/返回类型中的非法使用。
+- `nil`、无目标类型空 initializer、未定型表达式、缺 initializer、多个 declarator、全局非 `static`/块作用域 `static`/参数/返回类型中的非法使用；实例字段与文件级 `static` 字段的正例（含生成 C 的 `init_instance` 钩子与类型落点）。
 - 变量名为 `autotype` 的既有非类型位置，以及 C `auto` 存储类别行为不变。
 - checker 关闭时不产生错误类型 C；目标缺少必需运行时能力时给出目标诊断，且不改变推导类型。
 - 回归基线：`cargo test --workspace`、`./test_all.sh -j8`、`tests/multi_tu/run_multi_tu.sh` 与受影响 ARC/Block/泛型专项测试。
@@ -79,5 +91,9 @@ checker、ARC、EH、async、defer、pattern、codegen 与 LSP 对该局部变�
 - **函数设计符**：由签名表（参数、返回类型、变参标志）组装函数指针类型；参数取 `function_designator_params`，即收集签名时已按 C17 6.7.6.3p7 调整过的形状（数组参数 → 指针、函数参数 → 函数指针），因为 `AstType::from_cst_type` 不保留数组形状。签名不完整、或名字只来自 C 透传头文件（无 Tuzo 可见的签名表项）时拒绝，不回退。
 - **对象与泛型**：`instancetype` 按 §3.3 解析；消息发送的泛型实参按既有替换规则保留；字符串字面量推导为模型的擦除对象类型 `id`。
 - **声明符拼接**：Block、函数指针、指向数组的指针把变量名写入 `block_name`，保证生成 C 的抽象声明符合法。
-- **非法位置**：全局/静态/`const`/`__block`/`__weak`/ivar/属性/参数/返回类型/typedef/struct 字段均报错并继续分析后续声明。
-- **测试**：`crates/tuzoc/tests/autotype.rs`（标量、指针、数组退化、函数指针、Block 推导与捕获、对象/泛型、`_BitInt`/`nullptr_t`、非法位置、标识符兼容、`-fno-checker`）；`tests/autotype_test.tuzo` 为 end-to-end 集成用例（Foundation 对象、ARC 生命周期、泛型、Block 捕获、`for` 初始化与作用域嵌套）。
+- **非法位置**：全局非 `static`、块作用域 `static`、`const`/`__block`/`__weak`、属性/参数/返回类型/typedef/struct 字段均报错并继续分析后续声明。
+- **实例字段**：parser 接受 ivar 声明末尾的 `= <assignment expr>`，CST/AST 的 `Ivar` 保存 `initializer`。checker 在 ivar 上按 §3 推导并就地替换 `ivar_type`；无 initializer 或无法推导时诊断锚定该 ivar 自己的声明行（不再使用 `@interface` 行的 `{`）。codegen 为拥有 `@implementation` 的类合成 `static void <flat>__tuzo_init_instance(NPObject *self)`，逐字段生成 `((struct <flat> *)self)->_x = <expr>;`，并把函数指针写进 `NPClass.init_instance`（静态元数据与 `tuzo_metaInit` 回填两处）。`tuzo_alloc` 在 `calloc`/清零并设置 isa 后沿 `superclass` 链 root→derived 调用各层钩子，因此子类可覆盖父类默认值且不依赖 `+alloc` 覆写。仅持有实现的 TU 生成该函数；声明侧客户端留空。推导结果同时写回 checker 的 ivar 类型表（class 限定项与唯一名回退），否则方法体中的 `return _value;` 会探测到推导前的占位符而报“no resolved type”。
+- **静态字段**：`@implementation` 内的 `static autotype x = <expr>;` 走既有 `Variable` 推导路径（新增 `!local_scope && is_static` 例外），codegen 无需特殊处理——它本来就是文件级 `static` 变量。块作用域 `static` 仍按 §2 拒绝。
+- **编辑器提示**：推导替换 marker 之前，`resolve_autotype` 把“推导为指针”的局部变量/静态字段/ivar 的声明名 span 记入 `Checker::autotype_pointer_spans`，`Pipeline::Analysis` 原样转交；LSP 的 `textDocument/inlayHint` 在该名字起始处渲染类型提示 `*`（显示为 `autotype *p = …`）。AST 在推导后只剩真实类型，无法再回答“这里是否写了 `autotype`”，所以该记录是唯一来源。Block 的声明符标记是 `^`，不记录；`id` 等源码本身不写 `*` 的擦除对象类型也不记录。提示只对当前编辑文档的 span 发出，导入头文件中的声明留给该头文件自己的标签页。
+- **失败传播**：推导结果仍含 `autotype` 占位时（如 ivar 推导失败后方法体 `return _value;`）按无法推导处理，诊断锚定在方法实现体并说明返回表达式没有已解析类型；只要同一单元存在该方法的定义，接口声明侧不再重复报“缺少可见定义”，只有确实没有定义时才报该错。
+- **测试**：`crates/tuzoc/tests/autotype.rs`（标量、指针、数组退化、函数指针、Block 推导与捕获、对象/泛型、`_BitInt`/`nullptr_t`、ivar/静态字段、非法位置、标识符兼容、`-fno-checker`）；`crates/lsp/src/lib.rs::autotype_pointer_declarations_get_a_star_type_inlay` 覆盖编辑器 `*` 提示（ivar、`[[Probe alloc] init]` 消息发送、标量与 Block 反例）；`tests/autotype_test.tuzo` 为 end-to-end 集成用例（Foundation 对象、ARC 生命周期、泛型、Block 捕获、`for` 初始化与作用域嵌套）。

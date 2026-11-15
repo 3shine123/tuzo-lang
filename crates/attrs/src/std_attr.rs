@@ -103,9 +103,7 @@ impl StdAttr {
     pub fn message(&self) -> Option<String> {
         let arguments = self.arguments.as_ref()?;
         match arguments.first()? {
-            CstAttributeToken::Literal(text) => {
-                Some(text.trim_matches('"').to_string())
-            }
+            CstAttributeToken::Literal(text) => Some(text.trim_matches('"').to_string()),
             _ => None,
         }
     }

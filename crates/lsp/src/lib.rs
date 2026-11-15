@@ -29,10 +29,10 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use serde_json::{json, Value};
 use tuzo_cst::diagnostic::{Diagnostic, Severity};
 use tuzo_cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
 use tuzoc::pipeline::Pipeline;
-use serde_json::{json, Value};
 
 use crate::index::{typed_name_at, typed_name_range, Resolved};
 
@@ -192,8 +192,8 @@ pub struct AnalysisOptions {
     pub no_inlay_hints: bool,
     /// `-eh checked` (the default) vs `-eh legacy`/`-eh sjlj`.
     pub eh_checked: bool,
-    /// `-std=c23`: analyze the C23 dialect (`_BitInt`, view attributes).
-    /// Default off keeps the C17-compatible front end.
+    /// C23 dialect (`_BitInt`, view attributes) — on by default, matching
+    /// tuzoc; `-std=c17` opts back into the C17-compatible front end.
     pub c23: bool,
 }
 
@@ -206,7 +206,7 @@ impl Default for AnalysisOptions {
             no_checker: false,
             no_inlay_hints: false,
             eh_checked: tuzoc::pipeline::DEFAULT_EH_CHECKED,
-            c23: false,
+            c23: true,
         }
     }
 }
@@ -280,8 +280,12 @@ pub fn apply_flags(
                     .strip_prefix("-std=")
                     .or_else(|| arg.strip_prefix("--std="))
                 {
-                    // Joined form, the usual spelling in a flags file.
-                    options.c23 = is_c23_dialect(dialect);
+                    // Joined form, the usual spelling in a flags file. An
+                    // unknown value changes nothing — tuzoc itself diagnoses
+                    // it, and the editor must not silently pick a dialect.
+                    if let Some(c23) = dialect_choice(dialect) {
+                        options.c23 = c23;
+                    }
                 }
                 // Any other flag, and any bare word (a file name), is not
                 // something this server acts on.
@@ -291,14 +295,15 @@ pub fn apply_flags(
     }
 }
 
-/// Whether a `-std` value selects the C23 front end. Unknown values keep the
-/// C17-compatible default: the editor must not reject a project file over a
-/// flag tuzoc itself would diagnose.
-fn is_c23_dialect(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "c23" | "c2x" | "gnu23" | "gnu2x"
-    )
+/// Which front end a `-std` value selects: `Some(true)` for the C23 family,
+/// `Some(false)` for the C17 family, `None` for anything else (tuzoc
+/// diagnoses it; the editor leaves the default untouched).
+fn dialect_choice(value: &str) -> Option<bool> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "c23" | "c2x" | "gnu23" | "gnu2x" => Some(true),
+        "c17" | "c18" | "gnu17" | "gnu18" => Some(false),
+        _ => None,
+    }
 }
 
 /// Whether an argument names the file being compiled. Databases spell it
@@ -386,7 +391,7 @@ pub fn analyze_for_editor(
         }
     };
 
-    let diagnostics = analysis
+    let mut diagnostics: Vec<Value> = analysis
         .diagnostics
         .iter()
         .map(|d| diagnostic_to_json(d, path, text, &analysis.source_map, &resolve))
@@ -394,10 +399,45 @@ pub fn analyze_for_editor(
     // The index is built from the same AST the diagnostics came from, so a
     // request never re-runs the front end; a document whose front end failed
     // simply has no symbols to offer.
-    let index = match &analysis.ast {
+    let mut index = match &analysis.ast {
         Some(ast) => SymbolIndex::build(ast, &analysis.source_map, &resolve, path),
         None => SymbolIndex::default(),
     };
+    // `autotype` leaves no trace in the AST (the marker is replaced by the
+    // deduced type), so the resolution pass' name spans are the only record of
+    // which declarators get the editor's `*` inlay.
+    index.attach_autotype_pointer_hints(
+        &analysis.autotype_pointer_spans,
+        &analysis.source_map,
+        text,
+        path,
+    );
+    // Deprecation is presentation, not a front-end stage: the AST already
+    // settled which declarations carry `[[deprecated]]`, and the editor draws
+    // LSP's `Deprecated` tag (2) as a strikethrough — clangd's rendering of a
+    // deprecated entity. Occurrences come from the index's position-confirmed
+    // scan, never from a second parse. The severity is Hint on purpose: the
+    // editor gives a deprecated hint the line-through alone, while a warning
+    // would add a squiggly underline — a deprecation is a marker, not a
+    // problem to fix.
+    for (name, range) in index.deprecated_occurrences(text) {
+        let short = name.rsplit("::").next().unwrap_or(&name);
+        let message = match index.deprecated_message(&name) {
+            Some(spelled) => format!("'{short}' is deprecated: {spelled}"),
+            None => format!("'{short}' is deprecated"),
+        };
+        diagnostics.push(json!({
+            "range": range_json(range),
+            "severity": 4,
+            "source": "tuzo",
+            "message": message,
+            "tags": [2],
+        }));
+    }
+    // The dialect decides whether C23 spellings are keywords or identifiers in
+    // the semantic-token scan, so it travels with the index the scan answers
+    // from (the build itself does not depend on it).
+    index.c23 = options.c23;
     // The registry holds every file the preprocessor opened, with the path
     // spelling resolution used (`#import <Foundation/Foundation.htu>` and a
     // relative sibling import both land here). Excluding the document itself
@@ -918,6 +958,16 @@ impl Server {
                             "contents": { "kind": "markdown", "value": markdown },
                         });
                     }
+                    // Inside a C23 attribute list (`[[deprecated]]`,
+                    // `[[gnu::packed]]`) there is no declaration to index, so
+                    // the attribute itself is the answer.
+                    if hover.is_null() {
+                        if let Some(markdown) = attribute_hover_markdown(&doc.text, position) {
+                            hover = json!({
+                                "contents": { "kind": "markdown", "value": markdown },
+                            });
+                        }
+                    }
                     // A struct/union (or class ivar) field under the cursor is
                     // not a symbol, so the declaration index has no entry for
                     // it — answer from the computed layout. It beats a
@@ -1092,12 +1142,13 @@ impl Server {
                 // through the document's own `-I` dirs (the same shape as the
                 // inlayHint handler below).
                 let document = self.docs.get(uri).map(|doc| (doc.path.clone(), doc.text.clone()));
+                let mut prefix = String::new();
                 if let Some((path, text)) = document {
                     // What has been typed is the prefix — including a namespace
                     // qualifier, so `Game::En` completes to `Game::Enemies` and
                     // a bare `Game::` lists what the namespace holds instead of
                     // every name in the index.
-                    let prefix = typed_name_at(&text, position).unwrap_or_default();
+                    prefix = typed_name_at(&text, position).unwrap_or_default();
                     replace = typed_name_range(&text, position);
                     // Members of the receiver come first: inside a send they are
                     // what the user is looking for, and the global names follow
@@ -1170,6 +1221,37 @@ impl Server {
                         }
                     }
                 }
+                let keyword_prefix = if prefix.starts_with('#') {
+                    prefix.clone()
+                } else if let Some((_, text)) = self.docs.get(uri).map(|doc| (doc.path.clone(), doc.text.clone())) {
+                    let offset = SourceFile::lsp_to_offset(&text, position).unwrap_or(0);
+                    let line_start = text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
+                    let before = &text[line_start..offset];
+                    if before.trim_start().starts_with('#') {
+                        format!("#{prefix}")
+                    } else {
+                        prefix.clone()
+                    }
+                } else {
+                    prefix.clone()
+                };
+                let directive_mode = keyword_prefix.starts_with('#');
+                let message_mode = self.docs.get(uri).is_some_and(|doc| {
+                    let offset = SourceFile::lsp_to_offset(&doc.text, position).unwrap_or(0);
+                    let line_start = doc.text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
+                    doc.text[line_start..offset].contains('[')
+                });
+                let keyword_candidates = tuzo_lexer::keyword_completions(&keyword_prefix);
+                if directive_mode {
+                    entries.retain(|(label, _, _)| label.starts_with('#'));
+                }
+                if directive_mode || !message_mode {
+                    for keyword in keyword_candidates {
+                        if !entries.iter().any(|(label, _, _)| *label == keyword) {
+                            entries.push((keyword.to_string(), 14, "keyword".to_string()));
+                        }
+                    }
+                }
                 let items: Vec<Value> = entries
                     .into_iter()
                     .map(|(label, kind, detail)| completion_item(label, kind, &detail, replace))
@@ -1239,7 +1321,7 @@ impl Server {
                                 .inlay_hints(&c_table)
                                 .into_iter()
                                 .map(|hint| {
-                                    json!({
+                                    let mut wire = json!({
                                         "position": {
                                             "line": hint.position.line,
                                             "character": hint.position.character,
@@ -1247,7 +1329,12 @@ impl Server {
                                         // LSP InlayHintKind: 1 = Type, 2 = Parameter.
                                         "kind": hint.kind,
                                         "label": hint.label,
-                                    })
+                                    });
+                                    if let Some(padding) = hint.padding {
+                                        wire["paddingLeft"] = json!(padding);
+                                        wire["paddingRight"] = json!(padding);
+                                    }
+                                    wire
                                 })
                                 .collect(),
                             None => Vec::new(),
@@ -1407,6 +1494,14 @@ impl Server {
         }
         if let Some(markdown) = builtin_type_markdown(&word) {
             return Some(markdown);
+        }
+        // C23 keywords are keywords only in the C23 dialect; `-std=c17` reads
+        // the same spelling as a plain identifier, and the index knows which
+        // dialect this run used.
+        if index.c23 {
+            if let Some(markdown) = c23_keyword_markdown(&word) {
+                return Some(markdown);
+            }
         }
         if let Some(markdown) = tuzo_keyword_markdown(&word) {
             return Some(markdown);
@@ -1864,6 +1959,9 @@ fn builtin_type_markdown(word: &str) -> Option<String> {
         "struct" => ("struct", "structure (C17 6.7.2.1) — hover a member name to see fields"),
         "union" => ("union", "union (C17 6.7.2.1)"),
         "enum" => ("enum", "enumeration (C17 6.7.2.2)"),
+        "_Bool" => ("_Bool", "boolean type, 1 byte (C99/C23 6.2.5) — `bool` is the C23 keyword spelling"),
+        "bool" => ("bool", "boolean type (C23 keyword, 1 byte; `<stdbool.h>` before C23)"),
+        "_Complex" => ("_Complex", "complex floating type (C99 6.2.5p11)"),
         "BOOL" => ("BOOL", "ObjC boolean (4-byte integer)"),
         "SEL" => ("SEL", "selector — the interned handle of a message name"),
         "id" => ("id", "object pointer wildcard — any object assigns to it"),
@@ -1873,6 +1971,70 @@ fn builtin_type_markdown(word: &str) -> Option<String> {
         "super" => ("super", "compile-time directive to message the superclass (still self)"),
         "nil" => ("nil", "the nil object constant (value 0)"),
         "NULL" => ("NULL", "the null pointer constant (value 0)"),
+        _ => return None,
+    };
+    Some(format!("**`{name}`**\n\n{desc}"))
+}
+
+/// C23 keyword cards. These spellings are not valid identifiers in the C23
+/// dialect, so a real declaration can never own them; the card says what the
+/// construct does, in the terse shape of [`builtin_type_markdown`].
+fn c23_keyword_markdown(word: &str) -> Option<String> {
+    let (name, desc) = match word {
+        "constexpr" => ("constexpr", "constant-expression object: a compile-time constant, implicitly `const` (C23 6.7.1)"),
+        "consteval" => ("consteval", "immediate function: every call happens at translation time (C23 6.7.1)"),
+        "constinit" => ("constinit", "static-storage object initialized at compile time (C23 6.7.1)"),
+        "typeof" => ("typeof", "type specifier: the type of the operand expression (C23 6.7.2.5)"),
+        "typeof_unqual" => ("typeof_unqual", "`typeof` with top-level qualifiers stripped (C23 6.7.2.5)"),
+        "__typeof_unqual__" => ("__typeof_unqual__", "Clang-compatible spelling of `typeof_unqual`"),
+        "_Generic" => ("_Generic", "generic selection: picks an association by the controlling expression's type (C23 6.5.1.1)"),
+        "nullptr" => ("nullptr", "null pointer constant of type `nullptr_t` (C23 6.3.2.3)"),
+        "_BitInt" => ("_BitInt", "bit-precise integer type: `_BitInt(N)`, 1 <= N <= `BITINT_MAXWIDTH` (C23 6.2.5)"),
+        "_Atomic" => ("_Atomic", "atomic type qualifier (C11/C23 6.7.3)"),
+        "_Alignas" | "alignas" => (word, "alignment specifier: sets an object's or member's alignment (C23 6.7.5)"),
+        "_Alignof" | "alignof" => (word, "alignment operator: yields the alignment of a type (C23 6.5.3.4)"),
+        "_Static_assert" | "static_assert" => (word, "compile-time assertion (C23 6.7.11)"),
+        "_Thread_local" | "thread_local" => (word, "thread storage duration (C23 6.7.1)"),
+        "_Noreturn" | "noreturn" => (word, "the function never returns to its caller (C23 6.7.4)"),
+        "_Decimal32" | "_Decimal64" | "_Decimal128" => (word, "decimal floating type (C23 6.2.5)"),
+        "_Imaginary" => ("_Imaginary", "imaginary floating type (C99 Annex G)"),
+        _ => return None,
+    };
+    Some(format!("**`{name}`**\n\n{desc}"))
+}
+
+/// The attribute under the cursor inside a C23 `[[...]]` list. Attribute names
+/// are not declarations and the index has no entry for them, so the card comes
+/// from the attribute table — the same answer clangd gives.
+fn attribute_hover_markdown(text: &str, position: LspPosition) -> Option<String> {
+    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
+    let before = &text[line_start..offset];
+    let open = before.rfind("[[")?;
+    // Only while the list is still open: no `]]` and no nested `[[` between.
+    if before[open + 2..].contains("]]") {
+        return None;
+    }
+    let after = &text[offset..];
+    after.find("]]")?;
+    let word = word_at(text, position)?;
+    attribute_markdown(&word)
+}
+
+fn attribute_markdown(word: &str) -> Option<String> {
+    let (name, desc) = match word {
+        "gnu" | "clang" => (word, "attribute namespace: names after `::` are that compiler's attributes"),
+        "deprecated" => ("deprecated", "the function, type, or object is deprecated — a use may warn (C23 6.7.12.2)"),
+        "nodiscard" => ("nodiscard", "a discarded return value should warn (C23 6.7.12.3)"),
+        "maybe_unused" => ("maybe_unused", "suppresses unused-entity warnings (C23 6.7.12.4)"),
+        "noreturn" => ("noreturn", "the function does not return to its caller (C23 6.7.12.5)"),
+        "fallthrough" => ("fallthrough", "an intentional switch fallthrough (C23 6.7.12.6)"),
+        "nonnull" => ("nonnull", "the listed parameters must not be null (C23 6.7.12.7)"),
+        "likely" | "unlikely" => (word, "branch-probability hint on an if/switch label (C23 6.7.12.8)"),
+        "unsequenced" => ("unsequenced", "the function is stateless and side-effect free (C23 6.7.12.9)"),
+        "reproducible" => ("reproducible", "the function is stateless and side-effect free, and its result's bits are deterministic (C23 6.7.12.10)"),
+        "packed" => ("packed", "GNU `packed`: no padding between the members of a struct/union"),
+        "aligned" => ("aligned", "GNU `aligned`: raises an object's or member's alignment"),
         _ => return None,
     };
     Some(format!("**`{name}`**\n\n{desc}"))
@@ -1900,6 +2062,10 @@ fn tuzo_keyword_markdown(word: &str) -> Option<String> {
         "@public" => ("@public", "ivar visibility: accessible from anywhere"),
         "@private" => ("@private", "ivar visibility: this class only"),
         "@protected" => ("@protected", "ivar visibility: this class and subclasses"),
+        "autotype" => ("autotype", "deduced type: the variable's type comes from its initializer (a compile-time deduction, not `auto`)"),
+        "NPTask" => ("NPTask", "task-handle type — the value `[NPTask spawn:…]` returns and `[NPTask blockOn:…]` waits on"),
+        "spawn" => ("+[NPTask spawn:]", "creates a task from an `async` block; the handle is an `NPTask<…> *`"),
+        "blockOn" => ("+[NPTask blockOn:]", "runs an `async` block to completion and returns its value — the sync bridge"),
         _ => return None,
     };
     Some(format!("**`{name}`**\n\n{desc}"))
@@ -2403,6 +2569,93 @@ mod tests {
     }
 
     #[test]
+    fn deprecated_declarations_and_uses_carry_the_deprecated_tag() {
+        // The editor renders LSP's `Deprecated` tag (2) as a strikethrough,
+        // the way clangd shows a deprecated entity and its uses.
+        let path = "/tmp/tuzo_lsp_unit/deprecated.tuzo";
+        let text = "\
+[[deprecated]] typedef int OldWidth;
+[[deprecated(\"use add\")]] static int legacy_double(int v) { return v * 2; }
+int main(void) {
+    OldWidth box = 1;
+    return legacy_double(box);
+}
+";
+        let diags = diagnostics_for(path, text, &[], &no_open_files());
+        let tagged: Vec<&Value> = diags
+            .iter()
+            .filter(|diagnostic| diagnostic["tags"] == json!([2]))
+            .collect();
+        assert_eq!(tagged.len(), 4, "declaration and use for each: {diags:?}");
+
+        let column = |line: u64, name: &str| {
+            let text = text.lines().nth(line as usize).expect("line in fixture");
+            json!({"line": line, "character": text.find(name).expect("name on line") as u64})
+        };
+        for diagnostic in &tagged {
+            let line = diagnostic["range"]["start"]["line"].as_u64().unwrap();
+            let name = if line == 0 || line == 3 {
+                "OldWidth"
+            } else {
+                "legacy_double"
+            };
+            assert_eq!(
+                diagnostic["range"]["start"],
+                column(line, name),
+                "{diagnostic:?}"
+            );
+            assert_eq!(diagnostic["source"], "tuzo");
+        }
+
+        let declaration = tagged
+            .iter()
+            .find(|d| d["range"]["start"]["line"] == 0)
+            .unwrap();
+        assert_eq!(
+            declaration["severity"], 4,
+            "a hint draws only the strikethrough: {declaration:?}"
+        );
+        assert_eq!(declaration["message"], "'OldWidth' is deprecated");
+
+        let typedef_use = tagged
+            .iter()
+            .find(|d| d["range"]["start"]["line"] == 3)
+            .unwrap();
+        assert_eq!(
+            typedef_use["severity"], 4,
+            "a use is a hint too — a warning would add a squiggly underline: {typedef_use:?}"
+        );
+        assert_eq!(typedef_use["message"], "'OldWidth' is deprecated");
+
+        let call = tagged
+            .iter()
+            .find(|d| d["range"]["start"]["line"] == 4)
+            .unwrap();
+        assert_eq!(
+            call["message"], "'legacy_double' is deprecated: use add",
+            "the attribute's message travels with the diagnostic"
+        );
+    }
+
+    #[test]
+    fn a_gnu_deprecated_attribute_is_honored() {
+        let path = "/tmp/tuzo_lsp_unit/gnu_deprecated.tuzo";
+        let text = "\
+__attribute__((deprecated)) int old_api(void) { return 1; }
+int main(void) { return old_api(); }
+";
+        let diags = diagnostics_for(path, text, &[], &no_open_files());
+        let tagged: Vec<&Value> = diags
+            .iter()
+            .filter(|diagnostic| diagnostic["tags"] == json!([2]))
+            .collect();
+        assert_eq!(tagged.len(), 2, "declaration and call: {diags:?}");
+        assert!(tagged
+            .iter()
+            .all(|diagnostic| diagnostic["message"] == "'old_api' is deprecated"));
+    }
+
+    #[test]
     fn initialize_then_didopen_publishes_diagnostics() {
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::ZERO;
@@ -2736,6 +2989,66 @@ int use(void) { return add(1, 2); }
             message["position"],
             json!({"line": 1, "character": line.find('@').unwrap() as u32}),
             "{message}"
+        );
+    }
+
+    /// An `autotype` declarator whose deduced type is a pointer gets the `*`
+    /// the author would otherwise write, drawn as a type inlay right before
+    /// the declared name — clangd's `auto *p` rendering, for a marker that
+    /// `resolve_autotype` erases from the AST. Scalars get none, and a block's
+    /// declarator marker is `^`, never `*`.
+    #[test]
+    fn autotype_pointer_declarations_get_a_star_type_inlay() {
+        let mut server = Server::new(AnalysisOptions::default());
+        server.quiet_period = Duration::ZERO;
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/autotype_star.tuzo");
+        let text = "@interface Probe : NPObject {\n\
+                    \x20   autotype _seed = 0;\n\
+                    \x20   autotype _ref = (Probe *)0;\n\
+                    }\n\
+                    + (instancetype)alloc;\n\
+                    - (instancetype)init;\n\
+                    @end\n\
+                    @implementation Probe\n\
+                    @end\n\
+                    \n\
+                    int main(void) {\n\
+                    \x20   autotype p = [[Probe alloc] init];\n\
+                    \x20   autotype n = 42;\n\
+                    \x20   autotype blk = ^(void){ return 1; };\n\
+                    \x20   return 0;\n\
+                    }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint",
+            "params": { "textDocument": { "uri": uri } },
+        }));
+        assert_eq!(out.len(), 1, "{out:?}");
+        let hints = out[0]["result"].as_array().expect("inlay array");
+        let stars: Vec<_> = hints.iter().filter(|hint| hint["label"] == "*").collect();
+        assert_eq!(
+            stars
+                .iter()
+                .map(|hint| hint["position"].clone())
+                .collect::<Vec<_>>(),
+            vec![
+                json!({"line": 2, "character": 13}),
+                json!({"line": 11, "character": 13}),
+            ],
+            "{hints:?}"
+        );
+        assert!(stars.iter().all(|hint| hint["kind"] == 1), "{stars:?}");
+        // Glued to the name (`autotype *p`), not spaced away from it.
+        assert!(
+            stars
+                .iter()
+                .all(|hint| hint["paddingLeft"] == false && hint["paddingRight"] == false),
+            "{stars:?}"
         );
     }
 
@@ -4787,8 +5100,194 @@ int main(void) { return 0; }
         }
     }
 
+    /// Decode the delta stream into (line, character, length, type, modifiers).
+    fn semantic_token_triples(data: &[u32]) -> Vec<(u32, u32, u32, u8, u8)> {
+        let mut out = Vec::new();
+        let (mut line, mut character) = (0u32, 0u32);
+        let mut i = 0;
+        while i + 4 < data.len() {
+            if data[i] > 0 {
+                line += data[i];
+                character = data[i + 1];
+            } else {
+                character += data[i + 1];
+            }
+            out.push((
+                line,
+                character,
+                data[i + 2],
+                data[i + 3] as u8,
+                data[i + 4] as u8,
+            ));
+            i += 5;
+        }
+        out
+    }
+
+    /// The token at a word written on the line containing `line_needle`.
+    fn token_for(
+        src: &str,
+        tokens: &[(u32, u32, u32, u8, u8)],
+        line_needle: &str,
+        word: &str,
+    ) -> Option<(u8, u8)> {
+        let (line, text) = src
+            .lines()
+            .enumerate()
+            .find(|(_, text)| text.contains(line_needle))?;
+        let character = text.find(word)? as u32;
+        tokens
+            .iter()
+            .find(|t| t.0 == line as u32 && t.1 == character && t.2 == word.len() as u32)
+            .map(|t| (t.3, t.4))
+    }
+
     #[test]
-    /// The shapes the screenshots showed as plain white all classify: C
+    fn semantic_tokens_classify_c23_keywords_and_tuzo_spellings() {
+        let src = "\
+@interface Foo
+- (void)bar:(int)x other:(id)y;
+- (async int)load:(int)uid throws(int);
+@end
+@implementation Foo
+- (void)bar:(int)x other:(id)y {
+    constexpr int n = 1;
+    autotype m = 2;
+    NPTask<int> *t = [NPTask spawn:async ^ int (void) { return n + m; }];
+    x = x + 1;
+    (void)y;
+    (void)t;
+    (void)n;
+}
+@end
+";
+        let analyzed = analyze(src);
+        let tokens = semantic_token_triples(&analyzed.index.semantic_tokens(src));
+
+        // C23 keywords are keyword-colored by the classifier (not the grammar).
+        assert_eq!(
+            token_for(src, &tokens, "constexpr int n", "constexpr"),
+            Some((9, 0))
+        );
+        assert_eq!(
+            token_for(src, &tokens, "throws(int)", "throws"),
+            Some((9, 0))
+        );
+        // Tuzo's type spellings read as types, like any other type name.
+        assert_eq!(
+            token_for(src, &tokens, "autotype m", "autotype"),
+            Some((2, 0))
+        );
+        assert_eq!(
+            token_for(src, &tokens, "NPTask<int> *t", "NPTask"),
+            Some((2, 0))
+        );
+        // The task selectors are builtin class methods.
+        assert_eq!(
+            token_for(src, &tokens, "spawn:async", "spawn"),
+            Some((4, 1))
+        );
+        assert_eq!(token_for(src, &tokens, "async ^", "async"), Some((9, 0)));
+        // Declaration-site parameters (the `@implementation` half) are variables.
+        assert_eq!(
+            token_for(src, &tokens, "- (void)bar:(int)x other:(id)y {", "x"),
+            Some((5, 0))
+        );
+        assert_eq!(
+            token_for(src, &tokens, "- (void)bar:(int)x other:(id)y {", "y"),
+            Some((5, 0))
+        );
+    }
+
+    #[test]
+    fn c17_dialect_leaves_c23_spellings_as_identifiers() {
+        let src = "int constexpr = 1;\nint main(void) { return constexpr; }\n";
+        let mut options = AnalysisOptions::default();
+        options.c23 = false;
+        let analyzed = analyze_for_editor(
+            "/tmp/tuzo_lsp_unit/c17.tuzo",
+            src,
+            &options,
+            &no_open_files(),
+        );
+        let tokens = semantic_token_triples(&analyzed.index.semantic_tokens(src));
+        assert!(
+            !tokens.iter().any(|t| t.3 == 9),
+            "under -std=c17 `constexpr` is a plain identifier: {tokens:?}"
+        );
+    }
+
+    #[test]
+    fn attribute_lists_are_left_to_the_grammar() {
+        let src = "[[gnu::packed]] struct P { char c; int i; };\nint main(void) { return 0; }\n";
+        let analyzed = analyze(src);
+        let tokens = semantic_token_triples(&analyzed.index.semantic_tokens(src));
+        assert_eq!(
+            token_for(src, &tokens, "[[gnu::packed]]", "gnu"),
+            None,
+            "the scope word is grammar-scoped, never index-resolved: {tokens:?}"
+        );
+        assert_eq!(
+            token_for(src, &tokens, "[[gnu::packed]]", "packed"),
+            None,
+            "the attribute name is grammar-scoped: {tokens:?}"
+        );
+    }
+
+    #[test]
+    fn hover_covers_c23_keywords_attributes_and_tuzo_type_spellings() {
+        let src = "\
+[[gnu::packed]] struct Packed { char c; int i; };
+[[deprecated]] typedef int OldWidth;
+constexpr int limit = 3;
+_BitInt(12) small = 1;
+int main(void) {
+    autotype n = limit;
+    NPTask<int> *t = [NPTask spawn:async ^ int (void) { return n + (int)small; }];
+    (void)t;
+    return 0;
+}
+";
+        let hover_at = |needle: &str| {
+            let pos = position(src, needle, 0);
+            let mut server = Server::new(AnalysisOptions::default());
+            let uri = path_to_uri("/tmp/tuzo_lsp_unit/c23_hover.tuzo");
+            server.handle(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": {
+                    "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
+                }},
+            }));
+            let out = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 31, "method": "textDocument/hover",
+                "params": { "textDocument": { "uri": uri },
+                            "position": position_json(pos) },
+            }));
+            out[0]["result"]["contents"]["value"]
+                .as_str()
+                .map(String::from)
+        };
+
+        let value = hover_at("constexpr").expect("constexpr hover");
+        assert!(value.contains("compile-time constant"), "{value}");
+        let value = hover_at("_BitInt").expect("_BitInt hover");
+        assert!(value.contains("bit-precise"), "{value}");
+        let value = hover_at("autotype").expect("autotype hover");
+        assert!(value.contains("deduced type"), "{value}");
+        let value = hover_at("NPTask<int>").expect("NPTask hover");
+        assert!(value.contains("task-handle"), "{value}");
+        let value = hover_at("spawn:async").expect("spawn hover");
+        assert!(value.contains("spawn"), "{value}");
+        // Attributes: the whole list is answered, including the gnu scope.
+        let value = hover_at("gnu::packed").expect("gnu hover");
+        assert!(value.contains("attribute namespace"), "{value}");
+        let value = hover_at("packed]]").expect("packed hover");
+        assert!(value.contains("GNU") && value.contains("packed"), "{value}");
+        let value = hover_at("deprecated").expect("deprecated hover");
+        assert!(value.contains("deprecated"), "{value}");
+    }
+
+    #[test]
     /// stdlib calls (`printf`, `memset` — headers the analysis never parses),
     /// member accesses after `.`/`->` (`w.cb`, `w.wid`, `w.cells`), locals in
     /// comma declaration chains, and macro uses. Keywords like `sizeof` stay

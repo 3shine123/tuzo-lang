@@ -405,11 +405,7 @@ impl SourceMapFile {
 
     /// Resolve an exact generated-C `(line, column)` to a source column. Used
     /// by tools that consume the C file directly rather than DWARF.
-    pub fn source_column_for_c_position(
-        &self,
-        c_line: u32,
-        c_col: u32,
-    ) -> Option<SourceColumn> {
+    pub fn source_column_for_c_position(&self, c_line: u32, c_col: u32) -> Option<SourceColumn> {
         let point = self
             .expr_points
             .iter()

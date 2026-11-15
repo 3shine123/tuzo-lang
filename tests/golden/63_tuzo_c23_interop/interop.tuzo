@@ -1,0 +1,103 @@
+// Tuzo + C23 interop: the two grammars share `[[...]]`, and C23 adds
+// declaration specifiers Tuzo's own syntax must coexist with.
+//
+// The interesting collision is `[[`: C23 attribute specifier vs. a nested
+// message send (`[[InteropBox alloc] init]`). The parser decides by lookahead
+// (`at_c23_attribute_specifier`); both spellings appear below.
+//
+// Differential origin: probes in /tmp/gaps (see README for the matrix).
+#import <Foundation/Foundation.htu>
+#import "shared.htu"
+#include <stdio.h>
+#include <stddef.h>
+
+// `#elifdef` is C23; __TUZO__ is defined by tuzoc, so the second branch is
+// skipped without ever being parsed as Tuzo.
+#ifdef __TUZO__
+#define LANGUAGE_NAME "tuzo"
+#elifdef __STDC_VERSION__
+#define LANGUAGE_NAME "c"
+#else
+#define LANGUAGE_NAME "unknown"
+#endif
+
+constexpr int kSlots = 3;
+enum Kind : unsigned char { KIND_A = 1, KIND_B = 2 };
+typedef struct [[gnu::packed]] Packed { char c; int i; } Packed;
+alignas(64) static int alignedGlobal = 7;
+[[maybe_unused]] static int unusedGlobal = 0;
+
+static_assert(sizeof(Packed) == 5, "gnu::packed on the typedef struct tag");
+static_assert(kSlots == 3, "constexpr is a constant expression");
+
+static int sumTo(int n) {
+    // `auto` stays the C storage class; C23 type inference is deliberately
+    // rejected with a diagnostic (use Tuzo's `autotype` instead).
+    auto int acc = 0;
+    for (int i = 0; i < n; i++) {
+        acc += i;
+    }
+    return acc;
+}
+__attribute__((noinline))
+static int echo(typeof_unqual(const int) v) { return v; }
+
+@implementation InteropBox
+- (int)score {
+    [[maybe_unused]] int tentative = 1;
+    typeof_unqual(const int) local = mirror;
+    _BitInt(12) small = 3;
+    autotype deduced = kSlots;
+    int total = sumTo(deduced);
+    total += aligned + tagged + local + (int)small + tentative;
+    return total;
+}
+- (int)isNull:(NPObject *)obj {
+    return obj == nullptr ? 1 : 0;
+}
+@end
+
+int main(int argc, const char **argv) {
+    // Nested message send: `[[InteropBox alloc] init]`, not an attribute list.
+    InteropBox *box = [[InteropBox alloc] init];
+    box->aligned = 1;
+    box->tagged = 2;
+    box->mirror = 3;
+
+    int score = [box score];
+    int nullSelf = [box isNull:box];
+    int nullNil = [box isNull:nullptr];
+
+    static_assert(sizeof(Packed) == 5, "packed struct stays packed in a block");
+    constexpr int blockConst = 2;
+    _BitInt(12) tiny = 5;
+    bool ok = true;
+    int picked = _Generic(score, int: 10, default: 0);
+    typeof(score) copy = score + blockConst;
+    typeof_unqual(const int) local = echo(4);
+    int binary = 0b1010;
+    int big = 1'000;
+    enum Kind kind = KIND_B;
+    struct Packed p = { 'a', 7 };
+    int fails = 0;
+
+    if (score != 13) fails |= 1;
+    if (nullSelf != 0 || nullNil != 1) fails |= 2;
+    if (picked != 10) fails |= 4;
+    if (copy != score + blockConst) fails |= 8;
+    if (local != 4) fails |= 16;
+    if (binary != 10 || big != 1000) fails |= 32;
+    if (kind != KIND_B) fails |= 64;
+    if (p.c != 'a' || p.i != 7) fails |= 128;
+    if (!ok || tiny != 5) fails |= 256;
+    if (alignedGlobal != 7) fails |= 512;
+
+    printf("lang=%s score=%d null=%d/%d kind=%u packed=%zu c=%c i=%d "
+           "generic=%d copy=%d local=%d binary=%d big=%d tiny=%d\n",
+           LANGUAGE_NAME, score, nullSelf, nullNil, (unsigned)kind, sizeof(Packed),
+           p.c, p.i, picked, copy, local, binary, big, (int)tiny);
+    if (fails == 0) {
+        printf("tuzo+c23 interop: ALL OK\n");
+    }
+    return fails;
+}

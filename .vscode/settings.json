@@ -1,3 +1,19 @@
 {
-    "git.ignoreLimitWarning": true
+    "git.ignoreLimitWarning": true,
+    "editor.tokenColorCustomizations": {
+        "textMateRules": [
+            {
+                "scope": [
+                    "keyword.control.return",
+                    "keyword.control.flow.return",
+                    "keyword.control.flow.return.c",
+                    "keyword.control.flow.return.cpp",
+                    "keyword.control.flow.return.objc"
+                ],
+                "settings": {
+                    "foreground": "#FF5A5F"
+                }
+            }
+        ]
+    }
 }

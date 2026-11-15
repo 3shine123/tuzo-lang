@@ -14,12 +14,12 @@
 [[deprecated]] typedef int OldWidth;
 
 [[deprecated]] static int legacy_double(int v) { return v * 2; }
-
+__attribute__((weak))
 int main(void) {
     int fails = 0;
     OldWidth w = 21;
     int doubled = legacy_double(w);
-
+    
     if (sizeof(struct Packed) != 5) {
         printf("FAIL packed sizeof=%d\n", (int)sizeof(struct Packed));
         fails |= 1;

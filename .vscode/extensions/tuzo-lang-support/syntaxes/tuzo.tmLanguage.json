@@ -124,6 +124,9 @@
       "include": "#block-syntax"
     },
     {
+      "include": "#c23-attributes"
+    },
+    {
       "include": "#namespace-access"
     },
     {
@@ -202,7 +205,7 @@
         },
         {
           "name": "keyword.control.directive",
-          "match": "^\\s*#\\s*(?:import|include|define|ifdef|ifndef|endif|pragma|if|else|elif|undef)\\b"
+          "match": "^\\s*#\\s*(?:import|include|define|ifdef|ifndef|elifdef|elifndef|endif|pragma|if|else|elif|undef|embed)\\b"
         }
       ]
     },
@@ -210,16 +213,26 @@
       "patterns": [
         {
           "name": "string.quoted.double",
-          "begin": "\"",
+          "begin": "(?<![\\w\"'])(?:(?:u8|u|U|L))?(\")",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.string.begin"
+            }
+          },
           "end": "\"",
+          "endCaptures": {
+            "0": {
+              "name": "punctuation.definition.string.end"
+            }
+          },
           "patterns": [
             {
               "name": "constant.other.placeholder.objc",
-              "match": "(?x) %\n(\\d+\\$)?\t\t\t\t\t\t   # field (argument #)\n[#0\\- +']*\t\t\t\t\t\t  # flags\n[,;:_]?\t\t\t\t\t\t\t  # separator character (AltiVec)\n((-?\\d+)|\\*(-?\\d+\\$)?)?\t\t  # minimum field width\n(\\.((-?\\d+)|\\*(-?\\d+\\$)?)?)?\t# precision\n(hh|h|ll|l|j|t|z|q|L|vh|vl|v|hv|hl)? # length modifier\n[diouxXDOUeEfFgGaACcSspn%]\t\t   # conversion type"
+              "match": "%(?:\\d+\\$)?[#0\\- +']*[,;:_]?(?:-?\\d+|\\*(?:\\d+\\$)?)?(?:\\.(?:-?\\d+|\\*(?:\\d+\\$)?)?)?(?:hh|h|ll|l|j|t|z|q|L|vh|vl|v|hv|hl)?[diouxXbBDOUeEfFgGaACcSspn%@?]"
             },
             {
               "name": "constant.character.escape",
-              "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2})"
+              "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3})"
             }
           ]
         },
@@ -230,11 +243,11 @@
           "patterns": [
             {
               "name": "constant.other.placeholder.objc",
-              "match": "(?x) %\n(\\d+\\$)?\t\t\t\t\t\t   # field (argument #)\n[#0\\- +']*\t\t\t\t\t\t  # flags\n[,;:_]?\t\t\t\t\t\t\t  # separator character (AltiVec)\n((-?\\d+)|\\*(-?\\d+\\$)?)?\t\t  # minimum field width\n(\\.((-?\\d+)|\\*(-?\\d+\\$)?)?)?\t# precision\n(hh|h|ll|l|j|t|z|q|L|vh|vl|v|hv|hl)? # length modifier\n[diouxXDOUeEfFgGaACcSspn%]\t\t   # conversion type"
+              "match": "%(?:\\d+\\$)?[#0\\- +']*[,;:_]?(?:-?\\d+|\\*(?:\\d+\\$)?)?(?:\\.(?:-?\\d+|\\*(?:\\d+\\$)?)?)?(?:hh|h|ll|l|j|t|z|q|L|vh|vl|v|hv|hl)?[diouxXbBDOUeEfFgGaACcSspn%@?]"
             },
             {
               "name": "constant.character.escape",
-              "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2})"
+              "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3})"
             }
           ]
         }
@@ -243,35 +256,54 @@
     "character": {
       "patterns": [
         {
+          "comment": "Char literal bounded by its closing quote, so the apostrophe in a digit-separated number (`1'000'000`) cannot open a string. The lookbehind also keeps `'\u2026'` from starting inside an identifier or number.",
           "name": "string.quoted.single",
-          "begin": "'",
-          "end": "'",
-          "patterns": [
-            {
-              "name": "constant.character.escape",
-              "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2})"
+          "match": "(?<![\\w'])(?:(?:u8|u|U|L))?(')((?:\\\\.|[^'\\\\\\n])*)(')",
+          "captures": {
+            "1": {
+              "name": "punctuation.definition.string.begin"
+            },
+            "2": {
+              "patterns": [
+                {
+                  "name": "constant.character.escape",
+                  "match": "\\\\(?:[\"'\\\\abfnrtv0]|x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3})"
+                }
+              ]
+            },
+            "3": {
+              "name": "punctuation.definition.string.end"
             }
-          ]
+          }
         }
       ]
     },
     "numbers": {
       "patterns": [
         {
+          "comment": "C23 digit separators: an apostrophe may sit between any two digits in every radix, including hex floats. `'` is part of the numeric token, never a char-literal opener.",
+          "name": "constant.numeric.float",
+          "match": "\\b0[xX](?:[0-9a-fA-F]'?)+(?:\\.(?:[0-9a-fA-F]'?)*)?[pP][+-]?(?:[0-9]'?)+[fFlL]?\\b"
+        },
+        {
           "name": "constant.numeric.hex",
-          "match": "\\b0[xX][0-9a-fA-F]+[uUlL]*\\b"
-        },
-        {
-          "name": "constant.numeric.float",
-          "match": "\\b[0-9]+\\.[0-9]+(?:[eE][+-]?[0-9]+)?[fFlL]?\\b"
-        },
-        {
-          "name": "constant.numeric.float",
-          "match": "\\b[0-9]+[eE][+-]?[0-9]+[fFlL]?\\b"
+          "match": "\\b0[xX](?:[0-9a-fA-F]'?)+(?:[uUlL]+)?\\b"
         },
         {
           "name": "constant.numeric.integer",
-          "match": "\\b[0-9]+[uUlL]*\\b"
+          "match": "\\b0[bB](?:[01]'?)+(?:[uUlL]+)?\\b"
+        },
+        {
+          "name": "constant.numeric.float",
+          "match": "\\b(?:[0-9]'?)+\\.(?:[0-9]'?)*(?:[eE][+-]?(?:[0-9]'?)+)?[fFlL]?\\b"
+        },
+        {
+          "name": "constant.numeric.float",
+          "match": "\\b(?:[0-9]'?)+(?:[eE][+-]?(?:[0-9]'?)+)[fFlL]?\\b"
+        },
+        {
+          "name": "constant.numeric.integer",
+          "match": "\\b(?:[0-9]'?)+(?:[uUlL]+)?\\b"
         }
       ]
     },
@@ -438,6 +470,9 @@
             },
             {
               "include": "#c-operators"
+            },
+            {
+              "include": "#c-function-call"
             },
             {
               "include": "#namespace-access"
@@ -666,6 +701,15 @@
         }
       ]
     },
+    "tuzo-types": {
+      "patterns": [
+        {
+          "comment": "Tuzo's contextual inferred type spelling; kept out of ordinary identifier positions.",
+          "name": "storage.type.objc",
+          "match": "\\bautotype\\b"
+        }
+      ]
+    },
     "objc-types": {
       "patterns": [
         {
@@ -732,6 +776,22 @@
       "comment": "clang objective-c.tmLanguage.json: 调用名按 entity.name.function.objc 命名，整体 meta.function-call；排除表与控制关键字一致，另排除全大写宏名（宏名由预处理规则着红）。",
       "patterns": [
         {
+          "name": "entity.name.type",
+          "match": "(?<=\\[)[A-Z][A-Za-z0-9_]*(?=\\s|<)"
+        },
+        {
+          "name": "storage.type.id.objc",
+          "match": "(?<=<)[A-Z][A-Za-z0-9_]*(?=\\s*\\*)"
+        },
+        {
+          "name": "entity.name.function.objc",
+          "match": "(?<=\\s)[A-Za-z_][A-Za-z0-9_]*(?=\\])"
+        },
+        {
+          "name": "entity.name.function.objc",
+          "match": "(?<=\\s)[A-Za-z_][A-Za-z0-9_]*(?=\\s*:)"
+        },
+        {
           "name": "meta.function-call.tuzo",
           "match": "(?<![\\w$])(?!(?:while|for|do|if|else|switch|catch|return|sizeof|typeof|__typeof__|alignof|__alignof__|asm|__asm__|case|default|goto|and|or|not)\\s*\\()(?![A-Z_][A-Z0-9_]*\\s*\\()([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
           "captures": {
@@ -778,7 +838,7 @@
         },
         {
           "name": "keyword.other.gcc",
-          "match": "\\b(?:__typeof|__typeof__|__alignof|__alignof__|__extension__|__const__|__inline__|__signed__|__restrict__|__restrict|__inline|__signed)\\b"
+          "match": "\\b(?:__attribute|__attribute__|__typeof|__typeof__|__alignof|__alignof__|__extension__|__const__|__inline__|__signed__|__restrict__|__restrict|__inline|__signed)\\b"
         }
       ]
     },
@@ -884,6 +944,45 @@
         }
       ]
     },
+    "c23-attributes": {
+      "comment": "C23 attribute lists: the brackets and the interior get their own scopes, so `[[gnu::packed]]` never reads as a namespace-access (that rule matched `gnu::packed` wholesale). Attribute-name colors mirror VS Code's C/C++ grammar.",
+      "patterns": [
+        {
+          "name": "meta.attribute.c23",
+          "begin": "(\\[\\[)(?=[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)?(?:\\s*\\([^()]*\\))?\\s*(?:,|\\]\\]))",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.section.attribute.begin.c23"
+            }
+          },
+          "end": "(\\]\\])",
+          "endCaptures": {
+            "1": {
+              "name": "punctuation.section.attribute.end.c23"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=::)",
+              "name": "entity.name.scope-resolution.c23"
+            },
+            {
+              "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b",
+              "name": "entity.other.attribute-name.c23"
+            },
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#comments"
+            }
+          ]
+        }
+      ]
+    },
     "method-signature": {
       "comment": "clang objective-c.tmLanguage 'method' rule: begin ^(-|+)\\s*, end (?=\\{|#)|;. meta.return-type and meta.argument-type each include the protocol-type-qualifier, so nullability words color only inside the signature (return + parameter types) and stay plain on ivars - exactly clang's context coverage.",
       "patterns": [
@@ -914,6 +1013,9 @@
                   "include": "#objc-protocol-qualifiers"
                 },
                 {
+                  "include": "#tuzo-types"
+                },
+                {
                   "include": "#c-types"
                 },
                 {
@@ -942,7 +1044,7 @@
                   "name": "punctuation.definition.type.begin.objc"
                 }
               },
-              "end": "(\\))\\s*(\\w+\\b)?",
+              "end": "(\\))\\s*((?!(?:throws|when)\\b)\\w+\\b)?",
               "endCaptures": {
                 "1": {
                   "name": "punctuation.definition.type.end.objc"
@@ -954,6 +1056,9 @@
               "patterns": [
                 {
                   "include": "#objc-protocol-qualifiers"
+                },
+                {
+                  "include": "#tuzo-types"
                 },
                 {
                   "include": "#c-types"
@@ -968,6 +1073,9 @@
                   "include": "#comments"
                 }
               ]
+            },
+            {
+              "include": "#tuzo-soft-keywords"
             },
             {
               "include": "#comments"

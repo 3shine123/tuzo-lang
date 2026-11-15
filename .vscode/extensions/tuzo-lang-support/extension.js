@@ -30,6 +30,12 @@ const SEVERITY = new Map([
   [4, vscode.DiagnosticSeverity.Hint],
 ]);
 
+/** LSP diagnostic tags → VS Code's enum. Unknown tags are dropped, not guessed. */
+const TAGS = new Map([
+  [1, vscode.DiagnosticTag.Unnecessary],
+  [2, vscode.DiagnosticTag.Deprecated],
+]);
+
 /** @type {TuzoLanguageClient | null} */
 let client = null;
 /** @type {vscode.DiagnosticCollection | null} */
@@ -164,6 +170,15 @@ function toDiagnostic(diagnostic) {
     SEVERITY.get(diagnostic.severity) ?? vscode.DiagnosticSeverity.Error,
   );
   converted.source = diagnostic.source || 'tuzo';
+  // LSP's `tags` are presentation the compiler asked for: `2` is Deprecated,
+  // which the editor draws as a strikethrough (clangd's rendering). Dropping
+  // them here silently turns the line through the name into a hint underline.
+  if (Array.isArray(diagnostic.tags)) {
+    const tags = diagnostic.tags
+      .map((tag) => TAGS.get(tag))
+      .filter((tag) => tag !== undefined);
+    if (tags.length) converted.tags = tags;
+  }
   return converted;
 }
 

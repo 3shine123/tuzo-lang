@@ -618,7 +618,9 @@ fn walk_labels_gotos(
                 statement: Some(inner),
                 ..
             } => walk_labels_gotos_stmt(inner, i * 2, path, labels, gotos),
-            AstStmtData::Attributed { statement: None, .. } => {}
+            AstStmtData::Attributed {
+                statement: None, ..
+            } => {}
             AstStmtData::Synchronized { body, .. } => {
                 walk_labels_gotos_stmt(body, i * 2, path, labels, gotos)
             }
@@ -737,6 +739,7 @@ fn make_tmp_decl(name: &str, init: AstExpr) -> AstStmt {
                 is_const: false,
                 is_block_qual: false,
                 is_weak: false,
+                is_constexpr: false,
                 next: None,
             },
             attributes: Vec::new(),
@@ -924,10 +927,8 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
             if matches!(stmts[i].kind, AstStmtKind::Attributed)
                 || matches!(stmts[i].data, AstStmtData::Attributed { .. })
             {
-                let taken = std::mem::replace(
-                    &mut stmts[i].data,
-                    AstStmtData::Expr(placeholder_expr()),
-                );
+                let taken =
+                    std::mem::replace(&mut stmts[i].data, AstStmtData::Expr(placeholder_expr()));
                 if let AstStmtData::Attributed {
                     attributes,
                     statement,
@@ -945,8 +946,10 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
                             let mut analyzed = vec![*inner];
                             analyze_scope(&mut analyzed, res, stack, false, throw_floor);
                             if let Some(first) = analyzed.first_mut() {
-                                let first_data =
-                                    std::mem::replace(&mut first.data, AstStmtData::Expr(placeholder_expr()));
+                                let first_data = std::mem::replace(
+                                    &mut first.data,
+                                    AstStmtData::Expr(placeholder_expr()),
+                                );
                                 let first_stmt = AstStmt {
                                     kind: first.kind,
                                     line: first.line,

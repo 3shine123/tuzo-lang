@@ -1,15 +1,28 @@
+# `CompileFlags.Add` takes flags literally: clangd does not substitute
+# `${workspaceRoot}` here (it reaches clang as-is), so the include directory is
+# a one-level ladder and the entry matching the file's depth resolves to
+# `<repo>/include`. clangd resolves relative -I flags against the directory of
+# the file's compile command.
 CompileFlags:
   Add:
-    - "-std=c99"
-    - "-I${workspaceRoot}/include"
-    - "-I${workspaceRoot}/transpiler/include"
-    - "-I${workspaceRoot}/builddir"
+    - "-std=c23"
+    - "-Iinclude"
+    - "-I../include"
+    - "-I../../include"
+    - "-I../../../include"
+    - "-I../../../../include"
+    - "-I../../../../../include"
+    - "-I../../../../../../include"
     - "-DTUZO_VERSION=\"0.1.0\""
     - "-Wall"
     - "-Wextra"
     - "-Wpedantic"
     - "-Wno-dollar-in-identifier-extension"
   CompilationDatabase: builddir
+
+# tuzoc's source dialect defaults to C23 (`-std=c17` opts out), and the
+# generated C keeps C23 spellings (`[[...]]`, `_BitInt`, fixed-underlying
+# enums, `constexpr` / `typeof_unqual`), so every file is parsed as C23.
 
 Diagnostics:
   UnusedIncludes: Strict

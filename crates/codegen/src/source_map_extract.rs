@@ -363,7 +363,11 @@ pub fn extract_source_map(c_text: &str, opts: &ExtractOptions) -> SourceMapFile 
                 .iter()
                 .map(|mapping| mapping.source_path.as_str()),
         )
-        .chain(opts.expr_points.iter().map(|point| point.source_path.as_str()))
+        .chain(
+            opts.expr_points
+                .iter()
+                .map(|point| point.source_path.as_str()),
+        )
         .collect();
     paths.sort_unstable();
     paths.dedup();
@@ -601,12 +605,18 @@ mod tests {
             expr_points: &points,
         };
         let map = extract_source_map(c_text, &opts);
-        let add_col = c_text[..c_text.find("add").unwrap()].rsplit('\n').next().unwrap().len() + 1;
+        let add_col = c_text[..c_text.find("add").unwrap()]
+            .rsplit('\n')
+            .next()
+            .unwrap()
+            .len()
+            + 1;
         assert_eq!(map.expr_points.len(), 2);
         assert_eq!(map.expr_points[0].c_line, 2);
         assert_eq!(map.expr_points[0].c_col, add_col as u32);
         assert_eq!(
-            map.source_column_for_c_column(0, 8, add_col as u32).map(|p| p.col),
+            map.source_column_for_c_column(0, 8, add_col as u32)
+                .map(|p| p.col),
             Some(13)
         );
     }

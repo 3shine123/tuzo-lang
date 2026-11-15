@@ -38,6 +38,7 @@ const legends = new Map();
 
 const vscode = {
   DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+  DiagnosticTag: { Unnecessary: 1, Deprecated: 2 },
   // Semantic-tokens plumbing: the provider wraps the server's quintuplets in
   // these; the mock only needs the constructors to exist.
   SemanticTokens: class { constructor(data) { this.data = data; } },
@@ -396,8 +397,32 @@ async function main() {
     }, 'the unused-local warning');
     const unusedDiagnostic = unusedDiagnostics.find((diagnostic) => diagnostic.message === "Unused variable 'new_value'");
     assert.strictEqual(unusedDiagnostic.severity, vscode.DiagnosticSeverity.Warning);
-    assert.deepStrictEqual(unusedDiagnostic.range.start, { line: 1, character: 4 });
+    // The caret sits on the name (`new_value` at column 8), matching clang's
+    // unused-variable diagnostic (checker's `-Wall` family).
+    assert.deepStrictEqual(unusedDiagnostic.range.start, { line: 1, character: 8 });
     console.log('ok  didChange → unused local rendered as a VS Code warning');
+
+    // `[[deprecated]]` diagnostics must keep LSP tag 2: the editor only draws
+    // its strikethrough when it receives DiagnosticTag.Deprecated, and the
+    // hint severity keeps the dotted underline away.
+    const deprecated = '[[deprecated]] typedef int OldWidth;\nint main(void) {\n    OldWidth width = 1;\n    return width;\n}\n';
+    fire('change', { document: documentFor(file, deprecated) });
+    const deprecatedDiagnostics = await waitUntil(() => {
+      const entries = collection().get(uri);
+      return entries?.some((diagnostic) => diagnostic.message === "'OldWidth' is deprecated")
+        ? entries
+        : null;
+    }, 'the deprecated diagnostics');
+    const struck = deprecatedDiagnostics.filter(
+      (diagnostic) => Array.isArray(diagnostic.tags)
+        && diagnostic.tags.includes(vscode.DiagnosticTag.Deprecated),
+    );
+    assert.strictEqual(struck.length, 2, JSON.stringify(deprecatedDiagnostics));
+    assert.ok(
+      struck.every((diagnostic) => diagnostic.severity === vscode.DiagnosticSeverity.Hint),
+      'a deprecated occurrence must stay a hint, not a squiggly warning',
+    );
+    console.log('ok  deprecated diagnostics → Deprecated tag survives the conversion (strikethrough)');
 
     // didChange (full text) → cleared.
     fire('change', { document: documentFor(file, fixed) });
@@ -526,6 +551,31 @@ async function main() {
     assert.strictEqual(npstring.range.start.character, prefixPosition.character - 3);
     assert.strictEqual(npstring.range.end.character, prefixPosition.character);
     console.log(`ok  completion provider → ${completions.length} item(s), kinds and details converted`);
+
+    for (const [typed, candidate] of [['con', 'const'], ['stat', 'static'], ['constexpr', 'constexpr']]) {
+      const source = `int main(void) { ${typed} }`;
+      const keywordFile = path.join(dir, `completion-${typed}.tuzo`);
+      const document = documentFor(keywordFile, source);
+      fire('open', document);
+      const items = await completionProvider.provideCompletionItems(
+        document,
+        positionOf(source, typed, typed.length),
+      );
+      assert.ok(items.some((item) => item.label === candidate), `${typed}: ${items.map((item) => item.label).slice(-40)}`);
+    }
+    const directive = '#incl';
+    const directiveFile = path.join(dir, 'completion-directive.tuzo');
+    const directiveDocument = documentFor(directiveFile, directive);
+    fire('open', directiveDocument);
+    const directiveItems = await completionProvider.provideCompletionItems(
+      directiveDocument,
+      positionOf(directive, directive, directive.length),
+    );
+    const include = directiveItems.find((item) => item.label === '#include');
+    assert.ok(include, `#incl: ${directiveItems.map((item) => item.label)}`);
+    assert.strictEqual(include.range.start.character, 0);
+    assert.strictEqual(include.range.end.character, directive.length);
+    console.log('ok  completion provider → C/Tuzo keywords and preprocessor directives');
 
     // Member completion: inside a send, the local's class answers, so `[s UTF8S`
     // offers only NPString's own member.

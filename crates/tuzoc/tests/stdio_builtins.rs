@@ -1,0 +1,431 @@
+//! Tuzo standard I/O builtins: `NPPrint`/`NPPrintln`/`NPInput` resolve `%?`
+//! from the argument's static type and `%@` from the object description at
+//! compile time; the runtime only ever sees ordinary printf/scanf
+//! conversions.
+
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use tuzoc::pipeline::Pipeline;
+
+static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+
+fn temp_dir() -> PathBuf {
+    let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+    let path = std::env::temp_dir().join(format!("tuzoc-stdio-{}-{id}", std::process::id()));
+    fs::create_dir_all(&path).unwrap();
+    path
+}
+
+const PROTOS: &str = "\
+void NPPrint(const char *format, ...);
+void NPPrintln(const char *format, ...);
+int NPInput(const char *format, ...);
+";
+
+fn diagnostics(src: &str) -> Vec<tuzo_cst::Diagnostic> {
+    let mut pipeline = Pipeline::new();
+    pipeline.analyze(src, "stdio.tuzo")
+}
+
+fn messages(src: &str) -> Vec<String> {
+    diagnostics(src).into_iter().map(|d| d.message).collect()
+}
+
+#[test]
+fn percent_question_lowers_from_the_static_type() {
+    let src = format!(
+        "{PROTOS}
+int main(void) {{
+    short sh = -2;
+    unsigned short us = 3;
+    int n = 4;
+    unsigned u = 5;
+    long l = 6;
+    unsigned long ul = 7;
+    long long ll = 8;
+    unsigned long long ull = 9;
+    float f = 1.5f;
+    double d = 2.5;
+    char c = 'x';
+    char *s = \"str\";
+    bool b = true;
+    size_t z = 10;
+    NPPrintln(\"%? %? %? %? %? %? %? %? %? %? %? %? %? %?\", sh, us, n, u, l, ul, ll, ull, f, d, c, s, b, z);
+    NPInput(\"%? %? %? %? %? %? %? %? %? %? %?\", &sh, &us, &n, &u, &l, &ul, &ll, &ull, &f, &d, &c);
+    NPPrintln(\"%d %.2f %zu %%\", n, d, z);
+    return 0;
+}}
+"
+    );
+    let mut pipeline = Pipeline::new();
+    let c = pipeline.transpile(&src, "stdio.tuzo").expect("transpile");
+    assert!(
+        c.contains(
+            "NPPrintln(\"%hd %hu %d %u %ld %lu %lld %llu %g %g %c %s %s %zu\", sh, us, n, u, l, ul, ll, ull, f, d, c, s, b ? \"true\" : \"false\", z);"
+        ),
+        "output conversions:\n{c}"
+    );
+    assert!(
+        c.contains(
+            "NPInput(\"%hd %hu %d %u %ld %lu %lld %llu %f %lf %c\", &sh, &us, &n, &u, &l, &ul, &ll, &ull, &f, &d, &c);"
+        ),
+        "input conversions:\n{c}"
+    );
+    // Ordinary conversions keep their flags/width/precision verbatim.
+    assert!(
+        c.contains("NPPrintln(\"%d %.2f %zu %%\", n, d, z);"),
+        "ordinary conversions must pass through unchanged:\n{c}"
+    );
+}
+
+#[test]
+fn object_conversions_use_the_compile_time_description() {
+    let dir = temp_dir();
+    let input = dir.join("stdio_obj.tuzo");
+    fs::write(
+        &input,
+        format!(
+            "{PROTOS}
+@interface NPObject
+@end
+@interface NPString : NPObject
+- (const char *)UTF8String;
+@end
+@interface Foo : NPObject
+- (NPString *)description;
+@end
+int main(void) {{
+    Foo *f = 0;
+    NPPrintln(\"%? / %@\", f, f);
+    return 0;
+}}
+"
+        ),
+    )
+    .unwrap();
+    // A separate process: codegen's method metadata is a OnceLock, and this
+    // test binary already transpiled once.
+    let output = dir.join("stdio_obj.c");
+    let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .arg("-rewrite-tuzo")
+        .arg(&input)
+        .arg("-o")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let c = fs::read_to_string(&output).unwrap();
+    assert!(
+        c.contains("NPPrintln(\"%s / %s\", f ? "),
+        "object conversions lower to %s:\n{c}"
+    );
+    assert!(
+        c.contains("__tuzo_sel_description") && c.contains("__tuzo_sel_UTF8String"),
+        "static description dispatch:\n{c}"
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn formats_round_trip_through_real_stdin_and_stdout() {
+    let dir = temp_dir();
+    let input = dir.join("stdio_run.tuzo");
+    fs::write(
+        &input,
+        "#import <tuzo/runtime.h>\n\
+         int main(void) {\n\
+             int n = 0;\n\
+             double d = 0;\n\
+             char c = 0;\n\
+             char word[16] = {0};\n\
+             bool b = false;\n\
+             int got = NPInput(\"%? %? %? %15s\", &n, &d, &c, word);\n\
+             NPPrintln(\"n=%? d=%? c=%? w=%? b=%?\", n, d, c, word, b);\n\
+             return got == 4 && n == 42 && d == 2.5 && c == 'Z' && word[0] == 'h' && !b ? 0 : 1;\n\
+         }\n",
+    )
+    .unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .arg("run")
+        .arg(&input)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .as_mut()
+        .unwrap()
+        .write_all(b"42 2.5 Z hello\n")
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "n=42 d=2.5 c=Z w=hello b=false\n"
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn unprintable_and_unscannable_targets_are_rejected() {
+    let cases: &[(&str, &str)] = &[
+        (
+            "struct P { int x; }; int main(void) { struct P p = {1}; NPPrintln(\"%?\", p); return 0; }",
+            "cannot print struct P",
+        ),
+        (
+            "int main(void) { int x = 1; NPInput(\"%?\", x); return 0; }",
+            "needs the address of a storage location (&target)",
+        ),
+        (
+            "int main(void) { const int c = 1; NPInput(\"%?\", &c); return 0; }",
+            "cannot write into const storage",
+        ),
+        (
+            "int main(void) { bool b = true; NPInput(\"%?\", &b); return 0; }",
+            "cannot read bool",
+        ),
+        (
+            "int main(void) { char *s = \"x\"; NPInput(\"%?\", &s); return 0; }",
+            "cannot read char *",
+        ),
+        (
+            "int main(void) { int x = 1; NPInput(\"%@\", &x); return 0; }",
+            "does not support %@",
+        ),
+        (
+            "int main(void) { int x = 1; NPInput(\"%b\", &x); return 0; }",
+            "does not support %b",
+        ),
+        (
+            "int main(void) { int x = 1; NPPrintln(\"%n\", &x); return 0; }",
+            "does not support %n",
+        ),
+        (
+            "int main(void) { NPPrintln(@\"%d\", 1); return 0; }",
+            "takes a C string literal; drop the @",
+        ),
+    ];
+    for (body, expected) in cases {
+        let src = format!("{PROTOS}int main(void) {{ {body} }}\n");
+        let msgs = messages(&src);
+        assert!(
+            msgs.iter().any(|m| m.contains(expected)),
+            "missing `{expected}` in {msgs:?}"
+        );
+    }
+}
+
+#[test]
+fn specifier_count_mismatches_stay_warnings() {
+    let src = format!(
+        "{PROTOS}int main(void) {{ int x = 1; NPPrintln(\"%? %?\", x); return 0; }}\n"
+    );
+    let diags = diagnostics(&src);
+    assert!(
+        diags.iter().any(|d| d.severity == tuzo_cst::Severity::Warning
+            && d.message.contains("more format specifiers than arguments")),
+        "{diags:?}"
+    );
+    assert!(
+        !diags
+            .iter()
+            .any(|d| d.severity == tuzo_cst::Severity::Error),
+        "{diags:?}"
+    );
+}
+
+#[test]
+fn binary_conversions_lower_to_the_portable_helper() {
+    let dir = temp_dir();
+    let input = dir.join("stdio_bin.c.tuzo");
+    let src = format!(
+        "{PROTOS}
+int main(void) {{
+    unsigned n = 37;
+    NPPrintln(\"[%b] [%#B] [%012b] [%.*b] [%hhb]\", n, n, n, 8, n, n);
+    return 0;
+}}
+"
+    );
+    fs::write(&input, src).unwrap();
+    // A separate process: codegen's method metadata is a OnceLock.
+    let output = dir.join("stdio_bin.c");
+    let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .arg("-rewrite-tuzo")
+        .arg(&input)
+        .arg("-o")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let c = fs::read_to_string(&output).unwrap();
+    assert!(
+        c.contains("NPPrintln(\"[%s] [%s] [%s] [%s] [%s]\", tuzo_np_bin("),
+        "binary conversions lower to %s + tuzo_np_bin:\n{c}"
+    );
+    for want in [
+        "tuzo_np_bin((unsigned long long)(unsigned int)n, 0, -1, 0, 0)",
+        "tuzo_np_bin((unsigned long long)(unsigned int)n, 0, -1, 1, 1)",
+        "tuzo_np_bin((unsigned long long)(unsigned int)n, 12, -1, 4, 0)",
+        "tuzo_np_bin((unsigned long long)(unsigned int)n, 0, 8, 0, 0)",
+        "tuzo_np_bin((unsigned long long)(unsigned char)n, 0, -1, 0, 0)",
+    ] {
+        assert!(c.contains(want), "missing {want}:\n{c}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn binary_output_matches_c23_formatting() {
+    let dir = temp_dir();
+    let input = dir.join("stdio_bin.tuzo");
+    fs::write(
+        &input,
+        "#import <tuzo/runtime.h>\n\
+         int main(void) {\n\
+             NPPrintln(\"[%b] [%5b] [%05b] [%#b] [%#B]\", 5u, 5u, 5u, 5u, 5u);\n\
+             NPPrintln(\"[%.8b] [%-6b] [%.0b] [%#.0b]\", 5u, 5u, 0u, 0u);\n\
+             NPPrintln(\"[%hhb] [%hb] [%llb]\", -1, -1, 37ULL);\n\
+             return 0;\n\
+         }\n",
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .arg("run")
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "[101] [  101] [00101] [0b101] [0B101]\n\
+         [00000101] [101   ] [] []\n\
+         [11111111] [1111111111111111] [100101]\n"
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn question_mark_uses_autotype_deduced_types() {
+    let dir = temp_dir();
+    let input = dir.join("stdio_auto.tuzo");
+    let src = format!(
+        "{PROTOS}
+@interface NPObject
+@end
+@interface NPString : NPObject
++ (NPString *)stringWithUTF8String:(const char *)s;
+- (const char *)UTF8String;
+@end
+enum Mode {{ ModeA, ModeB }};
+
+int main(void) {{
+    autotype n = 42;
+    autotype d = 2.5;
+    bool truth = true;
+    autotype ok = truth;
+    autotype ch = 'q';
+    autotype mode = ModeB;
+    size_t page = 4096;
+    autotype pages = page;
+    autotype s = [NPString stringWithUTF8String:\"hi\"];
+    autotype mask = 0xF0u;
+    NPPrintln(\"%? %? %? %? %? %? %?\", n, d, ok, ch, mode, pages, s);
+    NPPrintln(\"%b\", mask);
+    return 0;
+}}
+"
+    );
+    fs::write(&input, src).unwrap();
+    // A separate process: codegen's method metadata is a OnceLock.
+    let output = dir.join("stdio_auto.c");
+    let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .arg("-rewrite-tuzo")
+        .arg(&input)
+        .arg("-o")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let c = fs::read_to_string(&output).unwrap();
+    assert!(
+        c.contains(
+            "NPPrintln(\"%d %g %s %c %d %zu %s\", n, d, ok ? \"true\" : \"false\", ch, mode, pages, s ? "
+        ),
+        "autotype deductions must survive into %? lowering:\n{c}"
+    );
+    assert!(
+        c.contains("NPPrintln(\"%s\", tuzo_np_bin((unsigned long long)(unsigned int)mask, 0, -1, 0, 0));"),
+        "autotype integer keeps its width through %b:\n{c}"
+    );
+    assert!(!c.contains("autotype"), "the marker reached generated C:\n{c}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn plain_question_marks_stay_text() {
+    let dir = temp_dir();
+    let input = dir.join("stdio_q.tuzo");
+    let src = PROTOS.to_string()
+        + r#"
+int main(void) {
+    int n = 0;
+    NPPrintln("ready? no placeholder");
+    NPPrintln("ready? value=%?", n);
+    NPPrintln("100%%? literal");
+    NPInput(" value? %?", &n);
+    return n;
+}
+"#;
+    fs::write(&input, src).unwrap();
+    let output = dir.join("stdio_q.c");
+    let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .arg("-rewrite-tuzo")
+        .arg(&input)
+        .arg("-o")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(
+        run.status.success(),
+        "{}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let c = fs::read_to_string(&output).unwrap();
+    for want in [
+        "NPPrintln(\"ready? no placeholder\");",
+        "NPPrintln(\"ready? value=%d\", n);",
+        "NPPrintln(\"100%%? literal\");",
+        "NPInput(\" value? %d\", &n);",
+    ] {
+        assert!(c.contains(want), "missing {want}:\n{c}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

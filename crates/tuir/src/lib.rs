@@ -97,6 +97,29 @@ pub enum Instruction {
         rhs: Operand,
         origin: Option<SourceOrigin>,
     },
+    CompareLt {
+        result: ValueId,
+        lhs: Operand,
+        rhs: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    Sub {
+        result: ValueId,
+        lhs: Operand,
+        rhs: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    Mul {
+        result: ValueId,
+        lhs: Operand,
+        rhs: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    Alloca {
+        result: ValueId,
+        element: TypeId,
+        origin: Option<SourceOrigin>,
+    },
     Load {
         result: ValueId,
         address: Operand,
@@ -135,6 +158,7 @@ pub enum Terminator {
         target: BlockId,
         args: Vec<Operand>,
     },
+    Unreachable,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -318,7 +342,11 @@ impl Module {
                 for (instruction, op) in entry.instructions.iter().enumerate() {
                     let origin = match op {
                         Instruction::Add { origin, .. }
+                        | Instruction::Sub { origin, .. }
+                        | Instruction::Mul { origin, .. }
                         | Instruction::CompareEq { origin, .. }
+                        | Instruction::CompareLt { origin, .. }
+                        | Instruction::Alloca { origin, .. }
                         | Instruction::Load { origin, .. }
                         | Instruction::Store { origin, .. }
                         | Instruction::Call { origin, .. }
@@ -479,6 +507,7 @@ impl Module {
                     else_block,
                     ..
                 }) => vec![*then_block, *else_block],
+                Some(Terminator::Unreachable) => Vec::new(),
                 _ => Vec::new(),
             };
             for target in targets {
@@ -641,25 +670,29 @@ impl Module {
             }
         };
         match instruction {
-            Instruction::Add {
-                result, lhs, rhs, ..
-            } => {
+            Instruction::Add { result, lhs, rhs, .. }
+            | Instruction::Sub { result, lhs, rhs, .. }
+            | Instruction::Mul { result, lhs, rhs, .. } => {
                 check_operand(lhs, self.i32_type(), errors);
                 check_operand(rhs, self.i32_type(), errors);
                 self.check_result(function_id, block_id, *result, self.i32_type(), errors);
             }
-            Instruction::CompareEq {
-                result, lhs, rhs, ..
-            } => {
-                let lhs_ty = self.operand_type(lhs);
-                if lhs_ty.is_none() || lhs_ty != self.operand_type(rhs) {
-                    errors.push(VerifyError {
-                        function: Some(function_id),
-                        block: Some(block_id),
-                        message: "comparison operands must have the same known type".into(),
-                    });
-                }
+            Instruction::CompareEq { result, lhs, rhs, .. }
+            | Instruction::CompareLt { result, lhs, rhs, .. } => {
+                check_operand(lhs, self.i32_type(), errors);
+                check_operand(rhs, self.i32_type(), errors);
                 self.check_result(function_id, block_id, *result, self.bool_type(), errors);
+            }
+            Instruction::Alloca { result, element, .. } => {
+                if *element >= self.types.len() || self.types.get(*element) == Some(&Type::Void) {
+                    errors.push(VerifyError { function: Some(function_id), block: Some(block_id), message: "alloca element type is invalid".into() });
+                }
+                let pointer = self.types.iter().position(|ty| *ty == Type::Pointer(*element));
+                if pointer.is_none() {
+                    errors.push(VerifyError { function: Some(function_id), block: Some(block_id), message: "alloca requires an interned pointer type".into() });
+                } else {
+                    self.check_result(function_id, block_id, *result, pointer.unwrap(), errors);
+                }
             }
             Instruction::Load {
                 result, address, ..
@@ -865,6 +898,7 @@ impl Module {
                     );
                 }
             }
+            Terminator::Unreachable => {}
             Terminator::Jump { target, args } => {
                 self.verify_edge(
                     function_id,
@@ -945,7 +979,7 @@ impl Module {
         }
     }
 
-    fn operand_type(&self, operand: &Operand) -> Option<TypeId> {
+    pub fn operand_type(&self, operand: &Operand) -> Option<TypeId> {
         match operand {
             Operand::Value(id) => self.values.get(*id).map(|v| v.ty),
             Operand::I32(_) => Some(self.i32_type()),
@@ -1027,10 +1061,17 @@ impl Module {
 
     fn dump_instruction(&self, instruction: &Instruction) -> String {
         match instruction {
-            Instruction::Add {
-                result, lhs, rhs, ..
-            } => format!(
-                "%{} = add {}, {}",
+            Instruction::Add { result, lhs, rhs, .. }
+            | Instruction::Sub { result, lhs, rhs, .. }
+            | Instruction::Mul { result, lhs, rhs, .. } => format!(
+                "%{} = {} {}, {}",
+                result,
+                match instruction { Instruction::Add { .. } => "add", Instruction::Sub { .. } => "sub", _ => "mul" },
+                self.dump_operand(lhs),
+                self.dump_operand(rhs)
+            ),
+            Instruction::CompareLt { result, lhs, rhs, .. } => format!(
+                "%{} = cmp.slt {}, {}",
                 result,
                 self.dump_operand(lhs),
                 self.dump_operand(rhs)
@@ -1043,6 +1084,7 @@ impl Module {
                 self.dump_operand(lhs),
                 self.dump_operand(rhs)
             ),
+            Instruction::Alloca { result, element, .. } => format!("%{result} = alloca {}", self.type_name(*element)),
             Instruction::Load {
                 result, address, ..
             } => format!("%{} = load {}", result, self.dump_operand(address)),
@@ -1131,6 +1173,7 @@ impl Module {
                 self.dump_edge(*else_block, else_args)
             ),
             Terminator::Jump { target, args } => format!("jump {}", self.dump_edge(*target, args)),
+            Terminator::Unreachable => "unreachable".into(),
         }
     }
 
@@ -1151,9 +1194,12 @@ impl Module {
 
 fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
     match instruction {
-        Instruction::Add { lhs, rhs, .. } | Instruction::CompareEq { lhs, rhs, .. } => {
-            vec![lhs, rhs]
-        }
+        Instruction::Add { lhs, rhs, .. }
+        | Instruction::Sub { lhs, rhs, .. }
+        | Instruction::Mul { lhs, rhs, .. }
+        | Instruction::CompareEq { lhs, rhs, .. }
+        | Instruction::CompareLt { lhs, rhs, .. } => vec![lhs, rhs],
+        Instruction::Alloca { .. } => Vec::new(),
         Instruction::Load { address, .. } => vec![address],
         Instruction::Store { address, value, .. } => vec![address, value],
         Instruction::Call { args, .. } => args.iter().collect(),
@@ -1169,7 +1215,11 @@ fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
 fn instruction_results(instruction: &Instruction) -> Vec<ValueId> {
     match instruction {
         Instruction::Add { result, .. }
+        | Instruction::Sub { result, .. }
+        | Instruction::Mul { result, .. }
         | Instruction::CompareEq { result, .. }
+        | Instruction::CompareLt { result, .. }
+        | Instruction::Alloca { result, .. }
         | Instruction::Load { result, .. } => vec![*result],
         Instruction::Store { .. } => Vec::new(),
         Instruction::Call { result, .. } | Instruction::CallBlock { result, .. } => {

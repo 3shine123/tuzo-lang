@@ -3,11 +3,11 @@
 // Behavior is aligned with slimcc (the modern fork) for directives chibicc lacks:
 // `#elifdef`/`#elifndef`, `__has_include`, `#warning`, `#line`, and line markers.
 use crate::preprocessor::{column_regions_from, macro_name_operand, Preprocessor};
-use tuzo_cpp::{self as cpp, MacroDef};
-use tuzo_cst::{ColumnRegion, SourceMap, SourceRegistry};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use tuzo_cpp::{self as cpp, MacroDef};
+use tuzo_cst::{ColumnRegion, SourceMap, SourceRegistry};
 
 struct Conditional {
     parent: bool,
@@ -597,8 +597,11 @@ mod tests {
              #define ATS_UNAVAILABLE __attribute__((deprecated(\"unsupported\")))\n\
              #endif\n#endif\n\
              extern int generation(void) ATS_UNAVAILABLE;\n",
-            "api.h", &[], &[],
-        ).unwrap();
+            "api.h",
+            &[],
+            &[],
+        )
+        .unwrap();
         assert!(!result.resolved_tuzo.contains("ATS_UNAVAILABLE"));
         assert!(result.resolved_tuzo.contains("deprecated(\"unsupported\")"));
     }
@@ -955,11 +958,16 @@ mod tests {
         // selected whenever `B` was defined; it is an unknown directive.
         let source = "#define B 1\n#if 0\nint a;\n#elifdefB\nint b;\n#endif\nint c;\n";
         let result = Preprocessor::process(source, "boundary.tuzo", &[], &[]).unwrap();
-        assert!(!result.resolved_tuzo.contains("int b;"), "{}", result.resolved_tuzo);
+        assert!(
+            !result.resolved_tuzo.contains("int b;"),
+            "{}",
+            result.resolved_tuzo
+        );
         assert!(result.resolved_tuzo.contains("int c;"));
 
         // Likewise `#ifdefX` opens no conditional, so its `#endif` is stray.
-        let stray = Preprocessor::process("#define X 1\n#ifdefX\n#endif\n", "boundary.tuzo", &[], &[]);
+        let stray =
+            Preprocessor::process("#define X 1\n#ifdefX\n#endif\n", "boundary.tuzo", &[], &[]);
         assert!(stray.err().unwrap().contains("#endif without matching #if"));
     }
 

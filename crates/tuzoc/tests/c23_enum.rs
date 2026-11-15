@@ -118,8 +118,10 @@ fn representable_values_and_qualifiers_are_accepted() {
 }
 
 #[test]
-fn default_dialect_rejects_the_fixed_underlying_type() {
-    let errors = Pipeline::new()
+fn c17_dialect_rejects_the_fixed_underlying_type() {
+    let mut pipeline = Pipeline::new();
+    pipeline.c23 = false;
+    let errors = pipeline
         .analyze(
             "enum E : unsigned char { A = 1 };\nint main(void) { return A - 1; }",
             "c17.tuzo",

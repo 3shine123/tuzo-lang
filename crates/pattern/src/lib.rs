@@ -618,6 +618,7 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
                 is_const: false,
                 is_block_qual: false,
                 is_weak: false,
+                is_constexpr: false,
                 next: None,
             },
             attributes: Vec::new(),

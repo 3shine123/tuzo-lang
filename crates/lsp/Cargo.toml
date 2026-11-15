@@ -18,6 +18,7 @@ tuzo-cst = { path = "../cst" }
 tuzoc = { path = "../tuzoc" }
 tuzo-checker = { path = "../checker" }
 tuzo-layout = { path = "../layout" }
+tuzo-lexer = { path = "../lexer" }
 serde_json = "1.0.154"
 
 [dev-dependencies]

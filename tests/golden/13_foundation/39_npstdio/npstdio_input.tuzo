@@ -1,0 +1,34 @@
+// Golden: NPInput —— 编译期把输入端的 %? 展开成 scanf 转换。
+// %? 写指针目标（&x）；枚举自动转成 (int *)；字符串缓冲用显式宽度。
+// stdin 由程序自己写临时文件再 freopen，保证 golden 非交互、可复现。
+#include <stdio.h>
+#import <Foundation/Foundation.htu>
+
+enum Color { Red, Green };
+
+int main(void) {
+    const char *path = "/tmp/tuzo_npstdio_input.txt";
+    FILE *w = fopen(path, "w");
+    fprintf(w, "skip 77 -3 1.25 Q word 2\nvalue? 8\n");
+    fclose(w);
+    freopen(path, "r", stdin);
+
+    int n = 0;
+    short sh = 0;
+    double d = 0;
+    char ch = 0;
+    char word[16] = {0};
+    enum Color c = Red;
+
+    // %*s 抑制第一个字段；%? 依次展开为 %d %hd %lf %c %d，中间 %15s 原样保留
+    int got = NPInput("%*s %? %? %? %? %15s %?", &n, &sh, &d, &ch, word, &c);
+    NPPrintln("got=%? n=%? sh=%? d=%? c=%? word=%? color=%?", got, n, sh, d, ch, word, c);
+
+    // 格式串里的字面 ? 只作为待匹配文本；这里先跳过换行再匹配 "value?"
+    int m = 0;
+    int got2 = NPInput(" value? %?", &m);
+    NPPrintln("got2=%? m=%?", got2, m);
+
+    remove(path);
+    return 0;
+}

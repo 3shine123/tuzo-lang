@@ -114,7 +114,10 @@ int main(void) {
 }
 ";
     let c = rewrite(src);
-    assert!(!c.contains("autotype"), "the marker reached generated C:\n{c}");
+    assert!(
+        !c.contains("autotype"),
+        "the marker reached generated C:\n{c}"
+    );
     for expected in [
         // scalars keep their exact width/signedness
         "double dy = y;",
@@ -145,6 +148,28 @@ int main(void) {
         "int (*f4)(int *) = sum3;",
     ] {
         assert!(c.contains(expected), "missing `{expected}`:\n{c}");
+    }
+}
+
+#[test]
+fn method_return_types_are_deduced_from_all_value_returns() {
+    let c = rewrite(
+        "@interface Counter : NPObject { int _value; }\n- (autotype)value;\n@end\n\
+         @implementation Counter\n- (autotype)value { return _value; }\n@end\n\
+         int main(void) { return [[Counter alloc] value]; }",
+    );
+    assert!(c.contains("int (*value)(NPObject *, SEL);"), "{c}");
+    assert!(!c.contains("autotype"), "{c}");
+}
+
+#[test]
+fn unsupported_method_return_inference_is_rejected() {
+    for src in [
+        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (autotype)value { return [self value]; }\n@end",
+        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (autotype)value { if (1) return 1; return 1.0; }\n@end",
+        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (autotype)value { if (1) return 1; return; }\n@end",
+    ] {
+        assert_rejected(src, "consistent, non-recursive value returns");
     }
 }
 
@@ -213,7 +238,10 @@ int main(void) {
         "int (^b)(int) = ",
         "struct S w = v;",
     ] {
-        assert!(hosted.contains(expected), "hosted missing `{expected}`:\n{hosted}");
+        assert!(
+            hosted.contains(expected),
+            "hosted missing `{expected}`:\n{hosted}"
+        );
         assert!(
             freestanding.contains(expected),
             "freestanding missing `{expected}`:\n{freestanding}"
@@ -262,7 +290,7 @@ fn illegal_positions_are_rejected() {
     for (src, needle) in [
         (
             "autotype g = 1; int main(void) { return g; }",
-            "can only be used on a local variable declaration",
+            "can only be used on a local variable declaration or a static field",
         ),
         (
             "int main(void) { static autotype x = 1; return x; }",
@@ -287,10 +315,6 @@ fn illegal_positions_are_rejected() {
         (
             "autotype f(void); int main(void) { return 0; }",
             "cannot be used as a return type",
-        ),
-        (
-            "@interface F { autotype x; } @end int main(void) { return 0; }",
-            "cannot be used in an instance variable type",
         ),
         (
             "@interface F\n@property autotype x;\n@end\nint main(void) { return 0; }",
@@ -318,6 +342,135 @@ fn illegal_positions_are_rejected() {
             .any(|m| m.contains("cannot be used as an enum underlying type")),
         "{messages:?}"
     );
+}
+
+#[test]
+fn field_initializers_are_deduced_and_run_from_the_class_hook() {
+    let c = rewrite(
+        "@interface Counter : NPObject {\n\
+             autotype _value = 41;\n\
+             autotype _tag = 'z';\n\
+         }\n\
+         - (int)value;\n\
+         @end\n\
+         @implementation Counter\n\
+         static autotype _bump = 1;\n\
+         - (int)value { return _value + _bump; }\n\
+         @end\n\
+         int main(void) { return [[Counter alloc] value]; }",
+    );
+    // The deduced types reach the struct layout, the static field keeps its
+    // deduced type, and the defaults are real runtime assignments inside the
+    // per-class hook (never a C static initializer).
+    assert!(c.contains("int _value;"), "{c}");
+    assert!(c.contains("char _tag;"), "{c}");
+    assert!(c.contains("static int _bump = 1;"), "{c}");
+    assert!(c.contains("((struct Counter *)self)->_value = 41;"), "{c}");
+    assert!(c.contains("((struct Counter *)self)->_tag = 'z';"), "{c}");
+    assert!(
+        c.contains(".init_instance = Counter__tuzo_init_instance,"),
+        "{c}"
+    );
+    assert!(!c.contains("autotype"), "{c}");
+}
+
+#[test]
+fn fields_require_an_initializer_and_reject_undeducible_values() {
+    assert_rejected(
+        "@interface F : NPObject { autotype _x; }\n@end\nint main(void) { return 0; }",
+        "'autotype' requires an initializer to deduce a type",
+    );
+    assert_rejected(
+        "@interface F : NPObject { autotype _x = nil; }\n@end\nint main(void) { return 0; }",
+        "cannot deduce a type from this initializer",
+    );
+    // The class header anchor is the ivar itself, not the opening brace.
+    let mut pipeline = Pipeline::new();
+    let diags = pipeline.analyze(
+        "@interface F : NPObject {\n    autotype _x;\n}\n@end\nint main(void) { return 0; }",
+        "field_diag.tuzo",
+    );
+    let diag = diags
+        .iter()
+        .find(|d| d.message.contains("requires an initializer"))
+        .expect("ivar diagnostic");
+    assert_eq!(diag.line, 2, "diagnostic must sit on the ivar line: {diag:?}");
+}
+
+#[test]
+fn deduced_field_type_is_visible_to_method_return_inference() {
+    // The ivar type table is collected before deduction; the deduced type
+    // must be written back or a method returning the field probes the stale
+    // marker and reports "no resolved type".
+    let c = rewrite(
+        "@interface Counter : NPObject {\n\
+             autotype _value = 0;\n\
+         }\n\
+         - (autotype)value;\n\
+         @end\n\
+         @implementation Counter\n\
+         - (autotype)value { return _value; }\n\
+         @end\n\
+         int main(void) { return [[Counter alloc] value]; }",
+    );
+    assert!(c.contains("int _value;"), "{c}");
+    assert!(c.contains("int (*value)(NPObject *, SEL);"), "{c}");
+    assert!(c.contains("Counter__tuzo_init_instance"), "{c}");
+    assert!(!c.contains("autotype"), "{c}");
+}
+
+#[test]
+fn failed_field_deduction_is_reported_once_at_the_definition() {
+    // The ivar's own error is the root cause; the method definition reports
+    // that its return expression has no resolved type. The interface
+    // declaration must not claim the definition is missing — it is right
+    // there and already diagnosed.
+    let mut pipeline = Pipeline::new();
+    let diags = pipeline.analyze(
+        "@interface Counter : NPObject {\n\
+             autotype _value;\n\
+         }\n\
+         - (autotype)value;\n\
+         @end\n\
+         @implementation Counter\n\
+         - (autotype)value { return _value; }\n\
+         @end\n\
+         int main(void) { return 0; }",
+        "cascade.tuzo",
+    );
+    let errors: Vec<_> = diags
+        .iter()
+        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .collect();
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("requires an initializer") && d.line == 2),
+        "ivar error missing: {errors:?}"
+    );
+    assert!(
+        errors
+            .iter()
+            .any(|d| d.message.contains("no resolved type") && d.line == 7),
+        "definition error missing: {errors:?}"
+    );
+    assert!(
+        !errors
+            .iter()
+            .any(|d| d.message.contains("visible non-virtual")),
+        "declaration must not report a missing definition: {errors:?}"
+    );
+}
+
+#[test]
+fn static_fields_deduce_but_file_scope_globals_do_not() {
+    let c = rewrite(
+        "@interface F : NPObject\n@end\n\
+         @implementation F\nstatic autotype s = 2.5;\n@end\n\
+         int main(void) { return (int)s; }",
+    );
+    assert!(c.contains("static double s = 2.5;"), "{c}");
+    assert!(!c.contains("autotype"), "{c}");
 }
 
 #[test]
@@ -376,7 +529,12 @@ fn no_checker_still_resolves_and_rejects() {
     let c_path = dir.join(format!("case{n}_nil.c"));
     std::fs::write(&tuzo, "int main(void) { autotype x = nil; return 0; }").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
-        .args(["-fno-checker", "-rewrite-tuzo", tuzo.to_str().unwrap(), "-o"])
+        .args([
+            "-fno-checker",
+            "-rewrite-tuzo",
+            tuzo.to_str().unwrap(),
+            "-o",
+        ])
         .arg(&c_path)
         .output()
         .expect("tuzoc runs");

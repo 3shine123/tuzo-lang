@@ -1,4 +1,7 @@
 use attrs::{disposition, AttrDisposition, Backend};
+use std::fs;
+use std::io::IsTerminal;
+use std::path::Path;
 use tuzo_arc::{
     arc_analyze_loops, arc_global_analyze, arc_insert_actions, arc_local_analyze,
     arc_optimize_pairs, autorelease_owned_returns,
@@ -16,9 +19,6 @@ use tuzo_parser::parser::Parser;
 use tuzo_preprocessor::Preprocessor;
 use tuzo_symbol::SymbolTable;
 use tuzo_trace::{trace_refcounts, TraceOptions};
-use std::fs;
-use std::io::IsTerminal;
-use std::path::Path;
 
 /// Default exception backend.
 ///
@@ -78,6 +78,11 @@ pub struct Analysis {
     /// Line/column map of the run: the single resolver for that AST's node
     /// positions (`SourceMap::span_from_node`).
     pub source_map: tuzo_cst::source_map::SourceMap,
+    /// Declared-name spans of `autotype` declarations whose deduced type is a
+    /// pointer. The marker is replaced by the real type before any consumer
+    /// sees the AST, so this is the only record that a declarator was spelled
+    /// `autotype` (the editor draws its implied `*`).
+    pub autotype_pointer_spans: Vec<tuzo_cst::SourceSpan>,
 }
 
 pub struct Pipeline {
@@ -86,8 +91,9 @@ pub struct Pipeline {
     pub search_dirs: Vec<String>,
     pub no_arc: bool,
     pub no_checker: bool,
-    /// Opt-in C23 dialect (`-std=c23`). Default off keeps C17-compatible
-    /// parsing byte-identical (contract D3). See
+    /// C23 source dialect. On by default (2026-11-14 decision, contract §2.1);
+    /// `-std=c17` opts back into the C17-compatible front end. See
+    /// `docs/plans/c23_frontend_contract.md` and
     /// `docs/plans/c23_bitint_evidence.md`.
     pub c23: bool,
     /// `-Wall`: tuzoc's OWN unused family (unused variable, set but not used,
@@ -172,7 +178,7 @@ impl Pipeline {
             search_dirs: vec!["include".into(), ".".into(), "include/Foundation".into()],
             no_arc: false,
             no_checker: false,
-            c23: false,
+            c23: true,
             wall: false,
             no_libc: false,
             nostdinc: false,
@@ -369,6 +375,7 @@ impl Pipeline {
                     diagnostics: vec![Diagnostic::error(filename, 0, 0, msg)],
                     ast: None,
                     source_map: Default::default(),
+                    autotype_pointer_spans: Vec::new(),
                 }
             }
         };
@@ -460,6 +467,7 @@ impl Pipeline {
         // `autotype` deduction runs before the async pre-pass and the checker,
         // matching `transpile`'s order: every later consumer reads the real
         // deduced type, never the marker.
+        let mut autotype_pointer_spans = Vec::new();
         if pre.resolved_tuzo.contains("autotype") {
             let mut autotype_checker = Checker::new(Some(symtab_for_checker.clone()));
             autotype_checker.no_arc = self.no_arc;
@@ -472,6 +480,7 @@ impl Pipeline {
                 diags.extend(autotype_checker.errors_as_diagnostics());
                 return Self::stopped(diags, sm);
             }
+            autotype_pointer_spans = std::mem::take(&mut autotype_checker.autotype_pointer_spans);
         }
 
         // Step 4.8: Async pre-pass (validate placement, then desugar the bodies
@@ -527,6 +536,7 @@ impl Pipeline {
             diagnostics: diags,
             ast: Some(ast),
             source_map: sm,
+            autotype_pointer_spans,
         }
     }
 
@@ -541,6 +551,7 @@ impl Pipeline {
             diagnostics,
             ast: None,
             source_map,
+            autotype_pointer_spans: Vec::new(),
         }
     }
 
@@ -1088,6 +1099,13 @@ impl Pipeline {
             // records on a field — not a `__attribute__`. Nothing to validate;
             // codegen emits it as the declarator's `: N` suffix.
             if attr.trim_start().starts_with(':') {
+                continue;
+            }
+            // Parser-internal provenance markers (`__tuzo_alignas`,
+            // `__tuzo_register`, `__tuzo_thread_local`) never reach the C
+            // output (codegen filters them), so they are not attributes to
+            // validate and must not surface as "unknown attribute" warnings.
+            if attr.trim_start().starts_with("__tuzo_") {
                 continue;
             }
             let name = attr.split('(').next().unwrap_or(attr).trim();

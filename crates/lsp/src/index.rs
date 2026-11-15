@@ -27,13 +27,13 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+use serde_json::{json, Value};
 use tuzo_ast::ast::{
     AstDecl, AstDeclData, AstDesignator, AstExpr, AstExprData, AstStmt, AstStmtData, AstType,
     AstUnit, AstUsing,
 };
-use tuzo_cst::source_map::{LspPosition, LspRange, SourceMap};
-use tuzo_cst::{CstParam, CstType, TypePrim};
-use serde_json::{json, Value};
+use tuzo_cst::source_map::{LspPosition, LspRange, SourceMap, SourceSpan};
+use tuzo_cst::{CstAttributeToken, CstParam, CstType, TypePrim};
 
 use crate::same_file;
 
@@ -234,6 +234,10 @@ pub struct InlayHint {
     /// Getting it backwards files the hints under the wrong editor setting
     /// (`show_type_hints` / `show_parameter_hints`), which is how they vanish.
     pub kind: u8,
+    /// Explicit `paddingLeft`/`paddingRight` for the wire; `None` leaves the
+    /// client's default. A declarator marker (`*` in `autotype *p`) is
+    /// punctuation glued to the name, clangd-style, so it asks for none.
+    pub padding: Option<bool>,
 }
 
 /// A member access *use* in a body (`r.lo`, `self->_handle`) whose host
@@ -423,6 +427,12 @@ pub struct SymbolIndex {
     pub enum_names: HashSet<String>,
     pub enum_member_names: HashSet<String>,
     pub global_vars: HashSet<String>,
+    /// Declarations carrying a deprecation attribute (`[[deprecated]]`,
+    /// `[[gnu::deprecated]]`, `__attribute__((deprecated))`), keyed the way
+    /// [`Self::by_name`] keys them. The value is the message the attribute
+    /// spells (`[[deprecated("use g")]]`), if any. The editor strikes through
+    /// every occurrence [`Self::deprecated_occurrences`] confirms.
+    deprecated: HashMap<String, Option<String>>,
     /// Message sends of the document being edited, in source order.
     sites: Vec<SendSite>,
     /// Free-function calls of the document being edited.
@@ -462,6 +472,10 @@ pub struct SymbolIndex {
     aliases: Vec<(String, String)>,
     /// Namespace prefixes each `@using` makes visible, in declaration order.
     using_namespaces: Vec<String>,
+    /// The source dialect this document is analyzed under. C23 keywords are
+    /// only keywords there: under `-std=c17` the same spelling is a plain
+    /// identifier (C23 6.4.1), so the scan must not color it.
+    pub(crate) c23: bool,
 }
 
 impl SymbolIndex {
@@ -493,6 +507,7 @@ impl SymbolIndex {
         index.typedef_types = typedef_types;
         index.extend_layouts_with_typedef_aggregates(&ast.decls);
         index.roots = index.visit(&ast.decls, None, source_map, document, &mut lookup);
+        index.collect_deprecated(&ast.decls);
         index.collect_field_positions(&ast.decls, source_map, &mut lookup);
         index.attach_namespaces(ast, source_map, &mut lookup);
         index.read_usings(&ast.usings);
@@ -1003,10 +1018,16 @@ impl SymbolIndex {
                     // any class's `- copy` member).
                     let attr_pos = inside_property_attrs(line, from);
                     let at_directive = from > 0 && bytes[from - 1] == b'@';
-                    if !attr_pos && !at_directive {
-                        if let Some((t, mods)) =
-                            self.classify_token(word, pos, &macros, &c_table, rest, access_tail)
-                        {
+                    if !attr_pos && !at_directive && !inside_c23_attributes(line, from) {
+                        if let Some((t, mods)) = self.classify_token(
+                            word,
+                            pos,
+                            &macros,
+                            &c_table,
+                            rest,
+                            access_tail,
+                            &line[..from],
+                        ) {
                             let len = word.chars().map(|c| c.len_utf16() as u32).sum();
                             tokens.push((i as u32, start16, len, t, mods));
                         }
@@ -1037,10 +1058,19 @@ impl SymbolIndex {
                 };
                 let rest = &text[line_starts[i] + line.len()..];
                 let at_directive = from > 0 && bytes[from - 1] == b'@';
-                if !inside_property_attrs(line, from) && !at_directive {
-                    if let Some((t, mods)) =
-                        self.classify_token(word, pos, &macros, &c_table, rest, access_tail)
-                    {
+                if !inside_property_attrs(line, from)
+                    && !at_directive
+                    && !inside_c23_attributes(line, from)
+                {
+                    if let Some((t, mods)) = self.classify_token(
+                        word,
+                        pos,
+                        &macros,
+                        &c_table,
+                        rest,
+                        access_tail,
+                        &line[..from],
+                    ) {
                         let len = word.chars().map(|c| c.len_utf16() as u32).sum();
                         tokens.push((i as u32, start16, len, t, mods));
                     }
@@ -1074,6 +1104,7 @@ impl SymbolIndex {
         c_table: &crate::cheader::CSignatures,
         rest: &str,
         access: bool,
+        before: &str,
     ) -> Option<(u8, u8)> {
         if BUILTIN_AND_KEYWORDS.contains(&word) {
             return None;
@@ -1097,6 +1128,18 @@ impl SymbolIndex {
         ) {
             return None;
         }
+        // The C23 keyword surface: mandatory keywords are keywords wherever
+        // they appear (clang's tokenizer has no context for them), so they are
+        // classified ahead of every name lookup. In the C17 dialect the same
+        // spellings are ordinary identifiers and keep their identifier color.
+        if self.c23 {
+            if word == "_BitInt" {
+                return Some((2, 0));
+            }
+            if C23_KEYWORDS.contains(&word) {
+                return Some((9, 0));
+            }
+        }
         // A soft keyword in keyword position colors as a keyword; the same
         // spelling in identifier position falls through to the usual rules.
         if let Some(t) = soft_keyword_token(word, rest) {
@@ -1109,6 +1152,62 @@ impl SymbolIndex {
         }
         if macros.contains(word) {
             return Some((7, 0));
+        }
+        // Tuzo's language-level spellings: `autotype` is a type deduced from
+        // its initializer, `NPTask` the task-handle type, and `spawn:` /
+        // `blockOn:` the two selectors that built it. None of them is an
+        // `@interface`/typedef the index could learn from the AST, so they
+        // are classified by shape here — the same color a real type or class
+        // method would get.
+        if word == "autotype" {
+            let after = rest.trim_start();
+            let prefix = before.trim_end();
+            let method_return = after.starts_with(')')
+                && prefix.ends_with('(')
+                && prefix[..prefix.len().saturating_sub(1)]
+                    .trim_end()
+                    .ends_with(['-', '+']);
+            // A declaration's type position may sit behind specifiers: an
+            // ivar line starts empty, a file-level static field starts with
+            // `static`. Strip those and test the boundary that remains.
+            const SPECIFIERS: &[&str] = &[
+                "static",
+                "extern",
+                "register",
+                "auto",
+                "inline",
+                "const",
+                "volatile",
+                "_Thread_local",
+                "thread_local",
+                "__block",
+                "__weak",
+                "__strong",
+                "__unsafe_unretained",
+                "@public",
+                "@protected",
+                "@private",
+                "@package",
+            ];
+            let mut head = prefix.trim_end();
+            loop {
+                let Some(last) = head.split_whitespace().last() else {
+                    break;
+                };
+                if !SPECIFIERS.contains(&last) {
+                    break;
+                }
+                head = head[..head.len() - last.len()].trim_end();
+            }
+            let local_decl = head.is_empty()
+                || head.ends_with([';', '{', '}', '(', ','])
+                || head.ends_with("for (");
+            if method_return || local_decl {
+                return Some((2, 0));
+            }
+        }
+        if word == "NPTask" {
+            return Some((2, 0));
         }
         // `obj.member` / `ptr->member`: a class method dispatches (function
         // color, clangd's method-call yellow), anything else reads as a
@@ -1148,6 +1247,12 @@ impl SymbolIndex {
             if let Some((member_kind, class_method)) = find_member(info) {
                 return Some(method_pair(member_kind, class_method));
             }
+        }
+        // `NPTask`'s builtin class selectors. Only after the declared members:
+        // a project class that declares its own `spawn:`/`blockOn:` must keep
+        // its own instance/class-method color.
+        if (word == "spawn" || word == "blockOn") && rest.trim_start().starts_with(':') {
+            return Some((4, MOD_STATIC));
         }
         if self.enum_member_names.contains(word) {
             return Some((8, 0));
@@ -1414,6 +1519,57 @@ impl SymbolIndex {
             .collect()
     }
 
+    /// Occurrences in `text` that resolve to a declaration carrying a
+    /// deprecation attribute, with the declaration's key.
+    ///
+    /// The scan is the position-confirmed one [`Self::find_references`] uses,
+    /// so a token that resolves to another symbol — a local shadowing the
+    /// name, a member of a different class — is never struck through.
+    /// Deprecation is presentation in Tuzo: the editor publishes it as LSP's
+    /// `Deprecated` diagnostic tag (2), which clients draw as a strikethrough
+    /// (clangd's rendering of a deprecated use). The declaration itself is
+    /// included: it is the declaration that was marked, and it is the token
+    /// a reader wants to see retired.
+    pub fn deprecated_occurrences(&self, text: &str) -> Vec<(String, LspRange)> {
+        if self.deprecated.is_empty() {
+            return Vec::new();
+        }
+        let mut out: Vec<(String, LspRange)> = Vec::new();
+        for name in self.deprecated.keys() {
+            // Only a name the declaration index resolves can be confirmed at
+            // each occurrence: a deprecated local or enumerator has no entry
+            // to resolve the token against, and guessing by spelling alone
+            // would strike unrelated names.
+            if !self.by_name.contains_key(name) {
+                continue;
+            }
+            for (token, start, end) in self.scan_target_tokens(text, name) {
+                let position = offset_to_position(text, start);
+                // A local shadows the file-scope symbol and gets the local's
+                // color from `classify_token`; it is not a use.
+                if self.local_at(position, &token).is_some() {
+                    continue;
+                }
+                out.push((
+                    name.clone(),
+                    LspRange {
+                        start: position,
+                        end: offset_to_position(text, end),
+                    },
+                ));
+            }
+        }
+        out.sort_by_key(|(_, range)| (range.start.line, range.start.character));
+        out.dedup_by(|a, b| a.1.start == b.1.start && a.1.end == b.1.end);
+        out
+    }
+
+    /// The message a deprecated declaration's attribute spells, when it has
+    /// one (`[[deprecated("use g")]]`).
+    pub fn deprecated_message(&self, name: &str) -> Option<&str> {
+        self.deprecated.get(name).and_then(Option::as_deref)
+    }
+
     /// The range rename should preselect: the name under the cursor, and —
     /// for a qualified name — its last segment only, so renaming `A::Player`
     /// keeps the qualifier. A selector's range carries its trailing colon (the
@@ -1639,6 +1795,20 @@ impl SymbolIndex {
             }
         }
         out
+    }
+
+    /// Record every declaration whose attributes mark it deprecated, on the
+    /// same walk the symbol tree takes. Keyed by `decl.name`, exactly as
+    /// [`Self::by_name`] is, so the two never disagree about who is deprecated.
+    fn collect_deprecated<'a>(&mut self, decls: impl IntoIterator<Item = &'a AstDecl>) {
+        for decl in decls {
+            if let Some(name) = &decl.name {
+                if let Some(message) = deprecation_message(decl) {
+                    self.deprecated.entry(name.clone()).or_insert(message);
+                }
+            }
+            self.collect_deprecated(nested_decls(decl));
+        }
     }
 
     /// Record every aggregate field's declaration position, mirroring the
@@ -2087,6 +2257,36 @@ impl SymbolIndex {
         })
     }
 
+    /// Record the `*` inlays of the `autotype` declarations whose deduced type
+    /// is a pointer (`Analysis::autotype_pointer_spans`). [`Self::build`] only
+    /// sees the deduced type: `resolve_autotype` has already replaced the
+    /// marker, so "was this spelled `autotype`?" has no answer in the AST.
+    ///
+    /// A span in another file is skipped: an imported header's declaration
+    /// belongs to that header's own editor tab (and its text may not be open,
+    /// so the position could not be projected honestly anyway).
+    pub fn attach_autotype_pointer_hints(
+        &mut self,
+        spans: &[SourceSpan],
+        source_map: &SourceMap,
+        text: &str,
+        document: &str,
+    ) {
+        for span in spans {
+            if span.is_synthetic() || !same_file(source_map.registry().path_of(span.file), document)
+            {
+                continue;
+            }
+            let range = source_map.to_lsp_range(span, text);
+            self.type_hints.push(InlayHint {
+                position: range.start,
+                label: "*".to_string(),
+                kind: 1,
+                padding: Some(false),
+            });
+        }
+    }
+
     /// The parameter-name inlays for every free-function call this index can
     /// type: each argument is labeled with the declared name of the parameter
     /// it fills in (clangd's gray, hover-less parameter hints).
@@ -2132,6 +2332,7 @@ impl SymbolIndex {
                         position: arg.start,
                         label: format!("{name}:"),
                         kind: 2,
+                        padding: None,
                     });
                 }
             }
@@ -2690,6 +2891,48 @@ fn encloses(namespace: &Symbol, symbol: &Symbol) -> bool {
 }
 
 /// The declarations nested inside `decl` (a class body, a namespace).
+/// The message a declaration's deprecation attribute spells: `Some(None)`
+/// when the declaration is deprecated without one, `None` when it is not
+/// deprecated at all. Both spellings count — C23 `[[deprecated]]` (also under
+/// the `gnu`/`clang` namespace) and GNU `__attribute__((deprecated))`.
+fn deprecation_message(decl: &AstDecl) -> Option<Option<String>> {
+    for group in &decl.std_attributes {
+        for item in &group.items {
+            if item.name.trim_matches('_') != "deprecated" {
+                continue;
+            }
+            if !matches!(
+                item.namespace.as_deref(),
+                None | Some("gnu") | Some("__gnu__") | Some("clang") | Some("__clang__")
+            ) {
+                continue;
+            }
+            let message = item.arguments.as_ref().and_then(|tokens| {
+                tokens.iter().find_map(|token| match token {
+                    CstAttributeToken::Literal(literal) => {
+                        Some(literal.trim().trim_matches('"').to_string())
+                    }
+                    _ => None,
+                })
+            });
+            return Some(message);
+        }
+    }
+    for attr in &decl.attributes {
+        let name = attr.split('(').next().unwrap_or(attr).trim();
+        if name.trim_matches('_') != "deprecated" {
+            continue;
+        }
+        let message = attr.find('"').and_then(|open| {
+            attr[open + 1..]
+                .find('"')
+                .map(|close| attr[open + 1..open + 1 + close].to_string())
+        });
+        return Some(message);
+    }
+    None
+}
+
 fn nested_decls<'a>(decl: &'a AstDecl) -> Vec<&'a AstDecl> {
     match &decl.data {
         AstDeclData::Class {
@@ -3502,6 +3745,7 @@ impl BodyWalk<'_> {
                 position: range.end,
                 label: format!(" -> {spelling}"),
                 kind: 1,
+                padding: None,
             });
         }
     }
@@ -3626,6 +3870,7 @@ impl BodyWalk<'_> {
                         position,
                         label: format!(" -> {}", ast_type_spell(inferred_ty)),
                         kind: 1,
+                        padding: None,
                     });
                 }
                 if class.is_some() || !protocols.is_empty() {
@@ -3707,6 +3952,7 @@ impl BodyWalk<'_> {
                                 position: range.start,
                                 label: designator,
                                 kind: 1,
+                                padding: None,
                             });
                         }
                         cursor = Some(i + 1);
@@ -3979,6 +4225,7 @@ impl BodyWalk<'_> {
                                 position: range.end,
                                 label: format!(" -> {spelling}"),
                                 kind: 1,
+                                padding: None,
                             });
                         }
                     }
@@ -4067,6 +4314,7 @@ impl BodyWalk<'_> {
                                 position: range.end,
                                 label: format!(" -> {}", local.type_spelling),
                                 kind: 1,
+                                padding: None,
                             });
                         }
                     }
@@ -4278,6 +4526,12 @@ fn compact(name: &str) -> String {
 pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
     let bytes = text.as_bytes();
     let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let line_start = text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
+    let before = &text[line_start..offset];
+    let trimmed = before.trim_start();
+    if trimmed.starts_with('#') && trimmed[1..].bytes().all(is_ident_byte) {
+        return Some(trimmed.to_string());
+    }
     let (start, end) = typed_name_span(bytes, offset)?;
     Some(compact(&text[start..end]))
 }
@@ -4294,6 +4548,16 @@ pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
 pub fn typed_name_range(text: &str, position: LspPosition) -> Option<LspRange> {
     let bytes = text.as_bytes();
     let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let line_start = text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
+    let before = &text[line_start..offset];
+    let trimmed = before.trim_start();
+    if trimmed.starts_with('#') && trimmed[1..].bytes().all(is_ident_byte) {
+        let start = line_start + before.len() - trimmed.len();
+        return Some(LspRange {
+            start: offset_to_position(text, start),
+            end: offset_to_position(text, offset),
+        });
+    }
     let (start, end) = typed_name_span(bytes, offset)?;
     Some(LspRange {
         start: offset_to_position(text, start),
@@ -4497,12 +4761,39 @@ pub(crate) fn code_word_at(text: &str, position: LspPosition) -> bool {
     code_mask(text)[start..end].iter().all(|code| *code)
 }
 
+/// Whether the apostrophe at `i` is a C23 digit separator rather than the
+/// opening quote of a character literal. The decision walks back over the whole
+/// numeric token because separators may follow hex digits (`0xFF'00`); the
+/// token's first byte, not the adjacent one, separates `1'000` from the
+/// `u8'q'` / `L'x'` literal prefixes.
+fn is_digit_separator(bytes: &[u8], i: usize) -> bool {
+    if i == 0 || !bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let mut j = i;
+    while j > 0 {
+        let b = bytes[j - 1];
+        if b.is_ascii_alphanumeric() || b == b'\'' || b == b'.' {
+            j -= 1;
+        } else {
+            break;
+        }
+    }
+    bytes.get(j).is_some_and(|b| b.is_ascii_digit())
+}
+
 fn code_mask(text: &str) -> Vec<bool> {
     let bytes = text.as_bytes();
     let mut mask = vec![true; bytes.len()];
     let mut i = 0usize;
     while i < bytes.len() {
         let b = bytes[i];
+        // A C23 digit separator (`1'000'000`, `0x1'FF`) belongs to the number;
+        // treating it as a char-literal opener masked the rest of the line.
+        if b == b'\'' && is_digit_separator(bytes, i) {
+            i += 1;
+            continue;
+        }
         // String or character literal (`@"` is the same literal; the `@` stays
         // code, it cannot start a name anyway).
         if b == b'"' || b == b'\'' {
@@ -4811,6 +5102,21 @@ fn inside_property_attrs(line: &str, col: usize) -> bool {
     }
 }
 
+/// A word inside a C23 attribute list (`[[gnu::packed]]`). The grammar scopes
+/// the list (attribute names, the `gnu`/`clang` scope), so a semantic token
+/// must not override it — the same reason `@property` attribute words are
+/// skipped below.
+fn inside_c23_attributes(line: &str, col: usize) -> bool {
+    let Some(open) = line[..col.min(line.len())].rfind("[[") else {
+        return false;
+    };
+    match line[open + 2..].find("]]") {
+        Some(close_rel) => col < open + 2 + close_rel,
+        // Unterminated list: the attribute position runs to end of line.
+        None => true,
+    }
+}
+
 /// `inside_property_attrs` over a full document + LSP position.
 fn position_inside_property_attrs(text: &str, position: LspPosition) -> bool {
     let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
@@ -5039,6 +5345,10 @@ fn soft_keyword_token(word: &str, rest: &str) -> Option<u8> {
             };
             ok.then_some(9)
         }
+        // Declaration suffix: `throws`, `throws(Err * )` — never valid as a
+        // type name or call elsewhere, so `(`/`{` after the word is the
+        // parser's own shape test.
+        "throws" => matches!(after.chars().next()?, '(' | '{').then_some(9),
         _ => None,
     }
 }
@@ -5057,6 +5367,37 @@ pub(crate) fn selector_part_matches(word: &str, label: &str) -> bool {
 /// apart (the italic/underline distinctions), so the server must carry them.
 const MOD_STATIC: u8 = 1;
 const MOD_DEFAULT_LIBRARY: u8 = 2;
+
+/// C23 keywords that have no C17 spelling and are not already covered by
+/// [`BUILTIN_AND_KEYWORDS`]. `bool`/`_Bool`/`true`/`false` stay out on
+/// purpose: the grammar already colors those as builtin/constant, and a
+/// semantic `keyword` token would flatten those distinct colors.
+const C23_KEYWORDS: &[&str] = &[
+    "alignas",
+    "alignof",
+    "constexpr",
+    "consteval",
+    "constinit",
+    "nullptr",
+    "noreturn",
+    "static_assert",
+    "thread_local",
+    "typeof",
+    "typeof_unqual",
+    "__typeof_unqual__",
+    "_Alignas",
+    "_Alignof",
+    "_Atomic",
+    "_BitInt",
+    "_Decimal32",
+    "_Decimal64",
+    "_Decimal128",
+    "_Generic",
+    "_Imaginary",
+    "_Noreturn",
+    "_Static_assert",
+    "_Thread_local",
+];
 
 const BUILTIN_AND_KEYWORDS: &[&str] = &[
     "asm",
@@ -5193,6 +5534,92 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn autotype_method_return_positions_are_type_tokens() {
+        let source = "@interface Counter : NPObject { int _value; }\n- (autotype)value;\n@end\n@implementation Counter\n- (autotype)value { return _value; }\n@end\nint main(void) { int autotype = 1; return autotype; }";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(source, "/tmp/autotype-color.tuzo");
+        let index = SymbolIndex::build(
+            analysis.ast.as_ref().expect("ast"),
+            &analysis.source_map,
+            &|_| Some(source.to_string()),
+            "/tmp/autotype-color.tuzo",
+        );
+        let encoded = index.semantic_tokens(source);
+        let mut line = 0u32;
+        let mut character = 0u32;
+        let mut typed_autotype = Vec::new();
+        for token in encoded.chunks_exact(5) {
+            line += token[0];
+            character = if token[0] == 0 {
+                character + token[1]
+            } else {
+                token[1]
+            };
+            let start = source
+                .split('\n')
+                .take(line as usize)
+                .map(|part| part.encode_utf16().count() + 1)
+                .sum::<usize>()
+                + character as usize;
+            if source.get(start..start + "autotype".len()) == Some("autotype") && token[3] == 2 {
+                typed_autotype.push((line, token[3]));
+            }
+        }
+        assert_eq!(typed_autotype.len(), 2, "{typed_autotype:?}");
+        assert!(typed_autotype
+            .iter()
+            .all(|(_, token_type)| *token_type == 2));
+    }
+
+    /// `autotype` colors as a type wherever the parser accepts it as one: an
+    /// ivar default (line prefix empty), a file-level `static` field (prefix
+    /// `static`), and a block-scope declaration. The same spelling as a
+    /// declarator name (`int autotype`) stays an identifier.
+    #[test]
+    fn autotype_is_a_type_token_behind_declaration_specifiers() {
+        let source = "@interface Counter : NPObject {\n\
+                      \x20   autotype _value = 41;\n\
+                      }\n\
+                      @end\n\
+                      @implementation Counter\n\
+                      static autotype _bump = 1;\n\
+                      static int autotype = 3;\n\
+                      - (int)value { autotype local = _value; return local + _bump + autotype; }\n\
+                      @end\n\
+                      int main(void) { return [[Counter alloc] value]; }";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(source, "/tmp/autotype-field-color.tuzo");
+        let index = SymbolIndex::build(
+            analysis.ast.as_ref().expect("ast"),
+            &analysis.source_map,
+            &|_| Some(source.to_string()),
+            "/tmp/autotype-field-color.tuzo",
+        );
+        let encoded = index.semantic_tokens(source);
+        let mut line = 0u32;
+        let mut character = 0u32;
+        let mut typed_lines = Vec::new();
+        for token in encoded.chunks_exact(5) {
+            line += token[0];
+            character = if token[0] == 0 {
+                character + token[1]
+            } else {
+                token[1]
+            };
+            let start = source
+                .split('\n')
+                .take(line as usize)
+                .map(|part| part.encode_utf16().count() + 1)
+                .sum::<usize>()
+                + character as usize;
+            if source.get(start..start + "autotype".len()) == Some("autotype") && token[3] == 2 {
+                typed_lines.push(line);
+            }
+        }
+        assert_eq!(typed_lines, vec![1, 5, 7], "{typed_lines:?}");
     }
 
     /// A buffer inherits the C surface of the tuzo files it imports: the
@@ -6241,5 +6668,50 @@ mod inlay_anchors {
             })
             .collect();
         assert!(bad.is_empty(), "mis-anchored hints:\n{}", bad.join("\n"));
+    }
+}
+
+#[cfg(test)]
+mod code_mask_literals {
+    use super::*;
+
+    /// C23 digit separators are one numeric token: the apostrophe must not
+    /// mask the rest of the line as a character literal.
+    #[test]
+    fn digit_separators_stay_code() {
+        let text = "int dec = 1'000'000;\nint hex = 0xFF'00ULL;\nint after = dec + hex;\n";
+        let mask = code_mask(text);
+        for number in ["1'000'000", "0xFF'00ULL"] {
+            let start = text.find(number).expect("number");
+            assert!(
+                mask[start..start + number.len()].iter().all(|c| *c),
+                "{number} must be code"
+            );
+        }
+        let after = text.find("after").expect("after");
+        assert!(mask[after..after + 5].iter().all(|c| *c));
+    }
+
+    #[test]
+    fn character_literals_and_prefixes_stay_masked() {
+        for lit in ["'a'", r"'\''", "u8'q'", "L'x'"] {
+            let text = format!("int c = {lit}; int after = c;");
+            let mask = code_mask(&text);
+            let start = text.find(lit).expect("literal");
+            // The quote-to-quote span is literal; a `u8`/`L` prefix stays code
+            // (it cannot start a name, so classifying it is harmless).
+            let quoted = &text[start..start + lit.len()];
+            let q0 = quoted.find('\'').expect("opening quote");
+            let q1 = quoted.rfind('\'').expect("closing quote");
+            assert!(
+                !mask[start + q0..=start + q1].iter().any(|c| *c),
+                "{lit} must be masked"
+            );
+            let after = text.find("after").expect("after");
+            assert!(
+                mask[after..after + 5].iter().all(|c| *c),
+                "{lit} leaked past the literal"
+            );
+        }
     }
 }

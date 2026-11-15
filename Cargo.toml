@@ -14,6 +14,8 @@ members = [
     "crates/layout",
     "crates/tuir",
     "crates/tuir_builder",
+    "crates/tuir_backend",
+    "crates/llvm_backend",
     "crates/ownership",
     "crates/arc",
     "crates/async",

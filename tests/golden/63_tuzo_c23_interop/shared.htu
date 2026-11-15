@@ -1,0 +1,29 @@
+// Shared header for the Tuzo + C23 interop fixture.
+//
+// The header is inlined by the Tuzo preprocessor and removed from generated C,
+// so the `__TUZO__` branch may use Tuzo-only syntax. The plain-C branch keeps
+// the header usable by a C compiler: `#elifdef` is the C23 spelling of
+// `#elif defined`.
+#ifndef TUZO_C23_INTEROP_SHARED_HTU
+#define TUZO_C23_INTEROP_SHARED_HTU
+
+#ifdef __TUZO__
+// C23 declaration specifiers on Tuzo ivars: a leading alignment specifier
+// (unprefixed C23 `alignas`), a C23 attribute, and `typeof_unqual`.
+@interface InteropBox : NPObject {
+@public
+    alignas(32) int aligned;
+    [[maybe_unused]] int tagged;
+    typeof_unqual(const int) mirror;
+}
+- (int)score;
+- (int)isNull:(NPObject *)obj;
+@end
+#elifdef __STDC_VERSION__
+/* Plain C sees only the opaque forward declaration. */
+typedef struct InteropBox InteropBox;
+#else
+typedef struct InteropBox InteropBox;
+#endif
+
+#endif

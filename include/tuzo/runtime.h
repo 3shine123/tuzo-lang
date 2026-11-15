@@ -109,6 +109,11 @@ struct NPClass {
      * a key lookup walks the isa chain comparing key strings, then calls
      * the getter — which is an ordinary static vtable dispatch inside. */
     const struct tuzo_kvc_entry *kvc_entries;
+    /* Field defaults (`autotype _x = ...;` or an explicit-type ivar with an
+     * initializer). tuzo_alloc() runs it on the freshly zeroed instance,
+     * superclass levels first. NULL when the class declares no defaults;
+     * a subclass still inherits its ancestors' hooks through the isa chain. */
+    void (*init_instance)(NPObject *);
 };
 
 // ─── Protocol types ──────────────────────────────────────────────────────────
@@ -458,6 +463,25 @@ void NPLog(NPString *format, ...);
 #ifndef __TUZO_FREESTANDING
 void __NPLogv(NPString *format, va_list args);
 #endif
+
+// ─── Standard I/O (Tuzo standard streams) ───────────────────────────────────
+//
+// NPPrint/NPPrintln write to stdout; NPLog keeps writing to stderr. NPInput
+// reads from stdin with scanf semantics and returns the number of assigned
+// inputs (EOF on end of input). Formats are C string literals: the compiler
+// resolves `%?` from the argument's static type and lowers `%@` to an object
+// description before calling these functions, so the runtime only ever sees
+// ordinary printf/scanf conversions.
+//
+// C23 `%b`/`%B` are the one exception: libc support is uneven (glibc 2.35+,
+// not macOS), so codegen lowers those to `%s` plus tuzo_np_bin(), which
+// formats the binary digits and applies the conversion's flags/width/precision
+// itself. flags: 1 = `#`, 2 = `-`, 4 = `0`; precision < 0 means omitted.
+void NPPrint(const char *format, ...);
+void NPPrintln(const char *format, ...);
+int NPInput(const char *format, ...);
+const char *tuzo_np_bin(unsigned long long value, int width, int precision,
+                        int flags, int upper);
 
 // ─── Block runtime (Clang Blocks ABI) ─────────────────────────────────────────
 /* HOSTED: provided by the platform's Blocks runtime (macOS libSystem; Linux

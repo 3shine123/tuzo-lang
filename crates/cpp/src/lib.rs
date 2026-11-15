@@ -665,12 +665,13 @@ fn expand_line(
                                 // The body is expansion output: its bytes name
                                 // the invocation, not the definition.
                                 Scan::Text { text, .. } => {
-                                    let (text, next) = match rescan_tail_call(
-                                        text, bytes, i, table, active,
-                                    )? {
-                                        TailScan::Keep(t, n) | TailScan::Expanded(t, n) => (t, n),
-                                        TailScan::Unclosed => return Ok(Scan::Unclosed),
-                                    };
+                                    let (text, next) =
+                                        match rescan_tail_call(text, bytes, i, table, active)? {
+                                            TailScan::Keep(t, n) | TailScan::Expanded(t, n) => {
+                                                (t, n)
+                                            }
+                                            TailScan::Unclosed => return Ok(Scan::Unclosed),
+                                        };
                                     i = next;
                                     push_invocation(&mut out, &mut segs, &text, start as u32 + 1)
                                 }
@@ -727,12 +728,13 @@ fn expand_line(
                                 // Body plus substituted arguments are all
                                 // expansion output: they name the invocation.
                                 Scan::Text { text, .. } => {
-                                    let (text, next) = match rescan_tail_call(
-                                        text, bytes, i, table, active,
-                                    )? {
-                                        TailScan::Keep(t, n) | TailScan::Expanded(t, n) => (t, n),
-                                        TailScan::Unclosed => return Ok(Scan::Unclosed),
-                                    };
+                                    let (text, next) =
+                                        match rescan_tail_call(text, bytes, i, table, active)? {
+                                            TailScan::Keep(t, n) | TailScan::Expanded(t, n) => {
+                                                (t, n)
+                                            }
+                                            TailScan::Unclosed => return Ok(Scan::Unclosed),
+                                        };
                                     i = next;
                                     push_invocation(&mut out, &mut segs, &text, start as u32 + 1)
                                 }

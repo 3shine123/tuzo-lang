@@ -37,9 +37,7 @@ fn usage() {
     eprintln!("usage: tuzoc map to-tuzo <sidecar.tuzo.map> <c-line|file.c:line> [--generated <c.c>] [--json]");
     eprintln!("       tuzoc map to-c    <sidecar.tuzo.map> <source-path:line> [--json]");
     eprintln!("       tuzoc map async   <sidecar.tuzo.map> <function> <state> [--json]");
-    eprintln!(
-        "       tuzoc map column  <sidecar.tuzo.map> <source-path:line> <c-column> [--json]"
-    );
+    eprintln!("       tuzoc map column  <sidecar.tuzo.map> <source-path:line> <c-column> [--json]");
     eprintln!("       tuzoc map info    <sidecar.tuzo.map> [--generated <c.c>] [--json]");
     eprintln!();
     eprintln!(

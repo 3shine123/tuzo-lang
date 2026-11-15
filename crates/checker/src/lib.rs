@@ -3,10 +3,10 @@
 // than rot unnoticed. Mark intentional exceptions with #[allow(dead_code)]
 // and a comment saying who will use it.
 #![deny(dead_code)]
+use std::collections::HashMap;
 use tuzo_ast::ast::*;
 use tuzo_cst::{CstParam, Diagnostic, Nullability, Severity, TagKind, TypePrim};
 use tuzo_symbol::*;
-use std::collections::HashMap;
 
 /// What kind of value a printf-style conversion consumes. Module-level so
 /// the `Checker` format helpers can return it.
@@ -340,6 +340,13 @@ pub struct Checker {
     /// into the user-visible stream; `resolve_autotype` moves them over once
     /// the walk is done.
     autotype_diags: Vec<Diagnostic>,
+    /// Declared-name spans of the `autotype` declarations whose deduced type
+    /// is a pointer. After `resolve_autotype` the AST holds only the deduced
+    /// type, so "was this spelled `autotype`?" is unanswerable later; the
+    /// editor uses these spans to draw the `*` the declarator would need
+    /// (`autotype *p = …`). A block's declarator marker is `^`, never `*`, so
+    /// block deductions are not recorded.
+    pub autotype_pointer_spans: Vec<tuzo_cst::SourceSpan>,
 }
 
 /// The C17 library function surface, curated from the library clause (clang
@@ -1003,6 +1010,7 @@ impl Checker {
             eh_checked: false,
             source_map: None,
             autotype_diags: Vec::new(),
+            autotype_pointer_spans: Vec::new(),
         }
     }
 
@@ -3677,16 +3685,16 @@ impl Checker {
                     continue;
                 }
                 let compatible = if param.is_pointer && actual.is_array {
-                    actual
-                        .subtype
-                        .as_deref()
-                        .is_some_and(|element| param.subtype.as_deref().is_some_and(|expected| self.arg_type_ok(expected, element)))
+                    actual.subtype.as_deref().is_some_and(|element| {
+                        param
+                            .subtype
+                            .as_deref()
+                            .is_some_and(|expected| self.arg_type_ok(expected, element))
+                    })
                 } else {
                     self.arg_type_ok(param, actual)
                 };
-                if !compatible
-                    && !(param.is_pointer && Self::is_null_pointer_constant(arg))
-                {
+                if !compatible && !(param.is_pointer && Self::is_null_pointer_constant(arg)) {
                     self.check_error_over(
                         arg.line,
                         arg.col,
@@ -3806,9 +3814,9 @@ impl Checker {
         match &s.data {
             AstStmtData::Return(_) | AstStmtData::Throw(_) | AstStmtData::Goto(_) => true,
             AstStmtData::Compound(inner) => inner.last().is_some_and(Self::exits_unconditionally),
-            AstStmtData::Attributed { statement, .. } => {
-                statement.as_deref().is_some_and(Self::exits_unconditionally)
-            }
+            AstStmtData::Attributed { statement, .. } => statement
+                .as_deref()
+                .is_some_and(Self::exits_unconditionally),
             AstStmtData::If { then, else_, .. } => match else_ {
                 Some(e) => Self::exits_unconditionally(then) && Self::exits_unconditionally(e),
                 None => false,
@@ -4121,7 +4129,7 @@ impl Checker {
     fn format_arg_kind(c: char) -> Option<FormatArgKind> {
         match c {
             '@' => Some(FormatArgKind::Object),
-            'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'c' => Some(FormatArgKind::Int),
+            'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'b' | 'B' | 'c' => Some(FormatArgKind::Int),
             'f' | 'F' | 'e' | 'E' | 'g' | 'G' | 'a' | 'A' => Some(FormatArgKind::Float),
             's' => Some(FormatArgKind::Str),
             'p' => Some(FormatArgKind::Ptr),
@@ -4392,6 +4400,190 @@ impl Checker {
         }
     }
 
+    /// `NPPrint`/`NPPrintln`/`NPInput` are the standard-I/O builtins: the
+    /// format is a C string literal whose `%?` conversions are resolved at
+    /// compile time from the static argument type (no runtime type query),
+    /// and input `%?` requires `&target` so the storage type is known.
+    /// Ordinary printf/scanf conversions keep their usual meaning and stay
+    /// under `check_format_specs`.
+    fn check_tuzo_io_call(&mut self, name: &str, args: &[AstExpr], line: usize, col: usize) {
+        let input = name == "NPInput";
+        let Some(fmt_expr) = args.first() else {
+            self.check_warning(line, col, &format!("{name} requires a format string literal"));
+            return;
+        };
+        let fmt = match &fmt_expr.data {
+            AstExprData::String(fmt) => fmt.clone(),
+            AstExprData::AtString(fmt) => {
+                self.check_error_over(
+                    fmt_expr.line,
+                    fmt_expr.col,
+                    fmt_expr.end_line,
+                    fmt_expr.end_col,
+                    &format!(
+                        "{name} takes a C string literal; drop the @ — the format parameter is `const char *`"
+                    ),
+                );
+                fmt.clone()
+            }
+            _ => {
+                self.check_warning_over(
+                    fmt_expr.line,
+                    fmt_expr.col,
+                    fmt_expr.end_line,
+                    fmt_expr.end_col,
+                    &format!("{name} first argument should be a string literal (\"...\")"),
+                );
+                return;
+            }
+        };
+        let specs = Self::format_specifiers(&fmt, input);
+        let args = &args[1..];
+        self.check_format_specs(args, line, col, name, input, specs.clone());
+        if specs.len() != args.len() {
+            // Positional pairing is meaningless after a count mismatch.
+            return;
+        }
+        for (i, spec) in specs.iter().enumerate() {
+            let a = &args[i];
+            let n = i + 1;
+            match (input, *spec) {
+                (false, '?') => {
+                    let ok = a
+                        .expr_type
+                        .as_deref()
+                        .is_some_and(|t| t.auto_output_conv().is_some());
+                    if !ok {
+                        let desc = a
+                            .expr_type
+                            .as_deref()
+                            .map(Self::auto_type_desc)
+                            .unwrap_or_else(|| "this expression".to_string());
+                        self.check_error_over(
+                            a.line,
+                            a.col,
+                            a.end_line,
+                            a.end_col,
+                            &format!(
+                                "%? (argument {n} of {name}) cannot print {desc}; cast it to a printable type or use an explicit conversion"
+                            ),
+                        );
+                    }
+                }
+                (true, '?') => self.check_auto_input_arg(a, name, n),
+                (true, '@') => self.check_error_over(
+                    a.line,
+                    a.col,
+                    a.end_line,
+                    a.end_col,
+                    &format!("{name} does not support %@; input needs storage, not a description"),
+                ),
+                (true, 'b' | 'B') => self.check_error_over(
+                    a.line,
+                    a.col,
+                    a.end_line,
+                    a.end_col,
+                    &format!(
+                        "{name} does not support %b; scanf binary input is not portable across C libraries"
+                    ),
+                ),
+                (_, 'n') => self.check_error_over(
+                    a.line,
+                    a.col,
+                    a.end_line,
+                    a.end_col,
+                    &format!("{name} does not support %n"),
+                ),
+                _ => {}
+            }
+        }
+    }
+
+    fn check_auto_input_arg(&mut self, a: &AstExpr, name: &str, n: usize) {
+        let addressed = matches!(&a.data, AstExprData::Unary { op: 4, .. });
+        let pointee = match &a.data {
+            AstExprData::Unary { op: 4, operand, .. } => a
+                .expr_type
+                .as_deref()
+                .and_then(|t| t.subtype.as_deref())
+                .or_else(|| operand.expr_type.as_deref()),
+            _ => None,
+        };
+        let Some(pointee) = pointee else {
+            let msg = if addressed {
+                format!(
+                    "%? (argument {n} of {name}) cannot infer the storage type; use a scalar target or an explicit conversion"
+                )
+            } else {
+                format!(
+                    "%? (argument {n} of {name}) needs the address of a storage location (&target)"
+                )
+            };
+            self.check_error_over(a.line, a.col, a.end_line, a.end_col, &msg);
+            return;
+        };
+        if pointee.is_const {
+            self.check_error_over(
+                a.line,
+                a.col,
+                a.end_line,
+                a.end_col,
+                &format!("%? (argument {n} of {name}) cannot write into const storage"),
+            );
+        } else if pointee.auto_input_conv().is_none() {
+            self.check_error_over(
+                a.line,
+                a.col,
+                a.end_line,
+                a.end_col,
+                &format!(
+                    "%? (argument {n} of {name}) cannot read {}; use an explicit conversion with a buffer or pointer",
+                    Self::auto_type_desc(pointee)
+                ),
+            );
+        }
+    }
+
+    /// Short spelling of a type for `%?` diagnostics.
+    fn auto_type_desc(t: &AstType) -> String {
+        let base = match t.prim {
+            TypePrim::Void => "void",
+            TypePrim::Char => "char",
+            TypePrim::Short => "short",
+            TypePrim::Int => "int",
+            TypePrim::Long => "long",
+            TypePrim::LongLong => "long long",
+            TypePrim::Float => "float",
+            TypePrim::Double => "double",
+            TypePrim::Bool => "_Bool",
+            TypePrim::Signed => "signed",
+            TypePrim::Unsigned => "unsigned",
+            TypePrim::Id => "id",
+            TypePrim::Class => "Class",
+            TypePrim::Sel => "SEL",
+            TypePrim::Instancetype => "instancetype",
+            TypePrim::Named => {
+                return match &t.name {
+                    Some(n) if t.is_struct => format!("struct {n}"),
+                    Some(n) => n.clone(),
+                    None => "a named type".to_string(),
+                }
+            }
+            TypePrim::Param => "a parameter type",
+        };
+        if t.is_block {
+            format!("{base} (^)(...)")
+        } else if t.is_fn_ptr {
+            format!("{base} (*)(...)")
+        } else if t.is_pointer {
+            format!("{base} *")
+        } else if t.is_array {
+            format!("{base}[]")
+        } else {
+            base.to_string()
+        }
+    }
+
     /// True if `name` refers to a definitely-instance value: a local variable
     /// in scope, a method parameter, or an ivar of the current class.
     /// (Specifically NOT a class name and NOT a dynamic `[... class]` expression.)
@@ -4619,9 +4811,8 @@ impl Checker {
                         });
                         if !is_void_marker {
                             v.push(p.par_type.as_ref().map(|pt| Self::cst_type_to_ast_type(pt)));
-                            designator_params.push(
-                                p.par_type.as_deref().map(Self::adjusted_param_type),
-                            );
+                            designator_params
+                                .push(p.par_type.as_deref().map(Self::adjusted_param_type));
                             names.push(p.name.clone());
                         }
                         cur = p.next.as_ref().map(|n| &**n);
@@ -6530,6 +6721,12 @@ impl Checker {
                 for a in args.iter_mut() {
                     self.check_expr(a);
                 }
+                // `%?` needs the argument types, so this runs after the loop
+                // above stamped them.
+                let tuzo_io = matches!(name.as_str(), "NPPrint" | "NPPrintln" | "NPInput");
+                if tuzo_io {
+                    self.check_tuzo_io_call(name, args, e.line, e.col);
+                }
                 // `_Block_copy`/`_Block_release` take a block and nothing else,
                 // but their ABI prototype (`const void *`) cannot say so — see
                 // BLOCK_RUNTIME_FNS. Runs after the args are checked so their
@@ -6548,6 +6745,12 @@ impl Checker {
                     }
                 }
                 for (i, a) in args.iter().enumerate() {
+                    // The format argument of the standard-I/O builtins is
+                    // owned by check_tuzo_io_call: it must be a C string
+                    // literal, and its `%?` machinery supersedes `@`.
+                    if tuzo_io && i == 0 {
+                        continue;
+                    }
                     if let Some(Some(ref pt)) = param_types.get(i) {
                         if Self::is_object_type(pt) && matches!(a.data, AstExprData::String(_)) {
                             self.check_warning_over(a.line, a.col, a.end_line, a.end_col,
@@ -7001,7 +7204,8 @@ impl Checker {
                         })
                     });
                     if !has_default && !has_nullptr {
-                        let (l, c, el, ec) = (control.line, control.col, control.end_line, control.end_col);
+                        let (l, c, el, ec) =
+                            (control.line, control.col, control.end_line, control.end_col);
                         self.check_error_over(
                             l,
                             c,
@@ -8519,7 +8723,11 @@ impl Checker {
                 } => {
                     if let Some(class_name) = &decl.name {
                         for ivar in ivars {
-                            if let AstDeclData::Ivar { ivar_type: Some(ty), .. } = &ivar.data {
+                            if let AstDeclData::Ivar {
+                                ivar_type: Some(ty),
+                                ..
+                            } = &ivar.data
+                            {
                                 if let Some(name) = &ivar.name {
                                     let ty = (**ty).clone();
                                     self.ivar_types
@@ -8529,9 +8737,11 @@ impl Checker {
                                         None => {
                                             self.unique_ivar_types.insert(name.clone(), ty);
                                         }
-                                        Some(existing) if existing.prim != ty.prim
-                                            || existing.is_pointer != ty.is_pointer
-                                            || existing.name != ty.name => {
+                                        Some(existing)
+                                            if existing.prim != ty.prim
+                                                || existing.is_pointer != ty.is_pointer
+                                                || existing.name != ty.name =>
+                                        {
                                             self.unique_ivar_types.remove(name);
                                         }
                                         _ => {}
@@ -9739,7 +9949,9 @@ impl Checker {
         {
             return true;
         }
-        t.type_args.iter().any(|a| self.cst_type_mentions_autotype(a))
+        t.type_args
+            .iter()
+            .any(|a| self.cst_type_mentions_autotype(a))
     }
 
     /// `autotype` diagnostics bypass the ordinary stream while resolving:
@@ -9844,6 +10056,63 @@ impl Checker {
             self.resolve_autotype_decl(decl, false);
         }
         self.scope_vars.pop();
+        let mut inferred_methods: HashMap<(String, String), AstType> = HashMap::new();
+        // Definitions that wrote `autotype` but could not be deduced were
+        // already diagnosed at their own body; the declaration must not add a
+        // "requires a visible definition" error for a definition it can see.
+        let mut failed_definitions: std::collections::HashSet<(String, String)> =
+            std::collections::HashSet::new();
+        for decl in &unit.decls {
+            if let AstDeclData::Class { methods, .. } = &decl.data {
+                let Some(class_name) = decl.name.as_ref() else {
+                    continue;
+                };
+                for method in methods {
+                    if let (
+                        Some(selector),
+                        AstDeclData::Method {
+                            return_type: Some(ret),
+                            body: Some(_),
+                            ..
+                        },
+                    ) = (method.name.as_ref(), &method.data)
+                    {
+                        if self.type_mentions_autotype(ret) {
+                            failed_definitions
+                                .insert((class_name.clone(), selector.clone()));
+                        } else {
+                            inferred_methods
+                                .insert((class_name.clone(), selector.clone()), (**ret).clone());
+                        }
+                    }
+                }
+            }
+        }
+        for decl in &mut unit.decls {
+            if let AstDeclData::Class { methods, .. } = &mut decl.data {
+                let Some(class_name) = decl.name.as_ref() else {
+                    continue;
+                };
+                for method in methods {
+                    let (Some(selector), AstDeclData::Method { return_type, .. }) =
+                        (method.name.as_ref(), &mut method.data)
+                    else {
+                        continue;
+                    };
+                    if return_type.as_deref().is_some_and(Self::is_autotype_base) {
+                        let key = (class_name.clone(), selector.clone());
+                        if let Some(inferred) = inferred_methods.get(&key) {
+                            *return_type = Some(Box::new(inferred.clone()));
+                        } else if !failed_definitions.contains(&key) {
+                            self.autotype_error_over(
+                                method.line, method.col, method.end_line, method.end_col,
+                                "'autotype' method declaration requires a visible non-virtual instance method definition",
+                            );
+                        }
+                    }
+                }
+            }
+        }
         let count = self.autotype_diags.len();
         if count > 0 {
             self.has_error = true;
@@ -9859,6 +10128,32 @@ impl Checker {
             self.diagnostics.extend(self.autotype_diags.drain(..));
         }
         count as i32
+    }
+
+    /// Refresh the ivar type tables after an `autotype` ivar was deduced. The
+    /// class-qualified entry is authoritative; the unqualified one only
+    /// answers while every class spelling that ivar the same way.
+    fn record_deduced_ivar(&mut self, class_name: &str, name: &str, ty: &AstType) {
+        self.ivar_types
+            .insert((class_name.to_string(), name.to_string()), ty.clone());
+        let mut seen = false;
+        let mut unique = true;
+        for ((_, ivar), t) in &self.ivar_types {
+            if ivar != name {
+                continue;
+            }
+            if seen && (t.prim != ty.prim || t.name != ty.name || t.is_pointer != ty.is_pointer) {
+                unique = false;
+                break;
+            }
+            seen = true;
+        }
+        if unique {
+            self.unique_ivar_types
+                .insert(name.to_string(), ty.clone());
+        } else {
+            self.unique_ivar_types.remove(name);
+        }
     }
 
     /// C's array-to-pointer and function-to-pointer conversions, applied to a
@@ -10132,12 +10427,175 @@ impl Checker {
         Some(found.unwrap_or_else(|| AstType::new(TypePrim::Void)))
     }
 
-    fn scan_block_returns(
+    fn infer_method_return_type(
         &mut self,
-        s: &AstStmt,
+        body: &AstStmt,
+        selector: &str,
+        params: &Option<Box<CstParam>>,
+        is_class_method: bool,
+    ) -> Option<AstType> {
+        self.scope_vars.push(Vec::new());
+        self.add_params_to_scope(params);
+        if let Some(scope) = self.scope_vars.last_mut() {
+            if !scope.iter().any(|(name, _)| name == "self") {
+                let mut self_ty = if is_class_method {
+                    AstType::new(TypePrim::Named)
+                } else {
+                    AstType::new(TypePrim::Instancetype)
+                };
+                if is_class_method {
+                    self_ty.name = self.current_class.clone();
+                }
+                scope.push(("self".to_string(), self_ty));
+            }
+        }
+        let mut found = None;
+        let mut invalid = false;
+        self.scan_method_returns(body, selector, &mut found, &mut invalid);
+        self.scope_vars.pop();
+        if invalid {
+            None
+        } else {
+            found
+        }
+    }
+
+    fn expr_calls_selector(expr: &AstExpr, selector: &str) -> bool {
+        match &expr.data {
+            AstExprData::MsgSend {
+                selector: called,
+                receiver,
+                args,
+                ..
+            } => {
+                called == selector
+                    || Self::expr_calls_selector(receiver, selector)
+                    || args
+                        .iter()
+                        .any(|arg| Self::expr_calls_selector(arg, selector))
+            }
+            AstExprData::FuncCall { callee, args, .. } => {
+                callee
+                    .as_deref()
+                    .is_some_and(|e| Self::expr_calls_selector(e, selector))
+                    || args
+                        .iter()
+                        .any(|arg| Self::expr_calls_selector(arg, selector))
+            }
+            AstExprData::Unary { operand, .. } => Self::expr_calls_selector(operand, selector),
+            AstExprData::Binary { left, right, .. } => {
+                Self::expr_calls_selector(left, selector)
+                    || Self::expr_calls_selector(right, selector)
+            }
+            AstExprData::Assign { target, value } => {
+                Self::expr_calls_selector(target, selector)
+                    || Self::expr_calls_selector(value, selector)
+            }
+            AstExprData::Cast { expr, .. } => Self::expr_calls_selector(expr, selector),
+            AstExprData::Subscript { object, key } => {
+                Self::expr_calls_selector(object, selector)
+                    || Self::expr_calls_selector(key, selector)
+            }
+            AstExprData::Ternary {
+                cond, then, else_, ..
+            } => {
+                Self::expr_calls_selector(cond, selector)
+                    || Self::expr_calls_selector(then, selector)
+                    || Self::expr_calls_selector(else_, selector)
+            }
+            _ => false,
+        }
+    }
+
+    fn scan_method_returns(
+        &mut self,
+        stmt: &AstStmt,
+        selector: &str,
         found: &mut Option<AstType>,
-        failed: &mut bool,
+        invalid: &mut bool,
     ) {
+        if *invalid {
+            return;
+        }
+        match &stmt.data {
+            AstStmtData::Return(Some(expr)) => {
+                if Self::expr_calls_selector(expr, selector) {
+                    *invalid = true;
+                    return;
+                }
+                match self.probe_expr_type(expr) {
+                    Ok(ty) => {
+                        let ty = Self::decay_autotype(ty);
+                        if found.as_ref().is_some_and(|previous| {
+                            previous.prim != ty.prim
+                                || previous.name != ty.name
+                                || previous.is_pointer != ty.is_pointer
+                                || previous.is_array != ty.is_array
+                                || previous.is_block != ty.is_block
+                                || previous.is_fn_ptr != ty.is_fn_ptr
+                                || previous.type_args.len() != ty.type_args.len()
+                        }) {
+                            *invalid = true;
+                        } else {
+                            *found = Some(ty);
+                        }
+                    }
+                    Err(_) => *invalid = true,
+                }
+            }
+            AstStmtData::Return(None) => *invalid = true,
+            AstStmtData::Expr(expr) => {
+                if matches!(&expr.data, AstExprData::MsgSend { selector: called, .. } if called == selector)
+                {
+                    *invalid = true;
+                }
+            }
+            AstStmtData::Compound(stmts) => {
+                self.scope_vars.push(Vec::new());
+                for child in stmts {
+                    self.scan_method_returns(child, selector, found, invalid);
+                }
+                self.scope_vars.pop();
+            }
+            AstStmtData::If { then, else_, .. } => {
+                self.scan_method_returns(then, selector, found, invalid);
+                if let Some(other) = else_ {
+                    self.scan_method_returns(other, selector, found, invalid);
+                }
+            }
+            AstStmtData::Switch { body, .. }
+            | AstStmtData::Case { body, .. }
+            | AstStmtData::Default(body)
+            | AstStmtData::While { body, .. }
+            | AstStmtData::Do { body, .. }
+            | AstStmtData::For { body, .. }
+            | AstStmtData::ForIn { body, .. }
+            | AstStmtData::Synchronized { body, .. }
+            | AstStmtData::Autoreleasepool(body)
+            | AstStmtData::NoArc(body)
+            | AstStmtData::Defer(body)
+            | AstStmtData::Finally(body)
+            | AstStmtData::Catch { body, .. } => {
+                self.scan_method_returns(body, selector, found, invalid)
+            }
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
+                self.scan_method_returns(try_block, selector, found, invalid);
+                for catch in catches {
+                    self.scan_method_returns(catch, selector, found, invalid);
+                }
+                if let Some(finally) = finally_block {
+                    self.scan_method_returns(finally, selector, found, invalid);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn scan_block_returns(&mut self, s: &AstStmt, found: &mut Option<AstType>, failed: &mut bool) {
         if *failed {
             return;
         }
@@ -10269,7 +10727,62 @@ impl Checker {
                 is_class_method,
                 ..
             } => {
-                if let Some(rt) = return_type.as_deref() {
+                let selector = d.name.clone();
+                let inferred_return = return_type.as_deref().is_some_and(Self::is_autotype_base);
+                if inferred_return {
+                    if let Some(rt) = return_type.as_deref() {
+                        if rt.is_pointer
+                            || rt.is_array
+                            || rt.is_block
+                            || rt.is_fn_ptr
+                            || rt.is_const
+                            || rt.is_volatile
+                            || rt.is_restrict
+                            || rt.subtype.is_some()
+                            || !rt.type_args.is_empty()
+                        {
+                            self.autotype_error_over(
+                                dl, dc, del, dec,
+                                "'autotype' cannot be combined with pointer, array or qualifier declarators in a method return type",
+                            );
+                        }
+                    }
+                    if *is_class_method {
+                        self.autotype_error_over(
+                            dl,
+                            dc,
+                            del,
+                            dec,
+                            "'autotype' method return type is only supported for instance methods",
+                        );
+                    } else if let Some(method_body) = body.as_deref() {
+                        match self.infer_method_return_type(
+                            method_body,
+                            selector.as_deref().unwrap_or(""),
+                            params,
+                            *is_class_method,
+                        ) {
+                            Some(t) if !self.type_mentions_autotype(&t) => {
+                                *return_type = Some(Box::new(t.clone()));
+                                if let Some(name) = selector.as_ref() {
+                                    self.method_returns.insert(name.clone(), Some(t));
+                                }
+                            },
+                            // A return expression whose own type is still the
+                            // marker (e.g. an ivar whose deduction failed) has
+                            // no usable type: substituting it would leave the
+                            // placeholder in the vtable.
+                            Some(_) => self.autotype_error_over(
+                                dl, dc, del, dec,
+                                "'autotype' method return type cannot be deduced: a return expression has no resolved type",
+                            ),
+                            None => self.autotype_error_over(
+                                dl, dc, del, dec,
+                                "'autotype' method return type requires consistent, non-recursive value returns",
+                            ),
+                        }
+                    }
+                } else if let Some(rt) = return_type.as_deref() {
                     self.reject_autotype_in_type(rt, dl, dc, del, dec, "as a return type");
                 }
                 if let Some(th) = throws.as_deref() {
@@ -10328,6 +10841,7 @@ impl Checker {
                 self.current_class = old_class;
             }
             AstDeclData::Variable {
+                name_span,
                 var_type,
                 init,
                 next,
@@ -10361,8 +10875,16 @@ impl Checker {
                             ok = false;
                         }
                     }
-                    if *is_static || *is_extern || *is_const || *is_block_qual || *is_weak {
-                        let q = if *is_static {
+                    // `static` is legal for a FILE-LEVEL field (`@implementation`
+                    // scope): its initializer still runs once, and the checker
+                    // only needs the deduced type. A block-scope `static
+                    // autotype` keeps the old rejection — its initializer must
+                    // be a C constant expression, and the deduction would mask
+                    // that constraint instead of reporting it.
+                    let block_scope_static = *is_static && local_scope;
+                    if *is_extern || *is_const || *is_block_qual || *is_weak || block_scope_static
+                    {
+                        let q = if block_scope_static {
                             "static"
                         } else if *is_extern {
                             "extern"
@@ -10382,13 +10904,13 @@ impl Checker {
                         );
                         ok = false;
                     }
-                    if !local_scope {
+                    if !local_scope && !*is_static {
                         self.autotype_error_over(
                             dl,
                             dc,
                             del,
                             dec,
-                            "'autotype' can only be used on a local variable declaration",
+                            "'autotype' can only be used on a local variable declaration or a static field",
                         );
                         ok = false;
                     }
@@ -10441,6 +10963,11 @@ impl Checker {
                         {
                             t.block_name = d.name.clone();
                         }
+                        if t.is_pointer && !t.is_block {
+                            if let Some(span) = name_span.as_ref() {
+                                self.autotype_pointer_spans.push(span.clone());
+                            }
+                        }
                         *var_type = Some(Box::new(t));
                     }
                     if let Some(init_expr) = init.as_deref_mut() {
@@ -10474,8 +11001,48 @@ impl Checker {
                     }
                 }
             }
-            AstDeclData::Ivar { ivar_type, .. } => {
-                if let Some(t) = ivar_type.as_deref() {
+            AstDeclData::Ivar {
+                name_span,
+                ivar_type,
+                initializer,
+                ..
+            } => {
+                let marker = !self.autotype_shadowed_by_typedef()
+                    && ivar_type.as_deref().is_some_and(Self::is_autotype_base);
+                if marker {
+                    let derived = match initializer.as_deref() {
+                        Some(init_expr) => self.deduce_autotype(init_expr).ok(),
+                        None => {
+                            self.autotype_error_over(
+                                dl,
+                                dc,
+                                del,
+                                dec,
+                                "'autotype' requires an initializer to deduce a type",
+                            );
+                            None
+                        }
+                    };
+                    if let Some(mut t) = derived {
+                        if t.is_block || t.is_fn_ptr {
+                            t.block_name = d.name.clone();
+                        }
+                        if t.is_pointer && !t.is_block {
+                            if let Some(span) = name_span.as_ref() {
+                                self.autotype_pointer_spans.push(span.clone());
+                            }
+                        }
+                        *ivar_type = Some(Box::new(t.clone()));
+                        // The ivar tables were collected before deduction and
+                        // still hold the marker; a method body returning this
+                        // ivar would probe that stale placeholder.
+                        if let (Some(class_name), Some(name)) =
+                            (self.current_class.clone(), d.name.clone())
+                        {
+                            self.record_deduced_ivar(&class_name, &name, &t);
+                        }
+                    }
+                } else if let Some(t) = ivar_type.as_deref() {
                     self.reject_autotype_in_type(
                         t,
                         dl,
@@ -10484,6 +11051,9 @@ impl Checker {
                         dec,
                         "in an instance variable type",
                     );
+                }
+                if let Some(init_expr) = initializer.as_deref_mut() {
+                    self.resolve_autotype_expr(init_expr);
                 }
             }
             AstDeclData::Property { prop_type, .. } => {
@@ -10510,14 +11080,7 @@ impl Checker {
             }
             AstDeclData::Enum { underlying, .. } => {
                 if let Some(t) = underlying.as_deref() {
-                    self.reject_autotype_in_type(
-                        t,
-                        dl,
-                        dc,
-                        del,
-                        dec,
-                        "as an enum underlying type",
-                    );
+                    self.reject_autotype_in_type(t, dl, dc, del, dec, "as an enum underlying type");
                 }
             }
             AstDeclData::Namespace(decls) => {
@@ -10672,7 +11235,9 @@ impl Checker {
                 self.resolve_autotype_expr(lock);
                 self.resolve_autotype_stmt(body);
             }
-            AstStmtData::Asm { outputs, inputs, .. } => {
+            AstStmtData::Asm {
+                outputs, inputs, ..
+            } => {
                 for o in outputs.iter_mut() {
                     self.resolve_autotype_expr(&mut o.expr);
                 }
@@ -11014,7 +11579,9 @@ mod tests {
         pointer.name = Some("size_t".into());
         pointer.is_pointer = true;
         pointer.subtype = Some(Box::new(element.clone()));
-        checker.ivar_types.insert(("IndexSet".into(), "_starts".into()), pointer);
+        checker
+            .ivar_types
+            .insert(("IndexSet".into(), "_starts".into()), pointer);
 
         let ivar = AstExpr {
             kind: AstExprKind::IvarRef,
@@ -11060,7 +11627,9 @@ mod tests {
                 }),
             },
         };
-        checker.scope_vars.push(vec![("offset".into(), element.clone())]);
+        checker
+            .scope_vars
+            .push(vec![("offset".into(), element.clone())]);
         let mut sum = AstExpr {
             kind: AstExprKind::Binary,
             expr_type: None,
@@ -11130,7 +11699,10 @@ mod tests {
                 }),
             },
         };
-        assert_eq!(checker.check_expr(&mut expr).unwrap().name.as_deref(), Some("Widget"));
+        assert_eq!(
+            checker.check_expr(&mut expr).unwrap().name.as_deref(),
+            Some("Widget")
+        );
         assert!(expr.expr_type.as_ref().unwrap().is_pointer);
     }
 
@@ -11893,7 +12465,11 @@ mod tests {
             ],
             false,
         );
-        assert!(!c.has_error, "full coverage must stay silent: {:?}", c.diagnostics);
+        assert!(
+            !c.has_error,
+            "full coverage must stay silent: {:?}",
+            c.diagnostics
+        );
     }
 
     #[test]

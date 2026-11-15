@@ -1,8 +1,8 @@
 //! C23 lexical additions — binary constants, digit separators and UTF-8
 //! character constants — are interpreted by the front end and lowered to
-//! C17-valid spellings in the generated C (the C backend is never handed
-//! `-std=c23`). The same fixture is compiled by clang as a differential
-//! fixture; the dialect stays opt-in.
+//! C17-valid spellings in the generated C (the backend is not required to
+//! understand them). The same fixture is compiled by clang as a differential
+//! fixture; `-std=c17` still opts out of the C23 dialect.
 //!
 //! Codegen's method metadata is a process-global `OnceLock`, so each source is
 //! transpiled once per test.
@@ -76,16 +76,18 @@ fn c23_literals_lower_to_c17_spellings() {
 }
 
 #[test]
-fn default_dialect_does_not_accept_c23_literals() {
+fn c17_dialect_does_not_accept_c23_literals() {
+    let mut pipeline = Pipeline::new();
+    pipeline.c23 = false;
     for src in [
         "int main(void) { int a = 0b1010; return a; }",
         "int main(void) { int a = 1'000; return a; }",
         "int main(void) { char a = u8'x'; return a; }",
     ] {
-        let diags = errors(&mut Pipeline::new(), src, "c17.tuzo");
+        let diags = errors(&mut pipeline, src, "c17.tuzo");
         assert!(
             !diags.is_empty(),
-            "without -std=c23 this must not parse silently: {src}"
+            "under -std=c17 this must not parse silently: {src}"
         );
     }
 }

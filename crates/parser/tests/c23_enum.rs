@@ -60,7 +60,9 @@ fn forward_declaration_carries_the_underlying_type_and_no_members() {
     assert_eq!(decls.len(), 2);
     match &decls[0].data {
         CstDeclData::Enum {
-            members, underlying, ..
+            members,
+            underlying,
+            ..
         } => {
             assert!(members.is_empty());
             let ut = underlying.as_deref().expect("underlying type");
@@ -77,7 +79,9 @@ fn anonymous_fixed_enum_keeps_its_body() {
     assert!(decls[0].name.is_none());
     match &decls[0].data {
         CstDeclData::Enum {
-            members, underlying, ..
+            members,
+            underlying,
+            ..
         } => {
             assert_eq!(members, &["A".to_string()]);
             assert!(underlying.is_some());
@@ -158,7 +162,9 @@ fn plain_enums_are_untouched_in_both_dialects() {
         let decl = enum_decl(&decls, "E");
         match &decl.data {
             CstDeclData::Enum {
-                members, underlying, ..
+                members,
+                underlying,
+                ..
             } => {
                 assert_eq!(members.len(), 2);
                 assert!(underlying.is_none());

@@ -81,8 +81,10 @@ int main(void) {
 }
 
 #[test]
-fn default_dialect_does_not_accept_nullptr() {
-    let errors = Pipeline::new()
+fn c17_dialect_does_not_accept_nullptr() {
+    let mut pipeline = Pipeline::new();
+    pipeline.c23 = false;
+    let errors = pipeline
         .analyze(
             "int main(void) { void *p = nullptr; return p != 0; }",
             "c17.tuzo",

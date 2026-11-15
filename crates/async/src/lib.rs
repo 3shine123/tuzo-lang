@@ -814,9 +814,9 @@ fn stmt_suspends(s: &AstStmt, ctx: &SelCtx) -> bool {
         AstStmtData::Switch { expr, body } => expr_suspends(expr, ctx) || stmt_suspends(body, ctx),
         AstStmtData::Case { body, .. } | AstStmtData::Default(body) => stmt_suspends(body, ctx),
         AstStmtData::Decl(d) => decl_suspends(d, ctx),
-        AstStmtData::Attributed { statement, .. } => {
-            statement.as_deref().map_or(false, |inner| stmt_suspends(inner, ctx))
-        }
+        AstStmtData::Attributed { statement, .. } => statement
+            .as_deref()
+            .map_or(false, |inner| stmt_suspends(inner, ctx)),
         _ => false,
     }
 }
@@ -2114,8 +2114,10 @@ fn desugar_method_m2(
             col: body.col,
             data: AstDeclData::Ivar {
                 ivar_sym: None,
+                name_span: None,
                 ivar_type: Some(Box::new(t.clone())),
                 is_weak: false,
+                initializer: None,
             },
             attributes: Vec::new(),
             std_attributes: Vec::new(),
@@ -2161,10 +2163,9 @@ fn desugar_method_m2(
     for (n, t) in params {
         if t.is_pointer && t.name.as_deref() == Some("NPTask") {
             async_ctx.task_vars.insert(n.clone());
-            async_ctx.task_var_obj.insert(
-                n.clone(),
-                t.type_args.first().map_or(false, type_is_object),
-            );
+            async_ctx
+                .task_var_obj
+                .insert(n.clone(), t.type_args.first().map_or(false, type_is_object));
         }
     }
     // 3b. Lower awaits with a state counter: each await bumps the counter so
@@ -2292,6 +2293,7 @@ fn desugar_method_m2(
                 is_const: false,
                 is_block_qual: false,
                 is_weak: false,
+                is_constexpr: false,
                 next: None,
             },
             attributes: Vec::new(),
@@ -2598,6 +2600,7 @@ fn desugar_method_m2(
             is_const: false,
             is_block_qual: false,
             is_weak: false,
+            is_constexpr: false,
             next: None,
         },
         attributes: Vec::new(),
@@ -2715,6 +2718,7 @@ fn desugar_method_m2(
                     is_const: false,
                     is_block_qual: false,
                     is_weak: false,
+                    is_constexpr: false,
                     next: None,
                 },
                 attributes: Vec::new(),
@@ -3638,6 +3642,16 @@ fn rewrite_entry_refs_expr(e: &mut AstExpr, params: &[(String, AstType)], self_c
 /// object must NOT be routed through an integer cast — `(unsigned)` truncated
 /// the pointer to 32 bits and the awaiting side then dereferenced garbage
 /// (`NPString *s = await [self make];` segfaulted on 64-bit).
+///
+/// The result assignment is followed by
+/// `if (__tuzo_eh_flag == 1) { tuzo_task_fail(__tuzo_task, (NPObject *)__tuzo_eh_val); }`:
+/// an error that escaped the entry body (no enclosing `@catch` cleared the
+/// flag) must fail the task, or `await` hands back the completion value —
+/// usually zero — and the error silently vanishes. The check has to come
+/// *after* the value, because the awaited-return shape `return await [f x];`
+/// is where `tuzo_task_await` arms the flag (a failed child re-raises); the
+/// assignment then runs first and `tuzo_task_fail` owns `result` on the
+/// failure path, overwriting it.
 fn rewrite_returns_to_result(stmts: &mut Vec<AstStmt>, returns_object: bool) {
     for s in stmts.iter_mut() {
         rewrite_returns_stmt(s, returns_object);
@@ -3651,6 +3665,7 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
         AstStmtData::Return(ret) => {
             let taken = ret.take();
             let mut repl: Vec<AstStmt> = Vec::new();
+            let mut value_stmt: Option<AstStmt> = None;
             if let Some(e) = taken {
                 // t->result = (void *)e;   /   (void *)(unsigned long)e;
                 let value_expr = if returns_object {
@@ -3669,7 +3684,7 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
                         end_col: 0,
                     }
                 };
-                repl.push(AstStmt {
+                value_stmt = Some(AstStmt {
                     kind: AstStmtKind::Expr,
                     line,
                     col,
@@ -3700,6 +3715,82 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool) {
                     end_col: 0,
                 });
             }
+            // Evaluate the value FIRST: an `await` inside it arms the flag
+            // (`tuzo_task_await` re-raises a failed child), so the failure
+            // check has to run after the value expression, not guard it.
+            if let Some(v) = value_stmt {
+                repl.push(v);
+            }
+            // if (__tuzo_eh_flag == 1) { tuzo_task_fail(__tuzo_task, …); }
+            repl.push(AstStmt {
+                kind: AstStmtKind::If,
+                line,
+                col,
+                data: AstStmtData::If {
+                    cond: Box::new(AstExpr {
+                        kind: AstExprKind::Binary,
+                        expr_type: None,
+                        line,
+                        col,
+                        data: AstExprData::Binary {
+                            op: 12, // ==
+                            left: Box::new(ident_expr("__tuzo_eh_flag", line, col)),
+                            right: Box::new(int_expr(1, line, col)),
+                        },
+                        end_line: 0,
+                        end_col: 0,
+                    }),
+                    then: Box::new(AstStmt {
+                        kind: AstStmtKind::Compound,
+                        line,
+                        col,
+                        data: AstStmtData::Compound(vec![AstStmt {
+                            kind: AstStmtKind::Expr,
+                            line,
+                            col,
+                            data: AstStmtData::Expr(AstExpr {
+                                kind: AstExprKind::FuncCall,
+                                expr_type: None,
+                                line,
+                                col,
+                                data: AstExprData::FuncCall {
+                                    func: None,
+                                    name: "tuzo_task_fail".to_string(),
+                                    callee: None,
+                                    args: vec![
+                                        ident_expr("__tuzo_task", line, col),
+                                        AstExpr {
+                                            kind: AstExprKind::Cast,
+                                            expr_type: None,
+                                            line,
+                                            col,
+                                            data: AstExprData::Cast {
+                                                target_type: npobject_ptr_type(),
+                                                expr: Box::new(ident_expr(
+                                                    "__tuzo_eh_val",
+                                                    line,
+                                                    col,
+                                                )),
+                                            },
+                                            end_line: 0,
+                                            end_col: 0,
+                                        },
+                                    ],
+                                },
+                                end_line: 0,
+                                end_col: 0,
+                            }),
+                            end_line: 0,
+                            end_col: 0,
+                        }]),
+                        end_line: 0,
+                        end_col: 0,
+                    }),
+                    else_: None,
+                },
+                end_line: 0,
+                end_col: 0,
+            });
             repl.push(AstStmt {
                 kind: AstStmtKind::Expr,
                 line,
@@ -3860,6 +3951,26 @@ fn call_expr(name: &str, args: Vec<AstExpr>, line: usize, col: usize) -> AstExpr
             name: name.to_string(),
             callee: None,
             args,
+        },
+        end_line: 0,
+        end_col: 0,
+    }
+}
+
+/// Hidden self-capture argument for an async-block thunk call: `(NPObject *)self`.
+/// The thunk parameter is typed `NPObject *`, but inside a method body `self`
+/// is already rewritten to the typed receiver (`(struct Cls *)__tuzo_task->self_obj`),
+/// which tripped `-Wincompatible-pointer-types` on the raw identifier even
+/// though both point at the same object.
+fn self_capture_arg(line: usize, col: usize) -> AstExpr {
+    AstExpr {
+        kind: AstExprKind::Cast,
+        expr_type: None,
+        line,
+        col,
+        data: AstExprData::Cast {
+            target_type: npobject_ptr_type(),
+            expr: Box::new(ident_expr("self", line, col)),
         },
         end_line: 0,
         end_col: 0,
@@ -4634,14 +4745,16 @@ fn take_bridged_async_block(
             if !*is_async {
                 return Err(AsyncBlockArgError::PlainBlock);
             }
-            Ok((
-                std::mem::take(params),
-                return_type.take(),
-                body.take(),
-            ))
+            Ok((std::mem::take(params), return_type.take(), body.take()))
         }
         AstExprData::Paren(inner)
-            if matches!(&inner.data, AstExprData::Block { is_async: false, .. }) =>
+            if matches!(
+                &inner.data,
+                AstExprData::Block {
+                    is_async: false,
+                    ..
+                }
+            ) =>
         {
             Err(AsyncBlockArgError::ParenthesizedPlainBlock)
         }
@@ -4709,7 +4822,7 @@ fn build_bridged_async_block_call(
     // Hidden self capture stays LAST, matching the thunk signature order
     // (params, captures, self_cap).
     if ctx.in_method {
-        call_args.push(ident_expr("self", line, col));
+        call_args.push(self_capture_arg(line, col));
     } else {
         call_args.push(AstExpr {
             kind: AstExprKind::Cast,
@@ -4726,7 +4839,6 @@ fn build_bridged_async_block_call(
     }
     call_expr(&thunk_name, call_args, line, col)
 }
-
 
 fn lower_async_blocks_expr(
     e: &mut AstExpr,
@@ -4771,7 +4883,14 @@ fn lower_async_blocks_expr(
                     match take_bridged_async_block(arg) {
                         Ok((params, return_type, body)) => {
                             let call = build_bridged_async_block_call(
-                                params, return_type, body, seq, top_decls, ctx, e.line, e.col,
+                                params,
+                                return_type,
+                                body,
+                                seq,
+                                top_decls,
+                                ctx,
+                                e.line,
+                                e.col,
                             );
                             *e = AstExpr {
                                 kind: AstExprKind::Await,
@@ -4832,7 +4951,14 @@ fn lower_async_blocks_expr(
                     match take_bridged_async_block(arg) {
                         Ok((params, return_type, body)) => {
                             let call = build_bridged_async_block_call(
-                                params, return_type, body, seq, top_decls, ctx, e.line, e.col,
+                                params,
+                                return_type,
+                                body,
+                                seq,
+                                top_decls,
+                                ctx,
+                                e.line,
+                                e.col,
                             );
                             *e = call_expr(TASK_SPAWN_FN, vec![call], e.line, e.col);
                         }
@@ -4945,7 +5071,7 @@ fn lower_async_blocks_expr(
                 // self in scope there, and a block body that uses it is
                 // already a checker error, so the null is never dereferenced.
                 if ctx.in_method {
-                    call_args.push(ident_expr("self", line, col));
+                    call_args.push(self_capture_arg(line, col));
                 } else {
                     call_args.push(AstExpr {
                         kind: AstExprKind::Cast,

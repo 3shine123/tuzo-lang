@@ -1,0 +1,33 @@
+tuir 0.1
+module "tests/tuir_scalar.tuzo"
+
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = bool
+  type %t3 = ptr<%t1>
+}
+
+function @f0 "add" (%v0: %t1, %v1: %t1) -> %t1 origin "tests/tuir_scalar.tuzo":1:1 {
+  block ^b0 origin "tests/tuir_scalar.tuzo":1:23 {
+    %v2 = add %v0, %v1 origin "tests/tuir_scalar.tuzo":2:12
+    return %v2 origin "tests/tuir_scalar.tuzo":2:5
+  }
+}
+
+function @f1 "main" () -> %t1 origin "tests/tuir_scalar.tuzo":5:1 {
+  block ^b0 origin "tests/tuir_scalar.tuzo":5:16 {
+    %v3 = alloca %t1 origin "tests/tuir_scalar.tuzo":6:5
+    %v4 = add 2, 3 origin "tests/tuir_scalar.tuzo":6:17
+    store %v3, %v4 origin "tests/tuir_scalar.tuzo":6:17
+    %v5 = load %v3 origin "tests/tuir_scalar.tuzo":7:9
+    %v6 = cmp.eq %v5, 5 origin "tests/tuir_scalar.tuzo":7:9
+    branch %v6, ^b1, ^b2 origin "tests/tuir_scalar.tuzo":7:9
+  }
+  block ^b1 origin "tests/tuir_scalar.tuzo":7:5 {
+    return 0 origin "tests/tuir_scalar.tuzo":8:9
+  }
+  block ^b2 origin "tests/tuir_scalar.tuzo":7:5 {
+    return 1 origin "tests/tuir_scalar.tuzo":10:9
+  }
+}

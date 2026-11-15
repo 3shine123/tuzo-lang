@@ -314,6 +314,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tuzo-c-backend"
+version = "0.1.0"
+dependencies = [
+ "tuir",
+]
+
+[[package]]
 name = "tuzo-cfg"
 version = "0.1.0"
 dependencies = [
@@ -401,6 +408,14 @@ name = "tuzo-lexer"
 version = "0.1.0"
 
 [[package]]
+name = "tuzo-llvm-backend"
+version = "0.1.0"
+dependencies = [
+ "tuir",
+ "tuzo-c-backend",
+]
+
+[[package]]
 name = "tuzo-lsp"
 version = "0.0.8"
 dependencies = [
@@ -410,6 +425,7 @@ dependencies = [
  "tuzo-checker",
  "tuzo-cst",
  "tuzo-layout",
+ "tuzo-lexer",
  "tuzoc",
 ]
 
@@ -471,10 +487,13 @@ dependencies = [
  "clap",
  "clap_complete",
  "serde_json",
+ "tuir",
+ "tuir-builder",
  "tuzo-arc",
  "tuzo-ast",
  "tuzo-async",
  "tuzo-binder",
+ "tuzo-c-backend",
  "tuzo-cfg",
  "tuzo-checker",
  "tuzo-codegen",
@@ -482,6 +501,7 @@ dependencies = [
  "tuzo-defer",
  "tuzo-eh",
  "tuzo-elaborator",
+ "tuzo-llvm-backend",
  "tuzo-parser",
  "tuzo-pattern",
  "tuzo-preprocessor",

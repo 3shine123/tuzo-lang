@@ -1,0 +1,11 @@
+[package]
+name = "tuzo-llvm-backend"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[dependencies]
+tuir = { path = "../tuir" }
+
+[dev-dependencies]
+tuzo-c-backend = { path = "../tuir_backend" }

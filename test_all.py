@@ -269,9 +269,9 @@ def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
             asm_args += ["-asm", str(sibling_c)]
     # Add the test's directory to the include path so `#include "header.h"` works
     inc_args = ["-I", str(gm_path.parent)]
-    # Opt-in per-directory flags (`tuzoc.flags`, whitespace-separated). Golden
-    # directories that exercise C23-only syntax carry `-std=c23`; the default
-    # dialect rejects that syntax on purpose. No file = no extra flags.
+    # Opt-in per-directory flags (`tuzoc.flags`, whitespace-separated). The
+    # C23 dialect is the default (2026-11-14), so C23 golden directories need
+    # no flags; a directory opts back with `-std=c17`. No file = no extra flags.
     flags_file = gm_path.parent / "tuzoc.flags"
     extra_flags: list[str] = []
     if flags_file.exists():

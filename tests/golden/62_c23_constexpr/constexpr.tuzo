@@ -1,0 +1,50 @@
+// C23 `constexpr` (6.7.1) and `typeof_unqual` (6.7.3.6).
+//
+// `constexpr` is a storage-class specifier for objects only: it implies
+// `const`, needs a constant initializer, rejects extern/_Thread_local/volatile/
+// _Atomic combinations, and a constexpr pointer may only be initialized by a
+// null pointer constant. `typeof_unqual` strips top-level qualifiers; the C
+// backend is compiled as C23 because this directory passes -std=c23.
+//
+// Differential origin: crates/tuzoc/tests/c23_constexpr.rs.
+#include <stdio.h>
+
+enum { W = 4 };
+
+constexpr int n = 3;
+constexpr int m = n * 2 + W;
+constexpr unsigned long bytes = sizeof(int);
+constexpr double ratio = 1.5;
+constexpr int *nil = nullptr;
+
+struct Pair {
+    int lo;
+    int hi;
+};
+
+constexpr struct Pair pair = { 10, 20 };
+constexpr int table[3] = { 1, 2, 3 };
+
+int main(void) {
+    static constexpr int base = 5;
+    constexpr int local = base + 1;
+    typeof_unqual(const int) copy = local;
+    int fails = 0;
+
+    if (n != 3) fails |= 1;
+    if (m != 10) fails |= 2;
+    if (bytes != sizeof(int)) fails |= 4;
+    if (ratio != 1.5) fails |= 8;
+    if (nil != 0) fails |= 16;
+    if (pair.lo != 10 || pair.hi != 20) fails |= 32;
+    if (table[0] + table[1] + table[2] != 6) fails |= 64;
+    if (copy != 6) fails |= 128;
+
+    printf("n=%d m=%d bytes=%lu ratio=%.1f pair=%d,%d sum=%d copy=%d\n",
+           n, m, bytes, ratio, pair.lo, pair.hi,
+           table[0] + table[1] + table[2], copy);
+    if (fails == 0) {
+        printf("constexpr: ALL OK\n");
+    }
+    return fails;
+}

@@ -171,11 +171,7 @@ pub(crate) fn macro_name_operand(rest: &str) -> Result<&str, &'static str> {
 }
 
 /// `macro_name_operand` with the directive's source position attached.
-fn macro_name_operand_at<'a>(
-    rest: &'a str,
-    file_path: &str,
-    line: u32,
-) -> Result<&'a str, String> {
+fn macro_name_operand_at<'a>(rest: &'a str, file_path: &str, line: u32) -> Result<&'a str, String> {
     macro_name_operand(rest).map_err(|message| format!("{}:{}: {}", file_path, line, message))
 }
 
@@ -735,9 +731,7 @@ fn if_tokenize(s: &str) -> Result<Vec<IfTok>, String> {
                 (10, i)
             };
             let mut j = dig_start;
-            while j < b.len()
-                && (b[j].is_ascii_alphanumeric() || b[j] == b'_' || b[j] == b'\'')
-            {
+            while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_' || b[j] == b'\'') {
                 j += 1;
             }
             let digits: String = s[dig_start..j]

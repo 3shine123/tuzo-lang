@@ -1,14 +1,14 @@
 use attrs::{resolve_attribute, Backend, StdAttr, StdAttrKind};
-use tuzo_ast::*;
-use tuzo_cst::source_map::SourceMap;
-use tuzo_cst::{
-    CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstParam, TagKind, TypePrim,
-};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
+use tuzo_ast::*;
+use tuzo_cst::source_map::SourceMap;
+use tuzo_cst::{
+    CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstParam, TagKind, TypePrim,
+};
 
 /// `#line` emission context (plan 阶段 2): when enabled, `emit_stmt` emits a
 /// `#line <src> "<file>"` directive whenever the statement's mapped source
@@ -113,7 +113,10 @@ fn maybe_emit_line(flat_line: usize, out: &mut String) {
                 == *ctx.line_directive;
         let effective_line = if same_buffer {
             let from = ctx.line_anchor;
-            let emitted = out.as_bytes()[from..].iter().filter(|b| **b == b'\n').count();
+            let emitted = out.as_bytes()[from..]
+                .iter()
+                .filter(|b| **b == b'\n')
+                .count();
             ctx.cur_line.saturating_add(emitted as u32)
         } else {
             ctx.cur_line
@@ -134,7 +137,11 @@ fn maybe_emit_line(flat_line: usize, out: &mut String) {
         if !out.is_empty() && !out.ends_with('\n') {
             return;
         }
-        let directive = format!("#line {} \"{}\"\n", target_line, escape_line_path(&target_file));
+        let directive = format!(
+            "#line {} \"{}\"\n",
+            target_line,
+            escape_line_path(&target_file)
+        );
         out.push_str(&directive);
         ctx.cur_file = target_file;
         ctx.cur_line = target_line;
@@ -190,6 +197,17 @@ fn is_line_directive(text: &str) -> bool {
         Some(rest) => rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace()),
         None => false,
     }
+}
+
+/// A pass-through line that must keep its source position among struct
+/// definitions so it still governs the definition that follows it
+/// (`_Pragma("pack(push, 1)")`, `#pragma mark`). A file-scope `static_assert`
+/// is a declaration, not a directive: it may name a file-scope variable that
+/// is emitted later (Section 7), so hoisting it with the structs produced C
+/// that did not compile. It is emitted by the ordinary declaration pass.
+fn is_early_file_raw_line(text: &str) -> bool {
+    let t = text.trim_start();
+    !(t.starts_with("static_assert") || t.starts_with("_Static_assert"))
 }
 
 // ─── Block-variable names (populated during convert_decl) ────────────────────
@@ -1191,6 +1209,14 @@ pub struct CgClassMeta {
     pub ivar_types: Vec<String>,
     pub ivar_names: Vec<String>,
     pub ivar_weak: Vec<bool>,
+    /// GNU spellings (`aligned(16)`, `packed`, …) per ivar, parallel to
+    /// `ivar_names`. Internal `__tuzo_*` markers are filtered at emission.
+    pub ivar_attrs: Vec<Vec<String>>,
+    /// C23 `[[...]]` groups per ivar, parallel to `ivar_names`.
+    pub ivar_std_attrs: Vec<Vec<CstAttributeGroup>>,
+    /// This TU generated `<flat>__tuzo_init_instance` for the class. The
+    /// NPClass metadata points at it so `tuzo_alloc` can run ivar defaults.
+    pub has_init_instance: bool,
     pub properties: Vec<String>,
     pub has_impl: bool,
     /// Protocol conformances for the static metadata table (D5.2).
@@ -2589,6 +2615,12 @@ struct ClassInfo {
     ivar_types: Vec<String>,
     ivar_names: Vec<String>,
     ivar_weak: Vec<bool>,
+    ivar_attrs: Vec<Vec<String>>,
+    ivar_std_attrs: Vec<Vec<CstAttributeGroup>>,
+    /// `autotype _x = <expr>` / explicit-type ivar defaults, in declaration
+    /// order. Converted into the per-class `__tuzo_init_instance` function
+    /// once every method body is known.
+    ivar_inits: Vec<(String, AstExpr)>,
     has_impl_decl: bool,
 }
 
@@ -2754,60 +2786,7 @@ fn expand_nplog_format(
                     new_fmt.push('s');
                     if let Some(arg_ast) = args.get(arg_idx) {
                         let arg_cg = convert_expr(arg_ast, class_infos);
-                        let desc_sel = sel_const_name("description");
-                        let utf8_sel = sel_const_name("UTF8String");
-                        let desc_call = CgExpr {
-                            kind: CgExprKind::Call,
-                            type_str: Some("NPObject *".into()),
-                            line,
-                            col,
-                            data: CgExprData::Call {
-                                name: "description".into(),
-                                args: vec![arg_cg.clone()],
-                                vtable_class: Some("NPString".into()),
-                                alt_vtable_classes: vec![],
-                                is_class_method: false,
-                                is_super: false,
-                                sel_const_name: Some(desc_sel),
-                                method_index: None,
-                                direct_specialized: false,
-                            },
-                        };
-                        let utf8_call = CgExpr {
-                            kind: CgExprKind::Call,
-                            type_str: Some("const char *".into()),
-                            line,
-                            col,
-                            data: CgExprData::Call {
-                                name: "UTF8String".into(),
-                                args: vec![desc_call],
-                                vtable_class: Some("NPString".into()),
-                                alt_vtable_classes: vec![],
-                                is_class_method: false,
-                                is_super: false,
-                                sel_const_name: Some(utf8_sel),
-                                method_index: None,
-                                direct_specialized: false,
-                            },
-                        };
-                        let null_str = CgExpr {
-                            kind: CgExprKind::String,
-                            type_str: None,
-                            line,
-                            col,
-                            data: CgExprData::String("(null)".into()),
-                        };
-                        expanded_args.push(CgExpr {
-                            kind: CgExprKind::Ternary,
-                            type_str: Some("const char *".into()),
-                            line,
-                            col,
-                            data: CgExprData::Ternary {
-                                cond: Box::new(arg_cg),
-                                then: Box::new(utf8_call),
-                                else_: Box::new(null_str),
-                            },
-                        });
+                        expanded_args.push(object_description_arg(arg_cg, line, col));
                     } else {
                         expanded_args.push(CgExpr {
                             kind: CgExprKind::String,
@@ -2925,6 +2904,485 @@ fn nplog_format_arg(fmt: String, has_npstring: bool, line: usize, col: usize) ->
             col,
             data: CgExprData::String(fmt),
         }
+    }
+}
+
+/// `arg ? [[arg description] UTF8String] : "(null)"` — compile-time lowering
+/// of an object conversion (NPLog's `%@` and `%?` on an object pointer).
+/// Static dispatch: `description` is an ordinary message send.
+fn object_description_arg(arg_cg: CgExpr, line: usize, col: usize) -> CgExpr {
+    let desc_sel = sel_const_name("description");
+    let utf8_sel = sel_const_name("UTF8String");
+    let desc_call = CgExpr {
+        kind: CgExprKind::Call,
+        type_str: Some("NPObject *".into()),
+        line,
+        col,
+        data: CgExprData::Call {
+            name: "description".into(),
+            args: vec![arg_cg.clone()],
+            vtable_class: Some("NPString".into()),
+            alt_vtable_classes: vec![],
+            is_class_method: false,
+            is_super: false,
+            sel_const_name: Some(desc_sel),
+            method_index: None,
+            direct_specialized: false,
+        },
+    };
+    let utf8_call = CgExpr {
+        kind: CgExprKind::Call,
+        type_str: Some("const char *".into()),
+        line,
+        col,
+        data: CgExprData::Call {
+            name: "UTF8String".into(),
+            args: vec![desc_call],
+            vtable_class: Some("NPString".into()),
+            alt_vtable_classes: vec![],
+            is_class_method: false,
+            is_super: false,
+            sel_const_name: Some(utf8_sel),
+            method_index: None,
+            direct_specialized: false,
+        },
+    };
+    let null_str = CgExpr {
+        kind: CgExprKind::String,
+        type_str: None,
+        line,
+        col,
+        data: CgExprData::String("(null)".into()),
+    };
+    CgExpr {
+        kind: CgExprKind::Ternary,
+        type_str: Some("const char *".into()),
+        line,
+        col,
+        data: CgExprData::Ternary {
+            cond: Box::new(arg_cg),
+            then: Box::new(utf8_call),
+            else_: Box::new(null_str),
+        },
+    }
+}
+
+/// `arg ? "true" : "false"` for a `_Bool` printed through `%?`.
+fn bool_text_arg(arg: CgExpr, line: usize, col: usize) -> CgExpr {
+    let lit = |s: &str| CgExpr {
+        kind: CgExprKind::String,
+        type_str: None,
+        line,
+        col,
+        data: CgExprData::String(s.into()),
+    };
+    CgExpr {
+        kind: CgExprKind::Ternary,
+        type_str: Some("const char *".into()),
+        line,
+        col,
+        data: CgExprData::Ternary {
+            cond: Box::new(arg),
+            then: Box::new(lit("true")),
+            else_: Box::new(lit("false")),
+        },
+    }
+}
+
+/// `%?` conversion of an output argument. Falls back to literal kinds when
+/// the checker did not stamp a type (`-fno-checker`); anything else is a
+/// pointer, the one conversion that accepts every object representation.
+fn io_output_conv(a: &AstExpr) -> AutoConv {
+    if let Some(t) = a.expr_type.as_deref() {
+        return t.auto_output_conv().unwrap_or(AutoConv::Ptr);
+    }
+    match &a.data {
+        AstExprData::Int(_) | AstExprData::Char(_) => AutoConv::Scalar { len: "", conv: 'd' },
+        AstExprData::Bool(_) => AutoConv::Bool,
+        AstExprData::Float(_) => AutoConv::Scalar { len: "", conv: 'g' },
+        AstExprData::String(_) => AutoConv::Str,
+        AstExprData::AtString(_) => AutoConv::Object,
+        _ => AutoConv::Ptr,
+    }
+}
+
+/// Pointee storage type of an `&target` argument (`NPInput` `%?`).
+fn io_input_pointee(a: &AstExpr) -> Option<&AstType> {
+    if let AstExprData::Unary { op: 4, operand, .. } = &a.data {
+        if let Some(sub) = a.expr_type.as_deref().and_then(|t| t.subtype.as_deref()) {
+            return Some(sub);
+        }
+        return operand.expr_type.as_deref();
+    }
+    a.expr_type.as_deref().and_then(|t| t.subtype.as_deref())
+}
+
+fn io_push_arg(
+    args: &[AstExpr],
+    idx: &mut usize,
+    out: &mut Vec<CgExpr>,
+    class_infos: &std::collections::BTreeMap<String, ClassInfo>,
+) {
+    if let Some(a) = args.get(*idx) {
+        *idx += 1;
+        out.push(convert_expr(a, class_infos));
+    }
+}
+
+fn io_take_arg(
+    args: &[AstExpr],
+    idx: &mut usize,
+    class_infos: &std::collections::BTreeMap<String, ClassInfo>,
+) -> Option<CgExpr> {
+    let a = args.get(*idx)?;
+    *idx += 1;
+    Some(convert_expr(a, class_infos))
+}
+
+fn io_int_expr(v: i64, line: usize, col: usize) -> CgExpr {
+    CgExpr {
+        kind: CgExprKind::Int,
+        type_str: None,
+        line,
+        col,
+        data: CgExprData::Int(v),
+    }
+}
+
+fn io_cast_expr(expr: CgExpr, target: &str, line: usize, col: usize) -> CgExpr {
+    CgExpr {
+        kind: CgExprKind::Cast,
+        type_str: Some(target.into()),
+        line,
+        col,
+        data: CgExprData::Cast {
+            target_type: target.into(),
+            expr: Box::new(expr),
+        },
+    }
+}
+
+/// Convert a `%b`/`%B` argument the way printf would: promoted integer, then
+/// narrowed by the conversion's length modifier, then widened unsigned.
+fn io_binary_value_arg(expr: CgExpr, len: &str, line: usize, col: usize) -> CgExpr {
+    let narrow = match len {
+        "" => Some("unsigned int"),
+        "hh" => Some("unsigned char"),
+        "h" => Some("unsigned short"),
+        "l" => Some("unsigned long"),
+        "z" => Some("size_t"),
+        "t" => Some("ptrdiff_t"),
+        "ll" | "j" | "q" => None,
+        _ => None,
+    };
+    match narrow {
+        Some(t) => io_cast_expr(io_cast_expr(expr, t, line, col), "unsigned long long", line, col),
+        None => io_cast_expr(expr, "unsigned long long", line, col),
+    }
+}
+
+/// Compile-time lowering of `%?`/`%@`/`%b` for `NPPrint`/`NPPrintln`/`NPInput`.
+/// Unlike NPLog's format (an NPString object) these take a plain C string, so
+/// the format argument is emitted as a C string literal. Flags, width,
+/// precision and length modifiers of ordinary conversions are copied verbatim
+/// — only the conversions this feature owns are rewritten. `%b`/`%B` become
+/// `%s` + `tuzo_np_bin()` because libc support for C23 binary conversions is
+/// uneven (glibc 2.35+ only; macOS prints a literal `b`).
+fn expand_tuzo_io_format(
+    name: &str,
+    fmt: &str,
+    args: &[AstExpr],
+    class_infos: &std::collections::BTreeMap<String, ClassInfo>,
+    line: usize,
+    col: usize,
+    type_str: Option<String>,
+) -> CgExpr {
+    let input = name == "NPInput";
+    let has_npstring = class_infos.contains_key("NPString");
+    let chars: Vec<char> = fmt.chars().collect();
+    let mut new_fmt = String::with_capacity(fmt.len() + 16);
+    let mut cg_args: Vec<CgExpr> = Vec::with_capacity(args.len());
+    let mut arg_idx = 0usize;
+    let mut i = 0usize;
+    while i < chars.len() {
+        if chars[i] != '%' {
+            new_fmt.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        if i + 1 < chars.len() && chars[i + 1] == '%' {
+            new_fmt.push_str("%%");
+            i += 2;
+            continue;
+        }
+        let start = i;
+        i += 1;
+        // scanf assignment suppression (`%*d`) consumes no argument.
+        let suppressed = input && i < chars.len() && chars[i] == '*';
+        if suppressed {
+            i += 1;
+        }
+        let flags_start = i;
+        while i < chars.len() && matches!(chars[i], '-' | '+' | ' ' | '#' | '\'' | '0') {
+            i += 1;
+        }
+        let flags: String = chars[flags_start..i].iter().collect();
+        let mut stars = 0usize;
+        let mut width_dynamic = false;
+        let mut width_literal = String::new();
+        if i < chars.len() && chars[i] == '*' {
+            stars += 1;
+            width_dynamic = true;
+            i += 1;
+        } else {
+            let ws = i;
+            while i < chars.len() && chars[i].is_ascii_digit() {
+                i += 1;
+            }
+            width_literal = chars[ws..i].iter().collect();
+        }
+        let mut precision_dynamic = false;
+        let mut precision_literal: Option<String> = None;
+        if i < chars.len() && chars[i] == '.' {
+            i += 1;
+            if i < chars.len() && chars[i] == '*' {
+                stars += 1;
+                precision_dynamic = true;
+                i += 1;
+            } else {
+                let ps = i;
+                while i < chars.len() && chars[i].is_ascii_digit() {
+                    i += 1;
+                }
+                precision_literal = Some(chars[ps..i].iter().collect());
+            }
+        }
+        let head_end = i;
+        while i < chars.len() && matches!(chars[i], 'h' | 'l' | 'z' | 't' | 'j' | 'q' | 'L') {
+            i += 1;
+        }
+        if i >= chars.len() {
+            // Truncated conversion: copy the remainder verbatim.
+            new_fmt.extend(chars[start..].iter());
+            break;
+        }
+        let conv = chars[i];
+        i += 1;
+        let head: String = chars[start..head_end].iter().collect();
+        let raw: String = chars[start..i].iter().collect();
+        let len: String = chars[head_end..i - 1].iter().collect();
+        if suppressed {
+            new_fmt.push_str(&raw);
+            continue;
+        }
+        // `%b`/`%B` is lowered to `%s` + tuzo_np_bin(), which owns the padding;
+        // keep malformed length modifiers on the ordinary pass-through path.
+        let binary = !input
+            && matches!(conv, 'b' | 'B')
+            && matches!(len.as_str(), "" | "h" | "hh" | "l" | "ll" | "z" | "t" | "j" | "q");
+        // Dynamic width/precision arguments precede the value argument.
+        if !binary {
+            for _ in 0..stars {
+                io_push_arg(args, &mut arg_idx, &mut cg_args, class_infos);
+            }
+        }
+        if input {
+            match conv {
+                '?' => {
+                    let kind = args
+                        .get(arg_idx)
+                        .and_then(io_input_pointee)
+                        .and_then(|t| t.auto_input_conv());
+                    match kind {
+                        Some(AutoConv::Scalar { len, conv: ch }) => {
+                            new_fmt.push_str(&format!("{head}{len}{ch}"));
+                            io_push_arg(args, &mut arg_idx, &mut cg_args, class_infos);
+                        }
+                        // scanf has no enum conversion; `int *` is the
+                        // storage C means by "enum of int".
+                        Some(AutoConv::Enum) => {
+                            new_fmt.push_str(&format!("{head}d"));
+                            if let Some(a) = args.get(arg_idx) {
+                                arg_idx += 1;
+                                cg_args.push(CgExpr {
+                                    kind: CgExprKind::Cast,
+                                    type_str: Some("int *".into()),
+                                    line,
+                                    col,
+                                    data: CgExprData::Cast {
+                                        target_type: "int *".into(),
+                                        expr: Box::new(convert_expr(a, class_infos)),
+                                    },
+                                });
+                            }
+                        }
+                        // Rejected by the checker; %p keeps -fno-checker
+                        // builds from under-supplying the call.
+                        _ => {
+                            new_fmt.push_str(&format!("{head}p"));
+                            io_push_arg(args, &mut arg_idx, &mut cg_args, class_infos);
+                        }
+                    }
+                }
+                '@' => {
+                    new_fmt.push_str(&format!("{head}p"));
+                    io_push_arg(args, &mut arg_idx, &mut cg_args, class_infos);
+                }
+                _ => {
+                    new_fmt.push_str(&raw);
+                    io_push_arg(args, &mut arg_idx, &mut cg_args, class_infos);
+                }
+            }
+            continue;
+        }
+        // Output.
+        match conv {
+            'b' | 'B' if binary => {
+                let width = if width_dynamic {
+                    io_take_arg(args, &mut arg_idx, class_infos)
+                        .unwrap_or_else(|| io_int_expr(0, line, col))
+                } else {
+                    io_int_expr(width_literal.parse().unwrap_or(0), line, col)
+                };
+                let precision = if precision_dynamic {
+                    io_take_arg(args, &mut arg_idx, class_infos)
+                        .unwrap_or_else(|| io_int_expr(-1, line, col))
+                } else {
+                    match precision_literal.as_deref() {
+                        Some(text) => io_int_expr(text.parse().unwrap_or(0), line, col),
+                        None => io_int_expr(-1, line, col),
+                    }
+                };
+                let value = io_take_arg(args, &mut arg_idx, class_infos)
+                    .map(|cg| io_binary_value_arg(cg, &len, line, col))
+                    .unwrap_or_else(|| io_int_expr(0, line, col));
+                let flags_bits = (u8::from(flags.contains('#')) as i64)
+                    | ((u8::from(flags.contains('-')) as i64) << 1)
+                    | ((u8::from(flags.contains('0')) as i64) << 2);
+                new_fmt.push_str("%s");
+                cg_args.push(CgExpr {
+                    kind: CgExprKind::Call,
+                    type_str: Some("const char *".into()),
+                    line,
+                    col,
+                    data: CgExprData::Call {
+                        name: "tuzo_np_bin".into(),
+                        args: vec![
+                            value,
+                            width,
+                            precision,
+                            io_int_expr(flags_bits, line, col),
+                            io_int_expr(i64::from(conv == 'B'), line, col),
+                        ],
+                        vtable_class: None,
+                        alt_vtable_classes: vec![],
+                        is_class_method: false,
+                        is_super: false,
+                        sel_const_name: None,
+                        method_index: None,
+                        direct_specialized: false,
+                    },
+                });
+            }
+            '?' => {
+                let Some(a) = args.get(arg_idx) else {
+                    new_fmt.push_str(&format!("{head}p"));
+                    cg_args.push(CgExpr {
+                        kind: CgExprKind::Int,
+                        type_str: None,
+                        line,
+                        col,
+                        data: CgExprData::Int(0),
+                    });
+                    continue;
+                };
+                arg_idx += 1;
+                let kind = io_output_conv(a);
+                let named_is_class = match kind {
+                    AutoConv::NamedPtr => a
+                        .expr_type
+                        .as_deref()
+                        .and_then(|t| t.name.as_deref())
+                        .is_some_and(|n| class_infos.contains_key(n)),
+                    _ => false,
+                };
+                let cg = convert_expr(a, class_infos);
+                match kind {
+                    AutoConv::Scalar { len, conv: ch } => {
+                        new_fmt.push_str(&format!("{head}{len}{ch}"));
+                        cg_args.push(cg);
+                    }
+                    AutoConv::Bool => {
+                        new_fmt.push_str(&format!("{head}s"));
+                        cg_args.push(bool_text_arg(cg, line, col));
+                    }
+                    AutoConv::Str | AutoConv::Enum => {
+                        new_fmt.push_str(&format!("{head}{}", if kind == AutoConv::Str {
+                            's'
+                        } else {
+                            'd'
+                        }));
+                        cg_args.push(cg);
+                    }
+                    AutoConv::Object if has_npstring => {
+                        new_fmt.push_str(&format!("{head}s"));
+                        cg_args.push(object_description_arg(cg, line, col));
+                    }
+                    AutoConv::NamedPtr if named_is_class && has_npstring => {
+                        new_fmt.push_str(&format!("{head}s"));
+                        cg_args.push(object_description_arg(cg, line, col));
+                    }
+                    // Objects without NPString, unknown named pointers and
+                    // untyped pointers all have a valid pointer rendering.
+                    AutoConv::Object | AutoConv::NamedPtr | AutoConv::Ptr => {
+                        new_fmt.push_str(&format!("{head}p"));
+                        cg_args.push(cg);
+                    }
+                }
+            }
+            '@' => {
+                if has_npstring {
+                    new_fmt.push_str(&format!("{head}s"));
+                    if let Some(a) = args.get(arg_idx) {
+                        arg_idx += 1;
+                        let cg = convert_expr(a, class_infos);
+                        cg_args.push(object_description_arg(cg, line, col));
+                    }
+                } else {
+                    new_fmt.push_str(&format!("{head}p"));
+                    io_push_arg(args, &mut arg_idx, &mut cg_args, class_infos);
+                }
+            }
+            _ => {
+                new_fmt.push_str(&raw);
+                io_push_arg(args, &mut arg_idx, &mut cg_args, class_infos);
+            }
+        }
+    }
+    let mut call_args = vec![CgExpr {
+        kind: CgExprKind::String,
+        type_str: None,
+        line,
+        col,
+        data: CgExprData::String(new_fmt),
+    }];
+    call_args.extend(cg_args);
+    CgExpr {
+        kind: CgExprKind::Call,
+        type_str,
+        line,
+        col,
+        data: CgExprData::Call {
+            name: name.to_string(),
+            args: call_args,
+            vtable_class: None,
+            alt_vtable_classes: vec![],
+            is_class_method: false,
+            is_super: false,
+            sel_const_name: None,
+            method_index: None,
+            direct_specialized: false,
+        },
     }
 }
 
@@ -3874,6 +4332,25 @@ fn convert_expr(
         AstExprData::FuncCall {
             name, args, callee, ..
         } => {
+            // NPPrint/NPPrintln/NPInput: `%?` is resolved from the static
+            // argument type and `%@` from the object description, both at
+            // compile time. The runtime sees only ordinary C conversions.
+            if callee.is_none()
+                && matches!(name.as_str(), "NPPrint" | "NPPrintln" | "NPInput")
+                && !args.is_empty()
+            {
+                if let AstExprData::String(fmt) = &args[0].data {
+                    return expand_tuzo_io_format(
+                        name,
+                        fmt,
+                        &args[1..],
+                        class_infos,
+                        line,
+                        col,
+                        type_str,
+                    );
+                }
+            }
             // NPLog(@"...%@...", arg1, arg2): resolve `%@` at COMPILE TIME per
             // the tuzo static-dispatch model. No runtime reflection is allowed.
             // Each `%@` arg becomes  arg ? [[arg description] UTF8String] : "(null)"
@@ -6580,67 +7057,77 @@ fn convert_decl(
                         .insert(name.clone());
                 }
             }
-            let (var_type, init, is_static, is_extern, is_const, is_block_qual, is_weak) =
-                match &ad.data {
-                    AstDeclData::Variable {
-                        var_type,
-                        init,
-                        is_static,
-                        is_extern,
-                        is_const,
-                        is_block_qual,
-                        is_weak,
-                        ..
-                    } => {
-                        let vt = var_type
-                            .as_ref()
-                            .map(|t| ast_type_to_c_str(t))
-                            .unwrap_or_else(|| "int".into());
-                        let mut init_cg = init
-                            .as_ref()
-                            .map(|i| Box::new(convert_expr(i, &class_infos)));
-                        // Declared-type initializer upcast: `NPObject *o = str,`
-                        // joins implicitly in ObjC; plain C wants the spelling.
-                        if let Some(vt_s) = Some(vt.as_str()) {
-                            if let Some(init_val) = init_cg.as_deref_mut() {
-                                if let Some(st) = init_val.type_str.as_deref() {
-                                    if let Some(cast) = obj_wildcard_cast(vt_s, st) {
-                                        let inner = std::mem::replace(
-                                            init_val,
-                                            CgExpr {
-                                                kind: CgExprKind::Int,
-                                                type_str: None,
-                                                line: init_val.line,
-                                                col: init_val.col,
-                                                data: CgExprData::Int(0),
-                                            },
-                                        );
-                                        *init_val = CgExpr {
-                                            kind: CgExprKind::Cast,
-                                            type_str: Some(cast.clone()),
-                                            line: inner.line,
-                                            col: inner.col,
-                                            data: CgExprData::Cast {
-                                                target_type: cast,
-                                                expr: Box::new(inner),
-                                            },
-                                        };
-                                    }
+            let (
+                var_type,
+                init,
+                is_static,
+                is_extern,
+                is_const,
+                is_block_qual,
+                is_weak,
+                is_constexpr,
+            ) = match &ad.data {
+                AstDeclData::Variable {
+                    var_type,
+                    init,
+                    is_static,
+                    is_extern,
+                    is_const,
+                    is_block_qual,
+                    is_weak,
+                    is_constexpr,
+                    ..
+                } => {
+                    let vt = var_type
+                        .as_ref()
+                        .map(|t| ast_type_to_c_str(t))
+                        .unwrap_or_else(|| "int".into());
+                    let mut init_cg = init
+                        .as_ref()
+                        .map(|i| Box::new(convert_expr(i, &class_infos)));
+                    // Declared-type initializer upcast: `NPObject *o = str,`
+                    // joins implicitly in ObjC; plain C wants the spelling.
+                    if let Some(vt_s) = Some(vt.as_str()) {
+                        if let Some(init_val) = init_cg.as_deref_mut() {
+                            if let Some(st) = init_val.type_str.as_deref() {
+                                if let Some(cast) = obj_wildcard_cast(vt_s, st) {
+                                    let inner = std::mem::replace(
+                                        init_val,
+                                        CgExpr {
+                                            kind: CgExprKind::Int,
+                                            type_str: None,
+                                            line: init_val.line,
+                                            col: init_val.col,
+                                            data: CgExprData::Int(0),
+                                        },
+                                    );
+                                    *init_val = CgExpr {
+                                        kind: CgExprKind::Cast,
+                                        type_str: Some(cast.clone()),
+                                        line: inner.line,
+                                        col: inner.col,
+                                        data: CgExprData::Cast {
+                                            target_type: cast,
+                                            expr: Box::new(inner),
+                                        },
+                                    };
                                 }
                             }
                         }
-                        (
-                            vt,
-                            init_cg,
-                            *is_static,
-                            *is_extern,
-                            *is_const,
-                            *is_block_qual,
-                            *is_weak,
-                        )
                     }
-                    _ => ("int".into(), None, false, false, false, false, false),
-                };
+                    (
+                        vt,
+                        init_cg,
+                        *is_static,
+                        *is_extern,
+                        *is_const,
+                        *is_block_qual,
+                        *is_weak,
+                        *is_constexpr,
+                    )
+                }
+                _ => ("int".into(), None, false, false, false, false, false, false),
+            };
             let var_type = if is_weak && !var_type.contains("__block") {
                 format!("__block {}", var_type)
             } else {
@@ -6651,7 +7138,13 @@ fn convert_decl(
             // fold it into the spelled type here. Skip when the type already
             // spells it (`int const w` puts is_const on the type node and the
             // type speller emitted `const int`).
-            let var_type = if is_const && !var_type.starts_with("const ") {
+            // C23 `constexpr` is emitted as its own specifier and implies
+            // `const`, so it replaces the decl-level `const` fold. An explicit
+            // `const` in a constexpr declaration lives in the type spelling
+            // (`constexpr const char *p`).
+            let var_type = if is_constexpr && !var_type.starts_with("constexpr ") {
+                format!("constexpr {}", var_type)
+            } else if is_const && !is_constexpr && !var_type.starts_with("const ") {
                 format!("const {}", var_type)
             } else {
                 var_type
@@ -6665,16 +7158,32 @@ fn convert_decl(
             while let Some(next_ad) = n {
                 let next_name = next_ad.name.clone().unwrap_or_default();
                 let (next_type, next_init) = match &next_ad.data {
-                    AstDeclData::Variable { var_type, init, .. } => (
+                    AstDeclData::Variable {
+                        var_type,
+                        init,
+                        is_constexpr,
+                        ..
+                    } => {
                         // Each declarator carries its own type (per-declarator
                         // `*`/`[]`); empty string = shares the head type.
-                        var_type
+                        let t = var_type
                             .as_ref()
                             .map(|t| ast_type_to_c_str(t))
-                            .unwrap_or_default(),
-                        init.as_ref()
-                            .map(|i| Box::new(convert_expr(i, &class_infos))),
-                    ),
+                            .unwrap_or_default();
+                        // A later declarator with its own spelled type is emitted
+                        // as an independent declaration, so the `constexpr`
+                        // specifier has to ride on that type too (`T *a, *b;`).
+                        let t = if *is_constexpr && !t.is_empty() {
+                            format!("constexpr {}", t)
+                        } else {
+                            t
+                        };
+                        (
+                            t,
+                            init.as_ref()
+                                .map(|i| Box::new(convert_expr(i, &class_infos))),
+                        )
+                    }
                     _ => (String::new(), None),
                 };
                 next_decls.push((next_name, next_type, next_init));
@@ -6835,12 +7344,8 @@ fn convert_decl(
                     std_attributes: Vec::new(),
                 });
             } else {
-                let mut fields_simple: Vec<(
-                    String,
-                    String,
-                    Vec<String>,
-                    Vec<CstAttributeGroup>,
-                )> = Vec::new();
+                let mut fields_simple: Vec<(String, String, Vec<String>, Vec<CstAttributeGroup>)> =
+                    Vec::new();
                 for f in fields {
                     if let AstDeclData::Ivar { ivar_type, .. } = &f.data {
                         let mut ft = ivar_type
@@ -6912,10 +7417,7 @@ fn convert_decl(
                             (
                                 m.clone(),
                                 val,
-                                member_std_attributes
-                                    .get(i)
-                                    .cloned()
-                                    .unwrap_or_default(),
+                                member_std_attributes.get(i).cloned().unwrap_or_default(),
                             )
                         })
                         .collect();
@@ -7074,11 +7576,44 @@ pub fn method_c_name(msym_name: &str, class_name: &str) -> String {
 }
 
 fn split_array_type(t: &str) -> (&str, &str) {
-    if let Some(pos) = t.find('[') {
-        (&t[..pos].trim(), &t[pos..])
-    } else {
-        (t, "")
+    // Only a top-level `[` starts an array suffix. An inline aggregate body
+    // (`struct { int a[2]; } x`) or a C23 attribute list
+    // (`struct [[gnu::packed]] S { … }`) also contains `[`, and splitting
+    // there moved the declarator name into the type text.
+    let bytes = t.as_bytes();
+    let mut i = 0;
+    let mut braces = 0i32;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'{' => braces += 1,
+            b'}' => braces -= 1,
+            b'[' if braces == 0 => {
+                if bytes.get(i + 1) == Some(&b'[') {
+                    // Skip a balanced `[[ … ]]` attribute specifier.
+                    let mut depth = 0i32;
+                    while i < bytes.len() {
+                        match bytes[i] {
+                            b'[' => depth += 1,
+                            b']' => {
+                                depth -= 1;
+                                if depth == 0 {
+                                    i += 1;
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                        i += 1;
+                    }
+                    continue;
+                }
+                return (&t[..i].trim(), &t[i..]);
+            }
+            _ => {}
+        }
+        i += 1;
     }
+    (t, "")
 }
 
 /// Emit one struct/typedef field. Function-pointer and block declarator
@@ -7277,6 +7812,39 @@ fn agg_keyword(is_union: bool) -> &'static str {
     }
 }
 
+/// One ivar field inside a generated class layout. Class structs are emitted
+/// outside the `CgDeclData::Struct` path, so they need their own attribute
+/// channel: `alignas(N)` arrives as the GNU `aligned(N)` spelling, internal
+/// `__tuzo_*` markers are filtered, and C23 `[[...]]` groups lead the type.
+fn emit_class_ivar(
+    out: &mut String,
+    ivt: &str,
+    ivn: &str,
+    attrs: &[String],
+    std_attrs: &[CstAttributeGroup],
+) {
+    out.push_str("    ");
+    emit_std_attrs_prefix(std_attrs, out);
+    // Block / fn-ptr declarators embed their name (`void (^_b)(void)`);
+    // appending the ivar name again would emit `(^_b)(void) _b;`.
+    if type_embeds_declarator(ivt) {
+        out.push_str(ivt);
+    } else if let Some(pos) = ivt.find('[') {
+        let decl_t = &ivt[..pos].trim();
+        let suffix = &ivt[pos..];
+        let _ = write!(out, "{} {}{}", decl_t, ivn, suffix);
+    } else {
+        let _ = write!(out, "{} {}", ivt, ivn);
+    }
+    for a in attrs {
+        if a.trim_start().starts_with("__tuzo_") {
+            continue;
+        }
+        let _ = write!(out, " __attribute__(({}))", a);
+    }
+    out.push_str(";\n");
+}
+
 /// Emit all struct definitions (typedef-structs and plain structs) in
 /// dependency order so a struct referenced BY VALUE by another struct is
 /// defined first (C requires complete types for value members). Pointer
@@ -7418,7 +7986,7 @@ fn emit_aggregate_definitions(unit: &CgUnit, out: &mut String) -> bool {
     let mut stack: Vec<(usize, bool)> = Vec::new();
     for (idx, decl) in unit.decls.iter().enumerate() {
         if let CgDeclData::RawLine(text) = &decl.data {
-            if is_line_directive(text) {
+            if is_line_directive(text) || !is_early_file_raw_line(text) {
                 continue;
             }
             out.push_str(text);
@@ -8104,6 +8672,9 @@ pub fn ast_to_cg_unit_with_slots_ext(
             ivar_types: Vec::new(),
             ivar_names: Vec::new(),
             ivar_weak: Vec::new(),
+            ivar_attrs: Vec::new(),
+            ivar_std_attrs: Vec::new(),
+            ivar_inits: Vec::new(),
             has_impl_decl: false,
         });
         if let AstDeclData::Class {
@@ -8176,6 +8747,9 @@ pub fn ast_to_cg_unit_with_slots_ext(
             ivar_types: Vec::new(),
             ivar_names: Vec::new(),
             ivar_weak: Vec::new(),
+            ivar_attrs: Vec::new(),
+            ivar_std_attrs: Vec::new(),
+            ivar_inits: Vec::new(),
             has_impl_decl: false,
         });
 
@@ -8223,10 +8797,16 @@ pub fn ast_to_cg_unit_with_slots_ext(
             let mut ivar_types = Vec::new();
             let mut ivar_names = Vec::new();
             let mut ivar_weak = Vec::new();
+            let mut ivar_attrs = Vec::new();
+            let mut ivar_std_attrs = Vec::new();
+            let mut ivar_inits: Vec<(String, AstExpr)> = Vec::new();
 
             for iv in class_ivars {
                 if let AstDeclData::Ivar {
-                    ivar_type, is_weak, ..
+                    ivar_type,
+                    is_weak,
+                    initializer,
+                    ..
                 } = &iv.data
                 {
                     let mut it = ivar_type
@@ -8244,8 +8824,17 @@ pub fn ast_to_cg_unit_with_slots_ext(
                         }
                     }
                     ivar_types.push(it);
-                    ivar_names.push(in_);
                     ivar_weak.push(*is_weak);
+                    ivar_attrs.push(iv.attributes.clone());
+                    ivar_std_attrs.push(iv.std_attributes.clone());
+                    if let Some(init) = initializer.as_deref() {
+                        // ivar defaults may contain message sends; their SEL
+                        // constants must exist even though the call lands in the
+                        // generated init function, not a method body.
+                        collect_sel_expr(init, &mut selectors);
+                        ivar_inits.push((in_.clone(), init.clone()));
+                    }
+                    ivar_names.push(in_);
                 }
             }
 
@@ -8260,6 +8849,13 @@ pub fn ast_to_cg_unit_with_slots_ext(
                         info.ivar_names.push(n.clone());
                         info.ivar_types.push(ivar_types[idx].clone());
                         info.ivar_weak.push(ivar_weak[idx]);
+                        info.ivar_attrs.push(ivar_attrs[idx].clone());
+                        info.ivar_std_attrs.push(ivar_std_attrs[idx].clone());
+                    }
+                }
+                for (n, init) in ivar_inits {
+                    if !info.ivar_inits.iter().any(|(existing, _)| *existing == n) {
+                        info.ivar_inits.push((n, init));
                     }
                 }
             }
@@ -8521,6 +9117,8 @@ pub fn ast_to_cg_unit_with_slots_ext(
                         // indexes ivar_weak by position, so a missing entry made
                         // every subsequently checked ivar look non-weak.
                         ivar_weak.push(*is_weak);
+                        ivar_attrs.push(Vec::new());
+                        ivar_std_attrs.push(Vec::new());
                     }
 
                     // Skip getter/setter generation for array properties (C cannot return arrays from functions)
@@ -8962,6 +9560,10 @@ pub fn ast_to_cg_unit_with_slots_ext(
                     // path was never taken and the slot was never nil'd.
                     info.ivar_weak
                         .push(ivar_weak.get(idx).copied().unwrap_or(false));
+                    info.ivar_attrs
+                        .push(ivar_attrs.get(idx).cloned().unwrap_or_default());
+                    info.ivar_std_attrs
+                        .push(ivar_std_attrs.get(idx).cloned().unwrap_or_default());
                 }
             }
         }
@@ -10083,6 +10685,95 @@ pub fn ast_to_cg_unit_with_slots_ext(
             _ => {}
         }
     }
+    // Per-class ivar defaults. `tuzo_alloc` calls this hook on the freshly
+    // zeroed instance (root→derived along the isa chain), so the initializer
+    // is ordinary runtime code and never has to be a C static constant.
+    // Only a TU that holds the @implementation emits the function: a
+    // declaration-only client must not publish a second definition.
+    let mut init_instance_classes: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    let mut init_jobs: Vec<(String, Vec<(String, AstExpr)>)> = Vec::new();
+    for (flat, info) in class_infos.iter_mut() {
+        if info.ivar_inits.is_empty() {
+            continue;
+        }
+        if !info.has_impl_decl {
+            info.ivar_inits.clear();
+            continue;
+        }
+        init_jobs.push((flat.clone(), std::mem::take(&mut info.ivar_inits)));
+    }
+    for (flat, inits) in init_jobs {
+        let fn_name = format!("{}__tuzo_init_instance", flat);
+        let mut stmts = Vec::new();
+        for (field, init) in inits {
+            let value = convert_expr(&init, &class_infos);
+            let (line, col) = (init.line, init.col);
+            let self_cast = CgExpr {
+                kind: CgExprKind::Cast,
+                type_str: Some("NPObject *".into()),
+                line,
+                col,
+                data: CgExprData::Cast {
+                    target_type: format!("struct {} *", flat),
+                    expr: Box::new(CgExpr {
+                        kind: CgExprKind::Ident,
+                        type_str: Some("NPObject *".into()),
+                        line,
+                        col,
+                        data: CgExprData::Ident("self".into()),
+                    }),
+                },
+            };
+            let target = CgExpr {
+                kind: CgExprKind::Arrow,
+                type_str: None,
+                line,
+                col,
+                data: CgExprData::Arrow {
+                    obj: Box::new(self_cast),
+                    field,
+                },
+            };
+            let assign = CgExpr {
+                kind: CgExprKind::Assign,
+                type_str: None,
+                line,
+                col,
+                data: CgExprData::Assign {
+                    target: Box::new(target),
+                    value: Box::new(value),
+                },
+            };
+            stmts.push(CgStmt {
+                kind: CgStmtKind::Expr,
+                line,
+                col,
+                data: CgStmtData::Expr(assign),
+            });
+        }
+        decls.push(CgDecl {
+            kind: CgDeclKind::Function,
+            name: fn_name,
+            data: CgDeclData::Function {
+                return_type: "void".into(),
+                params: vec![("NPObject *".into(), "self".into())],
+                is_variadic: false,
+                is_objc_class: false,
+                is_static: true,
+                body: Some(Box::new(CgStmt {
+                    kind: CgStmtKind::Compound,
+                    line: 0,
+                    col: 0,
+                    data: CgStmtData::Compound(stmts),
+                })),
+            },
+            attributes: Vec::new(),
+            std_attributes: Vec::new(),
+        });
+        init_instance_classes.insert(flat);
+    }
+
     for (flat, info) in std::mem::take(&mut class_infos) {
         // Record which `Owner_method` function bodies actually exist. A vtable
         // slot can exist without an implementation — a method a class declares
@@ -10117,6 +10808,9 @@ pub fn ast_to_cg_unit_with_slots_ext(
             ivar_types: info.ivar_types,
             ivar_names: info.ivar_names,
             ivar_weak: info.ivar_weak,
+            ivar_attrs: info.ivar_attrs,
+            ivar_std_attrs: info.ivar_std_attrs,
+            has_init_instance: init_instance_classes.contains(&flat),
             properties: Vec::new(),
             has_impl: info.method_bodies.iter().any(|b| b.is_some()) || info.has_impl_decl,
             protocols: info.protocols.clone(),
@@ -12909,7 +13603,7 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
             }
             // `convert_decl` folds the decl-level `const` into the spelled type
             // (`const SEL`), so adding it again here produced `const const`.
-            if *is_const && !var_type.starts_with("const ") {
+            if *is_const && !var_type.starts_with("const ") && !var_type.starts_with("constexpr ") {
                 out.push_str("const ");
             }
             // For block types like `int (^name)(int)` (and function-pointer
@@ -12969,7 +13663,10 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
                             if *is_static {
                                 out.push_str("static ");
                             }
-                            if *is_const && !nbase.starts_with("const ") {
+                            if *is_const
+                                && !nbase.starts_with("const ")
+                                && !nbase.starts_with("constexpr ")
+                            {
                                 out.push_str("const ");
                             }
                             out.push_str(nbase);
@@ -13170,8 +13867,7 @@ impl LineCtxGuard {
             let token = format!("/*__TUZO_SOURCE_TOKEN_{}_", generation);
             let expr = format!("/*__TUZO_EXPR_{}_", generation);
             let collides = |prefix: &str| {
-                sm
-                    .registry()
+                sm.registry()
                     .files
                     .iter()
                     .any(|file| file.text.contains(prefix))
@@ -13709,7 +14405,7 @@ pub fn emit_unit_with_headers_provenance(
             }
             // See the statement-level emitter: the decl-level `const` is already
             // folded into `var_type`.
-            if is_const && !var_type.starts_with("const ") {
+            if is_const && !var_type.starts_with("const ") && !var_type.starts_with("constexpr ") {
                 out.push_str("const ");
             }
             let is_block_type = type_embeds_declarator(var_type);
@@ -13748,7 +14444,10 @@ pub fn emit_unit_with_headers_provenance(
                             if is_static {
                                 out.push_str("static ");
                             }
-                            if is_const && !nbase.starts_with("const ") {
+                            if is_const
+                                && !nbase.starts_with("const ")
+                                && !nbase.starts_with("constexpr ")
+                            {
                                 out.push_str("const ");
                             }
                             out.push_str(nbase);
@@ -14048,34 +14747,43 @@ pub fn emit_unit_with_headers_provenance(
             break;
         }
         for ancestor in chain.iter().rev() {
-            for (ivt, ivn) in ancestor.ivar_types.iter().zip(ancestor.ivar_names.iter()) {
-                // Block / fn-ptr declarators embed their name (`void (^_b)(void)`);
-                // appending the ivar name again would emit `(^_b)(void) _b;`.
-                if type_embeds_declarator(ivt) {
-                    let _ = write!(out, "    {};\n", ivt);
-                    continue;
-                }
-                if let Some(pos) = ivt.find('[') {
-                    let decl_t = &ivt[..pos].trim();
-                    let suffix = &ivt[pos..];
-                    let _ = write!(out, "    {} {}{};\n", decl_t, ivn, suffix);
-                } else {
-                    let _ = write!(out, "    {} {};\n", ivt, ivn);
-                }
+            for (idx, (ivt, ivn)) in ancestor
+                .ivar_types
+                .iter()
+                .zip(ancestor.ivar_names.iter())
+                .enumerate()
+            {
+                emit_class_ivar(
+                    &mut out,
+                    ivt,
+                    ivn,
+                    ancestor
+                        .ivar_attrs
+                        .get(idx)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
+                    ancestor
+                        .ivar_std_attrs
+                        .get(idx)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
+                );
             }
         }
-        for (ivt, ivn) in cm.ivar_types.iter().zip(cm.ivar_names.iter()) {
-            if type_embeds_declarator(ivt) {
-                let _ = write!(out, "    {};\n", ivt);
-                continue;
-            }
-            if let Some(pos) = ivt.find('[') {
-                let decl_t = &ivt[..pos].trim();
-                let suffix = &ivt[pos..];
-                let _ = write!(out, "    {} {}{};\n", decl_t, ivn, suffix);
-            } else {
-                let _ = write!(out, "    {} {};\n", ivt, ivn);
-            }
+        for (idx, (ivt, ivn)) in cm.ivar_types.iter().zip(cm.ivar_names.iter()).enumerate() {
+            emit_class_ivar(
+                &mut out,
+                ivt,
+                ivn,
+                cm.ivar_attrs
+                    .get(idx)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+                cm.ivar_std_attrs
+                    .get(idx)
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
+            );
         }
         out.push_str("};\n");
         let _ = write!(
@@ -14756,6 +15464,15 @@ pub fn emit_unit_with_headers_provenance(
         if let Some(sym) = kvc_syms.get(&flat) {
             out.push_str(&format!("        .kvc_entries = {},\n", sym));
         }
+        // Ivar defaults: only the owning TU synthesised the hook. Leaving the
+        // field out of a non-owner's literal keeps the pointer NULL, exactly
+        // like .kvc_entries above (the owner's definition wins the weak merge).
+        if cm.has_init_instance {
+            out.push_str(&format!(
+                "        .init_instance = {}__tuzo_init_instance,\n",
+                flat
+            ));
+        }
         out.push_str("    };\n");
     }
     if !unit.classes.is_empty() {
@@ -14927,6 +15644,12 @@ pub fn emit_unit_with_headers_provenance(
             // decl-only clients omit it here just as they do in Section 11.
             if let Some(sym) = kvc_syms.get(&flat_here) {
                 out.push_str(&format!("        .kvc_entries = {},\n", sym));
+            }
+            if cm.has_init_instance {
+                out.push_str(&format!(
+                    "        .init_instance = {}__tuzo_init_instance,\n",
+                    flat_here
+                ));
             }
             out.push_str("    };\n");
         }
@@ -15134,7 +15857,9 @@ pub fn emit_unit_with_headers_provenance(
             // File-scope pass-through lines (`_Pragma("...")`, `#pragma mark`)
             // were already emitted above, in source order, interleaved with the
             // struct definitions they may have to precede.
-            if aggregates_emitted && matches!(decl.data, CgDeclData::RawLine(_)) {
+            if aggregates_emitted
+                && matches!(&decl.data, CgDeclData::RawLine(text) if is_early_file_raw_line(text))
+            {
                 continue;
             }
             // File-scope pass-through lines (`_Pragma("...")`, `#pragma mark`)
@@ -15171,7 +15896,9 @@ pub fn emit_unit_with_headers_provenance(
             if matches!(decl.data, CgDeclData::Struct { .. }) {
                 continue;
             }
-            if aggregates_emitted && matches!(decl.data, CgDeclData::RawLine(_)) {
+            if aggregates_emitted
+                && matches!(&decl.data, CgDeclData::RawLine(text) if is_early_file_raw_line(text))
+            {
                 continue;
             }
             // A pure prototype (no body) already lives in Section 6; emitting it
@@ -15890,6 +16617,9 @@ mod vtable_sig_tests {
                 ivar_types: Vec::new(),
                 ivar_names: Vec::new(),
                 ivar_weak: Vec::new(),
+                ivar_attrs: Vec::new(),
+                ivar_std_attrs: Vec::new(),
+                has_init_instance: false,
                 properties: Vec::new(),
                 has_impl: true,
                 protocols: Vec::new(),
@@ -15995,6 +16725,9 @@ mod vtable_sig_tests {
             ivar_types: vec!["int".into(), "int".into()],
             ivar_names: vec!["_a".into(), "_b".into()],
             ivar_weak: vec![false, false],
+            ivar_attrs: vec![Vec::new(), Vec::new()],
+            ivar_std_attrs: vec![Vec::new(), Vec::new()],
+            has_init_instance: false,
             properties: Vec::new(),
             has_impl: true,
             protocols: Vec::new(),
@@ -16045,6 +16778,9 @@ mod vtable_sig_tests {
                 ivar_types: vec!["int".to_string()],
                 ivar_names: vec!["_grade".to_string()],
                 ivar_weak: vec![false],
+                ivar_attrs: vec![Vec::new()],
+                ivar_std_attrs: vec![Vec::new()],
+                has_init_instance: false,
                 properties: Vec::new(),
                 has_impl: true,
                 protocols: Vec::new(),

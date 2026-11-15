@@ -68,6 +68,26 @@ pub struct AstType {
     pub is_nullptr_t: bool,
 }
 
+/// Conversion selected for a `%?` placeholder. There is no runtime type
+/// query — the static type must name exactly one C conversion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutoConv {
+    /// `_Bool`: printed as `true`/`false`; not scannable.
+    Bool,
+    /// A scalar conversion character plus its printf/scanf length modifier.
+    Scalar { len: &'static str, conv: char },
+    /// `char *` / `char []` — `%s`.
+    Str,
+    /// An object pointer — lowered to its `description` before printing.
+    Object,
+    /// A named pointer whose class/struct nature the caller resolves.
+    NamedPtr,
+    /// An untyped/block/function pointer — `%p`.
+    Ptr,
+    /// A C enum — `%d`, with an `int *` cast on the scanf path.
+    Enum,
+}
+
 impl AstType {
     pub fn new(prim: TypePrim) -> Self {
         AstType {
@@ -114,6 +134,157 @@ impl AstType {
         t.is_pointer = true;
         t.is_nullptr_t = true;
         t
+    }
+
+    /// Underlying conversion of the C scalar typedefs the front end leaves
+    /// unexpanded. `%?` resolves its conversion from the static type, so a
+    /// `size_t` argument needs `z`/`u` even though `prim` is only `Named`.
+    /// Unknown typedefs return `None` — guessing their arity would misprint.
+    fn scalar_alias_conv(&self) -> Option<(&'static str, char)> {
+        if self.is_pointer || self.is_array || self.prim != TypePrim::Named {
+            return None;
+        }
+        Some(match self.name.as_deref()? {
+            "size_t" => ("z", 'u'),
+            "ssize_t" | "ptrdiff_t" | "intptr_t" => ("t", 'd'),
+            "uintptr_t" => ("t", 'u'),
+            "intmax_t" => ("j", 'd'),
+            "uintmax_t" => ("j", 'u'),
+            "int8_t" => ("hh", 'd'),
+            "uint8_t" => ("hh", 'u'),
+            "int16_t" => ("h", 'd'),
+            "uint16_t" => ("h", 'u'),
+            "int32_t" => ("", 'd'),
+            "uint32_t" => ("", 'u'),
+            "int64_t" => ("ll", 'd'),
+            "uint64_t" => ("ll", 'u'),
+            "NSInteger" => ("l", 'd'),
+            "NSUInteger" => ("l", 'u'),
+            _ => return None,
+        })
+    }
+
+    /// Compile-time conversion for an *output* `%?` placeholder
+    /// (`NPPrint`/`NPPrintln`). `None` means the static type has no
+    /// unambiguous C conversion; the checker rejects it rather than guessing
+    /// at runtime.
+    pub fn auto_output_conv(&self) -> Option<AutoConv> {
+        if self.is_atomic_type {
+            return self.subtype.as_deref().and_then(|t| t.auto_output_conv());
+        }
+        if self.tag == TagKind::Enum && !self.is_pointer {
+            return Some(AutoConv::Enum);
+        }
+        if self.is_complex || self.is_bitint || (self.is_struct && !self.is_pointer) {
+            return None;
+        }
+        if self.is_array {
+            let elem = self.subtype.as_deref().unwrap_or(self);
+            return Some(if elem.prim == TypePrim::Char {
+                AutoConv::Str
+            } else {
+                AutoConv::Ptr
+            });
+        }
+        if self.is_block || self.is_fn_ptr || self.is_function_type || self.is_nullptr_t {
+            return Some(AutoConv::Ptr);
+        }
+        // Objects spell `id`/`Class` without a `*` in the source; codegen
+        // renders all of them as pointers.
+        if matches!(
+            self.prim,
+            TypePrim::Id | TypePrim::Instancetype | TypePrim::Class
+        ) {
+            return Some(AutoConv::Object);
+        }
+        if self.is_pointer {
+            return Some(match self.prim {
+                TypePrim::Char => AutoConv::Str,
+                TypePrim::Named => AutoConv::NamedPtr,
+                _ => AutoConv::Ptr,
+            });
+        }
+        if let Some((len, conv)) = self.scalar_alias_conv() {
+            return Some(AutoConv::Scalar { len, conv });
+        }
+        // `<stdbool.h>`'s `bool` and runtime.h's `Bool` arrive as unexpanded
+        // typedef spellings; they are still the boolean type.
+        if self.prim == TypePrim::Named && matches!(self.name.as_deref(), Some("bool" | "Bool")) {
+            return Some(AutoConv::Bool);
+        }
+        Some(match self.prim {
+            TypePrim::Bool => AutoConv::Bool,
+            TypePrim::Char => AutoConv::Scalar { len: "", conv: 'c' },
+            TypePrim::Short => AutoConv::Scalar {
+                len: "h",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::Int | TypePrim::Signed | TypePrim::Unsigned => AutoConv::Scalar {
+                len: "",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::Long => AutoConv::Scalar {
+                len: "l",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::LongLong => AutoConv::Scalar {
+                len: "ll",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::Float | TypePrim::Double => AutoConv::Scalar { len: "", conv: 'g' },
+            _ => return None,
+        })
+    }
+
+    /// Compile-time conversion for an *input* `%?` placeholder (`NPInput`),
+    /// applied to the pointee of the `&target` argument. `None` = not
+    /// scannable without an explicit specifier (buffers need a width,
+    /// `_Bool` has no legal `int *` alias, aggregates are not scalar).
+    pub fn auto_input_conv(&self) -> Option<AutoConv> {
+        if self.is_atomic_type {
+            return self.subtype.as_deref().and_then(|t| t.auto_input_conv());
+        }
+        if self.tag == TagKind::Enum && !self.is_pointer {
+            return Some(AutoConv::Enum);
+        }
+        if self.is_complex || self.is_bitint || self.is_const {
+            return None;
+        }
+        if self.is_pointer
+            || self.is_array
+            || self.is_struct
+            || self.is_block
+            || self.is_fn_ptr
+            || self.is_function_type
+            || self.is_nullptr_t
+        {
+            return None;
+        }
+        if let Some((len, conv)) = self.scalar_alias_conv() {
+            return Some(AutoConv::Scalar { len, conv });
+        }
+        Some(match self.prim {
+            TypePrim::Char => AutoConv::Scalar { len: "", conv: 'c' },
+            TypePrim::Short => AutoConv::Scalar {
+                len: "h",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::Int | TypePrim::Signed | TypePrim::Unsigned => AutoConv::Scalar {
+                len: "",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::Long => AutoConv::Scalar {
+                len: "l",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::LongLong => AutoConv::Scalar {
+                len: "ll",
+                conv: if self.is_unsigned { 'u' } else { 'd' },
+            },
+            TypePrim::Float => AutoConv::Scalar { len: "", conv: 'f' },
+            TypePrim::Double => AutoConv::Scalar { len: "l", conv: 'f' },
+            _ => return None,
+        })
     }
 
     /// Convert a CST type into an AST type, resolving the class reference for
@@ -812,8 +983,15 @@ pub enum AstDeclData {
     },
     Ivar {
         ivar_sym: Option<String>,
+        /// The declared name's own span, when the parser stamped one. An
+        /// `autotype` ivar is gone from the type after deduction, and the
+        /// editor's `*` inlay needs the name, not the declaration's start.
+        name_span: Option<tuzo_cst::SourceSpan>,
         ivar_type: Option<Box<AstType>>,
         is_weak: bool,
+        /// Default-value expression from the declaration (`autotype _value = 41;`).
+        /// Codegen runs it on the freshly allocated zeroed instance.
+        initializer: Option<Box<AstExpr>>,
     },
     Property {
         prop_sym: Option<String>,
@@ -855,6 +1033,9 @@ pub enum AstDeclData {
         is_static: bool,
         is_extern: bool,
         is_const: bool,
+        /// C23 `constexpr` object (6.7.1). Implies `is_const`; codegen re-emits
+        /// the specifier so the generated C keeps constant-expression semantics.
+        is_constexpr: bool,
         is_block_qual: bool,
         is_weak: bool,
         next: Option<Box<AstDecl>>,

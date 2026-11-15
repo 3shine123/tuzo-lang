@@ -18,14 +18,14 @@
 //! increased → green, decreased (still alive) → blue, freed (reached 0) →
 //! cyan, error (over-released / leak) → red, first print / unchanged → plain.
 
+use std::collections::HashMap;
+use std::collections::{HashSet, VecDeque};
 use tuzo_ast::{
     AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstStmtKind, AstUnit,
 };
 use tuzo_cfg::cfg_build;
 use tuzo_cst::source_map::SourceMap;
 use tuzo_cst::{CstParam, CstType, TypePrim};
-use std::collections::HashMap;
-use std::collections::{HashSet, VecDeque};
 
 const GREEN: &str = "\x1b[32m";
 const BLUE: &str = "\x1b[34m";
@@ -1069,9 +1069,9 @@ fn body_has_unwired_shape(s: &AstStmt) -> bool {
                     .map_or(false, body_has_unwired_shape)
         }
         AstStmtData::Catch { body, .. } => body_has_unwired_shape(body),
-        AstStmtData::Attributed { statement, .. } => statement
-            .as_deref()
-            .map_or(false, body_has_unwired_shape),
+        AstStmtData::Attributed { statement, .. } => {
+            statement.as_deref().map_or(false, body_has_unwired_shape)
+        }
         _ => false,
     }
 }
@@ -1169,9 +1169,9 @@ fn body_returns_creation(body: &AstStmt) -> bool {
                     .as_deref()
                     .map_or(false, body_returns_creation)
         }
-        AstStmtData::Attributed { statement, .. } => statement
-            .as_deref()
-            .map_or(false, body_returns_creation),
+        AstStmtData::Attributed { statement, .. } => {
+            statement.as_deref().map_or(false, body_returns_creation)
+        }
         _ => false,
     }
 }
@@ -1522,6 +1522,7 @@ mod tests {
                 is_const: false,
                 is_block_qual: false,
                 is_weak: false,
+                is_constexpr: false,
                 next: None,
             },
             std_attributes: Vec::new(),

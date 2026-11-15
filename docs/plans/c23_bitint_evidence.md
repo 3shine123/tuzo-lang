@@ -1,5 +1,8 @@
 # C23 `_BitInt` 切片证据记录（Phase 0）
 
+> **2026-11-14 更新**：默认方言已改为 C23，显式 `-std=c17` 才回退旧行为；
+> 下文探针记录保持取证当时（C23 需 `-std=c23` opt-in）的口径。
+
 > 对应契约：`docs/plans/c23_frontend_contract.md` §5 Phase 0、§6 首批切片顺序。
 > 本文件冻结 `_BitInt(N)` 实现前的规范依据、dialect 决策、clang 探针结果、
 > ABI/布局模型与 codegen 策略。未在此列出的行为一律视为未验证。

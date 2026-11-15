@@ -64,8 +64,11 @@
 60_autotype/        `autotype` 局部类型推导（标量/指针/数组退化/函数指示符/block 捕获/字符串/instancetype，无回退）
 ```
 
-> 需要编译方言或其它 tuzoc 选项的目录放一个 `tuzoc.flags`（空白分隔，例如
-> `-std=c23`）；`test_all.py` 在 `run` 时附加这些选项，C23 目录都靠它选择方言。
+> 需要其它 tuzoc 选项的目录放一个 `tuzoc.flags`（空白分隔，例如 `-eh checked`）；
+> `test_all.py` 在 `run` 时附加这些选项。C23 自 2026-11-14 起是默认方言，
+> 所以 `54_c23_attributes`／`55_c23_bitint`／`56_c23_lexical`／`57_c23_nullptr`／
+> `58_c23_enum_underlying`／`62_c23_constexpr` 不再需要 `-std=c23`；
+> 需要验证 C17 回退的目录才写 `-std=c17`。
 
 > 每个目录的 `README.md` 记录该特性的**实现要点、判据表、M1 限制与踩过的坑**——排查问题时先看它，比读 `.tuzo` 快得多。
 >

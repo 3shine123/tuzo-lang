@@ -3,8 +3,8 @@
 //! a separate path and must stay untouched.
 
 use tuzo_cst::{
-    CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstDecl, CstDeclData,
-    CstDeclKind, CstStmtData, SourceMap, SourceRegistry, SpanOrigin,
+    CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstDecl, CstDeclData, CstDeclKind,
+    CstStmtData, SourceMap, SourceRegistry, SpanOrigin,
 };
 
 fn parse(src: &str) -> Vec<CstDecl> {
@@ -135,10 +135,7 @@ fn argument_token_tree_keeps_literals_and_nested_groups() {
 
 #[test]
 fn trailing_function_attribute_is_recorded() {
-    let decl = only(
-        parse("void f(void) [[deprecated]];"),
-        CstDeclKind::Function,
-    );
+    let decl = only(parse("void f(void) [[deprecated]];"), CstDeclKind::Function);
     assert_eq!(single_group(&decl).items[0].name, "deprecated");
 }
 
@@ -173,7 +170,9 @@ fn nested_message_send_is_not_an_attribute() {
     // `[[receiver selector] ...]` starts a message send, not `[[...]]`.
     let decls = parse("void f(void) { [[NPRunLoop mainRunLoop] run]; }");
     let body = match &decls[0].data {
-        CstDeclData::Function { body: Some(body), .. } => body,
+        CstDeclData::Function {
+            body: Some(body), ..
+        } => body,
         other => panic!("expected a function body: {other:?}"),
     };
     let CstStmtData::Compound(stmts) = &body.data else {
@@ -190,7 +189,9 @@ fn nested_message_send_is_not_an_attribute() {
 fn attribute_at_statement_start_opens_a_declaration() {
     let decls = parse("void f(void) { [[deprecated]] int x; x = 1; }");
     let body = match &decls[0].data {
-        CstDeclData::Function { body: Some(body), .. } => body,
+        CstDeclData::Function {
+            body: Some(body), ..
+        } => body,
         other => panic!("expected a function body: {other:?}"),
     };
     let CstStmtData::Compound(stmts) = &body.data else {
@@ -208,7 +209,9 @@ fn attribute_at_statement_start_opens_a_declaration() {
 fn function_body_stmts(src: &str) -> Vec<tuzo_cst::CstStmt> {
     let decls = parse(src);
     let body = match &decls[0].data {
-        CstDeclData::Function { body: Some(body), .. } => body,
+        CstDeclData::Function {
+            body: Some(body), ..
+        } => body,
         other => panic!("expected a function body: {other:?}"),
     };
     match &body.data {

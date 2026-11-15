@@ -258,6 +258,8 @@ size_t tuzo_task_live_count(void) { return task_live; }
  * parity), so the live counter can never drift from the injected allocator. */
 static void task_destroy(NPTask *t) {
     if (!t) return;
+    /* The failure channel owns one reference (see tuzo_task_fail). */
+    if (t->failed && t->result) tuzo_release((NPObject *)t->result);
     ensure_default_allocator();
     if (t->frame) task_free_fn(t->frame);
     task_free_fn(t);
@@ -298,6 +300,18 @@ int tuzo_task_resume(NPTask *task) {
 
 void tuzo_task_finish(NPTask *task) {
     if (task) task->finished = 1;
+}
+
+/* Failure channel (same contract as runtime.c): the error value rides
+ * `result`, `failed` re-arms the awaiting side's checked-EH flag, and the
+ * task owns one reference until task_destroy (the throw's in-flight
+ * autorelease dies with the throwing task's pool). */
+void tuzo_task_fail(NPTask *task, NPObject *err) {
+    if (!task) return;
+    if (err) tuzo_retain(err);
+    task->failed = 1;
+    task->result = (void *)err;
+    task->finished = 1;
 }
 
 void *tuzo_task_join(NPTask *task) {
@@ -473,6 +487,16 @@ void *tuzo_task_await(NPTask *task) {
         if (sched_head) { tuzo_sched_run(); continue; }
         (void)tuzo_task_resume(task);
     }
+    if (task->failed) {
+        __tuzo_eh_flag = 1;
+        __tuzo_eh_val = (id)task->result;
+        /* @throw's ownership contract, re-applied in the waiting context. */
+        if (__tuzo_eh_val) {
+            tuzo_retain(__tuzo_eh_val);
+            tuzo_autorelease(__tuzo_eh_val);
+        }
+        return NULL;
+    }
     return task->result;
 }
 
@@ -611,6 +635,13 @@ static const char *tuzo_safe_isa_name(id obj) {
 
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
+/* Field defaults run root→derived (see runtime.c). */
+static void tuzo_run_init_chain(NPClass *cls, NPObject *obj) {
+    if (!cls) return;
+    tuzo_run_init_chain(cls->superclass, obj);
+    if (cls->init_instance) cls->init_instance(obj);
+}
+
 NPObject *tuzo_alloc(NPClass *cls) {
     if (!cls) return NULL;
     NPObject *obj = (NPObject *)tuzo_malloc(cls->instance_size);
@@ -618,6 +649,7 @@ NPObject *tuzo_alloc(NPClass *cls) {
         memset(obj, 0, cls->instance_size);
         obj->isa = cls;
         obj->retain_count = 1;
+        tuzo_run_init_chain(cls, obj);
     }
     return obj;
 }

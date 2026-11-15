@@ -140,12 +140,13 @@ CompileFlags:
   Add: [-Wno-dollar-in-identifier-extension]
 ```
 
-本次 ABI 变更后，必须用同一版编译器重建 Foundation 与相关对象文件、库和桥接头，不能混用不同实现符号 ABI 的产物；全局类的方法也在重建范围内。
+本次 ABI 变更后，必须用同一版编译器重建 Foundation 与相关对象文件、库和桥接头，不能混用不同实现符号 ABI 的产物；全局类的方法也在重建范围内。`NPClass` 结构体新增字段（如 `init_instance`）同样是 ABI 变更，必须重建预编译库。
 
 ## 6. class metadata：静态初始化
 
 - owner TU 通过**静态 `NPClass` 定义初始化**类元数据（编译期常量，`__data` 段），不依赖运行期构造调用。
 - `tuzo_metaInit` 保留为**兼容路径的幂等回填**：仅 self-contained 单 TU 构建（`#import "*.tuzo"` 伞形内联）中，弱合并后真正被执行的那份会补齐静态初始化没覆盖的部分。正常 owner / multi-TU 路径**不依赖**它。
+- **字段默认值（`NPClass.init_instance`）**：带 ivar initializer（`autotype _x = ...;` 或显式类型）的类由 owner TU 合成 `static void <flat>__tuzo_init_instance(NPObject *)`，静态 `NPClass` 与 `tuzo_metaInit` 回填都写入 `.init_instance`（回填是整结构体赋值，漏写会清零指针）。`tuzo_alloc` 在 calloc/清零并设置 isa 后沿 `superclass` 链 root→derived 调用；子类默认值可覆盖父类。纯声明客户端不发该函数，字段留 NULL。钩子是普通运行期代码，initializer 不必是 C 常量表达式。
 
 ## 7. Foundation 构建方式
 

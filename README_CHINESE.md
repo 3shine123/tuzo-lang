@@ -260,8 +260,7 @@ cargo build -p tuzo-lsp           # → target/debug/tuzo-lsp
 tuzo-lsp --include include        # 在 stdin/stdout 上说 LSP
 ```
 
-每次编辑只跑一次分析：诊断推给客户端，大纲 / 跳转 / 悬停 / 补全用的符号索引都来自**同一棵 AST**——
-请求不会重新解析缓冲区。跳转定义先认出光标下的名字（`setObject:atIndex:` 这样的整条 selector 算一个名字），
+编辑会先 debounce 并合并；文本哈希缓存可在文档回到已分析过的文本时复用分析结果。每次完成的分析会同时提供诊断和大纲 / 跳转 / 悬停 / 补全使用的符号索引，全部来自**同一棵 AST**——请求不会重新解析缓冲区。跳转定义先认出光标下的名字（`setObject:atIndex:` 这样的整条 selector 算一个名字），
 再返回它的全部声明，包括导入头文件里的，所以在自己代码里点 `NPString` 会跳进 `Foundation/NPString.htu`；
 悬停显示该声明的原文；补全给出索引里的全部名字（类、方法 selector、函数、typedef、enum、全局变量），
 以及**接收者的成员**：在 `[str ` 之后给你 `NPString` 自己的方法与继承来的方法，`[Widget ` 给该类方法，
@@ -291,14 +290,15 @@ signature help 显示光标所在调用的签名并高亮正在填的参数（`:
 
 当前范围：生命周期握手、增量文档同步（`didOpen`/`didChange`/`didClose` → `publishDiagnostics`）、
 `textDocument/documentSymbol`、`textDocument/definition`、`textDocument/hover`、`textDocument/completion`
-（全局名字 + 接收者成员；`id<P>` 的协议成员与泛型参数替换还没做）、`textDocument/signatureHelp`，
-文档同步是**增量**的（客户端只发改动的区间，不重发整个缓冲区）。rename、ARC 专属诊断尚未实现。
+（全局名字 + 接收者成员；`id<P>` 的协议成员与泛型参数替换还没做）、
+`textDocument/signatureHelp`、rename 与引用查找。分析会在编辑后合并执行；workspace folders 与 ARC 专属诊断尚未实现。
 
 ### VS Code
 
-仓库自带的扩展（`.vscode/extensions/tuzo-lang-support`）除语法高亮外，还包含了 language client：
+仓库自带的扩展（`.vscode/extensions/tuzo-lang-support`）除语法高亮外，还包含 language client：
 它会拉起 `tuzo-lsp`，把诊断渲染成编辑器里的波浪线，填充大纲视图与面包屑，支持跳转定义、悬停（显示声明原文）、
-全局名字补全与接收者成员补全，以及调用签名提示。用一个临时窗口试（不会装进你自己的编辑器配置）：
+全局名字与接收者成员补全、调用签名提示、重命名与引用查找，并应用语义分类（包括 deprecated 符号删除线）。
+用一个临时窗口试（不会装进你自己的编辑器配置）：
 
 ```bash
 ./tools/run-vscode-extension.sh                 # 本仓库
@@ -351,6 +351,31 @@ signature help 显示光标所在调用的签名并高亮正在填的参数（`:
 ---
 
 ## 语言特性
+
+#### C23 源方言
+
+C23 是默认源方言；使用 `-std=c17` 可切换到 C17 兼容前端。Tuzo 当前实现的是 C23 的部分语法和语义，不代表完整符合标准。已支持的切片包括结构化标准属性、`_BitInt(N)`、`nullptr`、固定底层类型 enum、二进制字面量与数字分隔符、`u8` 字符常量、`#elifdef`/`#elifndef`、`constexpr` 和 `typeof_unqual`。属性会先做语义解析，再重新生成规范 C23 拼写；`packed` 与 `aligned` 参与布局。部分属性语义、`constexpr` 精确值/可表示性规则、完整的目标相关 ABI/布局及 TUIR 支持仍未完成。能力矩阵记录了证据与边界：`docs/plans/c_frontend_capability_matrix.md`。
+
+#### `autotype` 静态类型推导
+
+`autotype` 根据 initializer 推导声明的静态类型；符合条件的实例方法则从方法体内有值的 return 表达式推导。它与 C 的 `auto` 存储类别无关。
+
+```tuzo
+@interface Counter : NPObject {
+    autotype _value = 41;
+}
+- (autotype)value;
+@end
+
+@implementation Counter
+- (autotype)value { return _value; }
+@end
+
+autotype counter = [[Counter alloc] init];
+autotype value = [counter value];
+```
+
+支持带 initializer 的局部变量与 `for` 声明、带 initializer 的实例字段、文件级 `static` 字段，以及符合条件的非虚实例方法返回类型。字段 initializer 在分配实例时执行；构造函数中的后续赋值不会反推字段类型。字段必须有 initializer，方法的返回表达式必须能一致地解析。递归、虚方法、协议方法、类方法及只有接口声明而没有本翻译单元实现的方法暂不支持返回类型推导。详见 `docs/plans/autotype_design.md` 与 `tests/golden/60_autotype/`。
 
 ### 类系统
 
@@ -573,10 +598,15 @@ Tuzo 在 Objective-C 语法基础上，加入了一些 ObjC 本身没有的语�
 - **集合（`NPSet` / `NPMutableSet` / `NPOrderedSet`）** — Foundation 库里的哈希桶集合容器（元素唯一，`containsObject:` / `anyObject` / `setWithObjects:count:`），`NPOrderedSet` 额外保持插入顺序；全部容器方法走静态 vtable 派发，跨 TU 安全。
 - **原生裸机支持（`-ffreestanding`）** — 编译为自包含 C，无 libc、无 Foundation、无 TLS；`@try/@catch` 走默认的 `-eh checked` 后端（纯旗标 + 守卫，**完全不用 `setjmp/longjmp`**，这正是裸机可用的前提；`-eh legacy` 才回退到 `__builtin_setjmp/longjmp`），零样板的 `runtime_freestanding.c` 提供 bump allocator、`TUZO_CLASS_$_tuzo_root`、异常状态和 `memcpy`。
 - **C 互操作** — `@protocol` + 一致性检查、`@property` + `@synthesize`、`instancetype`、`@public` ivar、点语法、struct + 函数指针、内联汇编、C 风格类型转换。
-- **类型化 `@catch`** — 每个 catch 块现在检查 `isa == &TUZO_CLASS_$_Class`，只有匹配的类才进入该处理器；多个 catch 正确隔离。
+- **类型化 `@catch`** — 按 isa 与父类链匹配异常，父类 catch 可捕获子类异常；第一个匹配处理器消费异常，后续 catch 不会重复捕获。
+- **C23 属性删除线与语义高亮** — VS Code 语法主题按 clangd 风格区分 Tuzo/C 语义分类；C23 `[[deprecated]]` 通过删除线表现，数字分隔符保持数值 token 高亮，不把整行误染为字符串或字符。
 - **ARC 修复** — 作用域栈模型不再在嵌套作用域结束时释放父作用域变量；`for` 初始化对象提升修复了泄漏和非法 `for` 头。
 - **`@noarc` 块** — 块级 MRC：在 ARC 模式下，`@noarc { }` 块内允许手动 `retain`/`release`/`dealloc`/`autorelease`；是 `-fno-tuzo-arc` 和 clang `-fno-objc-arc` 的块级等价物。
 - **`__attribute__` 透传 + `-backend`** — 完整支持 C 的 `__attribute__((...))` 和所有 `__` 前缀的 C 预定义标识符（`__FILE__`、`__LINE__`、`__builtin_*`、`__extension__`、`__typeof__`、`__alignof__` 等）；`-backend` 选项控制哪些编译器专属属性允许使用。
+- **C23 前端切片** — C23 是默认源方言。已实现结构化 `[[...]]` 属性（`packed`/`aligned` 参与布局）、`_BitInt(N)`、`nullptr`、固定底层类型 enum、二进制字面量、数字分隔符、`u8` 字符常量、`#elifdef`/`#elifndef`、`constexpr` 和 `typeof_unqual`。这不代表完整符合 C23：部分属性语义、`constexpr` 精确可表示性和值规则、目标相关 ABI/布局及 TUIR 契约仍未完成；详见 `docs/plans/c_frontend_capability_matrix.md`。
+- **`autotype` 静态推导** — 局部变量、`for` 初始化、带 initializer 的实例字段、文件级 `static` 字段，以及符合条件的非虚实例方法返回类型，会在 ARC 前解析。字段 initializer 会在每次分配实例时执行；方法返回类型依据 return 表达式推导。不会从构造函数后续赋值反推字段类型，字段必须有 initializer；详见 `docs/plans/autotype_design.md`。
+- **异步任务 spawn 与挂起** — `+[NPTask spawn:]` 将 async block 入队并返回显式持有的任务句柄；await 会 join 并消费句柄。hosted + checked-EH 构建在每个任务独立栈上挂起，因此从 `await` 表达式恢复。这是非结构化任务 spawn：作用域退出不会 join/dispose，任务组与取消仍不在范围内。
+- **源码级调试** — 版本化 `.tuzo.map` sidecar 支持 `tuzoc map` 与 LLDB 命令 `tuzo-breakpoint`、`tuzo-vars`、`tuzo-next`、`tuzo-step`、`tuzo-step-expr`、`tuzo-where`、`tuzo-async`，包括多 TU 映射和 async 恢复位置。详见 `docs/plans/source_locations_debug_lsp_plan.md`。
 
 ### for-in 遍历
 
@@ -664,8 +694,7 @@ async 方法用修饰符直接声明**业务返回类型**——`async int`、`a
 @end
 
 int main() {
-    // v1 规则3：blockOn: 是唯一同步→异步桥——裸 async 调用在任何位置都是 error（规则2）。
-    // 接收者在块内分配（块 thunk 阶段3前只捕获参数+self）。
+    // blockOn: 是同步到异步的桥；需要持有任务句柄时也可显式 spawn。
     [NPTask blockOn:async ^ void {
         Fetcher *f = [[Fetcher alloc] init];
         await [f runAll];             // 规则2：async 调用必须 await
@@ -681,7 +710,7 @@ int main() {
 - **`await` 降级为状态机**——方法体在挂起点被拆进 `switch(task->state)` 驱动的堆上 `NPTask`；活过挂起点的局部变量提升进每方法一个的 frame 结构体。
 - **消息发送内的 `await` 必须加小括号**——实参写 `[self wrap:(await [self load:4])]`，接收者写 `[(await [self box:2]) value]`；裸写 `[self wrap:await [self load:4]]` 是解析错误（带修正提示）：不加括号会被读成 await 盖住整条消息链（Swift 语义），Tuzo 刻意不为它定义优先级。选择子位（`[task await]`）与名为 `await` 的 C 标识符不受影响；cast/分组括号合法——`(int)(await [self load:3])` 先驱动任务再转换。
 - **错误处理走普通 ObjC 式 EH**——可失败的 async 方法用 `throws(ErrType *)` 标注（文档性，与同步侧同一拼写）；调用方用普通 `@try/@catch` 处理失败；无人接则顶层 loud abort。单纯的挂起不触发 `@finally`，失败的 await 才触发。（checked EH 后端，默认。）
-- 协作式单线程调度器（`tuzo_sched_run`）与 I/O 集成是下一个里程碑。
+- hosted + checked-EH 任务运行在独立栈上挂起；legacy EH 与 freestanding 构建继续使用同步 M2 驱动。hosted 构建可通过 `NPRunLoop` 调度 timer；freestanding 宿主需自行提供时钟并驱动 scheduler。通用 I/O 集成、任务组与取消仍不在范围内。
 
 ### `switch` 模式匹配（`case` 模式）
 
@@ -1289,7 +1318,7 @@ M1 限制（编译期强制）：`@defer` 必须直接位于块内；defer 体�
 
 - 修饰符是签名的一部分：`@interface` 与 `@implementation` 必须一致——`'async' modifier mismatch on 'compute:': the @interface and @implementation disagree — the modifier is part of the method signature` 报 error。仅头文件声明的 `@interface` 方法豁免（跨 TU 安全）。
 - `async` 直接修饰业务类型（`async int` / `async NPString *` / `async void`）；旧的 `(async NPTask<T>)` 拼写报迁移 error（见 `tests/negative/async_nptask_*.tuzo`）。
-- 任务句柄在 v1 下不可被用户捕获：`NPTask<T> *t = [f compute];` 是 error（规则2 废除了"裸调用创建任务"）；句柄将只在显式 `+[NPTask spawn:…]` 诞生（阶段3，规划中）。`await` 仍是唯一取值通道，同一任务可多次 `await`（结果缓存）。
+- 任务句柄由显式 `+[NPTask spawn:…]` 创建，而不是通过裸调用 async 方法获得。持有的句柄可重复 await（结果会缓存），并通过 `tuzo_task_dispose` 释放；`await [NPTask spawn:…]` 会 join 并消费句柄。作用域退出不会 join 或 dispose 未 await 的任务。
 - `NPTask` 是保留类名。
 - **一座桥，无入口位**：`[NPTask blockOn:async ^ void { … }]` 在调用点把 async 块驱动到完成（降为 `tuzo_task_await`），是唯一同步→异步通道——`main`、同步方法、裸机同样适用。旧的语句位入口（`[f runAll];` 自动驱动、语句位 `[t start];` 驱动）已废除——语句位 `[t start];` 现在只入队，裸的任务产出语句是 checker error。`main` 退出处依旧不做兜底泵：ARC 的 scope-end release 比它更晚。
 
@@ -1475,8 +1504,8 @@ tuzoc [options] <input.tuzo>
   -ftuzo-arc        启用 ARC（默认）
   -fno-tuzo-arc     禁用 ARC（手动 MRC 模式）
   -fno-checker      跳过类型检查
-  -std=<dialect>    源方言：c23 启用 C23 专有语法（_BitInt、属性）；
-                    默认 c17 兼容（不改变 C 编译器 flag）
+  -std=<dialect>    源方言：c23（默认）启用 C23 专有语法（_BitInt、属性、
+                    nullptr、constexpr 等）；c17 回退到 C17 兼容前端
   -eh <mode>        异常后端：checked（默认）或 legacy（别名 sjlj）
   -ffreestanding    裸机/freestanding 输出（无 libc、无 TLS）
   -backend <mode>   C 编译器后端：clang（默认）、ptuzoble、gcc

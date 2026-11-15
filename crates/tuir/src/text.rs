@@ -160,13 +160,18 @@ fn print_operand(out: &mut String, operand: &Operand) {
 
 fn print_instruction(out: &mut String, instruction: &Instruction) {
     match instruction {
-        Instruction::Add {
-            result,
-            lhs,
-            rhs,
-            origin,
-        } => {
-            write!(out, "%v{result} = add ").unwrap();
+        Instruction::Add { result, lhs, rhs, origin }
+        | Instruction::Sub { result, lhs, rhs, origin }
+        | Instruction::Mul { result, lhs, rhs, origin } => {
+            let opcode = match instruction { Instruction::Add { .. } => "add", Instruction::Sub { .. } => "sub", _ => "mul" };
+            write!(out, "%v{result} = {opcode} ").unwrap();
+            print_operand(out, lhs);
+            out.push_str(", ");
+            print_operand(out, rhs);
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::CompareLt { result, lhs, rhs, origin } => {
+            write!(out, "%v{result} = cmp.slt ").unwrap();
             print_operand(out, lhs);
             out.push_str(", ");
             print_operand(out, rhs);
@@ -182,6 +187,10 @@ fn print_instruction(out: &mut String, instruction: &Instruction) {
             print_operand(out, lhs);
             out.push_str(", ");
             print_operand(out, rhs);
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::Alloca { result, element, origin } => {
+            write!(out, "%v{result} = alloca %t{element}").unwrap();
             print_origin(out, origin.as_ref());
         }
         Instruction::Load {
@@ -274,6 +283,7 @@ fn print_terminator(out: &mut String, term: &Terminator) {
             out.push_str("jump ");
             print_edge(out, *target, args);
         }
+        Terminator::Unreachable => out.push_str("unreachable"),
     }
 }
 
@@ -549,7 +559,7 @@ impl Parser {
             origin,
             terminator_origin: None,
         };
-        while !self.peek_word("return") && !self.peek_word("jump") && !self.peek_word("branch") {
+        while !self.peek_word("return") && !self.peek_word("jump") && !self.peek_word("branch") && !self.peek_word("unreachable") {
             block
                 .instructions
                 .push(self.instruction(function_id, id, block.instructions.len())?);
@@ -576,7 +586,7 @@ impl Parser {
         };
         let opcode = self.take_word()?;
         let instruction = match opcode.as_str() {
-            "add" | "cmp.eq" => {
+            "add" | "sub" | "mul" | "cmp.eq" | "cmp.slt" => {
                 let lhs = self.operand()?;
                 self.punct(',')?;
                 let rhs = self.operand()?;
@@ -587,28 +597,30 @@ impl Parser {
                     function_id,
                     block_id,
                     index,
-                    self.scalar_type(if opcode == "add" {
-                        Type::I32
-                    } else {
+                    self.scalar_type(if matches!(opcode.as_str(), "cmp.eq" | "cmp.slt") {
                         Type::Bool
+                    } else {
+                        Type::I32
                     })?,
                     origin.clone(),
                 )?;
-                if opcode == "add" {
-                    Instruction::Add {
-                        result,
-                        lhs,
-                        rhs,
-                        origin,
-                    }
-                } else {
-                    Instruction::CompareEq {
-                        result,
-                        lhs,
-                        rhs,
-                        origin,
-                    }
+                match opcode.as_str() {
+                    "add" => Instruction::Add { result, lhs, rhs, origin },
+                    "sub" => Instruction::Sub { result, lhs, rhs, origin },
+                    "mul" => Instruction::Mul { result, lhs, rhs, origin },
+                    "cmp.eq" => Instruction::CompareEq { result, lhs, rhs, origin },
+                    _ => Instruction::CompareLt { result, lhs, rhs, origin },
                 }
+            }
+            "alloca" => {
+                let element = self.type_id()?;
+                self.require_type(element)?;
+                let origin = self.origin()?;
+                let result = self.expect_result(result_id)?;
+                let pointer_ty = Type::Pointer(element);
+                let pointer = self.module().types.iter().position(|ty| *ty == pointer_ty).ok_or_else(|| self.error("alloca pointer type is not declared"))?;
+                self.define_result(result, function_id, block_id, index, pointer, origin.clone())?;
+                Instruction::Alloca { result, element, origin }
             }
             "load" => {
                 let address = self.operand()?;
@@ -745,6 +757,10 @@ impl Parser {
                 let args = self.edge_args()?;
                 let origin = self.origin()?;
                 Ok((Terminator::Jump { target, args }, origin))
+            }
+            "unreachable" => {
+                let origin = self.origin()?;
+                Ok((Terminator::Unreachable, origin))
             }
             "branch" => {
                 let condition = self.operand()?;

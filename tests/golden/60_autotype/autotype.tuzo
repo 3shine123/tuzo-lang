@@ -17,19 +17,38 @@ static int add_one(int v) { return v + 1; }
 static int sum3(int a[3]) { return a[0] + a[1] + a[2]; }
 
 @interface Counter : NPObject {
-    int _value;
+    autotype _value = 41;
 }
 - (instancetype)initWithValue:(int)v;
-- (int)value;
+- (autotype)value;
+- (autotype)rawValue;
 @end
 
 @implementation Counter
+static autotype _bias = 1;
 - (instancetype)initWithValue:(int)v {
     self = [super init];
     if (self) { _value = v; }
     return self;
 }
-- (int)value { return _value; }
+- (autotype)value { return _value; }
+- (autotype)rawValue { return _value + _bias; }
+@end
+
+@interface Box<T> : NPObject {
+    T _item;
+}
+- (instancetype)initWithItem:(T)item;
+- (T)item;
+@end
+
+@implementation Box<T>
+- (instancetype)initWithItem:(T)item {
+    self = [super init];
+    if (self) { _item = item; }
+    return self;
+}
+- (T)item { return _item; }
 @end
 
 int main(void) {
@@ -53,7 +72,14 @@ int main(void) {
 
     autotype s = @"hello";
     autotype len = [s length];
+    autotype defaultCounter = [Counter alloc];
+    if ([defaultCounter value] != 41) fails |= 32768;
     autotype c = [[Counter alloc] initWithValue:9];
+    if ([c value] != 9 || [c rawValue] != 10) fails |= 512;
+
+    autotype box = [[Box<NPString *> alloc] initWithItem:@"mixed"];
+    autotype item = [box item];
+    if (strcmp([item UTF8String], "mixed") != 0) fails |= 16384;
 
     int loop_sum = 0;
     for (autotype k = 0; k < 3; k++) {
@@ -72,6 +98,20 @@ int main(void) {
     if ([c value] != 9) fails |= 512;
     if (loop_sum != 3) fails |= 1024;
     if (strcmp([s UTF8String], "hello") != 0) fails |= 2048;
+
+    // NPPrint/%? reads the same deduced static types: codegen picks the
+    // conversion from the checker-stamped expression type, so a missing
+    // deduction would show up here as %p instead of %d/%g/%s/%c/%zu.
+    enum Mode { ModeA, ModeB };
+    bool truth = true;
+    autotype ok = truth;
+    autotype mode = ModeB;
+    autotype ch = 'q';
+    size_t page = 4096;
+    autotype pages = page;
+    NPPrintln("np: %? %? %? %? %? %?", i, d, ok, mode, ch, pages);
+    NPPrintln("np obj: %? value=%? raw=%?", s, [c value], [c rawValue]);
+    NPPrintln("np ivar: %? bin=%b", [defaultCounter value], 0xF0u);
 
     printf("i=%d d=%.1f cp=%d ap2=%d fp=%d fsum=%d blk=%d add=%d len=%d c=%d loop=%d\n",
            i, d, *cp, ap[2], fp(4), fsum(arr), blk(5), add(5),

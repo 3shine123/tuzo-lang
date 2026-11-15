@@ -24,8 +24,8 @@
 
 #![deny(dead_code)]
 
-use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
 use std::fmt;
+use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
@@ -484,6 +484,7 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
                 is_const: false,
                 is_block_qual: false,
                 is_weak: false,
+                is_constexpr: false,
                 next: None,
             },
             attributes: Vec::new(),
@@ -1714,6 +1715,7 @@ fn catch_param_decl(
                 is_const: false,
                 is_block_qual: false,
                 is_weak: false,
+                is_constexpr: false,
                 next: None,
             },
             // A lowered catch parameter retains parameter unused semantics.

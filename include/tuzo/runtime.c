@@ -300,12 +300,22 @@ void tuzo_autoreleasepoolPop(tuzo_autoreleasepool_t *pool) {
 
 // ─── Lifecycle ───────────────────────────────────────────────────────────────
 
+/* Field defaults run root→derived so a subclass default can reference what a
+ * superclass level already installed. Recursion depth is the class hierarchy
+ * depth, not the object count. */
+static void tuzo_run_init_chain(NPClass *cls, NPObject *obj) {
+    if (!cls) return;
+    tuzo_run_init_chain(cls->superclass, obj);
+    if (cls->init_instance) cls->init_instance(obj);
+}
+
 NPObject *tuzo_alloc(NPClass *cls) {
     if (!cls) return NULL;
     NPObject *obj = (NPObject *)calloc(1, cls->instance_size);
     if (obj) {
         obj->isa = cls;
         obj->retain_count = 1;
+        tuzo_run_init_chain(cls, obj);
     }
     return obj;
 }
@@ -561,6 +571,9 @@ static void coro_trampoline(void) {
  * injectable allocator (bare-metal pool included). */
 static void task_destroy(NPTask *t) {
     if (!t) return;
+    /* The failure channel owns one reference (see tuzo_task_fail); held
+     * handles that are never awaited rely on this to release it. */
+    if (t->failed && t->result) tuzo_release((NPObject *)t->result);
     ensure_default_allocator();
 #if defined(TUZO_STACKFUL_ASYNC)
     if (t->coro) {
@@ -649,9 +662,16 @@ void tuzo_task_finish(NPTask *task) {
  * from `failed` (checked EH), so the failure propagates outward through the
  * ordinary EH machinery — including @finally. A PLAIN await ignores `failed`
  * and keeps returning `result` (the checker already forces `try` on failable
- * methods, so this path only exists for defense in depth). */
+ * methods, so this path only exists for defense in depth).
+ *
+ * The task owns one reference to the error. A throw's in-flight reference is
+ * an autorelease in the THROWING task's pool, which drains when that task's
+ * coroutine finishes — before the waiter runs and @catch binds the value. The
+ * retain here (released in task_destroy) plus the retain/autorelease handoff
+ * in tuzo_task_await keeps the object alive across the task boundary. */
 void tuzo_task_fail(NPTask *task, NPObject *err) {
     if (!task) return;
+    if (err) tuzo_retain(err);
     task->failed = 1;
     task->result = (void *)err;
     task->finished = 1;
@@ -832,6 +852,13 @@ void *tuzo_task_await(NPTask *task) {
     if (task->failed) {
         __tuzo_eh_flag = 1;
         __tuzo_eh_val = (id)task->result;
+        /* Re-raise with @throw's ownership contract: the in-flight
+         * reference is an autorelease in the WAITING task's pool (which
+         * drains after the @catch body ran), not the finished child's. */
+        if (__tuzo_eh_val) {
+            tuzo_retain(__tuzo_eh_val);
+            tuzo_autorelease(__tuzo_eh_val);
+        }
         return NULL;
     }
     return task->result;
@@ -990,6 +1017,102 @@ void __NPLogv(NPString *format, va_list args) {
     const char *cstr = format ? ((struct __tuzo_npstring_layout *)format)->_cstr : "";
     vfprintf(stderr, cstr ? cstr : "", args);
     fprintf(stderr, "\n");
+}
+
+// ─── Standard I/O ───────────────────────────────────────────────────────────
+
+// C23 `%b`/`%B` for NPPrint/NPPrintln. libc support is still uneven (glibc
+// 2.35+ has it; macOS libc prints a literal "b"), so codegen lowers those
+// conversions to `%s` plus a call here. All padding is done in this helper:
+// flags are 1 = `#`, 2 = `-`, 4 = `0`; precision < 0 means "omitted".
+//
+// Buffers are per-thread scratch space, one slot per pending conversion. The
+// rotating counter keeps nested print calls from sharing a slot; 64 slots are
+// far beyond any single call, and each string is consumed by its printf before
+// the same slot comes around again.
+#define TUZO_NP_BIN_SLOTS 64
+static __thread char  *tuzo_np_bin_buf[TUZO_NP_BIN_SLOTS];
+static __thread size_t tuzo_np_bin_cap[TUZO_NP_BIN_SLOTS];
+static __thread unsigned tuzo_np_bin_next;
+
+const char *tuzo_np_bin(unsigned long long value, int width, int precision,
+                        int flags, int upper) {
+    unsigned slot = tuzo_np_bin_next++ % TUZO_NP_BIN_SLOTS;
+    int left = (flags & 2) != 0;
+    long long w = width;
+    if (w < 0) {
+        left = 1;
+        w = -w;
+    }
+
+    // The `#` prefix marks a nonzero result only (C23 7.23.6.1p7).
+    int alt = (flags & 1) != 0 && value != 0;
+
+    char digits[64];
+    int ndigits = 0;
+    if (!(precision == 0 && value == 0)) {
+        do {
+            digits[ndigits++] = (char)('0' + (value & 1u));
+            value >>= 1;
+        } while (value != 0);
+    }
+    int plen = alt ? 2 : 0;
+    int pcount = precision > ndigits ? precision - ndigits : 0;
+    long long body = (long long)plen + pcount + ndigits;
+    int zero = (flags & 4) != 0 && precision < 0;
+    long long total = body < w ? w : body;
+    long long pad = total - body;
+
+    size_t need = (size_t)total + 1;
+    if (need > tuzo_np_bin_cap[slot]) {
+        char *grown = (char *)realloc(tuzo_np_bin_buf[slot], need);
+        if (!grown) return "";
+        tuzo_np_bin_buf[slot] = grown;
+        tuzo_np_bin_cap[slot] = need;
+    }
+    char *out = tuzo_np_bin_buf[slot];
+    size_t pos = 0;
+    if (!left && !zero) {
+        for (long long k = 0; k < pad; k++) out[pos++] = ' ';
+    }
+    if (alt) {
+        out[pos++] = '0';
+        out[pos++] = upper ? 'B' : 'b';
+    }
+    if (!left && zero) {
+        for (long long k = 0; k < pad; k++) out[pos++] = '0';
+    }
+    for (int k = 0; k < pcount; k++) out[pos++] = '0';
+    while (ndigits > 0) out[pos++] = digits[--ndigits];
+    if (left) {
+        for (long long k = 0; k < pad; k++) out[pos++] = ' ';
+    }
+    out[pos] = '\0';
+    return out;
+}
+
+void NPPrint(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    vfprintf(stdout, format ? format : "", args);
+    va_end(args);
+}
+
+void NPPrintln(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    vfprintf(stdout, format ? format : "", args);
+    va_end(args);
+    fputc('\n', stdout);
+}
+
+int NPInput(const char *format, ...) {
+    if (!format) return EOF;
+    va_list args;
+    va_start(args, format);
+    int assigned = vfscanf(stdin, format, args);
+    va_end(args);
+    return assigned;
 }
 
 // ─── KVC lookup (NPPredicate support) ───────────────────────────────────────

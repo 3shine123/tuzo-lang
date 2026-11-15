@@ -1,0 +1,91 @@
+# 39 — 标准 I/O：NPPrint / NPPrintln / NPInput
+
+`NPPrint` / `NPPrintln` / `NPInput` 是 `printf` / `vfscanf` 的薄封装，额外提供
+编译期格式推导：
+
+- `%?` 按实参的**静态类型**选择转换（不查运行时类型）；
+- `%@` 与对象实参上的 `%?` 展开为
+  `arg ? [[arg description] UTF8String] : "(null)"`；
+- 普通转换（`%d`、`%15s`、`%*d`、`%%` …）原样保留；
+- C23 的 `%b` / `%B` 降级为 `%s` + `tuzo_np_bin()`（见下方「二进制输出」）。
+
+格式串必须是 C 字符串字面量（`"..."`，不是 `@"..."`）：所有推导都发生在编译期。
+
+| 文件 | 期望 |
+|------|------|
+| `npstdio_print.tuzo` | stdout 见 `npstdio_print.out` |
+| `npstdio_input.tuzo` | stdout 见 `npstdio_input.out` |
+
+```bash
+./target/debug/tuzoc run tests/golden/13_foundation/39_npstdio/npstdio_print.tuzo
+./target/debug/tuzoc run tests/golden/13_foundation/39_npstdio/npstdio_input.tuzo
+```
+
+## 展开结果（`-rewrite-tuzo` 可见）
+
+```c
+NPPrintln("int=%d d=%g bool=%s char=%c s=%s color=%d",
+          42, 2.5, ok ? "true" : "false", 'Z', "tuzo", c);
+NPInput("%*s %d %hd %lf %c %15s %d", &n, &sh, &d, &ch, word, (int *)&c);
+```
+
+宽度、精度、动态宽度只替换转换字符：`[%5?] [%-8?] [%.3?] [%*?]` →
+`[%5d] [%-8s] [%.3g] [%*d]`（`%*?` 的宽度实参排在值实参之前）。
+
+### 二进制输出（`%b` / `%B`）
+
+C23 给 `printf` 增加了 `%b`/`%B`，但 libc 实现并不齐：glibc 2.35+ 支持，
+**macOS libc 不支持**（`printf("%b", 5u)` 会原样输出 `b`）。所以 Tuzo 不把
+`%b` 直接交给 libc，而是在编译期降级：
+
+```c
+NPPrintln("bin [%b] [%#B] [%08b] [%.*b]", 37u, 37u, 37u, 6, 5u);
+// ->
+NPPrintln("bin [%s] [%s] [%s] [%s]",
+          tuzo_np_bin((unsigned long long)(unsigned int)37U, 0, -1, 0, 0),
+          tuzo_np_bin((unsigned long long)(unsigned int)37U, 0, -1, 1, 1),
+          tuzo_np_bin((unsigned long long)(unsigned int)37U, 8, -1, 4, 0),
+          tuzo_np_bin((unsigned long long)(unsigned int)5U, 0, 6, 0, 0));
+```
+
+helper 按 C23 语义自行完成补零/补空格、`#` 前缀（仅非零值）、精度与负宽度
+（左对齐）；参数位依次是值、宽度、精度（`-1` 表示未指定）、flag 位
+（`#`=1、`-`=2、`0`=4）、大写标志。长度修饰符在调用点按 printf 规则收窄：
+`%hhb` → `unsigned char`、`%hb` → `unsigned short`、`%b` → `unsigned int`、
+`%lb` / `%llb` / `%zb` / `%tb` / `%jb` / `%qb` 各自对应本机宽度。
+返回的字符串放在每线程的轮转缓冲区里，同一次调用中的多个 `%b` 互不覆盖。
+
+`NPInput` **不支持** `%b`（scanf 的二进制输入同样不可移植），checker 会报错。
+
+## 覆盖
+
+| 组 | 覆盖 |
+|----|------|
+| A1 | 输出：`int` / `double` / `bool`（打印 `true`/`false`）/ `char` / C 字符串 / 枚举 |
+| A2 | 输出：`%@`、对象上的 `%?`、nil 对象 → `"(null)"` |
+| A3 | 输出：宽度、左对齐、精度、动态宽度、`%%`、`NPPrint` 不追加换行 |
+| A4 | 输出：普通转换与 `size_t`（`%zu`）原样通过 |
+| A4b | 输出：`%b`/`%B`（宽度、补零、`#` 前缀、精度、动态宽度/精度、长度修饰符） |
+| A5 | 句子里的普通 `?` 是文本，不消耗实参；`%%?` 输出字面 `%?` |
+| A6 | `autotype` 推导出的局部/ivar/方法返回类型同样参与 `%?` 选转换（端到端见 `60_autotype`） |
+| B1 | 输入：`&int` / `&short` / `&double` / `&char` / `&enum` → `%d %hd %lf %c %d`（枚举带 `(int *)` 强转） |
+| B2 | 输入：`%15s` 字符串缓冲、`%*s` 赋值抑制（不消耗实参） |
+| B3 | 返回值：成功赋值的字段数 |
+| B4 | 输入：格式串里的字面 `?`（`" value? %?"`）只匹配输入文本，不是占位符 |
+
+## 为什么输入用例自己写文件再 `freopen`
+
+`NPInput` 读 `stdin`。若直接等终端输入，golden 会阻塞到超时，只能退化成
+「编译链接通过」的 CANCELED 判定。用例先 `fopen`/`fprintf`/`fclose` 写一份
+临时输入，再用 `freopen(path, "r", stdin)` 接上，程序始终非交互、输出确定。
+
+## 边界
+
+- 输入目标必须是可写的存储位置（`&x`），`const`、`_Bool`、指针目标和
+  `%@`/`%n` 都会被 checker 拒绝。
+- 字符串输入需要显式宽度（`%15s`）——`%?` 不会为缓冲猜宽度。
+- `%?` 的转换来自 checker 打上的表达式的静态类型。`-fno-checker` 下只有字面量
+  实参还能推导，标识符（包括 `autotype` 变量）会退回 `%p`；这是调试开关的既有
+  边界，不是 autotype 的问题。
+- `%?` 目前只识别带标签的枚举（`enum Color`）；`typedef enum {...} Color;`
+  的别名拼写尚未接入推导。

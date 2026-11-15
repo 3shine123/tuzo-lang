@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
-use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstType};
-use tuzo_cst::{CstParam, TypePrim};
 use tuir::{
     Block, Function, FunctionType, Instruction, Module, Operand, SourceOrigin, Terminator, Type,
     Value, ValueKind,
 };
+use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstType};
+use tuzo_cst::{CstParam, TypePrim};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildError {
@@ -31,6 +31,7 @@ pub fn build_module(unit: &tuzo_ast::AstUnit) -> Result<Module, Vec<BuildError>>
         filename: unit.filename.clone(),
         errors: Vec::new(),
         typedefs: HashMap::new(),
+        current_block: 0,
     };
     builder.module.add_type(Type::Void);
     builder.module.add_type(Type::I32);
@@ -77,6 +78,7 @@ struct Builder {
     filename: String,
     errors: Vec<BuildError>,
     typedefs: HashMap<String, AstType>,
+    current_block: usize,
 }
 
 impl Builder {
@@ -148,24 +150,260 @@ impl Builder {
             )),
         };
 
-        let Some(return_expr) = single_return(body) else {
+        let mut locals = HashMap::new();
+        self.current_block = 0;
+        if !self.build_stmt(function_id, &mut function, 0, body, &mut names, &mut locals) {
+            return;
+        }
+        if function
+            .blocks
+            .iter()
+            .any(|block| block.terminator.is_none())
+        {
+            let block = function.blocks.len() - 1;
             self.error(
                 body.line,
                 body.col,
-                "TUIR slice supports only a single return statement",
+                format!("unterminated TUIR block {block}"),
             );
             return;
-        };
-        let Some(value) = self.build_expr(function_id, &mut function, return_expr, &names) else {
-            return;
-        };
-        function.blocks[0].terminator = Some(Terminator::Return(Some(value)));
-        function.blocks[0].terminator_origin = Some(SourceOrigin::new(
-            &self.filename,
-            return_expr.line as u32,
-            return_expr.col as u32,
-        ));
+        }
         self.module.functions.push(function);
+    }
+
+    fn origin(&self, line: usize, column: usize) -> SourceOrigin {
+        SourceOrigin::new(&self.filename, line as u32, column as u32)
+    }
+
+    fn new_block(&self, name: &str, line: usize, column: usize) -> Block {
+        Block {
+            name: name.into(),
+            params: Vec::new(),
+            instructions: Vec::new(),
+            terminator: None,
+            origin: Some(self.origin(line, column)),
+            terminator_origin: None,
+        }
+    }
+
+    fn build_stmt(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        mut block_id: usize,
+        stmt: &AstStmt,
+        names: &mut HashMap<String, tuir::ValueId>,
+        locals: &mut HashMap<String, (Operand, usize)>,
+    ) -> bool {
+        match &stmt.data {
+            AstStmtData::Compound(stmts) => {
+                let mut scope_names = names.clone();
+                let mut scope_locals = locals.clone();
+                for child in stmts {
+                    if function.blocks[self.current_block].terminator.is_some() {
+                        break;
+                    }
+                    if !self.build_stmt(
+                        function_id,
+                        function,
+                        block_id,
+                        child,
+                        &mut scope_names,
+                        &mut scope_locals,
+                    ) {
+                        return false;
+                    }
+                    block_id = self.current_block;
+                }
+                true
+            }
+            AstStmtData::Attributed {
+                statement: Some(inner),
+                ..
+            } => self.build_stmt(function_id, function, block_id, inner, names, locals),
+            AstStmtData::Return(value) => {
+                let block_id = self.current_block;
+                let operand = if let Some(value) = value {
+                    match self.build_expr(function_id, function, value, names, locals) {
+                        Some(value) => Some(value),
+                        None => return false,
+                    }
+                } else {
+                    None
+                };
+                function.blocks[block_id].terminator = Some(Terminator::Return(operand));
+                function.blocks[block_id].terminator_origin =
+                    Some(self.origin(stmt.line, stmt.col));
+                true
+            }
+            AstStmtData::Decl(decl) => {
+                let AstDeclData::Variable { var_type, init, .. } = &decl.data else {
+                    self.error(
+                        decl.line,
+                        decl.col,
+                        "only scalar local variables are supported in this TUIR slice",
+                    );
+                    return false;
+                };
+                let Some(name) = decl.name.as_deref() else {
+                    self.error(decl.line, decl.col, "local variable requires a name");
+                    return false;
+                };
+                self.current_block = block_id;
+                let Some(ty) = self.type_id(var_type.as_deref(), decl.line, decl.col) else {
+                    return false;
+                };
+                let Some(Type::I32 | Type::Bool) = self.module.types.get(ty) else {
+                    self.error(
+                        decl.line,
+                        decl.col,
+                        "only i32 and bool locals are supported",
+                    );
+                    return false;
+                };
+                let pointer_ty = Type::Pointer(ty);
+                let ptr = if let Some(existing) = self
+                    .module
+                    .types
+                    .iter()
+                    .position(|candidate| *candidate == pointer_ty)
+                {
+                    existing
+                } else {
+                    self.module.add_type(pointer_ty)
+                };
+                let address = self.module.add_value(Value {
+                    ty: ptr,
+                    kind: ValueKind::Instruction {
+                        function: function_id,
+                        block: block_id,
+                        index: function.blocks[block_id].instructions.len(),
+                    },
+                    origin: Some(self.origin(decl.line, decl.col)),
+                });
+                function.blocks[block_id]
+                    .instructions
+                    .push(Instruction::Alloca {
+                        result: address,
+                        element: ty,
+                        origin: Some(self.origin(decl.line, decl.col)),
+                    });
+                let address = Operand::Value(address);
+                if let Some(init) = init {
+                    let Some(value) = self.build_expr(function_id, function, init, names, locals)
+                    else {
+                        return false;
+                    };
+                    function.blocks[block_id]
+                        .instructions
+                        .push(Instruction::Store {
+                            address: address.clone(),
+                            value,
+                            origin: Some(self.origin(init.line, init.col)),
+                        });
+                }
+                names.remove(name);
+                locals.insert(name.to_string(), (address, ty));
+                true
+            }
+            AstStmtData::Expr(expr) => self
+                .build_expr(function_id, function, expr, names, locals)
+                .is_some(),
+            AstStmtData::If { cond, then, else_ } => {
+                let Some(condition) = self.build_expr(function_id, function, cond, names, locals)
+                else {
+                    return false;
+                };
+                if self.module.operand_type(&condition) != Some(2) {
+                    self.error(
+                        cond.line,
+                        cond.col,
+                        "TUIR branch condition must be an explicitly boolean value",
+                    );
+                    return false;
+                }
+                let then_block = function.blocks.len();
+                function
+                    .blocks
+                    .push(self.new_block("if.then", stmt.line, stmt.col));
+                let else_block = then_block + 1;
+                function
+                    .blocks
+                    .push(self.new_block("if.else", stmt.line, stmt.col));
+                let source_block = self.current_block;
+                function.blocks[source_block].terminator = Some(Terminator::Branch {
+                    condition,
+                    then_block,
+                    then_args: Vec::new(),
+                    else_block,
+                    else_args: Vec::new(),
+                });
+                function.blocks[source_block].terminator_origin =
+                    Some(self.origin(cond.line, cond.col));
+                let mut then_names = names.clone();
+                let mut then_locals = locals.clone();
+                self.current_block = then_block;
+                if !self.build_stmt(
+                    function_id,
+                    function,
+                    then_block,
+                    then,
+                    &mut then_names,
+                    &mut then_locals,
+                ) {
+                    return false;
+                }
+                let then_end = self.current_block;
+                let then_reaches_merge = function.blocks[then_end].terminator.is_none();
+                let mut else_names = names.clone();
+                let mut else_locals = locals.clone();
+                self.current_block = else_block;
+                if let Some(else_) = else_ {
+                    if !self.build_stmt(
+                        function_id,
+                        function,
+                        else_block,
+                        else_,
+                        &mut else_names,
+                        &mut else_locals,
+                    ) {
+                        return false;
+                    }
+                }
+                let else_end = self.current_block;
+                let else_reaches_merge = function.blocks[else_end].terminator.is_none();
+                if !then_reaches_merge && !else_reaches_merge {
+                    self.current_block = else_end;
+                    return true;
+                }
+                let merge_block = function.blocks.len();
+                function
+                    .blocks
+                    .push(self.new_block("if.end", stmt.line, stmt.col));
+                if then_reaches_merge {
+                    function.blocks[then_end].terminator = Some(Terminator::Jump {
+                        target: merge_block,
+                        args: Vec::new(),
+                    });
+                }
+                if else_reaches_merge {
+                    function.blocks[else_end].terminator = Some(Terminator::Jump {
+                        target: merge_block,
+                        args: Vec::new(),
+                    });
+                }
+                self.current_block = merge_block;
+                true
+            }
+            _ => {
+                self.error(
+                    stmt.line,
+                    stmt.col,
+                    "statement is outside the current TUIR builder slice",
+                );
+                false
+            }
+        }
     }
 
     fn build_expr(
@@ -174,8 +412,10 @@ impl Builder {
         function: &mut Function,
         expr: &AstExpr,
         names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
     ) -> Option<Operand> {
         match &expr.data {
+            AstExprData::Bool(value) => Some(Operand::Bool(*value)),
             AstExprData::Int(value) => i32::try_from(*value).ok().map_or_else(
                 || {
                     self.error(
@@ -188,23 +428,49 @@ impl Builder {
                 |value| Some(Operand::I32(value)),
             ),
             AstExprData::VarRef { name, .. } => {
-                names.get(name).copied().map(Operand::Value).or_else(|| {
-                    self.error(expr.line, expr.col, format!("unknown parameter `{name}`"));
-                    None
-                })
+                if let Some(value) = names.get(name) {
+                    return Some(Operand::Value(*value));
+                }
+                if let Some((address, ty)) = locals.get(name) {
+                    let block = self.current_block;
+                    let index = function.blocks[block].instructions.len();
+                    let result = self.module.add_value(Value {
+                        ty: *ty,
+                        kind: ValueKind::Instruction {
+                            function: function_id,
+                            block,
+                            index,
+                        },
+                        origin: Some(self.origin(expr.line, expr.col)),
+                    });
+                    function.blocks[block].instructions.push(Instruction::Load {
+                        result,
+                        address: address.clone(),
+                        origin: Some(self.origin(expr.line, expr.col)),
+                    });
+                    return Some(Operand::Value(result));
+                }
+                if name == "true" || name == "false" {
+                    return Some(Operand::Bool(name == "true"));
+                }
+                self.error(expr.line, expr.col, format!("unknown TUIR value `{name}`"));
+                None
             }
-            AstExprData::Paren(inner) => self.build_expr(function_id, function, inner, names),
+            AstExprData::Paren(inner) => {
+                self.build_expr(function_id, function, inner, names, locals)
+            }
             AstExprData::FuncCall {
-                name,
-                callee,
-                args,
-                ..
+                name, callee, args, ..
             } => {
                 let callee = if let Some(callee) = callee {
-                    self.build_expr(function_id, function, callee, names)?
+                    self.build_expr(function_id, function, callee, names, locals)?
                 } else {
                     names.get(name).copied().map(Operand::Value).or_else(|| {
-                        self.error(expr.line, expr.col, format!("unknown block parameter `{name}`"));
+                        self.error(
+                            expr.line,
+                            expr.col,
+                            format!("unknown block parameter `{name}`"),
+                        );
                         None
                     })?
                 };
@@ -236,7 +502,7 @@ impl Builder {
                 }
                 let mut operands = Vec::with_capacity(args.len());
                 for arg in args {
-                    operands.push(self.build_expr(function_id, function, arg, names)?);
+                    operands.push(self.build_expr(function_id, function, arg, names, locals)?);
                 }
                 if self.module.types.get(signature.result) == Some(&Type::Void) {
                     self.error(
@@ -246,58 +512,117 @@ impl Builder {
                     );
                     return None;
                 }
+                let block = self.current_block;
+                let index = function.blocks[block].instructions.len();
+                let origin = Some(self.origin(expr.line, expr.col));
                 let result = self.module.add_value(Value {
                     ty: signature.result,
                     kind: ValueKind::Instruction {
                         function: function_id,
-                        block: 0,
-                        index: function.blocks[0].instructions.len(),
+                        block,
+                        index,
                     },
-                    origin: Some(SourceOrigin::new(
-                        &self.filename,
-                        expr.line as u32,
-                        expr.col as u32,
-                    )),
+                    origin: origin.clone(),
                 });
-                function.blocks[0].instructions.push(Instruction::CallBlock {
-                    result: Some(result),
-                    callee,
-                    args: operands,
-                    origin: Some(SourceOrigin::new(
-                        &self.filename,
-                        expr.line as u32,
-                        expr.col as u32,
-                    )),
-                });
+                function.blocks[block]
+                    .instructions
+                    .push(Instruction::CallBlock {
+                        result: Some(result),
+                        callee,
+                        args: operands,
+                        origin,
+                    });
                 Some(Operand::Value(result))
             }
-            AstExprData::Binary { op: 4, left, right } => {
-                let lhs = self.build_expr(function_id, function, left, names)?;
-                let rhs = self.build_expr(function_id, function, right, names)?;
+            AstExprData::Binary { op, left, right } if matches!(op, 4 | 5 | 8 | 12) => {
+                let lhs = self.build_expr(function_id, function, left, names, locals)?;
+                let rhs = self.build_expr(function_id, function, right, names, locals)?;
+                let comparison = matches!(op, 8 | 12);
+                let result_ty = if comparison { 2 } else { 1 };
+                if self.module.operand_type(&lhs) != Some(1)
+                    || self.module.operand_type(&rhs) != Some(1)
+                {
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        "TUIR scalar operation requires exact i32 operands",
+                    );
+                    return None;
+                }
+                let block = self.current_block;
+                let index = function.blocks[block].instructions.len();
+                let origin = Some(self.origin(expr.line, expr.col));
                 let result = self.module.add_value(Value {
-                    ty: 1,
+                    ty: result_ty,
                     kind: ValueKind::Instruction {
                         function: function_id,
-                        block: 0,
-                        index: function.blocks[0].instructions.len(),
+                        block,
+                        index,
                     },
-                    origin: Some(SourceOrigin::new(
-                        &self.filename,
-                        expr.line as u32,
-                        expr.col as u32,
-                    )),
+                    origin: origin.clone(),
                 });
-                function.blocks[0].instructions.push(Instruction::Add {
-                    result,
-                    lhs,
-                    rhs,
-                    origin: Some(SourceOrigin::new(
-                        &self.filename,
-                        expr.line as u32,
-                        expr.col as u32,
-                    )),
-                });
+                let instruction = match op {
+                    4 => Instruction::Add {
+                        result,
+                        lhs,
+                        rhs,
+                        origin,
+                    },
+                    5 => Instruction::Sub {
+                        result,
+                        lhs,
+                        rhs,
+                        origin,
+                    },
+                    8 => Instruction::CompareLt {
+                        result,
+                        lhs,
+                        rhs,
+                        origin,
+                    },
+                    _ => Instruction::CompareEq {
+                        result,
+                        lhs,
+                        rhs,
+                        origin,
+                    },
+                };
+                function.blocks[block].instructions.push(instruction);
                 Some(Operand::Value(result))
+            }
+            AstExprData::Assign { target, value } => {
+                let AstExprData::VarRef { name, .. } = &target.data else {
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        "only local scalar assignment is supported",
+                    );
+                    return None;
+                };
+                let Some((address, ty)) = locals.get(name) else {
+                    self.error(expr.line, expr.col, format!("unknown local `{name}`"));
+                    return None;
+                };
+                let address = address.clone();
+                let ty = *ty;
+                let value = self.build_expr(function_id, function, value, names, locals)?;
+                if self.module.operand_type(&value) != Some(ty) {
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        "assignment type does not match local type",
+                    );
+                    return None;
+                }
+                let block = self.current_block;
+                function.blocks[block]
+                    .instructions
+                    .push(Instruction::Store {
+                        address,
+                        value: value.clone(),
+                        origin: Some(self.origin(expr.line, expr.col)),
+                    });
+                Some(value)
             }
             _ => {
                 self.error(
@@ -324,7 +649,11 @@ impl Builder {
         }
         if ty.is_block {
             if ty.is_variadic {
-                self.error(line, col, "variadic Block signatures are outside the TUIR slice");
+                self.error(
+                    line,
+                    col,
+                    "variadic Block signatures are outside the TUIR slice",
+                );
                 return None;
             }
             let mut params = Vec::new();
@@ -348,7 +677,11 @@ impl Builder {
             return Some(self.module.add_type(block_type));
         }
         if ty.is_pointer || ty.is_array || ty.is_fn_ptr || ty.is_function_type {
-            self.error(line, col, "pointer, array, and function types are outside the TUIR slice");
+            self.error(
+                line,
+                col,
+                "pointer, array, and function types are outside the TUIR slice",
+            );
             return None;
         }
         match ty.prim {
@@ -373,6 +706,17 @@ impl Builder {
 }
 
 fn collect_params(mut param: Option<&CstParam>) -> Vec<(AstType, Option<String>)> {
+    if let Some(single) = param {
+        if single.next.is_none()
+            && single.name.is_none()
+            && single
+                .par_type
+                .as_ref()
+                .is_some_and(|ty| ty.prim == TypePrim::Void && !ty.is_pointer && !ty.is_block)
+        {
+            return Vec::new();
+        }
+    }
     let mut result = Vec::new();
     while let Some(current) = param {
         if let Some(ref ty) = current.par_type {
@@ -381,18 +725,6 @@ fn collect_params(mut param: Option<&CstParam>) -> Vec<(AstType, Option<String>)
         param = current.next.as_deref();
     }
     result
-}
-
-fn single_return(stmt: &AstStmt) -> Option<&AstExpr> {
-    match &stmt.data {
-        AstStmtData::Return(expr) => expr.as_deref(),
-        AstStmtData::Compound(stmts) if stmts.len() == 1 => single_return(&stmts[0]),
-        AstStmtData::Attributed {
-            statement: Some(inner),
-            ..
-        } => single_return(inner),
-        _ => None,
-    }
 }
 
 #[cfg(test)]
@@ -409,6 +741,7 @@ mod tests {
                 AstExprData::Int(_) => tuzo_ast::AstExprKind::Int,
                 AstExprData::VarRef { .. } => tuzo_ast::AstExprKind::VarRef,
                 AstExprData::Binary { .. } => tuzo_ast::AstExprKind::Binary,
+                AstExprData::Bool(_) => tuzo_ast::AstExprKind::Bool,
                 _ => tuzo_ast::AstExprKind::Paren,
             },
             expr_type: Some(Box::new(int_type())),
@@ -418,6 +751,99 @@ mod tests {
             end_col: col + 1,
             data,
         }
+    }
+
+    fn bool_param(name: &str, line: usize, col: usize) -> AstExpr {
+        let mut expr = expr(
+            AstExprData::VarRef {
+                sym: None,
+                name: name.into(),
+            },
+            line,
+            col,
+        );
+        expr.expr_type = Some(Box::new(AstType::new(TypePrim::Bool)));
+        expr
+    }
+
+    fn minimal_unit_with_bool_param(body: AstStmt) -> tuzo_ast::AstUnit {
+        let mut unit = minimal_unit(body);
+        let AstDeclData::Function { params, .. } = &mut unit.decls[0].data else {
+            unreachable!()
+        };
+        *params = Some(Box::new(CstParam {
+            par_type: Some(Box::new(AstType::new(TypePrim::Bool).to_cst_type())),
+            name: Some("condition".into()),
+            external_name: None,
+            next: None,
+            attributes: Vec::new(),
+            std_attributes: Vec::new(),
+        }));
+        unit
+    }
+
+    fn return_stmt(value: AstExpr, line: usize) -> AstStmt {
+        AstStmt {
+            kind: tuzo_ast::AstStmtKind::Return,
+            line,
+            col: 1,
+            end_line: line,
+            end_col: 8,
+            data: AstStmtData::Return(Some(Box::new(value))),
+        }
+    }
+
+    fn if_stmt(cond: AstExpr, then: AstStmt, else_: Option<AstStmt>, line: usize) -> AstStmt {
+        AstStmt {
+            kind: tuzo_ast::AstStmtKind::If,
+            line,
+            col: 1,
+            end_line: line,
+            end_col: 12,
+            data: AstStmtData::If {
+                cond: Box::new(cond),
+                then: Box::new(then),
+                else_: else_.map(Box::new),
+            },
+        }
+    }
+
+    #[test]
+    fn builds_nested_if_with_two_terminating_branches() {
+        let nested = if_stmt(
+            bool_param("condition", 3, 5),
+            return_stmt(expr(AstExprData::Int(1), 4, 12), 4),
+            Some(return_stmt(expr(AstExprData::Int(2), 5, 12), 5)),
+            3,
+        );
+        let body = AstStmt {
+            kind: tuzo_ast::AstStmtKind::Compound,
+            line: 1,
+            col: 1,
+            end_line: 6,
+            end_col: 2,
+            data: AstStmtData::Compound(vec![
+                if_stmt(
+                    bool_param("condition", 2, 5),
+                    nested,
+                    Some(return_stmt(expr(AstExprData::Int(3), 6, 12), 6)),
+                    2,
+                ),
+                return_stmt(expr(AstExprData::Int(4), 7, 12), 7),
+            ]),
+        };
+        let module = build_module(&minimal_unit_with_bool_param(body)).unwrap();
+        assert!(module.verify().is_ok());
+        let function = &module.functions[0];
+        assert_eq!(function.blocks.len(), 5);
+        assert!(function
+            .blocks
+            .iter()
+            .all(|block| block.terminator.is_some()));
+        assert!(function
+            .blocks
+            .iter()
+            .all(|block| block.name != "if.unreachable"));
     }
 
     #[test]
@@ -509,7 +935,7 @@ mod tests {
             col: 4,
             end_line: 7,
             end_col: 10,
-            data: AstStmtData::Return(Some(Box::new(expr(AstExprData::Bool(true), 7, 11)))),
+            data: AstStmtData::Return(Some(Box::new(expr(AstExprData::Float(1.0), 7, 11)))),
         };
         let unit = minimal_unit(body);
         let errors = build_module(&unit).unwrap_err();

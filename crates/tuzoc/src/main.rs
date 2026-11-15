@@ -1,6 +1,6 @@
 use std::env;
 use std::fs;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,6 +28,8 @@ fn write_clang_temp_file(contents: &str) -> std::io::Result<PathBuf> {
         }
     }
 }
+use tuir::print_text;
+use tuir_builder::build_module as build_tuir_module;
 use tuzo_cst::source_map_file::SourceMapFile;
 
 mod map_cmd;
@@ -119,8 +121,9 @@ struct TuPass<'a> {
     no_libc: bool,
     nostdinc: bool,
     no_comments: bool,
-    /// Opt-in C23 source dialect (`-std=c23`); child TUs must parse with the
-    /// same dialect as the main one or a C23 spelling could disagree.
+    /// C23 source dialect (the default); `-std=c17` opts out. Child TUs must
+    /// parse with the same dialect as the main one or a C23 spelling could
+    /// disagree, so the choice is forwarded explicitly in both directions.
     c23: bool,
     /// Ask a sibling TU's rewrite pass for its own `.tuzo.map`, so a
     /// multi-input debug build has a sidecar for every source, not just main.
@@ -190,9 +193,9 @@ impl TuPass<'_> {
         if self.no_comments {
             cmd.push("-no-comments".into());
         }
-        if self.c23 {
-            cmd.push("-std=c23".into());
-        }
+        // Children default to the same dialect as the parent; spell c17 out
+        // because the child's own default is c23.
+        cmd.push(if self.c23 { "-std=c23" } else { "-std=c17" }.into());
         if self.verbose {
             cmd.push("-v".into());
         }
@@ -407,6 +410,8 @@ fn clap_command() -> ClapCommand {
         .disable_help_subcommand(true)
         .arg(Arg::new("rewrite-tuzo").long("rewrite-tuzo")
             .help("transpile to C only (no link)"))
+        .arg(Arg::new("emit-tuir").long("emit-tuir")
+            .help("emit typed TUIR text (.tuir)"))
         .arg(Arg::new("verbose").short('v').long("verbose")
             .help("show verbose transpilation info"))
         .arg(Arg::new("version").long("version")
@@ -423,8 +428,8 @@ fn clap_command() -> ClapCommand {
             .help("bare-metal/freestanding output"))
         .arg(Arg::new("nostdinc").long("nostdinc")
             .help("pass -nostdinc to the C compiler (orthogonal; -ffreestanding does NOT imply it)"))
-        .arg(Arg::new("std").long("std").value_name("c17|c23")
-            .help("source dialect (`-std=c23`, clang-style joined value): c23 enables C23-only syntax (_BitInt, attributes); default c17-oriented"))
+        .arg(Arg::new("std").long("std").value_name("c23|c17")
+            .help("source dialect (`-std=<dialect>`, clang-style joined value): default c23 (C23-only syntax such as _BitInt and attributes); c17 opts back into the C17-compatible front end"))
         .arg(Arg::new("no-comments").long("no-comments")
             .help("omit readability comments in generated C (default: on)"))
         .arg(Arg::new("trace-refcount").long("trace-refcount")
@@ -474,6 +479,7 @@ fn clap_command() -> ClapCommand {
 /// Map clap's double-dash normalization back to tuzoc's single-dash flags.
 const DOUBLE_TO_SINGLE: &[(&str, &str)] = &[
     ("--rewrite-tuzo", "-rewrite-tuzo"),
+    ("--emit-tuir", "-emit-tuir"),
     ("--ftuzo-arc", "-ftuzo-arc"),
     ("--fno-tuzo-arc", "-fno-tuzo-arc"),
     ("--fno-checker", "-fno-checker"),
@@ -1126,11 +1132,14 @@ fn remap_clang_diagnostics(
 ) -> String {
     let mut output = String::with_capacity(diagnostics.len());
     for line in diagnostics.split_inclusive('\n') {
+        // clang wraps the location in SGR escapes when color is on; match on
+        // the plain text and put the escapes back in front of the rewrite.
+        let (style, body) = split_leading_ansi(line);
         let physical_rest = (!map.generated.path.is_empty())
-            .then(|| line.strip_prefix(&format!("{}:", map.generated.path)))
+            .then(|| body.strip_prefix(&format!("{}:", map.generated.path)))
             .flatten();
         let logical = map.sources.iter().find_map(|source| {
-            line.strip_prefix(&format!("{}:", source.path))
+            body.strip_prefix(&format!("{}:", source.path))
                 .map(|rest| (source, rest))
         });
         let Some(rest) = physical_rest.or_else(|| logical.map(|(_, rest)| rest)) else {
@@ -1209,12 +1218,36 @@ fn remap_clang_diagnostics(
                 .rfind('\n')
                 .map_or(0, |index| index + 1)
             + 1;
+        output.push_str(style);
         output.push_str(&format!(
             "{}:{}:{}:{}",
             source.path, source_line, source_col, tail
         ));
     }
     output
+}
+
+/// Split the SGR/CSI escape prefix clang puts before a diagnostic location
+/// (`\x1b[1m`) from the text that follows.
+fn split_leading_ansi(line: &str) -> (&str, &str) {
+    let bytes = line.as_bytes();
+    let mut end = 0;
+    while bytes.get(end) == Some(&0x1b) {
+        let mut next = end + 1;
+        if bytes.get(next) == Some(&b'[') {
+            next += 1;
+            while next < bytes.len() && !(0x40..=0x7e).contains(&bytes[next]) {
+                next += 1;
+            }
+            if next < bytes.len() {
+                next += 1;
+            }
+        } else if next < bytes.len() {
+            next += 1;
+        }
+        end = next;
+    }
+    line.split_at(end)
 }
 
 fn compile_to_binary(
@@ -1238,6 +1271,7 @@ fn compile_to_binary(
     opt_level: Option<&str>,
     dead_strip: bool,
     eh_checked: bool,
+    c23: bool,
     source_map: Option<&SourceMapFile>,
     source_contents: &[(String, String)],
     sidecar_path: Option<&str>,
@@ -1288,6 +1322,20 @@ fn compile_to_binary(
         }
     }
     let mut clang_args = vec!["-x".to_string(), "c".to_string(), clang_c_path.clone()];
+    // clang colors diagnostics only when ITS stderr is a terminal, and tuzoc
+    // captures stderr to remap locations — so a terminal user would otherwise
+    // always get uncolored backend warnings. Ask for color explicitly and let
+    // `remap_clang_diagnostics` carry the SGR prefix through the rewrite.
+    if std::io::stderr().is_terminal() {
+        clang_args.push("-fdiagnostics-color=always".to_string());
+    }
+    // `-std=c23` selects the source dialect for the Tuzo front end; the
+    // generated C keeps C23-only spellings verbatim (`_BitInt`, `constexpr`,
+    // `typeof_unqual`, fixed-underlying enums), so the backend must read the
+    // same dialect or reject its own input.
+    if c23 {
+        clang_args.push("-std=c23".to_string());
+    }
     if has_file_inputs {
         clang_args.push("-x".to_string());
         clang_args.push("none".to_string());
@@ -1589,7 +1637,7 @@ fn tuzoc_flags() -> (
         ("-fno-checker", "skip type checking"),
         (
             "-eh",
-            "exception backend: checked or sjlj (default sjlj; 'legacy' is an alias)",
+            "exception backend: checked (default), or sjlj/legacy for the old backend",
         ),
         ("-ffreestanding", "bare-metal/freestanding output"),
         (
@@ -1598,7 +1646,7 @@ fn tuzoc_flags() -> (
         ),
         (
             "-std=c23",
-            "source dialect: c23 enables C23-only syntax (_BitInt); default c17-oriented",
+            "source dialect: c23 (the default) enables C23-only syntax (_BitInt); -std=c17 opts out",
         ),
         (
             "-no-comments",
@@ -1690,6 +1738,7 @@ fn norm_flag(s: &str) -> &str {
     if s.starts_with("--") {
         match s {
             "--rewrite-tuzo" => "-rewrite-tuzo",
+            "--emit-tuir" => "-emit-tuir",
             "--ftuzo-arc" => "-ftuzo-arc",
             "--fno-tuzo-arc" => "-fno-tuzo-arc",
             "--fno-checker" => "-fno-checker",
@@ -1737,11 +1786,11 @@ fn is_opt_flag(a: &str) -> bool {
 ///
 /// The value is joined with `=`, as in clang; `-std c23` is not a spelling
 /// either compiler accepts. Only the two ends of the range are modeled: `c23`
-/// opts into C23-only syntax (`_BitInt`, structured attributes) and everything
-/// else keeps the historical C17-compatible default, byte-identical (contract
-/// D3). The generated C is still compiled with the backend's own default
-/// dialect — clang accepts `_BitInt` as an extension there — so this switch
-/// never changes C flags.
+/// (the default since 2026-11-14, contract §2.1) enables C23-only syntax
+/// (`_BitInt`, structured attributes); `c17` opts back into the C17-compatible
+/// front end. In C23 mode the generated C is compiled with `-std=c23` so the
+/// backend reads the same dialect; C17 mode leaves the backend on its own
+/// default, exactly as before.
 fn std_dialect(value: &str) -> bool {
     match value.trim().to_ascii_lowercase().as_str() {
         "c23" | "c2x" | "gnu23" | "gnu2x" => true,
@@ -1875,9 +1924,7 @@ fn main() {
         );
         println!("                        tuzoc map to-c    <sidecar> <source-path:line> [--json]");
         println!("                        tuzoc map info    <sidecar> [--json]");
-        println!(
-            "                        tuzoc map async   <sidecar> <state-fn> <state> [--json]"
-        );
+        println!("                        tuzoc map async   <sidecar> <state-fn> <state> [--json]");
         println!(
             "                        tuzoc map column  <sidecar> <source-path:line> <c-col> [--json]"
         );
@@ -1889,6 +1936,7 @@ fn main() {
         println!();
         println!("Modes (default: compile to binary):");
         println!("  -rewrite-tuzo       Transpile to C only (no link; single input)");
+        println!("  -emit-tuir          Emit typed TUIR text to .tuir (single input)");
         println!();
         println!("Multi-TU (compile mode): extra positional .tuzo files become additional");
         println!("translation units compiled and linked into the same binary; .o/.a files");
@@ -1925,7 +1973,9 @@ fn main() {
         println!("                                     instead of .tuzo/.htu locations");
         println!("  -np-map                              Emit a versioned .tuzo.map sidecar for");
         println!("                                     each .tuzo input (one per TU), mapping");
-        println!("                                     generated C lines back to .tuzo/.htu sources");
+        println!(
+            "                                     generated C lines back to .tuzo/.htu sources"
+        );
         println!("  -fno-dead-strip                      Keep unreferenced code/data at link");
         println!("                                     time. Dead stripping is ON by default");
         println!("                                     (-Wl,-dead_strip on macOS, --gc-sections");
@@ -1995,7 +2045,7 @@ fn main() {
                                    // (the C compiler's own default applies).
     let mut opt_level: Option<String> = None;
     let mut nostdinc = false; // strip system include paths (orthogonal flag)
-    let mut c23 = false; // -std=c23: opt-in C23 source dialect (default C17)
+    let mut c23 = true; // C23 source dialect is the default; -std=c17 opts out
     let mut no_comments = false; // readability comments in generated C (on by default)
     let mut tuzo_map = false; // -np-map: emit a .tuzo.map sidecar source map
     let mut shared = false; // dynamic library output (-shared/-dynamiclib)
@@ -2189,6 +2239,9 @@ fn main() {
         let (normalized, inline_val) = split_flag_value(&args[i]);
         if normalized == "-rewrite-tuzo" {
             mode = "rewrite";
+            i += 1;
+        } else if normalized == "-emit-tuir" {
+            mode = "tuir";
             i += 1;
         } else if normalized == "-fno-tuzo-arc" {
             no_arc = true;
@@ -2643,8 +2696,9 @@ fn main() {
     // preprocessor, so it needs the same program and target arch.
     pipeline.c_cc = cc.clone();
     pipeline.c_arch = arch.clone();
-    // C23 source dialect (default off, see contract D3). The parser decides the
-    // target's BITINT_MAXWIDTH from the same `-arch` handed to the probe.
+    // C23 source dialect (the default since 2026-11-14; `-std=c17` opts out).
+    // The parser decides the target's BITINT_MAXWIDTH from the same `-arch`
+    // handed to the probe.
     pipeline.c23 = c23;
     // Escape hatch, same spirit as `$TUZO_CC`: skip the probe entirely (no
     // compiler is spawned, no header is read). The parser then falls back to
@@ -2659,6 +2713,59 @@ fn main() {
     // `-np-map` (plan 阶段 4): the pipeline extracts the sidecar from the final
     // generated C; the CLI decides where (and whether) it lands on disk.
     pipeline.tuzo_map = tuzo_map || mode != "rewrite";
+
+    if mode == "tuir" {
+        let analysis = pipeline.analyze_document(&source, &input_path);
+        if analysis
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.severity == tuzo_cst::diagnostic::Severity::Error)
+        {
+            eprintln!(
+                "{}",
+                tuzo_cst::diagnostic::render_plain(&analysis.diagnostics)
+            );
+            std::process::exit(1);
+        }
+        let Some(ast) = analysis.ast else {
+            eprintln!("error: front end did not produce an AST");
+            std::process::exit(1);
+        };
+        let module = match build_tuir_module(&ast) {
+            Ok(module) => module,
+            Err(errors) => {
+                for error in errors {
+                    eprintln!("{}", error);
+                }
+                std::process::exit(1);
+            }
+        };
+        let text = match print_text(&module, None) {
+            Ok(text) => text,
+            Err(errors) => {
+                for error in errors {
+                    eprintln!("{}", error);
+                }
+                std::process::exit(1);
+            }
+        };
+        let output_path = output.unwrap_or_else(|| {
+            Path::new(&input_path)
+                .with_extension("tuir")
+                .display()
+                .to_string()
+        });
+        if let Some(parent) = Path::new(&output_path).parent() {
+            if !parent.as_os_str().is_empty() {
+                let _ = fs::create_dir_all(parent);
+            }
+        }
+        if let Err(error) = fs::write(&output_path, text) {
+            eprintln!("error: cannot write {}: {}", output_path, error);
+            std::process::exit(1);
+        }
+        return;
+    }
 
     let c_code = match pipeline.transpile(&source, &input_path) {
         Ok(code) => code,
@@ -2849,6 +2956,7 @@ fn main() {
                 opt_level.as_deref(),
                 dead_strip,
                 eh_checked,
+                c23,
                 compile_source_map.as_ref(),
                 &pipeline.last_source_contents,
                 compile_sidecar_path.as_deref(),
@@ -2923,6 +3031,7 @@ fn main() {
                 opt_level.as_deref(),
                 dead_strip,
                 eh_checked,
+                c23,
                 compile_source_map.as_ref(),
                 &pipeline.last_source_contents,
                 compile_sidecar_path.as_deref(),
@@ -2937,8 +3046,8 @@ fn main() {
 #[cfg(test)]
 mod clang_diagnostic_mapping_tests {
     use super::*;
-    use tuzo_cst::source_map_file::{ColumnMapping, GeneratedArtifact, SourceEntry};
     use std::process::Stdio;
+    use tuzo_cst::source_map_file::{ColumnMapping, GeneratedArtifact, SourceEntry};
 
     #[test]
     fn clang_columns_count_utf8_bytes_and_reject_non_boundary_offsets() {
@@ -3017,6 +3126,11 @@ mod clang_diagnostic_mapping_tests {
         assert_eq!(
             remap_clang_diagnostics(diagnostics, c_text, &ambiguous, &sources),
             diagnostics
+        );
+        let colored = "\x1b[1msource.tuzo:40:10: \x1b[0m\x1b[1;35mwarning: \x1b[0mbad\n";
+        assert_eq!(
+            remap_clang_diagnostics(colored, c_text, &map, &sources),
+            "\x1b[1msource.tuzo:1:15: \x1b[0m\x1b[1;35mwarning: \x1b[0mbad\n"
         );
     }
 

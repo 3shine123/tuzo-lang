@@ -91,6 +91,12 @@ fn alignof_accepts_the_standard_spelling() {
 }
 
 #[test]
+fn c23_unprefixed_alignas_and_alignof_are_keywords() {
+    assert_accepted("alignas(16) int a; int f(void) { return (int)alignof(double); }");
+    assert_rejected("alignas(3) int x;", "not a power of 2");
+}
+
+#[test]
 fn alignas_rejects_typedefs_and_functions() {
     assert_rejected(
         "_Alignas(8) typedef int T;",

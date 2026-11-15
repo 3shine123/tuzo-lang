@@ -1922,6 +1922,7 @@ impl Elaborator {
                 is_static,
                 is_extern,
                 is_const,
+                is_constexpr,
                 is_block_qual,
                 is_weak,
                 ..
@@ -1951,6 +1952,7 @@ impl Elaborator {
                         is_static: *is_static,
                         is_extern: *is_extern,
                         is_const: *is_const,
+                        is_constexpr: *is_constexpr,
                         is_block_qual: *is_block_qual,
                         is_weak: *is_weak,
                         next: None,
@@ -2010,6 +2012,7 @@ impl Elaborator {
                             is_static: *is_static,
                             is_extern: *is_extern,
                             is_const: *is_const,
+                            is_constexpr: *is_constexpr,
                             is_block_qual: *is_block_qual,
                             is_weak: *is_weak,
                             next: chain_head.take(),
@@ -2306,13 +2309,21 @@ impl Elaborator {
                 }
             }
             CstDeclData::Ivar {
-                ivar_type, is_weak, ..
+                ivar_type,
+                name_span,
+                is_weak,
+                initializer,
+                ..
             } => {
                 let ivar_sym = cd
                     .name
                     .as_ref()
                     .and_then(|n| self.symtab.as_ref()?.lookup(n))
                     .map(|s| s.name.clone());
+                let converted_init = initializer
+                    .as_deref()
+                    .and_then(|e| self.convert_expr(e))
+                    .map(Box::new);
                 AstDecl {
                     kind: AstDeclKind::Ivar,
                     line,
@@ -2320,11 +2331,13 @@ impl Elaborator {
                     name: cd.name.clone(),
                     data: AstDeclData::Ivar {
                         ivar_sym,
+                        name_span: *name_span,
                         ivar_type: ivar_type
                             .as_ref()
                             .and_then(|t| self.convert_type(t))
                             .map(Box::new),
                         is_weak: *is_weak,
+                        initializer: converted_init,
                     },
                     attributes: cd.attributes.clone(),
                     std_attributes: cd.std_attributes.clone(),

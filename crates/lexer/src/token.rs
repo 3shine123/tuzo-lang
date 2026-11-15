@@ -224,12 +224,21 @@ pub enum KeywordKind {
     /// C11 `_Generic` generic selection (§6.5.1).
     Generic,
     /// C23 bit-precise integer keyword `_BitInt` (ISO/IEC 9899:2024 6.7.3.1).
-    /// Only classified as a keyword in the opt-in C23 dialect; in the default
-    /// C17-compatible mode `_BitInt` stays an ordinary identifier.
+    /// Only classified as a keyword in the C23 dialect (the default); under
+    /// `-std=c17` `_BitInt` stays an ordinary identifier.
     BitInt,
     /// C23 predefined constant `nullptr` (ISO/IEC 9899:2024 6.4.4.6). Also
-    /// C23-only: in the default dialect it remains an ordinary identifier.
+    /// C23-only: under `-std=c17` it remains an ordinary identifier.
     Nullptr,
+    /// C23 `constexpr` storage-class specifier (ISO/IEC 9899:2024 6.7.1).
+    /// C23-only, like `_BitInt`: in C17 it stays a legal identifier.
+    Constexpr,
+    /// C23 `typeof_unqual` type specifier (ISO/IEC 9899:2024 6.7.3.6), plus
+    /// the `__typeof_unqual` / `__typeof_unqual__` spellings. C23-only: the
+    /// plain spelling stays an ordinary identifier in C17. (Clang also accepts
+    /// the double-underscore forms as C17 extensions, but they are reserved
+    /// names and Tuzo keeps its C17 baseline unchanged.)
+    TypeofUnqual,
 
     None,
 }

@@ -4906,6 +4906,11 @@ __attribute__((weak)) int tuzo_async_state_sumAsync_(NPTask * __tuzo_task) {
 #line 197 "baremetal_test.tuzo"
                     __tuzo_task->result = (void *)(unsigned long)(r + __tuzo_f->v);
 #line 197 "baremetal_test.tuzo"
+                    if (__tuzo_eh_flag == 1) {
+#line 197 "baremetal_test.tuzo"
+                        tuzo_task_fail(__tuzo_task, (struct NPObject *)__tuzo_eh_val);
+                    }
+#line 197 "baremetal_test.tuzo"
                     __tuzo_task->state = -1;
 #line 197 "baremetal_test.tuzo"
                     return 1;

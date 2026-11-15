@@ -111,6 +111,6 @@ fn malformed_c23_literals_are_diagnosed() {
 fn c23_literals_need_the_c23_dialect() {
     for src in ["int a = 0b1010;", "int a = 1'000;", "char c = u8'a';"] {
         let (_, has_error, _) = parse(src, false);
-        assert!(has_error, "default dialect must reject: {src}");
+        assert!(has_error, "the C17 dialect must reject: {src}");
     }
 }

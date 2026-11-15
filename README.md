@@ -25,7 +25,7 @@
 
 ## **Overview**
 
-> **Tuzo = Objective-C 语法 + C++ 式静态编译（转译为 C99）+ ARC。** 动态派发的缺席是特性而非缺失：所有消息在编译期解析为 vtable 槽位，`id` 上的鸭子派发靠**全程序统一 vtable 布局**实现。
+> **Tuzo = Objective-C syntax + C++-style static compilation (transpiled to C99) + ARC.** The absence of dynamic dispatch is a feature, not a limitation: every message is resolved to a vtable slot at compile time, and duck typing on `id` works through a **whole-program uniform vtable layout**.
 
 Tuzo is a **purely static** Objective-C dialect with strong C interoperability. Tuzo source is transpiled to C99, then compiled to native machine code by Clang. It aims to preserve familiar C syntax and behavior while adding deliberate language features where they provide value. No runtime message forwarding, no GC pauses, no JIT warm-up — all method dispatch, memory management, and polymorphism are resolved at compile time. It currently works — there are games and tools running in it. If you find it interesting, feel free to give it a try.
 
@@ -114,7 +114,7 @@ This installs:
 - **headers** → `<prefix>/include/`
 - **system headers** → `/usr/local/include/{Foundation,tuzo}/` (needs write permission; skip with `sudo` or pass a second arg like `./install.sh /opt/tuzo ~/include`)
 
-The installer auto-detects your language (中文 / English).
+The installer auto-detects your language (Chinese / English).
 
 Alternatively, download a prebuilt release archive (`tuzo-<platform>.tar.gz` or `.zip`) from the releases page, extract it, and run the `install.sh` inside:
 
@@ -296,9 +296,10 @@ cargo build -p tuzo-lsp           # → target/debug/tuzo-lsp
 tuzo-lsp --include include        # speaks LSP over stdin/stdout
 ```
 
-One analysis run per edit feeds everything: diagnostics are published, and the
-symbol index behind the outline, definition, hover and completion requests
-answers from the *same* AST — a request never re-parses your buffer. Definition
+Edits are debounced and coalesced, and a text-hash cache reuses an analysis
+when the document returns to previously analyzed text. Each completed analysis
+feeds diagnostics and the symbol index behind outline, definition, hover and
+completion from the *same* AST — a request never re-parses your buffer. Definition
 resolves the name under the cursor (a whole selector like `setObject:atIndex:`
 counts as one name) and returns every declaration of it, including ones in an
 imported header, so `NPString` in your code jumps into
@@ -355,10 +356,9 @@ Scope today: the lifecycle handshake, incremental document sync
 (`didOpen`/`didChange`/`didClose` → `publishDiagnostics`),
 `textDocument/documentSymbol`, `textDocument/definition`, `textDocument/hover`,
 `textDocument/completion` (global names plus receiver members; protocol members
-for `id<P>` and generic argument substitution are not in yet) and
-`textDocument/signatureHelp`, with **incremental** document sync (the client
-sends changed ranges, not the whole buffer). Rename and ARC-only diagnostics are
-not in yet.
+for `id<P>` and generic argument substitution are not in yet),
+`textDocument/signatureHelp`, rename and reference lookup. Analyses are
+coalesced after edits; workspace folders and ARC-only diagnostics are not in yet.
 
 ### VS Code
 
@@ -366,9 +366,10 @@ The bundled extension (`.vscode/extensions/tuzo-lang-support`) adds syntax
 highlighting **and** the language client: it spawns `tuzo-lsp` and renders the
 diagnostics as squiggles in the editor, fills the Outline view and the
 breadcrumb bar, answers Go to Definition, shows hovers with the declaration's
-source text, completes both global names and receiver members, and shows the
-signature of the call you are in. Try it in a throwaway window (nothing is
-installed into your own setup):
+source text, completes both global names and receiver members, shows call
+signatures, supports rename/references, and applies semantic classifications
+(including deprecated-symbol strikethrough). Try it in a throwaway window
+(nothing is installed into your own setup):
 
 ```bash
 ./tools/run-vscode-extension.sh                 # this repository
@@ -432,6 +433,31 @@ line.
 ---
 
 ## Language Features
+
+#### C23 Source Dialect
+
+C23 is the default source dialect; use `-std=c17` to opt into the C17-compatible frontend. Tuzo currently implements selected C23 syntax and semantics, not the entire standard. Supported slices include structured standard attributes, `_BitInt(N)`, `nullptr`, fixed-underlying-type enums, binary literals and digit separators, `u8` character constants, `#elifdef`/`#elifndef`, `constexpr`, and `typeof_unqual`. Attributes are semantically parsed and regenerated as canonical C23; `packed` and `aligned` participate in layout. Some attribute semantics, exact `constexpr` value/representability rules, complete target-aware ABI/layout, and TUIR support remain incomplete. The capability matrix records evidence and boundaries: `docs/plans/c_frontend_capability_matrix.md`.
+
+#### `autotype` Static Type Deduction
+
+`autotype` deduces a declaration's static type from its initializer or, for eligible instance methods, from the method's value-return expressions. It is distinct from C's `auto` storage-class specifier.
+
+```tuzo
+@interface Counter : NPObject {
+    autotype _value = 41;
+}
+- (autotype)value;
+@end
+
+@implementation Counter
+- (autotype)value { return _value; }
+@end
+
+autotype counter = [[Counter alloc] init];
+autotype value = [counter value];
+```
+
+It supports initialized locals and `for` declarations, initialized instance fields, file-scope `static` fields, and eligible non-virtual instance method returns. Field initializers execute during allocation; constructor assignments do not infer a field's type. Fields need initializers, and method return expressions must resolve consistently. Recursive, virtual, protocol, class-method, and interface-only return deduction remain unsupported. See `docs/plans/autotype_design.md` and `tests/golden/60_autotype/`.
 
 ### Class System
 
@@ -668,10 +694,15 @@ Tuzo adds features on top of Objective-C syntax that ObjC itself doesn't have.
 - **Sets (`NPSet` / `NPMutableSet` / `NPOrderedSet`)** — hash-bucket set containers in the Foundation library (unique elements, `containsObject:` / `anyObject` / `setWithObjects:count:`), with `NPOrderedSet` preserving insertion order; all container methods dispatch through the static vtable, so they are safe across TUs.
 - **Native bare-metal support (`-ffreestanding`)** — compiles to self-contained C with no libc, no Foundation, no TLS; `@try/@catch` uses `__builtin_setjmp/longjmp`, and a zero-boilerplate `runtime_freestanding.c` provides the bump allocator, `TUZO_CLASS_$_tuzo_root`, exception state, and `memcpy`.
 - **C interoperability** — `@protocol` + conformance, `@property` + `@synthesize`, `instancetype`, `@public` ivars, dot syntax, structs + function pointers, inline asm, C-style casts.
-- **Typed `@catch`** — catch arms match via `__tuzo_eh_isa` (isKindOf: superclass-chain semantics, like ObjC): a parent-class arm catches subclass instances, and the first matching arm consumes the exception so later arms never double-catch.
+- **Typed `@catch`** — catch arms match through the isa superclass chain: a parent-class arm catches subclass instances, and the first matching arm consumes the exception so later arms never double-catch.
+- **C23 deprecation styling and semantic highlighting** — the VS Code grammar uses Tuzo/C semantic classifications; `[[deprecated]]` declarations render with strikethrough, while digit separators remain numeric tokens instead of misclassifying the line as a string or character literal.
 - **ARC fixes** — scope-stack model no longer releases parent-scope variables at nested scope end; `for`-init object hoisting stops leaks and invalid `for` headers.
 - **`@noarc` block** — block-level MRC: in ARC mode, manual `retain`/`release`/`dealloc`/`autorelease` inside `@noarc { }` is allowed; the block-level analogue of `-fno-tuzo-arc` and clang's `-fno-objc-arc`.
 - **`__attribute__` pass-through + `-backend`** — full support for C `__attribute__((...))` and all `__`-prefixed C predefined identifiers (`__FILE__`, `__LINE__`, `__builtin_*`, `__extension__`, `__typeof__`, `__alignof__`, ...); the `-backend` flag controls which compiler-specific attributes are allowed.
+- **C23 frontend slices** — C23 is the default source dialect. Implemented slices include structured `[[...]]` attributes (with `packed`/`aligned` layout support), `_BitInt(N)`, `nullptr`, fixed-underlying-type enums, binary literals, digit separators, `u8` character constants, `#elifdef`/`#elifndef`, `constexpr`, and `typeof_unqual`. This is not a claim of complete C23 conformance: several attribute semantics, exact `constexpr` representability/value rules, target-aware ABI/layout, and the TUIR contract remain open; see `docs/plans/c_frontend_capability_matrix.md`.
+- **`autotype` static deduction** — locals, `for` initializers, initialized instance fields, file-scope `static` fields, and eligible non-virtual instance method returns are resolved before ARC. Field initializers run for each allocation; method returns are deduced from return expressions. It does not infer from later constructor assignments, and fields require initializers; details and boundaries are in `docs/plans/autotype_design.md`.
+- **Async task spawning and suspension** — `+[NPTask spawn:]` enqueues an async block and returns an explicitly owned task handle; awaiting joins and consumes it. Hosted checked-EH builds suspend on per-task stacks, so execution resumes at the `await` expression. This is unstructured task spawning: scope exit does not join/dispose, and task groups/cancellation remain out of scope.
+- **Source-level debugging** — versioned `.tuzo.map` sidecars support `tuzoc map` and the LLDB commands `tuzo-breakpoint`, `tuzo-vars`, `tuzo-next`, `tuzo-step`, `tuzo-step-expr`, `tuzo-where`, and `tuzo-async`, including multi-TU maps and async resume locations. See `docs/plans/source_locations_debug_lsp_plan.md`.
 
 ### for-in Enumeration
 
@@ -759,9 +790,8 @@ An async method declares the modifier with its **business return type** — `asy
 @end
 
 int main() {
-    // v1 rule 3: blockOn: is the only sync→async bridge — a bare async call
-    // is an error everywhere (rule 2). The receiver lives inside the block
-    // (block thunks capture params + self until the stage-3 spawn work).
+    // blockOn: is the synchronous-to-async bridge. Explicit spawn is also
+    // available when the caller needs to retain a task handle.
     [NPTask blockOn:async ^ void {
         Fetcher *f = [[Fetcher alloc] init];
         await [f runAll];             // rule 2: an async call MUST be awaited
@@ -773,11 +803,11 @@ int main() {
 Design rules:
 
 - **`async` takes the business type directly** — `async int` / `async void` / `async NPString *`. The legacy `(async NPTask<T>)` spelling is rejected with a migration error; a bare `- (NPTask<int>)load` remains an *ordinary synchronous* method that merely returns a task object.
-- **Signatures declare, the checker enforces** — `await` without the modifier → error. A body with no `await` is legal (Async Semantics v1 rule 1: `async` means *may* suspend — cache hits and sync protocol impls are normal; see `docs/plans/async_semantics_v1.md`). **A call to an async method has exactly one form: `await [f x]`** (rule 2) — a bare async call is a checker error in every position (statement, expression, cast-to-void discard, return, and from sync methods): no "bare call creates a task", no statement-position auto-drive, no sync blocking wrapper. The only sync→async bridge is `+[NPTask blockOn:<async block>]` (rule 3); `await` is the only blocking drive.
+- **Signatures declare, the checker enforces** — `await` without the modifier → error. A body with no `await` is legal (Async Semantics v1 rule 1: `async` means *may* suspend — cache hits and sync protocol impls are normal; see `docs/plans/async_semantics_v1.md`). A call to an async method must be awaited or explicitly spawned; bare discarded async calls are errors. `+[NPTask blockOn:<async block>]` remains the synchronous-to-async bridge, while `+[NPTask spawn:<async block>]` creates an explicitly owned task handle.
 - **`await` lowers to a state machine** — the body is split at suspension points into a `switch(task->state)` driver over a heap `NPTask`; locals that survive a suspension are lifted into a per-method frame struct.
 - **Inside a message send, `await` must be parenthesized** — an argument is `[self wrap:(await [self load:4])]`, a receiver is `[(await [self box:2]) value]`. A bare `[self wrap:await [self load:4]]` is a parse error (with a fix-it): unparenthesized, it reads like Swift's await-over-the-whole-chain, and Tuzo deliberately defines no precedence for it. Selector position (`[task await]`) and C identifiers named `await` are unaffected; cast/grouping parens are fine — `(int)(await [self load:3])` drives the task first, then converts.
 - **Errors are plain Objective-C-style EH** — a failable async method annotates `throws(ErrType *)` (documentation-level, the same spelling as the sync side); callers handle failures with ordinary `@try/@catch`; an unhandled failure aborts loudly. A mere suspension never fires `@finally` — a failed await does. (Checked EH backend, the default.)
-- A cooperative single-thread scheduler (`tuzo_sched_run`) and I/O integration are planned as the next milestone.
+- Hosted checked-EH tasks suspend on per-task stacks; legacy EH and freestanding builds use the synchronous M2 driver. Timer scheduling is available through `NPRunLoop` in hosted builds; freestanding hosts provide a clock and pump the scheduler explicitly. General I/O integration and task groups/cancellation remain out of scope.
 
 ### Switch Pattern Matching (`case` patterns)
 
@@ -1412,7 +1442,7 @@ The body's awaits decide the truth, and the checker reconciles both directions:
 
 - The modifier is part of the signature: `@interface` and `@implementation` must agree — `'async' modifier mismatch on 'compute:': the @interface and @implementation disagree — the modifier is part of the method signature`. Header-only `@interface` methods are exempt (cross-TU safety).
 - `async` takes the business type directly (`async int` / `async NPString *` / `async void`); the legacy `(async NPTask<T>)` spelling produces a migration error (see `tests/negative/async_nptask_*.tuzo`).
-- Task handles are not user-capturable under v1: `NPTask<T> *t = [f compute];` is an error (rule 2 removed "bare call creates a task"); handles will be born only at the explicit `+[NPTask spawn:…]` (stage 3, planned). `await` remains the only way to read a result, and awaiting the same task twice is legal (the result is cached).
+- Task handles are created explicitly with `+[NPTask spawn:…]`, not by calling an async method bare. A held handle may be awaited repeatedly (the result is cached) and is released with `tuzo_task_dispose`; `await [NPTask spawn:…]` joins and consumes the handle. Scope exit does not join or dispose an unawaited task.
 - `NPTask` is a reserved class name.
 - **One bridge, no entry positions** — `[NPTask blockOn:async ^ void { … }]` pumps an async block to completion at the call site (lowered to `tuzo_task_await`); it is the only sync→async path, in `main`, sync methods, and freestanding code alike. The old statement-position entry (`[f runAll];` auto-drive, statement-position `[t start];`) is gone — a statement-position `[t start];` now merely enqueues, and bare task-yielding statements are checker errors. There is still no pump at `main`'s exit — ARC's scope-end release lands later.
 
@@ -1620,8 +1650,9 @@ Options:
   -ftuzo-arc        Enable ARC (default)
   -fno-tuzo-arc     Disable ARC (manual MRC mode)
   -fno-checker      Skip type checking
-  -std=<dialect>    Source dialect: c23 enables C23-only syntax (_BitInt, attributes);
-                    default c17-oriented (does not change C compiler flags)
+  -std=<dialect>    Source dialect: c23 (default) enables C23-only syntax
+                    (_BitInt, attributes, nullptr, constexpr, ...); c17 opts back
+                    into the C17-compatible front end
   -eh <mode>        Exception backend: checked (default) or legacy (alias sjlj)
   -ffreestanding    Bare-metal/freestanding output (no libc, no TLS)
   -backend <mode>   C compiler backend: clang (default), ptuzoble, or gcc

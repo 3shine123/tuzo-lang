@@ -1,0 +1,12 @@
+int add(int a, int b) {
+    return a + b;
+}
+
+int main(void) {
+    int value = 2 + 3;
+    if (value == 5) {
+        return 0;
+    } else {
+        return 1;
+    }
+}

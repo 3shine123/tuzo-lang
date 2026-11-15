@@ -1,6 +1,6 @@
 //! C23 `_BitInt(N)` survives the whole pipeline: the type keeps its width in
 //! the generated C (there is no C99 equivalent, so emission is explicit
-//! passthrough) and the C23 dialect stays opt-in.
+//! passthrough) and `-std=c17` still opts out of the dialect.
 //!
 //! Codegen's method metadata is a process-global `OnceLock`, so the emission
 //! fixture is transpiled once.
@@ -68,8 +68,10 @@ int main(void) {
 }
 
 #[test]
-fn default_dialect_does_not_accept_bitint_types() {
-    let errors = Pipeline::new()
+fn c17_dialect_does_not_accept_bitint_types() {
+    let mut pipeline = Pipeline::new();
+    pipeline.c23 = false;
+    let errors = pipeline
         .analyze(
             "int main(void) { _BitInt(17) a = 0; return (int)a; }",
             "c17.tuzo",
@@ -80,7 +82,7 @@ fn default_dialect_does_not_accept_bitint_types() {
         .collect::<Vec<_>>();
     assert!(
         !errors.is_empty(),
-        "`_BitInt` must stay an ordinary identifier without -std=c23"
+        "`_BitInt` must stay an ordinary identifier under -std=c17"
     );
 }
 

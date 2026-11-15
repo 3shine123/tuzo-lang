@@ -15,12 +15,14 @@
 //      （throws 注解 5.6 声明位、async/await 5.7 与整个 5.10 为 tuzo
 //      专属，已删；
 //       @try/@throw/@catch 语句位是 ObjC 原生，保留）
+//   §6 C23 × ObjC 大混编（与 .tuzo §6 逐行对应；§6.10 autotype/泛型/
+//      switch 模式/@defer 为 tuzo 专属，此版无）
 //   1.19 外部汇编依赖 tests/full_syntax_test.s，此处不链 .s，已删（.tuzo
 //   版覆盖）
 //
-// 编译（真 clang）：
-//   clang -fobjc-arc -framework Foundation tests/full_syntax_test.m -o /tmp/fst
-//   && /tmp/fst
+// 编译（真 clang；§6 用到 C23，需 -std=gnu2x）：
+//   clang -std=gnu2x -fobjc-arc -framework Foundation \
+//       tests/full_syntax_test.m -o /tmp/fst && /tmp/fst
 // 预期：exit=0，输出确定（NSLog 行带时间戳前缀，其余行无地址/时序依赖）。
 #import <Foundation/Foundation.h>
 #include <stdarg.h>
@@ -96,7 +98,7 @@ static int fs_format_fn(const char *fmt, ...) {
 
 static void sec1_c_superset(void) {
     printf("== §1 C superset ==\n");
-
+    
     // 逗号声明符列表：指针逐声明符
     int x1 = 10, x2 = 20;
     int *pa = &x1, *pb = &x2;
@@ -893,6 +895,107 @@ after:
 
 // （§5.10 已整节删：async × throws × 消息内 await 是 tuzo 专属）
 
+// ═══════════════════════════════════════════════════════════════════
+// §6  C23 × ObjC 大混编：constexpr / typeof_unqual / _BitInt / nullptr /
+//     [[属性]] / 固定底层类型 enum / 二进字面量 / 数字分隔符 / _Generic
+//     （与 full_syntax_test.tuzo 的 §6 逐行对应；§6.10 为 tuzo 专属）
+// ═══════════════════════════════════════════════════════════════════
+
+constexpr int kFsSlots = 3;
+constexpr unsigned long kFsMask = 0xFFUL;
+enum FsC23Kind : unsigned char { FS_C23_A = 1, FS_C23_B = 2 };
+
+typedef struct [[gnu::packed]] FsC23Packed {
+    char c;
+    int i;
+} FsC23Packed;
+
+alignas(64) static int fs_c23_aligned = 7;
+[[maybe_unused]] static int fs_c23_unused = 0;
+
+struct FsC23Record {
+    int serial;
+    FsC23Packed packed;
+    bool active;
+};
+
+static_assert(sizeof(FsC23Packed) == 5, "packed layout is part of the ABI");
+static_assert(kFsSlots == 3, "constexpr is a constant expression");
+
+static int fs_c23_sum(int n) {
+    int acc = 0;
+    for (int i = 0; i < n; i++) {
+        acc += i;
+    }
+    return acc;
+}
+
+static int fs_c23_echo(typeof_unqual(const int) v) { return v; }
+
+@interface FsC23Store : NSObject {
+  @public
+    struct FsC23Record _record;
+}
+- (int)score;
+- (int)isNull:(NSObject *)obj;
+- (int)kindOf:(enum FsC23Kind)kind;
+@end
+
+@implementation FsC23Store
+- (int)score {
+    [[maybe_unused]] int tentative = 1;
+    typeof_unqual(const int) local = 3;
+    _BitInt(12) small = 5;
+    constexpr int blockConst = 2;
+    static_assert(kFsSlots == 3, "block-scope constexpr is usable");
+    bool ok = true;
+    int binary = 0b1010;
+    int big = 1'000;
+    int picked = _Generic(local, int: 10, default: 0);
+    int total = fs_c23_sum(kFsSlots) + fs_c23_echo(4);
+    total += (int)(kFsMask & 0x0Fu);
+    total += (int)small + tentative + blockConst;
+    total += ok ? binary + big : 0;
+    return total + picked;
+}
+- (int)isNull:(NSObject *)obj {
+    return obj == nullptr ? 1 : 0;
+}
+- (int)kindOf:(enum FsC23Kind)kind {
+    return (int)kind == FS_C23_B ? 20 : 0;
+}
+@end
+
+static void sec6_c23_mixed(void) {
+    printf("== §6 C23 mixed ==\n");
+
+    FsC23Store *store = [[FsC23Store alloc] init];
+    // 路径形式的嵌套指定初始化器（`.packed.c`）：与 .tuzo 保持同一形态
+    struct FsC23Record rec = {.serial = 9, .packed.c = 'z', .packed.i = 42, .active = true};
+    store->_record = rec;
+
+    int score = [store score];
+    int nullSelf = [store isNull:store];
+    int nullNil = [store isNull:nil];
+    int kind = [store kindOf:FS_C23_B];
+    printf("6.1 c23 score=%d null=%d/%d kind=%d\n", score, nullSelf, nullNil, kind);
+
+    printf("6.2 c23 layout=%zu align=%zu rec=%d%c%d active=%d\n",
+           sizeof(FsC23Packed), _Alignof(FsC23Packed),
+           store->_record.serial, store->_record.packed.c, store->_record.packed.i,
+           store->_record.active);
+
+    constexpr int kLocal = kFsSlots + 2;
+    typeof(score) copy = score + kLocal;
+    int picked = _Generic(copy, int: 1, default: 0);
+    int mask = (int)(kFsMask ^ 0xFFUL);
+    printf("6.3 c23 expr=%d generic=%d mask=%d binary=%d sep=%d\n",
+           copy, picked, mask, 0b101, 1'234);
+    printf("6.4 c23 aligned=%d unused=%d\n", fs_c23_aligned, fs_c23_unused);
+}
+
+// （§6.10 已整节删：autotype/泛型特化/switch 模式绑定/@defer 是 tuzo 专属）
+
 // ─── main ─────────────────────────────────────────────────────────
 int main(void) {
     sec1_c_superset();
@@ -900,6 +1003,7 @@ int main(void) {
     sec3_expressions();
     sec4_control_runtime();
     sec5_misc();
+    sec6_c23_mixed();
     printf("ALL SECTIONS DONE\n");
     return 0;
 }

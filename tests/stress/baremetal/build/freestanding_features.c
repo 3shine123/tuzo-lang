@@ -2246,6 +2246,11 @@ __attribute__((weak)) int tuzo_async_state_tickAsync_(NPTask * __tuzo_task) {
 #line 131 "freestanding_features.tuzo"
                     __tuzo_task->result = (void *)(unsigned long)(__tuzo_f->v + step);
 #line 131 "freestanding_features.tuzo"
+                    if (__tuzo_eh_flag == 1) {
+#line 131 "freestanding_features.tuzo"
+                        tuzo_task_fail(__tuzo_task, (struct NPObject *)__tuzo_eh_val);
+                    }
+#line 131 "freestanding_features.tuzo"
                     __tuzo_task->state = -1;
 #line 131 "freestanding_features.tuzo"
                     return 1;
@@ -2285,6 +2290,11 @@ __attribute__((weak)) int tuzo_async_state_stepAsync(NPTask * __tuzo_task) {
                 {
 #line 133 "freestanding_features.tuzo"
                     __tuzo_task->result = (void *)(unsigned long)100;
+#line 133 "freestanding_features.tuzo"
+                    if (__tuzo_eh_flag == 1) {
+#line 133 "freestanding_features.tuzo"
+                        tuzo_task_fail(__tuzo_task, (struct NPObject *)__tuzo_eh_val);
+                    }
 #line 133 "freestanding_features.tuzo"
                     __tuzo_task->state = -1;
 #line 133 "freestanding_features.tuzo"

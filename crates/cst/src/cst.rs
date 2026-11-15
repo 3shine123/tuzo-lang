@@ -682,6 +682,12 @@ pub enum CstDeclData {
         is_static: bool,
         is_extern: bool,
         is_const: bool,
+        /// C23 `constexpr` storage-class specifier (ISO/IEC 9899:2024 6.7.1).
+        /// The object is implicitly const; unlike `const` alone it must have a
+        /// constant initializer and its value is usable in constant
+        /// expressions. C23-only: under `-std=c17` the keyword is an
+        /// ordinary identifier.
+        is_constexpr: bool,
         is_block_qual: bool,
         is_weak: bool,
     },
@@ -751,8 +757,16 @@ pub enum CstDeclData {
     },
     Ivar {
         ivar_type: Option<Box<CstType>>,
+        /// The declared name's own span (see [`CstDeclData::Variable`]). An
+        /// ivar's name rides the type for block/function-pointer declarators,
+        /// so that shape leaves it `None`.
+        name_span: Option<SourceSpan>,
         iboutlet: bool,
         is_weak: bool,
+        /// Default-value expression (`autotype _value = 41;`). Runs on the
+        /// fresh zeroed instance from `tuzo_alloc`, never as a static
+        /// initializer, so it may be an arbitrary expression.
+        initializer: Option<Box<CstExpr>>,
     },
     Method {
         is_class_method: bool,

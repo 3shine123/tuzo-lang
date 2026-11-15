@@ -7,11 +7,17 @@
 //!   still configures every file.
 //! - **`compile_flags.txt`** — one flag per line, applied to every document.
 //!   The simpler file, for projects whose flags do not vary per file.
+//! - **`tuzoc.flags`** — tuzoc's own per-directory flags (the golden-test
+//!   convention, whitespace-separated). Read because it *is* the project's
+//!   statement of how the directory builds: a directory that pins `-std=c17`
+//!   or adds `-I` must analyze the same way, or the editor would disagree with
+//!   the build.
 //!
-//! Both are searched from the document's directory upwards, stopping at the
+//! All three are searched from the document's directory upwards, stopping at the
 //! workspace root the client gave us (so a nested project does not pick up its
 //! parent's file by accident). `compile_commands.json` wins in a directory that
-//! has both.
+//! has it; `tuzoc.flags` wins over `compile_flags.txt` there, being the
+//! tuzoc-specific statement.
 //!
 //! Flags are read with [`crate::apply_flags`] — the same parser as the server's
 //! own command line — so `-fno-tuzo-arc` means one thing everywhere. A database
@@ -35,8 +41,9 @@ pub struct ConfigFlags {
     pub no_checker: bool,
     /// `Some(true)` = `-eh checked`, `Some(false)` = a legacy backend.
     pub eh_checked: Option<bool>,
-    /// `-std=c23` in the project file.
-    pub c23: bool,
+    /// `Some(true)` = `-std=c23`, `Some(false)` = `-std=c17`; `None` = the
+    /// project file does not pick a dialect, so the server's choice stands.
+    pub c23: Option<bool>,
 }
 
 impl ConfigFlags {
@@ -49,7 +56,11 @@ impl ConfigFlags {
         options.search_dirs.extend(self.search_dirs.iter().cloned());
         options.no_arc |= self.no_arc;
         options.no_checker |= self.no_checker;
-        options.c23 |= self.c23;
+        // Both ends of the dialect are meaningful (`-std=c17` must be able to
+        // turn the C23 default off), so only an explicit choice overrides.
+        if let Some(c23) = self.c23 {
+            options.c23 = c23;
+        }
         if let Some(eh_checked) = self.eh_checked {
             options.eh_checked = eh_checked;
         }
@@ -103,9 +114,13 @@ impl ConfigCache {
                         no_arc: options.no_arc,
                         no_checker: options.no_checker,
                         eh_checked: Some(options.eh_checked),
-                        c23: options.c23,
+                        c23: picks_dialect(&entry.arguments).then_some(options.c23),
                     });
                 }
+            }
+            let flags_file = directory.join("tuzoc.flags");
+            if let Some(flags) = self.tuzoc_flags_file(&flags_file) {
+                return Some(flags);
             }
             let flags_file = directory.join("compile_flags.txt");
             if let Some(flags) = self.flags_file(&flags_file) {
@@ -128,6 +143,38 @@ impl ConfigCache {
         self.databases
             .insert(path.to_path_buf(), (modified, entries.clone()));
         Some(entries)
+    }
+
+    /// Read a `tuzoc.flags`: tuzoc's own per-directory flags, whitespace
+    /// separated (`test_all.py` passes the file through `str.split()`, so one
+    /// line may hold several flags — the same rule here). `#` starts a comment.
+    ///
+    /// An empty file says nothing, exactly like a comment-only
+    /// `compile_flags.txt`.
+    fn tuzoc_flags_file(&self, path: &Path) -> Option<ConfigFlags> {
+        let text = std::fs::read_to_string(path).ok()?;
+        let arguments: Vec<String> = text
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('#'))
+            .flat_map(str::split_whitespace)
+            .map(str::to_string)
+            .collect();
+        if arguments.is_empty() {
+            return None;
+        }
+        let mut argv = vec!["tuzoc".to_string()];
+        argv.extend(arguments);
+        let mut options = AnalysisOptions::default();
+        options.search_dirs.clear();
+        apply_flags(&argv, path.parent(), None, &mut options);
+        Some(ConfigFlags {
+            search_dirs: options.search_dirs,
+            no_arc: options.no_arc,
+            no_checker: options.no_checker,
+            eh_checked: Some(options.eh_checked),
+            c23: picks_dialect(&argv).then_some(options.c23),
+        })
     }
 
     /// Read a `compile_flags.txt`: one flag per line, the whole line being one
@@ -162,9 +209,17 @@ impl ConfigCache {
             no_arc: options.no_arc,
             no_checker: options.no_checker,
             eh_checked: Some(options.eh_checked),
-            c23: options.c23,
+            c23: picks_dialect(&argv).then_some(options.c23),
         })
     }
+}
+
+/// Whether a command line states a dialect — the joined spelling is the only
+/// one [`crate::apply_flags`] understands.
+fn picks_dialect(arguments: &[String]) -> bool {
+    arguments
+        .iter()
+        .any(|argument| argument.starts_with("-std=") || argument.starts_with("--std="))
 }
 
 /// The directories from `start` up to `root` (inclusive), or to the filesystem
@@ -435,5 +490,71 @@ mod tests {
         assert!(parse_database("{ not json").is_none());
         assert!(parse_database("{}").is_none());
         assert!(parse_database("[]").unwrap().is_empty());
+    }
+
+    #[test]
+    fn tuzoc_flags_select_the_c23_dialect_for_their_directory() {
+        let root = std::env::temp_dir().join("tuzo_lsp_config_tuzoc_flags");
+        let _ = std::fs::remove_dir_all(&root);
+        // The golden-test convention: one line, whitespace-separated, `#`
+        // comment. `-I` is resolved against the file's own directory.
+        write(
+            &root.join("c23/tuzoc.flags"),
+            "# the build passes this\n-std=c23 -I shared\n",
+        );
+        write(&root.join("c23/a.tuzo"), "");
+        write(&root.join("plain/a.tuzo"), "");
+
+        let mut cache = ConfigCache::default();
+        let c23 = cache
+            .flags_for(&root.join("c23/a.tuzo").to_string_lossy(), None)
+            .expect("c23 flags");
+        assert_eq!(c23.c23, Some(true));
+        assert_eq!(c23.search_dirs.len(), 1, "{:?}", c23.search_dirs);
+        assert!(
+            c23.search_dirs[0].ends_with("shared"),
+            "{:?}",
+            c23.search_dirs
+        );
+
+        // Siblings without the file inherit the compiler default (C23).
+        assert!(cache
+            .flags_for(&root.join("plain/a.tuzo").to_string_lossy(), None)
+            .is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn tuzoc_flags_win_over_compile_flags_in_the_same_directory() {
+        let root = std::env::temp_dir().join("tuzo_lsp_config_tuzoc_precedence");
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root.join("compile_flags.txt"), "-std=c17\n");
+        write(&root.join("tuzoc.flags"), "-std=c23\n");
+        write(&root.join("a.tuzo"), "");
+
+        let mut cache = ConfigCache::default();
+        let flags = cache
+            .flags_for(&root.join("a.tuzo").to_string_lossy(), None)
+            .expect("flags");
+        assert_eq!(flags.c23, Some(true));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_project_file_can_opt_back_out_of_the_c23_default() {
+        let root = std::env::temp_dir().join("tuzo_lsp_config_c17_optout");
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root.join("compile_flags.txt"), "-std=c17\n");
+        write(&root.join("a.tuzo"), "");
+
+        let mut cache = ConfigCache::default();
+        let flags = cache
+            .flags_for(&root.join("a.tuzo").to_string_lossy(), None)
+            .expect("flags");
+        assert_eq!(flags.c23, Some(false));
+        let mut options = AnalysisOptions::default();
+        flags.merge_into(&mut options);
+        assert!(!options.c23);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

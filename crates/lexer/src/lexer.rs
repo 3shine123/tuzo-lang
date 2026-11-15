@@ -1,5 +1,22 @@
 use crate::token::{KeywordKind, Token, TokenKind, INT_SUFFIX_L, INT_SUFFIX_LL, INT_SUFFIX_U};
 
+pub fn keyword_completions(prefix: &str) -> Vec<&'static str> {
+    let mut words: Vec<&'static str> = KW_TABLE
+        .iter()
+        .map(|(word, _)| *word)
+        .filter(|word| word.starts_with(prefix))
+        .collect();
+    if "alignas".starts_with(prefix) {
+        words.push("alignas");
+    }
+    if "alignof".starts_with(prefix) {
+        words.push("alignof");
+    }
+    words.sort_unstable();
+    words.dedup();
+    words
+}
+
 const KW_TABLE: &[(&str, KeywordKind)] = &[
     ("@interface", KeywordKind::AtInterface),
     ("@implementation", KeywordKind::AtImplementation),
@@ -153,19 +170,48 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     // compiler, not by tuzoc.
     ("_Generic", KeywordKind::Generic),
     // C23 `_BitInt` (ISO/IEC 9899:2024 6.7.3.1). Listed here but only
-    // classified when the opt-in C23 dialect is on: in C17 `_BitInt` is a
-    // legal identifier, and reclassifying it unconditionally would break the
-    // C-compatibility behavior.
+    // classified when the C23 dialect is on (the default; `-std=c17` turns it
+    // off): in C17 `_BitInt` is a legal identifier, and reclassifying it
+    // unconditionally would break the C-compatibility behavior.
     ("_BitInt", KeywordKind::BitInt),
     // C23 predefined constant `nullptr` (ISO/IEC 9899:2024 6.4.4.6). Same
-    // opt-in rule as `_BitInt`: in C17 it stays a legal identifier.
+    // dialect rule as `_BitInt`: under `-std=c17` it stays a legal identifier.
     ("nullptr", KeywordKind::Nullptr),
+    // C23 `constexpr` (ISO/IEC 9899:2024 6.7.1). C23-only: in C17 the word
+    // remains an ordinary identifier, exactly as with `_BitInt`.
+    ("constexpr", KeywordKind::Constexpr),
+    // C23 `typeof_unqual` (ISO/IEC 9899:2024 6.7.3.6) and its reserved
+    // `__typeof_unqual` / `__typeof_unqual__` spellings. C23-only here: the
+    // plain spelling is an ordinary identifier in C17 (clang keeps the
+    // double-underscore forms as extensions, but they are reserved names).
+    ("typeof_unqual", KeywordKind::TypeofUnqual),
+    ("__typeof_unqual", KeywordKind::TypeofUnqual),
+    ("__typeof_unqual__", KeywordKind::TypeofUnqual),
 ];
 
 fn lookup_keyword(s: &str, c23: bool) -> KeywordKind {
+    // C23 standardized the unprefixed `alignas` / `alignof` spellings
+    // (ISO/IEC 9899:2024 6.7.5). In C17 they are ordinary identifiers (the
+    // macros live in stdalign.h), so they are classified only in the C23
+    // dialect — same rule as `_BitInt` / `nullptr` / `constexpr`.
+    if c23 {
+        match s {
+            "alignas" => return KeywordKind::Alignas,
+            "alignof" => return KeywordKind::Alignof,
+            _ => {}
+        }
+    }
     for (kstr, kw) in KW_TABLE {
         if *kstr == s {
-            if !c23 && matches!(*kw, KeywordKind::BitInt | KeywordKind::Nullptr) {
+            if !c23
+                && matches!(
+                    *kw,
+                    KeywordKind::BitInt
+                        | KeywordKind::Nullptr
+                        | KeywordKind::Constexpr
+                        | KeywordKind::TypeofUnqual
+                )
+            {
                 return KeywordKind::None;
             }
             return *kw;
@@ -179,8 +225,9 @@ pub struct Lexer<'a> {
     pos: usize,
     line: usize,
     column: usize,
-    /// Opt-in C23 dialect: C23-only keywords (`_BitInt`) are recognised.
-    /// Default off keeps C17-compatible parsing byte-identical.
+    /// C23 dialect: C23-only keywords (`_BitInt`) are recognised. The lexer
+    /// starts at `false` (dialect-neutral); the driver turns it on unless
+    /// `-std=c17` is given.
     pub c23: bool,
 }
 
@@ -540,8 +587,7 @@ impl<'a> Lexer<'a> {
                 for _ in 0..2 {
                     match self.peek() {
                         Some(d) if d.is_ascii_hexdigit() => {
-                            hex_val =
-                                hex_val * 16 + (d as char).to_digit(16).unwrap() as i64;
+                            hex_val = hex_val * 16 + (d as char).to_digit(16).unwrap() as i64;
                             self.advance();
                         }
                         _ => break,
@@ -861,9 +907,9 @@ impl<'a> Lexer<'a> {
             || (c == b'.' && self.peek_next().map_or(false, |d| d.is_ascii_digit()))
         {
             // C23 binary constants (6.4.4.1): `0b1010`, `0B11`, `'` digit
-            // separators and the usual uUlL suffixes. The default dialect keeps
-            // the old lexing (`0` then an identifier), so C17 behavior does not
-            // change.
+            // separators and the usual uUlL suffixes. With `c23` off the old
+            // lexing stays (`0` then an identifier), so `-std=c17` behavior
+            // does not change.
             if self.c23 && c == b'0' && matches!(self.peek_next(), Some(b'b') | Some(b'B')) {
                 self.advance();
                 self.advance();
@@ -1033,9 +1079,7 @@ impl<'a> Lexer<'a> {
                 );
             }
             let digits_end = self.pos - suf;
-            if !is_float
-                && !Self::octal_spelling_is_valid(&self.source[start..digits_end])
-            {
+            if !is_float && !Self::octal_spelling_is_valid(&self.source[start..digits_end]) {
                 self.consume_pp_number_tail();
                 return self.make_token(
                     TokenKind::InvalidNumber,
@@ -1679,6 +1723,25 @@ mod tests {
         for src in ["u8'ab'", "u8''"] {
             let mut l = Lexer::with_dialect(src, true);
             assert_eq!(l.next_token().kind, TokenKind::InvalidCharConstant, "{src}");
+        }
+    }
+
+    #[test]
+    fn c23_constexpr_and_typeof_unqual_are_dialect_keywords() {
+        let src = "constexpr typeof_unqual __typeof_unqual __typeof_unqual__";
+        let mut l = Lexer::with_dialect(src, true);
+        for _ in 0..4 {
+            let t = l.next_token();
+            assert_eq!(t.kind, TokenKind::Keyword, "{:?}", t.kind);
+            assert!(matches!(
+                t.keyword,
+                KeywordKind::Constexpr | KeywordKind::TypeofUnqual
+            ));
+        }
+        // C17: all four spellings stay ordinary identifiers.
+        let mut l = Lexer::new(src);
+        for _ in 0..4 {
+            assert_eq!(l.next_token().kind, TokenKind::Identifier);
         }
     }
 

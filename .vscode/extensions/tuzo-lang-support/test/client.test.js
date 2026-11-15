@@ -124,7 +124,9 @@ async function main() {
     );
     const unusedDiagnostic = warnings.find((diagnostic) => diagnostic.message === "Unused variable 'new_value'");
     assert.strictEqual(unusedDiagnostic.severity, 2, `expected a warning, got ${JSON.stringify(unusedDiagnostic)}`);
-    assert.deepStrictEqual(unusedDiagnostic.range.start, { line: 1, character: 4 });
+    // clang puts the caret on the identifier, not on the declaration's `int`
+    // (`    int new_value` → column 8).
+    assert.deepStrictEqual(unusedDiagnostic.range.start, { line: 1, character: 8 });
     console.log('ok  didChange → unused local published as a warning');
 
     const multipleUnused = '#include <stdio.h>\nint main(void) {\n    int first_value, used_value = 1, last_value;\n    printf("%d", used_value);\n    return 0;\n}\n';
@@ -154,6 +156,23 @@ async function main() {
     // raced the analysis cached an empty run): one refresh per publish.
     await feed.waitFor(uri, () => refreshes > 0);
     console.log(`ok  semanticTokens refresh → ${refreshes} request(s) acknowledged`);
+
+    // `[[deprecated]]` declarations and their uses publish LSP's Deprecated
+    // tag (2); VS Code draws that tag as a strikethrough, the way clangd
+    // renders a deprecated entity.
+    const deprecated = '[[deprecated]] typedef int OldWidth;\nint main(void) {\n    OldWidth width = 1;\n    return width;\n}\n';
+    client.changeDocument(uri, [{ text: deprecated }]);
+    const tagged = await feed.waitFor(uri, (diagnostics) =>
+      diagnostics.some((d) => Array.isArray(d.tags) && d.tags.includes(2)),
+    );
+    const struck = tagged.filter((d) => Array.isArray(d.tags) && d.tags.includes(2));
+    assert.strictEqual(struck.length, 2, `expected declaration + use, got ${JSON.stringify(struck)}`);
+    assert.ok(struck.some((d) => d.range.start.line === 2), 'the typedef use is tagged');
+    assert.ok(struck.every((d) => d.message === "'OldWidth' is deprecated"));
+    // Hint severity: the editor draws the tag's line-through alone, with no
+    // squiggly underline (a warning would add one).
+    assert.ok(struck.every((d) => d.severity === 4), JSON.stringify(struck));
+    console.log('ok  deprecated declaration and use → Deprecated tag (strikethrough)');
 
     // didClose clears the entry as well and must not resurrect it.
     client.closeDocument(uri);

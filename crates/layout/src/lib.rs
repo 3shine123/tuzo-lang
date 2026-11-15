@@ -17,9 +17,9 @@
 //! `__attribute__((packed))` on an aggregate drops every internal padding and
 //! caps the aggregate's alignment at 1 (gcc/clang semantics, probe-measured).
 
+use std::collections::HashMap;
 use tuzo_ast::{AstDecl, AstDeclData, AstType};
 use tuzo_cst::TypePrim;
-use std::collections::HashMap;
 
 /// One field's computed layout, as the hover card spells it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -735,8 +735,10 @@ mod tests {
             name: Some(name.into()),
             data: AstDeclData::Ivar {
                 ivar_sym: None,
+                name_span: None,
                 ivar_type: Some(Box::new(ty)),
                 is_weak: false,
+                initializer: None,
             },
             std_attributes: Vec::new(),
             attributes: attrs,
@@ -833,7 +835,11 @@ mod tests {
         assert_eq!(l.fields[1].offset, 1);
     }
 
-    fn std_group(namespace: Option<&str>, name: &str, args: Option<Vec<tuzo_cst::CstAttributeToken>>) -> tuzo_cst::CstAttributeGroup {
+    fn std_group(
+        namespace: Option<&str>,
+        name: &str,
+        args: Option<Vec<tuzo_cst::CstAttributeToken>>,
+    ) -> tuzo_cst::CstAttributeGroup {
         tuzo_cst::CstAttributeGroup {
             items: vec![tuzo_cst::CstAttribute {
                 namespace: namespace.map(str::to_string),
@@ -1158,8 +1164,10 @@ mod c23_enum_layout_tests {
             name: Some(name.into()),
             data: AstDeclData::Ivar {
                 ivar_sym: None,
+                name_span: None,
                 ivar_type: Some(Box::new(ty)),
                 is_weak: false,
+                initializer: None,
             },
             std_attributes: Vec::new(),
             attributes: Vec::new(),
