@@ -63,10 +63,13 @@ fn fixture() -> Module {
         origin: None,
     });
     module.functions.push(Function {
+        external: None,
+        linkage: tuir::Linkage::External,
         name: "choose".into(),
         signature: FunctionType {
             params: vec![i32_ty, i32_ty],
             result: i32_ty,
+            variadic: false,
         },
         params: vec![a, b],
         blocks: vec![

@@ -1,0 +1,331 @@
+use tuir::{
+    Block, Function, FunctionType, Global, GlobalData, GlobalItem, GlobalRef, GlobalSymbol,
+    Instruction, Linkage, Module, Operand, StructField, Terminator, Type, Value, ValueKind,
+};
+
+/// Metadata-shaped globals: a selector constant (bytes + i32 hash), a table
+/// holding a function pointer to a selector-mangled (`$`) symbol, and a small
+/// `main` that reads both through `global.address` / `field.address`.
+fn fixture() -> Module {
+    let mut module = Module::new("metadata");
+    let void_ty = module.add_type(Type::Void);
+    let i32_ty = module.add_type(Type::I32);
+    let i8_ty = module.add_type(Type::I8);
+    let i64_ty = module.add_type(Type::I64);
+    let ptr_i8 = module.add_type(Type::Pointer(i8_ty));
+    let sel_ty = module.add_type(Type::Struct {
+        name: "SEL".into(),
+        is_union: false,
+        packed: false,
+        align: None,
+        fields: vec![
+            StructField {
+                name: "name".into(),
+                ty: ptr_i8,
+                bit_width: None,
+                align: None,
+            },
+            StructField {
+                name: "hash".into(),
+                ty: i32_ty,
+                bit_width: None,
+                align: None,
+            },
+        ],
+    });
+    let ptr_sel = module.add_type(Type::Pointer(sel_ty));
+    let make_ty = module.add_type(Type::Function(FunctionType {
+        params: vec![],
+        result: i32_ty,
+        variadic: false,
+    }));
+    let table_ty = module.add_type(Type::Struct {
+        name: "Table".into(),
+        is_union: false,
+        packed: false,
+        align: None,
+        fields: vec![
+            StructField {
+                name: "make".into(),
+                ty: make_ty,
+                bit_width: None,
+                align: None,
+            },
+            StructField {
+                name: "tag".into(),
+                ty: i32_ty,
+                bit_width: None,
+                align: None,
+            },
+            StructField {
+                name: "extra".into(),
+                ty: i64_ty,
+                bit_width: None,
+                align: None,
+            },
+        ],
+    });
+    let ptr_table = module.add_type(Type::Pointer(table_ty));
+
+    module.globals.push(Global {
+        data: GlobalData::Bytes(b"hi\0".to_vec()),
+        origin: None,
+    });
+    module.globals.push(Global {
+        data: GlobalData::Symbol(GlobalSymbol {
+            name: "sel_make".into(),
+            ty: sel_ty,
+            linkage: Linkage::Internal,
+            thread_local: false,
+            init: vec![
+                GlobalItem::Address(GlobalRef::Global(0)),
+                GlobalItem::I32(42),
+            ],
+        }),
+        origin: None,
+    });
+    module.globals.push(Global {
+        data: GlobalData::Symbol(GlobalSymbol {
+            name: "weak_table".into(),
+            ty: table_ty,
+            linkage: Linkage::Weak,
+            thread_local: false,
+            init: vec![
+                GlobalItem::Address(GlobalRef::Function(0)),
+                GlobalItem::I32(7),
+                GlobalItem::I64(0),
+            ],
+        }),
+        origin: None,
+    });
+    module.globals.push(Global {
+        data: GlobalData::Symbol(GlobalSymbol {
+            name: "peer".into(),
+            ty: sel_ty,
+            linkage: Linkage::External,
+            thread_local: false,
+            init: vec![GlobalItem::Zero, GlobalItem::I32(0)],
+        }),
+        origin: None,
+    });
+
+    let make = Function {
+        external: None,
+        linkage: tuir::Linkage::External,
+        name: "T_Meta$CM_make$A_0".into(),
+        signature: FunctionType {
+            params: vec![],
+            result: i32_ty,
+            variadic: false,
+        },
+        params: vec![],
+        blocks: vec![Block {
+            name: "entry".into(),
+            params: vec![],
+            instructions: vec![],
+            terminator: Some(Terminator::Return(Some(Operand::I32(5)))),
+            origin: None,
+            terminator_origin: None,
+        }],
+        origin: None,
+    };
+
+    let sel_addr = module.add_value(Value {
+        ty: ptr_sel,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 0,
+        },
+        origin: None,
+    });
+    let ptr_i32 = module.add_type(Type::Pointer(i32_ty));
+    let hash_addr = module.add_value(Value {
+        ty: ptr_i32,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 1,
+        },
+        origin: None,
+    });
+    let hash = module.add_value(Value {
+        ty: i32_ty,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 2,
+        },
+        origin: None,
+    });
+    let table_addr = module.add_value(Value {
+        ty: ptr_table,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 3,
+        },
+        origin: None,
+    });
+    let ptr_make = module.add_type(Type::Pointer(make_ty));
+    let make_addr = module.add_value(Value {
+        ty: ptr_make,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 4,
+        },
+        origin: None,
+    });
+    let make_fn = module.add_value(Value {
+        ty: make_ty,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 5,
+        },
+        origin: None,
+    });
+    let made = module.add_value(Value {
+        ty: i32_ty,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 6,
+        },
+        origin: None,
+    });
+    let total = module.add_value(Value {
+        ty: i32_ty,
+        kind: ValueKind::Instruction {
+            function: 1,
+            block: 0,
+            index: 7,
+        },
+        origin: None,
+    });
+    assert_eq!(void_ty, 0);
+
+    let main = Function {
+        external: None,
+        linkage: tuir::Linkage::External,
+        name: "main".into(),
+        signature: FunctionType {
+            params: vec![],
+            result: i32_ty,
+            variadic: false,
+        },
+        params: vec![],
+        blocks: vec![Block {
+            name: "entry".into(),
+            params: vec![],
+            instructions: vec![
+                Instruction::GlobalAddress {
+                    result: sel_addr,
+                    global: 1,
+                    origin: None,
+                },
+                Instruction::FieldAddress {
+                    result: hash_addr,
+                    base: Operand::Value(sel_addr),
+                    field: 1,
+                    origin: None,
+                },
+                Instruction::Load {
+                    result: hash,
+                    address: Operand::Value(hash_addr),
+                    origin: None,
+                },
+                Instruction::GlobalAddress {
+                    result: table_addr,
+                    global: 2,
+                    origin: None,
+                },
+                Instruction::FieldAddress {
+                    result: make_addr,
+                    base: Operand::Value(table_addr),
+                    field: 0,
+                    origin: None,
+                },
+                Instruction::Load {
+                    result: make_fn,
+                    address: Operand::Value(make_addr),
+                    origin: None,
+                },
+                Instruction::CallIndirect {
+                    result: Some(made),
+                    callee: Operand::Value(make_fn),
+                    args: vec![],
+                    origin: None,
+                },
+                Instruction::Add {
+                    result: total,
+                    lhs: Operand::Value(hash),
+                    rhs: Operand::Value(made),
+                    origin: None,
+                },
+            ],
+            terminator: Some(Terminator::Return(Some(Operand::Value(total)))),
+            origin: None,
+            terminator_origin: None,
+        }],
+        origin: None,
+    };
+    module.functions.push(make);
+    module.functions.push(main);
+    module
+}
+
+#[test]
+fn symbol_globals_emit_quoted_symbols_and_relocations() {
+    let module = fixture();
+    let ir = tuzo_llvm_backend::emit_llvm_ir(&module, None).unwrap();
+    assert!(ir.contains("@\"T_Meta$CM_make$A_0\""), "{ir}");
+    assert!(ir.contains("internal global %t5"), "{ir}");
+    assert!(ir.contains("weak global %t8"), "{ir}");
+    assert!(ir.contains("ptr @.g0"), "{ir}");
+    assert!(ir.contains("ptr @\"T_Meta$CM_make$A_0\""), "{ir}");
+    assert!(ir.contains("getelementptr inbounds %t8, ptr @weak_table"), "{ir}");
+}
+
+#[test]
+fn llvm_symbol_globals_execute() {
+    let compiler = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
+    let available = std::process::Command::new(&compiler)
+        .arg("--version")
+        .output();
+    if matches!(&available, Err(error) if error.kind() == std::io::ErrorKind::NotFound) {
+        eprintln!("skipping backend execution test: clang is unavailable");
+        return;
+    }
+    assert!(available.unwrap().status.success());
+    let module = fixture();
+    let ir = tuzo_llvm_backend::emit_llvm_ir(&module, None).unwrap();
+    let dir = std::env::temp_dir().join(format!("tuir-symbol-globals-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("metadata.ll");
+    std::fs::write(&path, ir).unwrap();
+    let executable = dir.join("metadata");
+    let compiled = std::process::Command::new(&compiler)
+        .arg(&path)
+        .arg("-o")
+        .arg(&executable)
+        .output()
+        .unwrap();
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+    let result = std::process::Command::new(&executable).output().unwrap();
+    // main returns hash(42) + T_Meta$CM_make$A_0()(5)
+    assert_eq!(result.status.code(), Some(47));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn c_backend_rejects_symbol_globals() {
+    let module = fixture();
+    let error = tuzo_c_backend::emit_c(&module).unwrap_err();
+    assert!(error.contains("relocatable symbol globals"), "{error}");
+}
