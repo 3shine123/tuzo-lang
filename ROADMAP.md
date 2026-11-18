@@ -72,6 +72,26 @@ Explicitly deferred (do not start without a concrete need):
   checks and translation-time floating environment, complete standard-attribute
   semantics, target-aware ABI/layout, and the TUIR contract for new
   types/operations.
+- [ ] **TUIR LLVM backend** — typed TUIR (`tuir 0.1`, strict verifier) with a
+  differential-tested LLVM backend: scalars/control flow, pointers and pointer
+  arithmetic, C strings, structs, function pointers, the O1 object-message
+  slice (static vtable dispatch), and the O1 Block-capture slice (clang Blocks
+  ABI subset, by-value captures incl. `self`, internal invoke thunks). The
+  TUIR→C backend is frozen at its verified slices and rejects the rest
+  explicitly. Remaining: ARC/EH/async slices, `__block`/copy-dispose Block
+  support, and the C SDK scalar/header/aggregate capability ladder. C1 (C
+  scalar types, constants, explicit conversions, promotions, `sizeof`/
+  `_Alignof`, Darwin LP64 checks) is implemented and differential-tested
+  against clang through the builder and the LLVM backend per
+  `docs/plans/tuir_spec.md` §8.10; C2a–C2e, C3a–C3d (including the
+  layout-only struct function-pointer slice) and C4a (switch/goto/label,
+  do-while, comma, ++/--, compound assignment, ternary — frozen in §8.21) and
+  C4b (by-value aggregate ABI, Darwin arm64 — frozen in §8.22) are implemented
+  and differential-tested against clang; C4c (variadic definitions and scalar
+  `va_list`, Darwin arm64 — frozen in §8.23) has its schema, LLVM lowering and
+  source-level `va_start`/`va_arg`/`va_copy`/`va_end` lowering in place, with
+  aggregate variadic arguments and the full Clang ABI oracle still open. The
+  staging order is recorded in `docs/plans/tuir_c_sdk_plan.md`.
 - [ ] **Source locations, debug info, and LSP foundation** — shared `SourceSpan` (CST/AST nodes carry 1-based line + byte columns + half-open end), UTF-16 conversion, `#line` emission, `-g`/`-O0` debug builds and the versioned `.tuzo.map` sidecar are in. **The LSP serves diagnostics, an outline, go-to-definition, hover, completion and signature help** (`crates/lsp`, binary `tuzo-lsp`; VS Code client wired): one `Pipeline::analyze_document` run per edit feeds `publishDiagnostics` plus a symbol index that answers `textDocument/documentSymbol`, `definition`, `hover`, `completion` and `signatureHelp` (no request re-parses the buffer), with every position projected through `SourceSpan::to_lsp_range`. Completion covers global names *and* the receiver's members (through the class chain, `[Worker ` for class methods, `obj.` too). Still open: `id<P>` protocol members and generic argument substitution in completion, caching/coalescing of analyses (projects can already state their own analysis flags through `compile_commands.json` / `compile_flags.txt`) (incremental sync and edit debounce are in, but every edit still re-runs the front end), workspace folders, ARC-only diagnostics, and variable-level debugging (Tuzo breakpoints and stack frames are delivered through `tuzoc map` + `tools/tuzo_lldb.py`). Plan: `docs/plans/source_locations_debug_lsp_plan.md`.
 - [x] **Generic class-method return instantiation (single TU)** — `[Box<NPString *> defaultValue]`
   substitutes T in the checker's result type and in the specialized vtable fn-ptr casts;
