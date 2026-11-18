@@ -16,6 +16,8 @@ int main() {
     for (int i = 0; i < 5; i++) {
         [m ping];
     }
-    [m release];
+    @noarc {
+        [m release];
+    }
     return 0;
 }

@@ -46,8 +46,7 @@
 // ============ 2. 核心工具类：数据统计管理器 ============
 #define MAX_RECORDS 20
 
-@interface NPDataCollector : NPObject
-{
+@interface NPDataCollector : NPObject {
     NPStudent* records[MAX_RECORDS];
     int currentCount;
     const char* className;
