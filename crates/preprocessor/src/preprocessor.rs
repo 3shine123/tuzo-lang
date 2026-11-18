@@ -11,6 +11,12 @@ pub struct Preprocessor {
     pub c_headers: Vec<String>,
     /// Maps each line of `resolved_tuzo` back to (file, source line).
     pub source_map: SourceMap,
+    /// Object-like macros the parsed C headers themselves define
+    /// (`stdout` → `__stdoutp`, `errno` → `(*__error())`), sorted by name.
+    /// Compiler prelude macros are excluded: this is the header's own binding
+    /// surface, which the TUIR path needs because C-header macros are not
+    /// expanded into the Tuzo AST. Empty for ordinary Tuzo preprocessing.
+    pub object_macros: Vec<(String, String)>,
 }
 
 impl Preprocessor {
@@ -19,6 +25,7 @@ impl Preprocessor {
             resolved_tuzo: String::new(),
             c_headers: Vec::new(),
             source_map: SourceMap::new(Vec::new()),
+            object_macros: Vec::new(),
         }
     }
 }
@@ -1138,6 +1145,7 @@ impl Preprocessor {
             resolved_tuzo: tuzo_out,
             c_headers: c_out,
             source_map: SourceMap::from_line_table(line_map, &mut registry).with_columns(columns),
+            object_macros: Vec::new(),
         })
     }
 }

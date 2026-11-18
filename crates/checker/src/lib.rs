@@ -2465,7 +2465,10 @@ impl Checker {
             // reads of caller locals the way an opaque user macro can.
             if name.starts_with("__tuzo")
                 || name.starts_with("tuzo_")
-                || matches!(name.as_str(), "NPLog" | "__NPLogv")
+                || matches!(
+                    name.as_str(),
+                    "NPLog" | "__NPLogv" | "NPPrint" | "NPPrintln" | "NPInput"
+                )
                 || Self::c_stdlib_declares(self, &name)
                 || self
                     .symtab
@@ -2793,10 +2796,11 @@ impl Checker {
                 (Some(t), Some(v)) if t == v => return,
                 // Both primitive pointers with the same spelling (`int *` ←
                 // `int *`): silent. Different spellings fall through to the
-                // warning (char * ← int * — probe_assign ③ measured).
-                (None, None) if Self::type_display(&tty_eff) == Self::type_display(&vty_eff) => {
-                    return
-                }
+                // warning (char * ← int * — probe_assign ③ measured). A
+                // declarator's variable name is not part of the type, so it
+                // is stripped before comparing function-pointer spellings.
+                (None, None)
+                    if Self::same_pointer_spelling(&tty_eff, &vty_eff) => return,
                 _ => {}
             }
             // Child-class value into parent-class target is the ordinary
@@ -3460,8 +3464,34 @@ impl Checker {
         s
     }
 
-    // ─── `throws` reconciliation ────────────────────────────────────────
+    /// Two pointer spellings name the same type when only declarator names
+    /// differ (`int (*fp)(int)` vs `int (*)(int)`) — a name is not part of
+    /// the type (C17 6.7.6p8). Used by the assignment family, which must not
+    /// warn about assigning a function pointer to its own type.
+    fn same_pointer_spelling(t: &AstType, v: &AstType) -> bool {
+        let mut t = t.clone();
+        let mut v = v.clone();
+        Self::strip_declarator_names(&mut t);
+        Self::strip_declarator_names(&mut v);
+        Self::type_display(&t) == Self::type_display(&v)
+    }
 
+    fn strip_declarator_names(t: &mut AstType) {
+        t.block_name = None;
+        if let Some(sub) = t.subtype.as_mut() {
+            Self::strip_declarator_names(sub);
+        }
+        let mut param = t.block_params.as_mut();
+        while let Some(p) = param {
+            Self::strip_declarator_names(p);
+            param = p.next.as_mut();
+        }
+        for arg in &mut t.type_args {
+            Self::strip_declarator_names(arg);
+        }
+    }
+
+    // ─── `throws` reconciliation ────────────────────────────────────────
     /// Map a declaration's `throws` field onto the three-state reconciliation
     /// input. The parser encodes a bare `throws` ("declared to throw, type
     /// unstated") as a void-typed annotation, so `void` means "bare" here.
@@ -5965,7 +5995,7 @@ impl Checker {
             AstExprData::Int(_) => {
                 Some(*int_pre_typed.unwrap_or_else(|| Box::new(AstType::new(TypePrim::Int))))
             }
-            AstExprData::Float(_) => Some(AstType::new(TypePrim::Double)),
+            AstExprData::Float(_) => Some(e.expr_type.as_deref().filter(|ty| matches!(ty.prim, TypePrim::Float | TypePrim::Double)).cloned().unwrap_or_else(|| AstType::new(TypePrim::Double))),
             // Imaginary literal (`2.0i`) — the static type carries the complex
             // flag so `check_decl` can flag implicit narrowing into a real
             // variable (clang: -Wcomplex-component-init). The *value* is only
@@ -6056,15 +6086,21 @@ impl Checker {
                 {
                     return Some(AstType::new(TypePrim::Int));
                 }
+                // A function name used as a value is a function designator:
+                // `int (*fp)(int) = add1;` and `&add1` both have the declared
+                // function-pointer type (C17 6.3.2.1p4). This answers before
+                // the symtab fallback — the binder holds every function, and
+                // the loose `int` there would hide the real signature.
+                // Incomplete signatures keep the loose `int` model.
+                if self.function_params.contains_key(name) {
+                    if let Some(ft) = self.function_designator_type(name) {
+                        return Some(ft);
+                    }
+                }
                 if let Some(ref st) = self.symtab {
                     if st.lookup(name).is_some() {
                         return Some(AstType::new(TypePrim::Int));
                     }
-                }
-                // A function name used as a value (function pointer, e.g. the
-                // async state-machine entry passed to tuzo_task_create).
-                if self.function_params.contains_key(name) {
-                    return Some(AstType::new(TypePrim::Int));
                 }
                 if let Some(ref cls_name) = self.current_class {
                     if let Some(ref st) = self.symtab {

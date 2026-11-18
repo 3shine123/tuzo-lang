@@ -1721,8 +1721,8 @@ impl<'a> Parser<'a> {
                 // `anon_struct_body`, so the definition re-emits them in the
                 // only position C accepts (`struct [[…]] S { … }`).
                 let attrs_start = self.current.start;
-                let _tag_attrs = self.parse_attributes();
-                let _tag_std_attrs = self.parse_c23_attribute_specifiers();
+                let tag_attrs = self.parse_attributes();
+                let tag_std_attrs = self.parse_c23_attribute_specifiers();
                 if self.current.kind == TokenKind::Identifier {
                     let name_start = attrs_start;
                     let tag_name = self.current_text().to_string();
@@ -1739,11 +1739,14 @@ impl<'a> Parser<'a> {
                     // (tag name included) rides in `anon_struct_body` so codegen
                     // re-emits the definition at its use site.
                     if tag != TagKind::Enum && self.check(TokenKind::LBrace) {
-                        if self.parse_struct_body(tag == TagKind::Union).is_some() {
+                        if let Some(fields) = self.parse_struct_body(tag == TagKind::Union) {
                             let body_end = self.previous.start + self.previous.length;
                             if body_end >= name_start && body_end <= self.source.len() {
                                 t.anon_struct_body =
                                     Some(self.source[name_start..body_end].to_string());
+                                t.anon_struct_fields = fields;
+                                t.anon_struct_attributes = tag_attrs;
+                                t.anon_struct_std_attributes = tag_std_attrs;
                             }
                         }
                     }
@@ -1754,7 +1757,7 @@ impl<'a> Parser<'a> {
                     // Consume the body (so parsing stays in sync) and keep the
                     // raw text so codegen can re-emit the layout verbatim.
                     let body_start = attrs_start;
-                    if self.parse_struct_body(tag == TagKind::Union).is_some() {
+                    if let Some(fields) = self.parse_struct_body(tag == TagKind::Union) {
                         let body_end = self.previous.start + self.previous.length;
                         if body_end >= body_start && body_end <= self.source.len() {
                             t.prim = TypePrim::Named;
@@ -1763,6 +1766,9 @@ impl<'a> Parser<'a> {
                             t.name = None;
                             t.anon_struct_body =
                                 Some(self.source[body_start..body_end].to_string());
+                            t.anon_struct_fields = fields;
+                            t.anon_struct_attributes = tag_attrs;
+                            t.anon_struct_std_attributes = tag_std_attrs;
                         }
                     }
                 }
@@ -3198,22 +3204,24 @@ impl<'a> Parser<'a> {
             // downstream return-type inference (block literals) reads this;
             // without it `^{ return 7L; }` inferred `int`.
             let suf = self.previous.int_suffix;
-            let expr_type = if suf != 0 {
-                let prim = if suf & INT_SUFFIX_LL != 0 {
-                    TypePrim::LongLong
-                } else if suf & INT_SUFFIX_L != 0 {
-                    TypePrim::Long
-                } else {
-                    TypePrim::Unsigned
-                };
-                let mut t = CstType::new(prim);
-                if suf & INT_SUFFIX_U != 0 {
-                    t.is_unsigned = true;
+            let non_decimal = text.starts_with('0') && text.len() > 1;
+            let magnitude = val as u64;
+            let unsigned = suf & INT_SUFFIX_U != 0;
+            let first_rank = if suf & INT_SUFFIX_LL != 0 { 2 } else if suf & INT_SUFFIX_L != 0 { 1 } else { 0 };
+            let mut expr_type = None;
+            for (rank, prim, bits) in [(0, TypePrim::Int, 32), (1, TypePrim::Long, 64), (2, TypePrim::LongLong, 64)] {
+                if rank < first_rank { continue; }
+                if !unsigned && magnitude <= (1u64 << (bits - 1)) - 1 {
+                    expr_type = Some(CstType::new(prim));
+                    break;
                 }
-                Some(t)
-            } else {
-                None
-            };
+                if (unsigned || non_decimal) && (bits == 64 || magnitude <= u32::MAX as u64) {
+                    let mut ty = CstType::new(prim);
+                    ty.is_unsigned = true;
+                    expr_type = Some(ty);
+                    break;
+                }
+            }
             return Some(CstExpr {
                 kind: CstExprKind::Integer,
                 expr_type: expr_type.map(Box::new),
@@ -3250,7 +3258,7 @@ impl<'a> Parser<'a> {
             let val = text.parse::<f64>().unwrap_or(0.0);
             return Some(CstExpr {
                 kind: CstExprKind::Float,
-                expr_type: None,
+                expr_type: Some(Box::new(CstType::new(if raw.ends_with(['f', 'F']) { TypePrim::Float } else { TypePrim::Double }))),
                 line: pri_line,
                 col: pri_col,
                 data: CstExprData::Float(val),
@@ -8309,6 +8317,7 @@ impl<'a> Parser<'a> {
                 // declarator that follows uses it. The text is kept for the
                 // struct_type below so codegen re-emits the definition.
                 let mut named_body: Option<String> = None;
+                let mut inline_fields = Vec::new();
                 if self.check(TokenKind::LBrace) {
                     let fields = self.parse_struct_body(is_union)?;
                     aggregate_attrs.extend(self.parse_attributes());
@@ -8317,6 +8326,7 @@ impl<'a> Parser<'a> {
                         let body_end = self.previous.start + self.previous.length;
                         if body_end >= name_start && body_end <= self.source.len() {
                             named_body = Some(self.source[name_start..body_end].to_string());
+                            inline_fields = fields;
                         }
                     } else {
                         self.advance();
@@ -8399,6 +8409,9 @@ impl<'a> Parser<'a> {
                     bitint_width_text: None,
                     nulls: Nullability::Unspecified,
                     anon_struct_body: named_body,
+                    anon_struct_fields: inline_fields,
+                    anon_struct_attributes: aggregate_attrs.clone(),
+                    anon_struct_std_attributes: aggregate_std_attrs.clone(),
                     is_variadic: false,
                 };
                 // `struct Name *p`, `struct Name **p`, `struct Name *arr[]` —

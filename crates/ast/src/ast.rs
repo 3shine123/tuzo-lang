@@ -50,6 +50,13 @@ pub struct AstType {
     /// it verbatim; without it the type collapsed to `int` and every field
     /// access on it was rejected by the C compiler.
     pub anon_struct_body: Option<String>,
+    /// Members of that inline body, elaborated. Layout consumers (TUIR) need
+    /// the declarations themselves, not just the raw text.
+    pub anon_struct_fields: Vec<AstDecl>,
+    /// GNU attributes at the tag position of the inline body.
+    pub anon_struct_attributes: Vec<String>,
+    /// C23 attribute groups at the same position.
+    pub anon_struct_std_attributes: Vec<CstAttributeGroup>,
     /// Function-pointer type whose parameter list ends in `...` — see
     /// [`tuzo_cst::CstType::is_variadic`]. Codegen must emit the ellipsis.
     pub is_variadic: bool,
@@ -119,6 +126,9 @@ impl AstType {
             array_size_name: None,
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
+            anon_struct_fields: Vec::new(),
+            anon_struct_attributes: Vec::new(),
+            anon_struct_std_attributes: Vec::new(),
             is_variadic: false,
             is_bitint: false,
             bitint_width: None,
@@ -331,6 +341,8 @@ impl AstType {
             .map(|a| AstType::from_cst_type(a))
             .collect();
         t.anon_struct_body = ct.anon_struct_body.clone();
+        t.anon_struct_attributes = ct.anon_struct_attributes.clone();
+        t.anon_struct_std_attributes = ct.anon_struct_std_attributes.clone();
         if let Some(ref name) = ct.name {
             t.name = Some(name.clone());
             t.class_ref = Some(name.clone());

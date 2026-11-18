@@ -101,12 +101,24 @@ impl Preprocessor {
                 state.macros.insert(def.name.clone(), def);
             }
         }
+        let prelude_names: HashSet<String> = state.macros.keys().cloned().collect();
         state.process(source, Path::new(filename), 0, 0)?;
+        // Object-like macros the headers themselves added: the C binding
+        // surface (`stdout`, `errno`, `EOF`, ...) that the TUIR path lowers or
+        // rejects by name. Compiler prelude macros stay out of this list.
+        let mut object_macros: Vec<(String, String)> = state
+            .macros
+            .values()
+            .filter(|def| def.params.is_none() && !prelude_names.contains(&def.name))
+            .map(|def| (def.name.clone(), def.body.trim().to_string()))
+            .collect();
+        object_macros.sort();
         Ok(Self {
             resolved_tuzo: state.output,
             c_headers: Vec::new(),
             source_map: SourceMap::from_line_table(state.lines, &mut state.registry)
                 .with_columns(state.columns),
+            object_macros,
         })
     }
 }

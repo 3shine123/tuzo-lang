@@ -255,6 +255,13 @@ impl Elaborator {
         // An anonymous inline struct/union body (`static struct { … } t[N];`)
         // travels as raw text so codegen can re-emit the layout verbatim.
         at.anon_struct_body = ct.anon_struct_body.clone();
+        at.anon_struct_fields = ct
+            .anon_struct_fields
+            .iter()
+            .filter_map(|field| self.convert_decl(field))
+            .collect();
+        at.anon_struct_attributes = ct.anon_struct_attributes.clone();
+        at.anon_struct_std_attributes = ct.anon_struct_std_attributes.clone();
         at.is_variadic = ct.is_variadic;
         // C23 bit-precise integer identity (width + signedness) must survive
         // elaboration, or every `_BitInt(N)` local collapses to plain `int`.
@@ -409,7 +416,7 @@ impl Elaborator {
             },
             CstExprData::Float(val) => AstExpr {
                 kind: AstExprKind::Float,
-                expr_type: None,
+                expr_type: ce.expr_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new),
                 line,
                 col,
                 data: AstExprData::Float(*val),

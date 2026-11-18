@@ -113,6 +113,17 @@ pub struct CstType {
     /// (C99 6.7.2.1). `name` is `None` on this path. Codegen re-emits the text
     /// verbatim so the layout survives the round trip.
     pub anon_struct_body: Option<String>,
+    /// Parsed members of the inline aggregate body above. The raw text alone
+    /// cannot answer layout questions (TUIR does not re-parse source), so the
+    /// declaration list is retained as well. Empty when the body was skipped or
+    /// the field is not an inline aggregate.
+    pub anon_struct_fields: Vec<CstDecl>,
+    /// GNU attributes written at the tag position of the inline body
+    /// (`struct __attribute__((packed)) { … }`).
+    pub anon_struct_attributes: Vec<String>,
+    /// C23 attribute groups written at the same position
+    /// (`struct [[gnu::packed]] { … }`).
+    pub anon_struct_std_attributes: Vec<CstAttributeGroup>,
     /// Function-pointer type whose parameter list ends in `...`
     /// (`int (*fp)(int, ...)`). The ellipsis belongs to the *type* here, not to
     /// a declaration, so it needs its own marker — dropping it made the cast
@@ -164,6 +175,9 @@ impl CstType {
             array_size_name: None,
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
+            anon_struct_fields: Vec::new(),
+            anon_struct_attributes: Vec::new(),
+            anon_struct_std_attributes: Vec::new(),
             is_variadic: false,
             is_bitint: false,
             bitint_width: None,
