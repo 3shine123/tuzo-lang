@@ -23,14 +23,13 @@ tuzo-trace = { path = "../trace" }
 tuzo-checker = { path = "../checker" }
 tuir = { path = "../tuir" }
 tuir-builder = { path = "../tuir_builder" }
+tuzo-c-backend = { path = "../tuir_backend" }
+tuzo-llvm-backend = { path = "../llvm_backend" }
 attrs = { path = "../attrs" }
 clap = "4.6.6"
 clap_complete = "4.6.9"
 serde_json = "1.0.154"
 
-[dev-dependencies]
-tuzo-c-backend = { path = "../tuir_backend" }
-tuzo-llvm-backend = { path = "../llvm_backend" }
 
 [build-dependencies]
 cc = "1.0"

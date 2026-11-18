@@ -6,6 +6,11 @@ pub struct HeaderDeclarations {
     pub unit: Option<TranslationUnit>,
     pub diagnostics: Vec<Diagnostic>,
     pub source_map: SourceMap,
+    /// Object-like macros the headers define (`stdout` → `__stdoutp`,
+    /// `errno` → `(*__error())`). C-header macros are never expanded into the
+    /// Tuzo AST, so the TUIR builder needs this table to lower references by
+    /// name.
+    pub macros: Vec<(String, String)>,
 }
 
 pub fn parse_header(source: &str, filename: &str, type_names: &[String]) -> HeaderDeclarations {
@@ -19,13 +24,25 @@ pub fn parse_included_headers(
     predefined: &[&str],
     type_names: &[String],
 ) -> HeaderDeclarations {
-    parse_included_headers_with_prelude(source, filename, search_dirs, predefined, &[], type_names)
+    parse_included_headers_with_prelude(
+        source,
+        filename,
+        search_dirs,
+        predefined,
+        &[],
+        type_names,
+        true,
+    )
 }
 
 /// Same as [`parse_included_headers`], with the C compiler's predefined macro
 /// table (`cc -dM -E` lines) seeded before the header text. System headers
 /// depend on it: `sys/cdefs.h` refuses an unknown architecture and other
 /// guards select declaration shapes by `__GNUC__` / `__STDC_VERSION__`.
+///
+/// `c23` must match the TU's source dialect: a C23 header using
+/// `enum E : unsigned` is a parse error in C17 mode, and one parse error
+/// discards the whole index (declaration-only clients then see no names).
 pub fn parse_included_headers_with_prelude(
     source: &str,
     filename: &str,
@@ -33,6 +50,7 @@ pub fn parse_included_headers_with_prelude(
     predefined: &[&str],
     prelude: &[String],
     type_names: &[String],
+    c23: bool,
 ) -> HeaderDeclarations {
     let pre = match Preprocessor::process_c_header_with_prelude(
         source,
@@ -47,10 +65,12 @@ pub fn parse_included_headers_with_prelude(
                 unit: None,
                 diagnostics: vec![Diagnostic::error(filename, 0, 0, message)],
                 source_map: SourceMap::default(),
+                macros: Vec::new(),
             };
         }
     };
     let mut parser = Parser::with_c_type_names(&pre.resolved_tuzo, type_names, false);
+    parser.set_c23_mode(c23);
     parser.set_source_map(pre.source_map.clone());
     let mut unit = parser.parse_translation_unit();
     let diagnostics = parser.diagnostics().to_vec();
@@ -66,6 +86,7 @@ pub fn parse_included_headers_with_prelude(
         unit,
         diagnostics,
         source_map: pre.source_map,
+        macros: pre.object_macros,
     }
 }
 
@@ -88,6 +109,38 @@ pub fn extern_names(unit: &TranslationUnit) -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+/// Function names a header declares with `static` linkage. The header text is
+/// included in the TU, so these are ordinary visible declarations for the
+/// checker and the C backend; only the TUIR path must reject them (it does not
+/// compile inline bodies yet).
+pub fn static_function_names(unit: &TranslationUnit) -> Vec<String> {
+    let mut names = Vec::new();
+    collect_static_functions(&unit.decls, &mut names);
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn collect_static_functions(declarations: &[CstDecl], names: &mut Vec<String>) {
+    for declaration in declarations {
+        let mut current = Some(declaration);
+        while let Some(declaration) = current {
+            if matches!(
+                &declaration.data,
+                CstDeclData::Function {
+                    is_static: true,
+                    ..
+                }
+            ) {
+                if let Some(name) = &declaration.name {
+                    names.push(name.clone());
+                }
+            }
+            current = declaration.next.as_deref();
+        }
+    }
 }
 
 fn collect_externs(declarations: &[CstDecl], names: &mut Vec<String>) {
@@ -185,6 +238,19 @@ mod tests {
             extern_names(&parsed.unit.unwrap()),
             vec!["FLAG_A", "FLAG_B", "consume", "counter"]
         );
+    }
+
+    #[test]
+    fn c23_enum_underlying_type_keeps_the_index() {
+        let parsed = parse_header(
+            "enum small : unsigned char { SMALL_A = 200 };\nenum plain { PLAIN = 1 };\ntypedef enum plain plain_t;\n",
+            "c23.h",
+            &[],
+        );
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let unit = parsed.unit.unwrap();
+        assert_eq!(extern_names(&unit), vec!["PLAIN", "SMALL_A"]);
+        assert_eq!(typedef_names(&unit), vec!["plain_t"]);
     }
 
     #[test]

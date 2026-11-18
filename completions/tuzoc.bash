@@ -10,13 +10,14 @@ _tuzoc() {
     cmd=""
     opts=""
 
-    # Include the current word so `tuzoc run<Tab>` (no trailing space) is
-    # detected as the `run` subcommand rather than re-offering "run".
-    for i in "${COMP_WORDS[@]:0:COMP_CWORD+1}"
+    for i in "${COMP_WORDS[@]:0:COMP_CWORD}"
     do
         case "${cmd},${i}" in
             ",$1")
                 cmd="tuzoc"
+                ;;
+            tuzoc,map)
+                cmd="tuzoc__subcmd__map"
                 ;;
             tuzoc,run)
                 cmd="tuzoc__subcmd__run"
@@ -28,53 +29,25 @@ _tuzoc() {
 
     case "${cmd}" in
         tuzoc)
-            opts="-v -o -I -L -l -S -Werror -eh -emit-bridge-header -rewrite-tuzo --verbose --version -ftuzo-arc -fno-tuzo-arc -fno-checker -ffreestanding -nostdinc -no-comments -trace-refcount -trace-max-iters -trace-no-color -backend -asm -arch --gen-completions run"
+            opts="-o -I -L -S -c -v -target -eh -std -trace-max-iters -backend -asm -arch --gen-completions -rewrite-tuzo -emit-tuir -emit-c -emit-llvm --verbose --version -ftuzo-arc -fno-tuzo-arc -fno-checker -ffreestanding -nostdinc -no-comments -trace-refcount -trace-no-color -pipeline -tuir-backend run map"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
             case "${prev}" in
-                -rewrite-tuzo)
+                -target)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
-                --verbose)
+                -eh)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
-                -v)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                --version)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -ftuzo-arc)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -fno-tuzo-arc)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -fno-checker)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -no-comments)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -trace-refcount)
+                -std)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
                 -trace-max-iters)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -trace-no-color)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
@@ -94,10 +67,6 @@ _tuzoc() {
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
-                -l)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
                 -asm)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
@@ -114,6 +83,32 @@ _tuzoc() {
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;
+                -pipeline)
+                    COMPREPLY=($(compgen -W "legacy tuir" -- "${cur}"))
+                    return 0
+                    ;;
+                -tuir-backend)
+                    COMPREPLY=($(compgen -W "c llvm" -- "${cur}"))
+                    return 0
+                    ;;
+                *)
+                    COMPREPLY=()
+                    ;;
+            esac
+            COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+            return 0
+            ;;
+        tuzoc__subcmd__map)
+            opts="--generated --json --ignore-stale"
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
+                COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
+                return 0
+            fi
+            case "${prev}" in
+                --generated)
+                    COMPREPLY=($(compgen -f "${cur}"))
+                    return 0
+                    ;;
                 *)
                     COMPREPLY=()
                     ;;
@@ -123,18 +118,13 @@ _tuzoc() {
             ;;
         tuzoc__subcmd__run)
             opts=""
-            if [[ ${cur} == -* ]] ; then
+            if [[ ${cur} == -* || ${COMP_CWORD} -eq 2 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
             fi
-            # If the cursor is still on the word "run" (no trailing space),
-            # treat it as already consumed and show all files.
-            local file_cur="${cur}"
-            if [[ "${file_cur}" == "run" ]]; then file_cur=""; fi
             case "${prev}" in
                 *)
-                    COMPREPLY=($(compgen -f "${file_cur}"))
-                    return 0
+                    COMPREPLY=()
                     ;;
             esac
             COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )

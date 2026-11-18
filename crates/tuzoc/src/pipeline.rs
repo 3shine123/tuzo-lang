@@ -47,6 +47,22 @@ fn bitint_max_width_for(arch: Option<&str>) -> u32 {
     }
 }
 
+/// Bind + elaborate the parsed C header unit once. A header the index could
+/// not model stays `None`; the checker still receives the name lists it did
+/// extract, and the TUIR builder reports a referenced name as unmodeled.
+fn elaborate_header_unit(unit: Option<tuzo_cst::TranslationUnit>) -> Option<AstUnit> {
+    let mut cst = unit?;
+    let mut binder = Binder::new(SymbolTable::new());
+    if binder.bind(&mut cst) != 0 {
+        return None;
+    }
+    let mut elaborator = Elaborator::new(Some(binder.symtab));
+    if elaborator.run(&cst) != 0 {
+        return None;
+    }
+    elaborator.take_ast()
+}
+
 /// Preprocess + parse result, shared by `transpile` and `analyze`.
 pub struct Prepared {
     /// Preprocessor state: the inlined buffer, the line map and the columns.
@@ -62,6 +78,15 @@ pub struct Prepared {
     /// declared: their definitions reach the C compiler through the
     /// passthrough headers, never through the AST.
     pub header_externs: Vec<String>,
+    /// The included C headers, parsed and elaborated once. The TUIR builder
+    /// reads prototypes and typedefs from it lazily; missing entries mean the
+    /// header index could not model that declaration (C2 reports them by name).
+    pub header_ast: Option<tuzo_ast::ast::AstUnit>,
+    /// Object-like macros the included C headers define, sorted by name. The
+    /// TUIR builder lowers the ones whose replacement is an object alias or a
+    /// zero-argument pointer call (`stdout`, `errno`) and rejects the rest by
+    /// name, because C-header macros never enter the Tuzo AST.
+    pub header_macros: Vec<(String, String)>,
 }
 
 /// What [`Pipeline::analyze_document`] produced: the diagnostics plus the
@@ -83,6 +108,13 @@ pub struct Analysis {
     /// sees the AST, so this is the only record that a declarator was spelled
     /// `autotype` (the editor draws its implied `*`).
     pub autotype_pointer_spans: Vec<tuzo_cst::SourceSpan>,
+    /// Included C headers, elaborated once for consumers that need the
+    /// declarations themselves (the TUIR builder). Same run as the name lists
+    /// handed to the checker; never a second parse.
+    pub header_ast: Option<tuzo_ast::ast::AstUnit>,
+    /// Object-like macros the included C headers define (`stdout` →
+    /// `__stdoutp`, `errno` → `(*__error())`). See [`Prepared::header_macros`].
+    pub header_macros: Vec<(String, String)>,
 }
 
 pub struct Pipeline {
@@ -212,9 +244,15 @@ impl Pipeline {
         pre: &Preprocessor,
         macros: &[&str],
         filename: &str,
-    ) -> (Vec<String>, bool, Vec<String>) {
+    ) -> (
+        Vec<String>,
+        bool,
+        Vec<String>,
+        Option<tuzo_cst::TranslationUnit>,
+        Vec<(String, String)>,
+    ) {
         if pre.c_headers.is_empty() {
-            return (Vec::new(), false, Vec::new());
+            return (Vec::new(), false, Vec::new(), None, Vec::new());
         }
         let header_source = pre.c_headers.join("\n");
         // The index must resolve `<stdio.h>` where the real compile would, so
@@ -240,12 +278,22 @@ impl Pipeline {
             macros,
             &prelude,
             &[],
+            self.c23,
         );
         if let Some(unit) = native.unit {
+            // `static` header functions are visible in the TU because the
+            // header text is included; the checker needs their names even
+            // though the TUIR path rejects referencing them (C2e).
+            let mut externs = crate::header_index::extern_names(&unit);
+            externs.extend(crate::header_index::static_function_names(&unit));
+            externs.sort();
+            externs.dedup();
             return (
                 crate::header_index::typedef_names(&unit),
                 false,
-                crate::header_index::extern_names(&unit),
+                externs,
+                Some(unit),
+                native.macros,
             );
         }
         if self.verbose {
@@ -256,7 +304,7 @@ impl Pipeline {
                 );
             }
         }
-        (Vec::new(), false, Vec::new())
+        (Vec::new(), false, Vec::new(), None, Vec::new())
     }
 
     pub fn transpile_file(&mut self, input_path: &str, output_path: &str) -> Result<(), String> {
@@ -295,8 +343,13 @@ impl Pipeline {
         // Parse supported C header declarations with Tuzo's parser before the
         // main source. This is a partial type-name index; unsupported preprocessor
         // constructs leave the table non-authoritative and preserve parser fallbacks.
-        let (c_type_names, c_types_complete, header_externs) =
+        let (c_type_names, c_types_complete, header_externs, header_unit, header_macros) =
             self.c_type_names(&pre, extra_macros, filename);
+        // One elaboration of the header unit, shared by every consumer that
+        // needs declarations rather than names. Header parse/elaboration
+        // failures stay non-fatal: the name lists still feed the checker and
+        // the TUIR path reports the referenced name as unmodeled.
+        let header_ast = elaborate_header_unit(header_unit);
 
         // Step 1: Parse the resolved tuzo source
         if self.verbose {
@@ -325,6 +378,8 @@ impl Pipeline {
             parser_diags,
             parser_has_error,
             header_externs,
+            header_ast,
+            header_macros,
         })
     }
 
@@ -367,6 +422,8 @@ impl Pipeline {
             parser_diags,
             parser_has_error: _,
             header_externs,
+            header_ast,
+            header_macros,
         } = match self.prepare(source, filename) {
             Ok(p) => p,
             // The preprocessor failed: no positions exist to report against.
@@ -376,10 +433,20 @@ impl Pipeline {
                     ast: None,
                     source_map: Default::default(),
                     autotype_pointer_spans: Vec::new(),
+                    header_ast: None,
+                    header_macros: Vec::new(),
                 }
             }
         };
-        self.finish_analysis(&pre, cst, parser_diags, filename, &header_externs)
+        self.finish_analysis(
+            &pre,
+            cst,
+            parser_diags,
+            filename,
+            &header_externs,
+            header_ast,
+            header_macros,
+        )
     }
 
     /// The stages after the parse: bind → elaborate → EH / `@defer` / legacy
@@ -402,6 +469,8 @@ impl Pipeline {
         mut diags: Vec<Diagnostic>,
         filename: &str,
         header_externs: &[String],
+        header_ast: Option<AstUnit>,
+        header_macros: Vec<(String, String)>,
     ) -> Analysis {
         let sm = pre.source_map.clone();
         let Some(mut cst) = cst else {
@@ -537,6 +606,8 @@ impl Pipeline {
             ast: Some(ast),
             source_map: sm,
             autotype_pointer_spans,
+            header_ast,
+            header_macros,
         }
     }
 
@@ -552,6 +623,8 @@ impl Pipeline {
             ast: None,
             source_map,
             autotype_pointer_spans: Vec::new(),
+            header_ast: None,
+            header_macros: Vec::new(),
         }
     }
 
@@ -564,6 +637,8 @@ impl Pipeline {
             parser_diags,
             parser_has_error,
             header_externs,
+            header_ast,
+            header_macros,
         } = self.prepare(source, filename)?;
         self.last_source_contents = pre
             .source_map
@@ -578,7 +653,15 @@ impl Pipeline {
         // decide. Hiding every error below the syntax mistake made the CLI and the
         // editor disagree about the same file. See `finish_analysis`.
         if parser_has_error || cst.is_none() {
-            let analysis = self.finish_analysis(&pre, cst, parser_diags, filename, &header_externs);
+            let analysis = self.finish_analysis(
+                &pre,
+                cst,
+                parser_diags,
+                filename,
+                &header_externs,
+                header_ast,
+                header_macros,
+            );
             return Err(format!(
                 "Parse failed:\n{}",
                 render_checker_diags(&analysis.diagnostics, &analysis.source_map)
@@ -1343,7 +1426,7 @@ fn translate_lines(msg: &str, sm: &tuzo_cst::source_map::SourceMap) -> String {
 ///
 /// Where the preprocessor has no source map, the set comes back empty and the
 /// historical alphabetical-only layout is used unchanged.
-fn collect_public_methods(
+pub fn collect_public_methods(
     ast: &AstUnit,
     main_file: &str,
     map: &tuzo_cst::SourceMap,
@@ -1393,7 +1476,7 @@ fn collect_public_methods(
 /// and the repeated copies must keep merging weakly. Namespaced classes are
 /// walked too (their `::` is flattened by codegen, so the raw decl name is the
 /// key here).
-fn collect_owned_classes(
+pub fn collect_owned_classes(
     ast: &AstUnit,
     main_file: &str,
     map: &tuzo_cst::SourceMap,

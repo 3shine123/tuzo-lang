@@ -36,6 +36,7 @@ fn main() {
         &["__TUZO__"],
         &prelude,
         &[],
+        true,
     );
     for diagnostic in &parsed.diagnostics {
         if diagnostic.severity == tuzo_cst::Severity::Error {

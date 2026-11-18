@@ -1,42 +1,102 @@
 #compdef tuzoc
 
+autoload -U is-at-least
+
 _tuzoc() {
-    if [[ $CURRENT -eq 2 ]]; then
-        if [[ $PREFIX == -* ]]; then
-            _arguments \
-                '-Werror[promote warnings to errors]' \
-                '-emit-bridge-header[emit a C bridge header for calling Tuzo from C]' \
-                '-rewrite-tuzo[transpile to C only (no link)]' \
-                '-v[show verbose transpilation info]' \
-                '--verbose[show verbose transpilation info]' \
-                '--version[print version and exit]' \
-                '-ftuzo-arc[enable ARC (default)]' \
-                '-fno-tuzo-arc[disable ARC (MRC)]' \
-                '-fno-checker[skip type checking]' \
-                '-eh[exception backend: checked (default) or legacy/sjlj (setjmp/longjmp rollback)]' \
-                '-ffreestanding[bare-metal/freestanding output]' \
-                '-nostdinc[pass -nostdinc to the C compiler (headers come from your -I dirs)]' \
-                '-no-comments[omit readability comments in generated C (default: on)]' \
-                '-trace-refcount[print a static reference-count trace (no codegen)]' \
-                '-trace-max-iters[loop iterations in the refcount trace (default 2)]' \
-                '-trace-no-color[disable colors in the refcount trace]' \
-                '-backend[C compiler backend (clang is the default)]' \
-                '-o[output path (binary or .c)]' \
-                '-I[add include dir]' \
-                '-L[add lib dir]' \
-                '-l[link a library (e.g. -l gmp)]' \
-                '-S[link a real assembly file (repeatable)]' \
-                '-asm[link a real assembly file (repeatable)]' \
-                '-arch[target arch]'
-        else
-            _values 'tuzoc command' 'run'
-            _files
-        fi
-        return
+    typeset -A opt_args
+    typeset -a _arguments_options
+    local ret=1
+
+    if is-at-least 5.2; then
+        _arguments_options=(-s -S -C)
+    else
+        _arguments_options=(-s -C)
     fi
-    if [[ ${words[2]} == "run" ]]; then
-        _files
-        return
-    fi
+
+    local context curcontext="$curcontext" state line
+    _arguments "${_arguments_options[@]}" : \
+'-target=[]:TRIPLE:_default' \
+'-eh=[exception backend\: checked (Swift-scheme, no cross-frame leak) or sjlj (setjmp/longjmp, default; '\''legacy'\'' is an alias)]:CHECKED|SJLJ:_default' \
+'-std=[source dialect (\`-std=<dialect>\`, clang-style joined value)\: default c23 (C23-only syntax such as _BitInt and attributes); c17 opts back into the C17-compatible front end]:c23|c17:_default' \
+'-trace-max-iters=[loop iterations simulated in the refcount trace (default 2)]:N:_default' \
+'-backend=[C compiler backend (clang is the default)]:CLANG|PTUZOBLE|GCC:_default' \
+'-o+[output path (binary or .c)]:PATH:_default' \
+'*-I+[add include dir]:DIR:_default' \
+'*-L+[add lib dir]:DIR:_default' \
+'*-S+[link a real assembly file (repeatable)]:FILE:_default' \
+'*-asm=[link a real assembly file (repeatable)]:FILE:_default' \
+'-arch=[target arch (e.g. -arch x86_64)]:TARGET:_default' \
+'--gen-completions=[generate shell completion script (bash|zsh|fish|powershell|elvish)]:SHELL:_default' \
+'-pipeline=[]:LEGACY|TUIR:(legacy tuir)' \
+'-tuir-backend=[]:C|LLVM:(c llvm)' \
+'-rewrite-tuzo[transpile to C only (no link)]' \
+'-emit-tuir[emit typed TUIR text (.tuir)]' \
+'-emit-c[]' \
+'-emit-llvm[]' \
+'-c[]' \
+'-v[show verbose transpilation info]' \
+'--verbose[show verbose transpilation info]' \
+'--version[print version and exit]' \
+'-ftuzo-arc[enable ARC (default)]' \
+'-fno-tuzo-arc[disable ARC (MRC)]' \
+'-fno-checker[skip type checking]' \
+'-ffreestanding[bare-metal/freestanding output]' \
+'-nostdinc[pass -nostdinc to the C compiler (orthogonal; -ffreestanding does NOT imply it)]' \
+'-no-comments[omit readability comments in generated C (default\: on)]' \
+'-trace-refcount[print a static reference-count trace (no codegen)]' \
+'-trace-no-color[disable colors in the refcount trace]' \
+":: :_tuzoc_commands" \
+"*::: :->tuzoc" \
+&& ret=0
+    case $state in
+    (tuzoc)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:tuzoc-command-$line[1]:"
+        case $line[1] in
+            (run)
+_arguments "${_arguments_options[@]}" : \
+':input:_files' \
+'*::args:_default' \
+&& ret=0
+;;
+(map)
+_arguments "${_arguments_options[@]}" : \
+'--generated=[generated C to verify against (default\: the map'\''s own path)]:PATH:_default' \
+'--json[machine-readable output]' \
+'--ignore-stale[use the map even when it does not match the generated C]' \
+':subcommand:_default' \
+':sidecar:_default' \
+'::position:_default' \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+}
+
+(( $+functions[_tuzoc_commands] )) ||
+_tuzoc_commands() {
+    local commands; commands=(
+'run:compile + run, then delete binary' \
+'map:translate between generated C and .tuzo positions (debugger adapter)' \
+    )
+    _describe -t commands 'tuzoc commands' commands "$@"
     _files
 }
+(( $+functions[_tuzoc__subcmd__map_commands] )) ||
+_tuzoc__subcmd__map_commands() {
+    local commands; commands=()
+    _describe -t commands 'tuzoc map commands' commands "$@"
+}
+(( $+functions[_tuzoc__subcmd__run_commands] )) ||
+_tuzoc__subcmd__run_commands() {
+    local commands; commands=()
+    _describe -t commands 'tuzoc run commands' commands "$@"
+}
+
+if [ "$funcstack[1]" = "_tuzoc" ]; then
+    _tuzoc "$@"
+else
+    compdef _tuzoc tuzoc
+fi

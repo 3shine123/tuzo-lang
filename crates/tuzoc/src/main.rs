@@ -29,10 +29,13 @@ fn write_clang_temp_file(contents: &str) -> std::io::Result<PathBuf> {
     }
 }
 use tuir::print_text;
-use tuir_builder::build_module as build_tuir_module;
+use tuir_builder::{
+    build_module_with_headers_macros_and_dialect as build_tuir_module_with_headers, ObjectOptions,
+};
 use tuzo_cst::source_map_file::SourceMapFile;
 
 mod map_cmd;
+mod tuir_cli;
 
 /// Collect concrete generic spellings from source text for a multi-TU build.
 /// This is deliberately conservative: only angle-bracket forms whose argument
@@ -412,6 +415,12 @@ fn clap_command() -> ClapCommand {
             .help("transpile to C only (no link)"))
         .arg(Arg::new("emit-tuir").long("emit-tuir")
             .help("emit typed TUIR text (.tuir)"))
+        .arg(Arg::new("pipeline").long("pipeline").value_name("LEGACY|TUIR"))
+        .arg(Arg::new("tuir-backend").long("tuir-backend").value_name("C|LLVM"))
+        .arg(Arg::new("target").long("target").value_name("TRIPLE"))
+        .arg(Arg::new("emit-c").long("emit-c"))
+        .arg(Arg::new("emit-llvm").long("emit-llvm"))
+        .arg(Arg::new("compile-only").short('c'))
         .arg(Arg::new("verbose").short('v').long("verbose")
             .help("show verbose transpilation info"))
         .arg(Arg::new("version").long("version")
@@ -453,6 +462,7 @@ fn clap_command() -> ClapCommand {
         .arg(Arg::new("gen-completions").long("gen-completions").value_name("SHELL")
             .help("generate shell completion script (bash|zsh|fish|powershell|elvish)"))
         .arg(Arg::new("input").value_name("INPUT")
+            .value_hint(clap::ValueHint::FilePath)
             .num_args(1..)
             .help("input .tuzo file(s): first = main TU; each extra .tuzo is an \
                    additional TU compiled and linked in (compile mode); .o/.a \
@@ -460,7 +470,8 @@ fn clap_command() -> ClapCommand {
         .subcommand(ClapCommand::new("run")
             .about("compile + run, then delete binary")
             .disable_help_flag(true)
-            .arg(Arg::new("input").value_name("INPUT").required(true))
+            .arg(Arg::new("input").value_name("INPUT")
+                .value_hint(clap::ValueHint::FilePath).required(true))
             .arg(Arg::new("args").value_name("ARGS").num_args(0..).last(true)))
         .subcommand(ClapCommand::new("map")
             .about("translate between generated C and .tuzo positions (debugger adapter)")
@@ -480,6 +491,11 @@ fn clap_command() -> ClapCommand {
 const DOUBLE_TO_SINGLE: &[(&str, &str)] = &[
     ("--rewrite-tuzo", "-rewrite-tuzo"),
     ("--emit-tuir", "-emit-tuir"),
+    ("--pipeline", "-pipeline"),
+    ("--tuir-backend", "-tuir-backend"),
+    ("--target", "-target"),
+    ("--emit-c", "-emit-c"),
+    ("--emit-llvm", "-emit-llvm"),
     ("--ftuzo-arc", "-ftuzo-arc"),
     ("--fno-tuzo-arc", "-fno-tuzo-arc"),
     ("--fno-checker", "-fno-checker"),
@@ -514,12 +530,36 @@ fn gen_completions(shell: &str) {
         }
     };
     let mut cmd = clap_command();
+    for flag in [
+        "rewrite-tuzo", "emit-tuir", "emit-c", "emit-llvm", "compile-only",
+        "verbose", "version", "arc", "no-arc", "no-checker", "ffreestanding",
+        "nostdinc", "no-comments", "trace-refcount", "trace-no-color",
+    ] {
+        cmd = cmd.mut_arg(flag, |arg| arg.action(clap::ArgAction::SetTrue));
+    }
+    cmd = cmd.mut_subcommand("map", |command| {
+        command
+            .mut_arg("json", |arg| arg.action(clap::ArgAction::SetTrue))
+            .mut_arg("ignore-stale", |arg| arg.action(clap::ArgAction::SetTrue))
+    });
+    cmd = cmd.mut_arg("pipeline", |arg| arg.value_parser(["legacy", "tuir"]));
+    cmd = cmd.mut_arg("tuir-backend", |arg| arg.value_parser(["c", "llvm"]));
     let mut buf: Vec<u8> = Vec::new();
     generate(shell, &mut cmd, "tuzoc", &mut buf);
     let text = String::from_utf8_lossy(&buf).to_string();
     let mut out = text;
     for (from, to) in DOUBLE_TO_SINGLE {
         out = out.replace(from, to);
+    }
+    if matches!(shell, Shell::Zsh) {
+        out = out.lines()
+            .filter(|line| !line.starts_with("'::input -- "))
+            .collect::<Vec<_>>().join("\n");
+        out = out.replace("$line[2]", "$line[1]");
+        out = out.replace(
+            "    _describe -t commands 'tuzoc commands' commands \"$@\"",
+            "    _describe -t commands 'tuzoc commands' commands \"$@\"\n    _files",
+        );
     }
     // Deduplicate consecutive identical lines (e.g. the `-o` spec left after
     // `--output` → `-o`, which clap emits once for the short and once for long).
@@ -1739,6 +1779,11 @@ fn norm_flag(s: &str) -> &str {
         match s {
             "--rewrite-tuzo" => "-rewrite-tuzo",
             "--emit-tuir" => "-emit-tuir",
+            "--pipeline" => "-pipeline",
+            "--tuir-backend" => "-tuir-backend",
+            "--target" => "-target",
+            "--emit-c" => "-emit-c",
+            "--emit-llvm" => "-emit-llvm",
             "--ftuzo-arc" => "-ftuzo-arc",
             "--fno-tuzo-arc" => "-fno-tuzo-arc",
             "--fno-checker" => "-fno-checker",
@@ -1821,7 +1866,11 @@ fn split_flag_value(arg: &str) -> (&str, Option<&str>) {
 }
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let mut args: Vec<String> = env::args().collect();
+    let tuir_options = tuir_cli::Options::extract(&mut args).unwrap_or_else(|error| {
+        eprintln!("error: {error}");
+        std::process::exit(1);
+    });
     let version = env!("TUZO_VERSION");
 
     // Bare "-" or "--" triggers an interactive flag picker.
@@ -1937,6 +1986,10 @@ fn main() {
         println!("Modes (default: compile to binary):");
         println!("  -rewrite-tuzo       Transpile to C only (no link; single input)");
         println!("  -emit-tuir          Emit typed TUIR text to .tuir (single input)");
+        println!("  -pipeline tuir      Compile the experimental scalar TUIR slice");
+        println!("  -tuir-backend c|llvm Select TUIR adapter (default: c)");
+        println!("  -emit-c/-emit-llvm  Emit TUIR backend text; -c emits an object");
+        println!("  -target TRIPLE      Require the native toolchain target (TUIR only)");
         println!();
         println!("Multi-TU (compile mode): extra positional .tuzo files become additional");
         println!("translation units compiled and linked into the same binary; .o/.a files");
@@ -2482,6 +2535,9 @@ fn main() {
             // feed it back to the sibling TUs.
             generic_demands_out = Some(args[i + 1].clone());
             i += 2;
+        } else if tuir_options.enabled && normalized.starts_with('-') && mode != "run" {
+            eprintln!("error: unsupported TUIR CLI option {}", args[i]);
+            std::process::exit(1);
         } else if input.is_none() {
             input = Some(args[i].clone());
             i += 1;
@@ -2514,6 +2570,31 @@ fn main() {
         eprintln!("No input file specified");
         std::process::exit(1);
     });
+
+    if tuir_options.enabled {
+        if args.iter().any(|arg| matches!(arg.as_str(), "-line-directives" | "--line-directives" | "-fno-line-directives" | "--fno-line-directives" | "-fdead-strip" | "-fno-dead-strip" | "-no-comments" | "--no-comments")) {
+            eprintln!("error: unsupported code generation option for the TUIR scalar CLI slice");
+            std::process::exit(1);
+        }
+        if mode == "run" || mode == "rewrite" || no_checker || no_libc || nostdinc
+            || debug_symbols || shared || trace_refcount || tuzo_map || !eh_checked
+            || arch.is_some() || bridge_header.is_some()
+            || instantiate_only || template_manifest.is_some()
+            || generic_demands_out.is_some() || !forced_generic_instantiations.is_empty()
+            || !extra_inputs.is_empty() || !asm_files.is_empty() || !frameworks.is_empty()
+        {
+            eprintln!("error: unsupported option or multiple source inputs for the TUIR scalar CLI slice");
+            std::process::exit(1);
+        }
+        if mode == "tuir" && tuir_options.action.is_some() {
+            eprintln!("error: TUIR output actions are mutually exclusive");
+            std::process::exit(1);
+        }
+        if mode != "compile" && !extra_objects.is_empty() {
+            eprintln!("error: object inputs require TUIR link mode");
+            std::process::exit(1);
+        }
+    }
 
     if trace_refcount && !extra_inputs.is_empty() {
         eprintln!("error: -trace-refcount traces one translation unit; drop the extra inputs");
@@ -2714,7 +2795,18 @@ fn main() {
     // generated C; the CLI decides where (and whether) it lands on disk.
     pipeline.tuzo_map = tuzo_map || mode != "rewrite";
 
-    if mode == "tuir" {
+    if mode == "tuir" || tuir_options.enabled {
+        // The TUIR slice has no exception lowering: checked-EH desugar wraps
+        // call sites in `__tuzo_eh_flag` guards that exist only for the C
+        // backend's runtime. Analyze in source shape instead, so the builder
+        // sees `@try`/`@throw` as written and rejects them explicitly.
+        pipeline.eh_checked = false;
+        if tuir_options.enabled {
+            tuir_options.validate_compiler(backend.as_deref()).unwrap_or_else(|error| {
+                eprintln!("error: {error}");
+                std::process::exit(1);
+            });
+        }
         let analysis = pipeline.analyze_document(&source, &input_path);
         if analysis
             .diagnostics
@@ -2727,11 +2819,44 @@ fn main() {
             );
             std::process::exit(1);
         }
+        if !analysis.diagnostics.is_empty() {
+            eprintln!("{}", tuzo_cst::diagnostic::render_plain(&analysis.diagnostics));
+        }
         let Some(ast) = analysis.ast else {
             eprintln!("error: front end did not produce an AST");
             std::process::exit(1);
         };
-        let module = match build_tuir_module(&ast) {
+        let slots_base = slots_manifest.as_ref().or(slots_seed.as_ref());
+        let slots: Option<Vec<String>> = slots_base.and_then(|path| {
+            std::fs::read_to_string(path).ok().map(|content| {
+                content
+                    .lines()
+                    .map(|line| line.trim().to_string())
+                    .filter(|line| !line.is_empty())
+                    .collect()
+            })
+        });
+        let object_options = ObjectOptions {
+            slots,
+            public_methods: tuzoc::pipeline::collect_public_methods(
+                &ast,
+                &input_path,
+                &analysis.source_map,
+            ),
+            owned_classes: tuzoc::pipeline::collect_owned_classes(
+                &ast,
+                &input_path,
+                &analysis.source_map,
+            ),
+        };
+        let module = match build_tuir_module_with_headers(
+            &ast,
+            &analysis.source_map,
+            &object_options,
+            analysis.header_ast.as_ref(),
+            &analysis.header_macros,
+            pipeline.c23,
+        ) {
             Ok(module) => module,
             Err(errors) => {
                 for error in errors {
@@ -2740,6 +2865,44 @@ fn main() {
                 std::process::exit(1);
             }
         };
+        if tuir_options.enabled && mode != "tuir" {
+            // Same auto-link policy as the C backend: the bundled runtime and a
+            // prebuilt declaration-only Foundation are found, not spelled by
+            // the user. Text/object outputs carry no link step, so they keep
+            // their link-input guard untouched. The TUIR scalar CLI rejects
+            // extra inputs, so only the main input can inline Foundation
+            // implementations (and the object slice rejects that outright).
+            let mut link_dirs = lib_dirs.clone();
+            let mut link_libs = libs.clone();
+            if tuir_options.action.is_none() {
+                if !link_libs.iter().any(|lib| lib == "tuzo") {
+                    if let Some(dir) = find_libtuzo(&link_dirs) {
+                        link_dirs.push(dir);
+                        link_libs.push("tuzo".into());
+                    }
+                }
+                if !link_libs.iter().any(|lib| lib == "tuzofoundation")
+                    && !tu_imports_foundation_impl(&input_path)
+                {
+                    if let Some(dir) = find_libtuzofoundation(&link_dirs) {
+                        if verbose {
+                            eprintln!("[tuzoc]   auto-linking Foundation from {}", dir);
+                        }
+                        link_dirs.push(dir);
+                        link_libs.push("tuzofoundation".into());
+                    }
+                }
+            }
+            let result = tuir_options.emit(
+                &module, &input_path, output.as_deref(), &cc, opt_level.as_deref(),
+                &extra_objects, &link_dirs, &link_libs, verbose,
+            );
+            if let Err(error) = result {
+                eprintln!("error: {error}");
+                std::process::exit(1);
+            }
+            return;
+        }
         let text = match print_text(&module, None) {
             Ok(text) => text,
             Err(errors) => {
