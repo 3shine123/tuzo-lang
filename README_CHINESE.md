@@ -203,6 +203,26 @@ tuzoc app.tuzo -o app               # 库被自动找到并链接
 
 底层区别：self-contained 模式下内联实现不是其 TU 的主文件，类元数据是弱符号（每个 TU 重复一份再合并）；库模式下每个 Foundation `.tuzo` 作为独立 TU 编译，其 `@implementation` 持有元数据并发射为强符号——归档里只存一份。owner/strong/weak 完整规则见 `docs/plans/architecture.md`。
 
+### Foundation：定宽整数与任意精度整数
+
+- `NPInteger` 是与指针等宽的有符号 C 标量（`intptr_t`），不是 Foundation 对象。`autotype` 可以推导标量类型，但不会把它变成任意精度整数。
+- `NPBigInteger` 是继承自 `NPBigNumber` 的 Tuzo 对象，运行时按需分配存储，支持精确的加、减、乘和比较。`integerWithString:` 直接解析带符号的十进制文本，不经过定宽整数；格式无效时返回 `nil`。
+
+```tuzo
+#import <Foundation/Foundation.htu>
+
+int main(void) {
+    NPBigInteger *n = [NPBigInteger integerWithString:@"999999999999999999999"];
+    NPBigInteger *one = [NPBigInteger integerWithLongLong:1];
+    NPBigInteger *sum = [n integerByAdding:one];
+    if (!sum) return 1;
+    NPPrintln("%@", sum); // 1000000000000000000000
+    return 0;
+}
+```
+
+[Foundation golden 测试](tests/golden/13_foundation/40_big_integer/big_integer.tuzo) 从文本读入 `1234`，循环上限、因子和累积乘积均使用 `NPBigInteger`，并校验 `2 × 4 × … × 1234` 的完整 1642 位结果。目前任意精度数值家族只实现了整数，`NPBigFloat`、`NPBigDecimal` 和 `NPBigRational` 尚未提供。
+
 ### Shell 补全（Tab 自动补全）
 
 `tuzoc` 自带用 [clap_complete](https://crates.io/crates/clap_complete) 生成的 **zsh / bash / fish** 补全脚本。随时可用以下命令重新生成：

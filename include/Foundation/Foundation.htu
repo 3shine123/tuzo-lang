@@ -17,6 +17,9 @@
 
 #include "tuzo/runtime.h"
 
+#import "NPInteger.htu"
+#import "NPBigNumber.htu"
+#import "NPBigInteger.htu"
 #import "NPObject.htu"
 #import "NPString.htu"
 #import "NPMutableString.htu"

@@ -1,0 +1,20 @@
+#ifndef NPBIGNUMBER_NH
+#define NPBIGNUMBER_NH
+
+#import <Foundation/NPObject.htu>
+#import <Foundation/NPString.htu>
+
+@class NPBigInteger;
+int tuzo_np_bigint_compare(NPBigInteger *a, NPBigInteger *b);
+
+@interface NPBigNumber : NPObject
++ (NPBigNumber *)numberWithString:(NPString *)string;
+- (NPBigNumber *)numberByAdding:(NPBigNumber *)other;
+- (NPBigNumber *)numberBySubtracting:(NPBigNumber *)other;
+- (NPBigNumber *)numberByMultiplying:(NPBigNumber *)other;
+- (int)compare:(NPBigNumber *)other;
+- (NPString *)stringValue;
+- (NPString *)description;
+@end
+
+#endif

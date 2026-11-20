@@ -1,0 +1,28 @@
+#ifndef NPBIGINTEGER_NH
+#define NPBIGINTEGER_NH
+
+#import <Foundation/NPBigNumber.htu>
+
+@interface NPBigInteger : NPBigNumber {
+@public
+    uint32_t *_limbs;
+    size_t _limbCount;
+    int _sign;
+    size_t _limbCapacity;
+}
++ (NPBigInteger *)integerWithString:(NPString *)string;
++ (NPBigInteger *)integerWithLongLong:(long long)value;
+- (NPBigInteger *)initWithString:(NPString *)string;
+- (NPBigInteger *)integerByAdding:(NPBigInteger *)other;
+- (NPBigInteger *)integerBySubtracting:(NPBigInteger *)other;
+- (NPBigInteger *)integerByMultiplying:(NPBigInteger *)other;
+- (NPBigInteger *)integerByMultiplyingUInt32:(uint32_t)factor;
+// Mutates the receiver; returns 0 on allocation failure, leaving it unchanged.
+- (int)multiplyInPlaceByUInt32:(uint32_t)factor;
+- (NPString *)stringValue;
+- (NPString *)description;
+@end
+
+NPBigInteger *tuzo_np_bigint_multiply_small(NPBigInteger *a, uint32_t factor);
+
+#endif

@@ -1,0 +1,8 @@
+#ifndef TUZO_FOUNDATION_NPINTEGER_HTU
+#define TUZO_FOUNDATION_NPINTEGER_HTU
+
+#include <stdint.h>
+
+typedef intptr_t NPInteger;
+
+#endif

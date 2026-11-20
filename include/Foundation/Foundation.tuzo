@@ -11,7 +11,12 @@
 
 #include "tuzo/runtime.h"
 
+#import "NPInteger.htu"
+#import "NPBigNumber.htu"
+#import "NPBigInteger.htu"
 #import "NPObject.htu"
+#import "NPBigNumber.tuzo"
+#import "NPBigInteger.tuzo"
 #import "NPObject.tuzo"
 #import "NPString.htu"
 #import "NPString.tuzo"

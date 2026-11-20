@@ -1,20 +1,39 @@
-#import <Foundation/Foundation.htu>
+/* std = c90 */
 #include <stdio.h>
+#import <Foundation/Foundation.htu>
+#import <Foundation/NPBigInteger.htu>
 
-@interface Person : NPObject {
-    int _age;
+static NPBigInteger *even_product(int first, int last) {
+    if (last - first >= 64) {
+        int mid = first + (last - first) / 2;
+        NPBigInteger *left = even_product(first, mid);
+        if (!left) return nil;
+        NPBigInteger *right = even_product(mid + 1, last);
+        if (!right) return nil;
+        return [left integerByMultiplying:right];
+    }
+
+    uint32_t batch = 1;
+    NPBigInteger *product = [NPBigInteger integerWithLongLong:1];
+    if (!product) return nil;
+    for (int i = first; i <= last; i++) {
+        uint32_t factor = 2U * (uint32_t)i;
+        if (batch > UINT32_MAX / factor) {
+            if (![product multiplyInPlaceByUInt32:batch]) return nil;
+            batch = 1;
+        }
+        batch *= factor;
+    }
+    if (batch != 1 && ![product multiplyInPlaceByUInt32:batch]) return nil;
+    return product;
 }
-@property int age;
-@end
 
-@implementation Person
-@synthesize age = _age;
-@end
-
-int main() {
-    Person *p = [[Person alloc] init];
-    p.age = 18;
-    NPLog(@"%d\n", [p age]);
-    printf("%d\n", [p age]);
+int main(void) {
+    int n = 0;
+    printf("请输入一个整数：");
+    NPInput("%?", &n);
+    NPBigInteger *product = even_product(1, n > 0 ? n / 2 : 0);
+    if (!product) return 1;
+    NPPrintln("1~n之间偶数的乘积：%@", product);
     return 0;
 }

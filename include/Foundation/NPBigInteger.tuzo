@@ -1,0 +1,421 @@
+#import <Foundation/NPBigInteger.htu>
+#import <Foundation/NPString.htu>
+#import <Foundation/NPObject.tuzo>
+
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define NP_BIG_BASE 1000000000U
+
+static void np_big_normalize(NPBigInteger *n) {
+    while (n->_limbCount && n->_limbs[n->_limbCount - 1] == 0) n->_limbCount--;
+    if (!n->_limbCount) n->_sign = 0;
+}
+
+static int np_big_abs_compare(NPBigInteger *a, NPBigInteger *b) {
+    if (a->_limbCount != b->_limbCount) return a->_limbCount < b->_limbCount ? -1 : 1;
+    for (size_t i = a->_limbCount; i > 0; i--) {
+        uint32_t x = a->_limbs[i - 1], y = b->_limbs[i - 1];
+        if (x != y) return x < y ? -1 : 1;
+    }
+    return 0;
+}
+
+static NPBigInteger *np_big_new(size_t count) {
+    @noarc {
+        NPBigInteger *n = (NPBigInteger *)[[NPBigInteger alloc] init];
+        if (!n) return nil;
+        n->_limbs = count ? (uint32_t *)calloc(count, sizeof(uint32_t)) : NULL;
+        if (count && !n->_limbs) {
+            [n release];
+            return nil;
+        }
+        n->_limbCount = count;
+        n->_limbCapacity = count;
+        n->_sign = 0;
+        return n;
+    }
+}
+
+static NPBigInteger *np_big_copy(NPBigInteger *a) {
+    NPBigInteger *r = np_big_new(a->_limbCount);
+    if (!r) return nil;
+    if (a->_limbCount) memcpy(r->_limbs, a->_limbs, a->_limbCount * sizeof(uint32_t));
+    r->_sign = a->_sign;
+    return r;
+}
+
+static NPBigInteger *np_big_abs_add(NPBigInteger *a, NPBigInteger *b) {
+    size_t count = a->_limbCount > b->_limbCount ? a->_limbCount : b->_limbCount;
+    NPBigInteger *r = np_big_new(count + 1);
+    if (!r) return nil;
+    uint64_t carry = 0;
+    for (size_t i = 0; i < count; i++) {
+        uint64_t x = i < a->_limbCount ? a->_limbs[i] : 0;
+        uint64_t y = i < b->_limbCount ? b->_limbs[i] : 0;
+        uint64_t sum = x + y + carry;
+        r->_limbs[i] = (uint32_t)(sum % NP_BIG_BASE);
+        carry = sum / NP_BIG_BASE;
+    }
+    r->_limbs[count] = (uint32_t)carry;
+    r->_sign = 1;
+    np_big_normalize(r);
+    return r;
+}
+
+static NPBigInteger *np_big_abs_sub(NPBigInteger *a, NPBigInteger *b) {
+    NPBigInteger *r = np_big_new(a->_limbCount);
+    if (!r) return nil;
+    int64_t borrow = 0;
+    for (size_t i = 0; i < a->_limbCount; i++) {
+        int64_t x = a->_limbs[i];
+        int64_t y = (i < b->_limbCount ? b->_limbs[i] : 0) + borrow;
+        if (x < y) { r->_limbs[i] = (uint32_t)(x + NP_BIG_BASE - y); borrow = 1; }
+        else { r->_limbs[i] = (uint32_t)(x - y); borrow = 0; }
+    }
+    r->_sign = 1;
+    np_big_normalize(r);
+    return r;
+}
+
+static NPBigInteger *np_big_multiply_small(NPBigInteger *a, uint32_t factor) {
+    if (!a->_sign || !factor) return np_big_new(0);
+    if (factor == 1) return np_big_copy(a);
+
+    NPBigInteger *r = np_big_new(a->_limbCount + (factor < NP_BIG_BASE ? 1 : 2));
+    if (!r) return nil;
+    uint64_t carry = 0;
+    for (size_t i = 0; i < a->_limbCount; i++) {
+        uint64_t value = (uint64_t)a->_limbs[i] * factor + carry;
+        r->_limbs[i] = (uint32_t)(value % NP_BIG_BASE);
+        carry = value / NP_BIG_BASE;
+    }
+    size_t i = a->_limbCount;
+    while (carry) {
+        r->_limbs[i++] = (uint32_t)(carry % NP_BIG_BASE);
+        carry /= NP_BIG_BASE;
+    }
+    r->_sign = a->_sign;
+    np_big_normalize(r);
+    return r;
+}
+
+static int np_big_reserve(NPBigInteger *n, size_t count) {
+    if (count <= n->_limbCapacity) return 1;
+    size_t limit = SIZE_MAX / sizeof(uint32_t);
+    if (count > limit) return 0;
+    size_t capacity = n->_limbCapacity;
+    capacity = capacity <= limit / 2 ? capacity * 2 : limit;
+    if (capacity < count) capacity = count;
+    uint32_t *limbs = (uint32_t *)realloc(n->_limbs, capacity * sizeof(uint32_t));
+    if (!limbs) return 0;
+    n->_limbs = limbs;
+    n->_limbCapacity = capacity;
+    return 1;
+}
+
+static int np_big_parse(NPBigInteger *n, const char *s) {
+    if (!s || !*s) return 0;
+    size_t i = 0;
+    int sign = 1;
+    if (s[i] == '+' || s[i] == '-') { if (s[i++] == '-') sign = -1; }
+    if (!s[i]) return 0;
+    for (; s[i]; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < '0' || c > '9') return 0;
+        uint64_t carry = c - '0';
+        for (size_t j = 0; j < n->_limbCount; j++) {
+            uint64_t v = (uint64_t)n->_limbs[j] * 10 + carry;
+            n->_limbs[j] = (uint32_t)(v % NP_BIG_BASE);
+            carry = v / NP_BIG_BASE;
+        }
+        if (carry) {
+            if (!np_big_reserve(n, n->_limbCount + 1)) return 0;
+            n->_limbs[n->_limbCount++] = (uint32_t)carry;
+        }
+    }
+    n->_sign = sign;
+    np_big_normalize(n);
+    return 1;
+}
+
+NPBigInteger *tuzo_np_bigint_multiply_small(NPBigInteger *a, uint32_t factor) {
+    return np_big_multiply_small(a, factor);
+}
+
+int tuzo_np_bigint_compare(NPBigInteger *a, NPBigInteger *b) {
+    if (a->_sign != b->_sign) return a->_sign < b->_sign ? -1 : 1;
+    if (!a->_sign) return 0;
+    int c = np_big_abs_compare(a, b);
+    return a->_sign < 0 ? -c : c;
+}
+
+#define NP_BIG_KARATSUBA_CUTOFF 80
+#define NP_BIG_COLUMN_WIDTH (NP_BIG_KARATSUBA_CUTOFF + 1)
+#define NP_BIG_TILE_ROWS 18
+
+static void np_big_schoolbook(uint32_t *out, const uint32_t *a, size_t na,
+                              const uint32_t *b, size_t nb) {
+    memset(out, 0, (na + nb) * sizeof(uint32_t));
+    if (na <= NP_BIG_COLUMN_WIDTH && nb <= NP_BIG_COLUMN_WIDTH) {
+        for (size_t first = 0; first < na; first += NP_BIG_TILE_ROWS) {
+            // Eighteen products below 10^18 plus carry and an output limb fit in uint64_t.
+            uint64_t columns[NP_BIG_COLUMN_WIDTH + NP_BIG_TILE_ROWS] = {0};
+            size_t rows = na - first < NP_BIG_TILE_ROWS ? na - first : NP_BIG_TILE_ROWS;
+            for (size_t i = 0; i < rows; i++) {
+                for (size_t j = 0; j < nb; j++) {
+                    columns[i + j] += (uint64_t)a[first + i] * b[j];
+                }
+            }
+            uint64_t carry = 0;
+            for (size_t j = 0; j < rows + nb; j++) {
+                uint64_t value = columns[j] + out[first + j] + carry;
+                carry = value / NP_BIG_BASE;
+                out[first + j] = (uint32_t)(value - carry * NP_BIG_BASE);
+            }
+        }
+        return;
+    }
+
+    for (size_t i = 0; i < na; i++) {
+        uint64_t carry = 0;
+        for (size_t j = 0; j < nb; j++) {
+            uint64_t value = (uint64_t)a[i] * b[j] + out[i + j] + carry;
+            carry = value / NP_BIG_BASE;
+            out[i + j] = (uint32_t)(value - carry * NP_BIG_BASE);
+        }
+        out[i + nb] = (uint32_t)carry;
+    }
+}
+
+static size_t np_big_limb_sum(uint32_t *out, const uint32_t *low, size_t split,
+                              const uint32_t *high, size_t high_count) {
+    uint32_t carry = 0;
+    for (size_t i = 0; i < split; i++) {
+        uint32_t value = low[i] + (i < high_count ? high[i] : 0) + carry;
+        carry = value >= NP_BIG_BASE;
+        out[i] = value - carry * NP_BIG_BASE;
+    }
+    out[split] = carry;
+    return split + carry;
+}
+
+// The cross product is at least the sum of the low and high products.
+static void np_big_limb_subtract(uint32_t *out, const uint32_t *b, size_t count) {
+    uint32_t borrow = 0;
+    size_t i = 0;
+    for (; i < count; i++) {
+        uint32_t sub = b[i] + borrow;
+        uint32_t value = out[i];
+        borrow = value < sub;
+        out[i] = value + borrow * NP_BIG_BASE - sub;
+    }
+    while (borrow && out[i] == 0) out[i++] = NP_BIG_BASE - 1;
+    if (borrow) out[i]--;
+}
+
+static size_t np_big_karatsuba_split(size_t na, size_t nb) {
+    size_t max_count = na > nb ? na : nb;
+    size_t min_count = na < nb ? na : nb;
+    size_t split = max_count / 2 + max_count % 2;
+    return min_count > NP_BIG_KARATSUBA_CUTOFF && min_count > split ? split : 0;
+}
+
+static void np_big_multiply_limbs(uint32_t *out, const uint32_t *a, size_t na,
+                                 const uint32_t *b, size_t nb, uint32_t *scratch) {
+    size_t split = np_big_karatsuba_split(na, nb);
+    if (!split) {
+        np_big_schoolbook(out, a, na, b, nb);
+        return;
+    }
+
+    size_t sum_capacity = split + 1;
+    uint32_t *sum_a = scratch;
+    uint32_t *sum_b = sum_a + sum_capacity;
+    uint32_t *cross = sum_b + sum_capacity;
+    uint32_t *child_scratch = cross + 2 * sum_capacity;
+    size_t low_count = 2 * split;
+    size_t high_count = na + nb - low_count;
+    np_big_multiply_limbs(out, a, split, b, split, child_scratch);
+    np_big_multiply_limbs(out + low_count, a + split, na - split,
+                          b + split, nb - split, child_scratch);
+    size_t sum_na = np_big_limb_sum(sum_a, a, split, a + split, na - split);
+    size_t sum_nb = np_big_limb_sum(sum_b, b, split, b + split, nb - split);
+    size_t cross_count = sum_na + sum_nb;
+    np_big_multiply_limbs(cross, sum_a, sum_na, sum_b, sum_nb, child_scratch);
+    np_big_limb_subtract(cross, out, low_count);
+    np_big_limb_subtract(cross, out + low_count, high_count);
+    while (cross_count && cross[cross_count - 1] == 0) cross_count--;
+
+    uint32_t carry = 0;
+    size_t i = 0;
+    for (; i < cross_count; i++) {
+        uint32_t value = out[split + i] + cross[i] + carry;
+        carry = value >= NP_BIG_BASE;
+        out[split + i] = value - carry * NP_BIG_BASE;
+    }
+    while (carry && out[split + i] == NP_BIG_BASE - 1) out[split + i++] = 0;
+    if (carry) out[split + i]++;
+}
+
+static size_t np_big_multiply_scratch(size_t split) {
+    size_t count = 0;
+    size_t limit = SIZE_MAX / sizeof(uint32_t);
+    // Recursive calls run serially and share the same tail of the workspace.
+    while (split) {
+        size_t sum_capacity = split + 1;
+        if (sum_capacity > (limit - count) / 4) return 0;
+        count += 4 * sum_capacity;
+        split = np_big_karatsuba_split(sum_capacity, sum_capacity);
+    }
+    return count;
+}
+
+@implementation NPBigInteger
+- (NPBigInteger *)initWithString:(NPString *)string {
+    @noarc {
+        self = [super init];
+        if (!self) return nil;
+        free(_limbs);
+        _limbs = NULL;
+        _limbCount = 0;
+        _limbCapacity = 0;
+        _sign = 0;
+        if (!np_big_parse(self, [string UTF8String])) {
+            [self release];
+            return nil;
+        }
+        return self;
+    }
+}
+
++ (NPBigInteger *)integerWithString:(NPString *)string {
+    @noarc {
+        return [[[NPBigInteger alloc] initWithString:string] autorelease];
+    }
+}
+
++ (NPBigInteger *)integerWithLongLong:(long long)value {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%lld", value);
+    return [self integerWithString:[NPString stringWithUTF8String:buf]];
+}
+
+- (NPBigInteger *)integerByAdding:(NPBigInteger *)other {
+    @noarc {
+        if (!other) return nil;
+        NPBigInteger *r;
+        if (!_sign) {
+            r = np_big_copy(other);
+        } else if (!other->_sign) {
+            r = np_big_copy(self);
+        } else if (_sign == other->_sign) {
+            r = np_big_abs_add(self, other);
+            if (r) r->_sign = _sign;
+        } else {
+            int c = np_big_abs_compare(self, other);
+            r = !c ? np_big_new(0) : c > 0 ? np_big_abs_sub(self, other) : np_big_abs_sub(other, self);
+            if (r && c) r->_sign = c > 0 ? _sign : other->_sign;
+        }
+        return [r autorelease];
+    }
+}
+
+- (NPBigInteger *)integerByMultiplyingUInt32:(uint32_t)factor {
+    @noarc {
+        return [tuzo_np_bigint_multiply_small(self, factor) autorelease];
+    }
+}
+
+- (int)multiplyInPlaceByUInt32:(uint32_t)factor {
+    if (!factor) {
+        _limbCount = 0;
+        _sign = 0;
+        return 1;
+    }
+    if (!_sign || factor == 1) return 1;
+
+    // Reserve the maximum carry before changing any limb.
+    if (!np_big_reserve(self, _limbCount + (factor < NP_BIG_BASE ? 1 : 2))) return 0;
+    uint64_t carry = 0;
+    for (size_t i = 0; i < _limbCount; i++) {
+        uint64_t value = (uint64_t)_limbs[i] * factor + carry;
+        carry = value / NP_BIG_BASE;
+        _limbs[i] = (uint32_t)(value - carry * NP_BIG_BASE);
+    }
+    while (carry) {
+        _limbs[_limbCount++] = (uint32_t)(carry % NP_BIG_BASE);
+        carry /= NP_BIG_BASE;
+    }
+    return 1;
+}
+
+- (NPBigInteger *)integerBySubtracting:(NPBigInteger *)other {
+    @noarc {
+        if (!other) return nil;
+        NPBigInteger *neg = np_big_copy(other);
+        if (!neg) return nil;
+        neg->_sign = -neg->_sign;
+        NPBigInteger *r = [self integerByAdding:neg];
+        [neg release];
+        return r;
+    }
+}
+
+- (NPBigInteger *)integerByMultiplying:(NPBigInteger *)other {
+    @noarc {
+        if (!other) return nil;
+        if (!_sign || !other->_sign) {
+            NPBigInteger *zero = np_big_new(0);
+            return [zero autorelease];
+        }
+        size_t na = _limbCount;
+        size_t nb = other->_limbCount;
+        if (na > SIZE_MAX / sizeof(uint32_t) - nb) return nil;
+        NPBigInteger *r = np_big_new(na + nb);
+        if (!r) return nil;
+        size_t scratch_count = np_big_multiply_scratch(np_big_karatsuba_split(na, nb));
+        uint32_t *scratch = scratch_count ? (uint32_t *)malloc(scratch_count * sizeof(uint32_t)) : NULL;
+        if (scratch) {
+            np_big_multiply_limbs(r->_limbs, _limbs, na, other->_limbs, nb, scratch);
+            free(scratch);
+        } else {
+            np_big_schoolbook(r->_limbs, _limbs, na, other->_limbs, nb);
+        }
+        r->_sign = _sign * other->_sign;
+        np_big_normalize(r);
+        return [r autorelease];
+    }
+}
+
+- (int)compare:(NPBigNumber *)other {
+    return tuzo_np_bigint_compare(self, (NPBigInteger *)other);
+}
+
+- (NPString *)stringValue {
+    if (!_sign) return [NPString stringWithUTF8String:"0"];
+    size_t cap = _limbCount * 9 + 2;
+    char *buf = (char *)malloc(cap);
+    if (!buf) return [NPString stringWithUTF8String:""];
+    size_t pos = 0;
+    if (_sign < 0) buf[pos++] = '-';
+    pos += (size_t)snprintf(buf + pos, cap - pos, "%u", _limbs[_limbCount - 1]);
+    for (size_t i = _limbCount - 1; i > 0; i--)
+        pos += (size_t)snprintf(buf + pos, cap - pos, "%09u", _limbs[i - 1]);
+    NPString *result = [NPString stringWithUTF8String:buf];
+    free(buf);
+    return result;
+}
+
+- (NPString *)description { return [self stringValue]; }
+
+- (void)dealloc {
+    free(_limbs);
+    _limbs = NULL;
+    _limbCount = 0;
+    _limbCapacity = 0;
+    [super dealloc];
+}
+@end

@@ -1,0 +1,114 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+#include <string.h>
+
+static NPBigInteger *parse(const char *text) {
+    return [NPBigInteger integerWithString:[NPString stringWithUTF8String:text]];
+}
+
+static int equals_text(NPBigInteger *n, const char *expected) {
+    if (!n) return 0;
+    NPString *s = [n stringValue];
+    return s && strcmp([s UTF8String], expected) == 0;
+}
+
+static int check_large_square(size_t digits) {
+    char input[800];
+    char expected[1600];
+    memset(input, '9', digits);
+    input[digits] = '\0';
+    // (10^digits - 1)^2 consists of digits-1 nines, an eight, digits-1 zeros, and a one.
+    memset(expected, '9', digits - 1);
+    expected[digits - 1] = '8';
+    memset(expected + digits, '0', digits - 1);
+    expected[2 * digits - 1] = '1';
+    expected[2 * digits] = '\0';
+    NPBigInteger *value = parse(input);
+    return equals_text([value integerByMultiplying:value], expected)
+        && equals_text(value, input);
+}
+
+int main(void) {
+    FILE *input = tmpfile();
+    if (!input) return 1;
+    if (fputs("1234\n", input) == EOF) {
+        fclose(input);
+        return 1;
+    }
+    rewind(input);
+    char token[64];
+    int fields = fscanf(input, "%63s", token);
+    fclose(input);
+    if (fields != 1) return 1;
+
+    NPBigInteger *n = parse(token);
+    if (!equals_text(n, "1234")) return 1;
+    puts("input ok");
+    NPBigInteger *product = parse("1");
+    NPBigInteger *two = parse("2");
+    NPBigInteger *factor = two;
+    if (!product || !two) return 1;
+    while ([factor compare:n] <= 0) {
+        product = [product integerByMultiplying:factor];
+        factor = [factor integerByAdding:two];
+        if (!product || !factor) return 1;
+    }
+    NPString *value = [product stringValue];
+    if (!value) return 1;
+    printf("even product %s\n", [value UTF8String]);
+
+    NPBigInteger *large = parse("+000999999999999999999999999999999");
+    NPBigInteger *one = parse("1");
+    NPBigInteger *zero = parse("-000");
+    NPBigInteger *negative = parse("-999999999999999999999999999999");
+    if (!large || !one || !zero || !negative) return 1;
+    NPBigInteger *fast = parse("1");
+    NPBigInteger *general = parse("1");
+    for (uint32_t i = 1; i <= 1000; i++) {
+        fast = [fast integerByMultiplyingUInt32:i];
+        general = [general integerByMultiplying:
+            [NPBigInteger integerWithLongLong:(long long)i]];
+    }
+    NPString *general_text = [general stringValue];
+    if (!general_text || !equals_text(fast, [general_text UTF8String])
+        || !equals_text([negative integerByMultiplyingUInt32:0], "0")
+        || !equals_text([negative integerByMultiplyingUInt32:UINT32_MAX],
+            "-4294967294999999999999999999995705032705")
+        || !equals_text([large integerByMultiplyingUInt32:UINT32_MAX],
+            "4294967294999999999999999999995705032705")
+        || !equals_text([large integerByAdding:one], "1000000000000000000000000000000")
+        || !equals_text([one integerBySubtracting:large], "-999999999999999999999999999998")
+        || !equals_text([large integerByAdding:negative], "0")
+        || !equals_text([zero integerByAdding:one], "1")
+        || !equals_text([one integerByAdding:zero], "1")
+        || !equals_text([zero integerByMultiplying:large], "0")
+        || !equals_text([negative integerByMultiplying:two], "-1999999999999999999999999999998")
+        || [negative compare:zero] >= 0 || [zero compare:large] >= 0
+        || parse("12x") || parse("-") || parse("")) return 1;
+    NPBigInteger *in_place = parse("1");
+    NPBigInteger *alias = in_place;
+    for (uint32_t i = 1; i <= 1000; i++) {
+        if (![in_place multiplyInPlaceByUInt32:i]) return 1;
+    }
+    if (!equals_text(alias, [general_text UTF8String])) return 1;
+
+    NPBigInteger *signed_value = parse("-999999999999999999999999999999");
+    if (![signed_value multiplyInPlaceByUInt32:UINT32_MAX]
+        || !equals_text(signed_value, "-4294967294999999999999999999995705032705")) return 1;
+    uint32_t *storage = signed_value->_limbs;
+    size_t capacity = signed_value->_limbCapacity;
+    if (![signed_value multiplyInPlaceByUInt32:1]
+        || !equals_text(signed_value, "-4294967294999999999999999999995705032705")
+        || ![signed_value multiplyInPlaceByUInt32:2]
+        || !equals_text(signed_value, "-8589934589999999999999999999991410065410")
+        || signed_value->_limbs != storage || signed_value->_limbCapacity != capacity
+        || ![signed_value multiplyInPlaceByUInt32:0]
+        || ![signed_value multiplyInPlaceByUInt32:UINT32_MAX]
+        || !equals_text(signed_value, "0")
+        || signed_value->_limbs != storage || signed_value->_limbCapacity != capacity) return 1;
+    if (!check_large_square(18 * 9) || !check_large_square(19 * 9)
+        || !check_large_square(80 * 9) || !check_large_square(81 * 9)
+        || !check_large_square(82 * 9)) return 1;
+    puts("arithmetic ok");
+    return 0;
+}

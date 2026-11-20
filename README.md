@@ -207,6 +207,26 @@ tuzoc app.tuzo -o app               # the library is found and linked automatica
 
 Under the hood: in self-contained mode the inlined implementations are not their TU's main file, so their class metadata is weak (duplicated per TU and merged). In library mode each Foundation `.tuzo` is compiled as its own TU, so its `@implementation` owns the metadata and emits it strong — one copy in the archive. Full owner/strong/weak rules: `docs/plans/architecture.md`.
 
+### Foundation: Native and arbitrary-precision integers
+
+- `NPInteger` is a signed, pointer-width C scalar (`intptr_t`), not a Foundation object. `autotype` can infer a scalar type but does not turn it into an arbitrary-precision integer.
+- `NPBigInteger` is a Tuzo object derived from `NPBigNumber`. It allocates storage for its digits at runtime and supports exact addition, subtraction, multiplication, and comparison. `integerWithString:` parses signed decimal text directly, without converting through a fixed-width integer; malformed input returns `nil`.
+
+```tuzo
+#import <Foundation/Foundation.htu>
+
+int main(void) {
+    NPBigInteger *n = [NPBigInteger integerWithString:@"999999999999999999999"];
+    NPBigInteger *one = [NPBigInteger integerWithLongLong:1];
+    NPBigInteger *sum = [n integerByAdding:one];
+    if (!sum) return 1;
+    NPPrintln("%@", sum); // 1000000000000000000000
+    return 0;
+}
+```
+
+The [Foundation golden test](tests/golden/13_foundation/40_big_integer/big_integer.tuzo) reads `1234` as text and uses only `NPBigInteger` values for the loop bound, factors, and product, checking all 1,642 digits of `2 × 4 × … × 1234`. The arbitrary-precision family currently implements integers only; `NPBigFloat`, `NPBigDecimal`, and `NPBigRational` are not yet available.
+
 ### Foundation: Honest Boundaries
 
 Some ObjC APIs cannot be ported faithfully onto this runtime, and the project's

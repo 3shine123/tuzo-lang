@@ -34,5 +34,8 @@ int main() {
     counter++;
     printf("counter=%d\n", counter);
 
-    return 0;
+    NPInteger value = -21;
+    autotype inferred = value;
+    NPPrintln("NPInteger=%?", inferred * 2);
+    return sizeof(inferred) != sizeof(intptr_t);
 }

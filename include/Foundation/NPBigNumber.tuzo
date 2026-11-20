@@ -1,0 +1,27 @@
+#import <Foundation/NPBigNumber.htu>
+#import <Foundation/NPBigInteger.htu>
+#import <Foundation/NPObject.tuzo>
+
+@implementation NPBigNumber
++ (NPBigNumber *)numberWithString:(NPString *)string {
+    return [NPBigInteger integerWithString:string];
+}
+- (NPBigNumber *)numberByAdding:(NPBigNumber *)other {
+    return [(NPBigInteger *)self integerByAdding:(NPBigInteger *)other];
+}
+- (NPBigNumber *)numberBySubtracting:(NPBigNumber *)other {
+    return [(NPBigInteger *)self integerBySubtracting:(NPBigInteger *)other];
+}
+- (NPBigNumber *)numberByMultiplying:(NPBigNumber *)other {
+    return [(NPBigInteger *)self integerByMultiplying:(NPBigInteger *)other];
+}
+- (int)compare:(NPBigNumber *)other {
+    return tuzo_np_bigint_compare((NPBigInteger *)self, (NPBigInteger *)other);
+}
+- (NPString *)stringValue {
+    return [(NPBigInteger *)self stringValue];
+}
+- (NPString *)description {
+    return [self stringValue];
+}
+@end
