@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build-foundation-lib.sh — build the precompiled Foundation library (Plan A).
 #
-#   ./tools/build-foundation-lib.sh [outdir]        # default: target/foundation
+#   ./tools/build-foundation-lib.sh [-j jobs] [outdir] # default: -j8, target/foundation
 #
 # Per-TU compilation (docs/plans/stable_slots_plan.md §11, plan A): every Foundation
 # `.tuzo` is compiled as its OWN translation unit — i.e. as a main file — so R2
@@ -28,9 +28,29 @@ if [[ -z "$tuzoc" || ! -x "$tuzoc" ]]; then
     exit 2
 fi
 
+jobs=8
+if [[ "${1:-}" == "-j" ]]; then
+    [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] || { echo "error: -j requires a positive job count" >&2; exit 2; }
+    jobs="$2"
+    shift 2
+fi
+if (( $# > 1 )); then
+    echo "usage: $0 [-j jobs] [outdir]" >&2
+    exit 2
+fi
+
 outdir="${1:-target/foundation}"
 mkdir -p "$outdir"
 lib="$outdir/libtuzofoundation.a"
+lock="$outdir/.foundation-build-lock"
+if ! mkdir "$lock"; then
+    echo "error: cannot acquire Foundation build lock at $lock" >&2
+    exit 1
+fi
+trap 'wait; rm -rf "$lock"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+export LC_ALL=C
 
 # Optimisation flags for the generated C. `-O3` is the default; the archive is
 # consumed by other builds, so the semantics- and ptuzobility-changing flags
@@ -113,17 +133,98 @@ echo "[1/5] transpile + compile each Foundation TU (wrapper = decl surface + imp
 # -I include/Foundation keeps that resolvable from the wrapper's location.
 objs=()
 tus="$outdir/_tus"
-rm -rf "$tus"   # stale wrappers from an interrupted earlier run must not survive
+build_pids=()
+build_names=()
+wait_for_compiles() {
+    local failed=0
+    for i in "${!build_pids[@]}"; do
+        if wait "${build_pids[$i]}"; then
+            echo "  ${build_names[$i]}"
+        else
+            echo "  error: clang failed for ${build_names[$i]}" >&2
+            failed=1
+        fi
+    done
+    build_pids=()
+    build_names=()
+    (( failed == 0 )) || exit 1
+}
 mkdir -p "$tus"
-rm -f "$outdir"/*.o   # stale objects from an earlier run must not linger into [3/5]
-# Pinned slot layout shipped beside the archive (`libtuzofoundation.slots`).
-# A client that imports its OWN headers still sees the same selector→slot
-# assignment for every Foundation selector, so adding a class cannot shift a
-# Foundation class's indices and trip the R3 layout check at startup. Rebuilt
-# from scratch each run: the manifest is append-only, and a stale one would
-# freeze slot order from a header set that no longer exists.
-slots="$outdir/libtuzofoundation.slots"
-rm -f "$slots"
+cache="$outdir/.foundation-cache"
+mkdir -p "$cache" "$lock/objects" "$lock/cache"
+
+if command -v python3 >/dev/null 2>&1; then
+    python3 - "$tuzoc" "$cflags" "$tus" "$lock/cache" <<'PY'
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+compiler, flags, wrappers, keys = sys.argv[1:]
+include = Path('include').resolve()
+foundation = include / 'Foundation'
+shared = hashlib.sha256()
+
+def add(digest, data):
+    digest.update(len(data).to_bytes(8, 'little'))
+    digest.update(data)
+
+def add_file(digest, path):
+    add(digest, os.fsencode(path))
+    add(digest, path.read_bytes())
+
+for value in (flags, str(Path(wrappers).resolve()), str(Path(compiler).absolute()),
+              os.uname().sysname, os.uname().machine):
+    add(shared, os.fsencode(value))
+for name in ('PATH', 'SDKROOT', 'DEVELOPER_DIR', 'CPATH', 'C_INCLUDE_PATH',
+             'CPLUS_INCLUDE_PATH', 'MACOSX_DEPLOYMENT_TARGET', 'SOURCE_DATE_EPOCH'):
+    add(shared, os.fsencode(os.environ.get(name, '')))
+for tool in ('clang', 'ar'):
+    version_command = [tool, '--version'] if tool == 'clang' else ['clang', '-print-prog-name=ar']
+    add(shared, subprocess.check_output(version_command))
+add_file(shared, Path(compiler).resolve())
+add_file(shared, Path('tools/build-foundation-lib.sh'))
+for path in sorted(include.rglob('*')):
+    if path.is_file() and path.suffix != '.tuzo':
+        add_file(shared, path)
+
+imports = re.compile(rb'^\s*#\s*import\s*(?:<([^>\n]+)>|"([^"\n]+)")', re.M)
+
+def visit(path, directories, digest, seen):
+    # Scan inactive branches too, and include every matching search-path candidate.
+    path = path.absolute()
+    canonical = path.resolve()
+    if canonical in seen:
+        return
+    seen.add(canonical)
+    add_file(digest, path)
+    for match in imports.finditer(path.read_bytes()):
+        name = Path(os.fsdecode(match[1] or match[2]))
+        if name.suffix not in ('.htu', '.tuzo'):
+            continue
+        for directory in (path.parent, *directories):
+            candidate = directory / name
+            if candidate.is_file():
+                visit(candidate, directories, digest, seen)
+
+for source in sorted(foundation.glob('*.tuzo')):
+    if source.stem in ('Foundation', 'NPTask'):
+        continue
+    key = shared.copy()
+    dirs = (Path(wrappers).absolute(), include, foundation)
+    seen = set()
+    visit(foundation / 'Foundation.htu', dirs, key, seen)
+    visit(source, dirs, key, seen)
+    (Path(keys) / (source.stem + '.input')).write_text(key.hexdigest() + '\n')
+PY
+fi
+# Replay each TU's slot transition from an empty manifest, just like a clean build.
+slots="$lock/libtuzofoundation.slots"
+: > "$slots"
+: > "$lock/members"
+rebuilt=0
 for gm in include/Foundation/*.tuzo; do
     name="$(basename "$gm" .tuzo)"
     # Skip the self-contained umbrella (Foundation.tuzo): it is not a class —
@@ -133,26 +234,50 @@ for gm in include/Foundation/*.tuzo; do
     # HANDLE (route A), not a class — no implementation, no vtable
     # (docs/plans/async_nptask_plan.md §Foundation 壳层).
     [[ "$name" == "Foundation" || "$name" == "NPTask" ]] && continue
+    printf '%s\n' "$name" >> "$lock/members"
+    input="$lock/cache/$name.input"
+    o="$outdir/$name.o"
+    if [[ -s "$o" && -s "$outdir/$name.c" && -f "$input" ]] &&
+        cmp -s "$input" "$cache/$name.input" &&
+        cmp -s "$slots" "$cache/$name.before" && [[ -s "$cache/$name.after" ]]; then
+        cp "$slots" "$lock/cache/$name.before"
+        cp "$cache/$name.after" "$slots"
+        cp "$cache/$name.after" "$lock/cache/$name.after"
+        objs+=("$o")
+        echo "  $name (cached)"
+        continue
+    fi
+    rebuilt=$((rebuilt + 1))
     wrap="$tus/$name.tuzo"
     { echo '#import <Foundation/Foundation.htu>'; cat "$gm"; } > "$wrap"
-    c="$outdir/$name.c"
-    o="$outdir/$name.o"
+    c="$lock/objects/$name.c"
+    o="$lock/objects/$name.o"
+    cp "$slots" "$lock/cache/$name.before"
     # MRC by design (user decision): Foundation is the layer that implements
     # the memory primitives, so it manages retain/release explicitly and is
     # compiled with ARC insertion disabled — never at the mercy of the
     # checker's ARC analysis for its own correctness.
     "$tuzoc" -rewrite-tuzo "$wrap" -o "$c" -I include -I include/Foundation -fno-tuzo-arc --slots "$slots"
+    cp "$slots" "$lock/cache/$name.after"
     # -fblocks：Foundation 头里有 block 形参（enumerateUsingBlock: 等），原型
     # 展开即含 `(^`。Apple clang 默认开；Linux/上游 clang 必须显式给，否则
     # 归档里的原型就编不过（链接侧的 BlocksRuntime 由 tuzoc 在客户端补）。
-    clang -c -w -fblocks $cflags "$c" -o "$o" -I include
+    clang -c -w -fblocks $cflags "$c" -o "$o" -I include &
+    build_pids+=("$!")
+    build_names+=("$name")
     objs+=("$o")
-    echo "  $name"
+    if (( ${#build_pids[@]} == jobs )); then
+        wait_for_compiles
+    fi
 done
+wait_for_compiles
 
+# Keep every newly produced artifact under the build lock until all checks pass.
+# The previous archive and its sidecar manifests remain usable if any later step fails.
+stage_lib="$lock/libtuzofoundation.a"
 echo "[2/5] archive"
-rm -f "$lib"
-ar rcs "$lib" "${objs[@]}"
+rm -f "$stage_lib"
+ar rcs "$stage_lib" "${objs[@]}"
 
 echo "[3/5] verify per-TU owned metadata is strong (nm)"
 # Every Foundation .tuzo implements exactly the class it is named after, so the
@@ -162,7 +287,9 @@ echo "[3/5] verify per-TU owned metadata is strong (nm)"
 for gm in include/Foundation/*.tuzo; do
     name="$(basename "$gm" .tuzo)"
     [[ "$name" == "Foundation" || "$name" == "NPTask" ]] && continue   # no vtable to verify (see [1/5])
-    check_strong "$outdir/$name.o" "$name"
+    obj="$lock/objects/$name.o"
+    [[ -f "$obj" ]] || obj="$outdir/$name.o"
+    check_strong "$obj" "$name"
 done
 
 echo "[4/5] template manifest (so clients can instantiate new specializations)"
@@ -201,10 +328,10 @@ fi
 defined_flats=()
 while IFS= read -r flat; do
     [[ -n "$flat" ]] && defined_flats+=("$flat")
-done < <(nm -g "$lib" 2>/dev/null | awk '{print $NF}' \
+done < <(nm -g "$stage_lib" 2>/dev/null | awk '{print $NF}' \
     | grep 'TUZO_VTABLE_\$_' | sed 's/.*TUZO_VTABLE_\$_//' | sort -u)
 
-manifest="$outdir/libtuzofoundation.templates"
+manifest="$lock/libtuzofoundation.templates"
 {
     echo "# tuzo template manifest v1 — generated by tools/build-foundation-lib.sh"
     echo "# A precompiled archive cannot invent a specialization; these entries let"
@@ -220,7 +347,35 @@ manifest="$outdir/libtuzofoundation.templates"
         done
     done
 } > "$manifest"
-echo "  $manifest ($((${#tmpl_lines[@]})) templates)"
+
+# Publish only after the staged archive, every object, and both metadata checks
+# are complete. Each rename is local to the output directory and keeps a
+# previously usable archive intact if an earlier command failed.
+for name in $(cat "$lock/members"); do
+    if [[ -f "$lock/objects/$name.c" ]]; then
+        cp "$lock/objects/$name.c" "$outdir/$name.c"
+        cp "$lock/objects/$name.o" "$outdir/$name.o"
+    fi
+    cp "$lock/cache/$name.before" "$cache/$name.before"
+    cp "$lock/cache/$name.after" "$cache/$name.after"
+    cp "$lock/cache/$name.input" "$cache/$name.input"
+done
+mv "$stage_lib" "$lib"
+cp "$slots" "$outdir/libtuzofoundation.slots"
+mv "$manifest" "$outdir/libtuzofoundation.templates"
+
+# Remove cache records for Foundation TUs that no longer exist. The archive
+# itself already contains only the current member list above.
+while IFS= read -r cached; do
+    name="${cached##*/}"
+    name="${name%.input}"
+    if ! grep -Fxq "$name" "$lock/members"; then
+        rm -f "$cache/$name.input" "$cache/$name.before" "$cache/$name.after"
+    fi
+done < <(find "$cache" -maxdepth 1 -name '*.input' -print)
+
+echo "  $outdir/libtuzofoundation.templates ($((${#tmpl_lines[@]})) templates)"
+echo "  incremental: $rebuilt rebuilt, $(($(wc -l < "$lock/members") - rebuilt)) cached"
 
 echo "[5/5] shared library (dynamic linking: .dylib / .so / .dll)"
 # The shared library bundles the RUNTIME as well. That is what lets a client
