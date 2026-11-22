@@ -14,7 +14,8 @@ CASES = {
     "l0": (["probe"], ["-lm", "-pthread"], b"3 4.0\n", 0),
     "l1": (["files"], [], b"files ok\n", 0),
     "l2": (["main", "catalog"], ["-lsqlite3", "-lz"], b"42 3610a686\n", 0),
-    "abi": (["quotient", "stat_value"], [], b"-122167958643 -6\nstat ABI ok\n", 0),
+    "abi": (["quotient", "stat_value", "point_value"], ["-framework", "CoreGraphics"],
+            b"-122167958643 -6\nstat ABI ok\nCGPoint ABI ok\nCGRect ABI ok\n", 0),
 }
 
 

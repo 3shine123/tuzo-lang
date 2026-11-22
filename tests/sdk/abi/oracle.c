@@ -1,12 +1,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <CoreGraphics/CGAffineTransform.h>
 
 _Static_assert(sizeof(struct stat) > 16, "struct stat must exercise indirect ABI");
 
 #ifdef SDK_MIXED_ABI
 extern ldiv_t sdk_quotient(ldiv_t operands);
 extern struct stat sdk_resize_stat(struct stat value, off_t delta);
+extern CGPoint sdk_transform_point(CGPoint point, CGFloat scale);
+extern CGRect sdk_transform_rect(CGRect rect, CGAffineTransform transform);
 #else
 static ldiv_t sdk_quotient(ldiv_t operands) {
     return ldiv(operands.quot, operands.rem);
@@ -14,6 +17,14 @@ static ldiv_t sdk_quotient(ldiv_t operands) {
 static struct stat sdk_resize_stat(struct stat value, off_t delta) {
     value.st_size += delta;
     return value;
+}
+
+static CGPoint sdk_transform_point(CGPoint point, CGFloat scale) {
+    return (CGPoint){ point.x * scale + 0.25, point.y - scale };
+}
+
+static CGRect sdk_transform_rect(CGRect rect, CGAffineTransform transform) {
+    return CGRectApplyAffineTransform(rect, transform);
 }
 #endif
 
@@ -65,5 +76,19 @@ int main(void) {
     printf("%ld %ld\n", result.quot, result.rem);
     if (result.quot != -122167958643L || result.rem != -6L)
         return 1;
-    return check_stat();
+    if (check_stat())
+        return 1;
+    CGPoint point = { 3.5, -1.25 };
+    CGPoint transformed = sdk_transform_point(point, -2.0);
+    if (transformed.x != -6.75 || transformed.y != 0.75)
+        return 1;
+    puts("CGPoint ABI ok");
+    CGRect rect = { { 2.5, -3.0 }, { 4.0, 1.5 } };
+    CGAffineTransform transform = { 0.0, 2.0, -3.0, 0.0, 5.0, -7.0 };
+    CGRect bounds = sdk_transform_rect(rect, transform);
+    if (bounds.origin.x != 9.5 || bounds.origin.y != -2.0 ||
+        bounds.size.width != 4.5 || bounds.size.height != 8.0)
+        return 1;
+    puts("CGRect ABI ok");
+    return 0;
 }

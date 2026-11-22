@@ -1,0 +1,11 @@
+#include <CoreGraphics/CGAffineTransform.h>
+
+CGPoint sdk_transform_point(CGPoint point, CGFloat scale) {
+    point.x = point.x * scale + 0.25;
+    point.y = point.y - scale;
+    return point;
+}
+
+CGRect sdk_transform_rect(CGRect rect, CGAffineTransform transform) {
+    return CGRectApplyAffineTransform(rect, transform);
+}
