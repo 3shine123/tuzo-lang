@@ -1,0 +1,69 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+
+_Static_assert(sizeof(struct stat) > 16, "struct stat must exercise indirect ABI");
+
+#ifdef SDK_MIXED_ABI
+extern ldiv_t sdk_quotient(ldiv_t operands);
+extern struct stat sdk_resize_stat(struct stat value, off_t delta);
+#else
+static ldiv_t sdk_quotient(ldiv_t operands) {
+    return ldiv(operands.quot, operands.rem);
+}
+static struct stat sdk_resize_stat(struct stat value, off_t delta) {
+    value.st_size += delta;
+    return value;
+}
+#endif
+
+static int check_stat(void) {
+    const struct stat input = {
+        .st_dev = 3, .st_mode = 0640, .st_nlink = 2, .st_ino = 8589934601ULL,
+        .st_uid = 503, .st_gid = 20, .st_rdev = 7,
+        .st_atimespec = { 11, 12 }, .st_mtimespec = { 21, 22 },
+        .st_ctimespec = { 31, 32 }, .st_birthtimespec = { 41, 42 },
+        .st_size = 1099511627793LL, .st_blocks = 9, .st_blksize = 4096,
+        .st_flags = 17, .st_gen = 19, .st_lspare = -23, .st_qspare = { 29, -31 },
+    };
+    struct stat value = input;
+    struct stat resized = sdk_resize_stat(value, -97);
+    if (value.st_size != input.st_size || resized.st_size != 1099511627696LL)
+        return 1;
+
+#define CHECK_FIELD(field) do { if (resized.field != input.field) return 1; } while (0)
+    CHECK_FIELD(st_dev);
+    CHECK_FIELD(st_mode);
+    CHECK_FIELD(st_nlink);
+    CHECK_FIELD(st_ino);
+    CHECK_FIELD(st_uid);
+    CHECK_FIELD(st_gid);
+    CHECK_FIELD(st_rdev);
+    CHECK_FIELD(st_atimespec.tv_sec);
+    CHECK_FIELD(st_atimespec.tv_nsec);
+    CHECK_FIELD(st_mtimespec.tv_sec);
+    CHECK_FIELD(st_mtimespec.tv_nsec);
+    CHECK_FIELD(st_ctimespec.tv_sec);
+    CHECK_FIELD(st_ctimespec.tv_nsec);
+    CHECK_FIELD(st_birthtimespec.tv_sec);
+    CHECK_FIELD(st_birthtimespec.tv_nsec);
+    CHECK_FIELD(st_blocks);
+    CHECK_FIELD(st_blksize);
+    CHECK_FIELD(st_flags);
+    CHECK_FIELD(st_gen);
+    CHECK_FIELD(st_lspare);
+    CHECK_FIELD(st_qspare[0]);
+    CHECK_FIELD(st_qspare[1]);
+#undef CHECK_FIELD
+    puts("stat ABI ok");
+    return 0;
+}
+
+int main(void) {
+    ldiv_t operands = { .quot = -1099511627793L, .rem = 9L };
+    ldiv_t result = sdk_quotient(operands);
+    printf("%ld %ld\n", result.quot, result.rem);
+    if (result.quot != -122167958643L || result.rem != -6L)
+        return 1;
+    return check_stat();
+}

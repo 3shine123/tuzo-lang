@@ -1,0 +1,27 @@
+#import <stdio.h>
+#import <stdlib.h>
+#import <string.h>
+#import <math.h>
+#import <sys/stat.h>
+#import <pthread.h>
+
+static void *worker(void *arg) {
+    return arg;
+}
+
+int main(void) {
+    char *text = malloc(4);
+    if (!text) return 1;
+    strcpy(text, "sdk");
+    unsigned long length = (unsigned long)strlen(text);
+    free(text);
+    struct stat metadata;
+    if (stat(".", &metadata)) return 2;
+    pthread_t thread;
+    int value = 0;
+    void *result = 0;
+    if (pthread_create(&thread, 0, worker, &value)) return 3;
+    if (pthread_join(thread, &result) || result != &value) return 4;
+    printf("%lu %.1f\n", length, sqrt((double)(length + 13)));
+    return 0;
+}

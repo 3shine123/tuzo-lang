@@ -1,0 +1,14 @@
+#import <dirent.h>
+#import <stdio.h>
+#import <time.h>
+#import <unistd.h>
+
+int main(void) {
+    DIR *dir = opendir(".");
+    if (!dir) return 1;
+    int has_entry = readdir(dir) != 0;
+    if (closedir(dir)) return 2;
+    if (!has_entry || access(".", 0) || time(0) <= 0) return 3;
+    puts("files ok");
+    return 0;
+}

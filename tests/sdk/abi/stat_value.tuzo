@@ -1,0 +1,6 @@
+#include <sys/stat.h>
+
+struct stat sdk_resize_stat(struct stat value, off_t delta) {
+    value.st_size += delta;
+    return value;
+}

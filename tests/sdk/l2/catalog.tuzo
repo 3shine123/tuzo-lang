@@ -1,0 +1,30 @@
+#import <sqlite3.h>
+#import <zlib.h>
+#import "catalog.h"
+
+// Public SQLite ABI result values, also checked by the C oracle.
+enum { CatalogOk = 0, CatalogRow = 100 };
+
+int catalog_total(int first, int second) {
+    sqlite3 *db = 0;
+    if (sqlite3_open(":memory:", &db) != CatalogOk) {
+        sqlite3_close(db);
+        return -1;
+    }
+    sqlite3_stmt *statement = 0;
+    int result = -1;
+    if (sqlite3_prepare_v2(db, "SELECT ?1 + ?2", -1, &statement, 0) == CatalogOk) {
+        if (sqlite3_bind_int(statement, 1, first) == CatalogOk &&
+            sqlite3_bind_int(statement, 2, second) == CatalogOk &&
+            sqlite3_step(statement) == CatalogRow) {
+            result = sqlite3_column_int(statement, 0);
+        }
+        sqlite3_finalize(statement);
+    }
+    sqlite3_close(db);
+    return result;
+}
+
+unsigned long catalog_checksum(void) {
+    return crc32(0, (const unsigned char *)"hello", 5);
+}

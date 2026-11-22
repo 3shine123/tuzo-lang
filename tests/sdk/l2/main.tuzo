@@ -1,0 +1,9 @@
+#import <stdio.h>
+#import "catalog.h"
+
+int main(void) {
+    int total = catalog_total(19, 23);
+    if (total < 0) return 1;
+    printf("%d %08lx\n", total, catalog_checksum());
+    return 0;
+}
