@@ -6370,3 +6370,175 @@ fn c4b_aggregate_rejections_are_explicit() {
     assert!(!non_arm64.with_extension("tuir").exists());
     fs::remove_dir_all(dir).unwrap();
 }
+
+// Regression for `char s[4][5] = {{"abcd"}, ...}` and the equivalent
+// brace-elided form: a single string literal may initialize a character
+// array with one optional pair of braces (C11 6.7.9p14). An open leftmost
+// dimension (`char a[] = {"abcd"}`) infers the decoded bytes plus the
+// terminating NUL, including embedded NULs. Both the TUIR/LLVM
+// pipeline (-O0 and -O2) and the legacy C pipeline must agree on the
+// resulting bytes, for file-scope/static and automatic objects alike.
+#[test]
+fn braced_string_initializes_fixed_char_arrays_on_both_pipelines() {
+    let dir = temp_dir();
+    let input = dir.join("braced_char.tuzo");
+    fs::write(
+        &input,
+        r#"
+#include <stdio.h>
+#include <string.h>
+
+static char g_nul[4] = {"a\0bc"};
+static char g_fit[4] = {"abcd"};
+static char g_pad[6] = {"ab"};
+static int  g_nums[3] = {1, 2, 3};
+static const char *g_ptrs[2] = {"x", "yy"};
+struct S { char name[4]; int n; };
+static char g_open[] = {"abcd"};
+static char g_open_paren[] = {("wxyz")};
+static char g_open_nul[] = {"a\0b"};
+static const char *g_open_ptrs[] = {"abc", "de"};
+static int  g_open_nums[] = {1, 2, 3};
+
+int main(void) {
+    char l_braced[2][5] = {{"abcd"}, {"asde"}};
+    char l_fit[4] = {"wxyz"};
+    char l_pad[6] = {"hi"};
+    char l_nul[4] = {"a\0bc"};
+    int  l_nums[3] = {4, 5, 6};
+    const char *l_ptrs[2] = {"q", "rr"};
+    struct S l_s = {{"amy"}, 9};
+    char l_open[] = {"a\0b"};
+    static char l_open_static[] = {"qrs"};
+    char l_more_braced[3][5] = {{"abcd"}, {"asde"}, {"trbc"}};
+    char l_elided[2][4] = {"ab", "cd"};
+    char l_short[3][3] = {{"a"}, {"b"}};
+    char l_open_rows[][5] = {"ab", "cd"};
+    int bad = 0;
+
+    if (strcmp(l_more_braced[0], "abcd") || strcmp(l_more_braced[1], "asde") || strcmp(l_more_braced[2], "trbc")) bad |= 1;
+    if (strcmp(l_elided[0], "ab") || strcmp(l_elided[1], "cd")) bad |= 2;
+    if (memcmp(g_nul, "a\0bc", 4)) bad |= 4;
+    if (memcmp(g_fit, "abcd", 4)) bad |= 8;
+    if (g_pad[0] != 'a' || g_pad[1] != 'b' || g_pad[2] != 0 || g_pad[5] != 0) bad |= 16;
+    if (g_nums[0] != 1 || g_nums[1] != 2 || g_nums[2] != 3) bad |= 32;
+    if (strcmp(g_ptrs[0], "x") || strcmp(g_ptrs[1], "yy")) bad |= 64;
+    if (strcmp(l_short[0], "a") || strcmp(l_short[1], "b") || l_short[2][0] != 0) bad |= 128;
+
+    if (strcmp(l_braced[0], "abcd") || strcmp(l_braced[1], "asde")) bad |= 512;
+    if (memcmp(l_fit, "wxyz", 4)) bad |= 1024;
+    if (l_pad[0] != 'h' || l_pad[1] != 'i' || l_pad[2] != 0) bad |= 2048;
+    if (memcmp(l_nul, "a\0bc", 4)) bad |= 4096;
+    if (l_nums[0] != 4 || l_nums[1] != 5 || l_nums[2] != 6) bad |= 8192;
+    if (strcmp(l_ptrs[0], "q") || strcmp(l_ptrs[1], "rr")) bad |= 16384;
+    if (strcmp(l_s.name, "amy") || l_s.n != 9) bad |= 32768;
+
+    if (g_open[3] != 'd' || g_open[4] != 0) bad |= 65536;
+    if (g_open_paren[3] != 'z' || g_open_paren[4] != 0) bad |= 131072;
+    if (g_open_nul[1] != 0 || g_open_nul[2] != 'b' || g_open_nul[3] != 0) bad |= 262144;
+    if (strcmp(g_open_ptrs[0], "abc") || g_open_ptrs[1][1] != 'e') bad |= 524288;
+    if (g_open_nums[2] != 3) bad |= 1048576;
+    if (l_open_rows[1][1] != 'd' || l_open_rows[0][2] != 0) bad |= 2097152;
+    if (l_open[0] != 'a' || l_open[1] != 0 || l_open[2] != 'b' || l_open[3] != 0) bad |= 4194304;
+    if (l_open_static[2] != 's' || l_open_static[3] != 0) bad |= 8388608;
+
+    printf("bad=%d\n", bad);
+    return bad != 0;
+}
+"#,
+    )
+    .unwrap();
+
+    for (flags, name) in [
+        (&["-pipeline", "tuir", "-tuir-backend", "llvm", "-O0"][..], "probe"),
+        (&["-pipeline", "tuir", "-tuir-backend", "llvm", "-O2"][..], "probe-o2"),
+        (&["-pipeline", "legacy"][..], "probe-legacy"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(flags)
+            .args(["braced_char.tuzo", "-o", name])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let run = Command::new(dir.join(name)).output().unwrap();
+        assert_eq!(run.status.code(), Some(0));
+        assert_eq!(String::from_utf8_lossy(&run.stdout), "bad=0\n");
+    }
+
+    fs::remove_dir_all(dir).unwrap();
+}
+
+// The same initializer shape must reject over-long literals and anything that
+// follows the string instead of silently accepting it.
+#[test]
+fn braced_string_rejects_overlong_and_excess_initializers() {
+    let dir = temp_dir();
+    for (name, source, message) in [
+        ("too_long", "int main(void) { char a[4] = {\"abcde\"}; return a[0]; }\n", "initializer-string is too long for the array"),
+        ("excess", "int main(void) { char a[5] = {\"abcd\", 1}; return a[0]; }\n", "excess elements in char array initializer"),
+    ] {
+        let input = dir.join(format!("{name}.tuzo"));
+        fs::write(&input, source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-pipeline", "tuir", "-tuir-backend", "llvm"])
+            .arg(format!("{name}.tuzo"))
+            .arg("-o")
+            .arg(format!("{name}.out"))
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{name} unexpectedly compiled");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(combined.contains(message), "{name}: {combined}");
+        assert!(!dir.join(format!("{name}.out")).exists());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+// An inferred open dimension follows the same braced-string rule: anything
+// after the literal is excess (never a silent resize), reported at the
+// offending element's source position. The first element may be wrapped in
+// transparent parentheses.
+#[test]
+fn inferred_braced_string_rejects_excess_elements_at_source_position() {
+    let dir = temp_dir();
+    for (name, source) in [
+        (
+            "inferred_excess",
+            "int main(void) { char a[] = {\"abcd\", 1}; return a[0]; }\n",
+        ),
+        (
+            "inferred_paren_excess",
+            "int main(void) { char a[] = {(\"ab\"), \"cd\"}; return a[0]; }\n",
+        ),
+    ] {
+        let input = dir.join(format!("{name}.tuzo"));
+        fs::write(&input, source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-pipeline", "tuir", "-tuir-backend", "llvm"])
+            .arg(format!("{name}.tuzo"))
+            .arg("-o")
+            .arg(format!("{name}.out"))
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{name} unexpectedly compiled");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert!(
+            combined.contains("excess elements in char array initializer"),
+            "{name}: {combined}"
+        );
+        assert!(combined.contains(":1:38:"), "{name}: {combined}");
+        assert!(!dir.join(format!("{name}.out")).exists());
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -358,6 +358,29 @@ impl<'a> Builder<'a> {
                 Some(Self::decode_string_bytes(value).len() as u64 + 1)
             }
             AstExprData::InitList(items) => {
+                // C11 6.7.9p14: a character string literal, optionally in one
+                // pair of braces with transparent parentheses, initializes a
+                // whole character array; the inferred length includes the
+                // terminating NUL (embedded NULs already count). Clang's
+                // `InitListChecker::CheckArrayType` / `CheckStringInit`
+                // (`clang/lib/Sema/SemaInit.cpp`) strip one brace level there,
+                // and `clang/test/Sema/array-init.c` covers the open-bound
+                // form and excess elements. This mirrors `build_init_node`'s
+                // braced-string rule (same is_char_like gate, same single
+                // brace level, same paren stripping), so inference and
+                // materialization cannot drift; extra elements fall through
+                // to the element count and are rejected there.
+                if allow_string && self.is_char_like(element) {
+                    if let Some(first) = items.first().filter(|_| items.len() == 1) {
+                        let mut item = first;
+                        while let AstExprData::Paren(inner) = &item.data {
+                            item = inner;
+                        }
+                        if let AstExprData::String(value) = &item.data {
+                            return Some(Self::decode_string_bytes(value).len() as u64 + 1);
+                        }
+                    }
+                }
                 let mut cursor = 0u64;
                 let mut max = 0u64;
                 for item in items {
@@ -570,24 +593,9 @@ impl<'a> Builder<'a> {
             Type::Array { element, length } => {
                 let AstExprData::InitList(items) = &expr.data else {
                     if let AstExprData::String(value) = &expr.data {
-                        if !self.is_char_like(element) {
-                            self.error(
-                                expr.line,
-                                expr.col,
-                                "initializer-string requires a char array element in the TUIR C3c slice",
-                            );
-                            return None;
-                        }
-                        let bytes = Self::decode_string_bytes(value);
-                        if bytes.len() as u64 > length {
-                            self.error(
-                                expr.line,
-                                expr.col,
-                                "initializer-string is too long for the array",
-                            );
-                            return None;
-                        }
-                        return Some(InitNode::Bytes(bytes));
+                        return self
+                            .initializer_string_bytes(value, element, length, expr.line, expr.col)
+                            .map(InitNode::Bytes);
                     }
                     self.error(
                         expr.line,
@@ -603,6 +611,43 @@ impl<'a> Builder<'a> {
                         "a flexible array member may only be initialized with zero elements in the TUIR C3d slice",
                     );
                     return None;
+                }
+                // C11 6.7.9p14 allows a string literal to initialize a character
+                // array, with a single pair of braces optional (`{"abcd"}`).
+                // Clang strips exactly one brace level in
+                // `clang/lib/Sema/SemaInit.cpp` (`InitListChecker::CheckArrayType`
+                // / `CheckStringInit`); a second level is a scalar brace
+                // ("braces around scalar initializer") and anything after the
+                // string is an excess element
+                // (`clang/test/Sema/array-init.c` cases `test2`/`test3`/`c3`).
+                if self.is_char_like(element) {
+                    if let Some(first) = items.first() {
+                        // Parentheses around the literal are transparent, as
+                        // they are for the unbraced path above.
+                        let mut item = first;
+                        while let AstExprData::Paren(inner) = &item.data {
+                            item = inner;
+                        }
+                        if let AstExprData::String(value) = &item.data {
+                            if items.len() > 1 {
+                                self.error(
+                                    items[1].line,
+                                    items[1].col,
+                                    "excess elements in char array initializer",
+                                );
+                                return None;
+                            }
+                            return self
+                                .initializer_string_bytes(
+                                    value,
+                                    element,
+                                    length,
+                                    item.line,
+                                    item.col,
+                                )
+                                .map(InitNode::Bytes);
+                        }
+                    }
                 }
                 let mut children = BTreeMap::new();
                 let mut cursor = 0u64;
@@ -659,6 +704,33 @@ impl<'a> Builder<'a> {
                 Some(InitNode::Expr(expr))
             }
         }
+    }
+
+    /// Decode a string literal used to initialize a whole character array,
+    /// rejecting non-character targets and over-long literals. The bytes carry
+    /// no implicit terminator; callers pad/zero per C 6.7.9p21.
+    fn initializer_string_bytes(
+        &mut self,
+        value: &str,
+        element: usize,
+        length: u64,
+        line: usize,
+        col: usize,
+    ) -> Option<Vec<u8>> {
+        if !self.is_char_like(element) {
+            self.error(
+                line,
+                col,
+                "initializer-string requires a char array element in the TUIR C3c slice",
+            );
+            return None;
+        }
+        let bytes = Self::decode_string_bytes(value);
+        if bytes.len() as u64 > length {
+            self.error(line, col, "initializer-string is too long for the array");
+            return None;
+        }
+        Some(bytes)
     }
 
     fn build_designated<'e>(
