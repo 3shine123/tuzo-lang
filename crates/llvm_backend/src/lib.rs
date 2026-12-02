@@ -2412,6 +2412,14 @@ fn global_value(
         return Err("global initializer references a missing type".into());
     };
     match item {
+        // LLVM aggregate constants spell the type of every element
+        // (LangRef "Array constants" / "Structure constants": each element is
+        // `<ty> <val>`), so a nested zero row needs its own type prefix and a
+        // bare `zeroinitializer` is only valid where the declaration already
+        // supplies the type.
+        GlobalItem::Zero if matches!(expected, Type::Struct { .. } | Type::Array { .. }) => {
+            Ok(format!("{} zeroinitializer", crate::ty(module, ty, target)?))
+        }
         GlobalItem::Zero => zero_literal(expected),
         GlobalItem::I32(value) => {
             if *expected == Type::Bool {
@@ -2482,7 +2490,9 @@ fn global_value(
                     .map(|item| global_value(module, item, *element, model, target))
                     .collect::<Result<Vec<_>, String>>()?
                     .join(", ");
-                Ok(format!("[{values}]"))
+                // A nested array constant carries its own type; the caller's
+                // declaration only spells the outermost global type.
+                Ok(format!("{} [{values}]", crate::ty(module, ty, target)?))
             }
             _ => Err("aggregate initializer requires an aggregate field".into()),
         },

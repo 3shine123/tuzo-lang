@@ -289,6 +289,43 @@ fn symbol_globals_emit_quoted_symbols_and_relocations() {
 }
 
 #[test]
+fn nested_global_array_constants_include_each_row_type() {
+    let mut module = Module::new("nested_globals");
+    let i32_ty = module.add_type(Type::I32);
+    let row = module.add_type(Type::Array {
+        element: i32_ty,
+        length: 2,
+    });
+    let matrix = module.add_type(Type::Array {
+        element: row,
+        length: 3,
+    });
+    module.globals.push(Global {
+        data: GlobalData::Symbol(GlobalSymbol {
+            name: "matrix".into(),
+            ty: matrix,
+            linkage: Linkage::Internal,
+            thread_local: false,
+            init: vec![
+                GlobalItem::Aggregate(vec![GlobalItem::I32(1), GlobalItem::I32(2)]),
+                GlobalItem::Zero,
+                GlobalItem::Aggregate(vec![GlobalItem::I32(3), GlobalItem::Zero]),
+            ],
+        }),
+        origin: None,
+    });
+
+    let ir = tuzo_llvm_backend::emit_llvm_ir(&module, None).unwrap();
+    assert!(
+        ir.contains(concat!(
+            "@matrix = internal global [3 x [2 x i32]] ",
+            "[[2 x i32] [i32 1, i32 2], [2 x i32] zeroinitializer, [2 x i32] [i32 3, i32 0]]"
+        )),
+        "{ir}"
+    );
+}
+
+#[test]
 fn llvm_symbol_globals_execute() {
     let compiler = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
     let available = std::process::Command::new(&compiler)
