@@ -3350,7 +3350,7 @@ mod clang_diagnostic_mapping_tests {
         let mut child = Command::new("clang")
             .args(["-x", "c", "-fsyntax-only", "-"])
             .arg("-I")
-            .arg(resolve_bundle_root().join("include"))
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../include"))
             .stdin(Stdio::piped())
             .stderr(Stdio::piped())
             .stdout(Stdio::null())

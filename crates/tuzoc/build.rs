@@ -61,21 +61,13 @@ fn main() {
         .compile("tuzo");
 
     // Copy libtuzo.a to the architecture-specific output directory (same as tuzoc binary).
-    let built = std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("libtuzo.a");
+    let out_dir = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let built = out_dir.join("libtuzo.a");
     if !built.exists() {
         return;
     }
-    let profile = std::env::var("PROFILE").unwrap_or_else(|_| "debug".to_string());
-    let target = std::env::var("TARGET").unwrap_or_default();
-    let host = std::env::var("HOST").unwrap_or_default();
-    // 宿主构建 → target/<profile>/ ；交叉编译 → target/<triple>/<profile>/
-    let target_dir = if target.is_empty() || target == host {
-        std::path::Path::new("../../target").join(&profile)
-    } else {
-        std::path::Path::new("../../target")
-            .join(&target)
-            .join(&profile)
-    };
+    // Cargo places OUT_DIR below <profile>/build/<package-hash>/out.
+    let target_dir = out_dir.ancestors().nth(3).unwrap();
     let _ = std::fs::create_dir_all(&target_dir);
     let _ = std::fs::copy(&built, target_dir.join("libtuzo.a"));
 
