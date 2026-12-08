@@ -5,9 +5,11 @@
 #![deny(dead_code)]
 pub mod cst;
 pub mod diagnostic;
+pub mod i18n;
 pub mod source_map;
 pub mod source_map_file;
 pub use cst::*;
 pub use diagnostic::*;
+pub use i18n::Message;
 pub use source_map::*;
 pub use source_map_file::*;
