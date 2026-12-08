@@ -24,7 +24,7 @@
     return [b value];
 }
 @end
-@endnamespace
+@endns
 
 int main() {
     NPLog(@"ns=%@", [Metal::Wrapped unbox]);

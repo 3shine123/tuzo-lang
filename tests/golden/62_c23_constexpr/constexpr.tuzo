@@ -15,7 +15,7 @@ constexpr int n = 3;
 constexpr int m = n * 2 + W;
 constexpr unsigned long bytes = sizeof(int);
 constexpr double ratio = 1.5;
-constexpr int *nil = nullptr;
+constexpr int *nullPtr = nullptr;
 
 struct Pair {
     int lo;
@@ -35,7 +35,7 @@ int main(void) {
     if (m != 10) fails |= 2;
     if (bytes != sizeof(int)) fails |= 4;
     if (ratio != 1.5) fails |= 8;
-    if (nil != 0) fails |= 16;
+    if (nullPtr != 0) fails |= 16;
     if (pair.lo != 10 || pair.hi != 20) fails |= 32;
     if (table[0] + table[1] + table[2] != 6) fails |= 64;
     if (copy != 6) fails |= 128;

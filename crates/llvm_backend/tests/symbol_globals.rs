@@ -37,6 +37,7 @@ fn fixture() -> Module {
     let make_ty = module.add_type(Type::Function(FunctionType {
         params: vec![],
         result: i32_ty,
+        result_ownership: tuir::ResultOwnership::Unspecified,
         variadic: false,
     }));
     let table_ty = module.add_type(Type::Struct {
@@ -77,6 +78,7 @@ fn fixture() -> Module {
             ty: sel_ty,
             linkage: Linkage::Internal,
             thread_local: false,
+            align: None,
             init: vec![
                 GlobalItem::Address(GlobalRef::Global(0)),
                 GlobalItem::I32(42),
@@ -90,6 +92,7 @@ fn fixture() -> Module {
             ty: table_ty,
             linkage: Linkage::Weak,
             thread_local: false,
+            align: None,
             init: vec![
                 GlobalItem::Address(GlobalRef::Function(0)),
                 GlobalItem::I32(7),
@@ -104,6 +107,7 @@ fn fixture() -> Module {
             ty: sel_ty,
             linkage: Linkage::External,
             thread_local: false,
+            align: None,
             init: vec![GlobalItem::Zero, GlobalItem::I32(0)],
         }),
         origin: None,
@@ -116,6 +120,7 @@ fn fixture() -> Module {
         signature: FunctionType {
             params: vec![],
             result: i32_ty,
+            result_ownership: tuir::ResultOwnership::Unspecified,
             variadic: false,
         },
         params: vec![],
@@ -213,6 +218,7 @@ fn fixture() -> Module {
         signature: FunctionType {
             params: vec![],
             result: i32_ty,
+            result_ownership: tuir::ResultOwnership::Unspecified,
             variadic: false,
         },
         params: vec![],
@@ -232,6 +238,7 @@ fn fixture() -> Module {
                     origin: None,
                 },
                 Instruction::Load {
+                    volatile: false,
                     result: hash,
                     address: Operand::Value(hash_addr),
                     origin: None,
@@ -248,6 +255,7 @@ fn fixture() -> Module {
                     origin: None,
                 },
                 Instruction::Load {
+                    volatile: false,
                     result: make_fn,
                     address: Operand::Value(make_addr),
                     origin: None,
@@ -285,7 +293,10 @@ fn symbol_globals_emit_quoted_symbols_and_relocations() {
     assert!(ir.contains("weak global %t8"), "{ir}");
     assert!(ir.contains("ptr @.g0"), "{ir}");
     assert!(ir.contains("ptr @\"T_Meta$CM_make$A_0\""), "{ir}");
-    assert!(ir.contains("getelementptr inbounds %t8, ptr @weak_table"), "{ir}");
+    assert!(
+        ir.contains("getelementptr inbounds %t8, ptr @weak_table"),
+        "{ir}"
+    );
 }
 
 #[test]
@@ -306,6 +317,7 @@ fn nested_global_array_constants_include_each_row_type() {
             ty: matrix,
             linkage: Linkage::Internal,
             thread_local: false,
+            align: None,
             init: vec![
                 GlobalItem::Aggregate(vec![GlobalItem::I32(1), GlobalItem::I32(2)]),
                 GlobalItem::Zero,
@@ -361,8 +373,142 @@ fn llvm_symbol_globals_execute() {
 }
 
 #[test]
+fn llvm_arc_fields_match_clang_reference() {
+    use std::{fs, process::Command};
+
+    let compiler = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
+    match Command::new(&compiler).arg("--version").output() {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        result => assert!(result.unwrap().status.success()),
+    }
+    let input = r#"tuir 0.16
+module "arc-field"
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = struct "@class Child" { "id": %t1, "refs": %t1 }
+  type %t3 = ptr<%t2>
+  type %t4 = ptr<%t3>
+  type %t5 = struct "@class Owner" { "child": %t3 }
+  type %t6 = ptr<%t5>
+}
+declare @f0 "make_child" () -> %t3 external "c" "make_child" "c"
+declare @f1 "exercise" (%t6) -> %t0
+function @f1 "exercise" (%v0: %t6) -> %t0 {
+  block ^b0 {
+    %v1 = field.address %v0, 0
+    %v2 = load %v1
+    arc.field.replace_borrowed %v1, %v2
+    %v3 = call @f0()
+    arc.acquire %v3
+    arc.field.replace_owned %v1, %v3
+    %v4 = null.ptr %t3
+    arc.field.replace_borrowed %v1, %v4
+    %v5 = call @f0()
+    arc.acquire %v5
+    arc.field.replace_owned %v1, %v5
+    arc.field.drop %v1
+    arc.field.drop %v1
+    return
+  }
+}
+"#;
+    let reference = r#"
+#include <assert.h>
+#include <stdio.h>
+
+struct Child { int id, refs; };
+struct Owner { struct Child *child; };
+static struct Child first = {1, 1}, second = {2, 0};
+static struct Owner owner = {&first};
+
+struct Child *make_child(void) {
+    assert(second.refs == 0);
+    second.refs = 1;
+    return &second;
+}
+
+struct Child *tuzo_retain(struct Child *child) {
+    if (child) {
+        assert(child->refs > 0);
+        ++child->refs;
+    }
+    printf("retain %d\n", child ? child->id : 0);
+    return child;
+}
+
+void tuzo_release(struct Child *child) {
+    if (child) {
+        assert(child->refs > 0);
+        --child->refs;
+    }
+    printf("release %d; field %d\n", child ? child->id : 0,
+           owner.child ? owner.child->id : 0);
+}
+
+#ifdef REFERENCE
+static void set_owned(struct Owner *object, struct Child *next) {
+    struct Child *previous = object->child;
+    object->child = next;
+    tuzo_release(previous);
+}
+
+static void exercise(struct Owner *object) {
+    set_owned(object, tuzo_retain(object->child));
+    set_owned(object, make_child());
+    set_owned(object, tuzo_retain(NULL));
+    set_owned(object, make_child());
+    set_owned(object, NULL);
+    set_owned(object, NULL);
+}
+#else
+extern void exercise(struct Owner *);
+#endif
+
+int main(void) {
+    exercise(&owner);
+    assert(owner.child == NULL && first.refs == 0 && second.refs == 0);
+    return 0;
+}
+"#;
+    let module = tuir::parse_text(input).unwrap().module;
+    let ir = tuzo_llvm_backend::emit_llvm_ir(&module, None).unwrap();
+    let dir = std::env::temp_dir().join(format!("tuir-arc-fields-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    fs::write(dir.join("arc.ll"), ir).unwrap();
+    fs::write(dir.join("reference.c"), reference).unwrap();
+
+    let compile_and_run = |input: &str, output: &str| {
+        let compiled = Command::new(&compiler)
+            .current_dir(&dir)
+            .args(["-O2", "reference.c", input, "-o", output])
+            .output()
+            .unwrap();
+        assert!(
+            compiled.status.success(),
+            "{}",
+            String::from_utf8_lossy(&compiled.stderr)
+        );
+        let result = Command::new(dir.join(output)).output().unwrap();
+        assert!(
+            result.status.success(),
+            "{}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+        result.stdout
+    };
+    let expected = compile_and_run("-DREFERENCE", "oracle");
+    let actual = compile_and_run("arc.ll", "actual");
+    assert_eq!(
+        String::from_utf8(actual).unwrap(),
+        String::from_utf8(expected).unwrap()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn c_backend_rejects_symbol_globals() {
     let module = fixture();
-    let error = tuzo_c_backend::emit_c(&module).unwrap_err();
+    let error = c_backend::emit_c(&module).unwrap_err();
     assert!(error.contains("relocatable symbol globals"), "{error}");
 }

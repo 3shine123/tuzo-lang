@@ -1,7 +1,7 @@
-use tuzo_cst::{CstDeclData, CstDeclKind};
+use cst::{CstDeclData, CstDeclKind};
 use tuzo_parser::Parser;
 
-fn aggregate(src: &str) -> tuzo_cst::CstDecl {
+fn aggregate(src: &str) -> cst::CstDecl {
     let mut parser = Parser::new(src);
     let unit = parser.parse_translation_unit().expect("translation unit");
     assert!(!parser.has_error(), "{}", parser.last_error());

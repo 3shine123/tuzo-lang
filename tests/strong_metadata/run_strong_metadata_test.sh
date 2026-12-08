@@ -94,19 +94,15 @@ cat > "$work/flag_probe.tuzo" <<'EOF'
 #import <Foundation/Foundation.htu>
 int main() { return 0; }
 EOF
-# Flag AFTER the input hits the option loop → "Unknown argument"; flag BEFORE
-# the input falls into the positional-input slot → "cannot read" — both orders
-# must fail loudly, and the post-input one must name the flag.
 if "$tuzoc" "$work/flag_probe.tuzo" -fstrong-metadata -I include -o "$work/app_dup" > "$work/dup.log" 2>&1; then
-    bad "3. -fstrong-metadata was accepted — the deleted flag still parses"
+    bad "3. -fstrong-metadata was accepted after the input"
+elif "$tuzoc" -fstrong-metadata "$work/flag_probe.tuzo" -I include -o "$work/app_dup2" > "$work/dup2.log" 2>&1; then
+    bad "3. -fstrong-metadata was accepted before the input"
+elif grep -Eq '(Unknown argument:|unsupported TUIR CLI option) -fstrong-metadata' "$work/dup.log"; then
+    ok "3. deleted -fstrong-metadata is rejected in both argument orders"
 else
-    if grep -q "Unknown argument: -fstrong-metadata" "$work/dup.log" \
-            && ! "$tuzoc" -fstrong-metadata "$work/flag_probe.tuzo" -I include -o "$work/app_dup2" > "$work/dup2.log" 2>&1; then
-        ok "3. deleted -fstrong-metadata is rejected loudly (Unknown argument; both arg orders fail)"
-    else
-        bad "3. old flag failed, but not with the expected diagnostics"
-        sed 's/^/      /' "$work/dup.log" "$work/dup2.log" | tail -8
-    fi
+    bad "3. old flag failed, but not with the expected diagnostics"
+    sed 's/^/      /' "$work/dup.log" "$work/dup2.log" | tail -8
 fi
 
 # ── 4. rule R2: two owners of the same class must not merge silently ──

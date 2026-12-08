@@ -262,7 +262,12 @@ for gm in include/Foundation/*.tuzo; do
     # -fblocks：Foundation 头里有 block 形参（enumerateUsingBlock: 等），原型
     # 展开即含 `(^`。Apple clang 默认开；Linux/上游 clang 必须显式给，否则
     # 归档里的原型就编不过（链接侧的 BlocksRuntime 由 tuzoc 在客户端补）。
-    clang -c -w -fblocks $cflags "$c" -o "$o" -I include &
+    # -Wno-incompatible-pointer-types：Foundation 大量使用 Tuzo/ObjC 风格的
+    # 对象指针上/下行转换（例如 `return tuzo_autorelease(arr);`）。Apple
+    # clang 21 把它当警告并被 -w 抑制；上游 clang 23 把它升级为硬错误，
+    # -w 不再生效。生成 C 的语义本身是合法的（NPObject 是公共前缀），
+    # 这里只放宽 Foundation 归档的编译诊断，不改变客户端编译策略。
+    clang -c -w -Wno-incompatible-pointer-types -fblocks $cflags "$c" -o "$o" -I include &
     build_pids+=("$!")
     build_names+=("$name")
     objs+=("$o")

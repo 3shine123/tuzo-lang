@@ -444,6 +444,21 @@ async function main() {
     assert.ok(!collection().has('file:///tmp/other.txt'), 'non-tuzo documents must not be sent');
     console.log('ok  non-tuzo document ignored');
 
+    const moduleFile = path.join(path.dirname(file), 'Demo.tuzom');
+    const moduleUri = documentFor(moduleFile, '').uri.toString();
+    const moduleSource = '@module Demo;\n@import DefinitelyMissingModule;\n';
+    const moduleDocument = { ...documentFor(moduleFile, moduleSource), languageId: 'plaintext' };
+    fire('open', moduleDocument);
+    await waitUntil(() => collection().has(moduleUri), 'module diagnostics publication');
+    assert.match(collection().get(moduleUri).map((diagnostic) => diagnostic.message).join('\n'),
+      /Cannot find module 'DefinitelyMissingModule'/);
+    const moduleHover = await providers.get('hover').provideHover(
+      moduleDocument, positionOf(moduleSource, 'Demo;'),
+    );
+    assert.match(moduleHover.contents.value, /\*\*module\*\* `Demo`/);
+    fire('close', moduleDocument);
+    console.log('ok  .tuzom documents receive module hover and compiler diagnostics');
+
     // A syntax error and a type error on the *same* expression both reach VS
     // Code. The server reports both; the editor's hover shows one marker at a
     // time (the type error's range covers the missing `;`), but the collection -
@@ -688,6 +703,12 @@ async function main() {
     const inlayText = [
       'int add(int a, int b) { return a + b; }',
       'int main(void) { return add(1, 2); }',
+      '@namespace FsEngine',
+      '    @namespace Detail',
+      '        @interface FsBox<T> : tuzo_root',
+      '        @end',
+      '    @endns',
+      '@endns',
       '',
     ].join('\n');
     const inlayUri = pathToFileURL(inlayFile).toString();
@@ -698,12 +719,11 @@ async function main() {
     );
     const inlayProvider = providers.get('inlayHints');
     assert.ok(inlayProvider, 'inlay hints provider not registered');
+    const inlayDocument = documentFor(inlayFile, inlayText);
+    const inlayRange = { start: { line: 0, character: 0 }, end: { line: 8, character: 0 } };
     let inlayHints = [];
     for (let attempt = 0; attempt < 200 && inlayHints.length === 0; attempt += 1) {
-      const answer = await inlayProvider.provideInlayHints(
-        documentFor(inlayFile, inlayText),
-        { start: { line: 0, character: 0 }, end: { line: 2, character: 0 } },
-      );
+      const answer = await inlayProvider.provideInlayHints(inlayDocument, inlayRange);
       inlayHints = answer || [];
       if (inlayHints.length === 0) await new Promise((resolve) => setTimeout(resolve, 25));
     }
@@ -723,7 +743,15 @@ async function main() {
       typeHints.some((h) => h.label === ' -> int'),
       `expected a return-type hint: ${JSON.stringify(inlayHints)}`,
     );
-    console.log('ok  inlay hints flow end-to-end (parameter names + types from the real server)');
+    const blockEndHints = inlayHints.filter((h) => h.kind === undefined);
+    assert.deepStrictEqual(
+      blockEndHints.map((h) => [h.label, h.position.line, h.position.character, h.paddingLeft]),
+      [['FsBox<T>', 5, 12, true], ['Detail', 6, 10, true], ['FsEngine', 7, 6, true]],
+    );
+    overrides.inlayHints = false;
+    assert.deepStrictEqual(await inlayProvider.provideInlayHints(inlayDocument, inlayRange), []);
+    overrides.inlayHints = true;
+    console.log('ok  inlay hints flow end-to-end (parameters, types, and block names)');
 
     // Build switches reach the server: `tuzo.arc: false` must spawn with
     // `-fno-tuzo-arc`, which is what makes an MRC project stop showing ARC

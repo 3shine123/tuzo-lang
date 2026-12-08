@@ -13,6 +13,6 @@
     - (int)y { return 0; }
     - (int)magnitude { return 0; }
     @end
-@endnamespace
+@endns
 
 int GeoHelper(void) { return 5; }

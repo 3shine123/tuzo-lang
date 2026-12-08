@@ -63,9 +63,15 @@ pub enum Type {
     CULong,
     CLongLong,
     CULongLong,
+    BitInt {
+        bits: u32,
+        unsigned: bool,
+    },
+    Nullptr,
     CFloat,
     CDouble,
     CLongDouble,
+    Complex(TypeId),
     Pointer(TypeId),
     Block(FunctionType),
     /// C function pointer. It may appear as a struct field for layout only
@@ -90,9 +96,14 @@ pub enum Type {
         element: TypeId,
         length: u64,
     },
-    /// Darwin arm64 `va_list` storage. It is an object type and may only be
-    /// addressed through `ptr<va_list>` (C4c, `tuir 0.9`).
+    /// Darwin arm64 `va_list` object and its loaded cursor (C4c, `tuir 0.9`).
     VaList,
+    /// C11 `_Atomic T` object storage (C5c, `tuir 0.11`). It is an object type
+    /// only: `alloca` and global storage may hold it, it is addressed as
+    /// `ptr<atomic<T>>`, and only the `atomic.*` instructions reach it. It is
+    /// never an SSA value, signature parameter/result, array element or struct
+    /// member. Size and natural alignment equal the contained type's.
+    Atomic(TypeId),
     /// A declared-but-unmodeled struct tag (C2d, `tuir 0.4`). It carries the C
     /// tag identity only: no layout, no size. The type is legal solely as a
     /// pointer pointee (`ptr<opaque "FILE">`), matching C's incomplete-type
@@ -101,6 +112,16 @@ pub enum Type {
 }
 
 impl Type {
+    pub fn vla_parameter_dimension(&self) -> Option<(TypeId, Option<i32>)> {
+        let Type::Opaque(tag) = self else { return None };
+        let payload = tag.strip_prefix("<vla-param-row:")?.strip_suffix('>')?;
+        if let Some((element, length)) = payload.split_once(':') {
+            Some((element.parse().ok()?, Some(length.parse().ok()?)))
+        } else {
+            Some((payload.parse().ok()?, None))
+        }
+    }
+
     /// Integer types over which C1 arithmetic and shifts are defined. `bool` is
     /// deliberately excluded: C `_Bool` does not take part in integer arithmetic
     /// before an explicit conversion.
@@ -122,6 +143,7 @@ impl Type {
                 | Type::CULong
                 | Type::CLongLong
                 | Type::CULongLong
+                | Type::BitInt { .. }
         )
     }
 
@@ -139,12 +161,11 @@ impl Type {
     pub fn signed_integer(&self) -> Option<bool> {
         match self {
             Type::I8 | Type::I32 | Type::I64 => Some(true),
-            Type::CSChar | Type::CShort | Type::CInt | Type::CLong | Type::CLongLong => {
-                Some(true)
-            }
+            Type::CSChar | Type::CShort | Type::CInt | Type::CLong | Type::CLongLong => Some(true),
             Type::CUChar | Type::CUShort | Type::CUInt | Type::CULong | Type::CULongLong => {
                 Some(false)
             }
+            Type::BitInt { unsigned, .. } => Some(!unsigned),
             _ => None,
         }
     }
@@ -171,15 +192,19 @@ impl Type {
             Type::CULong => "c_ulong",
             Type::CLongLong => "c_longlong",
             Type::CULongLong => "c_ulonglong",
+            Type::BitInt { .. } => "bitint",
+            Type::Nullptr => "nullptr_t",
             Type::CFloat => "c_float",
             Type::CDouble => "c_double",
             Type::CLongDouble => "c_longdouble",
+            Type::Complex(_) => "complex",
             Type::Pointer(_) => "ptr",
             Type::Block(_) => "block",
             Type::Function(_) => "func",
             Type::Struct { .. } => "struct",
             Type::Array { .. } => "array",
             Type::VaList => "va_list",
+            Type::Atomic(_) => "atomic",
             Type::Opaque(_) => "opaque",
         }
     }
@@ -190,12 +215,9 @@ fn integer_bits(ty: &Type) -> Option<u32> {
     Some(match ty {
         Type::Bool | Type::I8 | Type::CChar | Type::CSChar | Type::CUChar => 8,
         Type::CShort | Type::CUShort => 16,
+        Type::BitInt { bits, .. } => *bits,
         Type::I32 | Type::CInt | Type::CUInt => 32,
-        Type::I64
-        | Type::CLong
-        | Type::CULong
-        | Type::CLongLong
-        | Type::CULongLong => 64,
+        Type::I64 | Type::CLong | Type::CULong | Type::CLongLong | Type::CULongLong => 64,
         _ => return None,
     })
 }
@@ -374,14 +396,33 @@ impl StructField {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ResultOwnership {
+    #[default]
+    Unspecified,
+    Retained,
+    NotRetained,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FunctionType {
     pub params: Vec<TypeId>,
     pub result: TypeId,
+    pub result_ownership: ResultOwnership,
     /// C `...`: calls may append extra operands after `params`, each already in
     /// its default-argument-promoted form. Variadic definitions, indirect
     /// calls and variadic function pointers are represented by the C4c slice.
     pub variadic: bool,
+}
+
+impl ResultOwnership {
+    pub fn merge(self, other: Self) -> Option<Self> {
+        match (self, other) {
+            (Self::Unspecified, explicit) | (explicit, Self::Unspecified) => Some(explicit),
+            (left, right) if left == right => Some(left),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -389,6 +430,7 @@ pub enum ValueKind {
     Parameter {
         function: FunctionId,
         index: usize,
+        noalias: bool,
     },
     BlockParameter {
         function: FunctionId,
@@ -416,8 +458,122 @@ pub enum Operand {
     Bool(bool),
 }
 
+/// Read-modify-write operation of `atomic.rmw` (C5c).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AtomicOrder {
+    Relaxed,
+    Acquire,
+    Release,
+    AcqRel,
+    SeqCst,
+}
+
+impl AtomicOrder {
+    pub fn llvm_name(self) -> &'static str {
+        match self {
+            Self::Relaxed => "monotonic",
+            Self::Acquire => "acquire",
+            Self::Release => "release",
+            Self::AcqRel => "acq_rel",
+            Self::SeqCst => "seq_cst",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AtomicRmwOp {
+    Xchg,
+    Add,
+    Sub,
+    And,
+    Or,
+    Xor,
+}
+
+impl AtomicRmwOp {
+    pub fn text_name(self) -> &'static str {
+        match self {
+            AtomicRmwOp::Xchg => "xchg",
+            AtomicRmwOp::Add => "add",
+            AtomicRmwOp::Sub => "sub",
+            AtomicRmwOp::And => "and",
+            AtomicRmwOp::Or => "or",
+            AtomicRmwOp::Xor => "xor",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArcLocalOp {
+    Acquire,
+    Release,
+    Transfer,
+}
+
+impl ArcLocalOp {
+    pub fn mnemonic(self) -> &'static str {
+        match self {
+            Self::Acquire => "arc.acquire",
+            Self::Release => "arc.release",
+            Self::Transfer => "arc.transfer",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ArcSlotOp {
+    Init(Operand),
+    ReplaceOwned(Operand),
+    ReplaceBorrowed(Operand),
+    Drop,
+    Transfer,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ArcFieldOp {
+    ReplaceOwned(Operand),
+    ReplaceBorrowed(Operand),
+    Drop,
+}
+
+impl ArcSlotOp {
+    pub fn mnemonic(&self) -> &'static str {
+        match self {
+            Self::Init(_) => "arc.slot.init",
+            Self::ReplaceOwned(_) => "arc.slot.replace_owned",
+            Self::ReplaceBorrowed(_) => "arc.slot.replace_borrowed",
+            Self::Drop => "arc.slot.drop",
+            Self::Transfer => "arc.slot.transfer",
+        }
+    }
+
+    pub fn value(&self) -> Option<&Operand> {
+        match self {
+            Self::Init(value) | Self::ReplaceOwned(value) | Self::ReplaceBorrowed(value) => {
+                Some(value)
+            }
+            Self::Drop | Self::Transfer => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Instruction {
+    ArcLocal {
+        op: ArcLocalOp,
+        value: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    ArcSlot {
+        address: Operand,
+        op: ArcSlotOp,
+        origin: Option<SourceOrigin>,
+    },
+    ArcField {
+        address: Operand,
+        op: ArcFieldOp,
+        origin: Option<SourceOrigin>,
+    },
     IntConvert {
         result: ValueId,
         value: Operand,
@@ -554,14 +710,32 @@ pub enum Instruction {
     Alloca {
         result: ValueId,
         element: TypeId,
+        align: Option<u64>,
+        origin: Option<SourceOrigin>,
+    },
+    StackSave {
+        result: ValueId,
+        origin: Option<SourceOrigin>,
+    },
+    StackRestore {
+        token: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    ArrayAlloca {
+        result: ValueId,
+        element: TypeId,
+        count: Operand,
+        align: Option<u64>,
         origin: Option<SourceOrigin>,
     },
     Load {
+        volatile: bool,
         result: ValueId,
         address: Operand,
         origin: Option<SourceOrigin>,
     },
     Store {
+        volatile: bool,
         address: Operand,
         value: Operand,
         origin: Option<SourceOrigin>,
@@ -624,6 +798,12 @@ pub enum Instruction {
         target: TypeId,
         origin: Option<SourceOrigin>,
     },
+    PtrIntCast {
+        result: ValueId,
+        value: Operand,
+        target: TypeId,
+        origin: Option<SourceOrigin>,
+    },
     PtrOffset {
         result: ValueId,
         base: Operand,
@@ -653,6 +833,14 @@ pub enum Instruction {
         args: Vec<Operand>,
         origin: Option<SourceOrigin>,
     },
+    InlineAsm {
+        result: Option<ValueId>,
+        template: String,
+        constraints: String,
+        args: Vec<Operand>,
+        side_effect: bool,
+        origin: Option<SourceOrigin>,
+    },
     VaStart {
         list: ValueId,
         origin: Option<SourceOrigin>,
@@ -670,7 +858,55 @@ pub enum Instruction {
     VaEnd {
         list: ValueId,
         origin: Option<SourceOrigin>,
-    }
+    },
+    /// Plain initialization write to an `_Atomic` object (C5c). It is *not* an
+    /// atomic operation: the caller guarantees the object is not shared yet
+    /// (C 7.17.2.1). `address` is `ptr<atomic<T>>`, `value` is `T`.
+    AtomicInit {
+        address: Operand,
+        value: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    /// Atomic read of an `_Atomic` object; the result is `T`.
+    AtomicLoad {
+        volatile: bool,
+        order: AtomicOrder,
+        result: ValueId,
+        address: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    /// Atomic write of an `_Atomic` object.
+    AtomicStore {
+        volatile: bool,
+        order: AtomicOrder,
+        address: Operand,
+        value: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    /// Atomic read-modify-write; the result is the old value
+    /// (`T`). Pointer add/sub take a `c_long` element step.
+    AtomicRmw {
+        volatile: bool,
+        order: AtomicOrder,
+        result: ValueId,
+        op: AtomicRmwOp,
+        address: Operand,
+        value: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    /// Sequentially consistent compare-exchange (C5c). `expected` points at a
+    /// plain `T` object; a failure writes the observed value back through it.
+    /// `strong` and `weak` each attempt exactly once (`weak` may fail
+    /// spuriously); the result is `bool`.
+    AtomicCmpXchg {
+        volatile: bool,
+        result: ValueId,
+        weak: bool,
+        address: Operand,
+        expected: Operand,
+        desired: Operand,
+        origin: Option<SourceOrigin>,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -686,6 +922,13 @@ pub enum Terminator {
     Jump {
         target: BlockId,
         args: Vec<Operand>,
+    },
+    AsmGoto {
+        template: String,
+        constraints: String,
+        args: Vec<Operand>,
+        fallthrough: BlockId,
+        targets: Vec<BlockId>,
     },
     Unreachable,
 }
@@ -741,6 +984,8 @@ pub enum GlobalData {
     /// Anonymous read-only byte blob (`data @gN bytes [...]`). Always
     /// internal; the only global form the pre-object-model slices used.
     Bytes(Vec<u8>),
+    /// Darwin constant CFString, with the opaque object type as seen by C.
+    CfString { ty: TypeId, text: String },
     /// Named global with an explicit type and relocatable initializer. The
     /// object-model slices need these for selector constants, uniform
     /// vtables and class metadata, whose initializers point at functions
@@ -755,6 +1000,7 @@ pub enum GlobalData {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ExternGlobal {
+    pub weak: bool,
     pub name: String,
     pub ty: TypeId,
     /// `_Thread_local` declaration (`tuir 0.7`): references use the TLS
@@ -769,6 +1015,7 @@ pub struct GlobalSymbol {
     pub linkage: Linkage,
     /// `_Thread_local` definition (`tuir 0.7`).
     pub thread_local: bool,
+    pub align: Option<u64>,
     pub init: Vec<GlobalItem>,
 }
 
@@ -793,6 +1040,20 @@ pub enum GlobalItem {
     /// Braced subobject initializer (`tuir 0.7`): array elements or struct
     /// fields in C order, validated recursively against the target type.
     Aggregate(Vec<GlobalItem>),
+    Union {
+        member: usize,
+        value: Box<GlobalItem>,
+    },
+}
+
+impl GlobalItem {
+    pub fn contains_selected_union(&self) -> bool {
+        match self {
+            Self::Union { .. } => true,
+            Self::Aggregate(items) => items.iter().any(Self::contains_selected_union),
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -802,16 +1063,23 @@ pub enum GlobalRef {
 }
 
 impl Global {
+    pub fn cfstring_type(&self) -> Option<TypeId> {
+        match &self.data {
+            GlobalData::CfString { ty, .. } => Some(*ty),
+            _ => None,
+        }
+    }
+
     pub fn bytes(&self) -> Option<&[u8]> {
         match &self.data {
             GlobalData::Bytes(bytes) => Some(bytes),
-            GlobalData::Symbol(_) | GlobalData::Extern(_) => None,
+            GlobalData::Symbol(_) | GlobalData::Extern(_) | GlobalData::CfString { .. } => None,
         }
     }
 
     pub fn symbol(&self) -> Option<&GlobalSymbol> {
         match &self.data {
-            GlobalData::Bytes(_) | GlobalData::Extern(_) => None,
+            GlobalData::Bytes(_) | GlobalData::CfString { .. } | GlobalData::Extern(_) => None,
             GlobalData::Symbol(symbol) => Some(symbol),
         }
     }
@@ -819,7 +1087,7 @@ impl Global {
     pub fn extern_symbol(&self) -> Option<&ExternGlobal> {
         match &self.data {
             GlobalData::Extern(symbol) => Some(symbol),
-            GlobalData::Bytes(_) | GlobalData::Symbol(_) => None,
+            GlobalData::Bytes(_) | GlobalData::CfString { .. } | GlobalData::Symbol(_) => None,
         }
     }
 }
@@ -830,6 +1098,10 @@ pub struct Module {
     pub types: Vec<Type>,
     pub globals: Vec<Global>,
     pub functions: Vec<Function>,
+    /// Hosted startup functions at the default GNU constructor priority.
+    pub constructors: Vec<FunctionId>,
+    /// Source-level names for definitions, keyed by function ID, never by ABI spelling.
+    pub debug_names: std::collections::BTreeMap<FunctionId, String>,
     pub values: Vec<Value>,
 }
 
@@ -859,6 +1131,8 @@ impl Module {
             types: Vec::new(),
             globals: Vec::new(),
             functions: Vec::new(),
+            constructors: Vec::new(),
+            debug_names: Default::default(),
             values: Vec::new(),
         }
     }
@@ -887,6 +1161,15 @@ impl Module {
             }
             seen.push(ty.clone());
             match ty {
+                Type::BitInt { bits, unsigned }
+                    if !((if *unsigned { 1 } else { 2 })..=64).contains(bits) =>
+                {
+                    errors.push(VerifyError {
+                        function: None,
+                        block: None,
+                        message: format!("bitint type {type_id} has unsupported width {bits}"),
+                    });
+                }
                 Type::Pointer(inner) if *inner >= type_id || *inner >= self.types.len() => {
                     errors.push(VerifyError {
                         function: None,
@@ -895,7 +1178,7 @@ impl Module {
                     });
                 }
                 Type::Block(signature) => {
-                    self.verify_signature(type_id, signature, errors);
+                    self.verify_signature(type_id, signature, false, errors);
                     // The Block ABI is not frozen (`tuir_spec.md` §8.22); the
                     // target rejects aggregate captures and signatures.
                     if signature
@@ -915,7 +1198,7 @@ impl Module {
                     }
                 }
                 Type::Function(signature) => {
-                    self.verify_signature(type_id, signature, errors);
+                    self.verify_signature(type_id, signature, false, errors);
                     for id in signature
                         .params
                         .iter()
@@ -1004,7 +1287,25 @@ impl Module {
                                 });
                             }
                         }
-                        if field.ty >= type_id || field.ty >= self.types.len() {
+                        let mut element = field.ty;
+                        while let Some(Type::Array { element: inner, .. }) = self.types.get(element)
+                        {
+                            if *inner >= element {
+                                break;
+                            }
+                            element = *inner;
+                        }
+                        // Clang CGRecordLayoutBuilder.cpp, CGRecordLowering::accumulateFields: callback fields use pointer storage.
+                        let forward_field = matches!(
+                            self.types.get(element),
+                            Some(Type::Pointer(_) | Type::Block(_))
+                        ) || matches!(
+                            self.types.get(field.ty),
+                            Some(Type::Function(_))
+                        ) || (!is_union
+                            && name.starts_with("@class ")
+                            && (element < type_id || self.is_native_record_storage(element)));
+                        if field.ty >= self.types.len() || (field.ty >= type_id && !forward_field) {
                             errors.push(VerifyError {
                                 function: None,
                                 block: None,
@@ -1031,6 +1332,15 @@ impl Module {
                                 block: None,
                                 message: format!(
                                     "struct type {type_id} field `{}` requires a complete type",
+                                    field.name
+                                ),
+                            });
+                        } else if matches!(field_ty, Type::Atomic(_)) {
+                            errors.push(VerifyError {
+                                function: None,
+                                block: None,
+                                message: format!(
+                                    "struct type {type_id} field `{}` cannot be atomic (C5c)",
                                     field.name
                                 ),
                             });
@@ -1101,6 +1411,37 @@ impl Module {
                         });
                     }
                 }
+                Type::Atomic(inner) => {
+                    if *inner >= type_id || *inner >= self.types.len() {
+                        errors.push(VerifyError {
+                            function: None,
+                            block: None,
+                            message: format!(
+                                "atomic type {type_id} must reference an earlier element type"
+                            ),
+                        });
+                    } else if !self.atomic_element_supported(*inner) {
+                        errors.push(VerifyError {
+                            function: None,
+                            block: None,
+                            message: format!(
+                                "atomic type {type_id} requires a `_Bool`, C integer, or object pointer element"
+                            ),
+                        });
+                    }
+                }
+                Type::Complex(element) => {
+                    if *element >= type_id || !self.types.get(*element).is_some_and(Type::is_float)
+                    {
+                        errors.push(VerifyError {
+                            function: None,
+                            block: None,
+                            message: format!(
+                                "complex type {type_id} requires an earlier floating element type"
+                            ),
+                        });
+                    }
+                }
                 Type::Array { element, .. } => {
                     if *element >= type_id || *element >= self.types.len() {
                         errors.push(VerifyError {
@@ -1124,7 +1465,14 @@ impl Module {
                                     "array type {type_id} requires a complete element type"
                                 ),
                             }),
-                            Type::Function(_) | Type::Block(_) => errors.push(VerifyError {
+                            Type::Atomic(_) => errors.push(VerifyError {
+                                function: None,
+                                block: None,
+                                message: format!(
+                                    "array type {type_id} cannot have an atomic element (C5c)"
+                                ),
+                            }),
+                            Type::Function(_) => errors.push(VerifyError {
                                 function: None,
                                 block: None,
                                 message: format!(
@@ -1147,14 +1495,18 @@ impl Module {
                     message: format!("duplicate function name `{}`", function.name),
                 });
             }
-            if function.linkage != Linkage::External && function.external.is_some() {
+            if function.linkage == Linkage::Internal && function.external.is_some() {
                 errors.push(VerifyError {
                     function: Some(function_id),
                     block: None,
-                    message: "weak/internal linkage applies only to definitions".into(),
+                    message: "internal linkage applies only to definitions".into(),
                 });
             }
-            self.verify_signature(function_id, &function.signature, errors);
+            let external_c = function
+                .external
+                .as_ref()
+                .is_some_and(|symbol| symbol.domain == "c" && symbol.calling_convention == "c");
+            self.verify_signature(function_id, &function.signature, external_c, errors);
         }
         for (value_id, value) in self.values.iter().enumerate() {
             if value.ty >= self.types.len() {
@@ -1169,11 +1521,23 @@ impl Module {
                     block: None,
                     message: format!("value {value_id} cannot have void type"),
                 });
-            } else if self.types[value.ty] == Type::VaList {
+            } else if self.types[value.ty] == Type::VaList
+                && !matches!(value.kind, ValueKind::Instruction { function, block, index }
+                    if matches!(self.functions.get(function)
+                        .and_then(|f| f.blocks.get(block))
+                        .and_then(|b| b.instructions.get(index)),
+                        Some(Instruction::Load { result, .. }) if *result == value_id))
+            {
                 errors.push(VerifyError {
                     function: None,
                     block: None,
                     message: format!("value {value_id} cannot hold va_list storage by value"),
+                });
+            } else if matches!(self.types[value.ty], Type::Atomic(_)) {
+                errors.push(VerifyError {
+                    function: None,
+                    block: None,
+                    message: format!("value {value_id} cannot hold atomic storage by value"),
                 });
             } else if matches!(self.types[value.ty], Type::Opaque(_)) {
                 errors.push(VerifyError {
@@ -1192,6 +1556,18 @@ impl Module {
                             block: None,
                             message: format!(
                                 "global {global_id} bytes must be non-empty and NUL-terminated"
+                            ),
+                        });
+                    }
+                }
+                GlobalData::CfString { ty, .. } => {
+                    if !matches!(self.types.get(*ty), Some(Type::Opaque(name)) if name == "__CFString")
+                    {
+                        errors.push(VerifyError {
+                            function: None,
+                            block: None,
+                            message: format!(
+                                "global {global_id} CFString requires opaque __CFString type"
                             ),
                         });
                     }
@@ -1224,8 +1600,14 @@ impl Module {
                         errors.push(VerifyError {
                             function: None,
                             block: None,
+                            message: format!("global {global_id} requires a complete object type"),
+                        });
+                    } else if matches!(self.types[symbol.ty], Type::Atomic(_)) {
+                        errors.push(VerifyError {
+                            function: None,
+                            block: None,
                             message: format!(
-                                "global {global_id} requires a complete object type"
+                                "global {global_id} cannot declare an external atomic object (C5c)"
                             ),
                         });
                     }
@@ -1247,14 +1629,20 @@ impl Module {
                 message: format!("global {global_id} requires a link name"),
             });
         }
+        if let Some(align) = symbol.align {
+            if !align.is_power_of_two() || align > (1 << 32) {
+                errors.push(VerifyError {
+                    function: None,
+                    block: None,
+                    message: format!("global {global_id} has invalid alignment {align}"),
+                });
+            }
+        }
         let Some(ty) = self.types.get(symbol.ty) else {
             errors.push(VerifyError {
                 function: None,
                 block: None,
-                message: format!(
-                    "global {global_id} references missing type {}",
-                    symbol.ty
-                ),
+                message: format!("global {global_id} references missing type {}", symbol.ty),
             });
             return;
         };
@@ -1275,11 +1663,51 @@ impl Module {
                 });
                 return;
             }
+            Type::Atomic(_) if symbol.thread_local => {
+                errors.push(VerifyError {
+                    function: None,
+                    block: None,
+                    message: format!("global {global_id} cannot be an atomic thread-local (C5c)"),
+                });
+                return;
+            }
             _ => {}
         }
         // A single `zero` initializes the whole object regardless of shape.
         if symbol.init.len() == 1 && matches!(symbol.init[0], GlobalItem::Zero) {
             return;
+        }
+        if let Type::Atomic(inner) = ty {
+            // Static atomic storage initializes through `T`'s zero/constant
+            // item; there is no atomic wrapper in the initializer model.
+            if symbol.init.len() != 1 {
+                errors.push(VerifyError {
+                    function: None,
+                    block: None,
+                    message: format!("global {global_id} requires exactly one initializer"),
+                });
+                return;
+            }
+            if let Err(reason) = self.verify_global_item(&symbol.init[0], *inner) {
+                errors.push(VerifyError {
+                    function: None,
+                    block: None,
+                    message: format!("global {global_id} initializer {reason}"),
+                });
+            }
+            return;
+        }
+        if matches!(ty, Type::Struct { is_union: true, .. }) {
+            if let [item @ GlobalItem::Union { .. }] = symbol.init.as_slice() {
+                if let Err(reason) = self.verify_global_item(item, symbol.ty) {
+                    errors.push(VerifyError {
+                        function: None,
+                        block: None,
+                        message: format!("global {global_id} initializer {reason}"),
+                    });
+                }
+                return;
+            }
         }
         match ty {
             Type::Struct {
@@ -1302,7 +1730,14 @@ impl Module {
                     return;
                 }
                 for (item, field) in symbol.init.iter().zip(fields) {
-                    if field.bit_width.is_some() && !matches!(item, GlobalItem::Zero) {
+                    if field.bit_width.is_some()
+                        && !matches!(item, GlobalItem::Zero)
+                        && !(field
+                            .bit_width
+                            .is_some_and(|width| (1..=64).contains(&width))
+                            && !field.name.is_empty()
+                            && matches!(item, GlobalItem::I32(_) | GlobalItem::I64(_)))
+                    {
                         errors.push(VerifyError {
                             function: None,
                             block: None,
@@ -1313,8 +1748,10 @@ impl Module {
                         });
                         continue;
                     }
-                    if matches!(self.types.get(field.ty), Some(Type::Array { length: 0, .. }))
-                        && !matches!(item, GlobalItem::Zero)
+                    if matches!(
+                        self.types.get(field.ty),
+                        Some(Type::Array { length: 0, .. })
+                    ) && !matches!(item, GlobalItem::Zero)
                     {
                         errors.push(VerifyError {
                             function: None,
@@ -1330,10 +1767,7 @@ impl Module {
                         errors.push(VerifyError {
                             function: None,
                             block: None,
-                            message: format!(
-                                "global {global_id} field `{}` {reason}",
-                                field.name
-                            ),
+                            message: format!("global {global_id} field `{}` {reason}", field.name),
                         });
                     }
                 }
@@ -1343,9 +1777,7 @@ impl Module {
                     errors.push(VerifyError {
                         function: None,
                         block: None,
-                        message: format!(
-                            "global {global_id} cannot have a zero-length array type"
-                        ),
+                        message: format!("global {global_id} cannot have a zero-length array type"),
                     });
                     return;
                 }
@@ -1376,9 +1808,7 @@ impl Module {
                     errors.push(VerifyError {
                         function: None,
                         block: None,
-                        message: format!(
-                            "global {global_id} requires exactly one initializer"
-                        ),
+                        message: format!("global {global_id} requires exactly one initializer"),
                     });
                     return;
                 }
@@ -1468,9 +1898,18 @@ impl Module {
                 let target_ty = match &target.data {
                     GlobalData::Symbol(symbol) => Some(symbol.ty),
                     GlobalData::Extern(symbol) => Some(symbol.ty),
+                    GlobalData::CfString { ty, .. } => Some(*ty),
                     GlobalData::Bytes(_) => None,
                 };
                 match target_ty {
+                    Some(target_ty)
+                        if matches!(self.types.get(target_ty), Some(Type::Atomic(_))) =>
+                    {
+                        Err(
+                            "cannot save an atomic object address in a global initializer (C5c)"
+                                .into(),
+                        )
+                    }
                     Some(target_ty) if target_ty == *element => Ok(()),
                     Some(target_ty)
                         if matches!(
@@ -1485,13 +1924,7 @@ impl Module {
                     // way, so this arm covers both byte and typed targets.
                     _ if matches!(
                         self.types.get(*element),
-                        Some(
-                            Type::Void
-                                | Type::CChar
-                                | Type::CSChar
-                                | Type::CUChar
-                                | Type::I8
-                        )
+                        Some(Type::Void | Type::CChar | Type::CSChar | Type::CUChar | Type::I8)
                     ) =>
                     {
                         Ok(())
@@ -1499,7 +1932,42 @@ impl Module {
                     _ => Err("has an incompatible global address initializer".into()),
                 }
             }
+            GlobalItem::Union { member, value } => {
+                let Type::Struct {
+                    fields,
+                    is_union: true,
+                    ..
+                } = expected
+                else {
+                    return Err("requires a union object".into());
+                };
+                let field = fields
+                    .get(*member)
+                    .ok_or("references a missing union member")?;
+                if field
+                    .bit_width
+                    .is_some_and(|width| field.name.is_empty() || !(1..=64).contains(&width))
+                {
+                    return Err("references an unnamed bit-field".into());
+                }
+                if field.bit_width.is_some()
+                    && !matches!(
+                        value.as_ref(),
+                        GlobalItem::Zero | GlobalItem::I32(_) | GlobalItem::I64(_)
+                    )
+                {
+                    return Err("requires an integer bit-field initializer".into());
+                }
+                self.verify_global_item(value, field.ty)
+            }
             GlobalItem::Aggregate(items) => match expected {
+                Type::Complex(component) => {
+                    let [real, imaginary] = items.as_slice() else {
+                        return Err("requires exactly two complex components".into());
+                    };
+                    self.verify_global_item(real, *component)?;
+                    self.verify_global_item(imaginary, *component)
+                }
                 Type::Struct {
                     fields, is_union, ..
                 } => {
@@ -1515,14 +1983,23 @@ impl Module {
                         ));
                     }
                     for (item, field) in items.iter().zip(fields) {
-                        if field.bit_width.is_some() && !matches!(item, GlobalItem::Zero) {
+                        if field.bit_width.is_some()
+                            && !matches!(item, GlobalItem::Zero)
+                            && !(field
+                                .bit_width
+                                .is_some_and(|width| (1..=64).contains(&width))
+                                && !field.name.is_empty()
+                                && matches!(item, GlobalItem::I32(_) | GlobalItem::I64(_)))
+                        {
                             return Err(format!(
                                 "cannot statically initialize bit-field `{}`",
                                 field.name
                             ));
                         }
-                        if matches!(self.types.get(field.ty), Some(Type::Array { length: 0, .. }))
-                            && !matches!(item, GlobalItem::Zero)
+                        if matches!(
+                            self.types.get(field.ty),
+                            Some(Type::Array { length: 0, .. })
+                        ) && !matches!(item, GlobalItem::Zero)
                         {
                             return Err(format!(
                                 "cannot statically initialize flexible array member `{}`",
@@ -1552,16 +2029,47 @@ impl Module {
         }
     }
 
-    fn contains_flexible_array(&self, id: usize) -> bool {
-        let Some(Type::Struct { fields, .. }) = self.types.get(id) else {
+    fn is_native_record_storage(&self, id: usize) -> bool {
+        if !matches!(self.types.get(id), Some(Type::Struct { .. })) {
             return false;
-        };
-        fields.iter().any(|field| match self.types.get(field.ty) {
-            Some(Type::Array { length: 0, .. }) => true,
-            Some(Type::Array { element, .. }) => self.contains_flexible_array(*element),
-            Some(Type::Struct { .. }) => self.contains_flexible_array(field.ty),
-            _ => false,
-        })
+        }
+        // Class IDs are reserved before their ivars are resolved. A forward
+        // ivar must not lead back into a class through by-value storage.
+        let mut pending = vec![id];
+        let mut visited = std::collections::HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            match self.types.get(id) {
+                Some(Type::Struct { name, fields, .. }) if !name.starts_with("@class ") => {
+                    pending.extend(fields.iter().map(|field| field.ty));
+                }
+                Some(Type::Array { element, .. }) => pending.push(*element),
+                Some(Type::Struct { .. }) | None => return false,
+                _ => {}
+            }
+        }
+        true
+    }
+
+    pub fn contains_flexible_array(&self, id: usize) -> bool {
+        let mut pending = vec![id];
+        let mut visited = std::collections::HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) {
+                continue;
+            }
+            match self.types.get(id) {
+                Some(Type::Array { length: 0, .. }) => return true,
+                Some(Type::Array { element, .. }) => pending.push(*element),
+                Some(Type::Struct { fields, .. }) => {
+                    pending.extend(fields.iter().map(|field| field.ty));
+                }
+                _ => {}
+            }
+        }
+        false
     }
 
     /// Whether an aggregate occupies at least one byte. Only zero-width
@@ -1569,12 +2077,10 @@ impl Module {
     /// layout engine without needing a target data model.
     fn type_has_storage(&self, id: usize) -> bool {
         match self.types.get(id) {
-            Some(Type::Struct { fields, .. }) => fields.iter().any(|field| {
-                field.bit_width != Some(0) && self.type_has_storage(field.ty)
-            }),
-            Some(Type::Array { element, length }) => {
-                *length > 0 && self.type_has_storage(*element)
-            }
+            Some(Type::Struct { fields, .. }) => fields
+                .iter()
+                .any(|field| field.bit_width != Some(0) && self.type_has_storage(field.ty)),
+            Some(Type::Array { element, length }) => *length > 0 && self.type_has_storage(*element),
             Some(Type::Void) | None => false,
             Some(_) => true,
         }
@@ -1603,8 +2109,27 @@ impl Module {
         &self,
         owner: usize,
         signature: &FunctionType,
+        external_c: bool,
         errors: &mut Vec<VerifyError>,
     ) {
+        if signature.result_ownership != ResultOwnership::Unspecified {
+            let is_object_pointer = matches!(
+                self.types.get(signature.result).and_then(|ty| match ty {
+                    Type::Pointer(pointee) => self.types.get(*pointee),
+                    _ => None,
+                }),
+                Some(Type::Struct { name, .. }) if name.starts_with("@class ") || name == "@NPClass"
+            );
+            if !is_object_pointer {
+                errors.push(VerifyError {
+                    function: None,
+                    block: None,
+                    message: format!(
+                        "signature {owner} result ownership requires a Tuzo object pointer result"
+                    ),
+                });
+            }
+        }
         for parameter in &signature.params {
             if *parameter >= self.types.len() {
                 errors.push(VerifyError {
@@ -1620,11 +2145,17 @@ impl Module {
                     block: None,
                     message: format!("signature {owner} cannot have void parameters"),
                 });
-            } else if self.types[*parameter] == Type::VaList {
+            } else if self.types[*parameter] == Type::VaList && !external_c {
                 errors.push(VerifyError {
                     function: None,
                     block: None,
                     message: format!("signature {owner} cannot take va_list storage by value"),
+                });
+            } else if matches!(self.types[*parameter], Type::Atomic(_)) {
+                errors.push(VerifyError {
+                    function: None,
+                    block: None,
+                    message: format!("signature {owner} cannot take atomic storage by value"),
                 });
             } else if matches!(self.types[*parameter], Type::Opaque(_)) {
                 errors.push(VerifyError {
@@ -1652,6 +2183,12 @@ impl Module {
                 block: None,
                 message: format!("signature {owner} cannot return va_list storage by value"),
             });
+        } else if matches!(self.types[signature.result], Type::Atomic(_)) {
+            errors.push(VerifyError {
+                function: None,
+                block: None,
+                message: format!("signature {owner} cannot return atomic storage by value"),
+            });
         } else if matches!(self.types[signature.result], Type::Opaque(_)) {
             errors.push(VerifyError {
                 function: None,
@@ -1672,8 +2209,8 @@ impl Module {
                 .iter()
                 .chain(std::iter::once(&function.signature.result))
             {
-                if let Some(message) = self
-                    .by_value_aggregate_error(&format!("function {function_id} signature"), *id)
+                if let Some(message) =
+                    self.by_value_aggregate_error(&format!("function {function_id} signature"), *id)
                 {
                     errors.push(VerifyError {
                         function: Some(function_id),
@@ -1756,6 +2293,32 @@ impl Module {
         self.verify_types(&mut errors);
         self.verify_function_aggregate_signatures(&mut errors);
         self.verify_origins(&mut errors);
+        let mut constructors = std::collections::HashSet::new();
+        for &id in &self.constructors {
+            let message = if !constructors.insert(id) {
+                "duplicate constructor registration"
+            } else if let Some(function) = self.functions.get(id) {
+                if function.external.is_some()
+                    || function.blocks.is_empty()
+                    || function.linkage == Linkage::Weak
+                    || function.name == "main"
+                    || !function.signature.params.is_empty()
+                    || function.signature.variadic
+                    || self.types.get(function.signature.result) != Some(&Type::Void)
+                {
+                    "constructor must be a non-weak void function definition with no parameters, other than main"
+                } else {
+                    continue;
+                }
+            } else {
+                "unknown constructor function"
+            };
+            errors.push(VerifyError {
+                function: Some(id),
+                block: None,
+                message: message.into(),
+            });
+        }
         if !errors.is_empty() {
             return Err(errors);
         }
@@ -1803,6 +2366,13 @@ impl Module {
                     message: "duplicate function link name".into(),
                 });
             }
+            if function.linkage == Linkage::Internal && function.external.is_some() {
+                errors.push(VerifyError {
+                    function: Some(function_id),
+                    block: None,
+                    message: "internal function must not carry external symbol info".into(),
+                });
+            }
             if let Some(symbol) = &function.external {
                 // `c` is a plain C function symbol; `method` is a Tuzo method
                 // implementation exported from another module. Method symbols
@@ -1811,32 +2381,55 @@ impl Module {
                 // parameter shapes.
                 let c_domain = symbol.domain == "c";
                 let method_domain = symbol.domain == "method";
+                let memset_intrinsic = c_domain && symbol.link_name == "llvm.memset.p0.i64";
                 let supported = |ty: &Type| {
                     matches!(
                         ty,
                         Type::I32 | Type::Pointer(_) | Type::Block(_) | Type::Function(_)
-                    )
+                    ) || (memset_intrinsic && matches!(ty, Type::I8 | Type::Bool))
                         || (c_domain
                             && (ty.is_c_integer()
                                 || matches!(
                                     ty,
-                                    Type::CFloat
+                                    Type::Bool
+                                        | Type::Nullptr
+                                        | Type::CFloat
                                         | Type::CDouble
                                         | Type::CLongDouble
+                                        | Type::Complex(_)
                                         | Type::Struct { .. }
+                                        | Type::VaList
                                 )))
-                        || (method_domain && matches!(ty, Type::I8 | Type::Bool | Type::Struct { .. }))
+                        || (method_domain
+                            && (ty.is_c_integer()
+                                || matches!(
+                                    ty,
+                                    Type::I8
+                                        | Type::Bool
+                                        | Type::Struct { .. }
+                                        | Type::CFloat
+                                        | Type::CDouble
+                                        | Type::CLongDouble
+                                )))
                 };
                 let result_supported = match self.types[function.signature.result] {
                     Type::I32 | Type::Void | Type::Pointer(_) => true,
-                    Type::I8 | Type::Bool => method_domain,
+                    Type::Function(_) => c_domain,
+                    Type::I8 => method_domain,
+                    Type::Bool => c_domain || method_domain,
+                    ref ty if method_domain => {
+                        ty.is_c_integer()
+                            || matches!(ty, Type::CFloat | Type::CDouble | Type::CLongDouble)
+                    }
                     ref ty if c_domain => {
                         ty.is_c_integer()
                             || matches!(
                                 ty,
-                                Type::CFloat
+                                Type::Nullptr
+                                    | Type::CFloat
                                     | Type::CDouble
                                     | Type::CLongDouble
+                                    | Type::Complex(_)
                                     | Type::Struct { .. }
                             )
                     }
@@ -1869,11 +2462,22 @@ impl Module {
                 match self.values.get(value_id) {
                     Some(value)
                         if function.signature.params.get(index) == Some(&value.ty)
-                            && value.kind
-                                == (ValueKind::Parameter {
-                                    function: function_id,
-                                    index,
-                                }) => {}
+                            && matches!(value.kind, ValueKind::Parameter {
+                                function, index: parameter_index, ..
+                            } if function == function_id && parameter_index == index) =>
+                    {
+                        if matches!(value.kind, ValueKind::Parameter { noalias: true, .. })
+                            && !matches!(self.types.get(value.ty), Some(Type::Pointer(_)))
+                        {
+                            errors.push(VerifyError {
+                                function: Some(function_id),
+                                block: None,
+                                message: format!(
+                                    "noalias parameter {index} must have pointer type"
+                                ),
+                            });
+                        }
+                    }
                     Some(_) => errors.push(VerifyError {
                         function: Some(function_id),
                         block: None,
@@ -1933,11 +2537,589 @@ impl Module {
                     self.verify_terminator(function_id, block_id, function, term, &mut errors);
                 }
             }
+            self.verify_atomic_ownership(function_id, function, &mut errors);
+            self.verify_local_arc(function_id, function, &mut errors);
+            self.verify_dynamic_stack(function_id, function, &mut errors);
         }
         if errors.is_empty() {
             Ok(())
         } else {
             Err(errors)
+        }
+    }
+
+    /// Elide same-block null ARC pairs for the standard Tuzo runtime.
+    pub fn elide_null_arc_pairs(&mut self) -> Result<usize, Vec<VerifyError>> {
+        self.verify()?;
+        let mut removed = 0;
+        for function in &mut self.functions {
+            for block in &mut function.blocks {
+                let null_values: std::collections::HashSet<_> = block
+                    .instructions
+                    .iter()
+                    .filter_map(|instruction| match instruction {
+                        Instruction::NullPointer { result, .. } => Some(*result),
+                        _ => None,
+                    })
+                    .collect();
+                let mut pending = None;
+                let mut removable = std::collections::HashSet::new();
+                for (index, instruction) in block.instructions.iter().enumerate() {
+                    match instruction {
+                        Instruction::ArcLocal {
+                            op: ArcLocalOp::Acquire,
+                            value: Operand::Value(value),
+                            ..
+                        } if null_values.contains(value) => pending = Some((*value, index)),
+                        Instruction::ArcLocal {
+                            op: ArcLocalOp::Release,
+                            value: Operand::Value(value),
+                            ..
+                        } => {
+                            if let Some((acquired, acquire)) = pending.take() {
+                                if acquired == *value {
+                                    removable.insert(acquire);
+                                    removable.insert(index);
+                                }
+                            }
+                        }
+                        Instruction::NullPointer { .. }
+                        | Instruction::IntConst { .. }
+                        | Instruction::Add { .. }
+                        | Instruction::Sub { .. }
+                        | Instruction::Mul { .. } => {}
+                        _ => pending = None,
+                    }
+                }
+                if removable.is_empty() {
+                    continue;
+                }
+                let instructions = std::mem::take(&mut block.instructions);
+                block.instructions = instructions
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(index, instruction)| {
+                        (!removable.contains(&index)).then_some(instruction)
+                    })
+                    .collect();
+                removed += removable.len() / 2;
+                for (new_index, instruction) in block.instructions.iter().enumerate() {
+                    for result in instruction_results(instruction) {
+                        if let ValueKind::Instruction { index, .. } = &mut self.values[result].kind
+                        {
+                            *index = new_index;
+                        }
+                    }
+                }
+            }
+        }
+        self.verify()?;
+        Ok(removed)
+    }
+
+    /// Elide redundant retain/store/release on verified, non-escaping strong slots.
+    pub fn elide_arc_slot_self_assignments(&mut self) -> Result<usize, Vec<VerifyError>> {
+        self.verify()?;
+        let mut removed = 0;
+        for function in &mut self.functions {
+            for block in &mut function.blocks {
+                let mut matching_load = None;
+                let before = block.instructions.len();
+                block.instructions.retain(|instruction| {
+                    let previous = matching_load;
+                    match instruction {
+                        Instruction::Load {
+                            result,
+                            address: Operand::Value(slot),
+                            volatile: false,
+                            ..
+                        } => {
+                            matching_load = Some((*result, *slot));
+                        }
+                        Instruction::IntConst { .. }
+                        | Instruction::IntBin { .. }
+                        | Instruction::IntUn { .. }
+                        | Instruction::IntCmp { .. }
+                        | Instruction::IntConvert { .. }
+                        | Instruction::Add { .. }
+                        | Instruction::Sub { .. }
+                        | Instruction::Mul { .. } => {}
+                        Instruction::ArcSlot {
+                            address: Operand::Value(slot),
+                            op: ArcSlotOp::ReplaceBorrowed(Operand::Value(value)),
+                            ..
+                        } if previous == Some((*value, *slot)) => {
+                            matching_load = None;
+                            return false;
+                        }
+                        _ => matching_load = None,
+                    }
+                    true
+                });
+                if before != block.instructions.len() {
+                    removed += before - block.instructions.len();
+                    for (index, instruction) in block.instructions.iter().enumerate() {
+                        for result in instruction_results(instruction) {
+                            if let ValueKind::Instruction { index: old, .. } =
+                                &mut self.values[result].kind
+                            {
+                                *old = index;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        self.verify()?;
+        Ok(removed)
+    }
+
+    fn verify_dynamic_stack(
+        &self,
+        id: FunctionId,
+        function: &Function,
+        errors: &mut Vec<VerifyError>,
+    ) {
+        if !function
+            .blocks
+            .iter()
+            .flat_map(|block| &block.instructions)
+            .any(|inst| {
+                matches!(
+                    inst,
+                    Instruction::StackSave { .. }
+                        | Instruction::StackRestore { .. }
+                        | Instruction::ArrayAlloca { .. }
+                )
+            })
+        {
+            return;
+        }
+        let mut incoming = vec![None; function.blocks.len()];
+        incoming[0] = Some(Vec::new());
+        let mut pending = vec![0];
+        while let Some(index) = pending.pop() {
+            let mut live = incoming[index].clone().unwrap();
+            let block = &function.blocks[index];
+            let mut report = |message: &str| {
+                errors.push(VerifyError {
+                    function: Some(id),
+                    block: Some(index),
+                    message: message.into(),
+                })
+            };
+            for inst in &block.instructions {
+                match inst {
+                    Instruction::StackSave { result, .. } => live.push(*result),
+                    Instruction::StackRestore {
+                        token: Operand::Value(token),
+                        ..
+                    } => {
+                        if live.pop() != Some(*token) {
+                            report("stack.restore must match the most recent live stack.save");
+                        }
+                    }
+                    Instruction::ArrayAlloca { .. } if live.is_empty() => {
+                        report("alloca.array requires a live stack.save");
+                    }
+                    _ => {}
+                }
+            }
+            let mut propagate = |target: BlockId| {
+                let Some(state) = incoming.get_mut(target) else {
+                    return;
+                };
+                match state {
+                    Some(expected) if *expected != live => {
+                        report("inconsistent dynamic stack state at CFG join")
+                    }
+                    None => {
+                        *state = Some(live.clone());
+                        pending.push(target);
+                    }
+                    _ => {}
+                }
+            };
+            match &block.terminator {
+                Some(Terminator::AsmGoto {
+                    fallthrough,
+                    targets,
+                    ..
+                }) => {
+                    for target in std::iter::once(fallthrough).chain(targets) {
+                        propagate(*target);
+                    }
+                }
+                Some(Terminator::Jump { target, .. }) => propagate(*target),
+                Some(Terminator::Branch {
+                    then_block,
+                    else_block,
+                    ..
+                }) => {
+                    propagate(*then_block);
+                    propagate(*else_block);
+                }
+                Some(Terminator::Return(_)) if !live.is_empty() => {
+                    report("dynamic stack state remains live at return")
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn verify_local_arc(&self, id: FunctionId, function: &Function, errors: &mut Vec<VerifyError>) {
+        use std::collections::BTreeSet;
+        if !function
+            .blocks
+            .iter()
+            .flat_map(|b| &b.instructions)
+            .any(|inst| {
+                matches!(
+                    inst,
+                    Instruction::ArcLocal { .. }
+                        | Instruction::ArcSlot { .. }
+                        | Instruction::ArcField { .. }
+                )
+            })
+        {
+            return;
+        }
+        let slots: BTreeSet<_> = function
+            .blocks
+            .iter()
+            .flat_map(|body| &body.instructions)
+            .filter_map(|inst| match inst {
+                Instruction::ArcSlot {
+                    address: Operand::Value(slot),
+                    ..
+                } => Some(*slot),
+                _ => None,
+            })
+            .collect();
+        let fields: BTreeSet<_> = function
+            .blocks
+            .iter()
+            .flat_map(|body| &body.instructions)
+            .filter_map(|inst| match inst {
+                Instruction::ArcField {
+                    address: Operand::Value(field),
+                    ..
+                } => Some(*field),
+                _ => None,
+            })
+            .collect();
+        let mut acquired = BTreeSet::new();
+        for (block, body) in function.blocks.iter().enumerate() {
+            let mut check_address_use = |operand: &Operand, inst: Option<&Instruction>| {
+                let Operand::Value(value) = operand else {
+                    return;
+                };
+                let message = if slots.contains(value) {
+                    if matches!(inst, Some(Instruction::ArcSlot { address, .. } | Instruction::Load { address, .. }) if std::ptr::eq(address, operand))
+                    {
+                        return;
+                    }
+                    "ARC slot address may only be used by slot operations or a direct load"
+                } else if fields.contains(value) {
+                    if matches!(inst, Some(Instruction::ArcField { address, .. } | Instruction::Load { address, .. }) if std::ptr::eq(address, operand))
+                    {
+                        return;
+                    }
+                    "ARC field address may only be used by field operations or a direct load"
+                } else {
+                    return;
+                };
+                errors.push(VerifyError {
+                    function: Some(id),
+                    block: Some(block),
+                    message: message.into(),
+                });
+            };
+            for inst in &body.instructions {
+                for operand in instruction_operands(inst) {
+                    check_address_use(operand, Some(inst));
+                }
+            }
+            match &body.terminator {
+                Some(Terminator::Return(Some(value))) => check_address_use(value, None),
+                Some(Terminator::Jump { args, .. }) => {
+                    args.iter().for_each(|arg| check_address_use(arg, None));
+                }
+                Some(Terminator::Branch {
+                    condition,
+                    then_args,
+                    else_args,
+                    ..
+                }) => {
+                    check_address_use(condition, None);
+                    then_args
+                        .iter()
+                        .chain(else_args)
+                        .for_each(|arg| check_address_use(arg, None));
+                }
+                _ => {}
+            }
+            for inst in &body.instructions {
+                if let Instruction::ArcLocal {
+                    op: ArcLocalOp::Acquire,
+                    value: Operand::Value(value),
+                    ..
+                } = inst
+                {
+                    if !acquired.insert(*value) || !self.values.get(*value).is_some_and(|v| {
+                        matches!(v.kind, ValueKind::Instruction { function, block: producer, .. } if function == id && producer == block)
+                            || matches!(v.kind, ValueKind::BlockParameter { function, block: producer, .. } if function == id && producer == block)
+                    }) {
+                        errors.push(VerifyError { function: Some(id), block: Some(block), message: "ARC acquisition must be unique and in the value's defining block".into() });
+                    }
+                }
+            }
+        }
+        let mut incoming = vec![None; function.blocks.len()];
+        incoming[0] = Some(BTreeSet::new());
+        let mut pending = vec![0];
+        while let Some(index) = pending.pop() {
+            let mut live = incoming[index].clone().unwrap();
+            let mut report = |message: &str| {
+                errors.push(VerifyError {
+                    function: Some(id),
+                    block: Some(index),
+                    message: message.into(),
+                })
+            };
+            let block = &function.blocks[index];
+            for inst in &block.instructions {
+                if let Instruction::ArcLocal {
+                    op,
+                    value: Operand::Value(value),
+                    ..
+                } = inst
+                {
+                    match op {
+                        ArcLocalOp::Acquire if !live.insert(*value) => {
+                            report("ARC resource acquired twice")
+                        }
+                        ArcLocalOp::Acquire => {}
+                        _ if !live.remove(value) => report("ARC settlement requires a live +1"),
+                        _ => {}
+                    }
+                }
+                if let Instruction::ArcField {
+                    op: ArcFieldOp::ReplaceOwned(value),
+                    ..
+                } = inst
+                {
+                    match value {
+                        Operand::Value(value) if live.remove(value) => {}
+                        _ => report("owning ARC field replacement requires a live +1"),
+                    }
+                }
+                if let Instruction::ArcSlot {
+                    address: Operand::Value(slot),
+                    op,
+                    ..
+                } = inst
+                {
+                    match op {
+                        ArcSlotOp::Init(value) | ArcSlotOp::ReplaceOwned(value) => {
+                            if !matches!(value, Operand::Value(id) if !slots.contains(id) && live.remove(id))
+                            {
+                                report("owning ARC slot operation requires a live +1");
+                            }
+                            if matches!(op, ArcSlotOp::Init(_)) {
+                                if !live.insert(*slot) {
+                                    report("ARC slot initialized twice");
+                                }
+                            } else if !live.contains(slot) {
+                                report("ARC slot replacement requires an initialized slot");
+                            }
+                        }
+                        ArcSlotOp::ReplaceBorrowed(_) => {
+                            if !live.contains(slot) {
+                                report("ARC slot replacement requires an initialized slot");
+                            }
+                        }
+                        ArcSlotOp::Drop | ArcSlotOp::Transfer => {
+                            if !live.remove(slot) {
+                                report("ARC slot settlement requires an initialized slot");
+                            }
+                        }
+                    }
+                }
+                if let Instruction::Load {
+                    address: Operand::Value(slot),
+                    ..
+                } = inst
+                {
+                    if slots.contains(slot) && !live.contains(slot) {
+                        report("ARC slot read requires an initialized slot");
+                    }
+                }
+            }
+            let mut propagate = |target: BlockId| {
+                if target >= incoming.len() {
+                    return;
+                }
+                match &incoming[target] {
+                    Some(state) if *state != live => {
+                        report("inconsistent ARC resources at CFG join")
+                    }
+                    _ => {}
+                }
+                if incoming[target].is_none() {
+                    incoming[target] = Some(live.clone());
+                    pending.push(target);
+                }
+            };
+            match &block.terminator {
+                Some(Terminator::AsmGoto {
+                    fallthrough,
+                    targets,
+                    ..
+                }) => {
+                    for target in std::iter::once(fallthrough).chain(targets) {
+                        propagate(*target);
+                    }
+                }
+                Some(Terminator::Jump { target, .. }) => propagate(*target),
+                Some(Terminator::Branch {
+                    then_block,
+                    else_block,
+                    ..
+                }) => {
+                    propagate(*then_block);
+                    propagate(*else_block);
+                }
+                Some(Terminator::Return(_)) if !live.is_empty() => {
+                    report("ARC resources remain live at return")
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// True when `id` is produced by an `alloca` of atomic storage or by the
+    /// address of an atomic global, the only C5c-sanctioned sources.
+    fn atomic_address_origin(&self, id: ValueId) -> bool {
+        let Some(value) = self.values.get(id) else {
+            return false;
+        };
+        let ValueKind::Instruction {
+            function,
+            block,
+            index,
+        } = value.kind
+        else {
+            return false;
+        };
+        let Some(instruction) = self
+            .functions
+            .get(function)
+            .and_then(|function| function.blocks.get(block))
+            .and_then(|block| block.instructions.get(index))
+        else {
+            return false;
+        };
+        match instruction {
+            Instruction::Alloca { element, .. } => {
+                matches!(self.types.get(*element), Some(Type::Atomic(_)))
+            }
+            Instruction::GlobalAddress { global, .. } => matches!(
+                self.globals.get(*global).map(|global| &global.data),
+                Some(GlobalData::Symbol(symbol))
+                    if matches!(self.types.get(symbol.ty), Some(Type::Atomic(_)))
+            ),
+            _ => false,
+        }
+    }
+
+    /// C5c: an atomic object is reachable only through the `ptr<atomic<T>>`
+    /// produced by `alloca`/`global.address`, and that pointer may appear only
+    /// as the address of an atomic instruction. Copying it into a parameter,
+    /// block argument, call, store or cast would let plain accesses alias the
+    /// object, so every other use is rejected.
+    fn verify_atomic_ownership(
+        &self,
+        function_id: FunctionId,
+        function: &Function,
+        errors: &mut Vec<VerifyError>,
+    ) {
+        let is_atomic_pointer = |id: ValueId| {
+            self.values.get(id).is_some_and(|value| {
+                matches!(
+                    self.types.get(value.ty),
+                    Some(Type::Pointer(inner))
+                        if matches!(self.types.get(*inner), Some(Type::Atomic(_)))
+                )
+            })
+        };
+        let report = |block_id: BlockId, errors: &mut Vec<VerifyError>| {
+            errors.push(VerifyError {
+                function: Some(function_id),
+                block: Some(block_id),
+                message: "an atomic object address may only come from an alloca or an atomic \
+                          global and only feed the address of an atomic instruction (C5c)"
+                    .into(),
+            });
+        };
+        for parameter in &function.params {
+            if is_atomic_pointer(*parameter) {
+                report(0, errors);
+            }
+        }
+        for (block_id, block) in function.blocks.iter().enumerate() {
+            for parameter in &block.params {
+                if is_atomic_pointer(*parameter) {
+                    report(block_id, errors);
+                }
+            }
+            for instruction in &block.instructions {
+                let address = match instruction {
+                    Instruction::AtomicInit { address, .. }
+                    | Instruction::AtomicLoad { address, .. }
+                    | Instruction::AtomicStore { address, .. }
+                    | Instruction::AtomicRmw { address, .. }
+                    | Instruction::AtomicCmpXchg { address, .. } => Some(address),
+                    _ => None,
+                };
+                for operand in instruction_operands(instruction) {
+                    let Operand::Value(id) = operand else {
+                        continue;
+                    };
+                    if !is_atomic_pointer(*id) {
+                        continue;
+                    }
+                    let allowed = address.is_some_and(
+                        |address| matches!(address, Operand::Value(address) if address == id),
+                    );
+                    if !allowed || !self.atomic_address_origin(*id) {
+                        report(block_id, errors);
+                    }
+                }
+            }
+            let terminator_operands: Vec<&Operand> = match &block.terminator {
+                Some(Terminator::Return(Some(value))) => vec![value],
+                Some(Terminator::Branch {
+                    condition,
+                    then_args,
+                    else_args,
+                    ..
+                }) => std::iter::once(condition)
+                    .chain(then_args)
+                    .chain(else_args)
+                    .collect(),
+                Some(Terminator::Jump { args, .. } | Terminator::AsmGoto { args, .. }) => {
+                    args.iter().collect()
+                }
+                _ => Vec::new(),
+            };
+            for operand in terminator_operands {
+                if let Operand::Value(id) = operand {
+                    if is_atomic_pointer(*id) {
+                        report(block_id, errors);
+                    }
+                }
+            }
         }
     }
 
@@ -1965,6 +3147,13 @@ impl Module {
                     else_block,
                     ..
                 }) => vec![*then_block, *else_block],
+                Some(Terminator::AsmGoto {
+                    fallthrough,
+                    targets,
+                    ..
+                }) => std::iter::once(*fallthrough)
+                    .chain(targets.iter().copied())
+                    .collect(),
                 Some(Terminator::Unreachable) => Vec::new(),
                 _ => Vec::new(),
             };
@@ -2025,7 +3214,9 @@ impl Module {
                     return;
                 };
                 let valid = self.values.get(*id).is_some_and(|value| match value.kind {
-                    ValueKind::Parameter { function, index } => {
+                    ValueKind::Parameter {
+                        function, index, ..
+                    } => {
                         function == function_id
                             && self.functions[function_id].params.get(index) == Some(id)
                     }
@@ -2102,7 +3293,7 @@ impl Module {
                         check(operand, block.instructions.len(), errors);
                     }
                 }
-                Some(Terminator::Jump { args, .. }) => {
+                Some(Terminator::Jump { args, .. } | Terminator::AsmGoto { args, .. }) => {
                     for operand in args {
                         check(operand, block.instructions.len(), errors);
                     }
@@ -2169,8 +3360,8 @@ impl Module {
                     errors.push(VerifyError {
                         function: Some(function_id),
                         block: Some(block_id),
-                        message:
-                            "cmp.eq requires matching i32, bool, pointer or function operands".into(),
+                        message: "cmp.eq requires matching i32, bool, pointer or function operands"
+                            .into(),
                     });
                 }
                 self.check_result(function_id, block_id, *result, self.bool_type(), errors);
@@ -2233,8 +3424,12 @@ impl Module {
                         block: Some(block_id),
                         message: format!("int.const value `{value}` is not a decimal integer"),
                     }),
-                    Some(value) if value < 0
-                        && self.types.get(*ty).is_some_and(Type::is_unsigned_integer_kind) =>
+                    Some(value)
+                        if value < 0
+                            && self
+                                .types
+                                .get(*ty)
+                                .is_some_and(Type::is_unsigned_integer_kind) =>
                     {
                         errors.push(VerifyError {
                             function: Some(function_id),
@@ -2364,11 +3559,7 @@ impl Module {
                         message: format!("{} annotation does not match its operand", op.opcode()),
                     });
                 }
-                if !self
-                    .types
-                    .get(selected)
-                    .is_some_and(Type::is_integer)
-                {
+                if !self.types.get(selected).is_some_and(Type::is_integer) {
                     errors.push(VerifyError {
                         function: Some(function_id),
                         block: Some(block_id),
@@ -2406,7 +3597,10 @@ impl Module {
                             errors.push(VerifyError {
                                 function: Some(function_id),
                                 block: Some(block_id),
-                                message: format!("{} operands must have the same type", op.opcode()),
+                                message: format!(
+                                    "{} operands must have the same type",
+                                    op.opcode()
+                                ),
                             });
                         }
                         Some(lhs)
@@ -2438,9 +3632,7 @@ impl Module {
                             message: format!("{} does not accept this operand type", op.opcode()),
                         });
                     }
-                    if op.is_signed_order()
-                        && ty.and_then(Type::signed_integer) != Some(true)
-                    {
+                    if op.is_signed_order() && ty.and_then(Type::signed_integer) != Some(true) {
                         errors.push(VerifyError {
                             function: Some(function_id),
                             block: Some(block_id),
@@ -2450,9 +3642,7 @@ impl Module {
                             ),
                         });
                     }
-                    if op.is_unsigned_order()
-                        && ty.and_then(Type::signed_integer) != Some(false)
-                    {
+                    if op.is_unsigned_order() && ty.and_then(Type::signed_integer) != Some(false) {
                         errors.push(VerifyError {
                             function: Some(function_id),
                             block: Some(block_id),
@@ -2485,10 +3675,7 @@ impl Module {
                 );
             }
             Instruction::FloatNeg {
-                result,
-                value,
-                ty,
-                ..
+                result, value, ty, ..
             } => {
                 let selected = self.operand_type(value);
                 if ty.is_some_and(|annotated| Some(annotated) != selected) {
@@ -2581,12 +3768,7 @@ impl Module {
                     .operand_type(value)
                     .and_then(|id| self.types.get(id))
                     .is_some_and(Type::is_float);
-                if !source_float
-                    || !self
-                        .types
-                        .get(*target)
-                        .is_some_and(Type::is_integer)
-                {
+                if !source_float || !self.types.get(*target).is_some_and(Type::is_integer) {
                     errors.push(VerifyError {
                         function: Some(function_id),
                         block: Some(block_id),
@@ -2595,9 +3777,7 @@ impl Module {
                 }
                 self.check_result(function_id, block_id, *result, *target, errors);
             }
-            Instruction::FloatToBool {
-                result, value, ..
-            } => {
+            Instruction::FloatToBool { result, value, .. } => {
                 let source_float = self
                     .operand_type(value)
                     .and_then(|id| self.types.get(id))
@@ -2623,10 +3803,28 @@ impl Module {
                 target,
                 ..
             } => {
-                let sized = self
-                    .types
-                    .get(*source)
-                    .is_some_and(|ty| ty.is_integer() || ty.is_float() || *ty == Type::Bool || matches!(ty, Type::Pointer(_) | Type::Struct { .. }));
+                let mut base = *source;
+                let sized = loop {
+                    match self.types.get(base) {
+                        Some(Type::Array { element, length }) if *length > 0 && *element < base => {
+                            base = *element;
+                        }
+                        Some(ty) => {
+                            break ty.is_integer()
+                                || ty.is_float()
+                                || matches!(
+                                    ty,
+                                    Type::Bool
+                                        | Type::Nullptr
+                                        | Type::Pointer(_)
+                                        | Type::Struct { .. }
+                                        | Type::Atomic(_)
+                                        | Type::Complex(_)
+                                )
+                        }
+                        None => break false,
+                    }
+                };
                 if !sized {
                     errors.push(VerifyError {
                         function: Some(function_id),
@@ -2643,9 +3841,78 @@ impl Module {
                 }
                 self.check_result(function_id, block_id, *result, *target, errors);
             }
+            Instruction::StackSave { result, .. } => {
+                let token = self.values.get(*result).map(|value| value.ty);
+                if !matches!(token.and_then(|ty| self.types.get(ty)), Some(Type::Pointer(pointee)) if self.types.get(*pointee) == Some(&Type::Void))
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "stack.save result must be ptr<void>".into(),
+                    });
+                }
+            }
+            Instruction::StackRestore { token, .. } => {
+                let saved = match token {
+                    Operand::Value(id) => self.values.get(*id).is_some_and(|value| match value.kind {
+                        ValueKind::Instruction { function, block, index } => matches!(
+                            self.functions.get(function).and_then(|f| f.blocks.get(block)).and_then(|b| b.instructions.get(index)),
+                            Some(Instruction::StackSave { result, .. }) if result == id
+                        ),
+                        _ => false,
+                    }),
+                    _ => false,
+                };
+                if !saved {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "stack.restore requires a stack.save result".into(),
+                    });
+                }
+            }
             Instruction::Alloca {
-                result, element, ..
+                result,
+                element,
+                align,
+                ..
+            }
+            | Instruction::ArrayAlloca {
+                result,
+                element,
+                align,
+                ..
             } => {
+                if align.is_some_and(|align| !align.is_power_of_two() || align > (1 << 32)) {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "alloca alignment must be a power of two up to 2^32".into(),
+                    });
+                }
+                if let Instruction::ArrayAlloca { count, .. } = instruction {
+                    if self.operand_type(count).and_then(|ty| self.types.get(ty))
+                        != Some(&Type::CULong)
+                    {
+                        errors.push(VerifyError {
+                            function: Some(function_id),
+                            block: Some(block_id),
+                            message: "alloca.array count must be c_ulong".into(),
+                        });
+                    }
+                    if matches!(
+                        self.types.get(*element),
+                        Some(Type::Atomic(_) | Type::VaList | Type::Function(_) | Type::Block(_))
+                    ) || type_size_align(self, *element, DataModel::host())
+                        .is_none_or(|(size, _)| size == 0)
+                    {
+                        errors.push(VerifyError {
+                            function: Some(function_id),
+                            block: Some(block_id),
+                            message: "alloca.array element type is unsupported".into(),
+                        });
+                    }
+                }
                 if *element >= self.types.len() || self.types.get(*element) == Some(&Type::Void) {
                     errors.push(VerifyError {
                         function: Some(function_id),
@@ -2709,7 +3976,72 @@ impl Module {
                     });
                     return;
                 }
+                if matches!(self.types.get(*element), Some(Type::Atomic(_))) {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "loading an atomic object requires atomic.load (C5c)".into(),
+                    });
+                    return;
+                }
                 self.check_result(function_id, block_id, *result, *element, errors);
+            }
+            Instruction::ArcField { address, op, .. } => {
+                let element = self
+                    .operand_type(address)
+                    .and_then(|ty| match self.types.get(ty) {
+                        Some(Type::Pointer(element)) => Some(*element),
+                        _ => None,
+                    });
+                let valid = matches!(element.and_then(|ty| self.types.get(ty)), Some(Type::Pointer(pointee)) if matches!(self.types.get(*pointee), Some(Type::Struct { .. })))
+                    && matches!(address, Operand::Value(id) if self.values.get(*id).is_some_and(|v| {
+                        matches!(v.kind, ValueKind::Instruction { function, block, index } if function == function_id
+                            && matches!(self.functions.get(function).and_then(|f| f.blocks.get(block)).and_then(|b| b.instructions.get(index)), Some(Instruction::FieldAddress { result, .. }) if result == id))
+                    }));
+                if !valid {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "ARC field requires an object-pointer field address".into(),
+                    });
+                } else if let ArcFieldOp::ReplaceOwned(value) | ArcFieldOp::ReplaceBorrowed(value) =
+                    op
+                {
+                    check_operand(value, element.unwrap(), errors);
+                }
+            }
+            Instruction::ArcSlot { address, op, .. } => {
+                let element = self
+                    .operand_type(address)
+                    .and_then(|ty| match self.types.get(ty) {
+                        Some(Type::Pointer(element)) => Some(*element),
+                        _ => None,
+                    });
+                let valid = matches!(element.and_then(|ty| self.types.get(ty)), Some(Type::Pointer(pointee)) if matches!(self.types.get(*pointee), Some(Type::Struct { .. })))
+                    && matches!(address, Operand::Value(id) if self.values.get(*id).is_some_and(|v| {
+                        matches!(v.kind, ValueKind::Instruction { function, block, index } if function == function_id
+                            && matches!(self.functions.get(function).and_then(|f| f.blocks.get(block)).and_then(|b| b.instructions.get(index)), Some(Instruction::Alloca { result, .. }) if result == id))
+                    }));
+                if !valid {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "ARC slot requires a local object-pointer alloca".into(),
+                    });
+                } else if let Some(value) = op.value() {
+                    check_operand(value, element.unwrap(), errors);
+                }
+            }
+            Instruction::ArcLocal { value, .. } => {
+                if !matches!(value, Operand::Value(_))
+                    || !matches!(self.operand_type(value).and_then(|ty| self.types.get(ty)), Some(Type::Pointer(pointee)) if matches!(self.types.get(*pointee), Some(Type::Struct { .. })))
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "ARC requires an SSA object pointer".into(),
+                    });
+                }
             }
             Instruction::Store { address, value, .. } => {
                 let Some(pointer) = self.operand_type(address).and_then(|id| self.types.get(id))
@@ -2735,6 +4067,16 @@ impl Module {
                             function: Some(function_id),
                             block: Some(block_id),
                             message: "storing an array value is invalid; arrays are not assignable"
+                                .into(),
+                        });
+                        return;
+                    }
+                    if matches!(self.types.get(*element), Some(Type::Atomic(_))) {
+                        errors.push(VerifyError {
+                            function: Some(function_id),
+                            block: Some(block_id),
+                            message: "storing an atomic object requires atomic.store or \
+                                      atomic.init (C5c)"
                                 .into(),
                         });
                         return;
@@ -2790,9 +4132,7 @@ impl Module {
                 }
                 check_operand(value, *ty, errors);
             }
-            Instruction::GlobalAddress {
-                result, global, ..
-            } => {
+            Instruction::GlobalAddress { result, global, .. } => {
                 if *global >= self.globals.len() {
                     errors.push(VerifyError {
                         function: Some(function_id),
@@ -2803,22 +4143,32 @@ impl Module {
                 let bytes = self.types.iter().position(|ty| *ty == Type::I8);
                 let c_char = self.types.iter().position(|ty| *ty == Type::CChar);
                 let pointer = match self.globals.get(*global) {
-                    Some(Global { data: GlobalData::Symbol(symbol), .. }) => self
+                    Some(Global {
+                        data: GlobalData::CfString { ty: element, .. },
+                        ..
+                    }) => self
+                        .types
+                        .iter()
+                        .position(|ty| *ty == Type::Pointer(*element)),
+                    Some(Global {
+                        data: GlobalData::Symbol(symbol),
+                        ..
+                    }) => self
                         .types
                         .iter()
                         .position(|ty| *ty == Type::Pointer(symbol.ty)),
-                    Some(Global { data: GlobalData::Extern(symbol), .. }) => self
+                    Some(Global {
+                        data: GlobalData::Extern(symbol),
+                        ..
+                    }) => self
                         .types
                         .iter()
                         .position(|ty| *ty == Type::Pointer(symbol.ty)),
-                    _ => c_char
-                        .into_iter()
-                        .chain(bytes)
-                        .find_map(|element| {
-                            self.types
-                                .iter()
-                                .position(|ty| *ty == Type::Pointer(element))
-                        }),
+                    _ => c_char.into_iter().chain(bytes).find_map(|element| {
+                        self.types
+                            .iter()
+                            .position(|ty| *ty == Type::Pointer(element))
+                    }),
                 };
                 match pointer {
                     Some(pointer) => {
@@ -2833,7 +4183,10 @@ impl Module {
                 }
             }
             Instruction::FieldAddress {
-                result, base, field, ..
+                result,
+                base,
+                field,
+                ..
             } => {
                 let field_ty = match self
                     .operand_type(base)
@@ -2844,6 +4197,7 @@ impl Module {
                     })
                     .and_then(|struct_type| match struct_type {
                         Type::Struct { fields, .. } => fields.get(*field).map(|field| field.ty),
+                        Type::Complex(element) if *field < 2 => Some(*element),
                         _ => None,
                     }) {
                     Some(field_ty) => field_ty,
@@ -2913,16 +4267,40 @@ impl Module {
             } => {
                 if !matches!(
                     self.types.get(*pointer),
-                    Some(Type::Pointer(_) | Type::Function(_) | Type::Block(_))
+                    Some(Type::Pointer(_) | Type::Function(_) | Type::Block(_) | Type::Nullptr)
                 ) {
                     errors.push(VerifyError {
                         function: Some(function_id),
                         block: Some(block_id),
-                        message: "null.ptr requires a pointer, function or block type".into(),
+                        message: "null.ptr requires a pointer, function, block or nullptr_t type"
+                            .into(),
                     });
                     return;
                 }
                 self.check_result(function_id, block_id, *result, *pointer, errors);
+            }
+            Instruction::PtrIntCast {
+                result,
+                value,
+                target,
+                ..
+            } => {
+                let source = self.operand_type(value).and_then(|id| self.types.get(id));
+                let destination = self.types.get(*target);
+                let is_integer = |ty: Option<&Type>| ty.is_some_and(Type::is_integer);
+                let is_pointer = |ty: Option<&Type>| matches!(ty, Some(Type::Pointer(_)));
+                if !(is_integer(source) && is_pointer(destination)
+                    || (is_pointer(source) || matches!(source, Some(Type::Function(_))))
+                        && is_integer(destination))
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "ptr.int.cast requires a pointer and an integer, or an integer and a data pointer".into(),
+                    });
+                    return;
+                }
+                self.check_result(function_id, block_id, *result, *target, errors);
             }
             Instruction::PtrCast {
                 result,
@@ -2931,7 +4309,10 @@ impl Module {
                 ..
             } => {
                 let castable = |ty: Option<&Type>| {
-                    matches!(ty, Some(Type::Pointer(_) | Type::Function(_) | Type::Block(_)))
+                    matches!(
+                        ty,
+                        Some(Type::Pointer(_) | Type::Function(_) | Type::Block(_))
+                    )
                 };
                 let target_is_castable = castable(self.types.get(*target));
                 let source_is_castable = self
@@ -2948,10 +4329,24 @@ impl Module {
                     });
                     return;
                 }
+                let touches_atomic = |ty: Option<&Type>| matches!(ty, Some(Type::Pointer(inner)) if matches!(self.types.get(*inner), Some(Type::Atomic(_))));
+                if touches_atomic(self.types.get(*target))
+                    || touches_atomic(self.operand_type(value).and_then(|id| self.types.get(id)))
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "ptr.cast cannot cast an atomic object address away (C5c)".into(),
+                    });
+                    return;
+                }
                 self.check_result(function_id, block_id, *result, *target, errors);
             }
             Instruction::PtrOffset {
-                result, base, index, ..
+                result,
+                base,
+                index,
+                ..
             } => {
                 let base_ty = self.operand_type(base);
                 let element = match base_ty.and_then(|id| self.types.get(id)) {
@@ -2973,7 +4368,18 @@ impl Module {
                     });
                     return;
                 }
-                check_operand(index, self.i32_type(), errors);
+                if !self
+                    .operand_type(index)
+                    .and_then(|ty| self.types.get(ty))
+                    .is_some_and(|ty| matches!(ty, Type::I32 | Type::CULong))
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "ptr.offset index operand type mismatch: expected i32 or c_ulong"
+                            .into(),
+                    });
+                }
                 self.check_result(function_id, block_id, *result, base_ty.unwrap(), errors);
             }
             Instruction::CallBlock {
@@ -3038,12 +4444,39 @@ impl Module {
                     });
                 }
             }
+            Instruction::InlineAsm { result, args, .. } => {
+                let register_type = |id| {
+                    self.types
+                        .get(id)
+                        .is_some_and(|ty: &Type| ty.is_integer() || matches!(ty, Type::Pointer(_)))
+                };
+                if result.is_some_and(|id| {
+                    !self
+                        .values
+                        .get(id)
+                        .is_some_and(|value| register_type(value.ty))
+                }) || args
+                    .iter()
+                    .any(|arg| !self.operand_type(arg).is_some_and(register_type))
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "inline assembly requires integer or pointer register operands"
+                            .into(),
+                    });
+                }
+            }
             Instruction::VaStart { list, .. } | Instruction::VaEnd { list, .. } => {
                 self.verify_va_list_value(function_id, block_id, *list, errors);
                 if matches!(instruction, Instruction::VaStart { .. })
                     && !self.functions[function_id].signature.variadic
                 {
-                    errors.push(VerifyError { function: Some(function_id), block: Some(block_id), message: "va.start requires a variadic function definition".into() });
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "va.start requires a variadic function definition".into(),
+                    });
                 }
             }
             Instruction::VaCopy { dst, src, .. } => {
@@ -3053,9 +4486,20 @@ impl Module {
             Instruction::VaArg { result, list, .. } => {
                 self.verify_va_list_value(function_id, block_id, *list, errors);
                 let ty = self.values.get(*result).map(|value| value.ty);
-                let supported = ty.and_then(|ty| self.types.get(ty)).is_some_and(|ty| ty.is_integer() || ty.is_float() || matches!(ty, Type::Bool | Type::Pointer(_)));
+                let supported = ty.and_then(|ty| self.types.get(ty)).is_some_and(|ty| {
+                    ty.is_integer()
+                        || ty.is_float()
+                        || matches!(
+                            ty,
+                            Type::Bool
+                                | Type::Nullptr
+                                | Type::Pointer(_)
+                                | Type::Struct { .. }
+                                | Type::Complex(_)
+                        )
+                });
                 if !supported {
-                    errors.push(VerifyError { function: Some(function_id), block: Some(block_id), message: "va.arg currently supports scalar integer, floating, and pointer types only".into() });
+                    errors.push(VerifyError { function: Some(function_id), block: Some(block_id), message: "va.arg supports scalar integer, floating, nullptr_t, pointer and aggregate types only".into() });
                 }
             }
             Instruction::FnAddress {
@@ -3112,15 +4556,8 @@ impl Module {
                         message: "indirect call signature references missing type".into(),
                     });
                 }
-                if signature.variadic {
-                    errors.push(VerifyError {
-                        function: Some(function_id),
-                        block: Some(block_id),
-                        message: "variadic indirect calls are outside the tuir 0.3 slice".into(),
-                    });
-                    return;
-                }
-                if args.len() != signature.params.len() {
+                let fixed = signature.params.len();
+                if args.len() < fixed || (!signature.variadic && args.len() != fixed) {
                     errors.push(VerifyError {
                         function: Some(function_id),
                         block: Some(block_id),
@@ -3130,6 +4567,7 @@ impl Module {
                 for (arg, expected) in args.iter().zip(&signature.params) {
                     check_operand(arg, *expected, errors);
                 }
+                self.verify_varargs(function_id, block_id, args, fixed, errors);
                 if signature.result == self.void_type() {
                     if result.is_some() {
                         errors.push(VerifyError {
@@ -3179,18 +4617,7 @@ impl Module {
                 for (arg, expected) in args.iter().zip(&signature.params) {
                     check_operand(arg, *expected, errors);
                 }
-                for (index, arg) in args.iter().enumerate().skip(fixed) {
-                    match self.operand_type(arg) {
-                        Some(ty) if self.is_default_promoted(ty) => {}
-                        _ => errors.push(VerifyError {
-                            function: Some(function_id),
-                            block: Some(block_id),
-                            message: format!(
-                                "variadic argument {index} is not in its default-promoted form"
-                            ),
-                        }),
-                    }
-                }
+                self.verify_varargs(function_id, block_id, args, fixed, errors);
                 if let Some(result) = result {
                     self.check_result(
                         function_id,
@@ -3200,6 +4627,148 @@ impl Module {
                         errors,
                     );
                 }
+            }
+            Instruction::AtomicInit { address, value, .. } => {
+                let Some(element) = self.atomic_pointer_element(address) else {
+                    self.push_atomic_address_error(function_id, block_id, errors);
+                    return;
+                };
+                check_operand(value, element, errors);
+            }
+            Instruction::AtomicLoad {
+                result,
+                address,
+                order,
+                ..
+            } => {
+                if matches!(order, AtomicOrder::Release | AtomicOrder::AcqRel) {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "invalid atomic load ordering".into(),
+                    });
+                }
+                let Some(element) = self.scalar_atomic_pointer_element(address) else {
+                    self.push_atomic_address_error(function_id, block_id, errors);
+                    return;
+                };
+                self.check_result(function_id, block_id, *result, element, errors);
+            }
+            Instruction::AtomicStore {
+                address,
+                value,
+                order,
+                ..
+            } => {
+                if matches!(order, AtomicOrder::Acquire | AtomicOrder::AcqRel) {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "invalid atomic store ordering".into(),
+                    });
+                }
+                let Some(element) = self.scalar_atomic_pointer_element(address) else {
+                    self.push_atomic_address_error(function_id, block_id, errors);
+                    return;
+                };
+                check_operand(value, element, errors);
+            }
+            Instruction::AtomicRmw {
+                result,
+                order,
+                op,
+                address,
+                value,
+                ..
+            } => {
+                let Some(element) = self.scalar_atomic_pointer_element(address) else {
+                    self.push_atomic_address_error(function_id, block_id, errors);
+                    return;
+                };
+                if matches!(
+                    (self.types.get(element), op),
+                    (Some(Type::Pointer(_)), AtomicRmwOp::Add | AtomicRmwOp::Sub)
+                ) && *order != AtomicOrder::SeqCst
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "atomic pointer arithmetic requires seq_cst".into(),
+                    });
+                }
+                match (self.types.get(element), op) {
+                    (Some(Type::Pointer(pointee)), AtomicRmwOp::Add | AtomicRmwOp::Sub) => {
+                        if matches!(
+                            self.types.get(*pointee),
+                            Some(Type::Function(_) | Type::Block(_) | Type::Atomic(_))
+                        ) || !type_size_align(self, *pointee, DataModel::AARCH64)
+                            .is_some_and(|(size, _)| size != 0)
+                        {
+                            errors.push(VerifyError {
+                                function: Some(function_id),
+                                block: Some(block_id),
+                                message: "atomic pointer add/sub requires a complete nonzero-sized object pointee (C5c)".into(),
+                            });
+                        }
+                        match self.clong_type() {
+                            Some(clong) => check_operand(value, clong, errors),
+                            None => errors.push(VerifyError {
+                                function: Some(function_id),
+                                block: Some(block_id),
+                                message: "atomic.rmw on a pointer requires the c_long step type"
+                                    .into(),
+                            }),
+                        }
+                    }
+                    (
+                        Some(Type::Pointer(_)),
+                        AtomicRmwOp::And | AtomicRmwOp::Or | AtomicRmwOp::Xor,
+                    ) => {
+                        errors.push(VerifyError {
+                            function: Some(function_id),
+                            block: Some(block_id),
+                            message: "atomic.rmw on a pointer supports add/sub/xchg only (C5c)"
+                                .into(),
+                        });
+                    }
+                    (Some(Type::Bool), AtomicRmwOp::Add | AtomicRmwOp::Sub) => {
+                        errors.push(VerifyError {
+                            function: Some(function_id),
+                            block: Some(block_id),
+                            message: "atomic.rmw on bool supports and/or/xor/xchg only".into(),
+                        })
+                    }
+                    _ => check_operand(value, element, errors),
+                }
+                self.check_result(function_id, block_id, *result, element, errors);
+            }
+            Instruction::AtomicCmpXchg {
+                result,
+                address,
+                expected,
+                desired,
+                ..
+            } => {
+                let Some(element) = self.atomic_pointer_element(address) else {
+                    self.push_atomic_address_error(function_id, block_id, errors);
+                    return;
+                };
+                match self
+                    .types
+                    .iter()
+                    .position(|ty| *ty == Type::Pointer(element))
+                {
+                    Some(expected_pointer) => check_operand(expected, expected_pointer, errors),
+                    None => errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message:
+                            "atomic.cmpxchg requires the interned `ptr<T>` expected-value type"
+                                .into(),
+                    }),
+                }
+                check_operand(desired, element, errors);
+                self.check_result(function_id, block_id, *result, self.bool_type(), errors);
             }
         }
         for value_id in instruction_results(instruction) {
@@ -3333,6 +4902,40 @@ impl Module {
                     );
                 }
             }
+            Terminator::AsmGoto {
+                args,
+                fallthrough,
+                targets,
+                ..
+            } => {
+                let mut destinations = std::collections::HashSet::from([*fallthrough]);
+                if targets.is_empty()
+                    || targets.iter().any(|target| !destinations.insert(*target))
+                    || args.iter().any(|arg| {
+                        !self
+                            .operand_type(arg)
+                            .and_then(|ty| self.types.get(ty))
+                            .is_some_and(|ty| ty.is_integer() || matches!(ty, Type::Pointer(_)))
+                    })
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "asm goto requires distinct destinations and integer or pointer operands".into(),
+                    });
+                }
+                for target in destinations {
+                    self.verify_edge(
+                        function_id,
+                        block_id,
+                        function,
+                        target,
+                        &[],
+                        "asm goto",
+                        errors,
+                    );
+                }
+            }
             Terminator::Unreachable => {}
             Terminator::Jump { target, args } => {
                 self.verify_edge(
@@ -3398,7 +5001,11 @@ impl Module {
             matches!(self.types.get(value.ty), Some(Type::Pointer(inner)) if self.types.get(*inner) == Some(&Type::VaList))
         });
         if !valid {
-            errors.push(VerifyError { function: Some(function), block: Some(block), message: "va_list instruction requires a value pointing to va_list storage".into() });
+            errors.push(VerifyError {
+                function: Some(function),
+                block: Some(block),
+                message: "va_list instruction requires a value pointing to va_list storage".into(),
+            });
         }
     }
 
@@ -3469,9 +5076,7 @@ impl Module {
             errors.push(VerifyError {
                 function: Some(function),
                 block: Some(block),
-                message: format!(
-                    "bit-field offset {bit_offset} is outside its byte storage unit"
-                ),
+                message: format!("bit-field offset {bit_offset} is outside its byte storage unit"),
             });
             return false;
         }
@@ -3520,25 +5125,32 @@ impl Module {
     }
     fn type_name(&self, id: TypeId) -> String {
         match self.types.get(id) {
-            Some(ty @ (Type::Void
-            | Type::I32
-            | Type::I64
-            | Type::I8
-            | Type::Bool
-            | Type::CChar
-            | Type::CSChar
-            | Type::CUChar
-            | Type::CShort
-            | Type::CUShort
-            | Type::CInt
-            | Type::CUInt
-            | Type::CLong
-            | Type::CULong
-            | Type::CLongLong
-            | Type::CULongLong
-            | Type::CFloat
-            | Type::CDouble
-            | Type::CLongDouble)) => ty.text_name().into(),
+            Some(
+                ty @ (Type::Void
+                | Type::I32
+                | Type::I64
+                | Type::I8
+                | Type::Bool
+                | Type::CChar
+                | Type::CSChar
+                | Type::CUChar
+                | Type::CShort
+                | Type::CUShort
+                | Type::CInt
+                | Type::CUInt
+                | Type::CLong
+                | Type::CULong
+                | Type::CLongLong
+                | Type::CULongLong
+                | Type::CFloat
+                | Type::CDouble
+                | Type::CLongDouble
+                | Type::Nullptr),
+            ) => ty.text_name().into(),
+            Some(Type::BitInt { bits, unsigned }) => {
+                let prefix = if *unsigned { "unsigned " } else { "" };
+                format!("{prefix}_BitInt({bits})")
+            }
             Some(Type::Pointer(inner)) => format!("{}*", self.type_name(*inner)),
             Some(Type::Block(signature)) => {
                 let params = signature
@@ -3559,10 +5171,12 @@ impl Module {
                 format!("fn ({params}) -> {}", self.type_name(signature.result))
             }
             Some(Type::Struct { name, .. }) => format!("struct \"{name}\""),
+            Some(Type::Complex(element)) => format!("complex<{}>", self.type_name(*element)),
             Some(Type::Array { element, length }) => {
                 format!("{}[{length}]", self.type_name(*element))
             }
             Some(Type::VaList) => "va_list".into(),
+            Some(Type::Atomic(inner)) => format!("_Atomic {}", self.type_name(*inner)),
             Some(Type::Opaque(name)) => format!("opaque \"{name}\""),
             None => format!("type#{id}"),
         }
@@ -3585,10 +5199,88 @@ impl Module {
             .position(|t| *t == Type::Bool)
             .unwrap_or(usize::MAX)
     }
+    fn clong_type(&self) -> Option<TypeId> {
+        self.types.iter().position(|t| *t == Type::CLong)
+    }
+
+    /// The contained type of a supported `_Atomic T` (C5c): `_Bool`, a C
+    /// character/integer type, or an object pointer.
+    pub fn atomic_element(&self, ty: TypeId) -> Option<TypeId> {
+        match self.types.get(ty) {
+            Some(Type::Atomic(inner)) if self.atomic_element_supported(*inner) => Some(*inner),
+            _ => None,
+        }
+    }
+
+    pub fn atomic_element_supported(&self, ty: TypeId) -> bool {
+        match self.types.get(ty) {
+            Some(Type::Pointer(pointee)) => self.types.get(*pointee).is_some_and(|ty| {
+                !matches!(ty, Type::Function(_) | Type::Block(_) | Type::Atomic(_))
+            }),
+            Some(ty) => *ty == Type::Bool || ty.is_c_integer(),
+            None => false,
+        }
+    }
+
+    /// Element of `ptr<atomic<T>>`, the only address shape an atomic
+    /// instruction accepts.
+    fn atomic_pointer_element(&self, address: &Operand) -> Option<TypeId> {
+        match self.operand_type(address).and_then(|id| self.types.get(id)) {
+            Some(Type::Pointer(inner)) => self.atomic_element(*inner),
+            _ => None,
+        }
+    }
+
+    pub fn scalar_atomic_pointer_element(&self, address: &Operand) -> Option<TypeId> {
+        let Type::Pointer(inner) = self.types.get(self.operand_type(address)?)? else {
+            return None;
+        };
+        self.atomic_element(*inner)
+            .or_else(|| self.atomic_element_supported(*inner).then_some(*inner))
+    }
+
+    fn push_atomic_address_error(
+        &self,
+        function_id: FunctionId,
+        block_id: BlockId,
+        errors: &mut Vec<VerifyError>,
+    ) {
+        errors.push(VerifyError {
+            function: Some(function_id),
+            block: Some(block_id),
+            message: "atomic instructions require a `ptr<atomic<T>>` address with a \
+                      `_Bool`, C integer, or object pointer element (C5c)"
+                .into(),
+        });
+    }
 
     /// C default argument promotions (C17 6.5.2.2p6) are performed by the
     /// builder; the verifier only accepts extra variadic operands that are
     /// already in their promoted form.
+    fn verify_varargs(
+        &self,
+        function_id: FunctionId,
+        block_id: BlockId,
+        args: &[Operand],
+        fixed: usize,
+        errors: &mut Vec<VerifyError>,
+    ) {
+        for (index, arg) in args.iter().enumerate().skip(fixed) {
+            if !self
+                .operand_type(arg)
+                .is_some_and(|ty| self.is_default_promoted(ty))
+            {
+                errors.push(VerifyError {
+                    function: Some(function_id),
+                    block: Some(block_id),
+                    message: format!(
+                        "variadic argument {index} is not in its default-promoted form"
+                    ),
+                });
+            }
+        }
+    }
+
     fn is_default_promoted(&self, ty: TypeId) -> bool {
         matches!(
             self.types.get(ty),
@@ -3599,10 +5291,18 @@ impl Module {
                     | Type::CULong
                     | Type::CLongLong
                     | Type::CULongLong
+                    | Type::BitInt { .. }
+                    // Clang SemaExpr.cpp, DefaultArgumentPromotion: C23 keeps nullptr_t.
+                    | Type::Nullptr
                     | Type::CDouble
                     | Type::CLongDouble
                     | Type::Pointer(_)
                     | Type::Function(_)
+                    // Aggregates take no default-argument promotion; the
+                    // Darwin arm64 anonymous-argument ABI is applied by the
+                    // backend, which also rejects unsupported shapes.
+                    | Type::Struct { .. }
+                    | Type::Complex(_)
             )
         )
     }
@@ -3619,6 +5319,9 @@ impl Module {
                         .collect::<Vec<_>>()
                         .join(", ");
                     writeln!(out, "data @g{id} [{bytes}]").unwrap();
+                }
+                GlobalData::CfString { text, .. } => {
+                    writeln!(out, "cfstring @g{id} {text:?}").unwrap();
                 }
                 GlobalData::Symbol(symbol) => {
                     writeln!(
@@ -3677,23 +5380,11 @@ impl Module {
     fn dump_instruction(&self, instruction: &Instruction) -> String {
         match instruction {
             Instruction::IntConst {
-                result,
-                ty,
-                value,
-                ..
-            } => format!(
-                "%{result} = int.const {} {value}",
-                self.type_name(*ty)
-            ),
+                result, ty, value, ..
+            } => format!("%{result} = int.const {} {value}", self.type_name(*ty)),
             Instruction::FloatConst {
-                result,
-                ty,
-                value,
-                ..
-            } => format!(
-                "%{result} = float.const {} {value}",
-                self.type_name(*ty)
-            ),
+                result, ty, value, ..
+            } => format!("%{result} = float.const {} {value}", self.type_name(*ty)),
             Instruction::IntBin {
                 result,
                 op,
@@ -3753,10 +5444,7 @@ impl Module {
                     .unwrap_or_default()
             ),
             Instruction::FloatNeg {
-                result,
-                value,
-                ty,
-                ..
+                result, value, ty, ..
             } => format!(
                 "%{result} = fneg {}{}",
                 self.dump_operand(value),
@@ -3808,9 +5496,9 @@ impl Module {
                 self.dump_operand(value),
                 self.type_name(*target)
             ),
-            Instruction::FloatToBool {
-                result, value, ..
-            } => format!("%{result} = fp.to_bool {}", self.dump_operand(value)),
+            Instruction::FloatToBool { result, value, .. } => {
+                format!("%{result} = fp.to_bool {}", self.dump_operand(value))
+            }
             Instruction::SizeOf {
                 result,
                 source,
@@ -3869,6 +5557,20 @@ impl Module {
             Instruction::Alloca {
                 result, element, ..
             } => format!("%{result} = alloca {}", self.type_name(*element)),
+            Instruction::ArrayAlloca {
+                result,
+                element,
+                count,
+                ..
+            } => format!(
+                "%{result} = alloca.array {}, {}",
+                self.type_name(*element),
+                self.dump_operand(count)
+            ),
+            Instruction::StackSave { result, .. } => format!("%{result} = stack.save"),
+            Instruction::StackRestore { token, .. } => {
+                format!("stack.restore {}", self.dump_operand(token))
+            }
             Instruction::IntConvert {
                 result,
                 value,
@@ -3880,10 +5582,31 @@ impl Module {
                 self.type_name(*target)
             ),
             Instruction::Load {
-                result, address, ..
-            } => format!("%{} = load {}", result, self.dump_operand(address)),
-            Instruction::Store { address, value, .. } => format!(
-                "store {}, {}",
+                result,
+                address,
+                volatile,
+                ..
+            } => format!(
+                "%{} = load{} {}",
+                result,
+                if *volatile { ".volatile" } else { "" },
+                self.dump_operand(address)
+            ),
+            Instruction::ArcLocal { op, value, .. } => format!("{} {:?}", op.mnemonic(), value),
+            Instruction::ArcSlot { address, op, .. } => {
+                format!("{} {:?} {:?}", op.mnemonic(), address, op.value())
+            }
+            Instruction::ArcField { address, op, .. } => {
+                format!("arc.field {:?} {:?}", address, op)
+            }
+            Instruction::Store {
+                address,
+                value,
+                volatile,
+                ..
+            } => format!(
+                "store{} {}, {}",
+                if *volatile { ".volatile" } else { "" },
                 self.dump_operand(address),
                 self.dump_operand(value)
             ),
@@ -3930,9 +5653,12 @@ impl Module {
                 result, address, ..
             } => format!("%{result} = array.decay {}", self.dump_operand(address)),
             Instruction::NullPointer { result, .. } => format!("%{result} = null.ptr"),
-            Instruction::PtrCast {
-                result, value, ..
-            } => format!("%{result} = ptr.cast {}", self.dump_operand(value)),
+            Instruction::PtrIntCast { result, value, .. } => {
+                format!("%{result} = ptr.int.cast {}", self.dump_operand(value))
+            }
+            Instruction::PtrCast { result, value, .. } => {
+                format!("%{result} = ptr.cast {}", self.dump_operand(value))
+            }
             Instruction::PtrOffset {
                 result,
                 base,
@@ -3961,13 +5687,12 @@ impl Module {
                 }
             }
             Instruction::FnAddress {
-                result,
-                function,
-                ..
+                result, function, ..
             } => format!("%{result} = fn.address @f{function}"),
             Instruction::VaStart { list, .. } => format!("va.start %v{list}"),
             Instruction::VaArg { result, list, .. } => format!("%{result} = va.arg %v{list}"),
             Instruction::VaCopy { dst, src, .. } => format!("va.copy %v{dst}, %v{src}"),
+            Instruction::InlineAsm { template, .. } => format!("asm {template:?}"),
             Instruction::VaEnd { list, .. } => format!("va.end %v{list}"),
             Instruction::CallIndirect {
                 result,
@@ -4019,6 +5744,45 @@ impl Module {
                     ),
                 }
             }
+            Instruction::AtomicInit { address, value, .. } => format!(
+                "atomic.init {}, {}",
+                self.dump_operand(address),
+                self.dump_operand(value)
+            ),
+            Instruction::AtomicLoad {
+                result, address, ..
+            } => format!("%{result} = atomic.load {}", self.dump_operand(address)),
+            Instruction::AtomicStore { address, value, .. } => format!(
+                "atomic.store {}, {}",
+                self.dump_operand(address),
+                self.dump_operand(value)
+            ),
+            Instruction::AtomicRmw {
+                result,
+                op,
+                address,
+                value,
+                ..
+            } => format!(
+                "%{result} = atomic.rmw {} {}, {}",
+                op.text_name(),
+                self.dump_operand(address),
+                self.dump_operand(value)
+            ),
+            Instruction::AtomicCmpXchg {
+                result,
+                weak,
+                address,
+                expected,
+                desired,
+                ..
+            } => format!(
+                "%{result} = atomic.cmpxchg {} {}, {}, {}",
+                if *weak { "weak" } else { "strong" },
+                self.dump_operand(address),
+                self.dump_operand(expected),
+                self.dump_operand(desired)
+            ),
         }
     }
     fn dump_operand(&self, operand: &Operand) -> String {
@@ -4049,6 +5813,12 @@ impl Module {
                 self.dump_edge(*else_block, else_args)
             ),
             Terminator::Jump { target, args } => format!("jump {}", self.dump_edge(*target, args)),
+            Terminator::AsmGoto {
+                template,
+                fallthrough,
+                targets,
+                ..
+            } => format!("asm.goto {template:?} ^b{fallthrough} {targets:?}"),
             Terminator::Unreachable => "unreachable".into(),
         }
     }
@@ -4123,7 +5893,7 @@ pub fn is_finite_decimal_float(value: &str) -> bool {
     value.parse::<f64>().is_ok_and(f64::is_finite)
 }
 
-fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {
+pub fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {
     match instruction {
         Instruction::IntConvert { origin, .. }
         | Instruction::IntConst { origin, .. }
@@ -4146,7 +5916,13 @@ fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {
         | Instruction::CompareEq { origin, .. }
         | Instruction::CompareLt { origin, .. }
         | Instruction::Alloca { origin, .. }
+        | Instruction::ArrayAlloca { origin, .. }
+        | Instruction::StackSave { origin, .. }
+        | Instruction::StackRestore { origin, .. }
         | Instruction::Load { origin, .. }
+        | Instruction::ArcLocal { origin, .. }
+        | Instruction::ArcSlot { origin, .. }
+        | Instruction::ArcField { origin, .. }
         | Instruction::Store { origin, .. }
         | Instruction::BitfieldLoad { origin, .. }
         | Instruction::BitfieldStore { origin, .. }
@@ -4154,6 +5930,7 @@ fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {
         | Instruction::FieldAddress { origin, .. }
         | Instruction::ArrayDecay { origin, .. }
         | Instruction::NullPointer { origin, .. }
+        | Instruction::PtrIntCast { origin, .. }
         | Instruction::PtrCast { origin, .. }
         | Instruction::PtrOffset { origin, .. }
         | Instruction::Call { origin, .. }
@@ -4163,19 +5940,27 @@ fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {
         | Instruction::VaStart { origin, .. }
         | Instruction::VaArg { origin, .. }
         | Instruction::VaCopy { origin, .. }
-        | Instruction::VaEnd { origin, .. } => origin.as_ref(),
+        | Instruction::InlineAsm { origin, .. }
+        | Instruction::VaEnd { origin, .. }
+        | Instruction::AtomicInit { origin, .. }
+        | Instruction::AtomicLoad { origin, .. }
+        | Instruction::AtomicStore { origin, .. }
+        | Instruction::AtomicRmw { origin, .. }
+        | Instruction::AtomicCmpXchg { origin, .. } => origin.as_ref(),
     }
 }
 
 fn instruction_value_operands(instruction: &Instruction) -> Vec<&ValueId> {
     match instruction {
-        Instruction::VaStart { list, .. } | Instruction::VaArg { list, .. } | Instruction::VaEnd { list, .. } => vec![list],
+        Instruction::VaStart { list, .. }
+        | Instruction::VaArg { list, .. }
+        | Instruction::VaEnd { list, .. } => vec![list],
         Instruction::VaCopy { dst, src, .. } => vec![dst, src],
         _ => Vec::new(),
     }
 }
 
-fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
+pub fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
     match instruction {
         Instruction::IntConst { .. } | Instruction::FloatConst { .. } => Vec::new(),
         Instruction::IntBin { lhs, rhs, .. }
@@ -4194,9 +5979,22 @@ fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
         | Instruction::IntToFloat { value, .. }
         | Instruction::FloatToInt { value, .. }
         | Instruction::FloatToBool { value, .. } => vec![value],
-        Instruction::Alloca { .. } => Vec::new(),
+        Instruction::Alloca { .. } | Instruction::StackSave { .. } => Vec::new(),
+        Instruction::ArrayAlloca { count, .. } => vec![count],
+        Instruction::StackRestore { token, .. } => vec![token],
         Instruction::SizeOf { .. } | Instruction::AlignOf { .. } => Vec::new(),
         Instruction::Load { address, .. } => vec![address],
+        Instruction::ArcLocal { value, .. } => vec![value],
+        Instruction::ArcSlot { address, op, .. } => {
+            std::iter::once(address).chain(op.value()).collect()
+        }
+        Instruction::ArcField { address, op, .. } => {
+            let value = match op {
+                ArcFieldOp::ReplaceOwned(value) | ArcFieldOp::ReplaceBorrowed(value) => Some(value),
+                ArcFieldOp::Drop => None,
+            };
+            std::iter::once(address).chain(value).collect()
+        }
         Instruction::Store { address, value, .. } => vec![address, value],
         Instruction::BitfieldLoad { address, .. } => vec![address],
         Instruction::BitfieldStore { address, value, .. } => vec![address, value],
@@ -4204,9 +6002,11 @@ fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
         Instruction::FieldAddress { base, .. } => vec![base],
         Instruction::ArrayDecay { address, .. } => vec![address],
         Instruction::NullPointer { .. } => Vec::new(),
-        Instruction::PtrCast { value, .. } => vec![value],
+        Instruction::PtrCast { value, .. } | Instruction::PtrIntCast { value, .. } => vec![value],
         Instruction::PtrOffset { base, index, .. } => vec![base, index],
-        Instruction::Call { args, .. } => args.iter().collect(),
+        Instruction::Call { args, .. } | Instruction::InlineAsm { args, .. } => {
+            args.iter().collect()
+        }
         Instruction::CallBlock { callee, args, .. }
         | Instruction::CallIndirect { callee, args, .. } => {
             let mut operands = Vec::with_capacity(args.len() + 1);
@@ -4218,6 +6018,16 @@ fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
         Instruction::VaArg { .. } => Vec::new(),
         Instruction::VaCopy { .. } => Vec::new(),
         Instruction::FnAddress { .. } => Vec::new(),
+        Instruction::AtomicInit { address, value, .. }
+        | Instruction::AtomicStore { address, value, .. }
+        | Instruction::AtomicRmw { address, value, .. } => vec![address, value],
+        Instruction::AtomicLoad { address, .. } => vec![address],
+        Instruction::AtomicCmpXchg {
+            address,
+            expected,
+            desired,
+            ..
+        } => vec![address, expected, desired],
     }
 }
 
@@ -4229,6 +6039,8 @@ pub fn instruction_results(instruction: &Instruction) -> Vec<ValueId> {
         | Instruction::CompareEq { result, .. }
         | Instruction::CompareLt { result, .. }
         | Instruction::Alloca { result, .. }
+        | Instruction::ArrayAlloca { result, .. }
+        | Instruction::StackSave { result, .. }
         | Instruction::IntConvert { result, .. }
         | Instruction::IntConst { result, .. }
         | Instruction::FloatConst { result, .. }
@@ -4250,18 +6062,28 @@ pub fn instruction_results(instruction: &Instruction) -> Vec<ValueId> {
         | Instruction::FieldAddress { result, .. }
         | Instruction::ArrayDecay { result, .. }
         | Instruction::NullPointer { result, .. }
+        | Instruction::PtrIntCast { result, .. }
         | Instruction::PtrCast { result, .. }
         | Instruction::PtrOffset { result, .. }
         | Instruction::FnAddress { result, .. } => vec![*result],
-        Instruction::Store { .. } => Vec::new(),
+        Instruction::AtomicLoad { result, .. }
+        | Instruction::AtomicRmw { result, .. }
+        | Instruction::AtomicCmpXchg { result, .. } => vec![*result],
+        Instruction::ArcLocal { .. }
+        | Instruction::ArcSlot { .. }
+        | Instruction::ArcField { .. }
+        | Instruction::Store { .. } => Vec::new(),
         Instruction::BitfieldStore { .. } => Vec::new(),
+        Instruction::AtomicInit { .. } | Instruction::AtomicStore { .. } => Vec::new(),
         Instruction::VaArg { result, .. } => vec![*result],
-        Instruction::VaStart { .. } | Instruction::VaCopy { .. } | Instruction::VaEnd { .. } => {
-            Vec::new()
-        },
+        Instruction::StackRestore { .. }
+        | Instruction::VaStart { .. }
+        | Instruction::VaCopy { .. }
+        | Instruction::VaEnd { .. } => Vec::new(),
         Instruction::Call { result, .. }
         | Instruction::CallBlock { result, .. }
-        | Instruction::CallIndirect { result, .. } => result.iter().copied().collect(),
+        | Instruction::CallIndirect { result, .. }
+        | Instruction::InlineAsm { result, .. } => result.iter().copied().collect(),
     }
 }
 #[cfg(test)]
@@ -4278,6 +6100,7 @@ mod tests {
             signature: FunctionType {
                 params: vec![i32_ty, i32_ty],
                 result: i32_ty,
+                result_ownership: ResultOwnership::Unspecified,
                 variadic: false,
             },
             params: Vec::new(),
@@ -4294,7 +6117,11 @@ mod tests {
         for index in 0..2 {
             function.params.push(module.add_value(Value {
                 ty: i32_ty,
-                kind: ValueKind::Parameter { function: 0, index },
+                kind: ValueKind::Parameter {
+                    function: 0,
+                    index,
+                    noalias: false,
+                },
                 origin: Some(SourceOrigin::new("add.tuzo", 1, 5 + index as u32)),
             }));
         }
@@ -4344,6 +6171,184 @@ mod tests {
     }
 
     #[test]
+    fn elides_only_adjacent_borrowed_self_assignment_to_same_arc_slot() {
+        fn arc_slot_module(
+            intervening_instruction: bool,
+            rhs_is_loaded_value: bool,
+            memory_barrier: bool,
+        ) -> Module {
+            let mut module = Module::new("arc_slot_self_assignment");
+            let integer = module.add_type(Type::I32);
+            let object = module.add_type(Type::Struct {
+                name: "Object".into(),
+                is_union: false,
+                packed: false,
+                align: None,
+                fields: vec![StructField::new("value", integer)],
+            });
+            let object_ptr = module.add_type(Type::Pointer(object));
+            let slot_ptr = module.add_type(Type::Pointer(object_ptr));
+            let void = module.add_type(Type::Void);
+            let mut function = Function {
+                external: None,
+                linkage: Linkage::External,
+                name: "arc_slot_self_assignment".into(),
+                signature: FunctionType {
+                    params: Vec::new(),
+                    result: void,
+                    result_ownership: ResultOwnership::Unspecified,
+                    variadic: false,
+                },
+                params: Vec::new(),
+                blocks: vec![Block {
+                    name: "entry".into(),
+                    params: Vec::new(),
+                    instructions: Vec::new(),
+                    terminator: Some(Terminator::Return(None)),
+                    origin: None,
+                    terminator_origin: None,
+                }],
+                origin: None,
+            };
+            let add_value = |module: &mut Module, ty, index| {
+                module.add_value(Value {
+                    ty,
+                    kind: ValueKind::Instruction {
+                        function: 0,
+                        block: 0,
+                        index,
+                    },
+                    origin: None,
+                })
+            };
+            let slot = add_value(&mut module, slot_ptr, 0);
+            let initial = add_value(&mut module, object_ptr, 1);
+            let loaded = add_value(&mut module, object_ptr, 3);
+            let replacement = if rhs_is_loaded_value { loaded } else { initial };
+            let mut instructions = vec![
+                Instruction::Alloca {
+                    result: slot,
+                    element: object_ptr,
+                    align: None,
+                    origin: None,
+                },
+                Instruction::Alloca {
+                    result: initial,
+                    element: object,
+                    align: None,
+                    origin: None,
+                },
+                Instruction::ArcLocal {
+                    op: ArcLocalOp::Acquire,
+                    value: Operand::Value(initial),
+                    origin: None,
+                },
+                Instruction::ArcSlot {
+                    address: Operand::Value(slot),
+                    op: ArcSlotOp::Init(Operand::Value(initial)),
+                    origin: None,
+                },
+                Instruction::Load {
+                    volatile: false,
+                    result: loaded,
+                    address: Operand::Value(slot),
+                    origin: None,
+                },
+            ];
+            if intervening_instruction {
+                let integer = module.types.iter().position(|ty| *ty == Type::I32).unwrap();
+                let constant = add_value(&mut module, integer, instructions.len());
+                instructions.push(Instruction::IntConst {
+                    result: constant,
+                    ty: integer,
+                    value: "1".into(),
+                    origin: None,
+                });
+            }
+            if memory_barrier {
+                let integer = module.types.iter().position(|ty| *ty == Type::I32).unwrap();
+                let storage_type = module.add_type(Type::Pointer(integer));
+                let storage = add_value(&mut module, storage_type, instructions.len());
+                let value = add_value(&mut module, integer, instructions.len() + 1);
+                instructions.push(Instruction::Alloca {
+                    result: storage,
+                    element: integer,
+                    align: None,
+                    origin: None,
+                });
+                instructions.push(Instruction::IntConst {
+                    result: value,
+                    ty: integer,
+                    value: "0".into(),
+                    origin: None,
+                });
+                instructions.push(Instruction::Store {
+                    volatile: false,
+                    address: Operand::Value(storage),
+                    value: Operand::Value(value),
+                    origin: None,
+                });
+            }
+            instructions.push(Instruction::ArcSlot {
+                address: Operand::Value(slot),
+                op: ArcSlotOp::ReplaceBorrowed(Operand::Value(replacement)),
+                origin: None,
+            });
+            instructions.push(Instruction::ArcSlot {
+                address: Operand::Value(slot),
+                op: ArcSlotOp::Drop,
+                origin: None,
+            });
+            function.blocks[0].instructions = instructions;
+            module.functions.push(function);
+            for (index, instruction) in module.functions[0].blocks[0]
+                .instructions
+                .iter()
+                .enumerate()
+            {
+                for result in instruction_results(instruction) {
+                    if let ValueKind::Instruction {
+                        index: definition, ..
+                    } = &mut module.values[result].kind
+                    {
+                        *definition = index;
+                    }
+                }
+            }
+            module
+        }
+
+        let mut matching = arc_slot_module(false, true, false);
+        assert_eq!(matching.elide_arc_slot_self_assignments().unwrap(), 1);
+        assert_eq!(matching.functions[0].blocks[0].instructions.len(), 6);
+        assert!(matches!(
+            matching.functions[0].blocks[0].instructions[4],
+            Instruction::Load { .. }
+        ));
+        assert!(matches!(
+            matching.values[2].kind,
+            ValueKind::Instruction { index: 4, .. }
+        ));
+        assert!(matching.verify().is_ok());
+
+        let mut pure_instruction = arc_slot_module(true, true, false);
+        assert_eq!(
+            pure_instruction.elide_arc_slot_self_assignments().unwrap(),
+            1
+        );
+        assert!(pure_instruction.verify().is_ok());
+
+        for (intervening, matching_rhs, memory_barrier) in
+            [(false, false, false), (false, true, true)]
+        {
+            let mut nonmatching = arc_slot_module(intervening, matching_rhs, memory_barrier);
+            let count = nonmatching.functions[0].blocks[0].instructions.len();
+            assert_eq!(nonmatching.elide_arc_slot_self_assignments().unwrap(), 0);
+            assert_eq!(nonmatching.functions[0].blocks[0].instructions.len(), count);
+        }
+    }
+
+    #[test]
     fn rejects_by_value_aggregate_shapes_the_c4b_contract_refuses() {
         let mut module = Module::new("c4b_reject");
         let i32_ty = module.add_type(Type::I32);
@@ -4376,6 +6381,7 @@ mod tests {
         module.add_type(Type::Block(FunctionType {
             params: vec![fam],
             result: i32_ty,
+            result_ownership: ResultOwnership::Unspecified,
             variadic: false,
         }));
         for (name, params, result) in [
@@ -4393,6 +6399,7 @@ mod tests {
                 signature: FunctionType {
                     params,
                     result,
+                    result_ownership: ResultOwnership::Unspecified,
                     variadic: false,
                 },
                 params: Vec::new(),
@@ -4409,7 +6416,9 @@ mod tests {
             "{messages:?}"
         );
         assert!(
-            messages.iter().any(|message| message.contains("no storage")),
+            messages
+                .iter()
+                .any(|message| message.contains("no storage")),
             "{messages:?}"
         );
         assert!(
@@ -4563,13 +6572,13 @@ mod tests {
                 .into_iter()
                 .map(|error| error.message)
                 .collect::<Vec<_>>();
-            assert!(messages.iter().any(|message| message.contains(
-                if invalid == 1 {
+            assert!(messages
+                .iter()
+                .any(|message| message.contains(if invalid == 1 {
                     "missing global"
                 } else {
                     "interned pointer type of the global"
-                }
-            )));
+                })));
         }
     }
 
@@ -4600,7 +6609,11 @@ mod tests {
                 ],
             });
             let (ty, init, expected) = match invalid {
-                0 => (c_char, vec![GlobalItem::I32(300)], "outside the 8-bit range"),
+                0 => (
+                    c_char,
+                    vec![GlobalItem::I32(300)],
+                    "outside the 8-bit range",
+                ),
                 1 => (
                     pair,
                     vec![GlobalItem::Aggregate(vec![GlobalItem::I32(1)])],
@@ -4636,6 +6649,7 @@ mod tests {
                     ty,
                     linkage: Linkage::External,
                     thread_local: false,
+                    align: None,
                     init,
                 }),
                 origin: None,
@@ -4746,6 +6760,7 @@ mod tests {
             signature: FunctionType {
                 params: Vec::new(),
                 result: i32_ty,
+                result_ownership: ResultOwnership::Unspecified,
                 variadic: false,
             },
             params: Vec::new(),
@@ -4781,6 +6796,7 @@ mod tests {
             Instruction::Alloca {
                 result: alloca,
                 element: point,
+                align: None,
                 origin: None,
             },
             Instruction::FieldAddress {
@@ -4791,6 +6807,39 @@ mod tests {
             },
         ];
         module
+    }
+
+    #[test]
+    fn class_ivar_can_reference_later_native_record_storage() {
+        let mut module = Module::new("class-record");
+        let class = module.add_type(Type::Struct {
+            name: "@class Box".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: vec![StructField::new("records", 3)],
+        });
+        let int = module.add_type(Type::CInt);
+        let record = module.add_type(Type::Struct {
+            name: "Record".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: vec![StructField::new("value", int)],
+        });
+        module.add_type(Type::Array {
+            element: record,
+            length: 2,
+        });
+        module.verify().unwrap();
+
+        let Type::Struct { fields, .. } = &mut module.types[record] else {
+            unreachable!();
+        };
+        fields[0].ty = class;
+        assert!(module.verify().unwrap_err().iter().any(|error| error
+            .message
+            .contains("field `records` must reference an earlier type")));
     }
 
     #[test]
@@ -4886,7 +6935,10 @@ mod tests {
             (unnamed, "requires a name"),
             (empty, "requires at least one field"),
             (duplicate, "repeats field `x`"),
-            (unnamed_field, "anonymous member 0 must be a struct or union"),
+            (
+                unnamed_field,
+                "anonymous member 0 must be a struct or union",
+            ),
             (forward, "must reference an earlier type"),
             (void_field, "cannot be void"),
         ] {
@@ -4962,6 +7014,7 @@ mod tests {
             signature: FunctionType {
                 params: Vec::new(),
                 result: 1,
+                result_ownership: ResultOwnership::Unspecified,
                 variadic: false,
             },
             params: Vec::new(),
@@ -5019,10 +7072,19 @@ mod tests {
         let mut cast_result = pointer_module();
         cast_result.values[1].ty = 1;
         for (module, expected) in [
-            (null_of_int, "null.ptr requires a pointer, function or block type"),
+            (
+                null_of_int,
+                "null.ptr requires a pointer, function, block or nullptr_t type",
+            ),
             (null_result, "expected"),
-            (cast_of_int, "ptr.cast requires pointer, function or block operands"),
-            (cast_to_int, "ptr.cast requires pointer, function or block operands"),
+            (
+                cast_of_int,
+                "ptr.cast requires pointer, function or block operands",
+            ),
+            (
+                cast_to_int,
+                "ptr.cast requires pointer, function or block operands",
+            ),
             (cast_result, "expected"),
         ] {
             assert!(
@@ -5048,6 +7110,7 @@ mod tests {
         void_load.functions[0].blocks[0]
             .instructions
             .push(Instruction::Load {
+                volatile: false,
                 result: loaded,
                 address: Operand::Value(0),
                 origin: None,
@@ -5056,6 +7119,7 @@ mod tests {
         void_store.functions[0].blocks[0]
             .instructions
             .push(Instruction::Store {
+                volatile: false,
                 address: Operand::Value(0),
                 value: Operand::I32(7),
                 origin: None,
@@ -5263,6 +7327,7 @@ mod tests {
             signature: FunctionType {
                 params: Vec::new(),
                 result: i32_ty,
+                result_ownership: ResultOwnership::Unspecified,
                 variadic: false,
             },
             params: Vec::new(),
@@ -5310,6 +7375,7 @@ mod tests {
             kind: ValueKind::Parameter {
                 function: 0,
                 index: 2,
+                noalias: false,
             },
             origin: None,
         });
@@ -5372,6 +7438,7 @@ mod tests {
         let block_ty = module.add_type(Type::Block(FunctionType {
             params: vec![i32_ty],
             result: i32_ty,
+            result_ownership: ResultOwnership::Unspecified,
             variadic: false,
         }));
         let callee = module.add_value(Value {
@@ -5379,6 +7446,7 @@ mod tests {
             kind: ValueKind::Parameter {
                 function: 0,
                 index: 0,
+                noalias: false,
             },
             origin: None,
         });
@@ -5387,6 +7455,7 @@ mod tests {
             kind: ValueKind::Parameter {
                 function: 0,
                 index: 1,
+                noalias: false,
             },
             origin: None,
         });
@@ -5406,6 +7475,7 @@ mod tests {
             signature: FunctionType {
                 params: vec![block_ty, i32_ty],
                 result: i32_ty,
+                result_ownership: ResultOwnership::Unspecified,
                 variadic: false,
             },
             params: vec![callee, argument],

@@ -1,0 +1,12 @@
+@module GameRules;
+#import <Foundation/Foundation.htu>
+
+@namespace Rules
+    @export @interface ScoringRules : NPObject
+    + (int)bonus;
+    @end
+
+    @implementation ScoringRules
+    + (int)bonus { return 2; }
+    @end
+@endns

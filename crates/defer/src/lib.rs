@@ -35,10 +35,152 @@
 //!
 //! Codegen sees ordinary statements afterwards; zero codegen changes.
 
-use tuzo_ast::ast::*;
+use ::ast::*;
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct GotoDefers {
+    labels: HashMap<String, Vec<usize>>,
+    active: Vec<usize>,
+    exits: HashMap<usize, Vec<(String, String)>>,
+    next_defer: usize,
+    next_label: usize,
+}
+
+impl GotoDefers {
+    fn collect(&mut self, stmt: &AstStmt) {
+        match &stmt.data {
+            AstStmtData::Compound(stmts) => {
+                let floor = self.active.len();
+                for stmt in stmts {
+                    if matches!(stmt.data, AstStmtData::Defer(_)) {
+                        self.register();
+                    } else {
+                        self.collect(stmt);
+                    }
+                }
+                self.active.truncate(floor);
+            }
+            AstStmtData::Label(name) => {
+                self.labels.insert(name.clone(), self.active.clone());
+            }
+            AstStmtData::If { then, else_, .. } => {
+                self.collect(then);
+                if let Some(stmt) = else_ {
+                    self.collect(stmt);
+                }
+            }
+            AstStmtData::While { body, .. }
+            | AstStmtData::Do { body, .. }
+            | AstStmtData::ForIn { body, .. }
+            | AstStmtData::Switch { body, .. }
+            | AstStmtData::Case { body, .. }
+            | AstStmtData::Default(body)
+            | AstStmtData::Catch { body, .. }
+            | AstStmtData::Finally(body)
+            | AstStmtData::Synchronized { body, .. }
+            | AstStmtData::Autoreleasepool(body)
+            | AstStmtData::NoArc(body) => self.collect(body),
+            AstStmtData::SwitchPat {
+                arms, default_body, ..
+            } => {
+                for arm in arms {
+                    self.collect(&arm.body);
+                }
+                if let Some(body) = default_body {
+                    self.collect(body);
+                }
+            }
+            AstStmtData::For { init, body, .. } => {
+                if let Some(init) = init {
+                    self.collect(init);
+                }
+                self.collect(body);
+            }
+            AstStmtData::Try {
+                try_block,
+                catches,
+                finally_block,
+            } => {
+                self.collect(try_block);
+                for stmt in catches {
+                    self.collect(stmt);
+                }
+                if let Some(body) = finally_block {
+                    self.collect(body);
+                }
+            }
+            AstStmtData::Attributed {
+                statement: Some(stmt),
+                ..
+            } => self.collect(stmt),
+            _ => {}
+        }
+    }
+
+    fn register(&mut self) {
+        self.active.push(self.next_defer);
+        self.next_defer += 1;
+    }
+
+    fn cleanup_target(
+        &mut self,
+        label: &str,
+        jump: &str,
+        line: usize,
+        col: usize,
+        diags: &mut DeferDiagnostics,
+    ) -> Option<String> {
+        let destination = self.labels.get(label)?;
+        // Clang JumpDiagnostics.cpp, JumpScopeChecker::CheckJump: reject entry past a protected scope.
+        if destination.iter().any(|id| !self.active.contains(id)) {
+            diags.error(
+                line,
+                col,
+                &format!("{jump} to `{label}` enters an active '@defer' region"),
+            );
+            return None;
+        }
+        let exited: Vec<_> = self
+            .active
+            .iter()
+            .copied()
+            .filter(|id| !destination.contains(id))
+            .collect();
+        let mut target = None;
+        for id in exited {
+            let edge = self.label();
+            let next = target
+                .replace(edge.clone())
+                .unwrap_or_else(|| label.to_owned());
+            self.exits.entry(id).or_default().push((edge, next));
+        }
+        target
+    }
+
+    fn label(&mut self) -> String {
+        loop {
+            let label = format!("__tuzo_defer_{}", self.next_label);
+            self.next_label += 1;
+            if !self.labels.contains_key(&label) {
+                return label;
+            }
+        }
+    }
+}
+
+fn desugar_body(stmt: &mut AstStmt, diags: &mut DeferDiagnostics) {
+    let mut asm = GotoDefers::default();
+    if diags.asm_goto {
+        asm.collect(stmt);
+    }
+    asm.next_defer = 0;
+    desugar_stmt(stmt, &[], &[], diags, &mut asm);
+}
 
 pub struct DeferDiagnostics {
     pub errors: Vec<String>,
+    asm_goto: bool,
 }
 
 impl DeferDiagnostics {
@@ -49,7 +191,14 @@ impl DeferDiagnostics {
 
 /// Validate + desugar every `@defer` in the unit (in place).
 pub fn desugar_unit(unit: &mut AstUnit) -> DeferDiagnostics {
-    let mut diags = DeferDiagnostics { errors: Vec::new() };
+    desugar_unit_with_asm_goto(unit, false)
+}
+
+pub fn desugar_unit_with_asm_goto(unit: &mut AstUnit, asm_goto: bool) -> DeferDiagnostics {
+    let mut diags = DeferDiagnostics {
+        errors: Vec::new(),
+        asm_goto,
+    };
     for decl in &mut unit.decls {
         desugar_decl(decl, &mut diags);
     }
@@ -68,8 +217,7 @@ fn desugar_decl(decl: &mut AstDecl, diags: &mut DeferDiagnostics) {
             body: Some(ref mut b),
             ..
         } => {
-            let none: Vec<AstStmt> = Vec::new();
-            desugar_stmt(b, &none, &none, diags);
+            desugar_body(b, diags);
         }
         AstDeclData::Class {
             ref mut methods, ..
@@ -100,14 +248,15 @@ fn desugar_stmt(
     pending: &[AstStmt],
     jump: &[AstStmt],
     diags: &mut DeferDiagnostics,
+    asm: &mut GotoDefers,
 ) {
     match &mut s.data {
-        AstStmtData::Compound(stmts) => desugar_block(stmts, pending, jump, diags),
+        AstStmtData::Compound(stmts) => desugar_block(stmts, pending, jump, diags, asm),
         AstStmtData::If { cond, then, else_ } => {
             desugar_expr(cond, diags);
-            desugar_stmt(then, pending, jump, diags);
+            desugar_stmt(then, pending, jump, diags, asm);
             if let Some(el) = else_ {
-                desugar_stmt(el, pending, jump, diags);
+                desugar_stmt(el, pending, jump, diags, asm);
             }
         }
         // break/continue bind to the innermost loop/switch: defers registered
@@ -115,10 +264,10 @@ fn desugar_stmt(
         // `return` inside the loop still fires everything (pending).
         AstStmtData::While { cond, body } => {
             desugar_expr(cond, diags);
-            desugar_stmt(body, pending, &[], diags);
+            desugar_stmt(body, pending, &[], diags, asm);
         }
         AstStmtData::Do { body, cond } => {
-            desugar_stmt(body, pending, &[], diags);
+            desugar_stmt(body, pending, &[], diags, asm);
             desugar_expr(cond, diags);
         }
         AstStmtData::For {
@@ -128,7 +277,7 @@ fn desugar_stmt(
             body,
         } => {
             if let Some(i) = init {
-                desugar_stmt(i, pending, &[], diags);
+                desugar_stmt(i, pending, &[], diags, asm);
             }
             if let Some(c) = cond {
                 desugar_expr(c, diags);
@@ -136,37 +285,46 @@ fn desugar_stmt(
             if let Some(x) = incr {
                 desugar_expr(x, diags);
             }
-            desugar_stmt(body, pending, &[], diags);
+            desugar_stmt(body, pending, &[], diags, asm);
         }
         AstStmtData::ForIn {
             var,
             collection,
             body,
+            ..
         } => {
             desugar_expr(var, diags);
             desugar_expr(collection, diags);
-            desugar_stmt(body, pending, &[], diags);
+            desugar_stmt(body, pending, &[], diags, asm);
         }
         AstStmtData::Switch { expr, body } => {
             desugar_expr(expr, diags);
-            desugar_stmt(body, pending, &[], diags);
+            desugar_stmt(body, pending, &[], diags, asm);
         }
         // Pattern switch arms run before the pattern crate lowers them, but
         // their bodies can register defers like any block.
-        AstStmtData::SwitchPat { expr, arms, .. } => {
+        AstStmtData::SwitchPat {
+            expr,
+            arms,
+            default_body,
+            ..
+        } => {
             desugar_expr(expr, diags);
             for arm in arms.iter_mut() {
                 if let Some(ref mut g) = arm.guard {
                     desugar_expr(g, diags);
                 }
-                desugar_stmt(&mut arm.body, pending, &[], diags);
+                desugar_stmt(&mut arm.body, pending, &[], diags, asm);
+            }
+            if let Some(body) = default_body {
+                desugar_stmt(body, pending, &[], diags, asm);
             }
         }
         AstStmtData::Case { value, body } => {
             desugar_expr(value, diags);
-            desugar_stmt(body, pending, jump, diags);
+            desugar_stmt(body, pending, jump, diags, asm);
         }
-        AstStmtData::Default(body) => desugar_stmt(body, pending, jump, diags),
+        AstStmtData::Default(body) => desugar_stmt(body, pending, jump, diags, asm),
         // break/continue also carry `Return` data — the AST distinguishes
         // them by `kind` (see elaborator's Return conversion).
         AstStmtData::Return(_) => {
@@ -191,22 +349,22 @@ fn desugar_stmt(
             catches,
             finally_block,
         } => {
-            desugar_stmt(try_block, pending, jump, diags);
+            desugar_stmt(try_block, pending, jump, diags, asm);
             for c in catches.iter_mut() {
-                desugar_stmt(c, pending, jump, diags);
+                desugar_stmt(c, pending, jump, diags, asm);
             }
             if let Some(f) = finally_block {
-                desugar_stmt(f, pending, jump, diags);
+                desugar_stmt(f, pending, jump, diags, asm);
             }
         }
-        AstStmtData::Catch { body, .. } => desugar_stmt(body, pending, jump, diags),
-        AstStmtData::Finally(body) => desugar_stmt(body, pending, jump, diags),
+        AstStmtData::Catch { body, .. } => desugar_stmt(body, pending, jump, diags, asm),
+        AstStmtData::Finally(body) => desugar_stmt(body, pending, jump, diags, asm),
         AstStmtData::Synchronized { lock, body } => {
             desugar_expr(lock, diags);
-            desugar_stmt(body, pending, jump, diags);
+            desugar_stmt(body, pending, jump, diags, asm);
         }
-        AstStmtData::Autoreleasepool(body) => desugar_stmt(body, pending, jump, diags),
-        AstStmtData::NoArc(body) => desugar_stmt(body, pending, jump, diags),
+        AstStmtData::Autoreleasepool(body) => desugar_stmt(body, pending, jump, diags, asm),
+        AstStmtData::NoArc(body) => desugar_stmt(body, pending, jump, diags, asm),
         // Reaching a Defer here means it was NOT directly inside a block
         // (e.g. the sole body of an `if`) — M1 rejects; the block-position
         // case is handled by desugar_block, which never lands in this arm.
@@ -221,10 +379,41 @@ fn desugar_stmt(
         AstStmtData::Expr(e) => desugar_expr(e, diags),
         AstStmtData::Attributed { statement, .. } => {
             if let Some(inner) = statement {
-                desugar_stmt(inner, pending, jump, diags);
+                desugar_stmt(inner, pending, jump, diags, asm);
             }
         }
-        AstStmtData::Goto(_) | AstStmtData::Label(_) | AstStmtData::Asm { .. } => {}
+        AstStmtData::Asm {
+            is_goto,
+            labels,
+            goto_targets,
+            inputs,
+            outputs,
+            ..
+        } => {
+            for operand in inputs.iter_mut().chain(outputs) {
+                desugar_expr(&mut operand.expr, diags);
+            }
+            if !*is_goto || !diags.asm_goto {
+                return;
+            }
+            let mut targets = labels.clone();
+            for (target, label) in targets.iter_mut().zip(labels.iter()) {
+                if let Some(edge) = asm.cleanup_target(label, "asm goto", s.line, s.col, diags) {
+                    *target = edge;
+                }
+            }
+            if targets != *labels {
+                *goto_targets = Some(targets);
+            }
+        }
+        AstStmtData::Goto(target) => {
+            if diags.asm_goto {
+                if let Some(edge) = asm.cleanup_target(target, "goto", s.line, s.col, diags) {
+                    *target = edge;
+                }
+            }
+        }
+        AstStmtData::Label(_) => {}
     }
 }
 
@@ -237,9 +426,12 @@ fn desugar_block(
     outer: &[AstStmt],
     jump: &[AstStmt],
     diags: &mut DeferDiagnostics,
+    asm: &mut GotoDefers,
 ) {
+    let floor = asm.active.len();
     let mut pending: Vec<AstStmt> = outer.to_vec();
     let mut n_own = 0usize; // defers registered by THIS block (pending[..n_own])
+    let mut registrations = Vec::new();
     let mut i = 0;
     while i < stmts.len() {
         if matches!(stmts[i].data, AstStmtData::Defer(_)) {
@@ -249,8 +441,11 @@ fn desugar_block(
                 // A block literal inside the defer body is its own function:
                 // desugar it so ITS defers attach to the literal's body, not
                 // to ours.
-                let none: Vec<AstStmt> = Vec::new();
-                desugar_stmt(&mut body, &none, &none, diags);
+                desugar_body(&mut body, diags);
+                if diags.asm_goto {
+                    registrations.push((i, asm.next_defer));
+                }
+                asm.register();
                 // Prepend: pending[0] is the most recent (innermost) defer.
                 pending.insert(0, *body);
                 n_own += 1;
@@ -263,7 +458,7 @@ fn desugar_block(
         // "this block's defers so far ++ incoming jump".
         let mut inner_jump: Vec<AstStmt> = pending[..n_own].to_vec();
         inner_jump.extend(jump.iter().cloned());
-        desugar_stmt(&mut stmts[i], &pending, &inner_jump, diags);
+        desugar_stmt(&mut stmts[i], &pending, &inner_jump, diags, asm);
         i += 1;
     }
     if n_own > 0 {
@@ -272,6 +467,37 @@ fn desugar_block(
         let tail: Vec<AstStmt> = pending[..n_own].to_vec();
         stmts.extend(tail);
     }
+    for ((index, id), body) in registrations.into_iter().rev().zip(&pending) {
+        if let Some(exits) = asm.exits.remove(&id) {
+            stmts.splice(index..index, asm_cleanup_stmts(body, exits, asm.label()));
+        }
+    }
+    asm.active.truncate(floor);
+}
+
+fn asm_cleanup_stmts(body: &AstStmt, exits: Vec<(String, String)>, resume: String) -> Vec<AstStmt> {
+    let (line, col) = (body.line, body.col);
+    let synthetic = |kind, data| AstStmt {
+        kind,
+        data,
+        line,
+        col,
+        end_line: 0,
+        end_col: 0,
+    };
+    let mut stmts = vec![synthetic(
+        AstStmtKind::Goto,
+        AstStmtData::Goto(resume.clone()),
+    )];
+    // Emit at registration so cleanup references keep their original lexical bindings.
+    // Clang CGStmt.cpp, AsmConstraintsInfo::EmitAsmStmt: indirect edges may have separate blocks.
+    for (edge, target) in exits {
+        stmts.push(synthetic(AstStmtKind::Label, AstStmtData::Label(edge)));
+        stmts.push(body.clone());
+        stmts.push(synthetic(AstStmtKind::Goto, AstStmtData::Goto(target)));
+    }
+    stmts.push(synthetic(AstStmtKind::Label, AstStmtData::Label(resume)));
+    stmts
 }
 
 fn splice_before(s: &mut AstStmt, pending: &[AstStmt]) {
@@ -404,8 +630,7 @@ fn desugar_expr(e: &mut AstExpr, diags: &mut DeferDiagnostics) {
             body: Some(ref mut b),
             ..
         } => {
-            let none: Vec<AstStmt> = Vec::new();
-            desugar_stmt(b, &none, &none, diags);
+            desugar_body(b, diags);
         }
         AstExprData::MsgSend { receiver, args, .. } => {
             desugar_expr(receiver, diags);

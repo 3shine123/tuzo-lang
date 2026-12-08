@@ -269,7 +269,7 @@ tuzo-lang/
 #### 通用规则：新关键字的 `@` 前缀判据
 > **`@` 标记的是"C 的语法里根本没有这个槽位、且需要编译器/运行时机制"的构造。**
 
-- **词表核对**（`crates/lexer/src/lexer.rs` KW_TABLE 实证）：27 个 `@` 关键字 **100%** 落在三组、无一例外——①命名声明（`@interface`/`@implementation`/`@end`/`@protocol`/`@class`/`@property`/`@synthesize`/`@dynamic`/`@optional`/`@required`/`@defs`/`@namespace`/`@endnamespace`/`@using`）②运行时控制块（`@try`/`@catch`/`@finally`/`@throw`/`@synchronized`/`@autoreleasepool`/`@noarc`）③访问控制（`@public`/`@package`/`@protected`/`@private`）。**C 里全部没有对应物。**
+- **词表核对**（`crates/lexer/src/lexer.rs` KW_TABLE 实证）：27 个 `@` 关键字 **100%** 落在三组、无一例外——①命名声明（`@interface`/`@implementation`/`@end`/`@protocol`/`@class`/`@property`/`@synthesize`/`@dynamic`/`@optional`/`@required`/`@defs`/`@namespace`/`@endns`/`@using`）②运行时控制块（`@try`/`@catch`/`@finally`/`@throw`/`@synchronized`/`@autoreleasepool`/`@noarc`）③访问控制（`@public`/`@package`/`@protected`/`@private`）。**C 里全部没有对应物。**
 - **`@` 缺席处正是 C 有槽位处**：60 个裸的非 C 词——`nil`/`YES`/`NO`/`self`/`super`（值）、`id`/`Class`/`SEL`/`BOOL`/`instancetype`（**类型名**）、`in`（语句内连接词）、`copy`/`retain`/`nonatomic`（`@property(...)` 括号内）、`__block`/`__weak`（`__` 前缀）。
 - **决定性反例：ObjC 自己的 `in` 就是裸的。** `for (id x in collection)` 是 ObjC 2.0 新增的**语句级**特性，前缀是——没有。
 - **机制代价表**（判据的量化形式："不用这个特性要手写多少样板"）：
@@ -1304,7 +1304,7 @@ block 字面量参数表里的**无名 `void`** 不是参数（C 写法；旧实
 | `@interface` 缺 `@end` | parser 在文件末尾检查栈 |
 | `@implementation` 缺 `@end` | 同上 |
 | `@protocol` 缺 `@end` | 同上 |
-| `@namespace` 未闭合 `@endnamespace` | parser 在文件末尾检查栈 |
+| `@namespace` 未闭合 `@endns` | parser 在文件末尾检查栈 |
 | 嵌套 `@interface` 在另一个里 | parser 禁止嵌套声明 |
 | 不匹配的 `[]` / `()` / `{}` | parser 栈追踪 |
 
@@ -1560,13 +1560,13 @@ block 字面量参数表里的**无名 `void`** 不是参数（C 写法；旧实
   - ⚠️ 目前仅覆盖 `arrayWithObjects:`；结果与 `@[...]` 相同（不可变 `NPArray`）。`[NPMutableArray arrayWithObjects:...]` 仍会得到不可变数组（如需可变请用 `arrayWithObjects:count:` 或 `@[...]` + mutableCopy）。其他 variadic selector 仍不支持。
 - ✅ **回归**：cargo unit 41/41、test_all **195/206**（`diamond_impl`/`mega_types` 无 main、`double_release` 故意崩溃 共 3 既有失败；`q.tuzo` 现通过）、trace goldens 7/8（`arc_inject` 既有失败）。
 
-### `@namespace … @endnamespace`（取代花括号）✅ (Aug 2026)
-- **背景/分类**：ObjC 的 `@end` 家族（`@interface`/`@implementation`/`@protocol`）全是**顶层声明容器**，且彼此从不嵌套；花括号只用于**执行作用域**（`@try`/`@autoreleasepool`/`@synchronized`）。`@namespace` 装的是声明（类/协议），属**声明容器**，因此改用 `@endnamespace`（`@end` 风格的专属终结符）而非 `{}`——既符合分类，又保持 `@end` 永远只关闭 @interface/@implementation/@protocol 的**无歧义性**（避免家族史上首次"@end 嵌 @end"）。
-- **lexer**：新增关键字 `@endnamespace` → `KeywordKind::AtEndNamespace`（`token.rs` + `KW_TABLE`）。
-- **parser**：`parse_namespace` 不再 `consume(LBrace/RBrace)`，改为循环 `parse_declaration` 直到 `match_keyword(AtEndNamespace)`；**允许空 namespace**。selector 排除列表（3 处）+ 错误恢复 sync 列表加入 `AtEndNamespace`。
-- **全仓库迁移**：37 个 `.tuzo`（另有 2 个 `.tuzo.bak`/`.jth.bak`）的 `@namespace X { … }` → `@namespace X … @endnamespace`，含**嵌套 namespace**（脚本用字符串/注释剥离 + namespace 栈式大括号计数，正确区分 ivar 列表/方法体大括号）。`@using namespace X;`（无 `{`）不动。
+### `@namespace … @endns`（取代花括号）✅ (Aug 2026)
+- **背景/分类**：ObjC 的 `@end` 家族（`@interface`/`@implementation`/`@protocol`）全是**顶层声明容器**，且彼此从不嵌套；花括号只用于**执行作用域**（`@try`/`@autoreleasepool`/`@synchronized`）。`@namespace` 装的是声明（类/协议），属**声明容器**，因此改用 `@endns`（`@end` 风格的专属终结符）而非 `{}`——既符合分类，又保持 `@end` 永远只关闭 @interface/@implementation/@protocol 的**无歧义性**（避免家族史上首次"@end 嵌 @end"）。
+- **lexer**：新增关键字 `@endns` → `KeywordKind::AtEndNs`（`token.rs` + `KW_TABLE`）。
+- **parser**：`parse_namespace` 不再 `consume(LBrace/RBrace)`，改为循环 `parse_declaration` 直到 `match_keyword(AtEndNs)`；**允许空 namespace**。selector 排除列表（3 处）+ 错误恢复 sync 列表加入 `AtEndNs`。
+- **全仓库迁移**：37 个 `.tuzo`（另有 2 个 `.tuzo.bak`/`.jth.bak`）的 `@namespace X { … }` → `@namespace X … @endns`，含**嵌套 namespace**（脚本用字符串/注释剥离 + namespace 栈式大括号计数，正确区分 ivar 列表/方法体大括号）。`@using namespace X;`（无 `{`）不动。
 - **不兼容旧花括号语法**，无过渡期。
-- **文档/编辑器**：README.md、CHINESE.md 示例更新；VS Code grammar（`tuzo.tmLanguage.json`）的 `namespace-decl` end 改为 `@endnamespace`（并加 `@endnamespace` 关键字高亮）。
+- **文档/编辑器**：README.md、CHINESE.md 示例更新；VS Code grammar（`tuzo.tmLanguage.json`）的 `namespace-decl` end 改为 `@endns`（并加 `@endns` 关键字高亮）。
 - **回归**：cargo unit 41/41、test_all **195/207**（3 既有失败 + 空文件 `tests/circle.tuzo`）、trace goldens 7/8（`arc_inject` 既有失败）。
 
 ### Checker：类方法访问实例 ivar 报错 ✅ (Aug 2026)

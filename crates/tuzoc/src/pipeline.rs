@@ -1,24 +1,23 @@
-use attrs::{disposition, AttrDisposition, Backend};
-use std::fs;
-use std::io::IsTerminal;
-use std::path::Path;
-use tuzo_arc::{
+use ::ast::*;
+use arc::{
     arc_analyze_loops, arc_global_analyze, arc_insert_actions, arc_local_analyze,
     arc_optimize_pairs, autorelease_owned_returns,
 };
-use tuzo_ast::ast::*;
-use tuzo_binder::Binder;
-use tuzo_cfg::cfg_build;
-use tuzo_checker::Checker;
-use tuzo_codegen::{
-    emit_bridge_definitions, emit_bridge_header, emit_unit_with_headers_provenance,
-};
-use tuzo_cst::diagnostic::{Diagnostic, Severity};
-use tuzo_elaborator::Elaborator;
-use tuzo_parser::parser::Parser;
-use tuzo_preprocessor::Preprocessor;
-use tuzo_symbol::SymbolTable;
-use tuzo_trace::{trace_refcounts, TraceOptions};
+use attrs::{disposition, AttrDisposition, Backend};
+use binder::Binder;
+use cfg::cfg_build;
+use checker::Checker;
+use codegen::{emit_bridge_definitions, emit_bridge_header, emit_unit_with_headers_provenance};
+use cst::diagnostic::{Diagnostic, Severity};
+use cst::{CstDecl, CstDeclData, CstDeclKind, CstType, SourceMap, TranslationUnit, TypePrim};
+use elaborator::Elaborator;
+use parser::{InlaySuppression, Parser};
+use preprocessor::Preprocessor;
+use std::fs;
+use std::io::IsTerminal;
+use std::path::Path;
+use symbol::SymbolTable;
+use trace::{trace_refcounts, TraceOptions};
 
 /// Default exception backend.
 ///
@@ -50,7 +49,7 @@ fn bitint_max_width_for(arch: Option<&str>) -> u32 {
 /// Bind + elaborate the parsed C header unit once. A header the index could
 /// not model stays `None`; the checker still receives the name lists it did
 /// extract, and the TUIR builder reports a referenced name as unmodeled.
-fn elaborate_header_unit(unit: Option<tuzo_cst::TranslationUnit>) -> Option<AstUnit> {
+fn elaborate_header_unit(unit: Option<cst::TranslationUnit>) -> Option<AstUnit> {
     let mut cst = unit?;
     let mut binder = Binder::new(SymbolTable::new());
     if binder.bind(&mut cst) != 0 {
@@ -63,12 +62,209 @@ fn elaborate_header_unit(unit: Option<tuzo_cst::TranslationUnit>) -> Option<AstU
     elaborator.take_ast()
 }
 
+fn module_relative_path(name: &str) -> std::path::PathBuf {
+    Path::new(&name.replace('.', "/")).with_extension("tuzom")
+}
+
+fn module_search_root<'a>(filename: &'a Path, module_name: Option<&str>) -> &'a Path {
+    if let Some(name) = module_name {
+        let relative = module_relative_path(name);
+        if filename.ends_with(&relative) {
+            return filename
+                .ancestors()
+                .nth(relative.components().count())
+                .unwrap();
+        }
+    }
+    filename.parent().unwrap_or(Path::new("."))
+}
+
+fn module_signature_type_is_visible(ty: &CstType) -> bool {
+    if ty.is_struct
+        || ty.anon_struct_body.is_some()
+        || ty.array_size_name.is_some()
+        || !ty.protocols.is_empty()
+        || matches!(ty.prim, TypePrim::Named | TypePrim::Param)
+        || ty.bitint_width_text.as_deref().is_some_and(|width| {
+            width.is_empty() || !width.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    {
+        return false;
+    }
+    [
+        ty.subtype.as_deref(),
+        ty.block_params.as_deref(),
+        ty.next.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(ty.type_args.iter())
+    .all(module_signature_type_is_visible)
+}
+
+fn validate_module_function(decl: &CstDecl, map: &SourceMap, diagnostics: &mut Vec<Diagnostic>) {
+    if let CstDeclData::Namespace(children) = &decl.data {
+        for child in children {
+            validate_module_function(child, map, diagnostics);
+        }
+        return;
+    }
+    if !decl.attributes.iter().any(|attr| attr == "__tuzo_export") {
+        return;
+    }
+    let CstDeclData::Function {
+        return_type,
+        params,
+        throws,
+        ..
+    } = &decl.data
+    else {
+        return;
+    };
+    let parameter_types = std::iter::successors(params.as_deref(), |param| param.next.as_deref())
+        .filter_map(|param| param.par_type.as_deref());
+    if return_type
+        .as_deref()
+        .into_iter()
+        .chain(throws.as_deref())
+        .chain(parameter_types)
+        .all(module_signature_type_is_visible)
+    {
+        return;
+    }
+    let (file, line) = map.locate(decl.line);
+    let name = decl.name.as_deref().unwrap_or_default();
+    diagnostics.push(Diagnostic::error(
+        &file,
+        line as usize,
+        decl.column,
+        format!("exported function '{name}' exposes a type unavailable to the importer"),
+    ));
+}
+
+fn mark_module_exports(decls: &mut [CstDecl], inherited: bool, filename: &str, map: &SourceMap) {
+    for decl in decls {
+        let inherited = inherited && map.locate(decl.line).0 == filename;
+        let marked = decl.attributes.iter().any(|attr| attr == "__tuzo_export");
+        if let CstDeclData::Namespace(children) = &mut decl.data {
+            mark_module_exports(children, marked || inherited, filename, map);
+        } else if inherited
+            && !marked
+            && (decl.kind == CstDeclKind::ClassInterface
+                || matches!(
+                    decl.data,
+                    CstDeclData::Function {
+                        is_static: false,
+                        ..
+                    }
+                ))
+        {
+            decl.attributes.push("__tuzo_export".into());
+        }
+    }
+}
+
+fn retain_module_export(decl: &mut CstDecl) -> bool {
+    if let CstDeclData::Namespace(children) = &mut decl.data {
+        children.retain_mut(retain_module_export);
+        return !children.is_empty();
+    }
+    if !decl.attributes.iter().any(|attr| attr == "__tuzo_export") {
+        return false;
+    }
+    match &mut decl.data {
+        CstDeclData::Function { body, .. } => *body = None,
+        CstDeclData::Class { methods, ivars, .. } if decl.kind == CstDeclKind::ClassInterface => {
+            for method in methods {
+                if let CstDeclData::Method { body, .. } = &mut method.data {
+                    *body = None;
+                }
+            }
+            for ivar in ivars {
+                let mut field = Some(ivar);
+                while let Some(decl) = field {
+                    if let CstDeclData::Ivar { initializer, .. } = &mut decl.data {
+                        *initializer = None;
+                    }
+                    field = decl.next.as_deref_mut();
+                }
+            }
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn visit_cst_functions(
+    decls: &mut [CstDecl],
+    namespace: &str,
+    visit: &mut impl FnMut(&str, &mut CstDecl),
+) {
+    for decl in decls {
+        let Some(name) = decl.name.as_deref() else {
+            continue;
+        };
+        let qualified = if namespace.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{namespace}::{name}")
+        };
+        match &mut decl.data {
+            CstDeclData::Namespace(children) => visit_cst_functions(children, &qualified, visit),
+            CstDeclData::Function { .. } => visit(&qualified, decl),
+            _ => {}
+        }
+    }
+}
+
+fn resolve_function_linkage(
+    decls: &mut [CstDecl],
+    map: &SourceMap,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut c_functions = std::collections::HashSet::new();
+    let mut exported = std::collections::HashSet::new();
+    visit_cst_functions(decls, "", &mut |name, decl| {
+        if decl.attributes.iter().any(|attr| attr == "__tuzo_extern_c") {
+            c_functions.insert(name.to_owned());
+        }
+        if decl.attributes.iter().any(|attr| attr == "__tuzo_export") {
+            exported.insert(name.to_owned());
+        }
+    });
+    visit_cst_functions(decls, "", &mut |name, decl| {
+        let c_linkage = c_functions.contains(name);
+        if !c_linkage && !exported.contains(name) {
+            return;
+        }
+        if matches!(
+            decl.data,
+            CstDeclData::Function {
+                is_static: true,
+                ..
+            }
+        ) {
+            let (file, line) = map.locate(decl.line);
+            diagnostics.push(Diagnostic::error(
+                &file,
+                line as usize,
+                decl.column,
+                format!("static declaration of '{name}' conflicts with its external linkage"),
+            ));
+        } else if c_linkage && !decl.attributes.iter().any(|attr| attr == "__tuzo_extern_c") {
+            decl.attributes.push("__tuzo_extern_c".into());
+        }
+    });
+}
+
 /// Preprocess + parse result, shared by `transpile` and `analyze`.
 pub struct Prepared {
     /// Preprocessor state: the inlined buffer, the line map and the columns.
     pub pre: Preprocessor,
     /// The parsed CST (`None` when the parser could not build one at all).
-    pub cst: Option<tuzo_cst::TranslationUnit>,
+    pub cst: Option<cst::TranslationUnit>,
+    pub block_ends: Vec<(cst::SourceSpan, String)>,
+    pub inlay_suppression: InlaySuppression,
     /// Parser diagnostics, already remapped to source positions.
     pub parser_diags: Vec<Diagnostic>,
     /// True when the parser recorded an error (see `Parser::has_error`).
@@ -81,12 +277,17 @@ pub struct Prepared {
     /// The included C headers, parsed and elaborated once. The TUIR builder
     /// reads prototypes and typedefs from it lazily; missing entries mean the
     /// header index could not model that declaration (C2 reports them by name).
-    pub header_ast: Option<tuzo_ast::ast::AstUnit>,
+    pub header_ast: Option<ast::AstUnit>,
     /// Object-like macros the included C headers define, sorted by name. The
     /// TUIR builder lowers the ones whose replacement is an object alias or a
     /// zero-argument pointer call (`stdout`, `errno`) and rejects the rest by
     /// name, because C-header macros never enter the Tuzo AST.
     pub header_macros: Vec<(String, String)>,
+    /// Line map of the concatenated header buffer [`Prepared::header_ast`] was
+    /// parsed from. Header declaration positions are buffer-relative, so a
+    /// consumer that reports one (a compiled header `static` body, C5b) must
+    /// resolve through this map, not through the main source map.
+    pub header_source_map: Option<cst::source_map::SourceMap>,
 }
 
 /// What [`Pipeline::analyze_document`] produced: the diagnostics plus the
@@ -99,22 +300,57 @@ pub struct Analysis {
     /// The elaborated AST once every stage that can decide anything has run
     /// (`None` when an earlier stage failed). Post-desugar, so a consumer sees
     /// the same shape the checker does.
-    pub ast: Option<tuzo_ast::ast::AstUnit>,
+    pub ast: Option<ast::AstUnit>,
     /// Line/column map of the run: the single resolver for that AST's node
     /// positions (`SourceMap::span_from_node`).
-    pub source_map: tuzo_cst::source_map::SourceMap,
+    pub source_map: cst::source_map::SourceMap,
     /// Declared-name spans of `autotype` declarations whose deduced type is a
     /// pointer. The marker is replaced by the real type before any consumer
     /// sees the AST, so this is the only record that a declarator was spelled
     /// `autotype` (the editor draws its implied `*`).
-    pub autotype_pointer_spans: Vec<tuzo_cst::SourceSpan>,
+    pub autotype_pointer_spans: Vec<cst::SourceSpan>,
+    /// Matched closing keyword spans with their block names, even in a recovered parse.
+    pub block_ends: Vec<(cst::SourceSpan, String)>,
+    pub inlay_suppression: InlaySuppression,
+    pub module_search_root: Option<std::path::PathBuf>,
     /// Included C headers, elaborated once for consumers that need the
     /// declarations themselves (the TUIR builder). Same run as the name lists
     /// handed to the checker; never a second parse.
-    pub header_ast: Option<tuzo_ast::ast::AstUnit>,
+    pub header_ast: Option<ast::AstUnit>,
     /// Object-like macros the included C headers define (`stdout` →
     /// `__stdoutp`, `errno` → `(*__error())`). See [`Prepared::header_macros`].
     pub header_macros: Vec<(String, String)>,
+    /// Line map of the concatenated header buffer [`Analysis::header_ast`] was
+    /// parsed from. See [`Prepared::header_source_map`].
+    pub header_source_map: Option<cst::source_map::SourceMap>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SourceDialect {
+    C89,
+    C17,
+    C23,
+}
+
+impl SourceDialect {
+    pub fn from_flag(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "c89" | "c90" | "gnu89" | "gnu90" => Some(Self::C89),
+            "c99" | "c11" | "c17" | "c18" | "gnu99" | "gnu11" | "gnu17" | "gnu18" => {
+                Some(Self::C17)
+            }
+            "c23" | "c2x" | "gnu23" | "gnu2x" => Some(Self::C23),
+            _ => None,
+        }
+    }
+
+    pub fn flag(self) -> &'static str {
+        match self {
+            Self::C89 => "-std=c89",
+            Self::C17 => "-std=c17",
+            Self::C23 => "-std=c23",
+        }
+    }
 }
 
 pub struct Pipeline {
@@ -122,12 +358,17 @@ pub struct Pipeline {
     pub error_msg: String,
     pub search_dirs: Vec<String>,
     pub no_arc: bool,
+    pub llvm_strong_ivar_arc: bool,
+    pub llvm_constexpr_enums: bool,
+    pub llvm_auto_for_in: bool,
     pub no_checker: bool,
     /// C23 source dialect. On by default (2026-11-14 decision, contract §2.1);
     /// `-std=c17` opts back into the C17-compatible front end. See
     /// `docs/plans/c23_frontend_contract.md` and
     /// `docs/plans/c23_bitint_evidence.md`.
     pub c23: bool,
+    pub source_dialect: SourceDialect,
+    pub pure_c: bool,
     /// `-Wall`: tuzoc's OWN unused family (unused variable, set but not used,
     /// unused comparison / label / static function / local typedef). Silent
     /// otherwise, and never forwarded to the backend — clang compiles generated
@@ -135,6 +376,7 @@ pub struct Pipeline {
     pub wall: bool,
     pub no_libc: bool,
     pub nostdinc: bool,
+    pub ordered_c_macros: bool,
     pub verbose: bool,
     pub trace_refcount: bool,
     pub trace_max_iters: usize,
@@ -190,7 +432,7 @@ pub struct Pipeline {
     /// Sidecar map extracted during the last [`Pipeline::transpile`] call
     /// (only when [`Pipeline::tuzo_map`] is set). `generated.path` is left
     /// empty here — the CLI driver fills in the real `.c` output location.
-    pub last_source_map: Option<tuzo_cst::source_map_file::SourceMapFile>,
+    pub last_source_map: Option<cst::source_map_file::SourceMapFile>,
     /// Exact source snapshots used during preprocessing, keyed by source path.
     /// These are used for diagnostic remapping without rereading mutable files.
     pub last_source_contents: Vec<(String, String)>,
@@ -209,11 +451,17 @@ impl Pipeline {
             error_msg: String::new(),
             search_dirs: vec!["include".into(), ".".into(), "include/Foundation".into()],
             no_arc: false,
+            llvm_strong_ivar_arc: true,
+            llvm_constexpr_enums: false,
+            llvm_auto_for_in: false,
             no_checker: false,
             c23: true,
+            source_dialect: SourceDialect::C23,
+            pure_c: false,
             wall: false,
             no_libc: false,
             nostdinc: false,
+            ordered_c_macros: false,
             verbose: false,
             trace_refcount: false,
             trace_max_iters: 2,
@@ -241,20 +489,21 @@ impl Pipeline {
     // Header parsing is partial, so recovered typedefs never make the table authoritative.
     fn c_type_names(
         &self,
-        pre: &Preprocessor,
+        headers: &[String],
         macros: &[&str],
         filename: &str,
     ) -> (
         Vec<String>,
         bool,
         Vec<String>,
-        Option<tuzo_cst::TranslationUnit>,
+        Option<cst::TranslationUnit>,
         Vec<(String, String)>,
+        Option<cst::source_map::SourceMap>,
     ) {
-        if pre.c_headers.is_empty() {
-            return (Vec::new(), false, Vec::new(), None, Vec::new());
+        if headers.is_empty() {
+            return (Vec::new(), false, Vec::new(), None, Vec::new(), None);
         }
-        let header_source = pre.c_headers.join("\n");
+        let header_source = headers.join("\n");
         // The index must resolve `<stdio.h>` where the real compile would, so
         // ask the C compiler for its own angle-bracket search list. Path
         // discovery only — the parsing and semantics stay in Rust. `-nostdinc`
@@ -270,7 +519,8 @@ impl Pipeline {
         // (`sys/cdefs.h` architecture validation, `__GNUC__` versions) read
         // the way they will in the real compile. Empty without a C compiler,
         // leaving the coarse predefines as the only table.
-        let prelude = crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref());
+        let prelude =
+            crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23);
         let native = crate::header_index::parse_included_headers_with_prelude(
             &header_source,
             filename,
@@ -294,6 +544,7 @@ impl Pipeline {
                 externs,
                 Some(unit),
                 native.macros,
+                Some(native.source_map),
             );
         }
         if self.verbose {
@@ -304,7 +555,7 @@ impl Pipeline {
                 );
             }
         }
-        (Vec::new(), false, Vec::new(), None, Vec::new())
+        (Vec::new(), false, Vec::new(), None, Vec::new(), None)
     }
 
     pub fn transpile_file(&mut self, input_path: &str, output_path: &str) -> Result<(), String> {
@@ -322,6 +573,30 @@ impl Pipeline {
         Ok(())
     }
 
+    fn frontend_macros(&self) -> &'static [&'static str] {
+        match (self.backend, self.llvm_strong_ivar_arc, self.no_arc) {
+            (attrs::Backend::Clang, true, false) => &[
+                "__clang__",
+                "__GNUC__",
+                "__TUZO__",
+                "__TUZO_LLVM__",
+                "__TUZO_ARC_STRONG_IVARS__",
+            ],
+            (attrs::Backend::Clang, true, true) => {
+                &["__clang__", "__GNUC__", "__TUZO__", "__TUZO_LLVM__"]
+            }
+            (attrs::Backend::Clang, false, _) => &["__clang__", "__GNUC__", "__TUZO__"],
+            (_, true, false) => &[
+                "__GNUC__",
+                "__TUZO__",
+                "__TUZO_LLVM__",
+                "__TUZO_ARC_STRONG_IVARS__",
+            ],
+            (_, true, true) => &["__GNUC__", "__TUZO__", "__TUZO_LLVM__"],
+            (_, false, _) => &["__GNUC__", "__TUZO__"],
+        }
+    }
+
     /// The shared front-end prefix: preprocess the source and parse it.
     ///
     /// Both [`Pipeline::transpile`] and [`Pipeline::analyze`] start here, so the
@@ -329,58 +604,257 @@ impl Pipeline {
     /// wiring exist exactly once. `Err` means the preprocessor itself failed
     /// (no CST at all); parse errors are reported as diagnostics instead, the
     /// way a compiler front end is expected to.
-    fn prepare(&self, source: &str, filename: &str) -> Result<Prepared, String> {
+    fn prepare(
+        &self,
+        source: &str,
+        filename: &str,
+        module_source: &dyn Fn(&str) -> Option<String>,
+        collect_inlays: bool,
+    ) -> Result<Prepared, String> {
         // `__TUZO__` is always defined: tuzo headers can guard objc-style
         // syntax behind `#ifdef __TUZO__` so a plain C compiler sees only the
         // C-compatible subset when the header is used directly (without tuzoc).
-        let extra_macros: &[&str] = match self.backend {
-            attrs::Backend::Clang => &["__clang__", "__GNUC__", "__TUZO__"],
-            attrs::Backend::Gcc => &["__GNUC__", "__TUZO__"],
-            attrs::Backend::Ptuzoble => &["__GNUC__", "__TUZO__"],
-        };
-        let pre = Preprocessor::process(source, filename, &self.search_dirs, extra_macros)?;
+        let extra_macros = self.frontend_macros();
+        if self.verbose {
+            eprintln!("[tuzoc] preprocessing...");
+        }
+        let mut pre = self.preprocess(source, filename, extra_macros)?;
 
-        // Parse supported C header declarations with Tuzo's parser before the
-        // main source. This is a partial type-name index; unsupported preprocessor
-        // constructs leave the table non-authoritative and preserve parser fallbacks.
-        let (c_type_names, c_types_complete, header_externs, header_unit, header_macros) =
-            self.c_type_names(&pre, extra_macros, filename);
-        // One elaboration of the header unit, shared by every consumer that
-        // needs declarations rather than names. Header parse/elaboration
-        // failures stay non-fatal: the name lists still feed the checker and
-        // the TUIR path reports the referenced name as unmodeled.
+        if self.verbose && !pre.c_headers.is_empty() {
+            eprintln!("[tuzoc] indexing C headers...");
+        }
+        let (
+            c_type_names,
+            c_types_complete,
+            header_externs,
+            header_unit,
+            header_macros,
+            header_source_map,
+        ) = self.c_type_names(&pre.c_headers, extra_macros, filename);
         let header_ast = elaborate_header_unit(header_unit);
 
-        // Step 1: Parse the resolved tuzo source
         if self.verbose {
             eprintln!("[tuzoc] parsing...");
         }
         let mut parser =
             Parser::with_c_type_names(&pre.resolved_tuzo, &c_type_names, c_types_complete);
-        parser.set_c23_mode(self.c23);
-        if self.c23 {
-            parser.set_bitint_max_width(bitint_max_width_for(self.c_arch.as_deref()));
+        self.configure_parser(&mut parser, &pre.source_map);
+        parser.set_primary_filename(filename);
+        if collect_inlays {
+            parser.collect_inlay_suppression();
         }
-        // The parser reads one inlined buffer, so it has no `#include` boundary
-        // of its own. The line→file map is the only way it can scope an
-        // `NP_ASSUME_NONNULL` region to the file that opened it — without this
-        // an open region marks every pointer in every imported header nonnull.
-        parser.set_source_map(pre.source_map.clone());
-        let cst = parser.parse_translation_unit();
-        let parser_diags = parser.diagnostics().to_vec();
-        let parser_has_error = parser.has_error();
-        // The parser borrows the inlined buffer; end that borrow before handing
-        // ownership of the preprocessor state to the caller.
+        let mut cst = parser.parse_translation_unit();
+        let block_ends = parser.take_block_ends();
+        let inlay_suppression = parser.take_inlay_suppression();
+        let mut parser_diags = parser.diagnostics().to_vec();
+        let mut parser_has_error = parser.has_error();
         drop(parser);
+        if let Some(unit) = &mut cst {
+            let mut modules = std::collections::HashMap::new();
+            let mut active = Vec::new();
+            if filename.ends_with(".tuzom") {
+                if let Ok(path) = fs::canonicalize(filename) {
+                    active.push(path);
+                }
+                if unit.module_name.is_none() {
+                    parser_diags.push(Diagnostic::error(
+                        filename,
+                        1,
+                        1,
+                        "module interface requires a leading '@module' declaration",
+                    ));
+                } else {
+                    mark_module_exports(&mut unit.decls, false, filename, &pre.source_map);
+                }
+            }
+            for decl in &unit.decls {
+                validate_module_function(decl, &pre.source_map, &mut parser_diags);
+            }
+            let imported = self.load_module_imports(
+                unit,
+                filename,
+                extra_macros,
+                &mut pre.source_map,
+                &mut modules,
+                &mut active,
+                &mut parser_diags,
+                module_source,
+            );
+            unit.decls.splice(..0, imported);
+            resolve_function_linkage(&mut unit.decls, &pre.source_map, &mut parser_diags);
+            parser_has_error |= parser_diags
+                .iter()
+                .any(|diag| diag.severity == Severity::Error);
+        }
         Ok(Prepared {
             pre,
             cst,
+            block_ends,
+            inlay_suppression,
             parser_diags,
             parser_has_error,
             header_externs,
             header_ast,
             header_macros,
+            header_source_map,
         })
+    }
+
+    fn preprocess(
+        &self,
+        source: &str,
+        filename: &str,
+        macros: &[&str],
+    ) -> Result<Preprocessor, String> {
+        let mut c_dirs = self.search_dirs.clone();
+        if !self.nostdinc {
+            c_dirs.extend(crate::ctype_probe::system_include_dirs(
+                &self.c_cc,
+                self.c_arch.as_deref(),
+            ));
+        }
+        let prelude =
+            crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23);
+        Preprocessor::process_with_ordered_c_macros(
+            source,
+            filename,
+            &self.search_dirs,
+            macros,
+            &c_dirs,
+            &prelude,
+            self.ordered_c_macros,
+        )
+    }
+
+    fn load_module_imports(
+        &self,
+        unit: &TranslationUnit,
+        filename: &str,
+        macros: &[&str],
+        map: &mut SourceMap,
+        cache: &mut std::collections::HashMap<std::path::PathBuf, (Option<String>, Vec<CstDecl>)>,
+        active: &mut Vec<std::path::PathBuf>,
+        diagnostics: &mut Vec<Diagnostic>,
+        module_source: &dyn Fn(&str) -> Option<String>,
+    ) -> Vec<CstDecl> {
+        let module_root = module_search_root(Path::new(filename), unit.module_name.as_deref());
+        let mut declarations = Vec::new();
+        let mut imported = std::collections::HashSet::new();
+        for import in &unit.imports {
+            if !imported.insert(&import.name) {
+                continue;
+            }
+            let (file, line) = map.locate(import.line);
+            let file = if file.is_empty() { filename } else { &file };
+            let error = |message| Diagnostic::error(file, line as usize, import.column, message);
+            let relative = module_relative_path(&import.name);
+            let path = Path::new(file)
+                .parent()
+                .into_iter()
+                .chain(std::iter::once(module_root))
+                .chain(self.search_dirs.iter().map(Path::new))
+                .find_map(|root| {
+                    fs::canonicalize(root.join(&relative))
+                        .ok()
+                        .filter(|p| p.is_file())
+                });
+            let Some(path) = path else {
+                diagnostics.push(error(format!(
+                    "cannot find module '{}' ({})",
+                    import.name,
+                    relative.display()
+                )));
+                continue;
+            };
+            if active.contains(&path) {
+                diagnostics.push(error(format!("cyclic import of module '{}'", import.name)));
+                continue;
+            }
+            if !cache.contains_key(&path) {
+                let module_file = path.to_string_lossy();
+                let source = module_source(&module_file)
+                    .map_or_else(
+                        || fs::read_to_string(&path).map_err(|err| err.to_string()),
+                        Ok,
+                    )
+                    .and_then(|source| self.preprocess(&source, &module_file, macros));
+                let module_pre = match source {
+                    Ok(pre) => pre,
+                    Err(err) => {
+                        diagnostics.push(error(format!(
+                            "cannot read module '{}': {err}",
+                            import.name
+                        )));
+                        continue;
+                    }
+                };
+                let (types, complete, ..) =
+                    self.c_type_names(&module_pre.c_headers, macros, &module_file);
+                let first_line = map.append(module_pre.source_map);
+                let mut parser = Parser::with_c_type_names_at_line(
+                    &module_pre.resolved_tuzo,
+                    &types,
+                    complete,
+                    first_line,
+                );
+                self.configure_parser(&mut parser, map);
+                parser.set_primary_filename(&module_file);
+                let module = parser.parse_translation_unit();
+                diagnostics.extend_from_slice(parser.diagnostics());
+                let Some(mut module) = module.filter(|_| !parser.has_error()) else {
+                    continue;
+                };
+                if module.module_name.as_deref() == Some(import.name.as_str()) {
+                    active.push(path.clone());
+                    let dependencies = self.load_module_imports(
+                        &module,
+                        &module_file,
+                        macros,
+                        map,
+                        cache,
+                        active,
+                        diagnostics,
+                        module_source,
+                    );
+                    active.pop();
+                    mark_module_exports(&mut module.decls, false, &module_file, map);
+                    for decl in &module.decls {
+                        validate_module_function(decl, map, diagnostics);
+                    }
+                    let dependency_count = dependencies.len();
+                    module.decls.splice(..0, dependencies);
+                    resolve_function_linkage(&mut module.decls, map, diagnostics);
+                    module.decls.drain(..dependency_count);
+                    module.decls.retain_mut(retain_module_export);
+                }
+                cache.insert(path.clone(), (module.module_name, module.decls));
+            }
+            let (name, exports) = &cache[&path];
+            if name.as_deref() != Some(import.name.as_str()) {
+                let found = name.as_deref().unwrap_or("<missing>");
+                diagnostics.push(error(format!(
+                    "module '{}' declares '{}' in {}",
+                    import.name,
+                    found,
+                    path.display()
+                )));
+                continue;
+            }
+            declarations.extend(exports.iter().cloned());
+        }
+        declarations
+    }
+
+    fn configure_parser(&self, parser: &mut Parser<'_>, source_map: &SourceMap) {
+        parser.set_c23_mode(self.c23);
+        parser.set_c89_mode(self.source_dialect == SourceDialect::C89);
+        parser.set_tuir_constexpr_enums(self.llvm_constexpr_enums);
+        parser.set_tuir_auto_for_in(self.llvm_auto_for_in);
+        parser.set_pure_c(self.pure_c);
+        if self.c23 {
+            parser.set_bitint_max_width(bitint_max_width_for(self.c_arch.as_deref()));
+        }
+        parser.set_source_map(source_map.clone());
     }
 
     /// Run the front end for diagnostics only — no ARC lowering, no codegen.
@@ -414,31 +888,52 @@ impl Pipeline {
     /// preprocessor, parse, bind or elaborate failure leaves `ast` as `None`
     /// with whatever diagnostics were collected.
     ///
-    /// [`SourceMap`]: tuzo_cst::source_map::SourceMap
+    /// [`SourceMap`]: cst::source_map::SourceMap
     pub fn analyze_document(&mut self, source: &str, filename: &str) -> Analysis {
+        self.analyze_document_with_module_sources(source, filename, &|_| None)
+    }
+
+    pub fn analyze_document_with_module_sources(
+        &mut self,
+        source: &str,
+        filename: &str,
+        module_source: &dyn Fn(&str) -> Option<String>,
+    ) -> Analysis {
         let Prepared {
             pre,
             cst,
             parser_diags,
+            block_ends,
+            inlay_suppression,
             parser_has_error: _,
             header_externs,
             header_ast,
             header_macros,
-        } = match self.prepare(source, filename) {
+            header_source_map,
+        } = match self.prepare(source, filename, module_source, true) {
             Ok(p) => p,
             // The preprocessor failed: no positions exist to report against.
             Err(msg) => {
                 return Analysis {
+                    block_ends: Vec::new(),
+                    inlay_suppression: InlaySuppression::default(),
+                    module_search_root: None,
                     diagnostics: vec![Diagnostic::error(filename, 0, 0, msg)],
                     ast: None,
                     source_map: Default::default(),
                     autotype_pointer_spans: Vec::new(),
                     header_ast: None,
                     header_macros: Vec::new(),
+                    header_source_map: None,
                 }
             }
         };
-        self.finish_analysis(
+        let module_root = module_search_root(
+            Path::new(filename),
+            cst.as_ref().and_then(|unit| unit.module_name.as_deref()),
+        )
+        .to_path_buf();
+        let mut analysis = self.finish_analysis(
             &pre,
             cst,
             parser_diags,
@@ -446,7 +941,12 @@ impl Pipeline {
             &header_externs,
             header_ast,
             header_macros,
-        )
+            header_source_map,
+        );
+        analysis.block_ends = block_ends;
+        analysis.inlay_suppression = inlay_suppression;
+        analysis.module_search_root = Some(module_root);
+        analysis
     }
 
     /// The stages after the parse: bind → elaborate → EH / `@defer` / legacy
@@ -465,12 +965,13 @@ impl Pipeline {
     fn finish_analysis(
         &mut self,
         pre: &Preprocessor,
-        cst: Option<tuzo_cst::TranslationUnit>,
+        cst: Option<cst::TranslationUnit>,
         mut diags: Vec<Diagnostic>,
         filename: &str,
         header_externs: &[String],
         header_ast: Option<AstUnit>,
         header_macros: Vec<(String, String)>,
+        header_source_map: Option<cst::source_map::SourceMap>,
     ) -> Analysis {
         let sm = pre.source_map.clone();
         let Some(mut cst) = cst else {
@@ -481,11 +982,7 @@ impl Pipeline {
         // Step 2: Bind names
         let mut binder = Binder::new(SymbolTable::new());
         if binder.bind(&mut cst) != 0 {
-            diags.extend(parse_stage_string_diags(
-                &translate_lines(binder.last_error(), &sm),
-                filename,
-                Severity::Error,
-            ));
+            diags.extend(binding_diagnostics(&binder, &sm, filename));
             return Self::stopped(diags, sm);
         }
         // Step 3: Elaborate CST → AST
@@ -503,41 +1000,13 @@ impl Pipeline {
             return Self::stopped(diags, sm);
         };
 
-        // The desugar passes the checker consumes in `transpile` (checked EH,
-        // `@defer`, legacy `@finally`, pattern switches, async bodies) in the
-        // same order and for the same reasons — the checker must see exactly
-        // the shape it sees there or it would report shapes the CLI never
-        // reports. Their errors become diagnostics here rather than a hard stop.
-        if self.eh_checked {
-            let eh = tuzo_eh::check_unit(&ast);
-            if !eh.errors.is_empty() {
-                diags.extend(parse_stage_string_diags(
-                    &translate_lines(&eh.errors.join("\n"), &sm),
-                    filename,
-                    Severity::Error,
-                ));
-                return Self::stopped(diags, sm);
-            }
-            tuzo_eh::desugar_unit(&mut ast);
-        } else {
-            tuzo_eh::splice_finally_exits(&mut ast);
-        }
-        let defer_diags = tuzo_defer::desugar_unit(&mut ast);
-        if !defer_diags.errors.is_empty() {
-            diags.extend(parse_stage_string_diags(
-                &translate_lines(&defer_diags.errors.join("\n"), &sm),
-                filename,
-                Severity::Error,
-            ));
-            return Self::stopped(diags, sm);
-        }
-        tuzo_pattern::desugar_unit(&mut ast);
+        diags.extend(final_method_diagnostics(&ast, &sm));
 
         // `autotype` deduction runs before the async pre-pass and the checker,
         // matching `transpile`'s order: every later consumer reads the real
         // deduced type, never the marker.
         let mut autotype_pointer_spans = Vec::new();
-        if pre.resolved_tuzo.contains("autotype") {
+        if binder.has_for_in || pre.resolved_tuzo.contains("auto") {
             let mut autotype_checker = Checker::new(Some(symtab_for_checker.clone()));
             autotype_checker.no_arc = self.no_arc;
             autotype_checker.source_map = Some(sm.clone());
@@ -552,9 +1021,48 @@ impl Pipeline {
             autotype_pointer_spans = std::mem::take(&mut autotype_checker.autotype_pointer_spans);
         }
 
+        // The desugar passes the checker consumes in `transpile` (checked EH,
+        // `@defer`, legacy `@finally`, pattern switches, async bodies) in the
+        // same order and for the same reasons — the checker must see exactly
+        // the shape it sees there or it would report shapes the CLI never
+        // reports. Their errors become diagnostics here rather than a hard stop.
+        let mut checked_eh = self.eh_checked;
+        if checked_eh {
+            let eh = eh::check_unit(&ast);
+            if !eh.errors.is_empty() {
+                diags.extend(parse_stage_string_diags(
+                    &translate_lines(&eh.errors.join("\n"), &sm),
+                    filename,
+                    Severity::Error,
+                ));
+                return Self::stopped(diags, sm);
+            }
+            // Standalone C-compatible TUIR units must not acquire EH runtime dependencies.
+            checked_eh = !self.ordered_c_macros || eh.has_eh_syntax;
+            if checked_eh {
+                if self.ordered_c_macros {
+                    eh::desugar_unit_for_tuir(&mut ast);
+                } else {
+                    eh::desugar_unit(&mut ast);
+                }
+            }
+        } else {
+            eh::splice_finally_exits(&mut ast);
+        }
+        let defer_diags = defer::desugar_unit_with_asm_goto(&mut ast, self.ordered_c_macros);
+        if !defer_diags.errors.is_empty() {
+            diags.extend(parse_stage_string_diags(
+                &translate_lines(&defer_diags.errors.join("\n"), &sm),
+                filename,
+                Severity::Error,
+            ));
+            return Self::stopped(diags, sm);
+        }
+        pattern::desugar_unit(&mut ast);
+
         // Step 4.8: Async pre-pass (validate placement, then desugar the bodies
         // the checker would otherwise see in their pre-desugar form).
-        let async_diags = tuzo_async::check_unit(&ast);
+        let async_diags = async_pass::check_unit(&ast);
         diags.extend(parse_stage_string_diags(
             &translate_lines(&async_diags.warnings.join("\n"), &sm),
             filename,
@@ -568,7 +1076,32 @@ impl Pipeline {
             ));
             return Self::stopped(diags, sm);
         }
-        let (async_errors, async_warnings) = tuzo_async::desugar_unit_m2(&mut ast);
+        // Mirrors `transpile`: freestanding keeps the synchronous entry and
+        // the user drives the root task, so an async main is rejected instead
+        // of silently loading the hosted scheduler contract.
+        if self.no_libc {
+            if let Some(decl) = ast.decls.iter().find(|decl| {
+                decl.name.as_deref() == Some("main")
+                    && matches!(
+                        &decl.data,
+                        AstDeclData::Function {
+                            async_marker: true,
+                            ..
+                        }
+                    )
+            }) {
+                let (file, line) = sm.locate(decl.line);
+                diags.push(Diagnostic::error(
+                    &file,
+                    line as usize,
+                    decl.col,
+                    "async main requires the hosted runtime — the freestanding scheduler never \
+                     pumps implicitly; keep a synchronous main and drive the task explicitly",
+                ));
+                return Self::stopped(diags, sm);
+            }
+        }
+        let (async_errors, async_warnings) = async_pass::desugar_unit_m2(&mut ast);
         diags.extend(parse_stage_string_diags(
             &translate_lines(&async_warnings.join("\n"), &sm),
             filename,
@@ -583,12 +1116,35 @@ impl Pipeline {
             return Self::stopped(diags, sm);
         }
 
+        let (header_ast, header_macros, header_source_map) = if self.ordered_c_macros
+            && ((checked_eh && eh::uses_checked_runtime(&ast))
+                || ast.decls.iter().any(|decl| {
+                    matches!(decl.data, AstDeclData::Function { name_line: 0, .. })
+                        && decl
+                            .name
+                            .as_deref()
+                            .is_some_and(|name| name.starts_with("tuzo_async_state_"))
+                }))
+            && !pre
+                .c_headers
+                .iter()
+                .any(|header| header.contains("tuzo/runtime.h"))
+        {
+            let mut headers = pre.c_headers.clone();
+            headers.insert(0, "#include <tuzo/runtime.h>".into());
+            let (_, _, _, unit, macros, map) =
+                self.c_type_names(&headers, self.frontend_macros(), filename);
+            (elaborate_header_unit(unit), macros, map)
+        } else {
+            (header_ast, header_macros, header_source_map)
+        };
+
         // Step 5: Check types
         if !self.no_checker {
             let mut checker = Checker::new(Some(symtab_for_checker));
             checker.no_arc = self.no_arc;
             checker.source_map = Some(sm.clone());
-            checker.eh_checked = self.eh_checked;
+            checker.eh_checked = checked_eh;
             checker.wall = self.wall;
             // Passthrough includes gate the undeclared-function check (the
             // stdlib callee whitelist); the parsed header index adds the
@@ -602,12 +1158,16 @@ impl Pipeline {
         }
         sort_by_position(&mut diags);
         Analysis {
+            block_ends: Vec::new(),
+            inlay_suppression: InlaySuppression::default(),
+            module_search_root: None,
             diagnostics: diags,
             ast: Some(ast),
             source_map: sm,
             autotype_pointer_spans,
             header_ast,
             header_macros,
+            header_source_map,
         }
     }
 
@@ -615,31 +1175,78 @@ impl Pipeline {
     /// stages had nothing sound to work on, so there is no AST to hand out.
     fn stopped(
         mut diagnostics: Vec<Diagnostic>,
-        source_map: tuzo_cst::source_map::SourceMap,
+        source_map: cst::source_map::SourceMap,
     ) -> Analysis {
         sort_by_position(&mut diagnostics);
         Analysis {
+            block_ends: Vec::new(),
+            inlay_suppression: InlaySuppression::default(),
+            module_search_root: None,
             diagnostics,
             ast: None,
             source_map,
             autotype_pointer_spans: Vec::new(),
             header_ast: None,
             header_macros: Vec::new(),
+            header_source_map: None,
         }
     }
 
     pub fn transpile(&mut self, source: &str, filename: &str) -> Result<String, String> {
+        let (code, mut diagnostics) = self.transpile_with_diagnostics(source, filename)?;
+        if !diagnostics.is_empty() {
+            eprintln!("{}", render_cli_diagnostics(&mut diagnostics));
+        }
+        Ok(code)
+    }
+
+    pub fn transpile_with_diagnostics(
+        &mut self,
+        source: &str,
+        filename: &str,
+    ) -> Result<(String, Vec<Diagnostic>), String> {
+        self.has_error = false;
+        self.error_msg.clear();
+        let mut diagnostics = Vec::new();
+        let result = self.transpile_inner(source, filename, &mut diagnostics);
+        let Err(message) = result else {
+            return result.map(|code| (code, diagnostics));
+        };
+        let message = if diagnostics.is_empty() {
+            message
+        } else {
+            let rendered = render_cli_diagnostics(&mut diagnostics);
+            if message.is_empty() {
+                rendered
+            } else {
+                format!("{message}\n{rendered}")
+            }
+        };
+        self.has_error = true;
+        self.error_msg.clone_from(&message);
+        Err(message)
+    }
+
+    fn transpile_inner(
+        &mut self,
+        source: &str,
+        filename: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) -> Result<String, String> {
         self.last_source_map = None;
         self.last_source_contents.clear();
         let Prepared {
-            pre,
+            mut pre,
             cst,
+            block_ends: _,
+            inlay_suppression: _,
             parser_diags,
             parser_has_error,
             header_externs,
             header_ast,
             header_macros,
-        } = self.prepare(source, filename)?;
+            header_source_map,
+        } = self.prepare(source, filename, &|_| None, false)?;
         self.last_source_contents = pre
             .source_map
             .registry()
@@ -661,12 +1268,12 @@ impl Pipeline {
                 &header_externs,
                 header_ast,
                 header_macros,
+                header_source_map,
             );
-            return Err(format!(
-                "Parse failed:\n{}",
-                render_checker_diags(&analysis.diagnostics, &analysis.source_map)
-            ));
+            diagnostics.extend(analysis.diagnostics);
+            return Err("Parse failed:".into());
         }
+        diagnostics.extend(parser_diags);
         let mut cst = cst.expect("checked for `None` just above");
         cst.filename = filename.to_string();
 
@@ -677,10 +1284,8 @@ impl Pipeline {
         let symtab = SymbolTable::new();
         let mut binder = Binder::new(symtab);
         if binder.bind(&mut cst) != 0 {
-            return Err(format!(
-                "Binding failed:\n{}",
-                render_stage_string_diags(&translate_lines(binder.last_error(), &pre.source_map))
-            ));
+            diagnostics.extend(binding_diagnostics(&binder, &pre.source_map, filename));
+            return Err("Binding failed:".into());
         }
 
         // Step 3: Elaborate CST → AST
@@ -691,14 +1296,44 @@ impl Pipeline {
         let mut elaborator = Elaborator::new(Some(binder.symtab));
         elaborator.verbose = self.verbose;
         if elaborator.run(&cst) != 0 {
-            return Err(format!(
-                "Elaboration failed:\n{}",
-                prefix_lines("[elaborator]", elaborator.last_error())
+            diagnostics.extend(parse_stage_string_diags(
+                &translate_lines(elaborator.last_error(), &pre.source_map),
+                filename,
+                Severity::Error,
             ));
+            return Err("Elaboration failed:".into());
         }
         let mut ast = elaborator
             .take_ast()
             .ok_or_else(|| "Elaboration produced no AST".to_string())?;
+
+        let final_diagnostics = final_method_diagnostics(&ast, &pre.source_map);
+        if !final_diagnostics.is_empty() {
+            diagnostics.extend(final_diagnostics);
+            return Err(String::new());
+        }
+
+        // Step 3.97: `autotype` local type deduction — BEFORE ARC, whose
+        // retain/release decisions read the DECLARED type of a local. A
+        // placeholder left until the checker would make ARC treat an object
+        // initializer as a non-object. Runs regardless of `-fno-checker`: no
+        // stage may consume a placeholder as if it were a real type.
+        if binder.has_for_in || pre.resolved_tuzo.contains("auto") {
+            if self.verbose {
+                eprintln!("[tuzoc] resolving autotype...");
+            }
+            let mut autotype_checker = Checker::new(Some(symtab_for_checker.clone()));
+            autotype_checker.no_arc = self.no_arc;
+            autotype_checker.source_map = Some(pre.source_map.clone());
+            autotype_checker.eh_checked = self.eh_checked;
+            autotype_checker.wall = self.wall;
+            autotype_checker.feed_included_headers(&pre.c_headers);
+            autotype_checker.feed_header_declarations(&header_externs);
+            if autotype_checker.resolve_autotype(&mut ast) != 0 {
+                diagnostics.extend(autotype_checker.errors_as_diagnostics());
+                return Err("Autotype resolution failed:".into());
+            }
+        }
 
         // Step 3.9: Checked-exception desugar (-eh checked) — MUST run before
         // ARC so the injected early `return`s are ordinary control flow that
@@ -708,19 +1343,16 @@ impl Pipeline {
             if self.verbose {
                 eprintln!("[tuzoc] eh desugar (checked)...");
             }
-            let eh_diags = tuzo_eh::check_unit(&ast);
+            let eh_diags = eh::check_unit(&ast);
             if !eh_diags.errors.is_empty() {
-                self.has_error = true;
-                self.error_msg = format!(
-                    "EH check failed:\n{}",
-                    render_stage_string_diags(&translate_lines(
-                        &eh_diags.errors.join("\n"),
-                        &pre.source_map
-                    ))
-                );
-                return Err(self.error_msg.clone());
+                diagnostics.extend(parse_stage_string_diags(
+                    &translate_lines(&eh_diags.errors.join("\n"), &pre.source_map),
+                    filename,
+                    Severity::Error,
+                ));
+                return Err("EH check failed:".into());
             }
-            tuzo_eh::desugar_unit(&mut ast);
+            eh::desugar_unit(&mut ast);
         }
 
         // Step 3.9: @defer splicing — AFTER eh desugar (checked-mode throws
@@ -731,17 +1363,14 @@ impl Pipeline {
             if self.verbose {
                 eprintln!("[tuzoc] defer desugar...");
             }
-            let defer_diags = tuzo_defer::desugar_unit(&mut ast);
+            let defer_diags = defer::desugar_unit(&mut ast);
             if !defer_diags.errors.is_empty() {
-                self.has_error = true;
-                self.error_msg = format!(
-                    "Defer check failed:\n{}",
-                    render_stage_string_diags(&translate_lines(
-                        &defer_diags.errors.join("\n"),
-                        &pre.source_map
-                    ))
-                );
-                return Err(self.error_msg.clone());
+                diagnostics.extend(parse_stage_string_diags(
+                    &translate_lines(&defer_diags.errors.join("\n"), &pre.source_map),
+                    filename,
+                    Severity::Error,
+                ));
+                return Err("Defer check failed:".into());
             }
         }
 
@@ -757,7 +1386,7 @@ impl Pipeline {
             if self.verbose {
                 eprintln!("[tuzoc] legacy @finally splice...");
             }
-            tuzo_eh::splice_finally_exits(&mut ast);
+            eh::splice_finally_exits(&mut ast);
         }
 
         // Step 3.95: Pattern-switch lowering — AFTER defer splicing (defer
@@ -769,36 +1398,7 @@ impl Pipeline {
             if self.verbose {
                 eprintln!("[tuzoc] pattern-switch lowering...");
             }
-            tuzo_pattern::desugar_unit(&mut ast);
-        }
-
-        // Step 3.97: `autotype` local type deduction — BEFORE ARC, whose
-        // retain/release decisions read the DECLARED type of a local. A
-        // placeholder left until the checker would make ARC treat an object
-        // initializer as a non-object. Runs regardless of `-fno-checker`: no
-        // stage may consume a placeholder as if it were a real type.
-        if pre.resolved_tuzo.contains("autotype") {
-            if self.verbose {
-                eprintln!("[tuzoc] resolving autotype...");
-            }
-            let mut autotype_checker = Checker::new(Some(symtab_for_checker.clone()));
-            autotype_checker.no_arc = self.no_arc;
-            autotype_checker.source_map = Some(pre.source_map.clone());
-            autotype_checker.eh_checked = self.eh_checked;
-            autotype_checker.wall = self.wall;
-            autotype_checker.feed_included_headers(&pre.c_headers);
-            autotype_checker.feed_header_declarations(&header_externs);
-            if autotype_checker.resolve_autotype(&mut ast) != 0 {
-                self.has_error = true;
-                self.error_msg = format!(
-                    "Autotype resolution failed:\n{}",
-                    render_checker_diags(
-                        &autotype_checker.errors_as_diagnostics(),
-                        &pre.source_map
-                    )
-                );
-                return Err(self.error_msg.clone());
-            }
+            pattern::desugar_unit(&mut ast);
         }
 
         // Step 4: ARC analysis (skipped when -fno-tuzo-arc is set)
@@ -825,12 +1425,12 @@ impl Pipeline {
                                     prefix_lines("[arc]", &arc_result.errors.join("\n"))
                                 ));
                             }
-                            for w in &arc_result.leak_warnings {
-                                eprintln!(
-                                    "\x1b[1;35m[arc] warning:\x1b[0m {}:{}:{}: {}",
-                                    filename, decl.line, decl.col, w
-                                );
-                            }
+                            let (file, line) = pre.source_map.locate(decl.line);
+                            diagnostics.extend(arc_result.leak_warnings.into_iter().map(
+                                |message| {
+                                    Diagnostic::warning(&file, line as usize, decl.col, message)
+                                },
+                            ));
                         }
                     }
                     AstDeclData::Function {
@@ -850,12 +1450,10 @@ impl Pipeline {
                                 prefix_lines("[arc]", &arc_result.errors.join("\n"))
                             ));
                         }
-                        for w in &arc_result.leak_warnings {
-                            eprintln!(
-                                "\x1b[1;35m[arc] warning:\x1b[0m {}:{}:{}: {}",
-                                filename, decl.line, decl.col, w
-                            );
-                        }
+                        let (file, line) = pre.source_map.locate(decl.line);
+                        diagnostics.extend(arc_result.leak_warnings.into_iter().map(|message| {
+                            Diagnostic::warning(&file, line as usize, decl.col, message)
+                        }));
                     }
                     AstDeclData::Class { methods, .. } => {
                         for m in methods {
@@ -887,12 +1485,12 @@ impl Pipeline {
                                         prefix_lines("[arc]", &arc_result.errors.join("\n"))
                                     ));
                                 }
-                                for w in &arc_result.leak_warnings {
-                                    eprintln!(
-                                        "\x1b[1;35m[arc] warning:\x1b[0m {}:{}:{}: {}",
-                                        filename, m.line, m.col, w
-                                    );
-                                }
+                                let (file, line) = pre.source_map.locate(m.line);
+                                diagnostics.extend(arc_result.leak_warnings.into_iter().map(
+                                    |message| {
+                                        Diagnostic::warning(&file, line as usize, m.col, message)
+                                    },
+                                ));
                             }
                         }
                     }
@@ -920,79 +1518,87 @@ impl Pipeline {
         if self.verbose {
             eprintln!("[tuzoc] async analysis...");
         }
-        let async_diags = tuzo_async::check_unit(&ast);
+        let async_diags = async_pass::check_unit(&ast);
         if !async_diags.errors.is_empty() {
-            self.has_error = true;
-            self.error_msg = format!(
-                "Async check failed:\n{}",
-                prefix_lines(
-                    "[async]",
-                    &translate_lines(&async_diags.errors.join("\n"), &pre.source_map)
-                )
-            );
-            return Err(self.error_msg.clone());
+            diagnostics.extend(parse_stage_string_diags(
+                &translate_lines(&async_diags.errors.join("\n"), &pre.source_map),
+                filename,
+                Severity::Error,
+            ));
+            return Err("Async check failed:".into());
         }
         // Recoverable async warnings (reconcile issues are error-level now;
-        // the channel stays for future async lints) — printed purple like ARC
-        // warnings; `-Werror` escalates.
+        // the channel stays for future async lints). `-Werror` escalates.
         // Lines are inline-buffer positions: translate via SourceMap.
         if !async_diags.warnings.is_empty() {
+            diagnostics.extend(parse_stage_string_diags(
+                &translate_lines(&async_diags.warnings.join("\n"), &pre.source_map),
+                filename,
+                if self.werror {
+                    Severity::Error
+                } else {
+                    Severity::Warning
+                },
+            ));
             if self.werror {
-                self.has_error = true;
-                self.error_msg = format!(
-                    "Async check failed (-Werror):\n{}",
-                    prefix_lines(
-                        "[async]",
-                        &translate_lines(&async_diags.warnings.join("\n"), &pre.source_map)
-                    )
-                );
-                return Err(self.error_msg.clone());
-            }
-            for w in &async_diags.warnings {
-                // translate_lines already yields `file:line:col: msg`.
-                eprintln!(
-                    "\x1b[1;35m[async] warning:\x1b[0m {}",
-                    translate_lines(w, &pre.source_map)
-                );
+                return Err("Async check failed (-Werror):".into());
             }
         }
         // `hosted` gates the entry auto-pump (docs/plans/async_nptask_plan.md
         // §静态分析 3): a hosted chain drives itself, bare metal pumps from
-        // its own main loop.
-        let (async_desugar_errors, async_desugar_warnings) = tuzo_async::desugar_unit_m2(&mut ast);
+        // its own main loop. The `async int main` wrapper drives the root task
+        // through the hosted scheduler, so it is not available under
+        // `-ffreestanding` — reject it instead of silently breaking the
+        // bare-metal pump contract.
+        if self.no_libc {
+            if let Some(decl) = ast.decls.iter().find(|decl| {
+                decl.name.as_deref() == Some("main")
+                    && matches!(
+                        &decl.data,
+                        AstDeclData::Function {
+                            async_marker: true,
+                            ..
+                        }
+                    )
+            }) {
+                let (file, line) = pre.source_map.locate(decl.line);
+                diagnostics.push(Diagnostic::error(
+                    &file,
+                    line as usize,
+                    decl.col,
+                    "async main requires the hosted runtime — the freestanding scheduler never \
+                     pumps implicitly; keep a synchronous main and drive the task explicitly",
+                ));
+                return Err("Async check failed:".into());
+            }
+        }
+        let (async_desugar_errors, async_desugar_warnings) = async_pass::desugar_unit_m2(&mut ast);
         // Rule C (elided-return inference): a value-carrying `async ^{…}`
         // block whose returns mix an object and a scalar result is a hard
         // error — same channel/format as the checker's async errors.
         if !async_desugar_errors.is_empty() {
-            self.error_msg = format!(
-                "Async check failed:\n{}",
-                prefix_lines(
-                    "[async]",
-                    &translate_lines(&async_desugar_errors.join("\n"), &pre.source_map)
-                )
-            );
-            return Err(self.error_msg.clone());
+            diagnostics.extend(parse_stage_string_diags(
+                &translate_lines(&async_desugar_errors.join("\n"), &pre.source_map),
+                filename,
+                Severity::Error,
+            ));
+            return Err("Async check failed:".into());
         }
         // §8-①: warnings the desugar's elided-return inference produced — same
         // channel/format as the check warnings above (positions are
         // inline-buffer ones, translated through the SourceMap).
         if !async_desugar_warnings.is_empty() {
+            diagnostics.extend(parse_stage_string_diags(
+                &translate_lines(&async_desugar_warnings.join("\n"), &pre.source_map),
+                filename,
+                if self.werror {
+                    Severity::Error
+                } else {
+                    Severity::Warning
+                },
+            ));
             if self.werror {
-                self.has_error = true;
-                self.error_msg = format!(
-                    "Async inference failed (-Werror):\n{}",
-                    prefix_lines(
-                        "[async]",
-                        &translate_lines(&async_desugar_warnings.join("\n"), &pre.source_map)
-                    )
-                );
-                return Err(self.error_msg.clone());
-            }
-            for w in &async_desugar_warnings {
-                eprintln!(
-                    "\x1b[1;35m[async] warning:\x1b[0m {}",
-                    translate_lines(w, &pre.source_map)
-                );
+                return Err("Async inference failed (-Werror):".into());
             }
         }
 
@@ -1015,22 +1621,21 @@ impl Pipeline {
             // names it actually read, so `-I` headers need no curated list.
             checker.feed_included_headers(&pre.c_headers);
             checker.feed_header_declarations(&header_externs);
-            if checker.check(&mut ast) != 0 {
-                return Err(format!(
-                    "Type checking failed:\n{}",
-                    render_checker_diags(&checker.errors_as_diagnostics(), &pre.source_map)
-                ));
+            let failed = checker.check(&mut ast) != 0;
+            let mut warnings = checker.warnings_as_diagnostics();
+            let warnings_are_errors = self.werror && !warnings.is_empty();
+            if warnings_are_errors {
+                for warning in &mut warnings {
+                    warning.severity = Severity::Error;
+                }
             }
-            // Print warnings (non-fatal diagnostics, like C/ObjC `-W...`).
-            // With `-Werror`, suppress the purple warning and promote to a red error.
-            if self.werror && !checker.warnings().is_empty() {
-                return Err(format!(
-                    "Type checking failed (-Werror):\n{}",
-                    render_checker_diags(&checker.warnings_as_diagnostics(), &pre.source_map)
-                ));
+            diagnostics.extend(checker.errors_as_diagnostics());
+            diagnostics.extend(warnings);
+            if failed {
+                return Err("Type checking failed:".into());
             }
-            for w in checker.warnings() {
-                eprintln!("\x1b[1;35m[checker] warning:\x1b[0m {}", w);
+            if warnings_are_errors {
+                return Err("Type checking failed (-Werror):".into());
             }
             struct_eq_tags = checker.struct_eq_tags.clone();
         }
@@ -1039,9 +1644,20 @@ impl Pipeline {
         if self.verbose {
             eprintln!("[tuzoc] validating attributes...");
         }
-        self.validate_attrs(&ast);
-        if self.has_error {
-            return Err(self.error_msg.clone());
+        let backend_diagnostics = syntax_backend_diagnostics(&ast, &pre.source_map, None);
+        if !backend_diagnostics.is_empty() {
+            diagnostics.extend(backend_diagnostics);
+            return Err(String::new());
+        }
+        let before_attributes = diagnostics.len();
+        for decl in &ast.decls {
+            self.validate_decl_attrs(decl, &pre.source_map, diagnostics);
+        }
+        if diagnostics[before_attributes..]
+            .iter()
+            .any(|d| d.severity == Severity::Error)
+        {
+            return Err(String::new());
         }
 
         // Step 6: Generate C code
@@ -1077,7 +1693,7 @@ impl Pipeline {
         } else {
             collect_owned_classes(&ast, filename, &pre.source_map)
         };
-        let mut cg = tuzo_codegen::ast_to_cg_unit_with_slots_ext(
+        let mut cg = codegen::ast_to_cg_unit_with_slots_ext(
             &ast,
             self.backend,
             slots.as_deref(),
@@ -1101,16 +1717,31 @@ impl Pipeline {
         cg.owned_classes = owned_classes;
         cg.instantiate_only = self.instantiate_only;
         if self.bridge_header.is_some() {
-            if let Err(message) = tuzo_codegen::validate_bridge_symbols(&cg) {
-                self.has_error = true;
-                self.error_msg = message;
-                return Err(self.error_msg.clone());
+            if let Err(message) = codegen::validate_bridge_symbols(&cg) {
+                return Err(message);
             }
         }
         // 阶段 2: `-line-directives` emits `#line` at user-statement positions
         // (mapped through the preprocessor's SourceMap) so clang diagnostics
         // point back at the .tuzo/.htu. Off by default; -rewrite-tuzo output
         // follows the same flag (a reviewer can inspect the directives).
+        if !self.no_libc
+            && ast.decls.iter().any(|decl| {
+                matches!(
+                    decl.data,
+                    AstDeclData::Function {
+                        async_marker: true,
+                        ..
+                    }
+                )
+            })
+            && !pre
+                .c_headers
+                .iter()
+                .any(|header| header.contains("tuzo/runtime.h"))
+        {
+            pre.c_headers.insert(0, "#include <tuzo/runtime.h>".into());
+        }
         let emitted = emit_unit_with_headers_provenance(
             &cg,
             &pre.c_headers,
@@ -1132,7 +1763,7 @@ impl Pipeline {
         // offsets are byte-exact against what reaches disk. The `#line` stream
         // is the shared ground truth of the C preprocessor and the extractor.
         if self.tuzo_map || !self.line_directives {
-            let opts = tuzo_codegen::source_map_extract::ExtractOptions {
+            let opts = codegen::source_map_extract::ExtractOptions {
                 // The CLI driver knows the real `.c` output path and fills it in.
                 generated_path: String::new(),
                 primary_source: filename.to_string(),
@@ -1140,7 +1771,7 @@ impl Pipeline {
                 token_mappings: &emitted.token_mappings,
                 expr_points: &emitted.expr_points,
             };
-            self.last_source_map = Some(tuzo_codegen::source_map_extract::extract_source_map(
+            self.last_source_map = Some(codegen::source_map_extract::extract_source_map(
                 &c_code, &opts,
             ));
         }
@@ -1152,7 +1783,6 @@ impl Pipeline {
         if let Some(ref path) = self.slots_manifest {
             let manifest = cg.global_instance_method_names.join("\n");
             if let Err(e) = fs::write(path, manifest + "\n") {
-                self.has_error = true;
                 return Err(format!("cannot write slots manifest {}: {}", path, e));
             }
         }
@@ -1170,13 +1800,12 @@ impl Pipeline {
         Ok(c_code)
     }
 
-    fn validate_attrs(&mut self, ast: &AstUnit) {
-        for decl in &ast.decls {
-            self.validate_decl_attrs(decl);
-        }
-    }
-
-    fn validate_decl_attrs(&mut self, decl: &AstDecl) {
+    fn validate_decl_attrs(
+        &self,
+        decl: &AstDecl,
+        map: &SourceMap,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
         for attr in &decl.attributes {
             // A `: N` attribute is the C17 6.7.2.1 bit-field width the parser
             // records on a field — not a `__attribute__`. Nothing to validate;
@@ -1192,19 +1821,22 @@ impl Pipeline {
                 continue;
             }
             let name = attr.split('(').next().unwrap_or(attr).trim();
+            let (file, line) = map.locate(decl.line);
             match disposition(name, self.backend) {
                 AttrDisposition::Error => {
-                    self.has_error = true;
-                    self.error_msg = format!(
-                        "{}:{}: error: attribute '{}' not allowed in --backend={} (try --backend=clang or --backend=gcc)",
-                        decl.line, decl.col, name, self.backend
-                    );
-                    eprintln!("{}", self.error_msg);
+                    diagnostics.push(Diagnostic::error(
+                        &file,
+                        line as usize,
+                        decl.col,
+                        format!("attribute '{name}' not allowed in --backend={} (try --backend=clang or --backend=gcc)", self.backend),
+                    ));
                 }
-                AttrDisposition::Warn => {
-                    eprintln!("\x1b[1;35m{}:{}: warning:\x1b[0m unknown attribute '{}' (passing through to C compiler)",
-                        decl.line, decl.col, name);
-                }
+                AttrDisposition::Warn => diagnostics.push(Diagnostic::warning(
+                    &file,
+                    line as usize,
+                    decl.col,
+                    format!("unknown attribute '{name}' (passing through to C compiler)"),
+                )),
                 AttrDisposition::Pass => {}
             }
         }
@@ -1218,31 +1850,194 @@ impl Pipeline {
                 ..
             } => {
                 for m in methods {
-                    self.validate_decl_attrs(m);
+                    self.validate_decl_attrs(m, map, diagnostics);
                 }
                 for iv in ivars {
-                    self.validate_decl_attrs(iv);
+                    self.validate_decl_attrs(iv, map, diagnostics);
                 }
                 for p in properties {
-                    self.validate_decl_attrs(p);
+                    self.validate_decl_attrs(p, map, diagnostics);
                 }
                 for v in impl_vars {
-                    self.validate_decl_attrs(v);
+                    self.validate_decl_attrs(v, map, diagnostics);
                 }
             }
             AstDeclData::Aggregate { fields, .. } => {
                 for f in fields {
-                    self.validate_decl_attrs(f);
+                    self.validate_decl_attrs(f, map, diagnostics);
                 }
             }
             AstDeclData::Namespace(decls) => {
                 for d in decls {
-                    self.validate_decl_attrs(d);
+                    self.validate_decl_attrs(d, map, diagnostics);
                 }
             }
             _ => {}
         }
     }
+}
+
+fn final_method_diagnostics(ast: &AstUnit, map: &SourceMap) -> Vec<Diagnostic> {
+    use std::collections::{HashMap, HashSet};
+
+    let mut parents = HashMap::new();
+    let mut final_methods = HashSet::new();
+    for decl in &ast.decls {
+        let AstDeclData::Class {
+            super_name,
+            methods,
+            is_implementation: false,
+            is_category: false,
+            ..
+        } = &decl.data
+        else {
+            continue;
+        };
+        let Some(class) = decl.name.as_deref() else {
+            continue;
+        };
+        if let Some(parent) = super_name.as_deref() {
+            parents.insert(class, parent);
+        }
+        for method in methods {
+            if let (
+                AstDeclData::Method {
+                    is_class_method, ..
+                },
+                Some(selector),
+            ) = (&method.data, method.name.as_deref())
+            {
+                if method.attributes.iter().any(|attr| attr == "__tuzo_final") {
+                    final_methods.insert((class, *is_class_method, selector));
+                }
+            }
+        }
+    }
+    let mut diagnostics = Vec::new();
+    if final_methods.is_empty() {
+        return diagnostics;
+    }
+    for decl in &ast.decls {
+        let AstDeclData::Class {
+            methods,
+            is_category,
+            ..
+        } = &decl.data
+        else {
+            continue;
+        };
+        let Some(class) = decl.name.as_deref() else {
+            continue;
+        };
+        for method in methods {
+            let (
+                AstDeclData::Method {
+                    is_class_method, ..
+                },
+                Some(selector),
+            ) = (&method.data, method.name.as_deref())
+            else {
+                continue;
+            };
+            let mut parent = if *is_category {
+                Some(class)
+            } else {
+                parents.get(class).copied()
+            };
+            let mut visited = HashSet::new();
+            while let Some(owner) = parent.filter(|owner| visited.insert(*owner)) {
+                if final_methods.contains(&(owner, *is_class_method, selector)) {
+                    let (file, line) = map.locate(method.line);
+                    let sign = if *is_class_method { '+' } else { '-' };
+                    diagnostics.push(Diagnostic::error(
+                        &file,
+                        line as usize,
+                        method.col,
+                        format!("cannot override final method `{sign}[{owner} {selector}]`"),
+                    ));
+                    break;
+                }
+                parent = parents.get(owner).copied();
+            }
+        }
+    }
+    diagnostics
+}
+
+pub use eh::uses_checked_runtime;
+
+pub fn syntax_backend_diagnostics(
+    ast: &AstUnit,
+    map: &SourceMap,
+    tuir_backend: Option<&str>,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let mut pending: Vec<_> = ast.decls.iter().rev().collect();
+    while let Some(decl) = pending.pop() {
+        match &decl.data {
+            AstDeclData::Namespace(decls) => pending.extend(decls.iter().rev()),
+            AstDeclData::Class {
+                methods,
+                ivars,
+                properties,
+                impl_vars,
+                ..
+            } => {
+                pending.extend(impl_vars.iter().rev());
+                pending.extend(properties.iter().rev());
+                pending.extend(ivars.iter().rev());
+                pending.extend(methods.iter().rev());
+            }
+            AstDeclData::Aggregate { fields, .. } => pending.extend(fields.iter().rev()),
+            AstDeclData::Function {
+                async_marker: true, ..
+            } if tuir_backend == Some("c") => {
+                let (file, line) = map.locate(decl.line);
+                // The default TUIR LLVM pipeline supports async functions
+                // (including the `async int main` entry wrapper); the TUIR C
+                // adapter does not emit async bodies at all. Name the working
+                // path instead of a bare "not supported".
+                let message = if decl.name.as_deref() == Some("main") {
+                    "async main requires the TUIR LLVM backend: the TUIR C adapter cannot emit \
+                     an async entry wrapper — use `-pipeline tuir -tuir-backend llvm`"
+                } else {
+                    "async functions are not supported by the TUIR C adapter — use \
+                     `-pipeline tuir -tuir-backend llvm`"
+                };
+                diagnostics.push(Diagnostic::error(&file, line as usize, decl.col, message));
+            }
+            _ => {}
+        }
+        for attr in &decl.attributes {
+            let name = attr.split('(').next().unwrap_or(attr).trim();
+            let message = match (tuir_backend, name) {
+                (None | Some("c"), "__tuzo_direct") => {
+                    "direct instance methods require the experimental TUIR LLVM pipeline".into()
+                }
+                (None | Some("c"), name)
+                    if matches!(
+                        name.trim_matches('_'),
+                        "np_returns_retained" | "np_returns_not_retained"
+                    ) =>
+                {
+                    format!("attribute '{name}' requires the TUIR LLVM pipeline")
+                }
+                (Some("c"), "__tuzo_export" | "__tuzo_extern_c")
+                    if matches!(decl.data, AstDeclData::Function { .. })
+                        && decl.name.as_deref().is_some_and(|name| name.contains("::")) =>
+                {
+                    let name = decl.name.as_deref().unwrap_or_default();
+                    format!("qualified module functions require TUIR LLVM: `{name}`")
+                }
+                _ => continue,
+            };
+            let (file, line) = map.locate(decl.line);
+            diagnostics.push(Diagnostic::error(&file, line as usize, decl.col, message));
+            break;
+        }
+    }
+    sort_by_position(&mut diagnostics);
+    diagnostics
 }
 
 /// Prefix every non-empty line of a multi-error message with `[stage]` so a
@@ -1260,74 +2055,55 @@ fn prefix_lines(stage: &str, msg: &str) -> String {
         .join("\n")
 }
 
-/// Render checker diagnostics clang-style (source line + `~~~~^~~~~`
-/// annotation) when the source text is available on disk; diagnostics whose
-/// file cannot be read fall back to the plain `file:line:col:` line.
 /// Order diagnostics the way a reader wants them: by source position, files in
 /// the order they first appear. Discovery order is *stage* order — a parse error
 /// is found before any type error — which puts the syntax error on line 317
 /// ahead of type errors on line 48 and makes the terminal list look like it was
 /// grouped by message. Sorting is stable, so diagnostics at the same position
 /// keep the order the stages produced them in.
-fn sort_by_position(diags: &mut [Diagnostic]) {
-    let mut files: Vec<String> = Vec::new();
-    for d in diags.iter() {
-        if !files.iter().any(|f| *f == d.file) {
-            files.push(d.file.clone());
+pub fn sort_by_position(diags: &mut [Diagnostic]) {
+    sort_by_source_position(diags, |d| (d.file.as_str(), d.line, d.col));
+}
+
+pub fn sort_by_source_position<T>(items: &mut [T], position: impl Fn(&T) -> (&str, usize, usize)) {
+    let mut files = std::collections::HashMap::new();
+    for item in items.iter() {
+        let (file, _, _) = position(item);
+        if !files.contains_key(file) {
+            files.insert(file.to_owned(), files.len());
         }
     }
-    diags.sort_by_key(|d| {
-        let file = files
-            .iter()
-            .position(|f| *f == d.file)
-            .unwrap_or(usize::MAX);
-        (file, d.line, d.col)
+    items.sort_by_key(|item| {
+        let (file, line, col) = position(item);
+        (files[file], line, col)
     });
 }
 
-fn render_checker_diags(
-    diags: &[tuzo_cst::diagnostic::Diagnostic],
-    sm: &tuzo_cst::source_map::SourceMap,
-) -> String {
-    use tuzo_cst::diagnostic::render_annotated_colored;
-    let _ = sm; // line/col are already remapped by the checker at record time
+pub fn render_cli_diagnostics(diags: &mut [Diagnostic]) -> String {
+    sort_by_position(diags);
     let color = std::io::stderr().is_terminal();
-    render_annotated_colored(diags, &|file| fs::read_to_string(file).ok(), color)
+    render_cli_diagnostic_lines(diags, color)
 }
 
-/// Render the string-form diagnostics emitted by parser/binder/elaborator
-/// (`LINE:COL: msg` lines, already remapped to the original file by
-/// `translate_lines`). Each parseable line becomes a structured `Diagnostic`
-/// so it gets the same annotated rendering as checker errors; lines that do
-/// not fit the shape (bare messages) are passed through as position-less
-/// diagnostics.
-fn render_stage_string_diags(msg: &str) -> String {
-    use tuzo_cst::diagnostic::{render_annotated_colored, Diagnostic};
-    let diags: Vec<Diagnostic> = msg
-        .lines()
-        .map(|l| {
-            // Shapes: `file:LINE:COL: msg`, `LINE:COL: msg`
-            let parsed = l.splitn(4, ':').collect::<Vec<_>>();
-            if let [f, ln, col, rest] = parsed[..] {
-                if let (Ok(ln), Ok(col)) = (ln.trim().parse::<usize>(), col.trim().parse::<usize>())
-                {
-                    return Diagnostic::error(f, ln, col, rest.trim_start());
-                }
-            }
-            Diagnostic::error(String::new(), 0, 0, l)
-        })
-        .collect();
-    let color = std::io::stderr().is_terminal();
-    render_annotated_colored(&diags, &|file| fs::read_to_string(file).ok(), color)
+pub fn render_cli_diagnostic_lines(diags: &[Diagnostic], color: bool) -> String {
+    cst::diagnostic::render_annotated_localized(
+        diags,
+        &|file| fs::read_to_string(file).ok(),
+        color,
+        crate::i18n::severity,
+        crate::i18n::is_chinese(),
+    )
 }
 
-/// Parse `file:LINE:COL: msg` / `LINE:COL: msg` diagnostic lines into
-/// structured diagnostics, for callers that consume positions instead of
-/// rendering text (the LSP). Position-less lines become messages pinned to
-/// `default_file` at line 0, which consumers treat as file-wide.
-///
-/// This is the structured twin of [`render_stage_string_diags`]; that one is
-/// left exactly as it was so the CLI's rendered text does not drift.
+fn binding_diagnostics<'a>(binder: &'a Binder, map: &'a SourceMap, filename: &'a str) -> impl Iterator<Item = Diagnostic> + 'a {
+    binder.diagnostics().iter().cloned().map(move |mut diagnostic| {
+        let (file, line) = map.locate(diagnostic.line);
+        diagnostic.file = if file.is_empty() { filename.to_owned() } else { file };
+        diagnostic.line = line as usize;
+        diagnostic
+    })
+}
+
 fn parse_stage_string_diags(msg: &str, default_file: &str, severity: Severity) -> Vec<Diagnostic> {
     msg.lines()
         .map(|l| {
@@ -1363,8 +2139,11 @@ fn parse_stage_string_diags(msg: &str, default_file: &str, severity: Severity) -
                 line,
                 col,
                 end_col: None,
+                end_line: None,
+                end_hint: None,
                 hint: None,
                 message: message.to_string(),
+                chinese_message: None,
             }
         })
         .collect()
@@ -1374,7 +2153,7 @@ fn parse_stage_string_diags(msg: &str, default_file: &str, severity: Severity) -
 /// line points at the original source file (via the preprocessor's line map)
 /// instead of the flattened inlined buffer. Lines that can't be mapped are
 /// left untouched.
-fn translate_lines(msg: &str, sm: &tuzo_cst::source_map::SourceMap) -> String {
+fn translate_lines(msg: &str, sm: &cst::source_map::SourceMap) -> String {
     if sm.is_empty() {
         return msg.to_string();
     }
@@ -1429,33 +2208,37 @@ fn translate_lines(msg: &str, sm: &tuzo_cst::source_map::SourceMap) -> String {
 pub fn collect_public_methods(
     ast: &AstUnit,
     main_file: &str,
-    map: &tuzo_cst::SourceMap,
+    map: &cst::SourceMap,
 ) -> std::collections::HashSet<String> {
     use std::collections::HashSet;
     let mut set: HashSet<String> = HashSet::new();
     if map.is_empty() || main_file.is_empty() {
         return set;
     }
-    for d in &ast.decls {
-        let (file, _) = map.locate(d.line);
-        // Imported = a real origin that is not this file (spellings can differ:
-        // the main file is the driver's path, imports are `<dir>/<name>`).
+    let mut pending: Vec<_> = ast.decls.iter().map(|decl| (decl, false)).collect();
+    while let Some((decl, namespaced)) = pending.pop() {
+        if let AstDeclData::Namespace(children) = &decl.data {
+            pending.extend(children.iter().map(|child| (child, true)));
+            continue;
+        }
+        let exported = decl.attributes.iter().any(|attr| attr == "__tuzo_export");
+        let (file, _) = map.locate(decl.line);
         let imported = !file.is_empty()
             && file != main_file
             && !file.ends_with(main_file)
             && !main_file.ends_with(&file);
-        if !imported {
+        if !exported && (namespaced || !imported) {
             continue;
         }
         if let AstDeclData::Class {
             methods,
             is_implementation: false,
             ..
-        } = &d.data
+        } = &decl.data
         {
-            for m in methods {
-                if let Some(sel) = &m.name {
-                    set.insert(sel.replace(':', "_"));
+            for method in methods {
+                if let Some(selector) = &method.name {
+                    set.insert(selector.replace(':', "_"));
                 }
             }
         }
@@ -1479,15 +2262,10 @@ pub fn collect_public_methods(
 pub fn collect_owned_classes(
     ast: &AstUnit,
     main_file: &str,
-    map: &tuzo_cst::SourceMap,
+    map: &cst::SourceMap,
 ) -> std::collections::HashSet<String> {
     use std::collections::HashSet;
-    fn walk(
-        decls: &[AstDecl],
-        main_file: &str,
-        map: &tuzo_cst::SourceMap,
-        set: &mut HashSet<String>,
-    ) {
+    fn walk(decls: &[AstDecl], main_file: &str, map: &cst::SourceMap, set: &mut HashSet<String>) {
         for d in decls {
             match &d.data {
                 AstDeclData::Namespace(inner) => walk(inner, main_file, map, set),

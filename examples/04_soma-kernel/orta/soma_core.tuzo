@@ -130,7 +130,7 @@ unsigned soma_rotl(unsigned x, unsigned n) {
     }
 
     @end
-@endnamespace
+@endns
 
 // @protocol + @property + @synthesize + @public + instancetype
 @protocol IProcess
@@ -166,7 +166,7 @@ unsigned soma_rotl(unsigned x, unsigned n) {
         return id;
     }
     @end
-@endnamespace
+@endns
 
 // ================= C 可见入口 =================
 
@@ -218,7 +218,7 @@ void soma_heap_demo(void) {
 void soma_advanced_demo(void) {
     kputs("[tuzo] @protocol + @property + @synthesize + @public:\n");
     SomaCore::SchedulerTask *t;
-    t = [SomaCore::SchedulerTask new];
+    t = (SomaCore::SchedulerTask *)[SomaCore::SchedulerTask new];
     [t setId:7];              /* @public ivar via setter */
     [t setPriority:3];        /* @property setter */
     kputs("       priority = ");

@@ -18,7 +18,7 @@ fn every_input_tu_gets_a_sidecar() {
     let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
         .arg(&main)
         .arg(&lib)
-        .args(["-g", "-np-map", "-o"])
+        .args(["-pipeline", "legacy", "-g", "-np-map", "-o"])
         .arg(dir.join("app"))
         .output()
         .expect("tuzoc runs");

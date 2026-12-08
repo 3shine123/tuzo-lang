@@ -3,7 +3,7 @@
 //! `0` literal. Evidence and the clang probe table are in
 //! `docs/plans/c23_nullptr_evidence.md`.
 
-use tuzo_cst::{CstDecl, CstDeclData, CstExpr, CstExprData, CstExprKind};
+use cst::{CstDecl, CstDeclData, CstExpr, CstExprData, CstExprKind};
 
 fn parse(src: &str, c23: bool) -> (Vec<CstDecl>, bool, Vec<String>) {
     let mut parser = tuzo_parser::Parser::with_dialect(src, c23);
@@ -11,7 +11,7 @@ fn parse(src: &str, c23: bool) -> (Vec<CstDecl>, bool, Vec<String>) {
     let errors = parser
         .diagnostics()
         .iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message.clone())
         .collect();
     (unit.decls, parser.has_error(), errors)

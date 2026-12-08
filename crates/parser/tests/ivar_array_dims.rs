@@ -10,16 +10,14 @@
 //! @interface S : NPObject { int b[(4 * 2 + 1)]; } // "expected ']'"
 //! ```
 //!
-//! The fix routes the ivar path through the shared `parse_array_dimension()` —
-//! the one the declarator and struct-field paths already used — inside a
-//! `while LBracket` loop, so dimensions nest and an unfolded constant expression
-//! keeps its source text for codegen to emit verbatim.
+//! The shared `parse_array_bound()` keeps the source text for C codegen and the
+//! expression tree for TUIR constant evaluation.
 //!
 //! The end-to-end runtime check (sizeof + element read-back for ivar, struct
 //! field and local arrays, plus the generated-C spelling) lives in
 //! tests/golden/53_array_dims/.
 
-use tuzo_cst::{CstDeclData, CstType};
+use cst::{CstDeclData, CstType};
 use tuzo_parser::Parser;
 
 /// Dimensions in **C declaration order** — `int m[4][3]` → `[4, 3]`.
@@ -135,5 +133,28 @@ fn ivar_expression_size_nests_with_a_second_dimension() {
     assert!(first.is_array, "the first dimension is an array too");
     assert_eq!(first.array_size, 0, "it is an expression, not a literal");
     assert_eq!(first.array_size_name.as_deref(), Some("(4 * 2 + 1)"));
+    assert!(first.array_bound.is_some());
     assert!(!base_type(&t).is_array, "exactly two dimensions");
+}
+
+#[test]
+fn property_array_preserves_each_bound_expression() {
+    let mut parser =
+        Parser::new("@interface S : NPObject\n@property int values[(2 + 2)][(1 + 2)];\n@end\n");
+    let unit = parser.parse_translation_unit().expect("parse");
+    let CstDeclData::Class { properties, .. } = &unit.decls[0].data else {
+        panic!("expected class declaration");
+    };
+    let CstDeclData::Property {
+        prop_type: Some(ty),
+        ..
+    } = &properties[0].data
+    else {
+        panic!("expected typed property");
+    };
+    let first = ty.subtype.as_deref().expect("first dimension");
+    assert_eq!(ty.array_size_name.as_deref(), Some("(1 + 2)"));
+    assert_eq!(first.array_size_name.as_deref(), Some("(2 + 2)"));
+    assert!(ty.array_bound.is_some());
+    assert!(first.array_bound.is_some());
 }

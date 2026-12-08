@@ -5,10 +5,10 @@ edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-tuzo-cst = { path = "../cst" }
-tuzo-ast = { path = "../ast" }
-tuzo-symbol = { path = "../symbol" }
-tuzo-binder = { path = "../binder" }
+cst = { package = "tuzo-cst", path = "../cst" }
+ast = { package = "tuzo-ast", path = "../ast" }
+symbol = { package = "tuzo-symbol", path = "../symbol" }
+binder = { package = "tuzo-binder", path = "../binder" }
 
 [dev-dependencies]
-tuzo-parser = { path = "../parser" }
+parser = { package = "tuzo-parser", path = "../parser" }

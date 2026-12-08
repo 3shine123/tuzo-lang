@@ -6,55 +6,60 @@
 
 @implementation NPExpression
 
-// 统一的构造路径：四个工厂只决定 type 与各自那一个载荷字段。
-- (NPExpression *)initWithType:(NPExpressionType)type {
+- (NPExpression *)initExpressionWithType:(NPExpressionType)type constant:(id)constant name:(NPString *)name {
     self = [super init];
     if (self) {
         _type = type;
-        _constant = NULL;
-        _keyPath = NULL;
-        _variable = NULL;
+        // Clang CGObjC.cpp EmitARCStoreStrong retains borrowed values and transfers owned copies.
+#ifdef __TUZO_ARC_STRONG_IVARS__
+        _constant = constant;
+#else
+        _constant = tuzo_retain(constant);
+#endif
+        if (name) {
+            if (type == NPVariableExpressionType) {
+                _variable = [name copy];
+            } else if (type == NPKeyPathExpressionType) {
+                _keyPath = [name copy];
+            }
+        }
     }
     return self;
 }
 
 - (void)dealloc {
-    if (_constant) { tuzo_release(_constant); _constant = NULL; }
-    if (_keyPath) { tuzo_release(_keyPath); _keyPath = NULL; }
-    if (_variable) { tuzo_release(_variable); _variable = NULL; }
+#ifndef __TUZO_ARC_STRONG_IVARS__
+    tuzo_release(_constant);
+    tuzo_release(_keyPath);
+    tuzo_release(_variable);
+#endif
+    _constant = NULL;
+    _keyPath = NULL;
+    _variable = NULL;
     [super dealloc];
 }
 
 + (NPExpression *)expressionForConstantValue:(id)object {
     @noarc {
-        NPExpression *e = [[self alloc] initWithType:NPConstantValueExpressionType];
-        // 常量按 ObjC 的 property 语义持有（retain）；nil 也是合法常量。
-        if (object) {
-            e->_constant = tuzo_retain(object);
-        }
-        return [e autorelease];
+        return [[[self alloc] initExpressionWithType:NPConstantValueExpressionType constant:object name:nil] autorelease];
     }
 }
 
 + (NPExpression *)expressionForEvaluatedObject {
     @noarc {
-        return [[[self alloc] initWithType:NPEvaluatedObjectExpressionType] autorelease];
+        return [[[self alloc] initExpressionWithType:NPEvaluatedObjectExpressionType constant:nil name:nil] autorelease];
     }
 }
 
 + (NPExpression *)expressionForVariable:(NPString *)name {
     @noarc {
-        NPExpression *e = [[self alloc] initWithType:NPVariableExpressionType];
-        e->_variable = name ? [name copy] : NULL;
-        return [e autorelease];
+        return [[[self alloc] initExpressionWithType:NPVariableExpressionType constant:nil name:name] autorelease];
     }
 }
 
 + (NPExpression *)expressionForKeyPath:(NPString *)keyPath {
     @noarc {
-        NPExpression *e = [[self alloc] initWithType:NPKeyPathExpressionType];
-        e->_keyPath = keyPath ? [keyPath copy] : NULL;
-        return [e autorelease];
+        return [[[self alloc] initExpressionWithType:NPKeyPathExpressionType constant:nil name:keyPath] autorelease];
     }
 }
 

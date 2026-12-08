@@ -1,4 +1,4 @@
-use tuzo_cst::{CstDeclData, CstType};
+use cst::{CstDeclData, CstType};
 use tuzo_parser::Parser;
 
 fn file_var(src: &str, name: &str) -> CstType {
@@ -46,7 +46,7 @@ fn restrict_on_a_non_pointer_is_kept_for_the_checker() {
     assert!(base.is_restrict);
 
     let alias = file_var("typedef int *IP; IP restrict r;", "r");
-    assert_eq!(alias.prim, tuzo_cst::TypePrim::Named);
+    assert_eq!(alias.prim, cst::TypePrim::Named);
     assert_eq!(alias.name.as_deref(), Some("IP"));
     assert!(alias.is_restrict);
     assert!(!alias.is_pointer);

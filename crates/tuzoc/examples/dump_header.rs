@@ -2,7 +2,7 @@ use tuzoc::ctype_probe::{predefined_macros, system_include_dirs};
 
 fn main() {
     if let Ok(src) = std::env::var("TUZO_SRC") {
-        let mut parser = tuzo_parser::parser::Parser::with_c_type_names(&src, &[], false);
+        let mut parser = parser::Parser::with_c_type_names(&src, &[], false);
         let _ = parser.parse_translation_unit();
         for d in parser.diagnostics() {
             println!("{}:{}: {:?} {}", d.line, d.col, d.severity, d.message);
@@ -15,10 +15,10 @@ fn main() {
     let arch = std::env::var("TUZO_ARCH").ok();
     let mut dirs = system_include_dirs(&cc, arch.as_deref());
     dirs.insert(0, ".".to_string());
-    let prelude = predefined_macros(&cc, arch.as_deref());
+    let prelude = predefined_macros(&cc, arch.as_deref(), true);
     let source = format!("#include <{}>\n", header);
     if std::env::var("TUZO_PRE").is_ok() {
-        let pre = tuzo_preprocessor::Preprocessor::process_c_header_with_prelude(
+        let pre = preprocessor::Preprocessor::process_c_header_with_prelude(
             &source,
             "<probe>",
             &dirs,
@@ -39,7 +39,7 @@ fn main() {
         true,
     );
     for diagnostic in &parsed.diagnostics {
-        if diagnostic.severity == tuzo_cst::Severity::Error {
+        if diagnostic.severity == cst::Severity::Error {
             println!(
                 "DIAG {}:{}:{}: {}",
                 diagnostic.file, diagnostic.line, diagnostic.col, diagnostic.message

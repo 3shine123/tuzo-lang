@@ -15,6 +15,7 @@ fn fixture() -> Module {
         kind: ValueKind::Parameter {
             function: 0,
             index: 0,
+            noalias: false,
         },
         origin: None,
     });
@@ -23,6 +24,7 @@ fn fixture() -> Module {
         kind: ValueKind::Parameter {
             function: 0,
             index: 1,
+            noalias: false,
         },
         origin: None,
     });
@@ -69,6 +71,7 @@ fn fixture() -> Module {
         signature: FunctionType {
             params: vec![i32_ty, i32_ty],
             result: i32_ty,
+            result_ownership: tuir::ResultOwnership::Unspecified,
             variadic: false,
         },
         params: vec![a, b],
@@ -80,14 +83,17 @@ fn fixture() -> Module {
                     Instruction::Alloca {
                         result: ptr,
                         element: i32_ty,
+                        align: None,
                         origin: None,
                     },
                     Instruction::Store {
+                        volatile: false,
                         address: Operand::Value(ptr),
                         value: Operand::Value(a),
                         origin: None,
                     },
                     Instruction::Load {
+                        volatile: false,
                         result: loaded,
                         address: Operand::Value(ptr),
                         origin: None,
@@ -155,7 +161,7 @@ fn c_and_llvm_execute_the_same_serialized_module() {
     let harness = dir.join("harness.c");
     std::fs::write(&harness, "#include <stdint.h>\nextern int32_t choose(int32_t, int32_t);\nint main(void) {\n  return choose(2, 3) != 5 || choose(8, 3) != 10 || choose(-7, 2) != -5 || choose(4, 6) != 10 || choose(INT32_MIN, 0) != INT32_MIN || choose(INT32_MAX, 0) != 10;\n}\n").unwrap();
     let sources = [
-        ("scalar.c", tuzo_c_backend::emit_c(&module).unwrap()),
+        ("scalar.c", c_backend::emit_c(&module).unwrap()),
         (
             "scalar.ll",
             tuzo_llvm_backend::emit_llvm_ir(&module, None).unwrap(),

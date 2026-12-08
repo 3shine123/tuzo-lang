@@ -20,7 +20,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 @namespace B
     @interface Player : NPObject {
@@ -37,7 +37,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 @using A::Player;
 

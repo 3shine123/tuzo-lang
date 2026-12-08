@@ -22,18 +22,18 @@
 
 int main(void) {
     // Bare async block argument (pre-existing spelling).
-    long a = [NPTask blockOn:async ^ int (void) { return 7; }];
+    long a = [NPTask blockOn:async ^int (void) { return 7; }];
     printf("bare=%ld\n", a);
 
     // Paren-wrapped async block argument (the M3 shape).
-    long p = [NPTask blockOn:(async ^ int (void) { return 7; })];
+    long p = [NPTask blockOn:(async ^int (void) { return 7; })];
     printf("paren=%ld\n", p);
 
     // Paren-wrapped, with a real await inside: the block body runs on the
     // bridge and the awaited value propagates to the result. (The helper is
     // declared inside the block — blocks do not capture arbitrary locals,
     // a known v1 boundary.)
-    long w = [NPTask blockOn:(async ^ int (void) {
+    long w = [NPTask blockOn:(async ^int (void) {
         Api *api = [[Api alloc] init];
         return await [api compute];
     })];

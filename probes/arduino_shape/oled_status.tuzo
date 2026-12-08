@@ -73,7 +73,7 @@ extern void oled_flush(void);
     }
     @end
 
-@endnamespace
+@endns
 
 static int g_checks;
 static int g_failed;

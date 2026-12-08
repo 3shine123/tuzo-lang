@@ -3,20 +3,20 @@
 @namespace First
 int value(void) { return 11; }
 int twice(void) { return value() * 2; }
-@endnamespace
+@endns
 
 @namespace Second
 int value(void) { return 7; }
 @namespace Inner
 int value(void) { return 3; }
-@endnamespace
-@endnamespace
+@endns
+@endns
 
 int First__value(void) { return 19; }
 
 @namespace First__Inner
 int value(void) { return 23; }
-@endnamespace
+@endns
 
 int main(void) {
     int (*callback)(void) = &First::value;

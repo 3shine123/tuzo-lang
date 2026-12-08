@@ -1,0 +1,33 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+@interface Counter : NPObject {
+    int value;
+}
+- (int)advanceBy:(int)amount;
+- (final int)readValue;
+@end
+
+@implementation Counter
+- (int)advanceBy:(int)amount direct {
+    value += amount;
+    return value;
+}
+- (int)readValue { return value; }
+@end
+
+@interface ChildCounter : Counter
+@end
+@implementation ChildCounter
+@end
+
+int main(void) {
+    ChildCounter *counter = [[ChildCounter alloc] init];
+    Counter *absent = (Counter *)0;
+    int calls = 0;
+    int skipped = [absent advanceBy:++calls];
+    int advanced = [counter advanceBy:++calls];
+    int read = [counter readValue];
+    printf("skipped=%d advanced=%d final=%d calls=%d\n", skipped, advanced, read, calls);
+    return skipped != 0 || advanced != 1 || read != 1 || calls != 1;
+}

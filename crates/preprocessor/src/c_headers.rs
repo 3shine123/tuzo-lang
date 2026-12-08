@@ -2,12 +2,15 @@
 // Rui Ueyama; distributed under the MIT license reproduced in LICENSE-CHIBICC.
 // Behavior is aligned with slimcc (the modern fork) for directives chibicc lacks:
 // `#elifdef`/`#elifndef`, `__has_include`, `#warning`, `#line`, and line markers.
-use crate::preprocessor::{column_regions_from, macro_name_operand, Preprocessor};
+use crate::preprocessor::{
+    column_regions_from, line_control, line_control_delta, macro_name_operand, read_line_control,
+    Preprocessor,
+};
+use cpp::{self as cpp, MacroDef};
+use cst::{ColumnRegion, SourceMap, SourceRegistry};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tuzo_cpp::{self as cpp, MacroDef};
-use tuzo_cst::{ColumnRegion, SourceMap, SourceRegistry};
 
 struct Conditional {
     parent: bool,
@@ -42,7 +45,7 @@ fn framework_search_roots(including: &Path) -> Vec<PathBuf> {
     roots
 }
 
-struct HeaderPreprocessor<'a> {
+pub(crate) struct HeaderPreprocessor<'a> {
     dirs: &'a [String],
     macros: HashMap<String, MacroDef>,
     once: HashSet<PathBuf>,
@@ -76,7 +79,29 @@ impl Preprocessor {
         predefined: &[&str],
         prelude: &[String],
     ) -> Result<Self, String> {
-        let mut state = HeaderPreprocessor {
+        let mut state = HeaderPreprocessor::new(search_dirs, predefined, prelude);
+        let prelude_names: HashSet<String> = state.macros.keys().cloned().collect();
+        state.process(source, Path::new(filename), 0, 0)?;
+        let mut object_macros: Vec<(String, String)> = state
+            .macros
+            .values()
+            .filter(|def| def.params.is_none() && !prelude_names.contains(&def.name))
+            .map(|def| (def.name.clone(), def.body.trim().to_string()))
+            .collect();
+        object_macros.sort();
+        Ok(Self {
+            resolved_tuzo: state.output,
+            c_headers: Vec::new(),
+            source_map: SourceMap::from_line_table(state.lines, &mut state.registry)
+                .with_columns(state.columns),
+            object_macros,
+        })
+    }
+}
+
+impl<'a> HeaderPreprocessor<'a> {
+    pub(crate) fn new(search_dirs: &'a [String], predefined: &[&str], prelude: &[String]) -> Self {
+        let mut state = Self {
             dirs: search_dirs,
             macros: HashMap::new(),
             once: HashSet::new(),
@@ -101,25 +126,40 @@ impl Preprocessor {
                 state.macros.insert(def.name.clone(), def);
             }
         }
-        let prelude_names: HashSet<String> = state.macros.keys().cloned().collect();
-        state.process(source, Path::new(filename), 0, 0)?;
-        // Object-like macros the headers themselves added: the C binding
-        // surface (`stdout`, `errno`, `EOF`, ...) that the TUIR path lowers or
-        // rejects by name. Compiler prelude macros stay out of this list.
-        let mut object_macros: Vec<(String, String)> = state
-            .macros
-            .values()
-            .filter(|def| def.params.is_none() && !prelude_names.contains(&def.name))
-            .map(|def| (def.name.clone(), def.body.trim().to_string()))
-            .collect();
-        object_macros.sort();
-        Ok(Self {
-            resolved_tuzo: state.output,
-            c_headers: Vec::new(),
-            source_map: SourceMap::from_line_table(state.lines, &mut state.registry)
-                .with_columns(state.columns),
-            object_macros,
-        })
+        crate::embed::define_status_macros(&mut state.macros);
+        state
+    }
+
+    pub(crate) fn include_macros(
+        &mut self,
+        directive: &str,
+        filename: &str,
+    ) -> Vec<(String, Option<MacroDef>)> {
+        let previous = self.macros.clone();
+        let result = self.process(directive, Path::new(filename), 0, 0);
+        self.output.clear();
+        self.lines.clear();
+        self.columns.clear();
+        if result.is_err() {
+            self.macros = previous;
+            return Vec::new();
+        }
+        let mut updates = Vec::new();
+        for (name, def) in &self.macros {
+            if previous.get(name) != Some(def) {
+                updates.push((name.clone(), Some(def.clone())));
+            }
+        }
+        for name in previous.into_keys() {
+            if !self.macros.contains_key(&name) {
+                updates.push((name, None));
+            }
+        }
+        updates
+    }
+
+    pub(crate) fn macros_mut(&mut self) -> &mut HashMap<String, MacroDef> {
+        &mut self.macros
     }
 }
 
@@ -199,7 +239,10 @@ impl HeaderPreprocessor<'_> {
             return Ok(());
         }
         let base = self.lines.len() as u32;
-        let (expanded, mapping) = cpp::expand_mapped(text, &self.macros)
+        let presumed: Vec<_> = (0..text.lines().count() as u32)
+            .map(|offset| start.wrapping_add(offset))
+            .collect();
+        let (expanded, mapping) = cpp::expand_mapped_with_lines(text, &self.macros, &presumed)
             .map_err(|e| format!("{}:{}: {}", display, start, e))?;
         self.output.push_str(&expanded);
         self.lines.extend(
@@ -215,16 +258,30 @@ impl HeaderPreprocessor<'_> {
     /// Evaluate one `#if`/`#elif` condition. `__has_include(...)` needs the
     /// search state of the file that wrote it, so it is resolved here instead
     /// of by the shared expression evaluator (slimcc models these as builtins).
-    fn condition(&self, expr: &str, including: &Path, next_dir: usize) -> Result<bool, String> {
+    fn condition(
+        &self,
+        expr: &str,
+        including: &Path,
+        next_dir: usize,
+        presumed_line: u32,
+    ) -> Result<bool, String> {
         let substituted = self.substitute_builtin_operators(expr, including, next_dir)?;
-        crate::eval_header_condition(&substituted, &self.macros)
+        crate::eval_header_condition(
+            &substituted,
+            &self.macros,
+            including,
+            self.dirs,
+            presumed_line,
+        )
     }
 
     /// Is `name` defined for `#ifdef`? Compiler builtin operators count as
     /// defined — clang predefines the `__has_*` operators, and headers test
     /// for them (see [`crate::preprocessor::BUILTIN_OPERATORS`]).
     fn is_defined(&self, name: &str) -> bool {
-        self.macros.contains_key(name) || crate::preprocessor::BUILTIN_OPERATORS.contains(&name)
+        name == "__LINE__"
+            || self.macros.contains_key(name)
+            || crate::preprocessor::BUILTIN_OPERATORS.contains(&name)
     }
 
     /// Replace compiler builtin operators that look like calls with a constant.
@@ -275,6 +332,13 @@ impl HeaderPreprocessor<'_> {
                 out.push_str(word);
                 continue;
             }
+            if word == "__has_embed" {
+                let (_, rest) = crate::embed::group(&expr[open..])?;
+                let end = expr.len() - rest.len();
+                out.push_str(&expr[start..end]);
+                i = end;
+                continue;
+            }
             let (argument, next) = match_paren(expr, open)?;
             let truthy = match word {
                 "__has_include" => self.include_path(argument, including, None).is_ok(),
@@ -314,7 +378,7 @@ impl HeaderPreprocessor<'_> {
         let mut display = filename.clone();
         for (index, line) in normalized.lines().enumerate() {
             let line_number = index as u32 + 1;
-            let effective_line = (line_number as i64 + line_delta).max(1) as u32;
+            let effective_line = (i64::from(line_number) + line_delta) as u32;
             let active = stack.last().is_none_or(|frame| frame.active);
             let trimmed = line.trim_start();
             let Some(directive) = trimmed.strip_prefix('#') else {
@@ -343,7 +407,7 @@ impl HeaderPreprocessor<'_> {
                     let truth = if !active {
                         false
                     } else if command == "if" {
-                        self.condition(rest, path, next_dir)
+                        self.condition(rest, path, next_dir, effective_line)
                             .map_err(|e| failure(&e))?
                     } else {
                         let name = macro_name_operand(rest).map_err(|m| failure(m))?;
@@ -364,7 +428,7 @@ impl HeaderPreprocessor<'_> {
                     let truth = frame.parent
                         && !frame.taken
                         && if command == "elif" {
-                            self.condition(rest, path, next_dir)
+                            self.condition(rest, path, next_dir, effective_line)
                                 .map_err(|e| failure(&e))?
                         } else {
                             let name = macro_name_operand(rest).map_err(|m| failure(m))?;
@@ -409,6 +473,18 @@ impl HeaderPreprocessor<'_> {
                     let text = String::from_utf8_lossy(&bytes).into_owned();
                     self.process(&text, &child, depth + 1, child_next_dir)?;
                 }
+                "embed" => {
+                    let expanded = crate::embed::expand(rest, path, self.dirs, &self.macros)
+                        .map_err(|error| failure(&error))?;
+                    self.output.push_str(&expanded);
+                    self.output.push('\n');
+                    self.lines.push((display.clone(), effective_line));
+                    self.columns.push(crate::embed::column_region(
+                        self.lines.len(),
+                        expanded.len(),
+                        line,
+                    ));
+                }
                 "define" => {
                     let def = cpp::parse_define(rest)
                         .ok_or_else(|| failure("invalid macro definition"))?;
@@ -425,23 +501,15 @@ impl HeaderPreprocessor<'_> {
                         self.once.insert(identity.clone());
                     }
                 }
-                "line" => {
-                    let expanded = cpp::expand(rest, &self.macros).map_err(|e| failure(&e))?;
-                    if let Some((number, name)) = parse_line_marker(&expanded) {
+                _ if line_control(directive).is_some() => {
+                    let (operand, expand) = line_control(directive).unwrap();
+                    let marker = read_line_control(operand, expand, &self.macros, effective_line)
+                        .map_err(|e| failure(&e))?;
+                    if let Some((number, name)) = marker {
                         if let Some(name) = name {
                             display = name;
                         }
-                        line_delta = number as i64 - (line_number as i64 + 1);
-                    }
-                }
-                _ if command.as_bytes().first().is_some_and(u8::is_ascii_digit) => {
-                    // GNU line marker: `# 42 "file.h"`.
-                    let expanded = cpp::expand(directive, &self.macros).map_err(|e| failure(&e))?;
-                    if let Some((number, name)) = parse_line_marker(&expanded) {
-                        if let Some(name) = name {
-                            display = name;
-                        }
-                        line_delta = number as i64 - (line_number as i64 + 1);
+                        line_delta = line_control_delta(number, line_number);
                     }
                 }
                 "warning" => {}
@@ -517,15 +585,24 @@ fn match_paren(expr: &str, open: usize) -> Result<(&str, usize), String> {
 }
 
 /// Parse `N`, `N "file"` (the argument of `#line` and of a GNU line marker).
-fn parse_line_marker(text: &str) -> Option<(u32, Option<String>)> {
+pub(crate) fn parse_line_marker(text: &str) -> Option<(u32, Option<String>)> {
     let text = text.trim();
     let digits = text
-        .find(|c: char| !c.is_ascii_digit())
+        .find(|c: char| !c.is_ascii_digit() && c != '\'')
         .unwrap_or(text.len());
-    if digits == 0 {
+    // Clang clang/lib/Lex/PPDirectives.cpp, GetLineValue: line numbers
+    // remain decimal when their spelling includes digit separators.
+    let number = text[..digits].split('\'').try_fold(0u32, |value, part| {
+        if part.is_empty() {
+            return None;
+        }
+        part.bytes().try_fold(value, |value, digit| {
+            value.checked_mul(10)?.checked_add(u32::from(digit - b'0'))
+        })
+    })?;
+    if text[digits..].starts_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.')) {
         return None;
     }
-    let number = text[..digits].parse::<u32>().ok()?;
     let rest = text[digits..].trim();
     let name = rest
         .strip_prefix('"')
@@ -533,7 +610,7 @@ fn parse_line_marker(text: &str) -> Option<(u32, Option<String>)> {
     Some((number, name))
 }
 
-fn normalize_header(source: &str) -> Result<String, String> {
+pub(crate) fn normalize_header(source: &str) -> Result<String, String> {
     let canonical = source.replace("\r\n", "\n").replace('\r', "\n");
     let bytes = canonical.as_bytes();
     let mut spliced = Vec::with_capacity(bytes.len());
@@ -570,6 +647,13 @@ fn normalize_header(source: &str) -> Result<String, String> {
                     i += 1;
                 }
             }
+        } else if spliced[i].is_ascii_alphabetic() || spliced[i] == b'_' {
+            i += 1;
+            while i < spliced.len() && (spliced[i].is_ascii_alphanumeric() || spliced[i] == b'_') {
+                i += 1;
+            }
+        } else if spliced[i].is_ascii_digit() {
+            i = crate::embed::number_end(&spliced, i);
         } else if spliced[i..].starts_with(b"//") {
             while i < spliced.len() && spliced[i] != b'\n' {
                 output[i] = b' ';
@@ -739,7 +823,7 @@ mod tests {
 
     #[test]
     fn expansion_columns_resolve_to_the_invocation_site() {
-        use tuzo_cst::SpanOrigin;
+        use cst::SpanOrigin;
         let result = Preprocessor::process_c_header(
             "#define T unsigned long\ntypedef T Count;\n",
             "cols.h",
@@ -758,6 +842,36 @@ mod tests {
             result.source_map.adjust_col(1, 23),
             (11, SpanOrigin::Source)
         );
+    }
+
+    #[test]
+    fn embed_in_headers_resolves_resources_and_maps_generated_bytes() {
+        let root = std::env::temp_dir().join(format!("tuzo-embed-header-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("asset.bin"), [255, 0, 31]).unwrap();
+        let dirs = vec![root.to_string_lossy().into_owned()];
+        let source = "#if __has_embed(<asset.bin>) == __STDC_EMBED_FOUND__\nunsigned char a[] = {\n  #embed <asset.bin> limit(0'2)\n};\n#endif\n";
+        let result = Preprocessor::process_c_header(source, "embed-test.h", &dirs, &[]).unwrap();
+        assert_eq!(result.resolved_tuzo, "unsigned char a[] = {\n 255,0 \n};\n");
+        assert_eq!(
+            result.source_map.adjust_col(2, 6),
+            (3, cst::SpanOrigin::Synthetic)
+        );
+
+        let file = fs::File::create(root.join("large.bin")).unwrap();
+        file.set_len(1024 * 1024 + 1).unwrap();
+        let failure =
+            Preprocessor::process_c_header("#embed <large.bin>", "embed-test.h", &dirs, &[]);
+        assert!(matches!(failure, Err(message) if message.contains("exceeds 1048576 bytes")));
+        let bounded = Preprocessor::process_c_header(
+            "#embed <large.bin> limit(1)",
+            "embed-test.h",
+            &dirs,
+            &[],
+        )
+        .unwrap();
+        assert_eq!(bounded.resolved_tuzo.trim(), "0");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -803,6 +917,34 @@ mod tests {
         .unwrap();
         assert_eq!(result.source_map.locate(1), ("virtual.h".to_string(), 100));
         assert_eq!(result.source_map.locate(2), ("gnu.h".to_string(), 7));
+    }
+
+    #[test]
+    fn presumed_line_controls_header_conditions_and_ordinary_expansion() {
+        let source = "#ifdef __LINE__\n\
+                      int physical = __LINE__;\n\
+                      #endif\n\
+                      #define HERE __LINE__\n\
+                      #define RESET 100 \"virtual.h\"\n\
+                      #line RESET\n\
+                      #if defined __LINE__ && HERE == 100\n\
+                      int shifted = HERE;\n\
+                      #else\n\
+                      #error wrong line\n\
+                      #endif\n\
+                      # 7 \"gnu.h\"\n\
+                      #if 0\n\
+                      #line 999\n\
+                      #elif HERE == 9\n\
+                      int marked = HERE;\n\
+                      #endif\n";
+        let result = Preprocessor::process_c_header(source, "physical.h", &[], &[]).unwrap();
+        assert_eq!(
+            result.resolved_tuzo,
+            "int physical = 2;\nint shifted = 101;\nint marked = 10;\n"
+        );
+        assert_eq!(result.source_map.locate(2), ("virtual.h".into(), 101));
+        assert_eq!(result.source_map.locate(3), ("gnu.h".into(), 10));
     }
 
     #[test]

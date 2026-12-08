@@ -5,9 +5,9 @@ edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-tuzo-cst = { path = "../cst" }
-tuzo-ast = { path = "../ast" }
-tuzo-symbol = { path = "../symbol" }
-tuzo-elaborator = { path = "../elaborator" }
+cst = { package = "tuzo-cst", path = "../cst" }
+ast = { package = "tuzo-ast", path = "../ast" }
+symbol = { package = "tuzo-symbol", path = "../symbol" }
+elaborator = { package = "tuzo-elaborator", path = "../elaborator" }
 attrs = { path = "../attrs" }
-tuzo-ownership = { path = "../ownership" }
+ownership = { package = "tuzo-ownership", path = "../ownership" }

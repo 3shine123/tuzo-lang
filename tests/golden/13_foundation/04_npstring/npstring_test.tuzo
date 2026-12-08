@@ -34,6 +34,15 @@ int main() {
         if ([s3 hasSuffix:[NPString stringWithUTF8String:"world"]]) {
             printf("has suffix\n");
         }
+
+        NPRange match = [s3 rangeOfString:@"world"];
+        if (match.location != 6 || match.length != 5) return 1;
+        NPRange missing = [s3 rangeOfString:@"missing"];
+        if (missing.location != (size_t)-1 || missing.length != 0) return 2;
+        size_t length = [s3 length];
+        NPRange bounds = {0, length};
+        NPString *whole = [s3 substringWithRange:bounds];
+        if (![whole isEqualToString:s3] || [s3 characterAtIndex:5] != ' ') return 3;
     }
     return 0;
 }

@@ -1,4 +1,4 @@
-use tuzo_cst::{CstAttributeGroup, CstParam, CstType, Nullability, TagKind, TypePrim};
+use cst::{CstAttributeGroup, CstParam, CstType, Nullability, TagKind, TypePrim};
 
 // ─── Type node ───────────────────────────────────────────────────────────────
 
@@ -23,6 +23,8 @@ pub struct AstType {
     /// C99 `_Complex` (§6.2.5p13) — codegen echoes the keyword after the base
     /// type (`float _Complex`).
     pub is_complex: bool,
+    pub is_long_double: bool,
+    pub is_tuzo_bool: bool,
     /// C11 `_Atomic` applied as a type qualifier (`int _Atomic`).
     pub is_atomic: bool,
     /// C11 `_Atomic(type)` type specifier, equivalent to Clang's AtomicType.
@@ -33,9 +35,11 @@ pub struct AstType {
     /// emits `T[MAX_CHILDREN]` rather than `T[]` (flexible array member),
     /// which C forbids outside the trailing field.
     pub array_size_name: Option<String>,
+    pub array_bound: Option<Box<AstExpr>>,
     pub subtype: Option<Box<AstType>>,
     pub block_params: Option<Box<AstType>>,
     pub block_name: Option<String>,
+    pub attributes: Vec<String>,
     pub next: Option<Box<AstType>>,
     pub type_args: Vec<AstType>,
     pub name: Option<String>,
@@ -58,7 +62,7 @@ pub struct AstType {
     /// C23 attribute groups at the same position.
     pub anon_struct_std_attributes: Vec<CstAttributeGroup>,
     /// Function-pointer type whose parameter list ends in `...` — see
-    /// [`tuzo_cst::CstType::is_variadic`]. Codegen must emit the ellipsis.
+    /// [`cst::CstType::is_variadic`]. Codegen must emit the ellipsis.
     pub is_variadic: bool,
     /// C23 bit-precise integer type `_BitInt(N)` (ISO/IEC 9899:2024 6.7.3.1).
     /// `prim` stays `Int`; signedness is `is_unsigned`, width is part of the
@@ -68,6 +72,9 @@ pub struct AstType {
     pub bitint_width: Option<u32>,
     /// Original width spelling for lossless re-emission.
     pub bitint_width_text: Option<String>,
+    pub typeof_type: Option<Box<AstType>>,
+    pub typeof_expr: Option<Box<AstExpr>>,
+    pub typeof_unqual: bool,
     /// C23 `nullptr_t` (ISO/IEC 9899:2024 6.4.4.6): pointer-sized and
     /// distinct from `void *`. Conversion rules (pointers and `_Bool` only)
     /// are applied by the checker; codegen lowers `nullptr` to a C17 null
@@ -111,12 +118,15 @@ impl AstType {
             tag: TagKind::None,
             is_unsigned: false,
             is_complex: false,
+            is_long_double: false,
+            is_tuzo_bool: false,
             is_atomic: false,
             is_atomic_type: false,
             array_size: 0,
             subtype: None,
             block_params: None,
             block_name: None,
+            attributes: Vec::new(),
             next: None,
             type_args: Vec::new(),
             name: None,
@@ -124,6 +134,7 @@ impl AstType {
             protocol_ref: None,
             protocol_refs: Vec::new(),
             array_size_name: None,
+            array_bound: None,
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
             anon_struct_fields: Vec::new(),
@@ -133,6 +144,9 @@ impl AstType {
             is_bitint: false,
             bitint_width: None,
             bitint_width_text: None,
+            typeof_type: None,
+            typeof_expr: None,
+            typeof_unqual: false,
             is_nullptr_t: false,
         }
     }
@@ -168,8 +182,6 @@ impl AstType {
             "uint32_t" => ("", 'u'),
             "int64_t" => ("ll", 'd'),
             "uint64_t" => ("ll", 'u'),
-            "NSInteger" => ("l", 'd'),
-            "NSUInteger" => ("l", 'u'),
             _ => return None,
         })
     }
@@ -292,7 +304,10 @@ impl AstType {
                 conv: if self.is_unsigned { 'u' } else { 'd' },
             },
             TypePrim::Float => AutoConv::Scalar { len: "", conv: 'f' },
-            TypePrim::Double => AutoConv::Scalar { len: "l", conv: 'f' },
+            TypePrim::Double => AutoConv::Scalar {
+                len: "l",
+                conv: 'f',
+            },
             _ => return None,
         })
     }
@@ -307,6 +322,8 @@ impl AstType {
         t.is_restrict = ct.is_restrict;
         t.is_unsigned = ct.is_unsigned;
         t.is_complex = ct.is_complex;
+        t.is_long_double = ct.is_long_double;
+        t.is_tuzo_bool = ct.is_tuzo_bool;
         t.is_atomic = ct.is_atomic;
         t.is_atomic_type = ct.is_atomic_type;
         t.is_struct = ct.is_struct;
@@ -318,12 +335,19 @@ impl AstType {
         t.is_bitint = ct.is_bitint;
         t.bitint_width = ct.bitint_width;
         t.bitint_width_text = ct.bitint_width_text.clone();
+        t.typeof_type = ct
+            .typeof_type
+            .as_deref()
+            .map(Self::from_cst_type)
+            .map(Box::new);
+        t.typeof_unqual = ct.typeof_unqual;
         t.next = ct
             .next
             .as_ref()
             .map(|next| Box::new(Self::from_cst_type(next)));
         t.nulls = ct.nulls;
         t.block_name = ct.block_name.clone();
+        t.attributes = ct.attributes.clone();
         t.block_params = ct
             .block_params
             .as_ref()
@@ -379,10 +403,13 @@ impl AstType {
         ct.is_function_type = self.is_function_type;
         ct.is_variadic = self.is_variadic;
         ct.is_bitint = self.is_bitint;
+        ct.attributes = self.attributes.clone();
         ct.bitint_width = self.bitint_width;
         ct.bitint_width_text = self.bitint_width_text.clone();
         ct.next = self.next.as_ref().map(|next| Box::new(next.to_cst_type()));
         ct.is_complex = self.is_complex;
+        ct.is_long_double = self.is_long_double;
+        ct.is_tuzo_bool = self.is_tuzo_bool;
         ct.is_atomic = self.is_atomic;
         ct.is_atomic_type = self.is_atomic_type;
         ct.is_unsigned = self.is_unsigned;
@@ -520,6 +547,129 @@ mod type_qualifier_tests {
     }
 }
 
+pub enum ArrayInitEvent<'a, 'p> {
+    Element {
+        expr: &'a AstExpr,
+        indices: &'p [usize],
+    },
+    MissingBraces {
+        first: &'a AstExpr,
+        last: &'a AstExpr,
+    },
+}
+
+pub fn walk_array_initializer<'a>(
+    ty: &AstType,
+    init: &'a AstExpr,
+    mut visit: impl FnMut(ArrayInitEvent<'a, '_>),
+) {
+    fn walk<'a>(
+        bounds: &[Option<usize>],
+        items: &mut &'a [AstExpr],
+        path: &mut Vec<usize>,
+        explicit: bool,
+        string_rows: bool,
+        visit: &mut impl FnMut(ArrayInitEvent<'a, '_>),
+    ) {
+        let mut index = 0;
+        while let Some(item) = items.first() {
+            if let AstExprData::DesignatedInit { designators, expr } = &item.data {
+                if !explicit {
+                    break;
+                }
+                let [AstDesignator::Index(key)] = designators.as_slice() else {
+                    break;
+                };
+                let AstExprData::Int(key) = key.data else {
+                    break;
+                };
+                let Ok(key) = usize::try_from(key) else {
+                    break;
+                };
+                if bounds[0].is_some_and(|n| key >= n)
+                    || (bounds.len() > 1
+                        && !matches!(expr.data, AstExprData::InitList(_))
+                        && !(string_rows
+                            && bounds.len() == 2
+                            && matches!(expr.data, AstExprData::String(_))))
+                {
+                    break;
+                }
+                *items = &items[1..];
+                index = key + 1;
+                continue;
+            }
+            if bounds[0].is_some_and(|n| index >= n) {
+                break;
+            }
+            path.push(index);
+            if bounds.len() == 1
+                || (string_rows && bounds.len() == 2 && matches!(item.data, AstExprData::String(_)))
+            {
+                visit(ArrayInitEvent::Element {
+                    expr: item,
+                    indices: path,
+                });
+                *items = &items[1..];
+            } else if let AstExprData::InitList(nested) = &item.data {
+                walk(
+                    &bounds[1..],
+                    &mut nested.as_slice(),
+                    path,
+                    true,
+                    string_rows,
+                    visit,
+                );
+                *items = &items[1..];
+            } else {
+                let before = *items;
+                walk(&bounds[1..], items, path, false, string_rows, visit);
+                if before.len() == items.len() {
+                    path.pop();
+                    break;
+                }
+                visit(ArrayInitEvent::MissingBraces {
+                    first: item,
+                    last: &before[before.len() - items.len() - 1],
+                });
+            }
+            path.pop();
+            index += 1;
+        }
+    }
+
+    let AstExprData::InitList(items) = &init.data else {
+        return;
+    };
+    let mut current = ty;
+    let mut bounds = Vec::new();
+    while current.is_array {
+        bounds.push((current.array_size > 0).then_some(current.array_size as usize));
+        let Some(element) = current.subtype.as_deref() else {
+            return;
+        };
+        current = element;
+    }
+    bounds.reverse();
+    if bounds.is_empty() || bounds[1..].contains(&None) {
+        return;
+    }
+    if bounds.len() > 1
+        && !current.is_pointer
+        && (current.is_struct || current.prim == TypePrim::Named)
+    {
+        return;
+    }
+    walk(
+        &bounds,
+        &mut items.as_slice(),
+        &mut Vec::new(),
+        true,
+        current.prim == TypePrim::Char && !current.is_pointer,
+        &mut visit,
+    );
+}
+
 // ─── Expression kinds ────────────────────────────────────────────────────────
 
 /// One link of a C99 designated-initializer designator chain:
@@ -553,6 +703,7 @@ pub enum AstExprKind {
     PropRef,
     MsgSend,
     FuncCall,
+    StructEquality,
     Unary,
     Binary,
     Assign,
@@ -580,6 +731,13 @@ pub enum AstExprKind {
     /// emits one per caught evaluation. The value is the last expression
     /// statement of the body.
     StmtExpr,
+    CheckedSequence,
+    WeakByrefRef,
+    /// The enclosing call must check the flag before consuming this argument.
+    CheckedCallArgument,
+    BorrowedCallArgument,
+    CheckedWeakByrefArgument,
+    CheckedDiscard,
     /// C11 `_Generic` generic selection (§6.5.1) — passed through to the C
     /// compiler, which selects the association by the controlling type.
     Generic,
@@ -801,7 +959,7 @@ pub struct AstArm {
 /// lowering (pattern crate), not in the grammar.
 #[derive(Debug, Clone)]
 pub enum AstPattern {
-    /// Compile-time constant or ObjC object literal.
+    /// Compile-time constant or Tuzo object literal.
     Const(Box<AstExpr>),
     /// Dangling comparison against the switch subject (`case > 10:`,
     /// `case > 0 && < 100:`). Binary nodes carry an empty-Ident left operand
@@ -811,7 +969,7 @@ pub enum AstPattern {
     Bind {
         ty: Box<AstType>,
         name: String,
-        name_span: Option<tuzo_cst::SourceSpan>,
+        name_span: Option<cst::SourceSpan>,
     },
 }
 
@@ -857,6 +1015,8 @@ pub enum AstStmtData {
     },
     ForIn {
         var: Box<AstExpr>,
+        binding_type: Option<Box<AstType>>,
+        name_span: Option<cst::SourceSpan>,
         collection: Box<AstExpr>,
         body: Box<AstStmt>,
     },
@@ -891,6 +1051,7 @@ pub enum AstStmtData {
         inputs: Vec<AstAsmOperand>,
         clobbers: Vec<String>,
         labels: Vec<String>,
+        goto_targets: Option<Vec<String>>,
     },
     Decl(AstDecl),
     /// C23 statement attributes. `statement: None` is an attribute-declaration
@@ -998,7 +1159,7 @@ pub enum AstDeclData {
         /// The declared name's own span, when the parser stamped one. An
         /// `autotype` ivar is gone from the type after deduction, and the
         /// editor's `*` inlay needs the name, not the declaration's start.
-        name_span: Option<tuzo_cst::SourceSpan>,
+        name_span: Option<cst::SourceSpan>,
         ivar_type: Option<Box<AstType>>,
         is_weak: bool,
         /// Default-value expression from the declaration (`autotype _value = 41;`).
@@ -1022,9 +1183,12 @@ pub enum AstDeclData {
         func_sym: Option<String>,
         return_type: Option<Box<AstType>>,
         params: Option<Box<CstParam>>,
+        param_array_bounds: Vec<(usize, AstExpr)>,
         body: Option<Box<AstStmt>>,
         has_variadic: bool,
         is_static: bool,
+        is_inline: bool,
+        is_extern: bool,
         name_line: usize,
         name_col: usize,
         /// Trailing `throws` / `throws(T)` annotation from the declaration.
@@ -1039,7 +1203,7 @@ pub enum AstDeclData {
         async_marker: bool,
     },
     Variable {
-        name_span: Option<tuzo_cst::SourceSpan>,
+        name_span: Option<cst::SourceSpan>,
         var_type: Option<Box<AstType>>,
         init: Option<Box<AstExpr>>,
         is_static: bool,
@@ -1055,7 +1219,7 @@ pub enum AstDeclData {
     Typedef {
         aliased_type: Option<Box<AstType>>,
         struct_fields: Vec<AstDecl>,
-        alias_span: Option<tuzo_cst::SourceSpan>,
+        alias_span: Option<cst::SourceSpan>,
     },
     Aggregate {
         fields: Vec<AstDecl>,
@@ -1090,12 +1254,12 @@ pub enum AstDeclData {
     /// A `@protocol P <Parents>` declaration. Carries what the codegen needs
     /// to emit the static `NPProtocol` metadata (D5.2,
     /// docs/plans/categories_protocol_plan.md): parent names, required/optional
-    /// selector names in declaration order. Compile-time only — methods keep
-    /// no param types here (the runtime query compares selector names).
+    /// selector names in declaration order, plus typed declarations for dispatch.
     Protocol {
         parents: Vec<String>,
         required_methods: Vec<String>,
         optional_methods: Vec<String>,
+        methods: Vec<AstDecl>,
     },
     Asm {
         is_volatile: bool,
@@ -1108,6 +1272,10 @@ pub enum AstDeclData {
     },
     /// A raw C line passed through verbatim (e.g. `#pragma mark - Foo`).
     RawLine(String),
+    StaticAssert {
+        text: String,
+        condition: Box<AstExpr>,
+    },
 }
 
 // ─── Translation unit ───────────────────────────────────────────────────────
@@ -1153,7 +1321,7 @@ pub struct AstNamespace {
     /// prefixed (`A::B` for `@namespace B` inside `@namespace A`).
     pub name: String,
     /// Extent of the whole block — the `@namespace` line through
-    /// `@endnamespace` — in the shape [`AstDecl`] uses (1-based line, end
+    /// `@endns` — in the shape [`AstDecl`] uses (1-based line, end
     /// exclusive; see `docs/plans/source_locations_debug_lsp_plan.md`).
     pub line: usize,
     pub col: usize,

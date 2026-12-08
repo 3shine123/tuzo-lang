@@ -115,6 +115,7 @@ int y = @await [f compute:2];       // 形态 C：@await 调用表达式 → 糖
 2. **体内 await 对账**：上表三条 error（async 无 await / await 无 async / 无 async 修饰的 NPTask 方法含 await），在 `tuzo_async::check_unit` 原对账表位置实现——它独占"体内是否含 @await"分析且跑在 desugar 之前。
 3. **调度泵归属**：hosted 模式下"语句位"是唯一入口信号——语句位的 async 调用与语句位 `[t start];` 在 desugar 期降为 `tuzo_task_await(...)`（`crates/async`：`drive_entry_call` 与 `lower_task_starts_expr(drive=true)`），在**调用点**驱动到完成；**`-ffreestanding` 下绝不隐式驱动**——见 §runtime 层。
    **明确不做"main 退出兜底泵"**：ARC 的 scope-end release 排在函数收尾，兜底泵必然晚于它——任务会在已释放的 receiver 上运行（实测 `tuzo_async_state_runAll` EXC_BAD_ACCESS）。语句位驱动天然早于 release，是唯一安全的入口位置。
+4. **`async int main`（hosted 入口）**：`async int main(void)` / `async int main(int argc, char **argv)`（`char *argv[]` 等价）由编译器在同步 C 入口内驱动根任务到完成，并以根任务的 `int` 结果作为退出码；argc/argv 按值复制进根任务帧（宿主存储活到进程结束，不深拷贝）。这也是语句位驱动之外的唯一入口特例，不是"main 退出兜底泵"。freestanding 明确拒绝 async 入口；重复 `main` 定义在合成任何状态函数前由前端报两条源位置诊断，跨 TU 重复仍按链接期重复符号拒绝。详见 `docs/plans/async_semantics_v1.md` §2.1 与 `docs/plans/architecture.md` §1.1。
 
 ## runtime 机制层（`include/tuzo/runtime.h` / `runtime.c` / `runtime_freestanding.c`）
 

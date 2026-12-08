@@ -1,0 +1,22 @@
+#ifndef TUZO_FOUNDATION_NPSTRIDE_HTU
+#define TUZO_FOUNDATION_NPSTRIDE_HTU
+
+#import <Foundation/NPNumber.htu>
+
+@interface NPStride : NPObject {
+    long long _start;
+    long long _step;
+    unsigned long long _lastIndex;
+    BOOL _empty;
+}
+
++ (NPStride *)from:(long long)start to:(long long)end by:(long long)step;
++ (NPStride *)from:(long long)start through:(long long)end by:(long long)step;
++ (NPStride *)strideFrom:(long long)start end:(long long)end by:(long long)step inclusive:(BOOL)inclusive;
+- (BOOL)strideHasIndex:(unsigned long long)index;
+- (long long)longLongAtIndex:(unsigned long long)index;
+- (NPNumber *)strideObjectAtIndex:(unsigned long long)index;
+
+@end
+
+#endif

@@ -23,8 +23,24 @@ _Pragma("pack(pop)")
 
 struct Unfacked { char tag; int value; };
 
+#pragma pack(push, 1)
+typedef struct { char tag; struct Unfacked payload; } PackedNested;
+#pragma pack(pop)
+
 int main(void) {
     _Pragma("clang diagnostic push")
+
+    struct Packed packed = {'a', 42};
+    struct Unfacked natural = {'b', 43};
+    PackedNested nested = {'c', {'d', 44}};
+    if (_Alignof(struct Packed) != 1 || _Alignof(struct Unfacked) != 4 ||
+        sizeof(PackedNested) != 9 ||
+        (unsigned long)&packed.value - (unsigned long)&packed != 1 ||
+        (unsigned long)&natural.value - (unsigned long)&natural != 4 ||
+        (unsigned long)&nested.payload - (unsigned long)&nested != 1 ||
+        packed.value != 42 || nested.payload.value != 44) {
+        return 1;
+    }
 
     printf("Packed=%d Unfacked=%d\n",
            (int)sizeof(struct Packed), (int)sizeof(struct Unfacked));

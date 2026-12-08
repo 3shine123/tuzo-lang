@@ -1,9 +1,9 @@
 //! End-to-end checker coverage for Block signatures using real Tuzo source.
 
+use cst::Severity;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tuzo_cst::Severity;
 use tuzoc::pipeline::Pipeline;
 
 static CWD_LOCK: Mutex<()> = Mutex::new(());

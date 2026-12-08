@@ -13,7 +13,7 @@
 //! (`packed`/`aligned`) do change observable behavior and are also consumed by
 //! the layout engine.
 
-use tuzo_cst::{CstAttribute, CstAttributeGroup, CstAttributeToken, SourceSpan};
+use cst::{CstAttribute, CstAttributeGroup, CstAttributeToken, SourceSpan};
 
 /// What an attribute means, independent of how it is spelled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

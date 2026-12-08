@@ -13,6 +13,7 @@ types {
   type %t5 = c_ulong
   type %t6 = c_char
   type %t7 = c_longdouble
+  type %t8 = c_float
 }
 
 function @f0 "mix" (%v0: %t1, %v1: %t2, %v2: %t3) -> %t1 {
@@ -32,6 +33,10 @@ function @f0 "mix" (%v0: %t1, %v1: %t2, %v2: %t3) -> %t1 {
     %v15 = align.of %t6 to %t5
     %v16 = size.of %t7 to %t5
     %v17 = fneg %v2 : %t3
+    %v18 = float.const %t3, 1e-10
+    %v19 = float.const %t8, 1e-20
+    %v20 = float.const %t3, 0.0
+    %v21 = fneg %v20 : %t3
     return %v4
   }
 }
@@ -44,7 +49,10 @@ fn module() -> tuir::Module {
 #[test]
 fn lowers_c1_scalars_to_llvm() {
     let ir = emit_llvm_ir(&module(), Some("arm64-apple-darwin")).unwrap();
-    assert!(ir.contains("target triple = \"arm64-apple-darwin\""), "{ir}");
+    assert!(
+        ir.contains("target triple = \"arm64-apple-darwin\""),
+        "{ir}"
+    );
     assert!(ir.contains("add nsw i32"), "{ir}");
     assert!(ir.contains("add i32 -7, 0"), "{ir}");
     assert!(ir.contains("udiv i32"), "{ir}");
@@ -59,6 +67,13 @@ fn lowers_c1_scalars_to_llvm() {
     assert!(ir.contains("add i64 8, 0"), "{ir}");
     assert!(ir.contains("add i64 1, 0"), "{ir}");
     assert!(ir.contains("fneg double"), "{ir}");
+    assert!(
+        ir.contains("bitcast i64 4457293557087583675 to double"),
+        "{ir}"
+    );
+    assert!(ir.contains("bitcast i32 507307272 to float"), "{ir}");
+    assert!(ir.contains("%v20 = bitcast i64 0 to double"), "{ir}");
+    assert!(ir.contains("%v21 = fneg double %v20"), "{ir}");
 }
 
 #[test]
@@ -96,11 +111,9 @@ function @f0 "size" () -> %t2 {
     let ir = emit_llvm_ir(&module, Some("x86_64-apple-darwin")).unwrap();
     assert!(ir.contains("add i64 16, 0"), "{ir}");
 
-    let value_use = MIX.replace("type %t7 = c_longdouble", "type %t7 = c_longdouble")
-        .replace(
-            "%v16 = size.of %t7 to %t5",
-            "%v16 = fp.convert %v2 to %t7",
-        );
+    let value_use = MIX
+        .replace("type %t7 = c_longdouble", "type %t7 = c_longdouble")
+        .replace("%v16 = size.of %t7 to %t5", "%v16 = fp.convert %v2 to %t7");
     let module = parse_text(&value_use).unwrap().module;
     let error = emit_llvm_ir(&module, Some("x86_64-apple-darwin")).unwrap_err();
     assert!(error.contains("c_longdouble"), "{error}");
@@ -108,10 +121,9 @@ function @f0 "size" () -> %t2 {
 }
 
 #[test]
-fn extern_bool_abi_is_rejected() {
+fn extern_bool_uses_darwin_abi() {
     let mut module = tuir::Module::new("abi");
     let bool_ty = module.add_type(tuir::Type::Bool);
-    let int_ty = module.add_type(tuir::Type::CInt);
     module.functions.push(tuir::Function {
         external: Some(tuir::ExternalSymbol {
             domain: "c".into(),
@@ -122,15 +134,20 @@ fn extern_bool_abi_is_rejected() {
         name: "flag".into(),
         signature: tuir::FunctionType {
             params: vec![bool_ty],
-            result: int_ty,
+            result: bool_ty,
+            result_ownership: tuir::ResultOwnership::Unspecified,
             variadic: false,
         },
         params: vec![],
         blocks: vec![],
         origin: None,
     });
-    let error = emit_llvm_ir(&module, Some("arm64-apple-darwin")).unwrap_err();
-    assert!(error.contains("external"), "{error}");
+    for triple in ["arm64-apple-darwin", "x86_64-apple-darwin"] {
+        let ir = emit_llvm_ir(&module, Some(triple)).unwrap();
+        assert!(ir.contains("declare zeroext i1 @flag(i1 zeroext)"), "{ir}");
+    }
+    let error = emit_llvm_ir(&module, None).unwrap_err();
+    assert!(error.contains("explicit target"), "{error}");
 }
 
 const ORACLE_TUIR: &str = r#"tuir 0.2
@@ -199,7 +216,10 @@ function @f0 "c1_mix" (%v0: %t1, %v1: %t2, %v2: %t3) -> %t1 {
 #[test]
 fn c1_executes_like_a_handwritten_c_oracle() {
     let compiler = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
-    match std::process::Command::new(&compiler).arg("--version").output() {
+    match std::process::Command::new(&compiler)
+        .arg("--version")
+        .output()
+    {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             eprintln!("skipping C1 oracle test: clang is unavailable");
             return;

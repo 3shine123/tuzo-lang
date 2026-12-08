@@ -1,6 +1,6 @@
-use tuzo_ast::*;
-use tuzo_cst::*;
-use tuzo_symbol::symbol::*;
+use ::ast::*;
+use ::cst::*;
+use ::symbol::*;
 
 pub struct Elaborator {
     pub symtab: Option<SymbolTable>,
@@ -9,6 +9,10 @@ pub struct Elaborator {
     pub has_error: bool,
     pub err_msg: String,
     pub ns_prefix: String,
+    enum_names: std::collections::HashMap<String, String>,
+    enum_tags: std::collections::HashSet<String>,
+    local_enum_tags: Vec<std::collections::HashSet<String>>,
+    active_type_aliases: std::collections::HashSet<String>,
     /// The `@namespace` blocks seen while flattening, in source order (see
     /// [`AstNamespace`]). They are the one thing flattening drops: a namespace's
     /// members become top-level declarations, the block itself is recorded here
@@ -35,6 +39,10 @@ impl Elaborator {
             has_error: false,
             err_msg: String::new(),
             ns_prefix: String::new(),
+            enum_names: std::collections::HashMap::new(),
+            enum_tags: std::collections::HashSet::new(),
+            local_enum_tags: Vec::new(),
+            active_type_aliases: std::collections::HashSet::new(),
             namespaces: Vec::new(),
             usings: Vec::new(),
             verbose: false,
@@ -51,10 +59,12 @@ impl Elaborator {
 
     fn push_local_scope(&mut self) {
         self.local_types.push(std::collections::HashMap::new());
+        self.local_enum_tags.push(std::collections::HashSet::new());
     }
 
     fn pop_local_scope(&mut self) {
         self.local_types.pop();
+        self.local_enum_tags.pop();
     }
 
     /// Record a locally-declared variable's type into the innermost scope.
@@ -219,6 +229,8 @@ impl Elaborator {
         at.is_function_type = ct.is_function_type;
         at.is_unsigned = ct.is_unsigned;
         at.is_complex = ct.is_complex;
+        at.is_long_double = ct.is_long_double;
+        at.is_tuzo_bool = ct.is_tuzo_bool;
         at.is_atomic = ct.is_atomic;
         at.is_atomic_type = ct.is_atomic_type;
         at.is_array = ct.is_array;
@@ -226,7 +238,27 @@ impl Elaborator {
         at.array_size = ct.array_size;
         at.tag = ct.tag;
         at.array_size_name = ct.array_size_name.clone();
+        at.array_bound = ct
+            .array_bound
+            .as_deref()
+            .and_then(|bound| self.convert_expr(bound))
+            .map(Box::new);
         at.name = ct.name.clone();
+        if ct.tag == TagKind::Enum {
+            if let Some(name) = &ct.name {
+                if !self.local_enum_tags.iter().any(|tags| tags.contains(name)) {
+                    let mut scope = self.ns_prefix.trim_end_matches("::");
+                    while !scope.is_empty() {
+                        let qualified = format!("{scope}::{name}");
+                        if self.enum_tags.contains(&qualified) {
+                            at.name = Some(qualified);
+                            break;
+                        }
+                        scope = scope.rsplit_once("::").map_or("", |(parent, _)| parent);
+                    }
+                }
+            }
+        }
         at.block_name = ct.block_name.clone();
         at.subtype = ct
             .subtype
@@ -268,6 +300,46 @@ impl Elaborator {
         at.is_bitint = ct.is_bitint;
         at.bitint_width = ct.bitint_width;
         at.bitint_width_text = ct.bitint_width_text.clone();
+        at.typeof_type = ct
+            .typeof_type
+            .as_deref()
+            .and_then(|ty| self.convert_type(ty))
+            .map(Box::new);
+        at.typeof_expr = ct
+            .typeof_expr
+            .as_deref()
+            .and_then(|expr| self.convert_expr(expr))
+            .map(Box::new);
+        at.typeof_unqual = ct.typeof_unqual;
+        if ct.prim == TypePrim::Named && ct.subtype.is_none() {
+            if let Some(name) = ct.name.as_deref() {
+                let target = self
+                    .symtab
+                    .as_ref()
+                    .and_then(|st| st.find_using(name))
+                    .filter(|entry| entry.fqn.contains('<') && !entry.fqn.starts_with("id<"))
+                    .and_then(|entry| entry.target_type.clone());
+                if let Some(target) = target {
+                    if !self.active_type_aliases.insert(name.to_owned()) {
+                        self.has_error = true;
+                        self.err_msg = format!("cyclic @using type alias `{name}`");
+                        return None;
+                    }
+                    let resolved = self.convert_type(&target);
+                    self.active_type_aliases.remove(name);
+                    let mut resolved = resolved?;
+                    resolved.is_const |= at.is_const;
+                    resolved.is_volatile |= at.is_volatile;
+                    resolved.is_restrict |= at.is_restrict;
+                    resolved.is_atomic |= at.is_atomic;
+                    if at.nulls != Nullability::Unspecified {
+                        resolved.nulls = at.nulls;
+                    }
+                    resolved.next = at.next;
+                    return Some(resolved);
+                }
+            }
+        }
         // Resolve class/protocol refs from symbol table (like C's convert_type_node)
         if let Some(ref st) = self.symtab {
             let raw_name = at.name.clone();
@@ -347,7 +419,7 @@ impl Elaborator {
         Some(at)
     }
 
-    fn convert_expr(&mut self, ce: &CstExpr) -> Option<AstExpr> {
+    pub fn convert_expr(&mut self, ce: &CstExpr) -> Option<AstExpr> {
         let line = ce.line;
         let col = ce.col;
         // The CST node's own end. Named separately because the arms below arm
@@ -416,7 +488,11 @@ impl Elaborator {
             },
             CstExprData::Float(val) => AstExpr {
                 kind: AstExprKind::Float,
-                expr_type: ce.expr_type.as_ref().and_then(|t| self.convert_type(t)).map(Box::new),
+                expr_type: ce
+                    .expr_type
+                    .as_ref()
+                    .and_then(|t| self.convert_type(t))
+                    .map(Box::new),
                 line,
                 col,
                 data: AstExprData::Float(*val),
@@ -425,7 +501,11 @@ impl Elaborator {
             },
             CstExprData::FloatRaw(raw) => AstExpr {
                 kind: AstExprKind::Float,
-                expr_type: None,
+                expr_type: ce
+                    .expr_type
+                    .as_ref()
+                    .and_then(|t| self.convert_type(t))
+                    .map(Box::new),
                 line,
                 col,
                 data: AstExprData::FloatRaw(raw.clone()),
@@ -643,7 +723,7 @@ impl Elaborator {
                 // `a = b != c`.
                 let inner = self.convert_expr(e).unwrap_or_else(make_int_expr);
                 AstExpr {
-                    kind: tuzo_ast::AstExprKind::Paren,
+                    kind: ast::AstExprKind::Paren,
                     expr_type: inner.expr_type.clone(),
                     line: e.line,
                     col: e.col,
@@ -702,6 +782,9 @@ impl Elaborator {
                             if st.find_class(&base_fqn).is_some() {
                                 is_class_method = true;
                                 Some(format!("{}{}", base_fqn, args_part))
+                            } else if st.find_class(base_name).is_some() {
+                                is_class_method = true;
+                                Some(name.clone())
                             } else {
                                 None
                             }
@@ -750,7 +833,11 @@ impl Elaborator {
                             // Use the resolved class name (with namespace prefix) for the receiver
                             AstExpr {
                                 kind: AstExprKind::VarRef,
-                                expr_type: None,
+                                expr_type: receiver
+                                    .expr_type
+                                    .as_deref()
+                                    .and_then(|ty| self.convert_type(ty))
+                                    .map(Box::new),
                                 line,
                                 col,
                                 data: AstExprData::VarRef {
@@ -885,8 +972,22 @@ impl Elaborator {
                     // "result" (probe-verified silent miscompile). Invert it: a
                     // plain name goes down the name/symbol path below, anything
                     // else keeps its callee.
-                    let callee_is_plain_name = matches!(callee.data, CstExprData::Ident(_))
-                        && matches!(ce.data, AstExprData::VarRef { .. });
+                    let mut designator = ce;
+                    while let AstExprData::Paren(inner) = &designator.data {
+                        designator = inner;
+                    }
+                    let named_function = match &designator.data {
+                        AstExprData::VarRef { name, .. } => self
+                            .symtab
+                            .as_ref()
+                            .filter(|_| self.lookup_local_type(name).is_none())
+                            .and_then(|st| st.lookup(name))
+                            .filter(|s| s.kind == SymbolKind::Function)
+                            .map(|s| s.name.clone()),
+                        _ => None,
+                    };
+                    let callee_is_plain_name =
+                        matches!(ce.data, AstExprData::VarRef { .. }) || named_function.is_some();
                     if !callee_is_plain_name {
                         // Keep the callee so codegen emits the call instead of
                         // dropping it.
@@ -905,23 +1006,17 @@ impl Elaborator {
                             end_col: cst_end.1,
                         }
                     } else {
-                        let name = match &ce.data {
+                        let name = match &designator.data {
                             AstExprData::VarRef { name, .. } => name.clone(),
                             _ => name,
                         };
-                        let func_sym = self
-                            .symtab
-                            .as_ref()
-                            .and_then(|st| st.lookup(&name))
-                            .filter(|s| s.kind == SymbolKind::Function)
-                            .map(|s| s.name.clone());
                         AstExpr {
                             kind: AstExprKind::FuncCall,
                             expr_type: None,
                             line,
                             col,
                             data: AstExprData::FuncCall {
-                                func: func_sym,
+                                func: named_function,
                                 name,
                                 callee: None,
                                 args: args_list,
@@ -1428,8 +1523,6 @@ impl Elaborator {
         if let Some(ivar_ref) = self.convert_ivar_ref(line, col, end_line, end_col, name) {
             return Some(ivar_ref);
         }
-        // Local names shadow free functions. Otherwise resolve functions from
-        // the enclosing namespace before falling back to the global spelling.
         let mut resolved = name.to_string();
         if !self
             .local_types
@@ -1437,19 +1530,40 @@ impl Elaborator {
             .rev()
             .any(|scope| scope.contains_key(name))
         {
-            if let Some(st) = &self.symtab {
-                let scoped = self.decl_name(name);
-                if st
-                    .lookup(&scoped)
-                    .is_some_and(|s| s.kind == SymbolKind::Function)
-                {
-                    resolved = scoped;
+            let mut scope = self.ns_prefix.trim_end_matches("::");
+            while !scope.is_empty() {
+                if let Some(member) = self.enum_names.get(&format!("{scope}::{name}")) {
+                    resolved.clone_from(member);
+                    break;
+                }
+                scope = scope.rsplit_once("::").map_or("", |(parent, _)| parent);
+            }
+            if let Some(member) = self.enum_names.get(&resolved) {
+                resolved.clone_from(member);
+            }
+            if resolved == name {
+                if let Some(st) = &self.symtab {
+                    let scoped = self.decl_name(name);
+                    if st
+                        .lookup(&scoped)
+                        .is_some_and(|s| s.kind == SymbolKind::Function)
+                    {
+                        resolved = scoped;
+                    }
                 }
             }
         }
         let sym = self.symtab.as_ref().and_then(|st| st.lookup(&resolved));
+        let kind = if self
+            .lookup_local_type(name)
+            .is_some_and(|ty| ty.is_block_qual && ty.is_weak_qual)
+        {
+            AstExprKind::WeakByrefRef
+        } else {
+            AstExprKind::VarRef
+        };
         Some(AstExpr {
-            kind: AstExprKind::VarRef,
+            kind,
             expr_type: None,
             line,
             col,
@@ -1548,22 +1662,50 @@ impl Elaborator {
             },
             CstStmtData::ForIn {
                 var,
+                binding_type,
+                name_span,
                 collection,
                 body,
-            } => AstStmt {
-                kind: AstStmtKind::ForIn,
-                line,
-                col,
-                data: AstStmtData::ForIn {
-                    var: Box::new(self.convert_expr(var).unwrap_or_else(make_int_expr)),
-                    collection: Box::new(
-                        self.convert_expr(collection).unwrap_or_else(make_int_expr),
-                    ),
-                    body: Box::new(self.convert_stmt(body).unwrap_or_else(make_compound_stmt)),
-                },
-                end_line: cs.end_line,
-                end_col: cs.end_column,
-            },
+            } => {
+                let CstExprData::Ident(name) = &var.data else {
+                    unreachable!("for-in binding must be an identifier");
+                };
+                let collection = self.convert_expr(collection).unwrap_or_else(make_int_expr);
+                self.push_local_scope();
+                if let Some(ty) = binding_type {
+                    self.register_local_type(name, ty);
+                }
+                let body = self.convert_stmt(body).unwrap_or_else(make_compound_stmt);
+                self.pop_local_scope();
+                AstStmt {
+                    kind: AstStmtKind::ForIn,
+                    line,
+                    col,
+                    data: AstStmtData::ForIn {
+                        binding_type: binding_type
+                            .as_deref()
+                            .and_then(|t| self.convert_type(t))
+                            .map(Box::new),
+                        name_span: name_span.clone(),
+                        var: Box::new(AstExpr {
+                            kind: AstExprKind::VarRef,
+                            expr_type: None,
+                            line: var.line,
+                            col: var.col,
+                            end_line: var.end_line,
+                            end_col: var.end_col,
+                            data: AstExprData::VarRef {
+                                sym: None,
+                                name: name.clone(),
+                            },
+                        }),
+                        collection: Box::new(collection),
+                        body: Box::new(body),
+                    },
+                    end_line: cs.end_line,
+                    end_col: cs.end_column,
+                }
+            }
             CstStmtData::Do { body, cond } => AstStmt {
                 kind: AstStmtKind::Do,
                 line,
@@ -1871,6 +2013,7 @@ impl Elaborator {
                         inputs: conv(inputs),
                         clobbers: clobbers.clone(),
                         labels: labels.clone(),
+                        goto_targets: None,
                     },
                     end_line: cs.end_line,
                     end_col: cs.end_column,
@@ -1940,7 +2083,10 @@ impl Elaborator {
                 // (Top-level/static vars have no pushed scope → no-op.)
                 if let (Some(ref ty), Some(ref name)) = (effective_type.as_ref(), cd.name.as_ref())
                 {
-                    self.register_local_type(name, ty);
+                    let mut local_type = (*ty).clone();
+                    local_type.is_block_qual = *is_block_qual;
+                    local_type.is_weak_qual = *is_weak;
+                    self.register_local_type(name, &local_type);
                 }
                 let mut base_ad = AstDecl {
                     kind: AstDeclKind::Variable,
@@ -1969,67 +2115,57 @@ impl Elaborator {
                     end_line: cd.end_line,
                     end_col: cd.end_column,
                 };
-                // Build the next chain (comma-separated declarators) from cd.next
-                let base_type = effective_type.clone();
-                let mut chain_names: Vec<String> = Vec::new();
-                let mut chain_inits: Vec<Option<Box<CstExpr>>> = Vec::new();
-                let mut chain_origins = Vec::new();
-                {
-                    let mut cur = cd.next.as_ref();
-                    while let Some(ncd) = cur {
-                        chain_names.push(ncd.name.clone().unwrap_or_default());
-                        let span = match &ncd.data {
-                            CstDeclData::Variable { name_span, .. } => *name_span,
-                            _ => None,
-                        };
-                        chain_origins.push((
-                            ncd.line,
-                            ncd.column,
-                            ncd.end_line,
-                            ncd.end_column,
-                            span,
-                        ));
-                        chain_inits.push(match &ncd.data {
-                            CstDeclData::Variable { initializer, .. } => initializer.clone(),
-                            _ => None,
-                        });
-                        cur = ncd.next.as_ref();
+                let mut chain = Vec::new();
+                let mut current = cd.next.as_deref();
+                while let Some(declarator) = current {
+                    let CstDeclData::Variable {
+                        name_span,
+                        var_type,
+                        initializer,
+                        ..
+                    } = &declarator.data
+                    else {
+                        break;
+                    };
+                    let ty = var_type.as_deref().or(effective_type.as_deref());
+                    if let (Some(ty), Some(name)) = (ty, &declarator.name) {
+                        let mut local_type = ty.clone();
+                        local_type.is_block_qual = *is_block_qual;
+                        local_type.is_weak_qual = *is_weak;
+                        self.register_local_type(name, &local_type);
                     }
-                }
-                // Build the AstDecl chain by linking in reverse (last → first, then link to base)
-                let mut chain_head: Option<Box<AstDecl>> = None;
-                for i in (0..chain_names.len()).rev() {
-                    let next_type = base_type.clone();
-                    let n_init = chain_inits[i]
-                        .as_ref()
-                        .map(|i| Box::new(self.convert_expr(i).unwrap_or_else(make_int_expr)));
-                    let (line, col, end_line, end_col, name_span) = chain_origins[i];
-                    let ad = AstDecl {
+                    chain.push(AstDecl {
                         kind: AstDeclKind::Variable,
-                        line,
-                        col,
-                        name: Some(chain_names[i].clone()),
+                        line: declarator.line,
+                        col: declarator.column,
+                        name: declarator.name.clone(),
                         data: AstDeclData::Variable {
-                            name_span,
-                            var_type: next_type
-                                .as_ref()
-                                .and_then(|t| self.convert_type(t))
-                                .map(Box::new),
-                            init: n_init,
+                            name_span: *name_span,
+                            var_type: ty.and_then(|ty| self.convert_type(ty)).map(Box::new),
+                            init: initializer.as_ref().map(|i| {
+                                Box::new(self.convert_expr(i).unwrap_or_else(make_int_expr))
+                            }),
                             is_static: *is_static,
                             is_extern: *is_extern,
                             is_const: *is_const,
                             is_constexpr: *is_constexpr,
                             is_block_qual: *is_block_qual,
                             is_weak: *is_weak,
-                            next: chain_head.take(),
+                            next: None,
                         },
                         attributes: cd.attributes.clone(),
                         std_attributes: cd.std_attributes.clone(),
-                        end_line,
-                        end_col,
-                    };
-                    chain_head = Some(Box::new(ad));
+                        end_line: declarator.end_line,
+                        end_col: declarator.end_column,
+                    });
+                    current = declarator.next.as_deref();
+                }
+                let mut chain_head = None;
+                for mut declarator in chain.into_iter().rev() {
+                    if let AstDeclData::Variable { next, .. } = &mut declarator.data {
+                        *next = chain_head;
+                    }
+                    chain_head = Some(Box::new(declarator));
                 }
                 if let AstDeclData::Variable { ref mut next, .. } = base_ad.data {
                     *next = chain_head;
@@ -2044,6 +2180,8 @@ impl Elaborator {
                 throws,
                 async_marker,
                 is_static,
+                is_inline,
+                is_extern,
                 name_line,
                 name_column,
                 ..
@@ -2053,18 +2191,37 @@ impl Elaborator {
                     .as_ref()
                     .and_then(|n| self.symtab.as_ref()?.lookup(n))
                     .map(|s| s.name.clone());
+                let mut param_array_bounds = Vec::new();
                 let converted_body = body.as_ref().map(|b| {
                     self.push_local_scope();
-                    // Register the function's parameter types into the local scope
-                    // before converting the body, so dot-expr resolution can use them.
-                    let mut p = params.as_ref().map(|p| &**p);
+                    let mut p = params.as_deref();
+                    let mut index = 0;
                     while let Some(param) = p {
-                        if let Some(ref name) = param.name {
-                            if let Some(ref pt) = param.par_type {
-                                self.register_local_type(name, pt);
+                        if let Some(ty) = param.par_type.as_deref() {
+                            let mut dimensions = Vec::new();
+                            let mut array = if ty.is_pointer && !ty.is_array {
+                                ty.subtype.as_deref()
+                            } else {
+                                Some(ty)
+                            };
+                            while let Some(node) = array.filter(|node| node.is_array) {
+                                dimensions.push(node.array_bound.as_deref());
+                                array = node.subtype.as_deref();
                             }
+                            if !ty.is_array {
+                                dimensions.push(ty.adjusted_param_array_bound.as_deref());
+                            }
+                            for bound in dimensions.into_iter().rev().flatten() {
+                                if let Some(bound) = self.convert_expr(bound) {
+                                    param_array_bounds.push((index, bound));
+                                }
+                            }
+                            if let Some(name) = &param.name {
+                                self.register_local_type(name, ty);
+                            }
+                            index += 1;
                         }
-                        p = param.next.as_ref().map(|n| &**n);
+                        p = param.next.as_deref();
                     }
                     let ast = self.convert_stmt(b);
                     self.pop_local_scope();
@@ -2083,8 +2240,11 @@ impl Elaborator {
                             .map(Box::new),
                         params: params.clone(),
                         body: converted_body.and_then(|b| b.map(Box::new)),
+                        param_array_bounds,
                         has_variadic: *has_variadic,
                         is_static: *is_static,
+                        is_inline: *is_inline,
+                        is_extern: *is_extern,
                         name_line: *name_line,
                         name_col: *name_column,
                         throws: throws
@@ -2340,8 +2500,12 @@ impl Elaborator {
                         ivar_sym,
                         name_span: *name_span,
                         ivar_type: ivar_type
-                            .as_ref()
-                            .and_then(|t| self.convert_type(t))
+                            .as_deref()
+                            .and_then(|ty| {
+                                let mut ty = ty.clone();
+                                Self::resolve_cst_type_name(&mut ty, &self.ns_prefix, &self.symtab);
+                                self.convert_type(&ty)
+                            })
                             .map(Box::new),
                         is_weak: *is_weak,
                         initializer: converted_init,
@@ -2470,29 +2634,66 @@ impl Elaborator {
                 underlying_col,
                 underlying_end_line,
                 underlying_end_col,
-            } => AstDecl {
-                kind: AstDeclKind::Enum,
-                line,
-                col,
-                name: cd.name.clone(),
-                data: AstDeclData::Enum {
-                    members: members.clone(),
-                    values: values.iter().filter_map(|v| self.convert_expr(v)).collect(),
-                    member_std_attributes: member_std_attributes.clone(),
-                    underlying: underlying
-                        .as_ref()
-                        .and_then(|t| self.convert_type(t))
-                        .map(Box::new),
-                    underlying_line: *underlying_line,
-                    underlying_col: *underlying_col,
-                    underlying_end_line: *underlying_end_line,
-                    underlying_end_col: *underlying_end_col,
-                },
-                attributes: cd.attributes.clone(),
-                std_attributes: cd.std_attributes.clone(),
-                end_line: cd.end_line,
-                end_col: cd.end_column,
-            },
+            } => {
+                let in_namespace = !self.ns_prefix.is_empty() && self.local_types.is_empty();
+                let tag_name = cd.name.as_ref().map(|tag| {
+                    if let Some(tags) = self.local_enum_tags.last_mut() {
+                        tags.insert(tag.clone());
+                    }
+                    if in_namespace {
+                        let qualified = self.decl_name(tag);
+                        self.enum_tags.insert(qualified.clone());
+                        qualified
+                    } else {
+                        tag.clone()
+                    }
+                });
+                let mut resolved_members = Vec::with_capacity(members.len());
+                let mut resolved_values = Vec::with_capacity(values.len());
+                for (member, value) in members.iter().zip(values) {
+                    resolved_values.extend(self.convert_expr(value));
+                    let resolved = if in_namespace {
+                        let qualified = self.decl_name(member);
+                        self.enum_names.insert(qualified.clone(), qualified.clone());
+                        // Clang SemaDecl.cpp ActOnEnumConstant preserves enum and enclosing scope lookup.
+                        if let Some(tag) = &cd.name {
+                            self.enum_names.insert(
+                                format!("{}{tag}::{member}", self.ns_prefix),
+                                qualified.clone(),
+                            );
+                        }
+                        qualified
+                    } else {
+                        let int = CstType::new(TypePrim::Int);
+                        self.register_local_type(member, underlying.as_deref().unwrap_or(&int));
+                        member.clone()
+                    };
+                    resolved_members.push(resolved);
+                }
+                AstDecl {
+                    kind: AstDeclKind::Enum,
+                    line,
+                    col,
+                    name: tag_name,
+                    data: AstDeclData::Enum {
+                        members: resolved_members,
+                        values: resolved_values,
+                        member_std_attributes: member_std_attributes.clone(),
+                        underlying: underlying
+                            .as_ref()
+                            .and_then(|t| self.convert_type(t))
+                            .map(Box::new),
+                        underlying_line: *underlying_line,
+                        underlying_col: *underlying_col,
+                        underlying_end_line: *underlying_end_line,
+                        underlying_end_col: *underlying_end_col,
+                    },
+                    attributes: cd.attributes.clone(),
+                    std_attributes: cd.std_attributes.clone(),
+                    end_line: cd.end_line,
+                    end_col: cd.end_column,
+                }
+            }
             CstDeclData::Namespace(decls) => {
                 let mut ast_decls = Vec::new();
                 for d in decls {
@@ -2553,6 +2754,20 @@ impl Elaborator {
                     end_col: cd.end_column,
                 }
             }
+            CstDeclData::StaticAssert { text, condition } => AstDecl {
+                kind: AstDeclKind::RawLine,
+                line,
+                col,
+                name: None,
+                data: AstDeclData::StaticAssert {
+                    text: text.clone(),
+                    condition: Box::new(self.convert_expr(condition)?),
+                },
+                attributes: Vec::new(),
+                std_attributes: Vec::new(),
+                end_line: cd.end_line,
+                end_col: cd.end_column,
+            },
             CstDeclData::RawLine(text) => AstDecl {
                 kind: AstDeclKind::RawLine,
                 line,
@@ -2578,7 +2793,9 @@ impl Elaborator {
                     end_col: cd.end_column,
                 }
             }
-            CstDeclData::ProtocolData { ref protocols, .. } => {
+            CstDeclData::ProtocolData {
+                protocols, methods, ..
+            } => {
                 // Preserve protocol declarations into the AST so codegen can
                 // emit the static NPProtocol metadata (D5.2). The binder has
                 // already recorded required/optional on the symbol for the
@@ -2595,7 +2812,7 @@ impl Elaborator {
                     .and_then(|st| st.find_protocol(cd.name.as_deref().unwrap_or("")))
                 {
                     Some(sym) => match &sym.data {
-                        tuzo_symbol::SymbolData::Protocol {
+                        symbol::SymbolData::Protocol {
                             required_methods,
                             optional_methods,
                             ..
@@ -2613,6 +2830,10 @@ impl Elaborator {
                         parents: protocols.clone(),
                         required_methods: req,
                         optional_methods: opt,
+                        methods: methods
+                            .iter()
+                            .filter_map(|m| self.convert_decl(m))
+                            .collect(),
                     },
                     attributes: Vec::new(),
                     std_attributes: cd.std_attributes.clone(),
@@ -2650,7 +2871,7 @@ impl Elaborator {
                 self.ns_prefix = old;
                 return;
             }
-            CstDeclData::Using { fqn, alias } => {
+            CstDeclData::Using { fqn, alias, .. } => {
                 // `@using` is handled by the binder (it resolves the name and
                 // checks it for conflicts); nothing about it changes the
                 // namespace prefix or becomes an AST declaration. Record the

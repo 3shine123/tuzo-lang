@@ -4,8 +4,11 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 
+[features]
+in-process-llvm = []
+
 [dependencies]
 tuir = { path = "../tuir" }
 
 [dev-dependencies]
-tuzo-c-backend = { path = "../tuir_backend" }
+c-backend = { package = "tuzo-c-backend", path = "../tuir_backend" }

@@ -25,7 +25,7 @@
 **非对象条目拒绝**（负例 `tests/negative/dict_illegal_entry.tuzo`）：
 
 ```
-illegal type 'int' in a dictionary literal — keys and values must be Objective-C objects
+illegal type 'int' in a dictionary literal — keys and values must be Tuzo objects
 ```
 
 对齐 ObjC 的 "collection element of type 'int' is not an Objective-C object"；裸标量发进 `tuzo_dictionary_create` 的 vararg 会编译通过、运行期读垃圾。checker 逐**键与值**都检查（这一段修复同时让字面量内层的 `@(expr)` 装箱能触发改写）。

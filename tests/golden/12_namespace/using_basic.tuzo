@@ -17,7 +17,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 @using Game::Player;
 

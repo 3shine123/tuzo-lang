@@ -289,6 +289,26 @@ static uint32_t *np_str_bytes_to_cps(const unsigned char *b, size_t len,
     return cps;
 }
 
+#ifdef __TUZO_LLVM__
+static NPString *np_string_literals[256];
+static size_t np_string_literal_count;
+
+__attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
+    @noarc {
+        if (!text) text = "";
+        for (size_t i = 0; i < np_string_literal_count; ++i) {
+            NPString *literal = np_string_literals[i];
+            if (strcmp([literal UTF8String], text) == 0) return literal;
+        }
+        NPString *literal = [[NPString alloc] initWithUTF8String:text];
+        if (!literal) return NULL;
+        if (np_string_literal_count == 256) return tuzo_autorelease(literal);
+        np_string_literals[np_string_literal_count++] = literal;
+        return literal;
+    }
+}
+#endif
+
 @implementation NPString
 
 - (NPString *)initWithUTF8String:(const char *)cstr {

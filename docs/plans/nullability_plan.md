@@ -159,7 +159,7 @@ ObjC 那两个标记是**宏**，内部是 `_Pragma("clang assume_nonnull begin"
 
 ### 5.4 无字符串歧义（已核实）
 
-`@end` / `@endnamespace` 能共存，是因为 lexer 是**全串精确匹配**而非前缀匹配：
+`@end` / `@endns` 能共存，是因为 lexer 是**全串精确匹配**而非前缀匹配：
 
 ```rust
 // crates/lexer/src/lexer.rs:144

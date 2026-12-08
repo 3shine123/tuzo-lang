@@ -2,27 +2,27 @@
 // for every variable declaration (recursing into function bodies).
 use tuzo_parser::Parser;
 
-fn stmt_body(body: &Option<Box<tuzo_cst::CstStmt>>) -> Vec<&tuzo_cst::CstStmt> {
+fn stmt_body(body: &Option<Box<cst::CstStmt>>) -> Vec<&cst::CstStmt> {
     match body.as_deref() {
-        Some(tuzo_cst::CstStmt {
-            data: tuzo_cst::CstStmtData::Compound(inner),
+        Some(cst::CstStmt {
+            data: cst::CstStmtData::Compound(inner),
             ..
         }) => inner.iter().collect(),
         _ => Vec::new(),
     }
 }
 
-fn print_decl(d: &tuzo_cst::CstDecl, depth: usize) {
+fn print_decl(d: &cst::CstDecl, depth: usize) {
     let pad = "  ".repeat(depth);
     match &d.data {
-        tuzo_cst::CstDeclData::Class { category_name, .. } => {
+        cst::CstDeclData::Class { category_name, .. } => {
             let cat = category_name
                 .as_ref()
                 .map(|c| format!(" ({})", c))
                 .unwrap_or_default();
             let kind_str = match d.kind {
-                tuzo_cst::CstDeclKind::ClassInterface => "interface",
-                tuzo_cst::CstDeclKind::ClassImplementation => "implementation",
+                cst::CstDeclKind::ClassInterface => "interface",
+                cst::CstDeclKind::ClassImplementation => "implementation",
                 _ => "class",
             };
             println!(
@@ -35,7 +35,7 @@ fn print_decl(d: &tuzo_cst::CstDecl, depth: usize) {
         }
         _ => {}
     }
-    if let tuzo_cst::CstDeclData::Variable { var_type, .. } = &d.data {
+    if let cst::CstDeclData::Variable { var_type, .. } = &d.data {
         if let Some(t) = var_type {
             println!(
                 "{}var '{}' is_array={} size={} size_name={:?} prim={:?} ptr={} block={}",
@@ -51,12 +51,12 @@ fn print_decl(d: &tuzo_cst::CstDecl, depth: usize) {
         }
     }
     match &d.data {
-        tuzo_cst::CstDeclData::Function { body, .. } => {
+        cst::CstDeclData::Function { body, .. } => {
             walk_stmts(&stmt_body(body), depth + 1);
         }
-        tuzo_cst::CstDeclData::Class { methods, .. } => {
+        cst::CstDeclData::Class { methods, .. } => {
             for m in methods {
-                if let tuzo_cst::CstDeclData::Function { body, .. } = &m.data {
+                if let cst::CstDeclData::Function { body, .. } = &m.data {
                     walk_stmts(&stmt_body(body), depth + 2);
                 }
             }
@@ -65,14 +65,14 @@ fn print_decl(d: &tuzo_cst::CstDecl, depth: usize) {
     }
 }
 
-fn walk_stmts(stmts: &[&tuzo_cst::CstStmt], depth: usize) {
+fn walk_stmts(stmts: &[&cst::CstStmt], depth: usize) {
     for s in stmts {
         match &s.data {
-            tuzo_cst::CstStmtData::Compound(inner) => {
+            cst::CstStmtData::Compound(inner) => {
                 walk_stmts(&inner.iter().collect::<Vec<_>>(), depth + 1)
             }
-            tuzo_cst::CstStmtData::Decl(d) => print_decl(d, depth),
-            tuzo_cst::CstStmtData::Expr(_) => {
+            cst::CstStmtData::Decl(d) => print_decl(d, depth),
+            cst::CstStmtData::Expr(_) => {
                 // Cannot recurse into expressions at stmt level without Expr walk; skip
             }
             _ => {}
@@ -97,7 +97,7 @@ fn main() {
             .unwrap_or_default();
         let search_dirs: Vec<String> =
             vec![dir, "include".to_string(), "include/Foundation".to_string()];
-        let pre = tuzo_preprocessor::Preprocessor::process_file(
+        let pre = preprocessor::Preprocessor::process_file(
             &path,
             &search_dirs,
             &["__clang__", "__GNUC__", "__TUZO__"],

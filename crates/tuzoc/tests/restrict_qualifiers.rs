@@ -7,7 +7,7 @@ fn errors(src: &str) -> Vec<String> {
     Pipeline::new()
         .analyze(src, "restrict.tuzo")
         .into_iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message)
         .collect()
 }

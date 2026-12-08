@@ -3,7 +3,10 @@
 /* ARC across TUs: the lib TU hands out an object the client then owns, and
    the client allocates objects it releases. Compile-time ARC insertion must
    stay correct when the two halves were transpiled separately. */
-@interface Vault : NPObject
+@interface Vault : NPObject {
+    @public
+    int _total;
+}
 - (int)total;
 @end
 

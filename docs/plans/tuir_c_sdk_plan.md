@@ -141,7 +141,7 @@ C2a 已实现（2026-11-16，契约：`tuir_spec.md` §8.11）：
 C2b 已实现（2026-11-16，契约：`tuir_spec.md` §8.12）：
 
 - 头文件 `...` 进入 `FunctionType.variadic`；`printf` 等可变参数直接调用按 C 默认实参提升（整数提升、`float` → `c_double`）校验与生成，文本升级为 `tuir 0.3`。
-- 仍拒绝 variadic 函数定义、variadic 间接调用/函数地址；`TUIR → C` 后端显式拒绝 variadic。
+- C2b 切片限于外部声明和直接调用。variadic 函数定义、间接调用与函数地址见 C4c；`TUIR → C` 后端显式拒绝 variadic。
 - LLVM 直接调用打印显式函数类型 `call T (params, ...) @f(...)`，保证 Darwin AArch64 的可变实参走栈；字符串字面量由 builder 解码 C 转义后物化字节。
 - 验收：`c2_variadic_printf_matches_clang_c`（O0/O2 对 clang 参照的 exit/stdout/stderr）；`round_trips_variadic_declarations_and_promoted_extras`（roundtrip 与未提升实参/间接调用/定义/0.2 文本的显式拒绝）。
 
@@ -160,7 +160,7 @@ C2d 已实现（2026-11-16，契约：`tuir_spec.md` §8.14）：
 
 C2e 已实现（2026-11-16，契约：`tuir_spec.md` §8.15）：
 
-- 头文件 `static` 函数（含 `static inline` 定义）在 C 路径随头文件文本内联；TUIR 只登记名字，任何引用报 `requires inline compilation` 显式能力错误，绝不发射外部符号或与同名 extern 混淆。
+- 头文件 `static` 函数（含 `static inline` 定义）在 C 路径随头文件文本内联；TUIR 只登记名字，任何引用报 `requires inline compilation` 显式能力错误，绝不发射外部符号或与同名 extern 混淆。（C5b 已改为按引用编译为 internal 定义，见 §8.24；本行保留为 C2e 历史记录。）
 - 头文件属性按名字惰性分类：诊断/优化/内联提示（含文档化的 `noreturn` 例外）可忽略；ABI 相关（`vector_size`、`pass_object_size`、`ms_abi`…）与未知拼写按 §3.6 报带名字的能力错误。C23 `[[...]]` 与 GNU `__attribute__` 同规则；参数属性单独报告。
 - 外部函数声明允许函数指针形参（`qsort` 比较器、`pthread_create` 入口），text 类型表出现 `func(...) -> ...`，LLVM 打印 `ptr`；TUIR verifier 白名单相应放开 `Type::Function(_)` 形参。
 - 验收：`c2e_header_static_and_attributes`（C 路径 O0/O2 对 clang 参照的 `static inline` 差分；属性声明 extern 化且不泄漏；static inline/static 原型/`vector_size`/参数 `pass_object_size`/未知拼写各自显式拒绝且不产出 `.tuir`）；`c2e_extern_function_pointer_parameters`（`qsort` O0/O2 对 clang 参照，roundtrip 与 verifier）。
@@ -208,7 +208,7 @@ C3d 已实现（2026-11-17，契约：`tuir_spec.md` §8.20）：
 
 - union 成员访问（同一基址，成员偏移 0）、位域读写（`BitfieldLoad`/`BitfieldStore`，有符号扩展，零宽匿名位域）、`struct __attribute__((packed))`、结构体/字段 `aligned(N)`、柔性数组成员（`array<0>` 末字段，仅贡献偏移/对齐）与嵌套/匿名 aggregate 的完整布局。
 - `Type::Struct` 增加 `is_union`/`packed`/`align`，`StructField` 增加 `bit_width`/`align`；文本升至 `tuir 0.8`。布局由唯一的 `tuir::layout` 引擎回答，builder/verifier/LLVM 共用；LLVM 对非平凡聚合发射显式填充骨架并用字节偏移 GEP 取址。
-- 静态初始化器支持 union 首成员与嵌套聚合（含匿名聚合整体花括号初始化），未提及成员零填充；静态位域、静态 union 非首成员与静态非空 FAM 显式拒绝。
+- 静态初始化器支持 union 成员选择、具名位域与嵌套聚合（含匿名聚合整体花括号初始化）。省略的结构体成员零初始化，静态非空 FAM 显式拒绝。
 - 明确拒绝位域取址、越界位宽、FAM 非末字段或位于 union、匿名成员非聚合类型。
 - 验收：`c3d_aggregates_match_clang_layout_and_output`（O0/O2 运行 + `sizeof`/`_Alignof`/`offsetof` 与 clang 及布局引擎逐项差分、`tuir 0.8` roundtrip/verifier、C 后端拒绝）、`c3d_layout_rejections_are_explicit`、`c3d_header_aggregates_are_modeled`；C3a 的头文件拒绝用例随能力提升收窄为仅符号长度数组。
 
@@ -219,24 +219,26 @@ C3 其余范围：
 
 ### C4 — 按值聚合 ABI + va_list + 控制流补齐
 
-**状态（2026-11-18）：C4a 控制流与表达式补齐已冻结并实现（`tuir_spec.md` §8.21）；C4b 按值聚合 ABI 已冻结（§8.22）并实现、验收通过；C4c variadic 定义与 `va_list` 契约已冻结（§8.23），待实现。**
+**状态（2026-11-18）：C4a 控制流与表达式补齐已冻结并实现（`tuir_spec.md` §8.21）；C4b 按值聚合 ABI 已冻结（§8.22）并实现、验收通过；C4c variadic 定义、`va_list` 与聚合 variadic 实参/取参已冻结（§8.23）并实现、验收通过（独立手写 Clang C oracle，O0/O2）。C4 整体完成。C5 能力边界已冻结（§8.24：C5a 篱笆、C5b header static inline、C5c `_Atomic` 标量子集、C5d CoreFoundation）；C5a、C5b 的实现与复审状态见下节。C5c 细则已冻结。**
 
 范围：
 
 - struct/union 按值传参/返回的 arm64 Darwin ABI（HFA 走向量寄存器、整数 coercion、sret/间接指针），由后端按 target 与布局唯一推导（§8.22）。
-- variadic 函数定义、direct/indirect 调用与 `va_list` 指令（Darwin arm64，`tuir 0.9`）；固定契约见 `tuir_spec.md` §8.23。默认实参提升沿用 C2b；聚合 varargs 使用独立于 §8.22 固定参数的 Darwin variadic ABI 分类，未经 Clang oracle 覆盖的聚合形状保持拒绝。
+- variadic 函数定义、直接调用、带原型的 variadic 函数地址及间接调用、`va_list` 指令（Darwin arm64 LLVM，C4c 文本要求 `tuir 0.9`）。固定契约见 `tuir_spec.md` §8.23。默认实参提升沿用 C2b；聚合 varargs 使用独立于 §8.22 固定参数的 Darwin variadic ABI 分类，未经 Clang oracle 覆盖的聚合形状保持拒绝。
 - `switch`/`goto`/label/`do-while`/逗号/`++/--` 等剩余 C 语句与表达式。
 - 函数指针/variadic 函数指针的完整类型与调用。
 - 验收：按值聚合 C↔Tuzo 差分；`switch`/`goto` 回归；`pthread` 回调、`qsort` 比较器、`atexit`。
 
 ### C5 — 头文件 inline/属性/原子/扩展能力边界
 
+**状态（2026-11-19）：§8.24 契约已冻结；C5a 专项验收通过（具名能力拒绝、无静默降级，主 TU 即时 / 头文件惰性）；C5b 主验收通过（header static/static inline 按引用编译为 internal 定义、`tuir 0.10`、惰性可达闭包、体/引用双位置诊断），复审发现的三项缺口已于 2026-11-19 修复并补测：同一 TU 的重复 header static 定义与 header static/主 TU 同名冲突改为在头文件合并时诊断（两处位置），真实 C `.h` 的 C5a `declared at` 改用 header `SourceMap`，reader 恢复接受旧版 internal 函数文本（printer 仍输出 `0.10`）。详见 §8.24。C5c `_Atomic` 标量 `seq_cst` 子集与 C5d CoreFoundation/`CFSTR` 子集已实现，并通过 Darwin arm64 上 `-O0` / `-O2` 的独立 Clang C 差分；C5c 另通过 LLVM 后端专项、TUIR 往返与 verifier 测试。SDK 路线下一阶段为 C6。**
+
 范围：
 
-- 头文件 `static inline` 函数按引用编译（或明确拒绝并给出替代）。
-- `_Atomic` 访问语义、vector types、`_Complex`、`_BitInt(N)`、内联汇编、`__builtin_*` 的 capability 清单。
-- CoreFoundation C 子集（`CFSTR` 的 builtin/常量字符串边界、CF 类型与函数）作为独立验收块。
-- 未建模能力必须在 TUIR 入口以 `file:line: capability` 拒绝，不允许 passthrough。
+- 头文件 `static inline` 函数按引用编译（C5b，已实现：惰性可达闭包、internal 定义、`tuir 0.10`），仅声明无体的 static 与体内越界能力具名拒绝。
+- `_Atomic` 访问语义、vector types、`_Complex`、`_BitInt(N)`、内联汇编、`__builtin_*` 的 capability 清单（C5a 篱笆；`_Atomic` 标量 seq_cst 子集由 C5c 开放，`tuir 0.11`）。
+- CoreFoundation C 子集（`CFSTR` 的 builtin/常量字符串边界、CF 类型与函数）作为独立验收块（C5d）。
+- 未建模能力必须在 TUIR 入口以 `file:line: capability` 拒绝，不允许 passthrough；主 TU 即时拒绝，头文件声明惰性拒绝（使用点 + 声明点）。
 
 ### C6 — SDK 验收工具与 CI
 

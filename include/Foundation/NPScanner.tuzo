@@ -7,24 +7,29 @@
 - (id)initWithString:(NPString *)str {
     self = [super init];
     if (self) {
-        // Strong hold: the scanned string outlives the scanner.
-        _scanString = str ? (NPString *)tuzo_retain(str) : NULL;
+#ifdef __TUZO_ARC_STRONG_IVARS__
+        _scanString = str;
+#else
+        _scanString = (NPString *)tuzo_retain(str);
+#endif
         _scanLocation = 0;
-        // ObjC default: whitespace + newlines are skipped before every scan.
-        _skipSet = (NPCharacterSet *)tuzo_retain([NPCharacterSet whitespaceAndNewlineCharacterSet]);
+        _skipSet = [[NPMutableCharacterSet alloc] init];
+        [(NPMutableCharacterSet *)_skipSet addCharactersInString:@" \t\n\r"];
     }
     return self;
 }
 
 - (void)dealloc {
-    if (_scanString) {
-        tuzo_release(_scanString);
-        _scanString = NULL;
-    }
-    if (_skipSet) {
-        tuzo_release(_skipSet);
-        _skipSet = NULL;
-    }
+#ifndef __TUZO_ARC_STRONG_IVARS__
+    NPString *string = _scanString;
+    NPCharacterSet *skipSet = _skipSet;
+#endif
+    _scanString = NULL;
+    _skipSet = NULL;
+#ifndef __TUZO_ARC_STRONG_IVARS__
+    tuzo_release(string);
+    tuzo_release(skipSet);
+#endif
     [super dealloc];
 }
 
@@ -46,11 +51,14 @@
 }
 
 - (void)setCharactersToBeSkipped:(NPCharacterSet *)set {
-    if (_skipSet) {
-        tuzo_release(_skipSet);
-    }
-    // nil disables skipping (ObjC-aligned).
-    _skipSet = set ? (NPCharacterSet *)tuzo_retain(set) : NULL;
+#ifdef __TUZO_ARC_STRONG_IVARS__
+    _skipSet = set;
+#else
+    // Like Clang CGObjC.cpp EmitARCStoreStrong, hold the replacement before releasing the old value.
+    NPCharacterSet *previous = _skipSet;
+    _skipSet = (NPCharacterSet *)tuzo_retain(set);
+    tuzo_release(previous);
+#endif
 }
 
 - (BOOL)isAtEnd {

@@ -14,9 +14,9 @@ fn decl_classes(src: &str) -> Vec<(String, String)> {
     for d in &unit.decls {
         if matches!(
             d.kind,
-            tuzo_cst::CstDeclKind::ClassInterface | tuzo_cst::CstDeclKind::ClassImplementation
+            cst::CstDeclKind::ClassInterface | cst::CstDeclKind::ClassImplementation
         ) {
-            let kind = if d.kind == tuzo_cst::CstDeclKind::ClassInterface {
+            let kind = if d.kind == cst::CstDeclKind::ClassInterface {
                 "interface"
             } else {
                 "implementation"
@@ -95,5 +95,5 @@ int main() { return 0; }
     assert!(unit
         .decls
         .iter()
-        .any(|d| matches!(d.kind, tuzo_cst::CstDeclKind::Function)));
+        .any(|d| matches!(d.kind, cst::CstDeclKind::Function)));
 }

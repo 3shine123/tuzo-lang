@@ -67,10 +67,22 @@ pub fn type_size_align(module: &Module, ty: TypeId, model: DataModel) -> Option<
         | Type::CLongLong
         | Type::CULongLong
         | Type::CDouble
+        | Type::Nullptr
         | Type::Pointer(_)
         | Type::Function(_)
         | Type::Block(_) => (8, 8),
         Type::CLongDouble => (model.long_double_size, model.long_double_size),
+        Type::Complex(element) => {
+            if !module.types.get(*element)?.is_float() {
+                return None;
+            }
+            let (size, align) = type_size_align(module, *element, model)?;
+            (size * 2, align)
+        }
+        Type::BitInt { bits, .. } => {
+            let size = u64::from(bits.div_ceil(8)).next_power_of_two();
+            (size, size)
+        }
         Type::Array { element, length } => {
             let (element_size, element_align) = type_size_align(module, *element, model)?;
             (element_size.checked_mul(*length)?, element_align)
@@ -80,6 +92,9 @@ pub fn type_size_align(module: &Module, ty: TypeId, model: DataModel) -> Option<
             (layout.size, layout.align)
         }
         Type::VaList => (8, 8),
+        // An `_Atomic T` object has the size and natural alignment of `T` on
+        // this target (C11 7.17.1); it never differs from the plain type here.
+        Type::Atomic(inner) => return type_size_align(module, *inner, model),
         Type::Void | Type::Opaque(_) => return None,
     })
 }
@@ -253,10 +268,7 @@ mod tests {
             is_union: false,
             packed: false,
             align: None,
-            fields: vec![
-                StructField::new("a", char_ty),
-                StructField::new("b", int),
-            ],
+            fields: vec![StructField::new("a", char_ty), StructField::new("b", int)],
         };
         let layout = aggregate_layout(&module, ty, model()).unwrap();
         assert_eq!((layout.size, layout.align), (8, 4));
@@ -311,11 +323,7 @@ mod tests {
             false,
             false,
             None,
-            vec![
-                bits("a", uint, 4),
-                bits("b", uint, 8),
-                bits("c", uint, 4),
-            ],
+            vec![bits("a", uint, 4), bits("b", uint, 8), bits("c", uint, 4)],
         ));
         let layout = aggregate_layout(&module, cross, model()).unwrap();
         assert_eq!((layout.size, layout.align), (4, 4));
@@ -351,7 +359,11 @@ mod tests {
             false,
             false,
             None,
-            vec![bits("a", uint, 5), zero_width(uint), StructField::new("plain", int)],
+            vec![
+                bits("a", uint, 5),
+                zero_width(uint),
+                StructField::new("plain", int),
+            ],
         ));
         let layout = aggregate_layout(&module, zero, model()).unwrap();
         assert_eq!((layout.size, layout.align), (8, 4));
@@ -362,8 +374,15 @@ mod tests {
         assert_eq!(layout.fields[2].offset, 4);
 
         let zero_char_tail = module.add_type(struct_type(
-            "ZeroCharTail", false, false, None,
-            vec![StructField::new("c", byte), zero_width(uint), StructField::new("d", byte)],
+            "ZeroCharTail",
+            false,
+            false,
+            None,
+            vec![
+                StructField::new("c", byte),
+                zero_width(uint),
+                StructField::new("d", byte),
+            ],
         ));
         let layout = aggregate_layout(&module, zero_char_tail, model()).unwrap();
         assert_eq!((layout.size, layout.align), (5, 1));
@@ -425,7 +444,10 @@ mod tests {
         assert!(layout.fields.iter().all(|field| field.offset == 0));
 
         let zero_union = module.add_type(struct_type(
-            "ZeroUnion", true, false, None,
+            "ZeroUnion",
+            true,
+            false,
+            None,
             vec![zero_width(int), StructField::new("c", byte)],
         ));
         let layout = aggregate_layout(&module, zero_union, model()).unwrap();
@@ -448,5 +470,24 @@ mod tests {
         let layout = aggregate_layout(&module, flex, model()).unwrap();
         assert_eq!((layout.size, layout.align), (4, 4));
         assert_eq!(layout.fields[1].offset, 4);
+    }
+
+    // Apple Clang 21 on Darwin arm64: `_Atomic(_Bool)` is 1/1, `_Atomic(int)`
+    // 4/4 and `_Atomic(void *)` 8/8.
+    #[test]
+    fn atomic_layout_equals_the_contained_type() {
+        let mut module = Module::new("layout");
+        let byte = module.add_type(Type::CChar);
+        let int = module.add_type(Type::CInt);
+        let pointer = module.add_type(Type::Pointer(int));
+        let atomic_byte = module.add_type(Type::Atomic(byte));
+        let atomic_int = module.add_type(Type::Atomic(int));
+        let atomic_pointer = module.add_type(Type::Atomic(pointer));
+        assert_eq!(type_size_align(&module, atomic_byte, model()), Some((1, 1)));
+        assert_eq!(type_size_align(&module, atomic_int, model()), Some((4, 4)));
+        assert_eq!(
+            type_size_align(&module, atomic_pointer, model()),
+            Some((8, 8))
+        );
     }
 }

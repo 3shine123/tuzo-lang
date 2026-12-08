@@ -47,8 +47,8 @@
             return self;
         }
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 // ============================================================================
 // 2. 命名空间「Network::Engine」：共识校验引擎
@@ -100,8 +100,8 @@
             return rewardScore;
         }
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 // ============================================================================
 // 3. 命名空间「Network::Extensions」：网络路由插件升级
@@ -143,8 +143,8 @@
             }
         }
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 
 // ============================================================================

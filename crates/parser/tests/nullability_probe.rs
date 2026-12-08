@@ -2,7 +2,7 @@
 // types? The end-to-end negative probe compiled and ran with no diagnostic, so
 // the annotation is being lost somewhere between parser and checker. Assert at
 // the earliest point to bisect the pipeline.
-use tuzo_cst::*;
+use ::cst::*;
 use tuzo_parser::Parser;
 
 fn methods_of(src: &str) -> Vec<(Option<Nullability>, Vec<(String, Nullability)>)> {

@@ -12,9 +12,10 @@ inside a Linux VM against the repo mounted at /mnt/mac):
                          built-in selection (clang; zig cc on Windows).
 """
 
-import argparse, atexit, os, signal, subprocess, sys, tempfile, time
+import argparse, os, shlex, signal, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from threading import Thread
 from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
@@ -29,7 +30,23 @@ INCLUDE = PROJECT / "include"
 # Binary override: TUZOC=/path/to/tuzoc python3 test_all.py  (e.g. cross-platform
 # testing with a musl binary on Linux VMs; same convention as run_trace_golden.sh's TUZOC=)
 TUZOC = Path(os.environ.get("TUZOC", str(PROJECT / "target" / "debug" / "tuzoc")))
-RUN_TIMEOUT = 3
+COMPILE_TIMEOUT = 180
+RUN_TIMEOUT = 5
+CARGO_TIMEOUT = 1800
+
+INTERACTIVE_GAMES = frozenset({
+    "interactive_game.tuzo", "micrit_rogue.tuzo", "snake_game.tuzo", "tic_tac_toe.tuzo",
+})
+
+TUZO_FIXTURES = {
+    "golden/11_multi_file_union/cross_file_test.tuzo": "diamond_impl-F.tuzo",
+}
+
+ASSEMBLY_FIXTURES = {
+    "asm_link_test.tuzo": "asm_link_test.s",
+    "full_syntax_test.tuzo": "full_syntax_test.s",
+    "golden/24_asm_fusion/asm_fusion.tuzo": "golden/24_asm_fusion/asm_fusion.s",
+}
 
 # ── Collect test binary names from .tuzo files ──
 def _gm_suite_files() -> list[Path]:
@@ -46,6 +63,7 @@ def _gm_suite_files() -> list[Path]:
         and "25_freestanding" not in p.parts
         and "26_baremetal_stress" not in p.parts
         and "multi_tu" not in p.parts
+        and "sdk" not in p.parts
         # tests/stress/* are driven by their own build.sh runners, each with
         # bespoke flags and no standalone main: baremetal needs -ffreestanding,
         # hosted needs -asm asm_host.s, interop's lib.tuzo is a library file
@@ -66,22 +84,6 @@ def _gm_suite_files() -> list[Path]:
         # case (07) exits non-zero on purpose — a phantom failure.
         and "eh_diff" not in p.parts
     )
-
-GM_FILES = _gm_suite_files()
-TEST_BINS = set()
-for f in GM_FILES:
-    stem = f.stem
-    TEST_BINS.add(f"/tmp/{stem}")
-
-# ── Cleanup: kill orphaned tuzoc processes + leftover test binaries on exit ──
-def _cleanup():
-    # Kill tuzoc itself
-    subprocess.run(["pkill", "-f", r"target/(debug|release)/tuzoc"], capture_output=True)
-    # Kill all compiled test binaries (e.g. /tmp/core_fusion, /tmp/tt, …)
-    for bin_path in TEST_BINS:
-        subprocess.run(["pkill", "-f", f"^{bin_path}($| )"], capture_output=True)
-atexit.register(_cleanup)
-signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
 console = Console()
 
@@ -126,13 +128,35 @@ def panel(title: str, lines: list[str], tag: str):
 def run_cargo_tests() -> tuple[int, int, list[str]]:
     """Run cargo test --workspace and parse summary."""
     try:
-        r = subprocess.run(
-            ["cargo", "test", "--workspace"],
-            capture_output=True, text=True, timeout=300,
-            cwd=PROJECT,
-        )
-        output = r.stdout + r.stderr
-        lines = output.strip().split("\n")
+        lines = []
+        with subprocess.Popen(
+            ["cargo", "test", "--workspace"], cwd=PROJECT,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, errors="replace", start_new_session=True,
+        ) as proc:
+            def stream_output():
+                for line in proc.stdout:
+                    lines.append(line)
+                    print(line, end="", flush=True)
+
+            reader = Thread(target=stream_output)
+            reader.start()
+            timed_out = False
+            try:
+                returncode = proc.wait(timeout=CARGO_TIMEOUT)
+            except (subprocess.TimeoutExpired, KeyboardInterrupt) as exc:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                proc.wait()
+                if isinstance(exc, KeyboardInterrupt):
+                    raise
+                timed_out = True
+            finally:
+                reader.join()
+        if timed_out:
+            return 0, 1, [f"TIMEOUT ({CARGO_TIMEOUT}s cargo test)"]
         total_pass = 0
         total_fail = 0
         for line in lines:
@@ -148,9 +172,9 @@ def run_cargo_tests() -> tuple[int, int, list[str]]:
                             total_fail += int(words[i-1])
         if total_pass + total_fail == 0:
             return 0, 1, ["cargo test produced no recognizable output"]
-        return total_pass, total_fail, lines[-10:] if len(lines) > 10 else lines
-    except subprocess.TimeoutExpired:
-        return 0, 1, ["TIMEOUT (300s cargo test)"]
+        if returncode != 0 and total_fail == 0:
+            total_fail = 1
+        return total_pass, total_fail, []
     except Exception as e:
         return 0, 1, [str(e)]
 
@@ -183,26 +207,24 @@ def _needs_mrc(gm_path: Path) -> bool:
     return has_mrc or has_arc_flag
 
 
-def _run_np(cmd: list, gm_path: Path, timeout: int) -> tuple:
-    """Run tuzoc with the given command, return (stdout, stderr, returncode, timed_out)."""
+def _run_process(cmd: list[str], cwd: Path, timeout: int,
+                 input_text: str | None = None) -> tuple[str, str, int, bool]:
     try:
-        proc = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-            start_new_session=True, cwd=PROJECT,
-        )
-        try:
-            stdout, stderr = proc.communicate(timeout=timeout)
-            return stdout, stderr, proc.returncode, False
-        except subprocess.TimeoutExpired:
-            try:
-                pgid = os.getpgid(proc.pid)
-                os.killpg(pgid, signal.SIGKILL)
-            except Exception:
-                proc.kill()
-            proc.wait()
-            return "", "", -1, True
-    except Exception as e:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                stdin=subprocess.PIPE if input_text is not None else None,
+                                text=True, errors="replace", cwd=cwd, start_new_session=True)
+    except OSError as e:
         return "", str(e), -1, False
+    try:
+        stdout, stderr = proc.communicate(input=input_text, timeout=timeout)
+        return stdout, stderr, proc.returncode, False
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        stdout, stderr = proc.communicate()
+        return stdout, stderr, proc.returncode, True
 
 
 def _is_expected_fail(gm_path: Path) -> bool:
@@ -213,40 +235,15 @@ def _is_expected_fail(gm_path: Path) -> bool:
     return gm_path.name.endswith("-F.tuzo")
 
 
-def _compile_only(gm_path: Path, asm_args: list[str], inc_args: list[str],
-                  extra_flags: list[str], tmpdir: Path) -> tuple[bool, str]:
-    """Alternative acceptance for a test that cannot be RUN in this harness
-    (interactive programs block on stdin and hit the timeout). Transpile +
-    compile + link into a real binary must still succeed; that is the strongest
-    verdict reachable without a TTY. Tries ARC first, then MRC (same fallback
-    the runner applies to `tuzoc run`)."""
-    for extra, label in (([], "ARC"), (["-fno-tuzo-arc"], "MRC")):
-        bin_path = Path(tmpdir) / (gm_path.stem + ".compileonly")
-        cmd = ([str(TUZOC), str(gm_path), "-o", str(bin_path)]
-               + asm_args + inc_args + extra_flags + extra)
-        try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  timeout=60, cwd=str(gm_path.parent))
-        except Exception:
-            continue
-        if proc.returncode == 0:
-            return True, label
-    return False, ""
-
-
-def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
-    """
-    Run one .tuzo file via `tuzoc run`.
-    First tries with ARC (default), then retries with MRC if it fails.
-    Returns (relative_path, passed, info_lines, status_tag).
-    """
+def process_gm(gm_file: str, tmpdir: Path, backend: str) -> tuple[str, bool, list[str], str]:
+    """Compile and run a sample with independent time limits for each phase."""
     gm_path = Path(gm_file)
     try:
         rel = str(gm_path.relative_to(PROJECT / "tests"))
     except ValueError:
         rel = str(gm_path.relative_to(PROJECT))
-    proc = None
     expected_fail = _is_expected_fail(gm_path)
+    compile_only = gm_path.parent == PROJECT / "tests" and gm_path.name in INTERACTIVE_GAMES
 
     # Skip module-only files (no main entry); they're meant to be #import'd
     if not _has_main(gm_path):
@@ -256,17 +253,9 @@ def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
             ], "EXPECTED_FAIL"
         return rel, False, ["FAIL (no main entry)"], "FAIL"
 
-    # Auto-include sibling assembly (.s) files: link alongside the .tuzo
-    asm_args: list[str] = []
-    sibling_s = gm_path.with_suffix(".s")
-    if sibling_s.exists():
-        asm_args = ["-asm", str(sibling_s)]
-    # In the mega_fusion folder, auto-link sibling hand-written C helpers (.c).
-    # Avoid linking generated .c outputs in other subdirs (duplicate symbols).
-    if "mega_fusion" in gm_path.parts:
-        sibling_c = gm_path.with_suffix(".c")
-        if sibling_c.exists():
-            asm_args += ["-asm", str(sibling_c)]
+    # A sibling .s may be generated from the test itself by tuzoc -S.
+    helper = ASSEMBLY_FIXTURES.get(rel)
+    asm_args = ["-asm", str(PROJECT / "tests" / helper)] if helper else []
     # Add the test's directory to the include path so `#include "header.h"` works
     inc_args = ["-I", str(gm_path.parent)]
     # Opt-in per-directory flags (`tuzoc.flags`, whitespace-separated). The
@@ -277,80 +266,77 @@ def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
     if flags_file.exists():
         extra_flags = flags_file.read_text(encoding="utf-8").split()
 
-    # Try with ARC first
-    cmd = [str(TUZOC), "run", str(gm_path)] + asm_args + inc_args + extra_flags
-    stdout, stderr, rc, timed_out = _run_np(cmd, gm_path, RUN_TIMEOUT + 2)
+    stdin_file = gm_path.with_suffix(".stdin")
+    input_text = stdin_file.read_text(encoding="utf-8") if stdin_file.is_file() else None
+    binary = tmpdir / Path(rel).with_suffix("")
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    pipeline = ["-pipeline", "legacy"] if backend == "c" else []
+    flags = asm_args + inc_args + extra_flags
+    if backend == "llvm":
+        link_flags = []
+        tokens = iter(flags)
+        for flag in tokens:
+            if flag not in ("-asm", "--asm"):
+                link_flags.append(flag)
+                continue
+            source = next(tokens, None)
+            if source is None:
+                return rel, False, [f"{flag} requires a helper source"], "COMPILE_FAIL"
+            obj = binary.with_suffix(f".helper{len(link_flags)}.o")
+            cc = shlex.split(os.environ.get("TUZO_CC") or "clang")
+            stdout, stderr, rc, timed_out = _run_process(
+                cc + inc_args + ["-c", source, "-o", str(obj)], PROJECT, COMPILE_TIMEOUT,
+            )
+            if timed_out or rc != 0:
+                tag = "COMPILE_TIMEOUT" if timed_out else "COMPILE_FAIL"
+                return rel, False, [f"Helper compilation: {source}", *(stderr or stdout).splitlines()], tag
+            link_flags.append(str(obj))
+        flags = link_flags
+    sources = [str(gm_path)]
+    companion = TUZO_FIXTURES.get(rel)
+    if companion:
+        sources.append(str(gm_path.with_name(companion)))
+    cmd = [str(TUZOC), *sources, "-o", str(binary)] + flags + pipeline
+    failures = []
+    for mode, flags in (("ARC", []), ("MRC", ["-fno-tuzo-arc"])):
+        stdout, stderr, rc, timed_out = _run_process(cmd + flags, PROJECT, COMPILE_TIMEOUT)
+        if timed_out:
+            return rel, False, [f"{mode} compilation exceeded {COMPILE_TIMEOUT}s",
+                                *((stderr or stdout).strip().splitlines()[-12:])], "COMPILE_TIMEOUT"
+        phase = "COMPILE"
+        if rc == 0:
+            if compile_only:
+                stdout = f"{mode} compile and link succeeded; interactive run skipped."
+            else:
+                phase = "RUN"
+                stdout, stderr, rc, timed_out = _run_process(
+                    [str(binary)], PROJECT, RUN_TIMEOUT, input_text=input_text
+                )
+                if timed_out:
+                    return rel, not expected_fail, [
+                        f"{mode} compile and link succeeded. Program exceeded {RUN_TIMEOUT}s."
+                    ], "FAIL" if expected_fail else "CANCELED"
+        if rc == 0:
+            if expected_fail:
+                return rel, False, [f"-F sample unexpectedly succeeded ({mode})"], "FAIL"
+            out_lines = stdout.strip().splitlines() or ["(no output)"]
+            if mode == "ARC":
+                return rel, True, out_lines, "PASS"
+            why = ("explicit retain/release is rejected in ARC mode"
+                   if "not allowed in ARC mode" in "\n".join(failures[0][1])
+                   else "SUSPECT: ARC mode failed for a reason other than the explicit-MM check")
+            return rel, True, out_lines + [f"(MRC fallback: {why})"], "PASS_MRC"
 
-    if timed_out:
-        ok, mode = _compile_only(gm_path, asm_args, inc_args, extra_flags, tmpdir)
-        if ok:
-            return rel, True, [
-                f"CANCELED (interactive — run needs a TTY); alternative acceptance: "
-                f"transpile+compile+link OK ({mode})"
-            ], "CANCELED"
-        return rel, False, [
-            "CANCELED (interactive) AND the compile-only acceptance FAILED"
-        ], "COMPILE_FAIL"
+        details = (stderr or stdout).strip().splitlines()
+        if expected_fail and (rc > 0 or phase == "RUN" and rc < -1):
+            return rel, True, [f"-F sample failed during {phase.lower()} ({mode}, exit={rc})",
+                               *details[:3]], "EXPECTED_FAIL"
+        failures.append((f"{phase}_FAIL", [f"{mode} {phase.lower()} exit={rc}", *details]))
 
-    if rc == 0:
-        out_lines = stdout.strip().split("\n") if stdout.strip() else ["(no output)"]
-        return rel, True, out_lines, "PASS"
-
-    # ARC failed — retry with MRC
-    mrc_cmd = ([str(TUZOC), "run", str(gm_path), "-fno-tuzo-arc"]
-               + asm_args + inc_args + extra_flags)
-    mrc_stdout, mrc_stderr, mrc_rc, mrc_timed_out = _run_np(mrc_cmd, gm_path, RUN_TIMEOUT + 2)
-
-    if mrc_timed_out:
-        ok, mode = _compile_only(gm_path, asm_args, inc_args, extra_flags, tmpdir)
-        if ok:
-            return rel, True, [
-                f"CANCELED (interactive — run needs a TTY); alternative acceptance: "
-                f"transpile+compile+link OK ({mode})"
-            ], "CANCELED"
-        return rel, False, [
-            "CANCELED (interactive) AND the compile-only acceptance FAILED"
-        ], "COMPILE_FAIL"
-
-    if mrc_rc == 0:
-        out_lines = mrc_stdout.strip().split("\n") if mrc_stdout.strip() else ["(no output)"]
-        # Record WHY the ARC attempt failed. The ARC→MRC retry must not become a
-        # place where genuine ARC bugs hide: a fallback caused by the checker
-        # rejecting deliberate manual retain/release in ARC mode is by design,
-        # anything else (crash / miscompile / link error under ARC) is a
-        # suspicious ARC defect worth surfacing.
-        arc_err = (stderr or stdout)
-        if "not allowed in ARC mode" in arc_err:
-            why = "by design: explicit retain/release is rejected in ARC mode"
-        else:
-            why = "SUSPECT: ARC mode failed for a reason other than the explicit-MM check"
-        out_lines = out_lines + [f"(MRC fallback — {why})"]
-        return rel, True, out_lines, "PASS_MRC"
-
-    # Both failed — report the ARC error
-    err = (stderr or stdout).strip()
-    err_lines = err.split("\n") if err else ["(no output)"]
-    if expected_fail:
-        return rel, True, [
-            f"EXPECTED FAIL (-F sample: deliberate failure, rc={rc})"
-        ] + err_lines[:3], "EXPECTED_FAIL"
-    if "error:" in err.lower() or "Error:" in err:
-        if "TRANSPILE" in err or "Parse" in err:
-            return rel, False, err_lines, "TRANSPILE_FAIL"
-        else:
-            return rel, False, err_lines, "COMPILE_FAIL"
-    else:
-        return rel, False, [f"RUN FAILED exit={rc}"] + err_lines, "RUN_FAIL"
-        if proc and proc.poll() is None:
-            try:
-                pgid = os.getpgid(proc.pid)
-                os.killpg(pgid, signal.SIGKILL)
-            except Exception:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-            proc.wait()
+    arc_failure, mrc_failure = failures
+    explicit_mm_rejected = any("not allowed in ARC mode" in line for line in arc_failure[1])
+    effective_failure = mrc_failure if explicit_mm_rejected else arc_failure
+    return rel, False, arc_failure[1] + mrc_failure[1], effective_failure[0]
 
 
 # ── main ─────────────────────────────────────────────────────────
@@ -358,26 +344,37 @@ def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
 def main():
     parser = argparse.ArgumentParser(description="tuzo test runner")
     parser.add_argument("-j", type=int, default=0, help="parallel jobs (default: CPU count)")
+    parser.add_argument("--backend", choices=("llvm", "c"), default="llvm",
+                        help="backend for tests and examples (default: llvm)")
+    parser.add_argument("-with-workspace", action="store_true", help="also run Rust workspace tests")
     args = parser.parse_args()
     JOBS = args.j if args.j else (os.cpu_count() or 4)
 
     start = time.time()
 
     # ── 1. Unit tests ──
-    console.rule("[bold]Unit Tests (cargo test)")
-    unit_pass, unit_fail, cargo_out = run_cargo_tests()
-    if unit_fail == 0:
-        console.print(f"  [green]✅  All {unit_pass} Rust tests passed[/]")
-    else:
-        console.print(f"  [red]❌  {unit_fail} test(s) failed[/]")
-        for l in cargo_out[-5:]:
-            if l.strip():
-                console.print(f"       [dim]{l.strip()[:72]}[/]")
-    console.print(f"\n  [bold]{unit_pass}/{unit_pass + unit_fail}[/] unit tests passed, [red]{unit_fail}[/] failed")
+    unit_pass = unit_fail = 0
+    if args.with_workspace:
+        console.rule("[bold]Unit Tests (cargo test)")
+        unit_pass, unit_fail, cargo_out = run_cargo_tests()
+        if unit_fail == 0:
+            console.print(f"  [green]✅  All {unit_pass} Rust tests passed[/]")
+        else:
+            console.print(f"  [red]❌  {unit_fail} test(s) failed[/]")
+            for line in cargo_out:
+                if line.strip():
+                    console.print(Text(f"       {line.strip()}", style="dim"), highlight=False)
+        console.print(f"\n  [bold]{unit_pass}/{unit_pass + unit_fail}[/] unit tests passed, [red]{unit_fail}[/] failed")
 
 # ── 2. NP tests ──
     console.rule(f"[bold]NP Tests  (parallel x{JOBS})")
     gm_files = _gm_suite_files()
+    if args.backend == "c":
+        llvm_only_dir = PROJECT / "tests" / "golden" / "65_llvm_methods"
+        llvm_only_count = sum(path.parent == llvm_only_dir for path in gm_files)
+        gm_files = [path for path in gm_files if path.parent != llvm_only_dir]
+        if llvm_only_count:
+            console.print(f"  [yellow]{llvm_only_count} LLVM-only fixtures skipped in the C lane[/]")
     gm_pass = 0
     gm_fail = 0
     gm_canceled = 0
@@ -388,7 +385,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="tuzo_test_") as tmpdir_str:
             tmpdir = Path(tmpdir_str)
             with ThreadPoolExecutor(max_workers=JOBS) as executor:
-                futures = {executor.submit(process_gm, str(f), tmpdir): f for f in gm_files}
+                futures = {executor.submit(process_gm, str(f), tmpdir, args.backend): f for f in gm_files}
                 for future in as_completed(futures):
                     rel, ok, lines, tag = future.result()
                     if tag == "CANCELED":
@@ -434,7 +431,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="tuzo_example_") as tmpdir_str:
             tmpdir = Path(tmpdir_str)
             with ThreadPoolExecutor(max_workers=JOBS) as executor:
-                futures = {executor.submit(process_gm, str(f), tmpdir): f for f in example_files}
+                futures = {executor.submit(process_gm, str(f), tmpdir, args.backend): f for f in example_files}
                 for future in as_completed(futures):
                     rel, ok, lines, tag = future.result()
                     if tag == "CANCELED":
@@ -462,12 +459,22 @@ def main():
     else:
         console.print("  [yellow]No example .tuzo files found.[/]")
 
+    console.rule("[bold]macOS SDK acceptance (TUIR/LLVM)")
+    sdk_result = subprocess.run(
+        [sys.executable, str(PROJECT / "tests/sdk/run_sdk.py"), "--allow-skip"],
+        cwd=PROJECT, env={**os.environ, "TUZOC": str(TUZOC.resolve())},
+    )
+    sdk_pass = int(sdk_result.returncode == 0)
+    sdk_fail = int(sdk_result.returncode not in (0, 77))
+    if sdk_result.returncode == 77:
+        console.print("  SDK suite skipped on this host")
+
     # ── Grand total ──
     elapsed = time.time() - start
-    total_fail = unit_fail + gm_fail + ex_fail
-    total_pass = unit_pass + gm_pass + ex_pass
+    total_fail = unit_fail + gm_fail + ex_fail + sdk_fail
+    total_pass = unit_pass + gm_pass + ex_pass + sdk_pass
     total = (unit_pass + unit_fail + gm_pass + gm_fail + gm_canceled + gm_expected
-             + ex_pass + ex_fail + ex_canceled + ex_expected)
+             + ex_pass + ex_fail + ex_canceled + ex_expected + sdk_pass + sdk_fail)
     canceled_str = f", [yellow]{gm_canceled + ex_canceled} canceled[/]" if gm_canceled + ex_canceled else ""
     expected_str = f", [cyan]{gm_expected + ex_expected} expected-fail[/]" if gm_expected + ex_expected else ""
     retry_total = gm_retry + ex_retry

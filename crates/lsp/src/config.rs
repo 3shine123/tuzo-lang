@@ -31,7 +31,7 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
-use crate::{apply_flags, AnalysisOptions};
+use crate::{apply_flags, AnalysisOptions, SourceDialect};
 
 /// The flags a project's configuration asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -41,9 +41,10 @@ pub struct ConfigFlags {
     pub no_checker: bool,
     /// `Some(true)` = `-eh checked`, `Some(false)` = a legacy backend.
     pub eh_checked: Option<bool>,
-    /// `Some(true)` = `-std=c23`, `Some(false)` = `-std=c17`; `None` = the
-    /// project file does not pick a dialect, so the server's choice stands.
-    pub c23: Option<bool>,
+    pub source_dialect: Option<SourceDialect>,
+    pub pure_c: Option<bool>,
+    pub freestanding: bool,
+    pub tuir_backend: Option<String>,
 }
 
 impl ConfigFlags {
@@ -58,8 +59,16 @@ impl ConfigFlags {
         options.no_checker |= self.no_checker;
         // Both ends of the dialect are meaningful (`-std=c17` must be able to
         // turn the C23 default off), so only an explicit choice overrides.
-        if let Some(c23) = self.c23 {
-            options.c23 = c23;
+        if let Some(dialect) = self.source_dialect {
+            options.source_dialect = dialect;
+            options.c23 = dialect == SourceDialect::C23;
+        }
+        if let Some(pure_c) = self.pure_c {
+            options.pure_c = Some(pure_c);
+        }
+        options.freestanding |= self.freestanding;
+        if let Some(backend) = &self.tuir_backend {
+            options.tuir_backend = Some(backend.clone());
         }
         if let Some(eh_checked) = self.eh_checked {
             options.eh_checked = eh_checked;
@@ -114,7 +123,11 @@ impl ConfigCache {
                         no_arc: options.no_arc,
                         no_checker: options.no_checker,
                         eh_checked: Some(options.eh_checked),
-                        c23: picks_dialect(&entry.arguments).then_some(options.c23),
+                        source_dialect: picks_dialect(&entry.arguments)
+                            .then_some(options.source_dialect),
+                        pure_c: options.pure_c,
+                        freestanding: options.freestanding,
+                        tuir_backend: options.tuir_backend,
                     });
                 }
             }
@@ -173,7 +186,10 @@ impl ConfigCache {
             no_arc: options.no_arc,
             no_checker: options.no_checker,
             eh_checked: Some(options.eh_checked),
-            c23: picks_dialect(&argv).then_some(options.c23),
+            source_dialect: picks_dialect(&argv).then_some(options.source_dialect),
+            pure_c: options.pure_c,
+            freestanding: options.freestanding,
+            tuir_backend: options.tuir_backend,
         })
     }
 
@@ -209,7 +225,10 @@ impl ConfigCache {
             no_arc: options.no_arc,
             no_checker: options.no_checker,
             eh_checked: Some(options.eh_checked),
-            c23: picks_dialect(&argv).then_some(options.c23),
+            source_dialect: picks_dialect(&argv).then_some(options.source_dialect),
+            pure_c: options.pure_c,
+            freestanding: options.freestanding,
+            tuir_backend: options.tuir_backend,
         })
     }
 }
@@ -219,7 +238,12 @@ impl ConfigCache {
 fn picks_dialect(arguments: &[String]) -> bool {
     arguments
         .iter()
-        .any(|argument| argument.starts_with("-std=") || argument.starts_with("--std="))
+        .filter_map(|argument| {
+            argument
+                .strip_prefix("-std=")
+                .or_else(|| argument.strip_prefix("--std="))
+        })
+        .any(|value| SourceDialect::from_flag(value).is_some())
 }
 
 /// The directories from `start` up to `root` (inclusive), or to the filesystem
@@ -341,6 +365,10 @@ fn canonical(path: impl AsRef<Path>) -> PathBuf {
 mod tests {
     use super::*;
 
+    fn test_root(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("tuzo_lsp_config_{}_{name}", std::process::id()))
+    }
+
     fn write(path: &Path, text: &str) {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).expect("create dir");
@@ -350,7 +378,7 @@ mod tests {
 
     #[test]
     fn a_flags_file_applies_to_every_document_below_it() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_flags");
+        let root = test_root("flags");
         let _ = std::fs::remove_dir_all(&root);
         write(
             &root.join("compile_flags.txt"),
@@ -371,8 +399,11 @@ mod tests {
 
     #[test]
     fn comments_let_a_flag_sit_there_until_it_is_wanted() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_comments");
-        let _ = std::fs::remove_dir_all(&root);
+        let fixture = test_root("comments");
+        let _ = std::fs::remove_dir_all(&fixture);
+        write(&fixture.join("compile_flags.txt"), "-std=c17\n");
+        let root = fixture.join("project");
+        let workspace = root.to_string_lossy();
         write(
             &root.join("compile_flags.txt"),
             "# kept here until the project moves to MRC\n# -fno-tuzo-arc\n",
@@ -383,21 +414,21 @@ mod tests {
         let document = root.join("src/a.tuzo").to_string_lossy().to_string();
         // Nothing but comments: the project has said nothing, so the editor's
         // own settings stand.
-        assert!(cache.flags_for(&document, None).is_none());
+        assert!(cache.flags_for(&document, Some(&workspace)).is_none());
 
         // Uncommenting is all it takes.
         write(
             &root.join("compile_flags.txt"),
             "# -fno-tuzo-arc\n-fno-tuzo-arc\n",
         );
-        let flags = cache.flags_for(&document, None).expect("flags");
+        let flags = cache.flags_for(&document, Some(&workspace)).expect("flags");
         assert!(flags.no_arc);
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&fixture);
     }
 
     #[test]
     fn a_joined_include_path_is_trimmed() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_joined");
+        let root = test_root("joined");
         let _ = std::fs::remove_dir_all(&root);
         // One argument per line, so a space after `-I` is part of the same line.
         write(&root.join("compile_flags.txt"), "-I include\n-Isrc\n");
@@ -423,7 +454,7 @@ mod tests {
 
     #[test]
     fn a_database_entry_wins_for_its_own_file() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_db");
+        let root = test_root("db");
         let _ = std::fs::remove_dir_all(&root);
         let database = format!(
             r#"[
@@ -466,7 +497,7 @@ mod tests {
 
     #[test]
     fn the_search_stops_at_the_workspace_root() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_root");
+        let root = test_root("root");
         let _ = std::fs::remove_dir_all(&root);
         // Outside the workspace: the flags file above the root must not apply.
         write(&root.join("compile_flags.txt"), "-fno-tuzo-arc\n");
@@ -494,7 +525,7 @@ mod tests {
 
     #[test]
     fn tuzoc_flags_select_the_c23_dialect_for_their_directory() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_tuzoc_flags");
+        let root = test_root("tuzoc_flags");
         let _ = std::fs::remove_dir_all(&root);
         // The golden-test convention: one line, whitespace-separated, `#`
         // comment. `-I` is resolved against the file's own directory.
@@ -509,7 +540,7 @@ mod tests {
         let c23 = cache
             .flags_for(&root.join("c23/a.tuzo").to_string_lossy(), None)
             .expect("c23 flags");
-        assert_eq!(c23.c23, Some(true));
+        assert_eq!(c23.source_dialect, Some(SourceDialect::C23));
         assert_eq!(c23.search_dirs.len(), 1, "{:?}", c23.search_dirs);
         assert!(
             c23.search_dirs[0].ends_with("shared"),
@@ -519,14 +550,17 @@ mod tests {
 
         // Siblings without the file inherit the compiler default (C23).
         assert!(cache
-            .flags_for(&root.join("plain/a.tuzo").to_string_lossy(), None)
+            .flags_for(
+                &root.join("plain/a.tuzo").to_string_lossy(),
+                Some(&root.to_string_lossy()),
+            )
             .is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn tuzoc_flags_win_over_compile_flags_in_the_same_directory() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_tuzoc_precedence");
+        let root = test_root("tuzoc_precedence");
         let _ = std::fs::remove_dir_all(&root);
         write(&root.join("compile_flags.txt"), "-std=c17\n");
         write(&root.join("tuzoc.flags"), "-std=c23\n");
@@ -536,25 +570,31 @@ mod tests {
         let flags = cache
             .flags_for(&root.join("a.tuzo").to_string_lossy(), None)
             .expect("flags");
-        assert_eq!(flags.c23, Some(true));
+        assert_eq!(flags.source_dialect, Some(SourceDialect::C23));
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn a_project_file_can_opt_back_out_of_the_c23_default() {
-        let root = std::env::temp_dir().join("tuzo_lsp_config_c17_optout");
+        let root = test_root("c17_optout");
         let _ = std::fs::remove_dir_all(&root);
-        write(&root.join("compile_flags.txt"), "-std=c17\n");
         write(&root.join("a.tuzo"), "");
 
-        let mut cache = ConfigCache::default();
-        let flags = cache
-            .flags_for(&root.join("a.tuzo").to_string_lossy(), None)
-            .expect("flags");
-        assert_eq!(flags.c23, Some(false));
-        let mut options = AnalysisOptions::default();
-        flags.merge_into(&mut options);
-        assert!(!options.c23);
+        for (flags_text, expected) in [
+            ("-std=c90\n", SourceDialect::C89),
+            ("-std=c90\n-std=c17\n", SourceDialect::C17),
+        ] {
+            write(&root.join("compile_flags.txt"), flags_text);
+            let mut cache = ConfigCache::default();
+            let flags = cache
+                .flags_for(&root.join("a.tuzo").to_string_lossy(), None)
+                .expect("flags");
+            assert_eq!(flags.source_dialect, Some(expected));
+            let mut options = AnalysisOptions::default();
+            flags.merge_into(&mut options);
+            assert_eq!(options.source_dialect, expected);
+            assert!(!options.c23);
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 }

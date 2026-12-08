@@ -87,7 +87,7 @@ extern void ard_delay(unsigned ms);
     }
     @end
 
-@endnamespace
+@endns
 
 // ── 3. Entry points: the Arduino core calls setup() once, then loop() ──────
 static Board::Led *g_led = 0;

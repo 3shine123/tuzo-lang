@@ -2,7 +2,7 @@
 
 <!-- status: core design decisions frozen; schema and complete semantic model remain open -->
 
-> 本文件区分已冻结的核心设计决议、尚未冻结的完整 schema，以及实验切片。当前 Rust 实现及其中的 `tuir 0.1` 文本格式不是已批准的标准；实现与提案不一致的部分不能推定为语言语义。
+> 本文件记录已冻结的核心设计决议、已实现的实验切片以及仍在设计中的完整 schema。实验文本 reader 支持 `tuir 0.1` 至 `0.15`，printer 按 module 用到的能力选择版本。各切片的冻结契约见 §8，稳定交换格式仍待设计。
 >
 > TUIR（Tuzo IR）是 Tuzo 前端语义与后端之间的 typed、可验证边界，不是 LLVM IR 包装，也不是生成 C 的字符串容器。它必须保留 Tuzo/Objective-C 风格语言的静态派发、类/协议元数据、Block 闭包、ARC 和异常语义，直到各语义被显式 lowering。
 
@@ -12,7 +12,7 @@ TUIR 的目标是形成可分阶段验证的 Tuzo 语义表示：前端将已解
 
 进入 TUIR 前，Tuzo 前端必须完成语法解析、名称解析、C/Tuzo 类型兼容性检查及本阶段要求的语义分析。builder 不得通过猜测源代码拼写补全语义。当前阶段无法表达的源节点必须报带来源位置的 capability error，不得丢弃或降成原始 C 文本。
 
-本文的核心架构决议与 §8.2–§8.9 明确标注为已审定的源语义决议已冻结：TUIR 是分阶段验证的 Tuzo 语义边界；类型身份区分结构类型与名义类型；验证按文本、结构、操作类型、CFG/SSA、数据流和阶段职责分层；来源完整性由 builder 契约加强；语义 lowering 前必须验证并保留必要信息。完整对象模型、文本/二进制 schema、阶段集合、尚未完成独立契约的语言能力，以及 target ABI/runtime/debug 映射仍待设计。当前 `tuir 0.1` 与 Rust crate 是实验切片；不能用它们限制 Tuzo 目标语义。后端只消费通过对应阶段 verifier 的 module，不重新做源语言类型检查，也不猜测未编码的语义。
+本文的核心架构决议与 §8.2–§8.9 明确标注为已审定的源语义决议已冻结：TUIR 是分阶段验证的 Tuzo 语义边界；类型身份区分结构类型与名义类型；验证按文本、结构、操作类型、CFG/SSA、数据流和阶段职责分层；来源完整性由 builder 契约加强；语义 lowering 前必须验证并保留必要信息。完整对象模型、文本/二进制 schema、阶段集合、尚未完成独立契约的语言能力，以及 target ABI/runtime/debug 映射仍待设计。Rust 实现与版本化文本覆盖各实验切片，具体能力和验收范围见 §8。后端只消费通过对应阶段 verifier 的 module，不重新做源语言类型检查，也不猜测未编码的语义。
 
 版本规则（拟议）：
 
@@ -130,7 +130,7 @@ builder 必须通过现有 SourceMap/SourceSpan 投影，不能在下游重复�
 - `add`：两个 i32 operand，产生 i32。此 opcode 尚未编码 Tuzo/C 源类型的整数提升、宽度、符号、溢出及 sanitizer 语义，因此不得把其当前简化行为推广为通用整数规则；builder 只有在可证明源操作语义与该 opcode 一致时才可发射，否则必须拒绝。目标 schema 应以显式类型和算术属性表达这些差异，不能默认 wrapping 或统一宣称 signed overflow UB；
 - `cmp.eq`：两个相同类型的 i32、bool、Pointer 或 Function operand，产生 bool；Block 值比较不属于当前实验切片；
 - `cmp.slt`：两个相同类型的 i32 或 Pointer operand，产生 bool；i32 按有符号比较，Pointer 按 C 地址序比较（LLVM `icmp ult`），不做运行期检查；Block、Function 与不同类型 pointer 不在切片内；
-- `ptr.offset`：`base` 必须是 pointee 非 void 的 Pointer，`index` 必须是 i32，结果类型等于 base 的 Pointer 类型；语义是 C 指针算术，按完整 pointee 的元素大小缩放，直接落为 LLVM `getelementptr inbounds`，无边界检查、无辅助函数；
+- `ptr.offset`：`base` 必须是 pointee 非 void 的 Pointer，`index` 为 `i32`，从 `tuir 0.23` 起也允许 `c_ulong`，结果类型等于 base 的 Pointer 类型；语义是 C 指针算术，按完整 pointee 的元素大小缩放，直接落为 LLVM `getelementptr inbounds`，无边界检查、无辅助函数；
 - `null.ptr`：产生指定 Pointer 或 Function 类型的空值；目标为 Pointer 时 pointee 可为 void；
 - `ptr.cast`：pointer 到 pointer 的显式/隐式转换，源与目标都必须是 Pointer；当前仅用于 void* 与对象指针之间的桥接及源级显式强转，不承载数值转换，也不承载函数指针转换；
 - `load`：从 `ptr<T>` 读取并产生 T，T 不得为 void；
@@ -176,7 +176,7 @@ builder 必须通过现有 SourceMap/SourceSpan 投影，不能在下游重复�
 
 以下语法仅描述当前 `tuir 0.1` 实验 parser/printer 的目标子集。未来规范格式须在 Tuzo 类型、linkage、dispatch、ownership、closure、EH 和 provenance 模型确定后再版本化。未定义的 opcode、类型、属性或 backend payload 必须拒绝，不能以未知文本透传给后端。
 
-当前实验文本第一行是：
+本节的 `0.1` 样例首行为：
 
 ```text
 tuir 0.1
@@ -314,7 +314,7 @@ branch %v3, ^b1, ^b2
 - `field.address base, N` 的 base 必须是 `ptr<struct ...>`，N 是该 struct 类型定义中的字段序号；结果类型是对应字段的 `ptr<T>`，且该指针类型必须已 intern。struct 类型条目要求名称非空、至少一个字段、字段名非空且唯一，字段类型必须引用更早的类型条目（这条“只能引用更早定义”的规则使按值无限递归直接不可表达），字段不得为 void。
 - `null.ptr %tN` 的 `%tN` 必须是 Pointer 或 Function 类型（pointee 可为 void），结果类型等于该目标类型；它是唯一的空值常量表示，operand 位置不接受整数 `0` 冒充空指针。
 - `ptr.cast %vM to %tN` 的源 operand 与目标都必须是 Pointer 类型；结果类型等于目标 Pointer。该 opcode 只表达指针表示之间的转换（含 `void *` 桥接与源码显式强转），不表达整数 ↔ 指针转换。
-- `ptr.offset %vBase, %vIndex` 的 base 必须是 pointee 非 void 的 Pointer，index 必须是 i32，结果类型等于 base 的 Pointer 类型；语义按 C 指针算术缩放。`void *` 算术与指针减指针不在切片内（后者需要独立的 `ptr.diff` 与 target `ptrdiff` 类型）。
+- `ptr.offset %vBase, %vIndex` 的 base 必须是 pointee 非 void 的 Pointer，index 为 `i32` 或 `c_ulong`（后者要求 `tuir 0.23`），结果类型等于 base 的 Pointer 类型；语义按 C 指针算术缩放。`void *` 算术与指针减指针不在切片内（后者需要独立的 `ptr.diff` 与 target `ptrdiff` 类型）。
 - `cmp.eq` 接受两个同型 i32、bool、Pointer 或 Function；Function 只支持同签名相等/不等比较。与空指针常量的比较由 builder 先把 `0` 换成同型 `null.ptr`，verifier 不接受整数冒充空值。
 - `cmp.slt` 只接受两个同型 i32 或两个同型 Pointer；i32 为有符号比较，Pointer 为地址序比较。不同类型 Pointer 的关系比较必须由 builder 拒绝，不能靠隐式 `ptr.cast` 绕过；Function 不参与关系比较。
 - `int.convert operand to %tN` 的 operand 与目标都必须是 i32、i8 或 bool；i8 为有符号 8 位，i8→i32 为 `sext`，i32→i8 为 `trunc`，bool 参与时按“非零 → true / 零扩展为 0 或 1”处理。i8 与 i32 的混合算术不得由 verifier 自动提升：builder 必须先显式插入 `int.convert`。
@@ -359,18 +359,9 @@ function @f0 "add" (%v0: %t0, %v1: %t0) -> %t0 origin "add.tuzo":1:1 {
 
 ### 4.7 实现状态与未来冻结条件
 
-当前实现按 Rust crate 分层：`tuzo-ir` 持有类型、值、指令、terminator、verifier 和文本 reader/writer；`tuzo-ir-builder` 从受限 AST 构造 IR。Rust API 和 `tuir 0.1` 文本均为实验实现。调试用 `Module::dump` 不是实验文本格式，也不属于未来交换契约。
+`tuzo-ir` 持有类型、值、指令、终结符、verifier 和文本 reader/printer。`tuzo-ir-builder` 从已检查的 AST 构造实验 IR。`Module::dump` 是独立的调试输出。
 
-已覆盖的测试包括 add 样例往返、pointer load、来源往返、控制流边参数与支配关系，以及 Block 类型/`call.block` 往返。以下仍是实现与已冻结核心决议或实验切片契约的差异；未实现不改变设计决议，也不代表完整 schema 已可冻结：
-
-- verifier 缺少全类型表验证、规范类型去重和 void 使用位置约束；
-- direct call 未完整验证 void/non-void 的结果规则，内存 module 的函数引用顺序未与文本约束统一；
-- `cmp.eq` 当前接受范围比本提案宽；
-- origin 的通用有效性验证、builder 出口来源检查和 SourceMap 投影尚未闭合；
-- printer 会丢失内部 block name 与部分 value origin，需要明确这些为派生信息并测试语义往返；
-- builder 的实参类型转换能力、声明拒绝规则、真实源输入和 unsupported-form 测试仍不完整。
-
-以上是规范差异记录，不表示本轮已修复对应代码。
+`Module::verify` 检查类型表、调用与返回规则、CFG/SSA 及现有来源记录的有效性。builder 接收共享 SourceMap，头文件声明及按需编译的函数体使用头文件 SourceMap（§8.24）。各切片的新增验证、显式转换、具名拒绝和文本往返要求见 §8。完整 provenance、调试映射和交换格式的冻结条件仍见下文及 §8.9。
 
 本提案尚未完成所有对象模型与 schema 的设计。任一阶段的 schema 冻结前必须：
 
@@ -486,7 +477,7 @@ int invoke(int (^f)(int), int x) { return f(x); }
 
 每项契约必须给出对象模型、文本表示、阶段 verifier 不变量、lowering 义务、后端义务和正负样例，之后才能进入相应实现。不得用“保留任意字符串”、backend payload 或隐式 C 行为绕过 schema。
 
-**冻结状态**：§8.3/§8.4 identity 与调用 contract、§8.7/§8.8 cleanup/异常/任务所有权、§8.6/§8.7/§8.8 Block 与跨挂起保活的源语义决议已在本轮收敛；§8.6 的 O1 Block ABI 子集（clang 布局、`_NSConcreteStackBlock`、flags=0 descriptor、internal thunk、栈 literal 生命周期、拒绝清单）已冻结为可执行切片；§8.10 的 C1 标量契约已于 2026-11-16 冻结并实现（builder、LLVM 后端、verifier 与差分 oracle 均已落地）；§8.11/§8.12 的 C2a/C2b 头文件外部函数切片同日实现（按引用声明、`static` 内部链接、`restrict` 擦除、variadic 直接调用与默认实参提升；variadic 定义/间接调用/函数地址仍显式拒绝），§8.13 的 C2c 枚举常量与 enum 类型同日实现（enum 按底层整数表示、常量降为 `int.const`、头文件自解析跟随 TU 方言）。其余 target ABI、runtime 与 debug 投影，以及 TUIR 通用 schema 本身不因此自动冻结。Target-specific 名字编码、签名串/copy-dispose 映射、ARC runtime calls、DWARF 版本与 location 编码属于后续映射选择，只要不改变已冻结语义即可留给 backend.
+**冻结状态**：§8.3/§8.4 identity 与调用 contract、§8.7/§8.8 cleanup/异常/任务所有权、§8.6/§8.7/§8.8 Block 与跨挂起保活的源语义决议已在本轮收敛；§8.6 的 O1 Block ABI 子集（clang 布局、`_NSConcreteStackBlock`、flags=0 descriptor、internal thunk、栈 literal 生命周期、拒绝清单）已冻结为可执行切片；§8.10 的 C1 标量契约已于 2026-11-16 冻结并实现（builder、LLVM 后端、verifier 与差分 oracle 均已落地）；§8.11/§8.12 的 C2a/C2b 头文件外部函数切片同日实现（按引用声明、`static` 内部链接、`restrict` 擦除、variadic 直接调用与默认实参提升；variadic 定义/间接调用/函数地址见 C4c §8.23），§8.13 的 C2c 枚举常量与 enum 类型同日实现（enum 按底层整数表示、常量降为 `int.const`、头文件自解析跟随 TU 方言）。其余 target ABI、runtime 与 debug 投影，以及 TUIR 通用 schema 本身不因此自动冻结。Target-specific 名字编码、签名串/copy-dispose 映射、ARC runtime calls、DWARF 版本与 location 编码属于后续映射选择，只要不改变已冻结语义即可留给 backend.
 
 跨章节重复事项由语义所有者维护：Block capture 的资源结算由 §8.7 负责；任务完成/失败与 await ownership 由 §8.8 负责；区域清理顺序由 §8.8 负责。未完成目标映射的后端能力必须拒绝或显式标为不支持，不得用弱化行为冒充完整 TUIR 语义。
 
@@ -580,16 +571,21 @@ owner @c0 in module @m_impl
 
 **O1 冻结切片（对象消息，仅 LLVM）**
 
-第一个对象切片只承诺下列组合；其余形态由 builder 显式拒绝（不得静默降级）。O1 不引入 `Type::Object`/`msg.send`：对象模型身份与槽位验证发生在 builder，IR 只承载已降低的静态槽派发（`field.address` + `load` + `call.indirect`），与 §3.6 的零成本要求一致；语义级 schema 仍按本节目标另行设计。
+下列组合描述第一个对象切片冻结时的范围，后续支持见 O1 实现记录。O1 不引入 `Type::Object`/`msg.send`：对象模型身份与槽位验证发生在 builder，IR 只承载已降低的静态槽派发（`field.address` + `load` + `call.indirect`），与 §3.6 的零成本要求一致；语义级 schema 仍按本节目标另行设计。
 
 - **目标模式**：声明式 Foundation（`#import <Foundation/Foundation.htu>`）+ 预编译 `libtuzofoundation.a` / `libtuzo.a`。本 TU 独占拥有其 main file 中 `@implementation` 的 class（R2，metadata 强符号）；非 owner class 不输出 weak stub，直接引用库中的强定义。
 - **类型映射**：每个 class 对应一个 `struct` 类型，字段顺序为祖先 ivar 展平后接自身 ivar；root class 隐含 `isa: ptr<NPClass>`、`retain_count: i32`。对象指针 `Foo *` = `ptr<struct Foo>`；`id`/`instancetype` = `ptr<struct NPObject>`；`Class` = `ptr<struct NPClass>`；方法第二个参数 `SEL` 按值传 `struct { ptr<i8>, i32 }`；`BOOL` 按 C `int` 映射为 `i32`。O1 支持 i32 与指针类型的 ivar；其它 ivar 类型拒绝。
 - **方法函数**：实现符号沿用现有链接名 `T_<flat>$(IM|CM)_<首标签>$A_<冒号数>[$A_<标签>...]`，参数为 `(self, SEL, ...)`，返回类型取声明签名；方法体函数为 weak 定义。`self` 静态类型是其 owner class 的对象指针。
 - **槽表**：优先采用 CLI 传入的 manifest（预编译库冻结前缀，只追加不重编号）；无 manifest 时按去冒号键排序，公共方法（本 TU 通过导入看到的声明）排在私有段之前。slot key 仍是“全冒号剥除”的 selector；两个不同完整 selector 映射到同一 key 时 builder 拒绝。
 - **派发**：instance 消息按 receiver 静态 class（`expr_type` 的 `class_ref` 或命名指针）解析方法并取 slot；只有接收者静态 class 及其祖先可见的方法可派发，私有方法仅其 owner TU 可见。降低为：nil 保护 → 读 `isa`（class struct 字段 0）→ 读 `NPClass.vtable`（字段 3）→ 取 vtable 槽 `3 + slot` → `call.indirect`。无运行期按名查找。class method 消息按现有架构静态解析为对实现符号的直调。
+- **`final` 方法（冻结的源语言契约）**：仅在普通 `@interface` 声明的括号内、返回类型之前写 `- (final int)readValue;` 或 `+ (final int)readValue;`。可与 `async` 一起使用。实现处不重复修饰符；旧后缀拼写、协议、category、实现定义和普通 C 风格函数上的修饰符均不合法。`final` 不是全局保留字。
+- **继承**：子类不得声明或实现祖先的同类、同完整选择子的 `final` 方法；`+` 与 `-` 独立。category 不得替换 `final` 方法。检查属于共享前端，对可见祖先声明生效；跨 TU 应通过共享 `.htu` 导入契约，不新增链接期检查。
+- **派发与 ABI**：`final` 不改变方法签名、实例槽位或类方法的静态解析。实例调用保留 nil 语义；LLVM 可在 owner TU 比较实际槽目标与已知方法地址，相同才走直调，否则仍走该槽。类方法不因 `final` 增加槽位。后端对方法体的其他能力限制与此契约无关。
 - **metadata**：owner class 输出 `NPClass` 全局（name/superclass/instance_size/vtable/class_vtable/protocols/protocol_count/dealloc/kvc_entries/init_instance 字段布局与 `runtime.h` 一致）与 uniform vtable 全局。vtable 头三字段 `__sig`/`__layout_sig` 在 O1 置 0、`__layout_text` 置空：本切片不生成 R3/R4 运行期校验调用；继承槽填 owner 的实现符号（库中 weak 定义），本 class 声明但无实现的槽填 null。`class_vtable`/`dealloc`/KVC/init hook 在 O1 为 null（class method 直调不依赖 meta-vtable）。
 - **全局数据**：符号全局允许 `internal|external|weak` 链接性与重定位初始化（函数/全局地址、i32/i64 常量、zero）；LLVM 后端输出对应 `internal`/`global`/`weak` 定义；C 后端遇到符号全局显式拒绝。
-- **O1 边界（builder 显式拒绝）**：`+` class method 的实现；`super` 发送；property/`@synthesize` 合成；category/protocol 方法注入；ARC retain/release 插入（切片不产生引用计数操作，程序依赖后续 ARC 切片）；EH/async/defer；结构体/浮点 ivar 与非标量方法参数（SEL 除外）；非 64 位目标。
+- **实例 `super`**：从当前实例方法所属类的直接父类开始查找 selector，调用最近声明该方法的祖先并传入原来的 `self` 和 selector。本 TU 持有并实现的虚方法通过祖先 vtable 槽和 `call.indirect` 调用；非虚 `direct` 方法及外部 owner（包括预编译 Foundation）通过 `method` 域符号直调。无新增 opcode。类方法 `super` 仍显式拒绝。
+
+- **O1 边界（builder 显式拒绝）**：`+` class method 的实现；类方法 `super`；property/`@synthesize` 合成；category/protocol 方法注入；ARC retain/release 插入（切片不产生引用计数操作，程序依赖后续 ARC 切片）；EH/async/defer；结构体/浮点 ivar 与非标量方法参数（SEL 除外）；非 64 位目标。
 - **验证**：builder 负责名义引用、方法签名、槽位唯一性和可见性检查；IR verifier 负责全局初始化形状、指针/符号引用与调用 ABI 签名一致性。
 
 **O1 实现记录（已接通 LLVM，C 后端显式拒绝）**
@@ -599,7 +595,8 @@ owner @c0 in module @m_impl
 - **SEL 全局**：每个 selector 一个 internal 数据全局 `__tuzo_sel_<去冒号、非字母数字换 _>`，初始化 `{ address <名字字符串>, i32 fnv1a(name) }`；消息发送处 `global.address` + 展开为两个标量值后按 `struct SEL` 传参。
 - **nil 语义**：slot 临时、零值、null 比较与分支都放在接收者所在块；SEL 载入、实参求值与调用全部位于非 nil 块，因此 `nil` 接收者只求值接收者表达式，实参副作用被跳过（与 C `recv ? call(...) : 0` 一致，差分测试覆盖）。
 - **CLI**：`-pipeline tuir -tuir-backend llvm` 链接模式自动链接 `libtuzo.a` 与声明式 Foundation（与 C 路径同策略）；`--slots` manifest 可用于 TUIR 模式；`-emit-tuir` 文本经 `parse_text`/`print_text` 往返后仍可由 LLVM 后端编译执行（测试覆盖）。
-- **测试**：`crates/tuzoc/tests/tuir_cli.rs` 的 `object_*` 用例以手写 clang C 参考程序做差分（Counter 计数 `42`；继承覆盖 + nil 接收者 + nil 跳过实参），并覆盖 `super`、`+` 方法实现、variadic、unity 模式四类显式拒绝。
+- **测试**：`crates/tuzoc/tests/tuir_cli.rs` 的 `object_*` 用例以手写 clang C 参考程序做差分（Counter 计数 `42`；继承覆盖 + nil 接收者 + nil 跳过实参），并覆盖实例 `super` 跨过未声明该方法的中间父类、保留实参副作用、直调 Foundation `NPObject -init`，以及 unity 模式的显式拒绝。
+- **同步类方法与变参方法**：TUIR LLVM 已支持同步 `+` 方法定义和跨 TU 调用。类方法的 `self` 为 `NPClass *`，`[self selector]` 按当前类静态解析方法并传入实际 `self`。变参方法沿用 C 变参 ABI，`self` 和 `SEL` 属于固定参数，变参实参遵循 C 默认提升。Darwin arm64 的双后端验收覆盖类消息、虚派发实例消息和实例 `super`。类方法中的 `super` 仍显式拒绝。
 
 ### 8.5 整数类型与整数运算契约（源语义已审定；C1 schema 见 §8.10）
 
@@ -763,7 +760,7 @@ type %t0 = block (%t1) -> %t2
 - async Block/NPTask lowering 按 §8.8 处理：capture 活跃值由任务帧、存活协程栈或显式保活存储承载，任务完成/失败结算；首版无取消。
 - 块指针 ivar 的现有解析缺口（NPTimer/NPNotificationCenter 以 `id` 存储再强转）只是实现限制，不进入语义模型。
 
-### 8.7 ARC 契约（ownership 与区域交互已审定；schema/runtime ABI 待设计）
+### 8.7 ARC 契约（ownership 与区域交互已审定；析构责任已定，TUIR schema/runtime ABI 待设计）
 
 本节定义对象引用的 ownership 分类、retain/release/autorelease/weak 操作、控制流路径结算与 dealloc 合成边界。通用对象模型见 §8.4，Block 捕获 ownership 见 §8.6，EH/defer/async 控制流见 §8.8。
 
@@ -779,9 +776,26 @@ type %t0 = block (%t1) -> %t2
 - `@throw` 只结算被它实际退出的作用域，并以最近 `@try` 边界为上界；边界外的局部仍归当前帧，在正常退出时结算。
 - `goto`/`break`/`continue` 必须结算离开作用域中的 owned 值；禁止跳入嵌套或兄弟作用域第一条语句之后（当前编译器已拒绝该形态）。
 - `@finally`/defer 清理与 ARC 结算的相对顺序由 §8.8 固定：按内层到外层逐区域展开，每个区域先执行用户清理（defer 逆登记序；离开 try 时 catch 后 finally），再结算该区域的拥有型资源。
-- **dealloc 合成**：Tuzo 当前规则是仅当类没有用户定义的 `dealloc` 时合成；按声明逆序结算本类拥有型 ivar，weak storage 在销毁前失效/注销。现有实现只自动处理特定单级对象指针，排除 `NPObject **`、函数指针、Block 与 C 标量指针；这是现行支持边界，目标 schema 必须显式标明可自动管理的 storage 类型，不应由指针拼写猜测。存在用户 `dealloc` 时不叠加当前合成释放规则；未来若引入显式析构链，须另行定义互操作契约。MRC 模式下不产生 ARC 合成释放。
-- weak 引用在存储时注册、覆盖或销毁时注销，目标销毁时归零；对归零 weak 的读取得到 `nil`。weak 只适用于对象指针。
+- **dealloc 与字段清理（TUIR 规范基线）**：类的动态 `dealloc` 入口是析构链节点。若本类没有用户定义的 `dealloc`，其逻辑节点先调用直接父类已经解析的析构入口，再按声明逆序释放本类 owned ivar。无本类清理义务的节点可直接沿用已解析的父类入口；即使中间类没有用户析构也不得跳过祖先的合成清理。仅最外层由运行时通过对象的 `isa` 选择入口；节点之间的调用使用父类身份解析，并传入原 `self`。根类没有父类调用。若本类定义用户 `dealloc`，ARC 不合成本类字段清理，字段责任归用户 body，且父类析构只能通过该 body 中显式的直接 `[super dealloc]` 调用进入。每个节点必须恰好进入父类一次；用户 body 的父类调用位置保留其源程序顺序，不伪装成合成 wrapper 的父先字段后顺序。此互斥与合成节点顺序承接已验证 C 路径；TUIR 现阶段尚不支持实现该规范基线。
+- 用户 `dealloc` 的 super 调用次数、接收者/选择子及路径覆盖必须由 TUIR builder/verifier 在析构链切片中验证；不能证明恰好一次时拒绝编译。父类布局、析构入口或 ownership 信息不可见时拒绝，不得猜测或静默省略。外部父类只有在布局与析构义务均有明确 ABI 契约时方可接入。析构链首片仅处理同步、不会传播异常的析构路径。当前 `ArcField` 指令及 LLVM lowering 可表达替换与清空，但这些操作不能证明所有 strong ivar 写入均受管理，也不能证明析构链最终结算字段持有的 +1。合成 `dealloc` 需要同时满足字段写入和析构链的验证义务。
+- 候选自动管理范围沿用 C 路径已验证子集：仅显式归类为 owned 的单级对象指针；排除 `NPObject **`、函数指针、Block 与 C 标量指针。分类必须来自前端/IR 的 ownership 与 storage 属性，不能由指针拼写猜测。无用户 `dealloc` 时的合成清理与用户 `dealloc` 互斥；MRC 模式不产生 ARC 合成清理。
+- **初始化边界**：C 路径的合成清理使用 nil-safe `tuzo_release`，因此其覆盖的对象字段可保持零值并安全清理；这不证明任意部分初始化对象均可析构。TUIR 只可在对象分配/初始化契约保证所有可清理 owned ivar 在析构前已初始化为 nil 或有效对象时应用完整析构链。若初始化失败可能留下未定义字段，或字段初始化状态无法证明，builder/lowering 必须拒绝该析构路径；更一般的部分初始化状态追踪仍待设计。
+- **weak 生命周期**：C runtime 在调用动态 `dealloc` 前清空指向即将销毁对象的所有 weak 引用，然后调用 `dealloc`，最后释放对象存储。weak 槽覆盖或销毁时须注销，目标销毁时归零，归零 weak 读取为 `nil`；具体弱引用操作与析构的 TUIR lowering 尚未实现。weak 只适用于对象指针。
 - MRC 是模块级模式：启用 MRC 的 module 不携带 ARC 操作；verifier 不得把 MRC 代码按 ARC 路径结算。
+
+**局部 ARC 首片契约（TUIR 0.13，LLVM）**：`arc.acquire %vN` 登记一个已取得的对象指针 +1，不增加引用计数。`arc.release %vN` 结算同一 SSA 身份，降低为 `tuzo_release`。`arc.transfer %vN` 结算同一身份但不调用 runtime。入口资源集为空，可达 CFG 汇合要求活跃资源集完全一致，正常返回要求全部结算。首片只检查显式 +1 资源流；指针别名不形成新的 +1。Builder 在受支持的退出边上先生成完整返回表达式，再以声明逆序清理，裸拥有型局部返回显式转移。局部源级能力覆盖 +1 方法结果初始化、词法退出与结构化控制流。直接以消息发送作为整条表达式语句时，若结果是 +1 对象指针，则在求值完成后立即登记并释放；借用返回不产生 ARC 操作，nil 接收者仍跳过参数求值，`tuzo_release(nil)` 无效果。非结构化跳转仅允许在边源与标签目标处的活跃 ARC 槽集合一致，或沿跳转边结算源集合中目标处不再活跃的槽；跳转不得进入会绕过 ARC 槽初始化的区域，也不得在标签汇合时产生不同的活跃槽集合。每条 `goto` 边的结算序列显式位于该边的基本块中，按声明逆序执行；builder 无法静态证明源/目标槽集合关系时必须拒绝。其他表达式上下文中的临时值与资源的通用别名验证后续独立扩展。`-fno-tuzo-arc` 不产生这些操作。
+
+**局部强槽重赋值（TUIR 0.14，LLVM）**：由已知 +1 初始化的局部对象用独立的对象指针 `alloca` 表示。`arc.slot.init` 消费已登记的 +1，开启槽的生命周期。右侧求值完成后，`arc.slot.replace_owned` 消费结果的 +1，`arc.slot.replace_borrowed` 则先 retain 新值。两种替换都先写入新值，再 release 旧值，支持自赋值和 nil。控制流汇合比较活跃槽的身份。退出时 `arc.slot.drop` 释放当前值，裸局部返回由 `arc.slot.transfer` 转移当前值。槽地址仅允许 ARC 槽操作和直接 load。源码右侧当前覆盖对象变量、消息结果和空常量。复合表达式的所有权推导待扩展。MRC 不生成槽操作。
+
+**直接函数调用的返回约定（LLVM ARC）**：`.tuzo` / `.htu` 普通函数可用 `np_returns_retained` 和 `np_returns_not_retained` 声明对象指针结果为 `+1` 和 `+0`。同一函数的无标注声明继承显式约定，冲突时报错。直接调用的 `+1` 可以初始化或替换拥有型局部槽、在独立调用语句结束时释放，或由另一 `+1` 函数继续转移。`+0` 替换已有强槽时先 retain 再释放旧值。`+1` 函数体可返回拥有型局部、直接的 `+1` 调用或消息结果、或空指针。`+0` 函数体可返回参数、直接的 `+0` 调用或空指针，活跃强槽仍限制非空借用返回。Builder 用既有 ARC 指令表示这些操作。函数地址、C 头文件索引中的 ownership 属性和 `+1` 复合表达式仍受能力限制。无标注函数沿用现有规则。
+
+**TUIR callable result ownership schema（冻结，首片）**：结果 ownership 是 `FunctionType` 的一部分，而不是 `Function` 或某条直接 `Call` 的旁注；因此函数声明/定义、函数指针、Block 签名及直接/间接调用均引用同一契约。首片字段为 `result_ownership: Unspecified | Retained | NotRetained`，缺省为 `Unspecified`；它只适用于 Tuzo 对象指针结果（不适用于一般 C 指针、Block、void 或标量）。声明合并时两个显式值必须相同，`Unspecified` 可由另一个显式值补全。直接与间接调用读取签名字段，不得再按函数名推断已显式声明的约定。旧 TUIR 文本版本读取为 `Unspecified`；文本 0.15 在 callable signature 的结果类型后可写 `returns retained` 或 `returns not_retained`，Printer 仅在字段非 `Unspecified` 时发出该后缀。Builder 的 GNU 属性归一为该字段；旧的源级方法族/无标注规则继续由 builder 在产生 TUIR 前解析，不得编码成虚构的显式属性。
+
+本首片只冻结签名编码、声明一致性、适用类型、文本往返，以及调用/返回消费者取得同一签名约定的要求；不宣称它已经证明调用参数的所有权转移或函数返回路径的 +1/+0 结算。验证 retained 返回值如何与显式 `arc.transfer` 绑定、消耗型参数、以及其跨块资源流属于后续 ownership-flow verifier 切片。在这些规则落地前，不得基于调用跨边界消除 ARC，也不得把 `Unspecified` 当作已证明的 borrowed 或 owned。
+
+**局部 ARC 优化原型（显式调用）**：每次调用扫描一遍 TUIR，匹配同一基本块内由 `null.ptr` 定义的同一 SSA 值的 `arc.acquire` / `arc.release`。只允许跨过 `null.ptr`、整数常量和整数加减乘，其他指令（含调用和其他 ARC 操作）构成配对边界。若两个空指针对嵌套，本次只删除内层，下一次调用才可匹配外层。仅删除这对 ARC 指令，保留空指针定义及其他指令的顺序和来源，并更新受影响的值定义索引。输入和输出均通过 `Module::verify`（含 ARC 路径检查）。标准 Tuzo runtime 在修改引用计数、写入跟踪日志或执行析构前直接从 `tuzo_release(NULL)` 返回。`arc.acquire` 只登记已有 +1，因此非空指针的 acquire/release 仍须保留。原型由调用方显式运行，不改变默认流水线或文本格式。
+
+**强槽自赋值消除（TUIR → LLVM）**：普通构建删除普通 `load` 后匹配的 `arc.slot.replace_borrowed`，条件是右侧恰好是该 load 的 SSA 结果，且 load 地址与目标强槽地址相同。匹配可跨越同一基本块内的整数常量、整数运算、整数比较和整数转换；这些指令无内存副作用且不调用用户代码。任何其他指令都会终止候选，尤其是调用、内存访问、ARC 操作及控制流边界。保留右侧求值。Verifier 保证目标是活跃且地址不逃逸的局部强槽。原槽的 +1 在候选区间持续保活，因此临时 retain/release 不会触发析构或清空 weak，完成后的槽内容和引用计数不变。此规则适用于空值与非空对象。编译器生成的临时计数操作不作为用户同步原语，普通构建的引用计数跟踪可以省略被消除的操作。`-g` 保留该操作，即使与 `-O2` 同用。变换前后运行 verifier，无须更改文本格式。原始 TUIR 导出保留优化前的指令。
 
 **文本表示（草案，示意非冻结）**
 
@@ -802,7 +816,7 @@ arc.weak.store %w0, %v0
 - 顺序验证：退出表达式的求值先于该退出边所要求的清理；清理不得早于表达式可能调用用户代码或读取的对象。以 CFG/效果边表达次序，不以单一 SSA dominance 条件替代执行顺序证明。
 - 异常边验证：checked EH 的正常边与异常边都必须完成相应结算；legacy EH 已知会跳过中间帧释放，TUIR 必须明确标记该模式不满足完整异常安全，不能静默宣称等价。
 - 控制流边验证：结构化作用域退出、`goto` 与循环边携带的结算集合必须显式，verifier 不根据标签文本或 C 作用域推断。
-- dealloc 验证：合成与用户 dealloc 互斥；ivar 释放顺序为声明逆序；排除类型不得被当作 owned 对象释放；MRC 模块不得出现合成释放。
+- dealloc 验证：合成与用户 dealloc 互斥；合成节点先调用直接父类解析后的入口，再按声明逆序释放本类 ivar。有父类的用户节点在每条可达正常返回路径上必须恰好执行一次直接 `[super dealloc]`，根类不得执行此调用；析构不得传播异常或挂起。字段清理责任不得重叠，排除类型不得被当作 owned 对象释放，MRC 模块不得出现合成释放。
 - lowering 必须保留求值顺序与结算点，不得跨调用、异常边或清理边重排 release；不得根据方法名以外的启发式补插 retain/release。
 - 后端只消费显式 ownership 与 ARC 操作；运行时函数名与 weak 表实现属于目标 ABI，不得反向定义源语义。
 
@@ -812,7 +826,12 @@ arc.weak.store %w0, %v0
 - 正例：`return x;` 转移所有权，该路径不再 release。
 - 正例：`return [x autorelease];` 通过 pool 转移。
 - 正例：`return [x text];` 先求值返回值，再结算该退出路径上 `x` 对应的 +1；若返回值或其他别名另有独立保活，结算 `x` 不撤销该独立保活。
-- 正例：weak ivar 在目标销毁后读取为 `nil`。
+- 正例：weak ivar 在目标销毁后读取为 `nil`；对象进入动态 `dealloc` 前，所有指向它的 weak 槽已归零。
+- 正例：无用户析构的父子类各自合成节点；子类节点先调用父类节点，再逆序清理本类字段，父类字段由父类节点清理。
+- 正例：用户 `dealloc` 显式调用一次 `[super dealloc]` 并自行清理本类字段；系统不叠加本类字段清理，调用顺序保持源程序所写。
+- 负例：用户 `dealloc` 漏调或重复调用 `[super dealloc]`，或只在部分可达路径调用 → 析构链验证拒绝。
+- 负例：父类布局或析构义务不可见、类布局来自未支持的非 owner ancestor → builder 拒绝，不生成不完整析构链。
+- 负例：析构链切片未实现时尝试合成 `dealloc`；或对象分配/初始化不能保证待清理字段已为 nil/有效对象 → builder/lowering 拒绝。
 - 负例：只在一条分支 release，另一条路径泄漏 → 路径结算拒绝。
 - 负例：先 release 再求值读取该值的返回表达式 → 顺序验证拒绝。
 - 负例：release borrowed 值、重复结算同一 +1，或通过无独立保活的别名在对象销毁后访问 → 拒绝。
@@ -821,7 +840,7 @@ arc.weak.store %w0, %v0
 
 **边界决议与待实现项**
 
-- `borrowed`、`weak`、`autoreleased` 与 `unretained` 是不同状态；`unsafe_unretained` 映射为无保活保证的 `unretained`，不得映射为 borrowed。`autoreleasing` 是调用边界上的临时写回约定，不是可跨任意存储传播的 ownership 类别；在 ABI 属性契约完成前，builder 遇到此类参数必须拒绝。`ns_consumed`/`ns_returns_retained` 等外部属性须由前端归一为显式 transfer/ownership，不能留给 backend 猜测；未支持属性拒绝。
+- `borrowed`、`weak`、`autoreleased` 与 `unretained` 是不同状态；`unsafe_unretained` 映射为无保活保证的 `unretained`，不得映射为 borrowed。`autoreleasing` 是调用边界上的临时写回约定，不是可跨任意存储传播的 ownership 类别；在 ABI 属性契约完成前，builder 遇到此类参数必须拒绝。外部头文件中的 ownership 信息须由前端归一为显式 transfer/ownership，不能留给 backend 猜测；未支持属性拒绝。
 - legacy EH 是显式弱保证模式：TUIR 必须标注 module 的 EH mode；启用 legacy 时，不允许跨帧异常越过含需清理资源的帧，除非调用者显式接受该既有弱保证并将其作为编译配置记录。不得把 legacy module 声称为 checked-equivalent。首个完整 TUIR verifier 默认拒绝此类跨帧路径。
 - 引用计数操作的并发/内存序属于 runtime contract，不改变 ARC ownership 语义；在 Tuzo 单线程协作 async 下，不因挂起自动要求原子 retain/release。需要跨线程共享对象的目标能力必须有显式 runtime/ABI 契约；当前 TUIR 后端若无法保证对象模型要求，拒绝该能力，不得由 host 原子实现偶然决定语言语义。
 - 全局/静态拥有型 storage 的 +1 由 module 生命周期持有，在进程/运行时终止时结算；若目标没有可验证的终止清理机制，则其资源视为进程期常驻，不得伪造逐作用域释放。intern 表持有独立的表级 +1，条目移除/表销毁时结算；借由 intern 返回的引用不取得表项所有权，除非前端另显式 retain。
@@ -1156,7 +1175,7 @@ LP64 Darwin 的冻结映射：
 - **声明形式**：`declare @fN "name" (...) -> %tR external "c" "name" "c"`，即 `external.domain = "c"`、`link_name` 为源名、`calling_convention = "c"`、`Linkage::External`、无 block。签名由头文件原型逐参数 `type_id` 精确构造；typedef（如 `size_t`）解析到其底层 C kind（Darwin LP64 上 `size_t` = `c_ulong`），不做隐式转换。
 - **限定符**：`restrict` 是访问承诺而非类型，C2a 在类型身份中忽略它；`volatile`/`_Atomic`/`_Complex`/`_BitInt`/`nullptr_t` 仍按 C1 拒绝。
 - **`static` 函数**：定义与同 TU 原型均为 `Linkage::Internal` 且无 `external`。无函数体的 static 原型不注册（由定义 pass 负责）；定义 pass 必须保留 `declare_function` 预先写入的 linkage，不得重置为 External。
-- **variadic**：头文件原型可以记录 variadic 标记；C2a 阶段在首次调用时显式拒绝，C2b（§8.12）已放开直接调用。C 默认实参提升见 §8.12；variadic 定义、间接调用与函数地址仍拒绝。
+- **variadic**：头文件原型可以记录 variadic 标记；C2a 阶段在首次调用时显式拒绝，C2b（§8.12）已放开直接调用。C 默认实参提升见 §8.12；variadic 定义、间接调用与函数地址由 C4c 开放（§8.23）。
 - **仍拒绝**：按值 struct 参数/返回的外部声明（C4）；`TUIR → C` 后端保持 C1 的拒绝策略，不为头文件 extern 猜测 C 输出。
 - **文本版本**：C2a 自身仍为 `tuir 0.2`；含 variadic 签名的 module 按 §8.12 打印为 `tuir 0.3`。
 - **验收**：`crates/tuzoc/tests/tuir_cli.rs` 中
@@ -1171,12 +1190,12 @@ LP64 Darwin 的冻结映射：
 
 - **签名表示**：`FunctionType.variadic: bool` 是签名的一部分；声明、定义与函数/Block 类型都携带它。非 variadic 签名恒为 `false`，文本只在需要时打印 `...`。
 - **调用校验**：直接调用可变参数函数时，实参个数必须不少于固定参数个数；前 N 个按签名逐参转换，额外的每个操作数必须已是 C 默认实参提升形式：整数提升（`bool`、`char`、`short` → `c_int`）与 `float` → `c_double`；指针、函数类型与已提升的 C 整数/浮点类型原样通过。verifier 对未提升的额外实参报 `variadic argument N is not in its default-promoted form`。
-- **builder 责任**：`build_direct_call` 对额外实参执行 `promote_vararg`（`float` → `c_double`，其余走整数提升），仅当类型变化时插入转换；头文件原型的 `...` 原样写入签名。取 variadic 函数地址与调用非 variadic 函数传多余实参仍显式报错。
-- **仍拒绝**：variadic 函数定义、`call.indirect`/`call.block` 指向 variadic 签名、`fn.address` 取 variadic 函数、按值 struct 参数/返回。
+- **builder 责任**：`build_direct_call` 对额外实参执行 `promote_vararg`（`float` → `c_double`，其余走整数提升），仅当类型变化时插入转换；头文件原型的 `...` 原样写入签名。C2b 文本拒绝取 variadic 函数地址；调用非 variadic 函数传多余实参仍显式报错。
+- **C2b 切片拒绝**：variadic 函数定义、`call.indirect`/`call.block` 指向 variadic 签名、`fn.address` 取 variadic 函数、按值 struct 参数/返回。
 - **文本版本**：含 `...` 的 module 打印为 `tuir 0.3`；`tuir 0.2`/`0.1` reader 遇到 `...` 显式失败（`...` requires tuir 0.3），其余 module 仍按内容打印 0.2/0.1。
 - **LLVM**：外部声明打印为 `declare <ret> @name(<params>, ...)`；直接调用必须打印显式函数类型 `call <ret> (<params>, ...) @name(...)`。opaque pointer 下裸 `call <ret> @name(...)` 会推导出非 variadic 类型，在 Darwin AArch64 上把可变实参放进寄存器而非栈（差分测试已证实），因此该显式签名是 ABI 正确性的一部分。
 - **字符串字面量**：AST 保留源拼写供 C 后端原样输出；TUIR builder 物化 `GlobalData::Bytes` 时负责解码 C 转义（`\a` `\b` `\f` `\n` `\r` `\t` `\v`、`\\` `\'` `\"` `\?`、八进制、`\x`、`\u`/`\U`）。
-- **验收**：`crates/tuzoc/tests/tuir_cli.rs::c2_variadic_printf_matches_clang_c`（O0/O2 对比 clang 参照的 exit/stdout/stderr；TUIR 声明、提升后的实参类型、`tuir 0.3`、IR 中的 `(ptr, ...)` 调用）；`crates/tuir/src/text.rs::round_trips_variadic_declarations_and_promoted_extras`（roundtrip、未提升实参、variadic 间接调用、variadic 定义与 0.2 文本均显式拒绝）。
+- **验收**：`crates/tuzoc/tests/tuir_cli.rs::c2_variadic_printf_matches_clang_c`（O0/O2 对比 clang 参照的 exit/stdout/stderr；TUIR 声明、提升后的实参类型、`tuir 0.3`、IR 中的 `(ptr, ...)` 调用）；`crates/tuir/src/text.rs::round_trips_variadic_declarations_and_promoted_extras`（roundtrip；拒绝未提升实参、旧版本中的 variadic 间接调用及定义，以及 0.2 文本中的 variadic 声明）。
 
 ### 8.13 C2c 枚举常量与 enum 类型契约（已实现）
 **状态：2026-11-16 实现。** C2c 把 C 枚举接入 TUIR：枚举本身没有独立类型，tag、typedef 别名与枚举常量都按底层整数表示。文本版本不变（不新增语法）。
@@ -1207,8 +1226,8 @@ LP64 Darwin 的冻结映射：
 **状态：2026-11-16 实现。** C2e 收尾 C2：头文件 `static` 函数的名字可见性、头文件属性的分类边界，以及外部 C 声明的函数指针参数。头文件 `static` 函数体**不在**本切片编译（C5 才按引用 inline），TUIR 对引用它的代码给出具名能力错误。
 
 - **static 函数识别**：头文件里的 `static` 函数（原型或定义，如 Darwin 的 `__DARWIN_OS_INLINE`）随头文件文本进入 TU，对 checker 是"已声明名字"——`header_index` 把它们并入传给 checker 的 header 名字集合（`feed_header_declarations`）。因此 C 后端可以直接调用头文件 `static inline` 函数（生成 C 仍包含头文件原文），不再误报 `call to undeclared function`。
-- **TUIR 边界**：`static` 头文件函数单独登记（`header_static_functions`），**不再**进入外部函数原型表——旧行为会把 `static` 原型当外部符号 lower，违反 C 链接语义。引用到它们时报
-  `header static function \`X\` requires inline compilation, which is outside the TUIR C2 slice`，span 在引用点；未引用不发射、不阻塞。
+- **TUIR 边界**：`static` 头文件函数单独登记（`header_static_functions`），**不再**进入外部函数原型表——旧行为会把 `static` 原型当外部符号 lower，违反 C 链接语义。C2e 期间引用它们时报
+  `header static function \`X\` requires inline compilation, which is outside the TUIR C2 slice`，span 在引用点；未引用不发射、不阻塞。C5b 起改为按引用编译为 `internal` 定义（见 §8.24），仅原型无体的 static 报 `requires a definition`。
 - **属性分类**：头文件函数原型与 `extern` 对象的 GNU `__attribute__((...))` 与 C23 `[[...]]` 属性进入声明模型，**惰性**分类——只有被引用时才检查，未引用的声明永不阻塞。归一化规则：取拼写的前导标识符并去掉首尾下划线（`__format__ (__printf__ , 1 , 2 )` → `format`）。
   - **可忽略**（诊断/优化提示，不改变 TUIR 语义）：`availability`、`deprecated`、`format`、`format_arg`、`always_inline`、`const`、`pure`、`malloc`、`unused`、`warn_unused_result`、`nonnull`、`sentinel`、`cold`、`hot`、`visibility`、`nothrow`、`used`、`artificial`、`flatten`、`no_instrument_function`、`no_sanitize`、`optnone`、`alloc_size`；C23：`deprecated`、`nodiscard`、`maybe_unused`、`fallthrough`、`unsequenced`、`reproducible`。
   - **`noreturn` 可忽略但记录理由**：没有 UB 的程序里调用根本不会返回，忽略该提示不改变定义行为；TUIR 不为它新增属性字段（避免在 C2 尾段升格式版本）。
@@ -1237,19 +1256,43 @@ LP64 Darwin 的冻结映射：
 
 ### 8.17 C3b 局部数组对象、数组退化与数组形参契约（已实现）
 
-**状态：2026-11-16 实现。** C3b 把 `Type::Array` 从“仅字段布局”扩展为**局部对象 + 退化 + 下标**：`int a[3]; a[i] = …; fill(a);` 以及 `s.a[i]`（C3a 已导入的数组字段）在同一模型下工作。数组对象只允许**局部**（全局数据与初始化器属 C3c），数组初始化器、`sizeof`/`_Alignof` 数组、`&array` 的进一步使用与多维数组的指针转储仍显式拒绝。
+**状态：2026-11-16 实现，2026-11-30 扩展定长数组指针。** C3b 把 `Type::Array` 从“仅字段布局”扩展为**局部对象 + 退化 + 下标**：`int a[3]; a[i] = …; fill(a);` 以及 `s.a[i]`（C3a 已导入的数组字段）在同一模型下工作。数组对象可为局部、全局或静态局部（全局数据与初始化器属 C3c）。数组初始化器仍按 C3c 能力处理；具名定长数组支持布局查询。指向定长数组的对象指针（如 `int (*p)[3]`）可存储、赋值、作为形参，并用于解引用后的数组下标、`sizeof *p`、`_Alignof(int (*)[3])`；数组指针差值与关系比较仍不在本切片内。局部 VLA 的支持范围见下文。不完整数组 pointee 仍拒绝。
 
-- **合法位置**：`Type::Array { element, length }` 可作为 struct 字段（C3a）与**局部对象**类型；`alloca` 的元素类型允许 `Array`。**函数签名中不出现数组类型**：C 的形参调整规则（`int a[3]` / `int a[]` → `int *`）在 builder 解析签名时完成，定义体使用调整后的指针形参；数组返回值在 C 中非法，保持拒绝。
+- **合法位置**：`Type::Array { element, length }` 可作为 struct 字段（C3a）、局部/全局对象类型以及指针 pointee；`alloca` 的元素类型允许 `Array`。**函数签名中不出现数组值类型**：C 的形参调整规则（`int a[3]` / `int a[]` → `int *`）在 builder 解析签名时完成，定义体使用调整后的指针形参；显式指向定长数组的形参（`int (*p)[3]`）保留为 `ptr<array<3, int>>`；数组返回值在 C 中非法，保持拒绝。
 - **新增指令 `array.decay`（`tuir 0.6`）**：文本 `%v = array.decay %addr`。
   - 操作数类型必须是 `ptr<array<N, T>>`（来自局部数组 `alloca` 或数组字段 `field.address`）；结果类型是 `ptr<T>`，必须已在类型表中 intern。verifier 两者都检查。
   - 语义是 C 的数组到首元素指针转换（不是 `ptr.cast`）：LLVM 降为 `getelementptr inbounds [N x T], ptr %addr, i64 0, i64 0`；TUIR→C 后端显式拒绝。
-  - 只由 builder 在 C 要求退化的位置插入：数组局部/数组字段在**取值上下文**（含下标基、实参、赋值右值、返回、指针比较）自动退化；`&array` 仍是 `ptr<array>`（C 的例外情形），`sizeof`/`_Alignof` 不做退化但数组操作数在本切片报显式能力错误。
+  - 只由 builder 在 C 要求退化的位置插入：数组局部/数组字段在**取值上下文**（含下标基、实参、赋值右值、返回、指针比较）自动退化；`&array` 仍是 `ptr<array>`（C 的例外情形），`sizeof` 对具名定长数组保留完整数组类型，不发射操作数求值，使用现有 `size.of` 和目标布局计算总字节数。数组形参仍按调整后的指针类型查询。不完整数组仍不支持。
 - **数组不可赋值、不可整体 load/store**：verifier 拒绝 `load` 结果为 `Array` 与 `store` 值为 `Array`；builder 对 `a = b` 报 `array values are not assignable in the TUIR C3b slice`。多维数组通过逐级退化实现（`a[1]` 先退化为 `ptr<[3 x i32]>` 再退化）。
-- **维度顺序规范化**：解析器的数组后缀链是 C 维度顺序的逆序（`int m[2][3]` 的 AST 为 `{3, {2, int}}`，`from_cst_type` 还会丢弃数组面）；builder 的 `field_type_id` 按 C 顺序重建 `array<2, array<3, c_int>>`，`param_cst_type` 先从 CST 恢复数组面再执行形参调整。C3a 的多维 struct 字段与 C3b 的局部对象共用此规则；`ptr<array>` 形参（`int (*p)[3]`）仍显式拒绝。多维布局的正确性由 `sum(m[1], 3)` 这类跨行退化传参的 clang 差分保证，而不只是数组内自洽。
+- **维度顺序规范化**：解析器的数组后缀链是 C 维度顺序的逆序（`int m[2][3]` 的 AST 为 `{3, {2, int}}`，`from_cst_type` 还会丢弃数组面）；builder 的 `field_type_id` 按 C 顺序重建 `array<2, array<3, c_int>>`，`param_cst_type` 先从 CST 恢复数组面再执行形参调整。C3a 的多维 struct 字段与 C3b 的局部对象共用此规则；显式指向定长数组的形参（`int (*p)[3]`）保留为 `ptr<array>`。多维布局的正确性由 `sum(m[1], 3)` 这类跨行退化传参的 clang 差分保证，而不只是数组内自洽。
 - **初始化器与存储期边界**：局部数组带初始化器（`int a[3] = {1,2,3};`、`char s[4] = "hi";`）属 C3c，报 `array initializers are outside the TUIR C3b slice`；`static` 局部数组与文件级全局数组属 C3c 全局数据，分别报具名错误。`array_size` 仍需正整数字面量（与 §8.16 相同）。
 - **验收**：
   - `c3b_local_arrays_and_decay_match_clang`：局部 `int`/`char` 数组、数组字段下标（`s.a[i]`）、退化传参给 `int *`、`int a[][3]` 形调整、多维逐级下标与跨行退化（`sum(m[1], 3)`、`pick(m)`）；O0/O2 对 clang C23 参照一致（exit/stdout/stderr）；`-emit-tuir` 为 `tuir 0.6`、含 `array.decay`、数组局部 `alloca` 元素为 C 顺序的 `array<N, T>`、数组形参在签名中为 `ptr<T>` 且签名不含数组、C 后端显式拒绝；roundtrip 与 verifier 通过。
-  - `c3b_array_rejections_are_explicit`：整数组赋值、`sizeof(array)` 操作数各自报具名错误且不产出 `.tuir`（数组初始化器与 `static` 局部数组已由 §8.19 C3c 打开）。
+  - `c3b_array_rejections_are_explicit`：整数组赋值、未支持的变长类型及跳入 VLA 作用域各自报具名错误且不产出 `.tuir`。
+
+**逆序下标**。普通指针、定长数组和受支持的 VLA 均允许 `i[a]`。TUIR 按源码顺序各构建一次操作数，再按退化后的指针类型选择基址；ISO C 不规定两侧的相对求值顺序。`sizeof` 类型推导沿任一侧保留 VLA 行类型，变长行操作数会求值，标量操作数不会求值。
+
+**局部 VLA（`tuir 0.22`）**：LLVM 路径接受无初始化器的自动数组对象，支持多个运行时维度以及定长与变长维度混排（`int a[n][m]`、`int a[2][n][3]`）。声明处从外向内将每个运行时长度求值一次并保存为 `c_ulong`。连续分配保留定长内层的布局。数组退化、下标、行指针偏移与同形运行时行指针相减使用剩余维度的完整步长。`sizeof a` 使用捕获的各维长度；`sizeof` 的变长子数组操作数会求值，定长子数组操作数保持不求值。
+
+- `%v = stack.save` 产生 `ptr<void>` 栈标记，`%v = alloca.array %tElement, <count>` 按目标对齐在当前位置分配连续元素并返回 `ptr<%tElement>`；`stack.restore <token>` 按后进先出恢复最近的栈标记。verifier 检查标记的定义、控制流汇合处的栈状态和返回前的清理。LLVM 发射动态 `alloca` 与 `llvm.stacksave.p0` / `llvm.stackrestore.p0`。使用这些指令才提升文本版本，TUIR→C 后端拒绝它们。
+- 作用域退出、`break`、`continue`、`return` 和离开声明作用域的 `goto` 复用已有清理链。跳过声明进入作用域的 `goto` 或 `switch` 标签报错。
+- 局部 VLA 整体取地址、Block 捕获、async 和使用 checked EH 运行时的翻译单元仍超出当前范围。包含运行时内层维度的 `sizeof` 类型名及显式多维变长行指针声明仍受各自的切片限制。
+- 块作用域 VLA `typedef` 每次执行声明时，从外到内各求值一次运行时维度，保持定长维度；声明别名本身不分配数组。直接别名链、自动数组对象和 `sizeof` 复用捕获的形状，`_Alignof` 使用元素对齐。`goto` 和 `switch` 禁止跳过变长类型别名声明进入其作用域。`c3b_vla_typedef_matches_clang` 和 `c3b_multidimensional_vla_typedef_matches_clang` 在 `-O0` / `-O2` 对照默认 C 管线、TUIR→LLVM 和 Clang。
+- `sizeof(T[n][m])` 在 LLVM 路径支持混合定长和运行时维度。运行时边界按 Clang 的选择从外层到内层各求值一次，捕获值与目标布局计算的定长部分相乘，不分配数组。`c3b_sizeof_vla_type_matches_clang` 在 `-O0` / `-O2` 对照默认 C 管线、TUIR→LLVM 和独立 Clang，覆盖自增、命名空间函数调用、较晚的边界修改前一维变量，以及未选中的条件分支。
+- 普通函数定义中的数组形参会在进入函数体前求值最外层运行时长度，长度表达式可引用前面的形参，形参类型仍调整为指针。独立原型不触发求值。`c3b_array_parameter_bounds_match_clang` 在 `-O0` / `-O2` 对照默认 C 管线、TUIR→LLVM 和独立 Clang。LLVM 也支持运行时行宽的数组形参和显式行指针形参，行元素可含定长数组。
+- `c3b_local_vla_matches_clang` 对照独立 Clang、默认 C 管线和 TUIR→LLVM 的 `-O0` / `-O2` 结果，并验证 0.22 文本读写、旧版本拒绝和缺失栈恢复的诊断。
+
+- 自动局部数组可以用块作用域 VLA 别名作为元素类型。`Row a[2]`、`Row a[m]` 和 `typedef Row Matrix[2]` 等声明复用 `Row` 已捕获的内层长度，新运行时维度在各自声明处求值。分配按完整维度乘积计算，每层下标按剩余维度的大小缩放。`sizeof(Row[m])` 求值新的外层长度，`_Alignof(Row[m])` 只查询元素对齐。`c3b_vla_typedef_array_elements_match_clang` 覆盖定长和变长外层、嵌套别名、行指针、相邻行读写及尺寸查询。
+
+**局部 VLA 指针（`tuir 0.23`）**：LLVM 路径支持自动局部声明 `T (*p)[n]`，其中 `T` 为受支持的完整元素类型，可以包含定长内层数组（例如 `int (*p)[n][3]` 或通过 `typedef int Row[3]; Row (*p)[n]` 声明）。声明处求值并保存可变行宽，定长内层维度在变量行元素类型中保留；后续指针重赋值不改变已捕获的行宽。行指针偏移按保存的完整行宽缩放，行下标或解引用取值时退化为行元素指针。`sizeof` 作用于变长行时求值操作数，并使用已捕获宽度乘完整行元素大小。
+
+- builder 用合成的不透明 pointee 区分各声明，实际行偏移降为元素指针上的 `ptr.offset`。`tuir 0.23` 允许 `ptr.offset` 使用 `c_ulong` 索引，旧版本只接受 `i32`。LLVM GEP 使用实际索引类型。
+- 跳过声明进入作用域的 `goto` 或 `switch` 标签报错。`c3b_variable_row_pointers_match_clang` 在 `-O0` / `-O2` 对照三条路径，并验证 0.23 文本往返和旧版本拒绝。
+- LLVM 从变长行形参签名记录的元素类型查询目标 ABI 对齐，沿指针转换和行、列偏移传播到访存。若指针保存在入口块中只写一次且地址未逸出的局部槽里，后续基本块也可复用这一信息。直接访问 packed 成员时仍按实际基址和字段偏移计算对齐。
+- LLVM 支持行元素类型一致且至少一侧为变长行的指针差值。同一数组内（含尾后一位）的字节差除以声明处保存的行字节数，结果是当前 LP64 目标的 `ptrdiff_t`（`c_long`）。`c3b_variable_row_difference_matches_clang` 对照正差、负差、零差、局部声明、typedef、形参和 `sizeof` 的未求值语义。
+
+  - 指向数组的指针验收：局部/全局/struct 字段存储、typedef 数组别名、赋值、`p[i][j]`、`(*p)[i]`、`sizeof *p` 与 `_Alignof(int (*)[N])` 对 Clang C23 差分；两侧均为定长数组的指针差值仍不在本切片。
+  - `c3b_sizeof_array_objects_matches_clang`：对局部、静态局部和全局定长数组及 `fgets(line, sizeof line, stdin)` 在 O0/O2 做 Clang 差分。
 
 ### 8.18 结构体函数指针字段（仅布局）契约（已实现）
 
@@ -1302,18 +1345,21 @@ LP64 Darwin 的冻结映射：
   - 位域只允许整数/`_Bool` 声明类型（含枚举）；宽度不得超过声明类型位宽，`_Bool` 宽度 ≤ 1，零宽位域必须匿名。FAM 必须是数组元素完整、`array<0>`、且为最后字段，不能出现在 union 中。
 - **指令**：新增 `BitfieldLoad { address, ty (声明类型), bit_offset, bit_width, signed }` 与 `BitfieldStore { address, value, ty, bit_offset, bit_width }`。`address` 指向包含该位域**第一个位**的字节（由 `field.address` 加上布局偏移得到），`bit_offset` 是该位在该字节内的序号（0–7，与声明类型宽度无关）；`ty` 仍记录声明类型，`bit_width` 决定实际读写范围，可跨越多个字节乃至分配单元。读写以字节级 `i8` 访问 + 移位/掩码实现，绝不假设分配单元对齐；有符号读取做符号扩展。位域不可取地址（`&s.f` 仍是拒绝的能力错误），因此不引入位域指针。
 - **成员访问**：`field.address` 用于 union 成员与普通字段一致（同一基址，偏移 0 或布局偏移）；匿名成员的字段经提升名直接查找（`s.promoted` → 逐层 `field.address` 到实际成员）；匿名成员本身不可命名访问。FAM 成员可下标/退化（`s.arr[i]`、`s.arr`），但其大小在运行期未知——`sizeof(s.arr)` 只报告 0 并以具名能力错误拒绝，`array.decay` 对 FAM 语义保持现状。
-- **聚合初始化**：局部初始化器支持 union（只初始化首个具名成员并对其余字节运行时零填充）、位域成员赋值/初始化（`BitfieldStore`）、匿名成员经提升名初始化（designated 与位置式）、FAM 只能初始化零个元素（`{}`/省略；本切片不支持静态 FAM 非空初始化）。静态 union 初始化器**只允许首成员**，其他成员为具名能力错误（LLVM 常量位转换在两个聚合类型间不合法，见 §8.19 的 `global_initializer`）；静态位域成员初始化报具名能力错误（本切片不做常量位域合并）；全局/静态聚合初始化器按布局引擎补齐内部与尾部填充。
+- **聚合初始化**：局部初始化器支持 union（位置式默认首成员，可指定其他成员，其余字节运行时零填充）、位域成员赋值/初始化（`BitfieldStore`）、匿名成员经提升名初始化（designated 与位置式）、FAM 只能初始化零个元素（`{}`/省略；本切片不支持静态 FAM 非空初始化）。静态 union 支持显式选择成员（见下文 0.21）；静态 `constexpr` 与普通静态具名位域均可初始化，普通静态初始化按目标整数类型执行 C 隐式转换及位宽截断；全局/静态聚合初始化器按布局引擎补齐内部与尾部填充。
 - **LLVM 后端**：聚合 LLVM 类型由布局引擎生成自定义骨架，而不是逐字段直译——非 packed 普通 struct 仍用 `{ ... }` 直译（保持既有 IR 稳定），但一旦出现位域、`packed`、字段/结构体 `align`、FAM 或匿名成员，就发射带显式填充（i8 数组）、位域字节组、`<{ ... }>` packed 标记的自定义类型；union 发射为「首成员类型 + 尾部 i8 填充」的结构体。所有自定义聚合用**字节偏移 GEP**（`i8` 基址 + 常量偏移，再 `bitcast` 到字段指针类型）取址，避免 LLVM 结构体索引对显式填充敏感。`alloca`/全局/`load`/`store` 在推断出的保证对齐低于自然对齐时发射 `align N`（packed 成员、FAM 尾槽等）；`align.of` 查询走布局引擎。全局初始化器按布局补齐填充字节，FAM 槽不写入。
-- **明确拒绝**（具名能力错误，不产出 `.tuir`）：位域取地址、静态位域初始化、静态 union 非首成员初始化、静态 FAM 非空初始化、`_Atomic`/`volatile` 聚合、非字面长度的聚合（VLA struct 成员）、`sizeof`/`_Alignof` 作用于不完整类型、位域声明类型非整数、越界位宽、FAM 非末字段或位于 union、匿名成员 `ty` 非聚合、结构体自包含（非经指针直接包含自身）。
+- **明确拒绝**（具名能力错误，不产出 `.tuir`）：位域取地址、普通静态位域的非常量初始化、静态 FAM 非空初始化、`_Atomic`/`volatile` 聚合、非字面长度的聚合（VLA struct 成员）、`sizeof`/`_Alignof` 作用于不完整类型、位域声明类型非整数、越界位宽、FAM 非末字段或位于 union、匿名成员 `ty` 非聚合、结构体自包含（非经指针直接包含自身）。
 - **验收**：
   - `c3d_aggregates_match_clang_layout_and_output`：union（标量/指针/嵌套 struct/数组成员）、位域（有符号/无符号/`_Bool`、跨分配单元、零宽、匿名位域、混合声明类型、packed 位域）、`struct __attribute__((packed))`、结构体与字段 `aligned(N)`、FAM（偏移/对齐）、匿名 struct 及其成员提升；`sizeof`/`_Alignof`/`offsetof` 由同一 clang C23 参照程序与 `tuir::layout` 逐项对照，O0/O2 运行结果一致；`-emit-tuir` 为 `tuir 0.8`、含 `union`/`packed`/`bits`/`array<0>` 形式；roundtrip 与 verifier 通过；C 后端显式拒绝。
-  - `c3d_layout_rejections_are_explicit`：位域取址、静态位域/union 非首成员/FAM 非空初始化、越界位宽、FAM 非末字段或位于 union、匿名非聚合成员各自报具名错误且不产出 `.tuir`。
+  - `c3d_static_bitfields_match_clang` 在 `-O0` 和 `-O2` 下与独立 Clang C23 程序对照成员读值和对象字节，覆盖文件作用域、静态局部、跨字节位域和 union 首成员及指定非首成员。
+  - `c3d_layout_rejections_are_explicit`：位域取址、用函数调用初始化普通静态整数或 `_Bool` 位域、静态 FAM 非空初始化、越界位宽、FAM 非末字段或位于 union、匿名非聚合成员各自报具名错误且不产出 `.tuir`。
   - `c3d_header_aggregates_are_modeled`：头文件中的 union、位域、FAM 与嵌套聚合被完整建模（`tuir 0.8`），运行结果与 clang C23 在 O0/O2 一致。
   - tuir 单元测试：0.8 文本往返（union/packed/align/bits/FAM）与 verifier 负例（`array<0>` 位置、位宽越界、FAM 非末字段、union 内 FAM、匿名字段类型非聚合、align 非 2 的幂）；布局引擎单元测试对照固定 clang 测量表。
 
+**静态初始化器扩展（`tuir 0.21`）**：`union <field-index> { <global-item> }` 在顶层作为唯一初始化项，或作为嵌套 union 的单个子对象值。索引从 0 开始，对应完整布局字段序列；verifier 校验实际成员及其初始化值。旧文本的单项 union 初始化仍指首成员，`zero` 仍可表示全零。LLVM 可为含显式选择成员的全局对象发射布局等价的 packed 存储，按共享布局保留对象大小、字段偏移、符号重定位及对齐，运行时访问继续使用原类型。静态位域项使用 `i32` / `i64`，LLVM 按位域偏移及宽度合并其低位。
+
 ### 8.21 C4 能力补齐：控制流/表达式（C4a 已冻结）、按值聚合 ABI（C4b）、variadic 与 va_list（C4c）
 
-**状态：2026-11-17 冻结并实现 C4a；C4b 依 §8.22 冻结并已实现、验收通过（2026-11-18）；C4c 依 §8.23 冻结（2026-11-18），待实现。** C4 不放开 TUIR→C 后端，仍只面向 LLVM。
+**状态：2026-11-17 冻结并实现 C4a；C4b 依 §8.22 冻结并已实现、验收通过（2026-11-18）；C4c 依 §8.23 冻结并已实现、验收通过（2026-11-18）。** C4 不放开 TUIR→C 后端，仍只面向 LLVM。
 
 - **总原则**：C4a 不新增类型、指令或终结符，文本格式保持 `tuir 0.8`；所有新能力都降为既有 `Block` + `Branch`/`Jump` 与既有指令。C4b/C4c 若确需新记录，必须各自升文本版本并同步 reader/printer/verifier。
 
@@ -1339,7 +1385,7 @@ LP64 Darwin 的冻结映射：
 
 - **C4b — 按值聚合 ABI**：契约见 §8.22（Darwin arm64 分类表、显式 coercion、builder 值语义与验收矩阵），已实现并通过验收。
 
-- **C4c — variadic 定义与 `va_list`（已冻结，待实现）**：目标限定 Darwin arm64；开放 variadic 函数定义、具名直接/间接 variadic 调用、函数指针类型及 `va_start`/`va_arg`/`va_copy`/`va_end`。C 默认实参提升仍由 builder 显式完成；LLVM 后端通过 LLVM varargs IR 表达取参并按目标 ABI 分配寄存器保存区与栈溢出区，TUIR 不编码 ABI 私有布局。具体 schema、验证约束与验收见 §8.23。
+- **C4c — variadic 定义与 `va_list`（已冻结、实现并通过验收）**。Darwin arm64 LLVM 路径支持 variadic 定义和直接调用、已验收的聚合 variadic 实参及 `va_start`/`va_arg`/`va_copy`/`va_end`。同时支持经带原型的 variadic 函数指针间接调用。具体 schema、验证约束与验收见 §8.23。
 
 ### 8.22 C4b 按值聚合 ABI 契约（Darwin arm64，已冻结）
 
@@ -1385,40 +1431,143 @@ LP64 Darwin 的冻结映射：
 
 ### 8.23 C4c variadic 定义与 va_list 契约（Darwin arm64，已冻结）
 
-**状态：2026-11-18 冻结并部分实现。** `tuir 0.9` schema、LLVM lowering、Darwin arm64 variadic 定义与标量 `va_list` 指令，以及源级 `va_start`/`va_arg`/`va_copy`/`va_end` 接入已实现；源码方言规则与 TUIR CLI 测试通过。聚合 variadic 参数/取参及本节完整 Clang ABI oracle 验收仍待实现。仅支持 `arm64-apple-darwin*` / `aarch64-apple-darwin*` 的 LLVM 路径；不扩展 TUIR→C。目标和 ABI 必须在 module/backend-ready 检查中显式确认，不允许在其它目标上近似运行。
+**状态：2026-11-18 冻结并实现、验收通过。** `tuir 0.9` schema、LLVM lowering、Darwin arm64 variadic 定义与 `va_list` 指令、源级 `va_start`/`va_arg`/`va_copy`/`va_end` 接入、聚合 variadic 实参的调用方强制转换与聚合 `va_arg` 均已实现；后端与源级差分验收由独立手写 Clang C oracle 覆盖直接调用、固定参数寄存器耗尽溢出、HFA、small、pair、indirect、packed 与 16 字节对齐聚合，O0/O2 通过。带原型的 variadic 函数地址与间接调用也已接通。仅支持 `arm64-apple-darwin*` / `aarch64-apple-darwin*` 的 LLVM 路径；不扩展 TUIR→C。目标和 ABI 必须在 module/backend-ready 检查中显式确认，不允许在其它目标上近似运行。
 
 - **Schema 与文本格式**
   - 变参函数继续由 `FunctionType.variadic` 表示，固定参数列表不含省略号实参。variadic 定义的 entry 参数数必须与固定参数数严格相等；定义签名末尾必须为 `...`。外部声明沿用既有 `external "c"` 表示。
   - 新增 TUIR 指令 `VaStart { list: ValueId }`、`VaArg { list: ValueId, result: ValueId }`、`VaCopy { dst: ValueId, src: ValueId }`、`VaEnd { list: ValueId }`。`VaArg` 的类型由结果值决定；游标操作数是指向专用 `Type::VaList` 的对象地址，不接受普通指针槽冒充。`VaStart` 仅允许出现在 variadic 函数定义中；固定参数身份和方言检查在前端完成，不是 IR 操作数。C 的动态游标生命周期不要求 TUIR 静态验证。`VaCopy` 产生独立游标状态；end 一侧不影响另一侧。
-  - 加入 C4c 指令时提升文本版本至 `tuir 0.9`；reader/printer/verifier 同步更新。旧版本 0.8 继续可读写，0.8 文本不得包含新指令；Roundtrip 必须保留 variadic 定义及其指令。
+  - 加入 C4c 指令时提升文本版本至 `tuir 0.9`；reader/printer/verifier 同步更新。聚合 variadic 实参的调用方强制转换同属 C4c 语义，因此仅含「variadic 调用 + 聚合实参」的 module 也按 `0.9` 输出（不必先出现 `va_list`）。含 variadic `fn.address` 或 `call.indirect` 的 module 同样至少需要 `0.9`。旧版本继续按原有规则读写。
   - `va_list` 按头文件 typedef/target 类型环境导入，不将其误判成普通 `void *`。Darwin arm64 的 SDK 探针显示其对象大小/对齐为 8/8；该事实由 target-aware 类型/布局模型提供。TUIR 指令以对象地址操作，不暴露寄存器保存区指针、偏移或溢出区字段。
 
 - **调用与默认实参提升**
-  - variadic 直接与间接调用使用同一签名规则：实参数不少于固定参数数，固定参数逐项匹配签名；省略号实参先执行 C 默认实参提升（整数提升、`float` 转 `double`、数组/函数退化），再按提升后类型验证和发射。间接调用的函数指针必须携带完整 variadic `FunctionType`；无法确定签名的调用拒绝。
-  - variadic 实参允许 C4b 已支持且满足本节取参约束的完整 struct/union 值。Darwin arm64 的匿名参数分类必须独立于 §8.22 固定参数分类：普通非 HFA 聚合、HFA、packed/显式对齐聚合及超过一个机器字的聚合，可能分别按整数寄存器单元、浮点寄存器单元、对齐后的多个单元或溢出区传递。调用方与 `va_arg` 必须使用同一套 Darwin variadic ABI 分类，遵守 C ABI 的寄存器保存区/栈溢出区和对齐规则；不得直接复用固定参数的扩宽/间接参数约定，也不得将 aggregate vararg 静默降为指针。数组和函数表达式按 C 规则退化后参与实参提升。任何未被独立 Clang oracle 覆盖的聚合形状都保持显式拒绝。
-  - 不支持把 block 当作 variadic callee；block variadic 签名仍为具名拒绝。非 Darwin-arm64 variadic 定义、取参和聚合 variadic 调用均在生成 LLVM 前报 target capability 错误。既有非聚合 variadic 外部声明/调用仅沿用当前已验收 target 行为，不因 C4c 扩张其承诺范围。
+  - variadic 直接调用与带原型的间接调用共用签名规则：实参数不少于固定参数数，固定参数逐项匹配签名；省略号实参先执行 C 默认实参提升（整数提升、`float` 转 `double`、数组/函数退化），再按提升后类型验证和发射。间接调用从 callee 的完整 `FunctionType` 取得签名，LLVM 发射显式 variadic 调用签名。
+  - variadic 实参允许 C4b 已支持且满足本节取参约束的完整 struct/union 值。Darwin arm64 的匿名参数分类必须独立于 §8.22 固定参数分类：普通非 HFA 聚合、HFA、packed/显式对齐聚合及超过一个机器字的聚合，可能分别按整数寄存器单元、浮点寄存器单元、对齐后的多个单元或溢出区传递。调用方与 `va_arg` 必须使用同一套 Darwin variadic ABI 分类，遵守 C ABI 的寄存器保存区/栈溢出区和对齐规则；不得直接复用固定参数的扩宽/间接参数约定，也不得将 aggregate vararg 静默降为指针。现实实现把匿名参数强制转换为对应的 LLVM 类值：HFA→`[N x float|double]`、≤8 字节非 HFA→`i64`、9–16 字节非 HFA 且对齐 <16→`[2 x i64]`、16 字节对齐聚合→`i128`、更大的非 HFA→指向私有副本的 `ptr`；除 indirect 外均经按类大小的暂存槽零初始化后存入实参，避免尾部脏字节。数组和函数表达式按 C 规则退化后参与实参提升。任何未被独立 Clang oracle 覆盖的聚合形状都保持显式拒绝。
+  - 不支持把 block 当作 variadic callee；block variadic 签名仍为具名拒绝。非 Darwin arm64 的 variadic 定义、间接调用、取参和聚合 variadic 调用均在生成 LLVM 前报 target capability 错误。既有非聚合 variadic 外部声明/调用仅沿用当前已验收 target 行为，不因 C4c 扩张其承诺范围。
 
 - **LLVM lowering 与语义边界**
-  - `VaStart`/`VaCopy`/`VaEnd` 分别发射 `llvm.va_start`/`llvm.va_copy`/`llvm.va_end` intrinsic；`VaArg` 发射 LLVM `va_arg`。保留 list 的实际存储对象地址，不传递加载后的游标值。由 LLVM backend 根据 Darwin arm64 target ABI 生成通用/浮点寄存器保存区与栈溢出区处理；不得在 TUIR builder 中推算寄存器分配或栈偏移。
+  - `VaStart`/`VaCopy`/`VaEnd` 分别发射 `llvm.va_start`/`llvm.va_copy`/`llvm.va_end` intrinsic；标量/指针 `VaArg` 发射 LLVM `va_arg`。聚合 `VaArg` 不能用 LLVM `va_arg`（该指令在目标上携带聚合类型会崩溃），改为按 clang 的 Darwin arm64 匿名参数遍历展开：加载游标、对 16 字节对齐聚合先用 `llvm.ptrmask` 对齐、按 `round_up(size, 8)`（indirect 为 8 字节指针槽）推进并回写、`llvm.memcpy` 拷贝到入口块分配的聚合槽、再按原聚合类型 load。保留 list 的实际存储对象地址，不传递加载后的游标值。由 LLVM backend 根据 Darwin arm64 target ABI 生成通用/浮点寄存器保存区与栈溢出区处理；不得在 TUIR builder 中推算寄存器分配或栈偏移。
   - LLVM 负责按 ABI 处理固定参数占用、寄存器与溢出区游标、聚合分类以及对齐。TUIR verifier 检查类型/控制边界，不尝试证明所有 C 的动态游标生命周期路径。
   - `va_arg` 要求所请求类型是完整、可按值传递的对象类型，并匹配调用方经默认提升后的实际类型；不匹配遵从 C 未定义行为，不要求运行时检查。明确拒绝 void、不完整/opaque、数组、函数、block、含 FAM 的聚合以及不支持的 ABI 类型；允许标量与经 Darwin variadic ABI 分类器验证支持的 struct/union。C4b 的固定参数分类结果不能单独证明某聚合可用于 `va_arg`。`va_arg(ap, float)` 等因默认提升后类型不匹配仍属调用方 UB，不做隐式反向转换。
   - source-level `va_start`/`va_arg`/`va_copy`/`va_end` 必须由头文件 builtin/宏语义识别，不作为可链接外部 C 函数调用。`VaStart` 不携带 `last` 操作数：C23 允许省略 `va_start` 的第二个源级参数，旧方言的最后固定参数约束由前端在识别 builtin/macro 语义时检查并直接反映为合法性诊断，不编码成 TUIR operand。调用其后不再读取该参数的要求属于源程序语义约束；动态游标生命周期也不由 TUIR 静态证明。
-  - 文本 verifier 对 variadic 定义、形参/签名一致、list 地址类型、`VaStart` 所在函数及 `VaArg` 结果类型合法性实施结构性检查；旧方言的最后固定参数约束由前端完成，不在 `VaStart` 中保留可验证的 `last` 身份。调用实参数量和默认提升由 builder 在已检查源调用处验证；裸 TUIR `Call` 只验证固定参数前缀、尾部个数允许可变，不伪称能从类型信息证明源级默认提升。对动态游标生命周期误用遵循 C 约束/未定义行为，不伪造静态保证。文本 reader 对未知新指令按版本规则硬错误。
+  - 文本 verifier 对 variadic 定义、形参/签名一致、list 地址类型、`VaStart` 所在函数及 `VaArg` 结果类型合法性实施结构性检查；旧方言的最后固定参数约束由前端完成，不在 `VaStart` 中保留可验证的 `last` 身份。builder 转换固定实参并提升省略号实参；`Call` 和 `CallIndirect` 的 verifier 检查固定参数前缀与省略号实参的提升后类型。对动态游标生命周期误用遵循 C 约束/未定义行为，不伪造静态保证。文本 reader 对未知新指令按版本规则硬错误。
 
 - **明确拒绝**
-  - 非 Darwin arm64 目标上的 variadic 定义、`va_*` 操作和 aggregate variadic 实参。
+  - 非 Darwin arm64 目标上的 variadic 定义、间接调用、`va_*` 操作和 aggregate variadic 实参。
   - variadic block；无完整 variadic 函数类型的间接调用；`VaStart` 在非 variadic 函数中；旧方言中不满足最后固定参数约束的源级 `va_start`；不支持/不完整 `va_arg` 类型。
   - C++ 风格/非 C calling convention 的 variadic 函数、variadic Tuzo method、将 `va_list` 当作普通函数指针/opaque pointer 别名调用。
 
 - **验收**
-  - `c4c_variadic_definitions_match_clang`：手写 Tuzo 与独立手写 C23 oracle 覆盖整数/浮点/指针/聚合 `va_arg`、多个 `va_list`、`va_copy` 独立推进、固定参数占用边界、寄存器耗尽后的栈溢出、direct/indirect variadic 调用；Tuzo 探针编译运行由 TUIR→LLVM 完成，不以生成 C 作为 oracle；O0/O2 对比 stdout/exit。
-  - C harness 双向链接覆盖 Tuzo variadic 定义由 C caller 调用、Tuzo 调用 C variadic 函数，以及 Tuzo 函数地址经具名 variadic function pointer 间接调用；LLVM IR 检查 `...` 签名、va intrinsic/`va_arg`、聚合分类；`tuir 0.9` roundtrip/verifier 通过。
-  - `c4c_variadic_rejections_are_explicit`：非 arm64、非 variadic 的 `va_start`、last 参数错误、block variadic、未知/不完整/数组/void/含 FAM 取参类型、无原型间接调用各自报具名错误且不产出 `.tuir`；TUIR→C 对 C4c 结构显式拒绝。
+  - 标量与溢出边界：`c4c_variadic_scalar_spill_matches_handwritten_clang`（`crates/tuzoc/tests/tuir_cli.rs`）覆盖 8 个整数 + 8 个双精度固定参数占满寄存器后，variadic 的 int/double/long 全部进入栈溢出区，并与同一序列手写 C reference 比较；`c4c_scalar_va_list_matches_handwritten_clang`（`crates/llvm_backend/tests/c4c_variadics.rs`）覆盖 int/double/指针 `va_arg` 与 `va_copy`。Tuzo 探针编译运行由 TUIR→LLVM 完成，不以生成 C 作为 oracle；O0/O2 对比 stdout/exit。
+  - 聚合取参由 `c4c_aggregate_va_arg_matches_handwritten_clang`（`crates/llvm_backend/tests/c4c_variadics.rs`）覆盖：TUIR 文本模块对 int、S1（8B pair 前的小聚合）、S2/S3（pair/indirect）、F1/F1D（HFA）、packed P、align-16 A16 取参，并含 `va_copy` 后的独立读取；C harness 用同一序列手写 `va_arg` reference，O0/O2 比较输出，同时断言聚合不使用 `va_arg` 指令、发出 `llvm.memcpy`/`llvm.ptrmask`。
+  - 源级双向验收：`c4c_source_aggregate_va_arg_matches_handwritten_clang`（Tuzo variadic 定义 ← C caller）与 `c4c_source_aggregate_vararg_calls_match_handwritten_clang`（Tuzo 调用 C variadic 函数，含 align-16 聚合）位于 `crates/tuzoc/tests/tuir_cli.rs`，均与手写 C 基线比较 stdout/exit，O0/O2 通过；LLVM IR 检查 `...` 签名、va intrinsic/agg 展开与聚合分类；`tuir 0.9` roundtrip/verifier 通过，含「仅聚合 variadic 调用」module 的 0.9 版本标记（文本单测）。
+  - `c4c_variadic_rejections_are_explicit`：非 arm64、非 variadic 的 `va_start`、last 参数错误、block variadic、未知/不完整/数组/void/含 FAM 取参类型、无原型间接调用各自报具名错误且不产出 `.tuir`；TUIR→C 对 C4c 结构显式拒绝。`c4c_aggregate_va_arg_rejections_and_round_trip` 覆盖含 FAM 聚合的具名拒绝与非 arm64 目标拒绝。
+  - `c4c_variadic_indirect_calls_link_with_clang` 覆盖独立 Clang C 与 Tuzo 的双向函数指针调用，以及整数、浮点默认提升和聚合实参（O0/O2）。`c4c_indirect_variadic_call_requires_darwin_arm64` 单独验证仅含 variadic 间接调用的模块的目标限制。
   - C4c 完成后运行 `cargo test --workspace`、`./test_all.sh -j8`、`./tests/multi_tu/run_multi_tu.sh` 及受影响专项套件。
+
+### 8.24 C5 能力边界契约（C5a 能力篱笆 / C5b header static inline / C5c `_Atomic` / C5d CoreFoundation）
+
+**状态：2026-11-18 冻结；C5a、C5b 专项验收通过，复审缺口已于 2026-11-19 修复并补测。C5c、C5d 专项验收通过。** 只开放 LLVM 路径，TUIR→C 继续拒绝。C5a 不新增记录，文本保持 `tuir 0.9`；C5b 将已有的 internal 链接用于头文件函数定义，当前 printer 输出 `0.10`，旧文本读取回归见 C5b 复审；C5c 引入原子类型与原子指令，文本升 `0.11`；C5d 在 `0.11` 增加专用 `data @gN cfstring %tN [bytes...]` 记录，引用沿用 `global.address` 和既有全局地址重定位。实现顺序固定为 C5a → C5b → C5c → C5d，每个切片单独冻结验收，C6 在其后。
+
+- **总原则：封闭白名单 + 绝不降级。**
+  - TUIR 只接受能力清单内的构造。任何清单外构造必须在 builder 入口（`-emit-tuir`、`-pipeline tuir`，以及与 transpile 共用同一 `Pipeline` 分析的其它入口）以具名能力错误拒绝，且不产出 `.tuir`。**禁止把类型降级为近似类型继续发射**——已实测的反例：`_Complex double g` 降成 `double`、vector typedef `v4si g` 降成 `int`、变量 `aligned(32)` 降成自然对齐。近似发射比拒绝更危险：它让错误的 IR 通过 verifier。
+  - 诊断沿用 `path:line:col: <message>` 前缀，`<message>` 必须含源码能力拼写本身（`_Complex`、`_Atomic`、`_BitInt`、`vector_size`、`__int128`、`typeof`、`_Generic`、`statement expression`、`asm`、`aligned`、`weak`、`__builtin_<name>`、`CFSTR`）。测试按该拼写断言，不匹配自由文本。由头文件声明引起的拒绝，消息同时给出声明点（`declared at <path>:<line>`）。
+  - **主 TU 即时拒绝，头文件惰性拒绝**：主 TU 声明的清单外类型/属性即使从未使用也报错（作者代码必须可建模）；头文件中未被引用的清单外声明只登记名字、不报错（真实 SDK 头文件必须可导入），一旦被主 TU 以类型、字段、调用、取址或全局对象方式引用，就在使用点报具名错误。此规则是 C2–C4 惰性建模原则的延续，不是新例外。
+  - 前端修复属于 C5a：`_Complex double g;` 的前导拼写目前被解析器**静默丢弃**（`-rewrite-tuzo` 也丢，所有后端受影响），`vector_size` 挂在 typedef 上时在 typedef 表中丢失，`_Atomic int`（限定符拼写）在自身方言里直接报 `expected '(' after '_Atomic'`。三者都必须先变成可表示的 AST 并由 TUIR 具名拒绝；C 路径保持原有拼写通过。`_Atomic` 的两种拼写都要能解析，C5c 才能同时接受、C5a 才能同时具名拒绝。
+
+- **C5a — 能力清单**（“拒绝”= 具名能力错误且不产出 `.tuir`；“接受”= 只影响 C 声明/纯提示，不进入 TUIR）：
+  | 能力 | C5 状态 | 说明 |
+  | --- | --- | --- |
+  | `_Complex` / 虚数字面量 | 拒绝 | 主 TU 声明与使用、头文件 typedef/字段一经使用；前导拼写丢声明的解析缺口一并修复 |
+  | `_Atomic` / `_Atomic(T)` / `atomic_*` / `stdatomic.h` | C5a 拒绝，C5c 开放标量子集 | C5a 具名拒绝；C5c 只接受标量/指针的 seq_cst 子集 |
+  | vector（`vector_size`/`ext_vector_type`/向量字面量/`__builtin_shufflevector`） | 拒绝 | 含 typedef/字段携带向量属性 |
+  | `_BitInt(N)` | 拒绝 | 已在 `type_id_in` 拦下，消息改为具名 |
+  | `__int128` / `unsigned __int128` | 拒绝 | C1 无 128 位整数 |
+  | `_Float16` / `__fp16` / `__bf16` / `_Decimal32/64/128` | 拒绝 | 无表示 |
+  | `typeof` / `typeof_unqual` | 拒绝（除非前端已折叠为建模类型） | AST 保留原始文本时 TUIR 无法解析 |
+  | `_Generic` | 拒绝（除非已折叠为常量选择） | 未折叠的控制表达式不透明 |
+  | statement expression `({ ... })` | LLVM 支持声明与表达式语句 | 使用最终表达式的值，保留块作用域；控制流以及 C 适配器仍拒绝 |
+  | 函数定义上的 GNU `constructor` | hosted LLVM 支持默认优先级 | `tuir 0.30` 用 `constructor @fN` 记录启动函数，LLVM 通过 `llvm.global_ctors` 注册。优先级参数、声明传播及 `destructor` 仍拒绝 |
+  | 内联汇编（`asm`/`__asm__`，含 `asm goto` 与扩展约束） | 拒绝 | 消息以 `asm` 开头，取代现有泛化“语句越界” |
+  | `__builtin_*` | 白名单外拒绝 | 白名单：`__builtin_va_start/va_arg/va_copy/va_end`（C4c）、`__builtin_offsetof`（常量折叠）、`__builtin_unreachable()`（未被同名对象遮蔽的零参数独立语句仅在 TUIR 文本导出和 LLVM 路径支持；保留调用位置，终止当前基本块并由 LLVM 发射 `unreachable`，不插入 trap；在非 VLA `sizeof` 的未求值操作数中仅检查调用，不终止基本块）；直接调用 `__builtin_expect` 求值两个实参并按 `long` 转换，返回第一个转换值；用作 `sizeof` 操作数子表达式时，按整个操作数的静态结果类型计算大小（直接调用为 `long`，显式转换和逗号表达式遵循其 C 类型规则），检查其中的调用与转换诊断但不求值；预测提示暂不进入 IR；其余按 `__builtin_<name>` 拒绝 |
+  | `CFSTR` / `__builtin___CFStringMakeConstantString` | C5d 接受单个普通字符串字面量 | 非字面量提示使用 `CFStringCreateWithCString` |
+  | VLA / 非字面数组长度 | 部分 | LLVM 支持多维自动 VLA，其他变长类型的范围见 C3b |
+  | 变量级 `aligned(N)`/`_Alignas`、`section`、`weak`、`alias`、`ifunc`、`constructor`/`destructor`、`tls_model` | 发射该定义时拒绝 | 会改变布局或链接语义；仅被引用的外部声明旁路忽略 |
+  | GNU 符号标签 `__asm("...")` | 被引用时拒绝（`asm label`） | C2e 记录的遗留项；未引用的别名声明保持忽略 |
+  | 纯提示属性（`noreturn`/`format`/`unused`/`noinline`/`warn_unused_result` 等） | 接受 | C2e 既有语义：只进 C 声明，不泄漏到 TUIR |
+  | block / ObjC / ARC / EH / async | 沿用各自具名拒绝 | 不属 C5 |
+
+  复审修复（2026-11-19）：真实 C `.h` 的惰性拒绝已能用 header `SourceMap` 解析声明点，而上一版误用主 TU 映射（自定义 `.h` 的 `_Complex` typedef 报 `1:1`，SDK `<stdatomic.h>` 的 `atomic_int` 报 `:1915:1`）。`CapabilityDecl` 在登记时就把声明点解析成 `path:line:col`，诊断因此同时给出主 TU 使用点与真实头文件声明点。验收分别断言两处，且用真实 `.h` 与 `<stdatomic.h>`，不以内联 `.htu` 代替。
+
+- **C5b — 头文件 `static` / `static inline` 按引用编译（已实现）**
+  - 头文件 `static`/`static inline` 定义是 TU 私有的。主 TU 直接调用、取地址或作为回调传入时，builder 以**惰性可达闭包**把该函数体编译成按 C 名字命名的 TUIR `internal` 定义。未被引用的 static 函数体不编译，体内的 TUIR 能力检查随可达编译执行。
+  - 文件作用域声明合并独立于可达性（2026-11-19 修复）。同一 TU 的同名重复定义即使签名相同也在头文件合并时诊断，合法重复声明仍按 C 合并。按 C 规则检查链接属性：主 TU 第一条声明决定链接，与头文件 `static`（内部链接）冲突的普通声明、主 TU 同名 `static` 重复定义都报错，消息给出两处声明位置。复审时这四种组合都曾被 tuzoc 接受，现由 `c5b_header_static_inline_matches_clang` 覆盖引用与未引用两种情况。
+  - 只有原型没有体的头文件 `static` 函数无法按引用编译，引用时具名报错（`static function <name> requires a definition`）。体内的清单外能力在**首次可达编译**时具名拒绝，消息同时给出函数体位置与引用点；不得因“头文件来的”而豁免。
+  - Schema 复用既有 `Function.linkage: Linkage` 及名称后的链接后缀 `function @fN "name" internal ...`。当前 printer 对 internal 定义选用 `0.10`。verifier 要求 internal 定义不得携带 external 信息。重名由现有 link-name 唯一性检查拒绝。internal 函数不进入跨 TU 符号表，TUIR→C 后端显式拒绝 internal 定义。
+  - 文本兼容性（2026-11-19 修复）。`internal` 定义后缀早于 C5b 存在（`tuir 0.1` 的 Block thunk 已使用），因此 reader 在任何版本都接受该后缀，不再设 `0.10` 门槛；printer 仍对含 internal 定义的模块输出 `0.10`。旧 fixture 作为回归测试。
+
+- **C5c — `_Atomic` 标量 seq_cst 子集（2026-11-19 冻结，专项用例通过）**
+  - Darwin arm64 上已验证 TUIR 0.11、LLVM lowering、真实 `<stdatomic.h>` 的默认与显式 API、调用点宏绑定及具名拒绝用例。独立 Clang C 对照在 `-O0` 和 `-O2` 下运行原子操作并得到相同结果，跨 TU 的四线程计数均为 400000。工作区和 multi-TU 回归通过。全量脚本唯一非预期失败是自动发现的未跟踪 `tests/stats.tuzo` 在无 stdin 时返回 1。
+  - **目标和类型。** 首验为 Darwin arm64 LP64，LLVM 对其余目标具名拒绝。`Type::Atomic(TypeId)` 文本为 `atomic<%tN>`。T 限 `_Bool`、已建模 C 字符/整数、枚举底层整数、普通对象指针和 `void *`。本目标下大小和自然对齐等于 T。`_Bool` 的 SSA 值为 bool，存储为 i8（0/1）。支持自动局部和本 TU 静态存储期对象（含函数内 `static`），以及不触发读取的 `sizeof`/`_Alignof`。原子按值签名、数组元素、聚合成员、TLS、外部原子对象声明、额外带 `const`/`volatile` 的原子对象、嵌套原子、原子聚合/浮点/复数/函数指针均具名拒绝。
+  - **文本和操作数。** 出现原子类型或原子指令时 printer 选 `tuir 0.11`，reader 在更早版本拒绝这些记录。复用现有 operand 和 `origin` 语法。`addr` 为 `ptr<atomic<T>>`，`value` 和 `desired` 为 T，指针位移例外见表。
+
+    | Rust variant | 文本 | 结果和语义 |
+    | --- | --- | --- |
+    | `AtomicInit` | `atomic.init addr, value` | 无结果。未共享对象的普通初始化写，调用方负责满足 C 初始化前提。 |
+    | `AtomicLoad` | `%v = atomic.load addr` | 返回 T，seq_cst 读。 |
+    | `AtomicStore` | `atomic.store addr, value` | 无结果，seq_cst 写。 |
+    | `AtomicRmw` | `%v = atomic.rmw op addr, value` | 返回 T 的旧值。`xchg` 支持所有 T。字符/整数（除 bool）支持 `add/sub/and/or/xor`，加减按位宽回绕。bool 支持 `and/or/xor/xchg`。指针支持 `add/sub`，`value` 为 Darwin `ptrdiff_t` 对应的 `c_long` 有符号元素步长，pointee 须有已知非零大小。 |
+    | `AtomicCmpXchg` | `%v = atomic.cmpxchg strong\|weak addr, expected, desired` | 返回 bool。`expected: ptr<T>` 指向普通可写对象，读取一次。成功时保持 `*expected`，失败时写回该次观察值。两种顺序均为 seq_cst。strong 和 weak 各尝试一次，weak 允许伪失败。 |
+
+  - **存储和 verifier。** `atomic<T>` 只作对象存储类型。`alloca` 和 `GlobalSymbol.ty` 保留原子类型，静态 `GlobalItem` 按 T 校验和发射，零初始化使用 T 的零值。自动声明初始化和 `atomic_init` 使用 `atomic.init`，无初始化器的自动对象不补写零。禁止以 SSA 值传递原子对象。`ptr<atomic<T>>` 只能由局部槽位或全局对象取址产生，并且只能作原子指令的地址。拒绝普通 load/store、通用复制、地址保存/传参/返回和经指针转换或 `void *` 擦除绕过原子访问。Verifier 校验类型形状、地址来源与用途、操作矩阵、操作数和结果类型，无须证明对象生命周期。除普通初始化写 `atomic.init` 外，表中操作均使用系统作用域 seq_cst。TUIR→C 对原子类型与指令具名拒绝。
+  - **源码 lvalue。** 两种 `_Atomic` 拼写及真实 `<stdatomic.h>` 解析出的受支持 typedef 共享前端语义。`_Atomic(int *)` 和 `int * _Atomic` 是原子指针，`_Atomic int *` 是指向原子对象的普通指针，其保存和传递超出本切片。读取发一次 load。赋值按 C 转换到 T 后发一次 store，并返回写入值。开放整数、bool 和完整对象指针的前后缀 `++/--`，以及整数和 bool 的 `+=/-=/&=/|=/^=/*=`（RHS 限整数）。首验拒绝 `/=/%=/<<=/>>=`，避免在失败的 CAS 候选上引入除零、非法移位等额外未定义行为。指针 `+=/-=` 在首验 Clang 21 C23 下拒绝。地址和 RHS 各求值一次。前缀和复合赋值返回写入值，后缀返回成功更新观察到的旧值。候选计算沿用 C 的整数提升、通常算术转换和赋回转换，bool 赋回时按非零归一。
+  - **内建识别。** 开放 `atomic_init`、`atomic_load/store/exchange`、`atomic_fetch_add/sub/and/or/xor`、`atomic_compare_exchange_strong/weak`，除 init 外均开放 `_explicit`。标准拼写须在调用点解析为真实 `<stdatomic.h>` 提供的受支持宏。预处理与共享前端保留必要的宏来源和生效范围，按 C 规则处理 `#undef`、宏重定义和普通标识符绑定。支持对应 `__c11_atomic_*` 的 Clang 参数个数和顺序。除 init 外必须带内存序参数，CAS 分别校验成功与失败顺序。显式次序须为前端可证明等于 `memory_order_seq_cst` 的整数常量表达式（含 SDK `__ATOMIC_SEQ_CST`），不发射运行时代码。其他顺序、非常量、bool `fetch_add/sub`、`atomic_flag`、两种 fence、lock-free 查询和 GNU `__atomic_*` 具名拒绝。typedef 的底层类型取自头文件，未建模原子调用不得发射为 extern。
+  - **LLVM lowering。** 对齐取目标布局。等价的更新使用 `atomicrmw`。用户的 weak CAS 发一次 `cmpxchg weak`。CAS 的 expected 只在失败边写回。乘法复合赋值、bool 减量等使用 seq_cst load 和 strong CAS 重试，失败用观察值重算。候选整数运算不得因 `nsw` 等标记在失败迭代产生 poison。指针 RMW 使用按元素计算的非 `inbounds` GEP 和原生指针 strong CAS 重试，步长仅缩放一次。指针 `++/--` 可复用这一更新路径。所有 `_Bool` 原子访问统一使用 i8 存储并与 SSA bool 显式转换。
+  - **首验依据。** Apple Clang 21 在 Darwin arm64 上将 `_Atomic(_Bool)` 表示为 size/align 1 的 i8。weak CAS 使用单次 `cmpxchg weak`。整数 `*=` 和 bool `--` 需要原子读改写。指针 `fetch_add/sub` 按元素缩放，前后缀自增可编译，`+=/-=` 拒绝。`bool fetch_add/sub` 属本切片主动收窄的边界。
+
+- **C5d — CoreFoundation C 子集与 `CFSTR`**
+  - 真实 `<CoreFoundation/CFString.h>` 由既有头文件索引导入：`CFStringRef` 等按 C2d opaque 指针建模，`CFStringGetLength` 等按 C2a extern 声明建模；未使用的清单外声明惰性忽略，使用的未建模声明具名拒绝。
+  - `CFSTR("...")` 与 `__builtin___CFStringMakeConstantString("...")` 等价内建：只接受单个字符串字面量（相邻拼接允许），变量字符串具名拒绝（给出 `CFStringCreateWithCString` 替代）。Darwin arm64 ABI 按 Apple Clang 21 探针实现：私有常量对象 `{ ptr isa, i32 flags, ptr cStr, i64 length }` 大小 32 字节、align 8，放入 `__DATA,__cfstring`，`isa` 重定位至 `__CFConstantStringClassReference`。纯 ASCII 且无内嵌 NUL 时，`flags = 1992`，载荷放入 `__TEXT,__cstring,cstring_literals`，长度按字节计算。其他有效 UTF-8 转为 UTF-16，`flags = 2000`，载荷放入 `__TEXT,__ustring`，长度按 UTF-16 码元计算。两种长度均不含追加的终止符；非法 UTF-8 具名拒绝。这些 section 仅用于 CFSTR。表达式结果类型为 `CFStringRef`（opaque 指针）。
+  - 验收使用 TUIR→LLVM 产物与 clang 链接真实 CoreFoundation 框架（TUIR CLI 的单输入/无链接 flag 限制不改变）：同一程序分别由独立手写 Clang C 与 TUIR 路径构建，O0/O2 差分 `CFStringGetLength` 与 `CFStringHasPrefix`/`CFEqual` 至少两项的 stdout/exit；IR 断言 32 字节布局、1992、isa 重定位与 section；`tuir 0.11` roundtrip/verifier 通过。
+
+- **验收**
+  - `c5a_capability_fence_is_named`：表驱动的源/头文件探针，每项断言能力拼写出现且不产出 `.tuir`——`_Complex double g`（前导拼写不得再丢声明）、vector typedef 全局与局部、`_Atomic(int)` 对象、`_BitInt(40)`、`__int128`、`typeof`、`_Generic`、statement expression、`asm`、`__builtin_expect_with_probability`、变量 `aligned(32)`、`weak` 定义、头文件 complex typedef 的使用；同时断言“未被引用的头文件能力声明不报错”；前端单测断言前导 `_Complex` 进入 AST 且 `-rewrite-tuzo` 保留 `_Complex`。
+  - `c5b_header_static_inline_matches_clang`：头文件含 static inline 调用链、未引用的 static inline（体内含越界构造也不报错）与仅声明的 static；O0/O2 与 clang C23 参照一致；`tuir 0.10`、internal 定义、roundtrip/verifier 通过；引用仅声明 static 与体内越界（同时给出两个位置）各自具名拒绝；C 后端显式拒绝。
+  - **C5c 源码与 ABI。** `c5c_atomic_scalars_match_clang` 用独立手写 Clang C oracle 做 O0/O2 stdout/exit 差分。覆盖自动与静态初始化、直接及内建读写、全部开放的 RMW、前后缀结果、复合赋值、地址与 RHS 的单次求值、bool 的 i8 存储和指针的元素步长。CAS 用 strong 测相等时成功及 expected 保持，用不相等的值测 strong/weak 失败回写。比较相等时允许 weak 伪失败，LLVM 结构测试断言单次 `cmpxchg weak`、失败边回写和 seq_cst 两种顺序。另用独立手写 C pthread harness 调用 TUIR 导出的计数函数，4 个线程各自增 100000 次，join 后读取 400000。原子对象留在被测 TU 内。
+  - **C5c SDK 与诊断。** 用真实 `<stdatomic.h>` 覆盖默认及显式顺序、typedef 底层类型以及直接 `__c11_atomic_*` 调用。验收 `#undef`、重定义和普通同名函数绑定，调用点前后的宏状态分别测试。对非 seq_cst、非常量、CAS 任一顺序不合格及清单外类型、对象位置和操作断言具名拒绝。
+  - **C5c IR。** `0.11` 正例 roundtrip 与 verifier 通过，旧版本拒绝原子记录。直接构造反例验证普通 load/store、原子地址逃逸或擦除、非法 RMW 组合和 CAS `expected` 类型错误均被拒绝。LLVM IR 还须检查 `atomic.init` 为普通写、CAS 循环复用观察值以及指针步长只缩放一次。其他目标和 C 后端具名拒绝。
+  - `c5d_corefoundation_constant_string_matches_clang`：真实 `CFString.h` + CFSTR 程序，O0/O2 与 Clang 参考 stdout/exit 差分，IR 断言见上；未使用声明惰性忽略。
+  - 每个切片完成后运行 `cargo test --workspace`、`./test_all.sh -j8`、`./tests/multi_tu/run_multi_tu.sh` 及受影响专项套件。
+
+### 8.25 默认 LLVM 管线兼容验收
+
+2026-12-02 在 Darwin arm64 用当前 `tuzoc -c` 复测。以下六个程序均使用声明式 Foundation。旧报告中的 `NPObject_release` 未解析错误已消失。
+
+| 用例 | 仍可复现的阻塞 | 验收契约 |
+|---|---|---|
+| `micrit_rogue` | `STDIN_FILENO`、展开缓冲区中的数组长度、`sizeof(_logMessage)` | 头文件常量与 SDK 一致；`sizeof` 保留 ivar 的完整数组类型，按目标布局求值且不读取 `self` 或字段 |
+| `snake_game` | `STDIN_FILENO`、同一数组长度、`[_snake _bodyX][i]` | 无参括号式字段访问按接收者的静态类型和可见字段解析，生成字段地址，保留数组下标读写；已声明方法仍按方法解析 |
+| `space_dodge` | `STDIN_FILENO`、同一数组长度 | 复用头文件宏展开和目标整数常量求值；合法定长界限按值构建数组，失败诊断指向原始声明或宏引用 |
+| `flappy_bird` | 上述两个 C 头文件问题、短路右支的 `[_pipe gapY]` | 接收者类型与 CFG 位置无关；按已求值对象的类型解析实例槽位，右支仅在短路条件要求时执行 |
+| `interactive_game` | `id` 参数上的 `name` 消息 | 无限定 `id` 使用 TU 中已声明的统一实例槽位及其兼容签名，保留 nil 保护；不可猜测运行时类，签名冲突须诊断 |
+| `log_analyzer` | `LogBuffer<T>` 的未替换字段和方法类型 | 先按规范化实参实例化泛型类，再构建具体 ivar 布局、方法签名和 vtable。验收 `LogBuffer<LogTool::LogEntry *>` 的分配、写入、读取及其与命名空间类型的对应关系 |
+
+C 头文件宏的识别以调用点生效的定义为准，替换后的表达式保留 C 类型和源位置。验收依次检查 `-c`、正常链接及程序行为；交互游戏用受控终端输入，C 常量和数组布局与独立 Clang 探针对照。局部对象兼容修复不改变现有 vtable 槽位规则。
+
+Darwin arm64 的 `FD_ZERO` 通过 SDK 宏展开成 `__builtin_bzero`。LLVM 路径将其降为非 volatile 的零字节填充，长度取目标布局下的完整 `fd_set`，目标与长度各求值一次。`FD_SET` 使用 SDK 提供的 `always_inline` 函数体，保留描述符检查和位操作。直接调用可引用按需生成的 TU 内部副本，函数取地址仍使用原 C 符号。这个切片覆盖直接调用，ISO C 外部 inline 的完整声明合并与 Darwin 旧部署目标的可用性语义仍待验证。
+
+默认 LLVM 管线在对象建模前处理当前 TU 拥有的泛型模板，从结构化的具体实参生成实例。字段布局、方法签名和方法体、分配元数据与 vtable 共享实例身份。克隆保留声明和表达式的源位置。实例方法沿用编译期 selector 槽位规则。Block 条件沿用指针判空和短路求值。当前验收覆盖同一 TU 内声明、实现和使用的具体实例，包括同一模板的 `int` 与 `double` 两种独立布局。特化展开深度上限为 64 层，单个实例的类型实参编码总长上限为 16 KiB，超限时在触发的源声明处报错。裸 `NPArray` 可使用预编译 Foundation 的擦除 ABI。本地模板的裸类型擦除、作为类型实参的本地泛型实例（如 `Box<Box<int> *>`）、跨 TU 泛型实例请求及预编译模板清单仍待接通。
+
+默认 LLVM 管线支持声明在共享 `.htu` 的 category 实例方法。调用点编译期确定 selector 槽位并从接收者的 vtable 加载实现，类的 owner TU 发射 metadata 和 vtable，独立 category TU 提供方法实现。跨 TU 验收覆盖 weak 属性 setter 和直接 ivar 赋值、替换旧目标、目标销毁后置空，以及观察者先销毁时注销 weak 槽。`vfs_manager` 走同一默认管线，允许 `/root/usr/local/database.db`、拦截 `/root/bin/compiler`，并正常退出。
+
+默认 LLVM 管线对前端已识别的实例属性（默认选择子）通过现有方法派发读取或写入，不把属性当作可寻址字段。`obj.p = rhs` 先求值接收者，再求值并转换 `rhs`，随后调用 setter；`obj.p += rhs` 等复合赋值在两者之间插入一次 getter 调用，并使用同一接收者调用 setter。赋值表达式结果是传给 setter 的转换值，不重新读取属性。nil 跳过访问器，复合赋值以带类型的零作为 getter 结果；右侧仍求值。这不改变显式消息发送的 nil 实参求值规则。合成访问器中的 weak 存储仍走既有 weak 写入；存在手写访问器时调用其编译好的实现。legacy 简单属性赋值仍可能直接写 backing ivar，不是此契约的参考实现。自定义访问器名称及 `@dynamic` 的禁止合成语义不在此切片；不引入运行时方法注册。
+
+ARC 下，简单属性赋值的结果被丢弃时，直接产生 retained 对象的消息或具有 `np_returns_retained` 返回约定的调用由调用方结算。setter 借用实参，调用方在 setter 返回与 nil 跳过路径汇合后释放自己的持有。强属性保留自己的持有，weak 属性不延长对象寿命。当赋值结果直接初始化对象局部变量，或替换既有 ARC 管理的局部变量时，两条路径汇合后由该局部槽接管右侧的 `+1`，并按既有局部清理规则结算。setter 参数和局部槽可以有不同的对象指针类型，转换不产生额外持有。此切片允许属性赋值外包括号。当简单属性赋值直接作为结果被丢弃的普通函数、函数指针或 Block 调用的借用实参时，调用方在实参求值时记录 RHS 的 `+1`，在整个调用期间保持持有，并在调用返回后按实参求值的逆序释放。checked EH 的被调函数通过设置异常标志返回时，同一处清理先于调用方的标志检查。同一借用规则适用于结果由外层表达式消费的数值、布尔值或仅含这类字段的按值聚合（含嵌套聚合与定长数组），持有在内层调用结束时结算。若属性赋值实参本身不抛出，后续可抛实参在原有求值位置执行。若该实参设置异常标志，跳过剩余实参及本次调用，按逆序释放截至该点已取得的 `+1`，然后进入既有 checked EH 传播路径。可中断的值调用在合流处使用同类型的零作为异常路径占位值，后续调用或表达式经标志检查后才消费正常结果。对象结果或含指针成员的聚合结果的借用寿命，以及可能抛出的属性接收者、RHS 或手写 setter 的完整表达式清理仍待接通。
+
+Darwin arm64 上，`micrit_rogue`、`snake_game`、`space_dodge`、`flappy_bird`、`interactive_game` 和 `log_analyzer` 均经默认管线编译、链接并退出码为 0。前四个在伪终端中启动并接收退出键，`interactive_game` 执行捕获回合倍率的攻击闭包并到达结算。`log_analyzer` 执行过滤 Block，输出 7 条记录的统计（2 ERROR、2 WARN、3 INFO）。
 
 ## 9. 扩展 schema 与 CLI 接入草案
 
-**状态：设计提案，尚未实现或冻结。** 本章落实 §8 的扩展门槛，不改变已审定源语义，也不宣称当前 `tuir 0.1` 已支持下列记录或操作。示意语法需在每阶段实现前形成 parser/printer 与 Rust 数据结构的对应表；新增语法必须升实验格式版本，不可让旧 reader 静默误读。当前已实现切片仍以 §3–§4 及实际 capability tests 为准。
+**状态：本章保留扩展设计，已交付切片以 §8 的冻结契约及 capability tests 为准，当前 CLI 能力见 §9.9。** 下述示意语法须在对应阶段冻结时建立 parser/printer 与 Rust 数据结构的对应关系。新增语法须升实验文本版本，旧 reader 必须拒绝未知记录。
 
 ### 9.1 前端入口与阶段记录
 
@@ -1491,7 +1640,7 @@ C 字符串与 `@"…"` 对象字符串是两类不同实体，不能都用匿�
 
 **当前实验落地（仅 LLVM）**：`ptr<void>` 为合法 Pointer 类型；`null.ptr %tN` 产生该 Pointer 类型的空指针常量（LLVM `inttoptr i64 0 to ptr`）；`ptr.cast %vM to %tN` 表达 pointer→pointer 转换（LLVM `bitcast ptr ... to ptr`）；`ptr.offset %vBase, %vIndex` 表达按元素缩放的指针算术（LLVM `getelementptr inbounds <pointee>, ptr %base, i32 %index`）；`cmp.slt` 对同型指针发射 `icmp ult`。builder 在 `convert` 边界发射前两者：`0` / `NULL` / `nullptr` 在需要 Pointer 处变成 `null.ptr`；`void *` 与对象指针之间按 C 赋值转换射为 `ptr.cast`；源码显式指针强转（`(char *)p` 等）同样射为 `ptr.cast`，源/目标相同时直接复用值。指针作条件（`if (p)`、循环条件、`!p`、`&&`/`||` 操作数）按 C 语义与 `null.ptr` 比较；`p == 0` 之类与空指针常量的比较在 builder 内先把 `0` 换成同型 `null.ptr`，verifier 不接受整数冒充空指针。指针算术只接受 `指针 ± 整数` 与 `整数 + 指针`：`p - n` 先发 `sub 0, n` 再 `ptr.offset`，`p[i]` / `&p[i]` / `p[i] = v` 统一展开为 `ptr.offset` + `load`/`store`。仍拒绝对 `void *` 解引用与算术、指针减指针、不同类型指针的关系比较；C 后端对指针类型、`null.ptr`、`ptr.cast` 与 `ptr.offset` 显式报 unsupported。差分验证为 `crates/tuzoc/tests/tuir_cli.rs` 的 `void_pointers_and_null_constants_match_clang_output` 与 `pointer_arithmetic_and_subscripts_match_clang_output`（`void *` 返回/形参、`NULL`、显式与隐式转换、数组遍历、下标读写、`&p[i]`、`p ± n`、`n + p` 与指针关系比较，O0/O2 比较 stdout 与退出码），文本往返为 `crates/tuir` 的 `round_trips_null_pointers_and_pointer_casts` 与 `round_trips_pointer_offsets_and_pointer_comparisons`，verifier 负例为 `verifies_null_pointers_and_pointer_casts` 与 `verifies_pointer_offsets_and_pointer_comparisons`。
 
-**当前函数地址与间接调用落地（仅 LLVM）**：`Type::Function(FunctionType)` 表示裸函数地址，与 `Block` 分开；`fn.address @fN` 产生签名对应的 Function 值，`call.indirect` 通过该值调用，`null.ptr` 与 `cmp.eq` 接受 Function 类型。builder 在函数设计符与 `&f`（未被局部遮蔽）处发射 `fn.address`，函数指针局部经 `alloca` + `store`/`load` 参与，形参/实参按目标类型转换，初始化与赋值都按签名检查；函数指针只支持同签名 `==`/`!=`，与 `0` 的比较先换成同类型 `null.ptr`，函数指针作条件按 C 语义与 null 比较。LLVM 后端把 Function 类型映射为 `ptr`，`fn.address` 不发射指令——其 SSA 值在每次使用时直接替换为函数符号（`store ptr @f1`、`call i32 @apply(ptr @add1, i32 6)`），`call.indirect` 落为普通 `call`，因此没有运行期查找、thunk 或额外指令；C 后端对函数类型、`fn.address` 与 `call.indirect` 显式报 unsupported。variadic 函数指针、跨签名转换/比较与函数指针算术明确拒绝。差分验证为 `crates/tuzoc/tests/tuir_cli.rs` 的 `function_pointers_match_clang_output`（设计符与 `&f`、函数指针局部/形参/实参、重新赋值、同签名相等、`!= 0`、`!p`、`p != 0`，O0/O2 比较 stdout 与退出码），文本往返为 `round_trips_function_addresses_and_indirect_calls`。
+**当前函数地址与间接调用落地（仅 LLVM）**：`Type::Function(FunctionType)` 表示裸函数地址，与 `Block` 分开；`fn.address @fN` 产生签名对应的 Function 值，`call.indirect` 通过该值调用，`null.ptr` 与 `cmp.eq` 接受 Function 类型。builder 在函数设计符与 `&f`（未被局部遮蔽）处发射 `fn.address`，函数指针局部经 `alloca` + `store`/`load` 参与，形参/实参按目标类型转换，初始化与赋值都按签名检查；函数指针只支持同签名 `==`/`!=`，与 `0` 的比较先换成同类型 `null.ptr`，函数指针作条件按 C 语义与 null 比较。LLVM 后端把 Function 类型映射为 `ptr`，`fn.address` 不发射指令——其 SSA 值在每次使用时直接替换为函数符号（`store ptr @f1`、`call i32 @apply(ptr @add1, i32 6)`），`call.indirect` 落为普通 `call`，因此没有运行期查找、thunk 或额外指令；C 后端对函数类型、`fn.address` 与 `call.indirect` 显式报 unsupported。带原型的 variadic 函数指针遵循 §8.23；跨签名转换/比较与函数指针算术明确拒绝。差分验证为 `crates/tuzoc/tests/tuir_cli.rs` 的 `function_pointers_match_clang_output`（设计符与 `&f`、函数指针局部/形参/实参、重新赋值、同签名相等、`!= 0`、`!p`、`p != 0`，O0/O2 比较 stdout 与退出码），文本往返为 `round_trips_function_addresses_and_indirect_calls`。
 
 **当前 char/i8 落地（仅 LLVM）**：plain `char` 映射为有符号 `i8`，`unsigned char` 与 `u8'c'` 字面量明确拒绝（不能默认符号）；`int.convert` 覆盖 i8↔i32（`sext`/`trunc`）与 i8↔bool（`icmp ne i8` / `zext i1`）。builder 在初始化、赋值、实参、返回处按目标类型截断，在算术与比较前把 `i8` 符号扩展到 i32，因此 C 的字符提升/截断在 SSA 中显式且无运行期开销；字符串字面量与 `s[i]` 的 `i8` load 由此可直接参与整数运算。一元负号展开为 `0 - x`，使负数常量可表达。C 后端对所有 `i8` 类型/转换显式报 unsupported。差分验证为 `char_values_and_string_subscripts_match_clang_output`（字符常量、`char` 形参/返回、`char` 初始化截断、`(char)300`、`-1` 的符号比较、`char` 作条件（i8→bool）、字符串下标读取与循环统计，O0/O2 比较 stdout 与退出码）；文本往返为 `round_trips_i8_conversions`，verifier 正例为 `verifies_i8_conversions`，builder 单测为 `promotes_and_narrows_char_values`。
 
@@ -1551,13 +1700,15 @@ M3 lowering 需要完整保存任务独立的 EH 状态与 autorelease pool，�
 
 ### 9.9 CLI 与产物契约
 
-实验实现现已接通 `-pipeline tuir -tuir-backend c|llvm` 的单源标量文本、对象和可执行文件输出；`-emit-c`/`-emit-llvm`、`-c` 及独立 `.o/.a` 链接可用，默认仍走原生产流水线。target 只接受工具链查询所得的同一 native triple，并限制在明确列出的 Darwin/Linux 64 位标量平台；实际运行验收目前仅覆盖 arm64 Darwin。跨目标、run、debug/source-map、freestanding、legacy EH、多个源 TU 和高级语言语义尚未接入；不支持的配置明确拒绝。标量无需自动链接 Tuzo/Foundation runtime；这不表示对象/runtime ABI 已适配。下表仍是完整目标契约，超出上述切片的部分尚未实现。
+普通编译和 `run` 默认使用 TUIR → LLVM。可执行文件构建支持多个 Tuzo 源文件以及已有 `.o`/`.a`。`-emit-llvm` 输出 LLVM IR，`-c` 输出对象，`-emit-c` 选择受限的 TUIR → C 适配器。`-emit-tuir --header-report` 同时生成 TUIR 文本和 JSON 头文件声明报告。`-pipeline legacy` 选择生成 C 路径，`-rewrite-tuzo` 直接输出该路径的 C。LLVM 路径支持有限的 `-g`，当前仍拒绝 `-np-map`、freestanding 和 legacy EH。默认构建使用配置工具链的 native triple，并由外部 Clang 消费 LLVM IR。可执行文件仍由 Clang 驱动链接。下表描述完整 CLI 目标。
+
+macOS arm64 上可用 `LLVM_CONFIG=/path/to/llvm-config cargo build -p tuzoc --features in-process-llvm` 启用进程内 `-tuir-backend llvm -c`。构建需要 LLVM 23 的共享库，运行时也需要能加载该库。`LLVM_CONFIG` 未设置时从 `PATH` 查找 `llvm-config`。对象发射使用 LLVM 默认 triple，也接受显式的 `arm64-apple-darwin` 或 `aarch64-apple-darwin` triple 及其数字版本后缀。优化使用 LLVM 默认 pass pipeline，`-Og` 映射到 `-O1`，`-Ofast` 映射到 `-O3`。前端的 C typedef 探测仍可调用配置的编译器。对无需该探测的源码，可设置 `TUZO_NO_CTYPE_PROBE=1`。
 
 建议使用以下独立选择。既有 `-backend clang|ptuzoble|gcc` 保持 C 工具链选择职责，不复用为 TUIR selector。
 
 | 选项草案 | 含义与约束 |
 |---|---|
-| `-pipeline legacy|tuir` | 过渡期默认 legacy（现有生产流水线，名字不代表 EH legacy）；选择 tuir 后不得因不支持语法自动回退 |
+| `-pipeline legacy|tuir` | 默认 tuir；legacy 显式选择生成 C 路径，与 legacy EH 独立；不支持的语法不得触发自动回退 |
 | `-tuir-backend c|llvm` | TUIR adapter，显式指定时要求 tuir pipeline；初期仅现有已验证的 target/scalar capability |
 | `-emit-tuir` | 保留现有实验导出入口；未来输出 stage/version，未选 target 可导出 target-neutral typed IR，不可假称 backend-ready |
 | `-emit-c` / `-emit-llvm` | 输出该 TUIR adapter 的源/LLVM 文本；要求选中 tuir 和对应 backend，不调用旧 codegen |

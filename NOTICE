@@ -49,9 +49,12 @@ crates/preprocessor/src/c_headers.rs; later behavior should follow slimcc
 where the two differ. Its LICENSE is MIT, Copyright (c) 2019 Rui Ueyama and
 2023-2026 Hsiang-Ying Fu. No slimcc implementation code is included in Tuzo.
 
-The LLVM Project and Clang are distributed under the Apache License 2.0 with
-LLVM Exceptions. The applicable license texts are available in the referenced
-checkout at:
+Compiler ownership and Blocks references
 
-  /Users/cactus/Desktop/llvm-project/clang/LICENSE.TXT
-  /Users/cactus/Desktop/llvm-project/llvm/LICENSE.TXT
+Clang's Objective-C ARC lowering, the Apple Blocks ABI, compiler-rt's
+BlocksRuntime, and Swift SILGen informed Tuzo's reference-counting and
+checked-exception behavior. PROVENANCE.md records the upstream revisions,
+files, functions, and independent probes. The LLVM, Clang, compiler-rt,
+and Swift license texts are reproduced in LICENSE-LLVM, LICENSE-CLANG,
+LICENSE-COMPILER-RT, and LICENSE-SWIFT respectively. LICENSE-APPLE-BLOCKS
+reproduces the individual Apple Blocks ABI and BlocksRuntime notices.

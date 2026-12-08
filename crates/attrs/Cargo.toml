@@ -6,4 +6,4 @@ license = "Apache-2.0"
 description = "Attribute semantics and backend capability matrix for tuzoc"
 
 [dependencies]
-tuzo-cst = { path = "../cst" }
+cst = { package = "tuzo-cst", path = "../cst" }

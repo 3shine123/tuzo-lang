@@ -25,7 +25,7 @@ clang /tmp/fsf.o /tmp/fsfrt.o tests/stress/baremetal/helpers.c -o /tmp/fsf -D_FO
 | @defer | LIFO 退出（早期 return 也执行） |
 | @autoreleasepool / @synchronized | runtime_freestanding.c 提供池与锁 |
 | @try/@catch/@finally + **用户异常类** | `NPException` 是 Foundation——freestanding 抛/接自己的根类对象（探针用 `Cell`） |
-| async/await + NPTask blockOn | `+ (async void) entry` + `[NPTask blockOn:async ^ void { await […]; }]`（canonical 模式，runtime_freestanding.c 提供任务 API） |
+| async/await + NPTask blockOn | `+ (async void) entry` + `[NPTask blockOn:async ^void { await […]; }]`（canonical 模式，runtime_freestanding.c 提供任务 API） |
 | C 结构体/联合/枚举、typedef、函数指针、static/inline | 文件级定义照常 |
 | inline asm | `asm volatile(...)` 原样透传 |
 | @selector / SEL、SEL.name/hash | intern 表由 runtime 提供 |

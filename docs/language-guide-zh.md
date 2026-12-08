@@ -1,0 +1,15 @@
+# Tuzo 语言指南
+
+[English](language-guide.md) · [项目 README](../README_CHINESE.md)
+
+Tuzo 兼顾 C 互操作，采用 Objective-C 风格的消息语法，并拥有自己的对象模型和自动引用计数（ARC）。本指南假定你熟悉 C。先[从源码构建](../README_CHINESE.md#快速开始)，再试下面的示例。
+
+## 章节
+
+1. [文件、导入与编译](language/getting-started/README.zh.md)
+2. [对象、类型推导与泛型](language/objects/README.zh.md)
+3. [Foundation 与标准输入输出](language/foundation/README.zh.md)
+4. [控制流](language/control-flow/README.zh.md)
+5. [ARC、异常与异步](language/runtime/README.zh.md)
+6. [命名空间、模块与 C 链接](language/interop/README.zh.md)
+7. [工具与延伸阅读](language/tooling/README.zh.md)

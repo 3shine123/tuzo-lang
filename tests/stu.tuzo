@@ -178,7 +178,9 @@ int main(int argc, const char* argv[])
         // 6. 内存清理测试
         printf("\n>>> 正在释放内存... <<<\n");
         // 容器 dealloc 会释放内部持有的学生，无需手动释放
-        [collector release];
+        @noarc {
+            [collector release];
+        }
 
         printf(">>> 测试顺利结束！ <<<\n");
     }

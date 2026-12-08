@@ -63,17 +63,17 @@
 //! - Return/throw inside arms work naturally (plain C statements).
 //! - Object-literal equality is `isEqual:` (value semantics); nil subject
 //!   short-circuits to "no match" (messaging nil yields 0).
-use tuzo_ast::{
+use ast::{
     AstArm, AstDecl, AstDeclData, AstDeclKind, AstExpr, AstExprData, AstExprKind, AstPattern,
     AstStmt, AstStmtData, AstStmtKind, AstType,
 };
-use tuzo_cst::TypePrim;
+use cst::TypePrim;
 
 /// Unit-level entry: lower every `SwitchPat` under every decl (methods,
 /// functions, namespaces, class method lists). Same traversal shape as
 /// `tuzo_defer::desugar_unit` — namespaces must recurse or their switches
 /// would reach codegen's catch-all and be silently dropped.
-pub fn desugar_unit(unit: &mut tuzo_ast::AstUnit) {
+pub fn desugar_unit(unit: &mut ast::AstUnit) {
     for decl in &mut unit.decls {
         lower_decl(decl);
     }
@@ -567,10 +567,12 @@ fn ident(name: &str, line: usize, col: usize) -> AstExpr {
 /// `NPObject *` — the erased type every tuzo object shares (subject and
 /// binding casts both go through it).
 fn npobject_type() -> AstType {
-    let mut t = AstType::new(TypePrim::Named);
-    t.name = Some("NPObject".to_string());
-    t.is_pointer = true;
-    t
+    let mut object = AstType::new(TypePrim::Named);
+    object.name = Some("NPObject".into());
+    let mut pointer = AstType::new(TypePrim::Named);
+    pointer.is_pointer = true;
+    pointer.subtype = Some(Box::new(object));
+    pointer
 }
 
 fn cast_to_npobject(e: AstExpr) -> AstExpr {
@@ -639,7 +641,7 @@ fn bind_alias_decl(
     subj: &str,
     line: usize,
     col: usize,
-    name_span: Option<tuzo_cst::SourceSpan>,
+    name_span: Option<cst::SourceSpan>,
 ) -> AstStmt {
     let mut t = ty.clone();
     t.is_pointer = true;
@@ -675,7 +677,7 @@ fn flat_type_name(ty: &AstType) -> String {
     base.replace("::", "__")
 }
 
-/// True when the arm label is an ObjC object literal, i.e. a *value-semantics*
+/// True when the arm label is an Tuzo object literal, i.e. a *value-semantics*
 /// pattern compared with `isEqual:` rather than a C constant. Mirrors the
 /// parser's `is_object_literal` (parser/src/parser.rs) — the two must agree, or
 /// an all-literal switch is routed to the C path and emits `case <boxed>:`.

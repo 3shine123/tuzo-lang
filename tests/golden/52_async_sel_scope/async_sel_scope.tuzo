@@ -53,7 +53,7 @@
 @end
 
 int main(void) {
-    [NPTask blockOn:async ^ void {
+    [NPTask blockOn:async ^void {
         Probe *p = [[Probe alloc] init];
         int a = await [p goSyncLocal];
         int b = await [p goSelf];

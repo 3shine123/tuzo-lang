@@ -1,0 +1,25 @@
+#include <stdio.h>
+
+async void fill(int *value) {
+    *value = 40;
+}
+
+async int read(const int values[2]);
+
+async int read(const int values[2]) {
+    return values[0] + values[1];
+}
+
+async int compute(void) {
+    int values[2] = {0, 2};
+    await fill(&values[0]);
+    return await (read)(values);
+}
+
+int main(void) {
+    int value = [NPTask blockOn:async ^int (void) {
+        return await compute();
+    }];
+    printf("async function result: %d\n", value);
+    return value != 42;
+}

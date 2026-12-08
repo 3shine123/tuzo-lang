@@ -21,23 +21,26 @@
 }
 
 + (id)arrayWithObjects:(id *)objs count:(size_t)n {
-    NPArray *arr = [[self alloc] init];
-    if (!arr) return nil;
-    if (n > 0) {
-        arr->_items = (NPObject **)malloc(n * sizeof(NPObject *));
-        if (arr->_items) {
-            for (size_t i = 0; i < n; i++) {
-                arr->_items[i] = objs[i] ? tuzo_retain(objs[i]) : NULL;
+    @noarc {
+        NPArray *arr = [[self alloc] init];
+        if (!arr) return nil;
+        if (n > 0) {
+            arr->_items = (NPObject **)malloc(n * sizeof(NPObject *));
+            if (arr->_items) {
+                for (size_t i = 0; i < n; i++) {
+                    arr->_items[i] = objs[i] ? tuzo_retain(objs[i]) : NULL;
+                }
+                arr->_count = n;
+                arr->_capacity = n;
             }
-            arr->_count = n;
-            arr->_capacity = n;
         }
+        return tuzo_autorelease(arr);
     }
-    return tuzo_autorelease(arr);
 }
 
 + (id)arrayWithObject:(T)obj {
-    return [self arrayWithObjects:&obj count:1];
+    id erased = obj;
+    return [self arrayWithObjects:&erased count:1];
 }
 
 + (id)array {

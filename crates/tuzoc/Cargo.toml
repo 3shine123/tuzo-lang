@@ -1,30 +1,33 @@
 [package]
 name = "tuzoc"
-version = "0.0.8"
+version = "0.0.9"
 edition = "2021"
 license = "Apache-2.0"
 
+[features]
+in-process-llvm = ["llvm-backend/in-process-llvm"]
+
 [dependencies]
-tuzo-cst = { path = "../cst" }
-tuzo-parser = { path = "../parser" }
-tuzo-binder = { path = "../binder" }
-tuzo-elaborator = { path = "../elaborator" }
-tuzo-codegen = { path = "../codegen" }
-tuzo-preprocessor = { path = "../preprocessor" }
-tuzo-symbol = { path = "../symbol" }
-tuzo-ast = { path = "../ast" }
-tuzo-cfg = { path = "../cfg" }
-tuzo-arc = { path = "../arc" }
-tuzo-async = { path = "../async" }
-tuzo-eh = { path = "../eh" }
-tuzo-defer = { path = "../defer" }
-tuzo-pattern = { path = "../pattern" }
-tuzo-trace = { path = "../trace" }
-tuzo-checker = { path = "../checker" }
+cst = { package = "tuzo-cst", path = "../cst" }
+parser = { package = "tuzo-parser", path = "../parser" }
+binder = { package = "tuzo-binder", path = "../binder" }
+elaborator = { package = "tuzo-elaborator", path = "../elaborator" }
+codegen = { package = "tuzo-codegen", path = "../codegen" }
+preprocessor = { package = "tuzo-preprocessor", path = "../preprocessor" }
+symbol = { package = "tuzo-symbol", path = "../symbol" }
+ast = { package = "tuzo-ast", path = "../ast" }
+cfg = { package = "tuzo-cfg", path = "../cfg" }
+arc = { package = "tuzo-arc", path = "../arc" }
+async_pass = { package = "tuzo-async", path = "../async" }
+eh = { package = "tuzo-eh", path = "../eh" }
+defer = { package = "tuzo-defer", path = "../defer" }
+pattern = { package = "tuzo-pattern", path = "../pattern" }
+trace = { package = "tuzo-trace", path = "../trace" }
+checker = { package = "tuzo-checker", path = "../checker" }
 tuir = { path = "../tuir" }
 tuir-builder = { path = "../tuir_builder" }
-tuzo-c-backend = { path = "../tuir_backend" }
-tuzo-llvm-backend = { path = "../llvm_backend" }
+c-backend = { package = "tuzo-c-backend", path = "../tuir_backend" }
+llvm-backend = { package = "tuzo-llvm-backend", path = "../llvm_backend" }
 attrs = { path = "../attrs" }
 clap = "4.6.6"
 clap_complete = "4.6.9"

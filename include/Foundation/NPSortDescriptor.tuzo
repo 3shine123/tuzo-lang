@@ -10,22 +10,16 @@ extern void _Block_release(const void *src);
 - (id)initWithKey:(NPString *)key ascending:(int)ascending comparator:(int (^)(id, id))cmp {
     self = [super init];
     if (self) {
-        // Key label: an owned NPString (alloc-init hold — NPScanner/NPURL
-        // precedent, no autoreleased string dependency). The comparator is a
-        // real block: copied and stored as id (block-pointer ivars are dropped
-        // by codegen — NPTimer precedent), cast back at the call site.
-        _sdKey = key ? [[NPString alloc] initWithString:key] : NULL;
+        if (key) _sdKey = [[NPString alloc] initWithString:key];
+        else _sdKey = NULL;
         _ascending = ascending ? 1 : 0;
-        _comparator = cmp ? (id)_Block_copy((const void *)cmp) : NULL;
+        _comparator = cmp ? _Block_copy((const void *)cmp) : NULL;
     }
     return self;
 }
 
 - (void)dealloc {
-    if (_sdKey) {
-        tuzo_release(_sdKey);
-        _sdKey = NULL;
-    }
+    tuzo_release(_sdKey);
     if (_comparator) {
         _Block_release((const void *)_comparator);
         _comparator = NULL;

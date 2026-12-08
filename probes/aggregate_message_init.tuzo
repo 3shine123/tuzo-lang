@@ -1,0 +1,34 @@
+#import <Foundation/NPObject.htu>
+
+struct Pair { int x, y; };
+struct Outer { struct Pair pair; int tail; };
+
+static struct Pair make_pair(void) {
+    struct Pair pair = { 3, 7 };
+    return pair;
+}
+
+@interface AggregateMessageProbe : NPObject
+- (struct Pair)pair;
+@end
+
+@implementation AggregateMessageProbe
+- (struct Pair)pair {
+    return make_pair();
+}
+@end
+
+int main(void) {
+#if PROBE_CASE == 1
+    AggregateMessageProbe *probe = [[AggregateMessageProbe alloc] init];
+    struct Pair result = [probe pair];
+    return result.x != 3 || result.y != 7;
+#elif PROBE_CASE == 2
+    struct Outer result = { make_pair(), 11 };
+    return result.pair.x != 3 || result.pair.y != 7 || result.tail != 11;
+#else
+    AggregateMessageProbe *probe = [[AggregateMessageProbe alloc] init];
+    struct Outer result = { [probe pair], 11 };
+    return result.pair.x != 3 || result.pair.y != 7 || result.tail != 11;
+#endif
+}

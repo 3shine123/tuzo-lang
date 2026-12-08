@@ -1,6 +1,6 @@
-use tuzo_cst::{CstDecl, CstDeclData, Diagnostic, SourceMap, TranslationUnit};
-use tuzo_parser::parser::Parser;
-use tuzo_preprocessor::Preprocessor;
+use cst::{CstDecl, CstDeclData, Diagnostic, SourceMap, TranslationUnit};
+use parser::Parser;
+use preprocessor::Preprocessor;
 
 pub struct HeaderDeclarations {
     pub unit: Option<TranslationUnit>,
@@ -149,10 +149,11 @@ fn collect_externs(declarations: &[CstDecl], names: &mut Vec<String>) {
         while let Some(declaration) = current {
             let export = match &declaration.data {
                 CstDeclData::Function {
-                    body: None,
+                    body,
                     is_static: false,
+                    is_inline,
                     ..
-                } => true,
+                } => body.is_none() || *is_inline,
                 CstDeclData::Variable {
                     is_static: false, ..
                 } => true,

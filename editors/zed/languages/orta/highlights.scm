@@ -69,7 +69,7 @@
   "throws"
 ] @keyword.directive
 
-(endnamespace_directive) @keyword.directive
+(endns_directive) @keyword.directive
 
 (self_expression) @variable.builtin
 (super_expression) @variable.builtin

@@ -145,6 +145,42 @@ async function main() {
     await feed.waitFor(uri, (diagnostics) => diagnostics.length === 0);
     console.log('ok  didChange (whole buffer) → diagnostics cleared');
 
+    const matrix = 'int main(void) {\n    int a[2][4] = {10, 11,\n        12, 13, 20};\n    return a[1][0];\n}\n';
+    const matrixUri = pathToFileURL(path.join(dir, 'matrix.tuzo')).toString();
+    client.openDocument(matrixUri, matrix);
+    const matrixWarnings = await feed.waitFor(matrixUri, (ds) => ds.some((d) => d.message.includes('[-Wmissing-braces]')));
+    const braces = matrixWarnings.filter((d) => d.message.includes('[-Wmissing-braces]'));
+    assert.strictEqual(braces.length, 2);
+    assert.deepStrictEqual(braces[0].range, {
+      start: { line: 1, character: 19 }, end: { line: 2, character: 14 },
+    });
+    const matrixHints = await client.inlayHints(matrixUri, {
+      start: { line: 0, character: 0 }, end: { line: 5, character: 0 },
+    });
+    const labels = matrixHints.filter((hint) => hint.label.endsWith('='));
+    assert.deepStrictEqual(labels.map((hint) => hint.label), ['[0][0]=', '[0][1]=', '[0][2]=', '[0][3]=', '[1][0]=']);
+    assert.deepStrictEqual(labels[4].position, { line: 2, character: 16 });
+    client.closeDocument(matrixUri);
+    console.log('ok  inlayHints → multidimensional initializer advances to the next row');
+
+    const literal = '@"\u8f93\u5165 %?"';
+    const call = `    NPPrintln(${literal}, 42);`;
+    const formatProgram = `int main(void) {\n${call}\n    return 0;\n}\n`;
+    const formatUri = pathToFileURL(path.join(dir, 'format.tuzo')).toString();
+    client.openDocument(formatUri, formatProgram);
+    await feed.waitFor(formatUri, (diagnostics) => diagnostics.length === 0);
+    const formatStart = call.indexOf(literal);
+    const formatHover = await client.hover(formatUri, { line: 1, character: formatStart + 3 });
+    assert.match(formatHover?.contents?.value, /Type: NPString \*/);
+    assert.match(formatHover.contents.value, /Literal content: 9 bytes/);
+    assert.match(formatHover.contents.value, /static C format string/);
+    assert.deepStrictEqual(formatHover.range, {
+      start: { line: 1, character: formatStart },
+      end: { line: 1, character: formatStart + literal.length },
+    });
+    client.closeDocument(formatUri);
+    console.log('ok  hover → NPString literal and static format path');
+
     // semanticTokens → the compiler's coloring: `main` classifies as a
     // function (type 4 in the legend), keywords stay grammar-colored.
     const tokens = await client.semanticTokensFull(uri);

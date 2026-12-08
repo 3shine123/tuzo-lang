@@ -1,7 +1,7 @@
-use tuzo_cst::{CstDeclData, CstExprData, CstGenericAssoc};
+use cst::{CstDeclData, CstExprData, CstGenericAssoc};
 use tuzo_parser::Parser;
 
-fn generic(src: &str) -> (tuzo_cst::CstExpr, Vec<CstGenericAssoc>) {
+fn generic(src: &str) -> (cst::CstExpr, Vec<CstGenericAssoc>) {
     let mut parser = Parser::new(src);
     let unit = parser.parse_translation_unit().expect("translation unit");
     assert!(!parser.has_error(), "{}", parser.last_error());
@@ -42,11 +42,11 @@ fn generic_selection_keeps_associations_in_order() {
     assert_eq!(assocs.len(), 3);
     assert_eq!(
         assocs[0].type_name.as_ref().map(|t| t.prim),
-        Some(tuzo_cst::TypePrim::Int)
+        Some(cst::TypePrim::Int)
     );
     assert_eq!(
         assocs[1].type_name.as_ref().map(|t| t.prim),
-        Some(tuzo_cst::TypePrim::Long)
+        Some(cst::TypePrim::Long)
     );
     assert!(
         assocs[2].type_name.is_none(),

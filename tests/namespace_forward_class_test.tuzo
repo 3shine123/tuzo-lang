@@ -10,7 +10,7 @@
     @implementation Renderable
     - (int)layer { return 7; }
     @end
-@endnamespace
+@endns
 
 @namespace Game
     // @class 前向声明：codegen 必须为 Game::Player/Enemy 发射 struct 前向声明
@@ -22,10 +22,14 @@
     - (void)spawnEnemy:(Enemy *)enemy;
     @end
     @implementation GameManager
-    - (void)spawnPlayer:(Player *)player { printf("spawn player\n"); }
-    - (void)spawnEnemy:(Enemy *)enemy { printf("spawn enemy\n"); }
+    - (void)spawnPlayer:(Player *)player {
+        printf("spawn player\n");
+    }
+    - (void)spawnEnemy:(Enemy *)enemy {
+        printf("spawn enemy\n");
+    }
     @end
-@endnamespace
+@endns
 
 @namespace UI
     // 跨命名空间继承
@@ -33,9 +37,11 @@
     - (void)showPlayer:(Game::Player *)player;
     @end
     @implementation HUD
-    - (void)showPlayer:(Game::Player *)player { printf("show player\n"); }
+    - (void)showPlayer:(Game::Player *)player {
+        printf("show player\n");
+    }
     @end
-@endnamespace
+@endns
 
 @using Game::Player;
 

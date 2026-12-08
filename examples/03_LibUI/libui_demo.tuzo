@@ -101,7 +101,7 @@ static Progress *g_progress = 0;
 static void run_load_demo(void) {
     [g_statusLabel setText:"loading…"];
     [g_progress setValue:0];
-    [NPTask blockOn:async ^ void {
+    [NPTask blockOn:async ^void {
         Loader *loader = [[Loader alloc] init];
         NPString *report = await [loader loadReport];
         [loader saveReport:[report UTF8String]];

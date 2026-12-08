@@ -83,6 +83,41 @@ for (const text of ['?', 'ready?', 'what?']) {
 }
 assert.strictEqual(placeholderToken('%%?'), '%%', 'only the escaped percent is a placeholder');
 
+const [tryRule] = rules('objc-at-exception');
+for (const [repository, keyword] of [['tuzo-at-defer', '@defer'], ['tuzo-noarc', '@noarc']]) {
+  const [rule] = rules(repository);
+  assert.strictEqual(new RegExp(rule.match).exec(`${keyword} {`)[0], keyword);
+  assert.strictEqual(rule.name, tryRule.name, `${keyword} should share the @try scope`);
+}
+
+const [moduleDirective, moduleExport] = rules('module-directives');
+const moduleBegin = new RegExp(moduleDirective.begin);
+const moduleEnd = new RegExp(moduleDirective.end);
+const moduleName = moduleDirective.patterns.find((rule) => rule.name === 'entity.name.type.namespace');
+const moduleDot = moduleDirective.patterns.find((rule) => rule.name === 'punctuation.separator.namespace');
+for (const directive of ['@module', '@import']) {
+  const tail = `${directive} GameEngine.Gameplay; int unrelated;`.split(moduleBegin).at(-1);
+  const name = tail.split(moduleEnd)[0];
+  assert.deepStrictEqual(name.match(new RegExp(moduleName.match, 'g')), ['GameEngine', 'Gameplay']);
+  assert.deepStrictEqual(name.match(new RegExp(moduleDot.match, 'g')), ['.']);
+}
+assert(!moduleBegin.test('@namespace GameEngine'));
+assert(new RegExp(moduleExport.match).test('@export @namespace Game'));
+const ownershipAttribute = new RegExp(rules('ownership-attributes')[0].begin);
+const forInPattern = rules('for-in')[0];
+const forInBegin = new RegExp(forInPattern.begin);
+const rangeOperator = new RegExp(forInPattern.patterns.find((rule) => rule.name === 'keyword.operator.range.tuzo').match);
+const embedPattern = rules('preprocessor').find((rule) => rule.name === 'meta.preprocessor.embed.tuzo');
+assert(forInBegin.test('for (auto row in rows)'));
+assert(forInBegin.test('for (NPString *row in rows)'));
+assert(forInBegin.test('for (auto row in 0..<count)'));
+assert.strictEqual(rangeOperator.exec('..<')?.[0], '..<');
+assert.strictEqual(rangeOperator.exec('...')?.[0], '...');
+assert(new RegExp(embedPattern.begin).test('#embed "resource.bin" limit(4) prefix(1,)'));
+assert(ownershipAttribute.test('__attribute__((np_returns_retained))'));
+assert(ownershipAttribute.test('__attribute((np_returns_not_retained))'));
+assert(!ownershipAttribute.test('__attribute__((aligned(16)))'));
+
 const numbers = compiled('numbers');
 const character = compiled('character');
 const attributeBegin = new RegExp(rules('c23-attributes')[0].begin);

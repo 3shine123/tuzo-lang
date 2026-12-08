@@ -14,8 +14,35 @@ CASES = {
     "l0": (["probe"], ["-lm", "-pthread"], b"3 4.0\n", 0),
     "l1": (["files"], [], b"files ok\n", 0),
     "l2": (["main", "catalog"], ["-lsqlite3", "-lz"], b"42 3610a686\n", 0),
-    "abi": (["quotient", "stat_value", "point_value"], ["-framework", "CoreGraphics"],
-            b"-122167958643 -6\nstat ABI ok\nCGPoint ABI ok\nCGRect ABI ok\n", 0),
+    "abi": (["quotient", "stat_value", "point_value", "format_value"],
+            ["-framework", "CoreGraphics"],
+            b"-122167958643 -6\nstat ABI ok\nCGPoint ABI ok\nCGRect ABI ok\n"
+            b"CGRect callback ABI ok\nva_list ABI ok\n", 0),
+}
+MODELED_DECLARATIONS = {
+    ("l0", "probe"): {
+        "function": "malloc strcpy strlen free stat pthread_create pthread_join printf sqrt",
+        "aggregate": "stat",
+        "typedef": "pthread_t",
+    },
+    ("l1", "files"): {
+        "function": "opendir readdir closedir access time puts",
+        "typedef": "DIR",
+    },
+    ("l2", "main"): {"function": "catalog_total catalog_checksum printf"},
+    ("l2", "catalog"): {
+        "function": (
+            "sqlite3_open sqlite3_close sqlite3_prepare_v2 sqlite3_bind_int "
+            "sqlite3_step sqlite3_column_int sqlite3_finalize crc32"
+        ),
+    },
+    ("abi", "quotient"): {"function": "ldiv", "typedef": "ldiv_t"},
+    ("abi", "stat_value"): {"aggregate": "stat"},
+    ("abi", "point_value"): {
+        "function": "CGRectApplyAffineTransform",
+        "typedef": "CGPoint CGRect CGAffineTransform",
+    },
+    ("abi", "format_value"): {"function": "vsnprintf", "typedef": "va_list"},
 }
 
 
@@ -26,7 +53,7 @@ def run(args, cwd, *, check=True, timeout=120, env=None):
     return result
 
 
-def verify_report(report):
+def verify_report(report, case, source):
     entries = report["declarations"]
     counts = report["counts"]
     if report["schema_version"] != 1 or not report["header_ast_available"] or not entries:
@@ -42,6 +69,15 @@ def verify_report(report):
         if entry["status"] == "unsupported" and not entry["reason"]:
             raise ValueError(f"missing SDK capability reason: {entry}")
 
+    by_name = {}
+    for entry in entries:
+        by_name.setdefault((entry["name"], entry["kind"]), []).append(entry)
+    for kind, names in MODELED_DECLARATIONS[(case, source)].items():
+        for name in names.split():
+            matches = by_name.get((name, kind), [])
+            if not matches or any(entry["status"] != "modeled" for entry in matches):
+                raise ValueError(f"expected modeled {kind} {name} in {case}/{source}: {matches}")
+
 
 def check_case(case, tuzoc, clang, sdk, work):
     sources, link_flags, stdout, status = CASES[case]
@@ -55,7 +91,7 @@ def check_case(case, tuzoc, clang, sdk, work):
         ir = work / f"{stem}.tuir"
         cmd = [tuzoc, source, "-I", fixture, "-pipeline", "tuir", "-tuir-backend", "llvm"]
         result = run([*cmd, "-emit-tuir", "--header-report", "-o", ir], work, env=env)
-        verify_report(json.loads(result.stdout))
+        verify_report(json.loads(result.stdout), case, stem)
         run([*cmd, "-c", "-o", obj], work, env=env)
         objects.append(obj)
     oracle_source = fixture / "oracle.c"

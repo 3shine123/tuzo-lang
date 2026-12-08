@@ -5,15 +5,16 @@
 // callback may fire long after the scheduled* call returned), so the ivar
 // stores a heap copy — same discipline as the LibUI wrapper's callbacks.
 extern void *_Block_copy(const void *src);
+extern void _Block_release(const void *src);
 
-// Runtime callback → block invocation. `user` is the NPTimer itself; the
-// registry detached the node before firing, so -invalidate inside the block
-// is a no-op on this timer (already out of the schedule), matching ObjC.
-// (`self` is a keyword in Tuzo — the local here is `timer`.)
 static void NPTimer_trampoline(void *user) {
     NPTimer *timer = (NPTimer *)user;
-    void (^blk)(NPTimer *) = (void (^)(NPTimer *))timer->_block;
+    if (!timer->_block) return;
+    // The callback can invalidate the timer and release its stored copy.
+    void *copy = _Block_copy(timer->_block);
+    void (^blk)(NPTimer *) = (void (^)(NPTimer *))copy;
     if (blk) blk(timer);
+    _Block_release(copy);
 }
 
 @implementation NPTimer
@@ -24,7 +25,7 @@ static void NPTimer_trampoline(void *user) {
         self->_timeInterval = seconds;
         self->_tolerance = 0.0;
         self->_repeats = repeats;
-        self->_block = (id)_Block_copy((const void *)block);
+        self->_block = block ? _Block_copy((const void *)block) : 0;
         self->_handle = 0;
     }
     return self;
@@ -46,8 +47,7 @@ static void NPTimer_trampoline(void *user) {
     // ObjC parity: an invalid timer does not fire (one-shot already spent,
     // or invalidated, or never scheduled).
     if (![self isValid]) return;
-    void (^blk)(NPTimer *) = (void (^)(NPTimer *))self->_block;
-    if (blk) blk(self);
+    NPTimer_trampoline(self);
 }
 
 - (void)invalidate {
@@ -55,7 +55,14 @@ static void NPTimer_trampoline(void *user) {
         tuzo_sched_cancel_timer(_handle);
     }
     _handle = 0;
-    self->_block = 0;   // the copy is released with the object by ARC
+    void *copy = self->_block;
+    self->_block = 0;
+    if (copy) _Block_release(copy);
+}
+
+- (void)dealloc {
+    [self invalidate];
+    [super dealloc];
 }
 
 - (int)isValid {

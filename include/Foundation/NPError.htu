@@ -5,10 +5,11 @@
 #import <Foundation/NPString.htu>
 #import <Foundation/NPDictionary.htu>
 
-// Error domains, matching ObjC's convention of reversing-DNS prefixes.
+// Foundation error domains and userInfo keys.
 #define NPErrorDomain            @"NPErrorDomain"
 #define NPErrorFileIO            @"NPErrorFileIO"
 #define NPErrorParse             @"NPErrorParse"
+#define NPLocalizedDescriptionKey @"NPLocalizedDescription"
 
 // The out-parameter shape used throughout Foundation for fallible methods:
 //   - (BOOL)write:(NPString *)text error:(NPError **)outError;

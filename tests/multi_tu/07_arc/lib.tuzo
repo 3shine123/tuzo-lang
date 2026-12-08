@@ -1,9 +1,6 @@
 #import "model.htu"
 
-@implementation Vault : NPObject {
-    @public
-    int _total;
-}
+@implementation Vault : NPObject
 - (int)total { return _total; }
 @end
 

@@ -1,7 +1,7 @@
 // lang-test/diamond_base.htu
 // 菱形继承与多重协议的前置声明文件
 
-#import <Foundation/Foundation.tuzo>
+#import <Foundation/Foundation.htu>
 
 // 1. 菱形继承协议网
 @protocol NPBaseProtocol <NPObject>
@@ -27,4 +27,23 @@
 }
 - (id)initWithId:(int)sid;
 - (void)linkPilot:(id)pilot;
+@end
+
+@interface NPCraftPilot : NPObject
+{
+    @public
+    NPShipSystem* boundSystem;
+    const char* pilotName;
+}
+- (id)initWithName:(const char*)name;
+- (void)bindSystem:(NPShipSystem*)sys;
+@end
+
+@interface NPDiamondAbuser : NPObject <NPLeftProtocol, NPRightProtocol>
+{
+    @public
+    int _collisionCounter;
+}
+@property (nonatomic, assign) int collisionCounter;
+- (void)executeCoreTask;
 @end

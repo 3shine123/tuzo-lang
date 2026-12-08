@@ -6,6 +6,9 @@
 *.dylib
 *.exe
 *.out
+!/tests/golden/12_namespace/qualified_enum_case.out
+!/tests/golden/64_modules/*.out
+!/tests/golden/65_llvm_methods/*.out
 *.tmp
 
 # Per-suite binaries. Only the executables are outputs: the generated `.c`/`.h`

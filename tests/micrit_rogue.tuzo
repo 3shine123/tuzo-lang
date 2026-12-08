@@ -217,8 +217,14 @@ static int kbhit() {
 
 - (void)refreshFloor {
     // 💥 内存留存高强度测试：如果进入下一层，必须释放上一层的怪物，重新alloc！
-    if (_m1) { NPObject_release(_m1); _m1 = NULL; }
-    if (_m2) { NPObject_release(_m2); _m2 = NULL; }
+    if (_m1) {
+        NPObject_release(_m1);
+        _m1 = NULL;
+    }
+    if (_m2) {
+        NPObject_release(_m2);
+        _m2 = NULL;
+    }
     
     // 动态随着层数增加怪物强度
     int monsterHp = 20 + _dungeonFloor * 5;
@@ -235,11 +241,17 @@ static int kbhit() {
 }
 
 - (void)processInfut:(char)ch {
-    if (ch == 'w' || ch == 'W') [_player moveX:0 y:-1 width:_width height:_height];
-    else if (ch == 's' || ch == 'S') [_player moveX:0 y:1 width:_width height:_height];
-    else if (ch == 'a' || ch == 'A') [_player moveX:-1 y:0 width:_width height:_height];
-    else if (ch == 'd' || ch == 'D') [_player moveX:1 y:0 width:_width height:_height];
-    else if (ch == 'q' || ch == 'Q') _gameOver = YES;
+    if (ch == 'w' || ch == 'W') {
+        [_player moveX:0 y:-1 width:_width height:_height];
+    } else if (ch == 's' || ch == 'S') {
+        [_player moveX:0 y:1 width:_width height:_height];
+    } else if (ch == 'a' || ch == 'A') {
+        [_player moveX:-1 y:0 width:_width height:_height];
+    } else if (ch == 'd' || ch == 'D') {
+        [_player moveX:1 y:0 width:_width height:_height];
+    } else if (ch == 'q' || ch == 'Q') {
+        _gameOver = YES;
+    }
 }
 
 - (void)updateWithCritBlock:(int (^)(int))critBlock {
@@ -344,9 +356,15 @@ static int kbhit() {
 }
 
 - (void)dealloc {
-    if (_player) NPObject_release(_player);
-    if (_m1) NPObject_release(_m1);
-    if (_m2) NPObject_release(_m2);
+    if (_player) {
+        NPObject_release(_player);
+    }
+    if (_m1) {
+        NPObject_release(_m1);
+    }
+    if (_m2) {
+        NPObject_release(_m2);
+    }
     [super dealloc];
 }
 @end

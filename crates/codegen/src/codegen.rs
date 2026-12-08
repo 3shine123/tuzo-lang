@@ -1,14 +1,14 @@
+use ::ast::*;
 use attrs::{resolve_attribute, Backend, StdAttr, StdAttrKind};
+use cst::source_map::SourceMap;
+use cst::{
+    CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstParam, TagKind, TypePrim,
+};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
-use tuzo_ast::*;
-use tuzo_cst::source_map::SourceMap;
-use tuzo_cst::{
-    CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstParam, TagKind, TypePrim,
-};
 
 /// `#line` emission context (plan 阶段 2): when enabled, `emit_stmt` emits a
 /// `#line <src> "<file>"` directive whenever the statement's mapped source
@@ -474,7 +474,7 @@ static METHOD_METADATA: OnceLock<HashMap<String, (usize, String)>> = OnceLock::n
 static CLASS_METHOD_METADATA: OnceLock<HashMap<String, HashMap<String, (usize, String)>>> =
     OnceLock::new();
 /// Per-class signature for **class** methods: class_flat → method name →
-/// declared parameter type list (self/SEL first, then the real parameters).
+/// declared parameter type list (self/tuzo_SEL first, then the real parameters).
 ///
 /// `CLASS_METHOD_METADATA` is deliberately instance-only — it feeds the
 /// uniform-vtable fn-ptr cast, which has no class-method slots. Class-method
@@ -527,7 +527,7 @@ fn get_vtable_param_type_for_class(
 }
 
 /// Declared parameter type of a CLASS method (`+foo:`), by the same
-/// `param_index` convention the instance path uses: 0 = self, 1 = SEL,
+/// `param_index` convention the instance path uses: 0 = self, 1 = tuzo_SEL,
 /// 2 = the first real parameter.
 fn get_class_method_param_type(
     class_flat: &str,
@@ -912,6 +912,11 @@ pub enum CgExprData {
     },
     /// Verbatim C text (statement-expression bodies).
     Raw(String),
+    WeakByrefStore {
+        name: String,
+        ty: String,
+        value: Box<CgExpr>,
+    },
 }
 
 /// One link of a C99 designated-initializer designator chain: `.field` / `[index]`.
@@ -1063,6 +1068,7 @@ pub enum CgDeclData {
     Function {
         return_type: String,
         params: Vec<(String, String)>,
+        definition_param_decls: Vec<Option<String>>,
         is_variadic: bool,
         is_objc_class: bool,
         is_static: bool,
@@ -1374,6 +1380,7 @@ fn is_owned_object_ivar_type(ty: &str) -> bool {
             | "long double"
             | "bool"
             | "_Bool"
+            | "tuzo_BOOL"
             | "void"
     )
 }
@@ -1494,7 +1501,7 @@ fn emit_arc_dealloc_wrappers(
 
         defs.push_str(&format!(
             "/* ARC: release '{}'s owned ivars (no user dealloc) */\n\
-             static void {}__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {{\n{}{}}}\n\n",
+             static void {}__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {{\n{}{}}}\n\n",
             c.class_name, flat, entry, releases,
         ));
     }
@@ -1516,11 +1523,22 @@ fn link_name_component(name: &str) -> String {
     name.to_string()
 }
 
-fn free_function_symbol(name: &str) -> String {
-    match name.rsplit_once("::") {
-        Some((ns, leaf)) => format!("{}$F_{}", namespace_symbol(ns), link_name_component(leaf)),
-        None => name.to_string(),
+fn enum_member_c_name(name: &str) -> String {
+    if !name.contains("::") {
+        return name.to_string();
     }
+    let mut symbol = String::from("__tuzo_enum");
+    for component in name.split("::") {
+        let _ = write!(symbol, "_{}_{}", component.len(), component);
+    }
+    symbol
+}
+
+fn free_function_symbol(name: &str) -> String {
+    ::ast::free_function_link_name(
+        name,
+        C_LINK_FUNCTIONS.with(|names| names.borrow().contains(name)),
+    )
 }
 
 fn namespace_symbol(namespace: &str) -> String {
@@ -1563,6 +1581,10 @@ fn method_symbol(class_name: &str, selector: &str, is_class: bool) -> String {
 }
 
 thread_local! {
+    static C_LINK_FUNCTIONS: std::cell::RefCell<std::collections::HashSet<String>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+    static QUALIFIED_ENUM_MEMBERS: std::cell::RefCell<std::collections::HashSet<String>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
     // Recover the original owner/selector from the existing flat metadata ABI.
     static LINK_METHODS: std::cell::RefCell<std::collections::HashMap<(String, String, bool), String>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
@@ -1929,7 +1951,7 @@ fn bitint_spelling(is_unsigned: bool, width: Option<u32>, text: Option<&str>) ->
     format!("_BitInt({})", if is_unsigned { 1 } else { 2 })
 }
 
-fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
+fn cst_type_to_c_str(ct: &cst::CstType) -> String {
     // Anonymous inline struct/union — see `ast_type_to_c_str` above.
     if let Some(ref body) = ct.anon_struct_body {
         let tag = match ct.tag {
@@ -2034,24 +2056,34 @@ fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
         if ct.array_size > 0 {
             return format!("{}[{}]", base, ct.array_size);
         }
-        return format!("{}[]", base);
+        return format!(
+            "{}[{}]",
+            base,
+            ct.array_size_name.as_deref().unwrap_or_default()
+        );
     }
     // Recurse through pointer chain to build correct type with all * levels
     if ct.is_pointer {
-        // POINTER TO ARRAY: `int (*name)[4]`. The array binds to the POINTER, so
-        // the declarator nests the name inside the parens — `int (*row)[4]`,
-        // never `int *row[4]` (that is an array of pointers).
-        if let Some(arr) = ct.subtype.as_ref().filter(|s| s.is_array) {
-            let base = arr
-                .subtype
-                .as_ref()
-                .map(|s| cst_type_to_c_str(s))
-                .unwrap_or_else(|| "int".into());
-            let size = if arr.array_size > 0 {
-                arr.array_size.to_string()
-            } else {
-                arr.array_size_name.clone().unwrap_or_default()
+        // Clang clang/lib/AST/TypePrinter.cpp (printPointerAfter, printVariableArrayAfter) places outer dimensions first after the grouped pointer.
+        if let Some(mut array) = ct.subtype.as_deref().filter(|s| s.is_array) {
+            let mut dimensions = Vec::new();
+            let base = loop {
+                dimensions.push(array);
+                match array.subtype.as_deref() {
+                    Some(element) if element.is_array => array = element,
+                    Some(element) => break cst_type_to_c_str(element),
+                    None => break "int".into(),
+                }
             };
+            let mut suffix = String::new();
+            for array in dimensions.into_iter().rev() {
+                if array.array_size > 0 {
+                    let _ = write!(suffix, "[{}]", array.array_size);
+                } else {
+                    let bound = array.array_size_name.as_deref().unwrap_or_default();
+                    let _ = write!(suffix, "[{bound}]");
+                }
+            }
             let name = ct.block_name.clone().unwrap_or_default();
             let mut qualifier = String::new();
             if ct.is_const {
@@ -2071,7 +2103,7 @@ fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
             } else {
                 format!("{} {}", qualifier.trim_start(), name)
             };
-            return format!("{} (*{})[{}]", base, declarator, size);
+            return format!("{} (*{}){}", base, declarator, suffix);
         }
         let base = cst_type_to_c_str(ct.subtype.as_ref().unwrap());
         let mut qualifier = String::new();
@@ -2129,17 +2161,21 @@ fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
             }
         }
         TypePrim::Double => {
+            if ct.is_complex && ct.is_long_double {
+                s.push_str("long ");
+            }
             s.push_str("double");
             if ct.is_complex {
                 s.push_str(" _Complex");
             }
         }
+        TypePrim::Bool if ct.is_tuzo_bool => s.push_str("tuzo_BOOL"),
         TypePrim::Bool => s.push_str("_Bool"),
         TypePrim::Signed => s.push_str("signed"),
         TypePrim::Unsigned => s.push_str("unsigned"),
         TypePrim::Id => s.push_str("NPObject *"),
         TypePrim::Class => s.push_str("NPClass *"),
-        TypePrim::Sel => s.push_str("SEL"),
+        TypePrim::Sel => s.push_str("tuzo_SEL"),
         TypePrim::Instancetype => s.push_str("NPObject *"),
         // Type parameter (T in `@interface X<T>`). Rendered with a comment
         // sentinel so monomorphization can replace it by position instead of
@@ -2187,6 +2223,13 @@ fn cst_type_to_c_str(ct: &tuzo_cst::CstType) -> String {
 }
 
 pub fn ast_type_to_c_str(t: &AstType) -> String {
+    ast_type_to_c_str_with_bounds(t, &|_| None)
+}
+
+fn ast_type_to_c_str_with_bounds(
+    t: &AstType,
+    render_bound: &impl Fn(&AstExpr) -> Option<String>,
+) -> String {
     // C23 `nullptr_t` has no C17 name; generated C spells it `void *`, which
     // preserves pointer size and the allowed conversions.
     if t.is_nullptr_t {
@@ -2303,40 +2346,44 @@ pub fn ast_type_to_c_str(t: &AstType) -> String {
         }
         return block_type_c_str(&ret, &params);
     }
+    let array_size = |array: &AstType| {
+        if array.array_size > 0 {
+            array.array_size.to_string()
+        } else {
+            array
+                .array_bound
+                .as_deref()
+                .and_then(render_bound)
+                .or_else(|| array.array_size_name.clone())
+                .unwrap_or_default()
+        }
+    };
     if t.is_array {
         let base = t
             .subtype
             .as_ref()
-            .map(|s| ast_type_to_c_str(s))
+            .map(|s| ast_type_to_c_str_with_bounds(s, render_bound))
             .unwrap_or_else(|| "int".into());
-        if t.array_size > 0 {
-            return format!("{}[{}]", base, t.array_size);
-        }
-        // Symbolic size (e.g. `MAX_CHILDREN`) — emit the named constant
-        // so the field is a fixed-size array, NOT a flexible array member
-        // (C forbids FAMs outside the trailing field).
-        if let Some(ref name) = t.array_size_name {
-            return format!("{}[{}]", base, name);
-        }
-        return format!("{}[]", base);
+        return format!("{}[{}]", base, array_size(t));
     }
     let mut s = String::new();
 
-    // POINTER TO ARRAY: `int (*name)[4]` — the array binds to the POINTER, so
-    // the declarator nests the name inside the parens (`int (*row)[4]`, never
-    // `int *row[4]`, which is an array of pointers). Same rule as the CST arm.
+    // Clang clang/lib/AST/TypePrinter.cpp (printPointerAfter, printVariableArrayAfter) places outer dimensions first after the grouped pointer.
     if t.is_pointer {
-        if let Some(arr) = t.subtype.as_ref().filter(|s| s.is_array) {
-            let base = arr
-                .subtype
-                .as_ref()
-                .map(|s| ast_type_to_c_str(s))
-                .unwrap_or_else(|| "int".into());
-            let size = if arr.array_size > 0 {
-                arr.array_size.to_string()
-            } else {
-                arr.array_size_name.clone().unwrap_or_default()
+        if let Some(mut array) = t.subtype.as_deref().filter(|s| s.is_array) {
+            let mut dimensions = Vec::new();
+            let base = loop {
+                dimensions.push(array);
+                match array.subtype.as_deref() {
+                    Some(element) if element.is_array => array = element,
+                    Some(element) => break ast_type_to_c_str_with_bounds(element, render_bound),
+                    None => break "int".into(),
+                }
             };
+            let mut suffix = String::new();
+            for array in dimensions.into_iter().rev() {
+                let _ = write!(suffix, "[{}]", array_size(array));
+            }
             let name = t.block_name.clone().unwrap_or_default();
             let mut qualifier = String::new();
             if t.is_const {
@@ -2356,7 +2403,7 @@ pub fn ast_type_to_c_str(t: &AstType) -> String {
             } else {
                 format!("{} {}", qualifier.trim_start(), name)
             };
-            return format!("{} (*{})[{}]", base, declarator, size);
+            return format!("{} (*{}){}", base, declarator, suffix);
         }
     }
 
@@ -2418,17 +2465,21 @@ pub fn ast_type_to_c_str(t: &AstType) -> String {
             }
         }
         TypePrim::Double => {
+            if t.is_complex && t.is_long_double {
+                s.push_str("long ");
+            }
             s.push_str("double");
             if t.is_complex {
                 s.push_str(" _Complex");
             }
         }
+        TypePrim::Bool if t.is_tuzo_bool => s.push_str("tuzo_BOOL"),
         TypePrim::Bool => s.push_str("_Bool"),
         TypePrim::Signed => s.push_str("signed"),
         TypePrim::Unsigned => s.push_str("unsigned"),
         TypePrim::Id => s.push_str("NPObject *"),
         TypePrim::Class => s.push_str("NPClass *"),
-        TypePrim::Sel => s.push_str("SEL"),
+        TypePrim::Sel => s.push_str("tuzo_SEL"),
         TypePrim::Instancetype => s.push_str("NPObject *"),
         TypePrim::Param => match t.name.as_deref() {
             // Per-name sentinel — see the cst_type_to_c_str Param arm.
@@ -2485,7 +2536,9 @@ pub fn ast_type_to_c_str(t: &AstType) -> String {
                         .join(", ");
                     name_flat(&format!("{}<{}>", type_name, args_str))
                 };
-                if t.is_struct {
+                if t.tag == TagKind::Enum && t.is_struct && type_name.contains("::") {
+                    s.push_str(&format!("enum {}", enum_member_c_name(type_name)));
+                } else if t.is_struct {
                     s.push_str(&format!("{} {}", t.tag.keyword(), flat));
                 } else {
                     s.push_str(&flat);
@@ -3076,15 +3129,19 @@ fn io_binary_value_arg(expr: CgExpr, len: &str, line: usize, col: usize) -> CgEx
         _ => None,
     };
     match narrow {
-        Some(t) => io_cast_expr(io_cast_expr(expr, t, line, col), "unsigned long long", line, col),
+        Some(t) => io_cast_expr(
+            io_cast_expr(expr, t, line, col),
+            "unsigned long long",
+            line,
+            col,
+        ),
         None => io_cast_expr(expr, "unsigned long long", line, col),
     }
 }
 
 /// Compile-time lowering of `%?`/`%@`/`%b` for `NPPrint`/`NPPrintln`/`NPInput`.
-/// Unlike NPLog's format (an NPString object) these take a plain C string, so
-/// the format argument is emitted as a C string literal. Flags, width,
-/// precision and length modifiers of ordinary conversions are copied verbatim
+/// A literal format bypasses NPString construction and uses the byte entry point.
+/// Flags, width, precision and length modifiers of ordinary conversions are copied verbatim
 /// — only the conversions this feature owns are rewritten. `%b`/`%B` become
 /// `%s` + `tuzo_np_bin()` because libc support for C23 binary conversions is
 /// uneven (glibc 2.35+ only; macOS prints a literal `b`).
@@ -3179,7 +3236,10 @@ fn expand_tuzo_io_format(
         // keep malformed length modifiers on the ordinary pass-through path.
         let binary = !input
             && matches!(conv, 'b' | 'B')
-            && matches!(len.as_str(), "" | "h" | "hh" | "l" | "ll" | "z" | "t" | "j" | "q");
+            && matches!(
+                len.as_str(),
+                "" | "h" | "hh" | "l" | "ll" | "z" | "t" | "j" | "q"
+            );
         // Dynamic width/precision arguments precede the value argument.
         if !binary {
             for _ in 0..stars {
@@ -3317,11 +3377,10 @@ fn expand_tuzo_io_format(
                         cg_args.push(bool_text_arg(cg, line, col));
                     }
                     AutoConv::Str | AutoConv::Enum => {
-                        new_fmt.push_str(&format!("{head}{}", if kind == AutoConv::Str {
-                            's'
-                        } else {
-                            'd'
-                        }));
+                        new_fmt.push_str(&format!(
+                            "{head}{}",
+                            if kind == AutoConv::Str { 's' } else { 'd' }
+                        ));
                         cg_args.push(cg);
                     }
                     AutoConv::Object if has_npstring => {
@@ -3373,7 +3432,7 @@ fn expand_tuzo_io_format(
         line,
         col,
         data: CgExprData::Call {
-            name: name.to_string(),
+            name: format!("__tuzo_{name}Bytes"),
             args: call_args,
             vtable_class: None,
             alt_vtable_classes: vec![],
@@ -3492,6 +3551,58 @@ fn convert_expr(
         AstExprData::Boxed(inner) => convert_expr(inner, class_infos),
         // `({ ... })` statement expression: CgExpr has no statement slot, so
         // the body statements are converted and rendered to C text up front.
+        AstExprData::StmtExpr(body)
+            if matches!(
+                ae.kind,
+                AstExprKind::CheckedSequence | AstExprKind::CheckedDiscard
+            ) =>
+        {
+            let value = ae.kind == AstExprKind::CheckedSequence;
+            let mut unchecked = String::new();
+            let mut guarded = String::new();
+            let mut guards = 0;
+            let (last, pre) = body.split_last().unwrap();
+            for stmt in pre {
+                let mut text = String::new();
+                emit_stmt_inline(&convert_stmt(stmt, class_infos), &mut text);
+                unchecked.push_str(&text);
+                guarded.push_str("if (__tuzo_eh_flag == 0) { ");
+                guarded.push_str(&text);
+                guards += 1;
+            }
+            let AstStmtData::Expr(tail) = &last.data else {
+                unreachable!()
+            };
+            let mut tail_text = String::new();
+            emit_expr(&convert_expr(tail, class_infos), &mut tail_text);
+            unchecked.push_str(&tail_text);
+            unchecked.push(';');
+            guarded.push_str("if (__tuzo_eh_flag == 0) { ");
+            if value {
+                guarded.push_str("__tuzo_eh_sequence_result = (");
+                guarded.push_str(&tail_text);
+                guarded.push_str("); ");
+            } else {
+                guarded.push_str("(void)(");
+                guarded.push_str(&tail_text);
+                guarded.push_str("); ");
+            }
+            for _ in 0..=guards {
+                guarded.push_str("} ");
+            }
+            let text = if value {
+                format!("({{ __typeof_unqual__(({{ {unchecked} }})) __tuzo_eh_sequence_result = {{0}}; {guarded} __tuzo_eh_sequence_result; }})")
+            } else {
+                format!("({{ {guarded} }})")
+            };
+            CgExpr {
+                kind: CgExprKind::Raw,
+                type_str,
+                line,
+                col,
+                data: CgExprData::Raw(text),
+            }
+        }
         AstExprData::StmtExpr(body) => {
             let mut inner = String::new();
             for s in body {
@@ -4048,23 +4159,24 @@ fn convert_expr(
                         // `((struct Cls *)…)` from the async desugar spells as a
                         // pointer to a struct-tagged Named — the class name sits
                         // on the subtype (`struct_ptr_type`).
-                        let cast_cls =
-                            target_type
-                                .name
-                                .as_deref()
-                                .map(|s| s.to_string())
-                                .or_else(|| {
-                                    target_type.subtype.as_deref().and_then(|s| {
-                                        let is_struct_ptr = target_type.is_pointer
-                                            && s.is_struct
-                                            && s.prim == TypePrim::Named;
-                                        if is_struct_ptr {
-                                            s.name.clone()
-                                        } else {
-                                            None
-                                        }
-                                    })
-                                });
+                        let cast_cls = target_type
+                            .class_ref
+                            .as_ref()
+                            .or(target_type.name.as_ref())
+                            .as_deref()
+                            .map(|s| s.to_string())
+                            .or_else(|| {
+                                target_type.subtype.as_deref().and_then(|s| {
+                                    let is_struct_ptr = target_type.is_pointer
+                                        && s.is_struct
+                                        && s.prim == TypePrim::Named;
+                                    if is_struct_ptr {
+                                        s.name.clone()
+                                    } else {
+                                        None
+                                    }
+                                })
+                            });
                         if let Some(cls) = cast_cls {
                             if let Some(info) = class_infos.get(&name_flat(&cls)) {
                                 let mut cur = info.class_name.clone();
@@ -4072,7 +4184,13 @@ fn convert_expr(
                                     let cflat = name_flat(&cur);
                                     if let Some(ci) = class_infos.get(&cflat) {
                                         if let Some(idx) =
-                                            ci.method_names.iter().position(|n| n == &sel)
+                                            ci.method_names.iter().enumerate().position(
+                                                |(index, n)| {
+                                                    n == &sel
+                                                        && ci.is_class_methods[index]
+                                                            == effective_is_class
+                                                },
+                                            )
                                         {
                                             vtable_class = Some(ci.class_name.clone());
                                             effective_is_class = ci.is_class_methods[idx];
@@ -4339,7 +4457,11 @@ fn convert_expr(
                 && matches!(name.as_str(), "NPPrint" | "NPPrintln" | "NPInput")
                 && !args.is_empty()
             {
-                if let AstExprData::String(fmt) = &args[0].data {
+                let mut literal = &args[0];
+                while let AstExprData::Paren(inner) = &literal.data {
+                    literal = inner;
+                }
+                if let AstExprData::AtString(fmt) = &literal.data {
                     return expand_tuzo_io_format(
                         name,
                         fmt,
@@ -4566,7 +4688,7 @@ fn convert_expr(
                     col,
                     data: CgExprData::Call {
                         name: method.to_string(),
-                        args: cg_args, // no SEL — emitted from sel_const_name
+                        args: cg_args, // no tuzo_SEL — emitted from sel_const_name
                         vtable_class: Some("NPObject".to_string()),
                         alt_vtable_classes: vec![],
                         is_class_method: auto_is_class,
@@ -5236,7 +5358,11 @@ fn convert_expr(
                     },
                 }
             } else {
-                let type_str_val = ast_type_to_c_str(&type_expr);
+                let type_str_val = ast_type_to_c_str_with_bounds(&type_expr, &|bound| {
+                    let mut rendered = String::new();
+                    emit_expr(&convert_expr(bound, class_infos), &mut rendered);
+                    Some(rendered)
+                });
                 CgExpr {
                     kind: CgExprKind::Sizeof,
                     type_str,
@@ -5567,6 +5693,7 @@ fn stmt_refs_name(stmt: &AstStmt, name: &str) -> bool {
             var,
             collection,
             body,
+            ..
         } => {
             expr_refs_name(var, name)
                 || expr_refs_name(collection, name)
@@ -5842,13 +5969,14 @@ fn convert_stmt(
                         next,
                         ..
                     } => {
-                        let (decl_type, array_suffix) = if let Some(pos) = var_type.find('[') {
-                            (
-                                var_type[..pos].trim().to_string(),
-                                Some(var_type[pos..].to_string()),
-                            )
-                        } else {
+                        let (base, suffix) = split_array_type(&var_type);
+                        let (decl_type, array_suffix) = if type_embeds_declarator(base) {
                             (var_type, None)
+                        } else {
+                            (
+                                base.to_string(),
+                                (!suffix.is_empty()).then(|| suffix.to_string()),
+                            )
                         };
                         CgStmt {
                             kind: CgStmtKind::Decl,
@@ -5913,7 +6041,7 @@ fn convert_stmt(
                         type_str: None,
                         line: 0,
                         col: 0,
-                        data: CgExprData::Ident("tuzo_autoreleasepoolPush()".into()),
+                        data: CgExprData::Ident("tuzo_autoreleasepool_push()".into()),
                     })),
                     array_suffix: None,
                     is_static: false,
@@ -5934,7 +6062,7 @@ fn convert_stmt(
                     type_str: None,
                     line: 0,
                     col: 0,
-                    data: CgExprData::Ident("tuzo_autoreleasepoolPop(__tuzo_pool)".into()),
+                    data: CgExprData::Ident("tuzo_autoreleasepool_pop(__tuzo_pool)".into()),
                 }),
             });
             CgStmt {
@@ -6094,7 +6222,7 @@ fn convert_stmt(
                             .par_type
                             .as_ref()
                             .map(|pt| cst_type_to_c_str(pt))
-                            .unwrap_or_else(|| "id".into());
+                            .unwrap_or_else(|| "NPObject *".into());
                         let param_name = param.name.clone().unwrap_or_else(|| "exc".into());
                         // Only emit a value-initialized declaration when the catch body
                         // actually references the parameter. Otherwise emitting
@@ -6845,6 +6973,7 @@ fn convert_stmt(
             inputs,
             clobbers,
             labels,
+            goto_targets: _,
         } => {
             let conv = |ops: &Vec<AstAsmOperand>| -> Vec<CgAsmOperand> {
                 ops.iter()
@@ -6922,97 +7051,177 @@ fn convert_decl(
     match ad.kind {
         AstDeclKind::Function => {
             let name = free_function_symbol(&name);
-            let (return_type, func_params, body, is_variadic, is_static) = match &ad.data {
-                AstDeclData::Function {
-                    return_type,
-                    params,
-                    body,
-                    has_variadic,
-                    is_static,
-                    ..
-                } => {
-                    let rt = return_type
-                        .as_ref()
-                        .map(|t| ast_type_to_c_str(t))
-                        .unwrap_or_else(|| "int".into());
-                    let mut cg_params = Vec::new();
-                    let mut param_std_attrs: Vec<Vec<CstAttributeGroup>> = Vec::new();
-                    let mut p = params.as_ref().map(|b| &**b);
-                    while let Some(param) = p {
-                        let pt = param
-                            .par_type
+            let (return_type, func_params, definition_param_decls, body, is_variadic, is_static) =
+                match &ad.data {
+                    AstDeclData::Function {
+                        return_type,
+                        params,
+                        body,
+                        param_array_bounds,
+                        has_variadic,
+                        is_static,
+                        ..
+                    } => {
+                        let rt = return_type
                             .as_ref()
-                            .map(|t| cst_type_to_c_str(t))
+                            .map(|t| ast_type_to_c_str(t))
                             .unwrap_or_else(|| "int".into());
-                        let pn = param_attr_decl(param);
-                        param_std_attrs.push(param.std_attributes.clone());
-                        cg_params.push((pt, pn));
-                        p = param.next.as_ref().map(|n| &**n);
-                    }
-                    // Record the declared signature so later Call sites in
-                    // this unit can spell the implicit id↔class-pointer
-                    // casts plain C requires. Attributes are emission-only and
-                    // must not reach the signature table.
-                    register_func_sig(&name, &cg_params);
-                    for (i, (pt, _)) in cg_params.iter_mut().enumerate() {
-                        if let Some(groups) = param_std_attrs.get(i) {
-                            if !groups.is_empty() {
-                                let mut prefixed = String::new();
-                                emit_std_attrs_prefix(groups, &mut prefixed);
-                                prefixed.push_str(pt);
-                                *pt = prefixed;
+                        let mut cg_params = Vec::new();
+                        let mut definition_param_decls = Vec::new();
+                        let mut param_std_attrs: Vec<Vec<CstAttributeGroup>> = Vec::new();
+                        let mut param_registers: Vec<bool> = Vec::new();
+                        let mut p = params.as_ref().map(|b| &**b);
+                        let mut bounds = param_array_bounds.iter().peekable();
+                        while let Some(param) = p {
+                            let pt = param
+                                .par_type
+                                .as_ref()
+                                .map(|t| cst_type_to_c_str(t))
+                                .unwrap_or_else(|| "int".into());
+                            let pn = param_attr_decl(param);
+                            let definition_type = param.par_type.as_deref().and_then(|ty| {
+                                let (explicit_pointer, fragments) =
+                                    ty.param_array_suffix.as_ref()?;
+                                let mut suffix = fragments[0].clone();
+                                for after in &fragments[1..] {
+                                    let (_, bound) =
+                                        bounds.next_if(|(index, _)| *index == cg_params.len())?;
+                                    emit_expr(&convert_expr(bound, &class_infos), &mut suffix);
+                                    suffix.push_str(after);
+                                }
+                                let mut rendered = String::new();
+                                emit_std_attrs_prefix(&param.std_attributes, &mut rendered);
+                                if *explicit_pointer {
+                                    let (pointer, _) = pt.split_once(")[")?;
+                                    rendered
+                                        .push_str(&format_param_decl(&format!("{pointer})"), &pn));
+                                    rendered.push_str(&suffix);
+                                } else {
+                                    let mut element = ty.subtype.as_deref()?;
+                                    while element.is_array {
+                                        element = element.subtype.as_deref()?;
+                                    }
+                                    let declarator = format!("{pn}{suffix}");
+                                    rendered.push_str(&format_param_decl(
+                                        &cst_type_to_c_str(element),
+                                        &declarator,
+                                    ));
+                                }
+                                Some(rendered)
+                            });
+                            let prototype_type = param.par_type.as_deref().and_then(|ty| {
+                                ty.param_array_suffix.as_ref()?;
+                                let mut ty = ty.clone();
+                                let mut node = &mut ty;
+                                if node.is_pointer && !node.is_array {
+                                    node = node.subtype.as_deref_mut()?;
+                                }
+                                while node.is_array {
+                                    if node.array_bound.is_some() {
+                                        node.array_size_name = Some("*".into());
+                                    }
+                                    node = node.subtype.as_deref_mut()?;
+                                }
+                                Some(cst_type_to_c_str(&ty))
+                            });
+                            definition_param_decls.push(definition_type);
+                            param_std_attrs.push(param.std_attributes.clone());
+                            param_registers.push(param.is_register);
+                            cg_params.push((prototype_type.unwrap_or(pt), pn));
+                            p = param.next.as_ref().map(|n| &**n);
+                        }
+                        // Record the declared signature so later Call sites in
+                        // this unit can spell the implicit id↔class-pointer
+                        // casts plain C requires. Attributes are emission-only and
+                        // must not reach the signature table.
+                        register_func_sig(&name, &cg_params);
+                        // ISO C `register` is not part of the C type, so it is
+                        // added only to the EMITTED parameter spelling, after the
+                        // signature table has been recorded from the clean types.
+                        for (i, is_register) in param_registers.iter().enumerate() {
+                            if !*is_register {
+                                continue;
+                            }
+                            if let Some(entry) = cg_params.get_mut(i) {
+                                entry.0 = format!("register {}", entry.0);
+                            }
+                            if let Some(Some(decl)) = definition_param_decls.get_mut(i) {
+                                *decl = format!("register {decl}");
                             }
                         }
-                    }
-                    // Set the enclosing function's return type so `convert_stmt`
-                    // for Return can add covariant subclass casts.
-                    *CURRENT_RETURN_TYPE.lock().unwrap() = Some(rt.clone());
-                    let mut cg_body = body
-                        .as_ref()
-                        .map(|b| Box::new(convert_stmt(b, &class_infos)));
-                    *CURRENT_RETURN_TYPE.lock().unwrap() = None;
-                    if name == "main" && !class_infos.is_empty() {
-                        let mut stmts = Vec::new();
-                        stmts.push(CgStmt {
-                            kind: CgStmtKind::Expr,
-                            line: 0,
-                            col: 0,
-                            data: CgStmtData::Expr(CgExpr {
-                                kind: CgExprKind::Call,
-                                type_str: None,
+                        for (i, (pt, _)) in cg_params.iter_mut().enumerate() {
+                            if let Some(groups) = param_std_attrs.get(i) {
+                                if !groups.is_empty() {
+                                    let mut prefixed = String::new();
+                                    emit_std_attrs_prefix(groups, &mut prefixed);
+                                    prefixed.push_str(pt);
+                                    *pt = prefixed;
+                                }
+                            }
+                        }
+                        // Set the enclosing function's return type so `convert_stmt`
+                        // for Return can add covariant subclass casts.
+                        *CURRENT_RETURN_TYPE.lock().unwrap() = Some(rt.clone());
+                        let mut cg_body = body
+                            .as_ref()
+                            .map(|b| Box::new(convert_stmt(b, &class_infos)));
+                        *CURRENT_RETURN_TYPE.lock().unwrap() = None;
+                        if name == "main" && !class_infos.is_empty() {
+                            let mut stmts = Vec::new();
+                            stmts.push(CgStmt {
+                                kind: CgStmtKind::Expr,
                                 line: 0,
                                 col: 0,
-                                data: CgExprData::Call {
-                                    name: "tuzo_metaInit".into(),
-                                    args: Vec::new(),
-                                    vtable_class: None,
-                                    alt_vtable_classes: vec![],
-                                    is_class_method: false,
-                                    is_super: false,
-                                    sel_const_name: None,
-                                    method_index: None,
-                                    direct_specialized: false,
-                                },
-                            }),
-                        });
-                        if let Some(ref mut b) = cg_body {
-                            if let CgStmtData::Compound(ref mut inner) = b.data {
-                                stmts.extend(inner.clone());
-                            } else {
-                                stmts.push(b.as_ref().clone());
+                                data: CgStmtData::Expr(CgExpr {
+                                    kind: CgExprKind::Call,
+                                    type_str: None,
+                                    line: 0,
+                                    col: 0,
+                                    data: CgExprData::Call {
+                                        name: "tuzo_metaInit".into(),
+                                        args: Vec::new(),
+                                        vtable_class: None,
+                                        alt_vtable_classes: vec![],
+                                        is_class_method: false,
+                                        is_super: false,
+                                        sel_const_name: None,
+                                        method_index: None,
+                                        direct_specialized: false,
+                                    },
+                                }),
+                            });
+                            if let Some(ref mut b) = cg_body {
+                                if let CgStmtData::Compound(ref mut inner) = b.data {
+                                    stmts.extend(inner.clone());
+                                } else {
+                                    stmts.push(b.as_ref().clone());
+                                }
                             }
+                            cg_body = Some(Box::new(CgStmt {
+                                kind: CgStmtKind::Compound,
+                                line: 0,
+                                col: 0,
+                                data: CgStmtData::Compound(stmts),
+                            }));
                         }
-                        cg_body = Some(Box::new(CgStmt {
-                            kind: CgStmtKind::Compound,
-                            line: 0,
-                            col: 0,
-                            data: CgStmtData::Compound(stmts),
-                        }));
+                        (
+                            rt,
+                            cg_params,
+                            definition_param_decls,
+                            cg_body,
+                            *has_variadic,
+                            *is_static,
+                        )
                     }
-                    (rt, cg_params, cg_body, *has_variadic, *is_static)
-                }
-                _ => ("int".to_string(), Vec::new(), None, false, false),
-            };
+                    _ => (
+                        "int".to_string(),
+                        Vec::new(),
+                        Vec::new(),
+                        None,
+                        false,
+                        false,
+                    ),
+                };
             result.push(CgDecl {
                 kind: CgDeclKind::Function,
                 name,
@@ -7020,6 +7229,7 @@ fn convert_decl(
                     return_type,
                     params: func_params,
                     is_variadic,
+                    definition_param_decls,
                     is_objc_class: false,
                     is_static,
                     body,
@@ -7080,7 +7290,13 @@ fn convert_decl(
                 } => {
                     let vt = var_type
                         .as_ref()
-                        .map(|t| ast_type_to_c_str(t))
+                        .map(|t| {
+                            ast_type_to_c_str_with_bounds(t, &|bound| {
+                                let mut rendered = String::new();
+                                emit_expr(&convert_expr(bound, class_infos), &mut rendered);
+                                Some(rendered)
+                            })
+                        })
                         .unwrap_or_else(|| "int".into());
                     let mut init_cg = init
                         .as_ref()
@@ -7219,7 +7435,11 @@ fn convert_decl(
                     let mut alias_type_str = "int".to_string();
                     let mut has_declarator_name = false;
                     if let Some(ref at) = aliased_type {
-                        alias_type_str = ast_type_to_c_str(at);
+                        alias_type_str = ast_type_to_c_str_with_bounds(at, &|bound| {
+                            let mut rendered = String::new();
+                            emit_expr(&convert_expr(bound, class_infos), &mut rendered);
+                            Some(rendered)
+                        });
                         // A declarator typedef embeds its name in the type —
                         // either a block `(^Name)` or a C function pointer
                         // `(*Name)` both carry `block_name`.
@@ -7415,7 +7635,7 @@ fn convert_decl(
                                 }
                             };
                             (
-                                m.clone(),
+                                enum_member_c_name(m),
                                 val,
                                 member_std_attributes.get(i).cloned().unwrap_or_default(),
                             )
@@ -7429,7 +7649,7 @@ fn convert_decl(
             let is_forward = members.is_empty() && underlying.is_some();
             result.push(CgDecl {
                 kind: CgDeclKind::Enum,
-                name,
+                name: enum_member_c_name(&name),
                 data: CgDeclData::Enum {
                     members,
                     underlying,
@@ -7554,7 +7774,7 @@ fn convert_decl(
         }
         AstDeclKind::RawLine => {
             let text = match &ad.data {
-                AstDeclData::RawLine(s) => s.clone(),
+                AstDeclData::RawLine(s) | AstDeclData::StaticAssert { text: s, .. } => s.clone(),
                 _ => String::new(),
             };
             result.push(CgDecl {
@@ -8407,8 +8627,37 @@ pub fn ast_to_cg_unit_with_slots_ext(
     public_methods: Option<&std::collections::HashSet<String>>,
     forced_generic_instantiations: Option<&[String]>,
 ) -> CgUnit {
+    // An empty seed has no frozen slots or public signature to preserve.
+    let slots_manifest = slots_manifest.filter(|manifest| !manifest.is_empty());
     CURRENT_BACKEND.store(backend as u8, Ordering::Relaxed);
     LINK_METHODS.with(|map| map.borrow_mut().clear());
+    C_LINK_FUNCTIONS.with(|names| {
+        let mut names = names.borrow_mut();
+        names.clear();
+        let mut decls = Vec::new();
+        for decl in &ast.decls {
+            flatten_namespace_decls(decl, &mut decls);
+        }
+        names.extend(decls.iter().filter_map(|decl| {
+            decl.attributes
+                .iter()
+                .any(|attr| attr == "__tuzo_extern_c")
+                .then(|| decl.name.clone())
+                .flatten()
+        }));
+        QUALIFIED_ENUM_MEMBERS.with(|members| {
+            let mut members = members.borrow_mut();
+            members.clear();
+            for decl in decls {
+                if let AstDeclData::Enum {
+                    members: declared, ..
+                } = &decl.data
+                {
+                    members.extend(declared.iter().filter(|name| name.contains("::")).cloned());
+                }
+            }
+        });
+    });
     *block_vars() = Some(std::collections::HashSet::new());
     *block_defs() = String::new(); // reset block-expansion buffer
     *resp_helpers() = None; // reset respondsToSelector: helper set
@@ -8435,7 +8684,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                 }
                 // NPLog(@"...%@...") expands each %@ into a `-description` +
                 // `-UTF8String` message send at codegen time. Collect those two
-                // selectors so the SEL constants are emitted.
+                // selectors so the tuzo_SEL constants are emitted.
                 if name == "NPLog" {
                     if let Some(AstExprData::AtString(fmt)) = args.first().map(|a| &a.data) {
                         if fmt.contains("%@") {
@@ -8828,7 +9077,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                     ivar_attrs.push(iv.attributes.clone());
                     ivar_std_attrs.push(iv.std_attributes.clone());
                     if let Some(init) = initializer.as_deref() {
-                        // ivar defaults may contain message sends; their SEL
+                        // ivar defaults may contain message sends; their tuzo_SEL
                         // constants must exist even though the call lands in the
                         // generated init function, not a method body.
                         collect_sel_expr(init, &mut selectors);
@@ -8921,7 +9170,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                     let mut fn_params = Vec::new();
                     let self_type = if is_class { "NPClass *" } else { "NPObject *" };
                     fn_params.push((self_type.to_string(), "self".to_string()));
-                    fn_params.push(("SEL".to_string(), "_cmd".to_string()));
+                    fn_params.push(("tuzo_SEL".to_string(), "_cmd".to_string()));
 
                     if let AstDeclData::Method {
                         params: ref method_params,
@@ -9027,6 +9276,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                         return_type: ret_type,
                                         params: fn_params,
                                         is_variadic: is_variadic_m,
+                                        definition_param_decls: Vec::new(),
                                         is_objc_class: true,
                                         is_static: false,
                                         body: Some(Box::new(body_val.clone())),
@@ -9051,6 +9301,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                     return_type: ret_type,
                                     params: fn_params,
                                     is_variadic: is_variadic_m,
+                                    definition_param_decls: Vec::new(),
                                     is_objc_class: true,
                                     is_static: false,
                                     body: None,
@@ -9077,6 +9328,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 return_type: ret_type,
                                 params: fn_params,
                                 is_variadic: is_variadic_m,
+                                definition_param_decls: Vec::new(),
                                 is_objc_class: true,
                                 is_static: false,
                                 body: body.map(Box::new),
@@ -9156,11 +9408,11 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 end_col: 0,
                                 data: AstExprData::Cast {
                                     target_type: AstType {
-                                        prim: tuzo_cst::TypePrim::Named,
+                                        prim: cst::TypePrim::Named,
                                         is_pointer: true,
                                         is_struct: true,
                                         name: Some(flat.clone()),
-                                        ..AstType::new(tuzo_cst::TypePrim::Named)
+                                        ..AstType::new(cst::TypePrim::Named)
                                     },
                                     expr: Box::new(AstExpr {
                                         kind: AstExprKind::Self_,
@@ -9196,7 +9448,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
 
                     let getter_params = vec![
                         ("NPObject *".to_string(), "self".to_string()),
-                        ("SEL".to_string(), "_cmd".to_string()),
+                        ("tuzo_SEL".to_string(), "_cmd".to_string()),
                     ];
                     let getter_params_clone = getter_params.clone();
                     // Only create CgDecl if it doesn't already exist (e.g. pre‑pass or @implementation registered it).
@@ -9220,6 +9472,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 return_type: it.clone(),
                                 params: getter_params,
                                 is_variadic: false,
+                                definition_param_decls: Vec::new(),
                                 is_objc_class: true,
                                 is_static: false,
                                 body: Some(Box::new(convert_stmt(&getter_body, &class_infos))),
@@ -9271,11 +9524,11 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                             end_col: 0,
                                             data: AstExprData::Cast {
                                                 target_type: AstType {
-                                                    prim: tuzo_cst::TypePrim::Named,
+                                                    prim: cst::TypePrim::Named,
                                                     is_pointer: true,
                                                     is_struct: true,
                                                     name: Some(flat.clone()),
-                                                    ..AstType::new(tuzo_cst::TypePrim::Named)
+                                                    ..AstType::new(cst::TypePrim::Named)
                                                 },
                                                 expr: Box::new(AstExpr {
                                                     kind: AstExprKind::Self_,
@@ -9325,7 +9578,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
 
                         let mut setter_params = vec![
                             ("NPObject *".to_string(), "self".to_string()),
-                            ("SEL".to_string(), "_cmd".to_string()),
+                            ("tuzo_SEL".to_string(), "_cmd".to_string()),
                         ];
                         // Use the original parameter name from the @implementation method if available
                         let existing_param_name = decls
@@ -9452,6 +9705,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                     return_type: "void".to_string(),
                                     params: setter_params,
                                     is_variadic: false,
+                                    definition_param_decls: Vec::new(),
                                     is_objc_class: true,
                                     is_static: false,
                                     body: Some(Box::new(CgStmt {
@@ -9523,6 +9777,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                     return_type: "void".to_string(),
                                     params: setter_params,
                                     is_variadic: false,
+                                    definition_param_decls: Vec::new(),
                                     is_objc_class: true,
                                     is_static: false,
                                     body: Some(Box::new(convert_stmt(&setter_body, &class_infos))),
@@ -9832,6 +10087,24 @@ pub fn ast_to_cg_unit_with_slots_ext(
         t.is_pointer = is_ptr;
         t
     }
+    fn generic_arg_c_type(t: &AstType) -> String {
+        // Textual receiver arguments keep their source spelling for mangling.
+        if t.prim != TypePrim::Named || !t.type_args.is_empty() || t.is_struct {
+            return ast_type_to_c_str(t);
+        }
+        let prim = match t.name.as_deref() {
+            Some("id") => TypePrim::Id,
+            Some("Class") => TypePrim::Class,
+            Some("SEL") => TypePrim::Sel,
+            Some("instancetype") => TypePrim::Instancetype,
+            Some("BOOL" | "tuzo_BOOL") => TypePrim::Bool,
+            _ => return ast_type_to_c_str(t),
+        };
+        let mut concrete = t.clone();
+        concrete.prim = prim;
+        concrete.is_tuzo_bool = prim == TypePrim::Bool;
+        ast_type_to_c_str(&concrete)
+    }
     // Walk all decls and statements/expressions to collect instantiations.
     // Structured decl-level pass: variable declarations (incl. comma chains),
     // function/method return types and params carrying `type_args`.
@@ -10106,12 +10379,12 @@ pub fn ast_to_cg_unit_with_slots_ext(
                         .type_params
                         .iter()
                         .zip(args.iter())
-                        .map(|(pn, a)| (format!("NPObject * /*{}*/", pn), ast_type_to_c_str(a)))
+                        .map(|(pn, a)| (format!("NPObject * /*{}*/", pn), generic_arg_c_type(a)))
                         .collect()
                 } else {
                     let concrete_str = args
                         .iter()
-                        .map(ast_type_to_c_str)
+                        .map(generic_arg_c_type)
                         .collect::<Vec<_>>()
                         .join(", ");
                     vec![(T_PARAM_RENDER.to_string(), concrete_str)]
@@ -10219,6 +10492,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                         params,
                         body,
                         is_variadic: false,
+                        definition_param_decls: Vec::new(),
                         is_objc_class: true,
                         is_static: false,
                     },
@@ -10322,6 +10596,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                         }]),
                     })),
                     is_variadic: false,
+                    definition_param_decls: Vec::new(),
                     is_objc_class: true,
                     is_static: false,
                 },
@@ -10759,6 +11034,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                 return_type: "void".into(),
                 params: vec![("NPObject *".into(), "self".into())],
                 is_variadic: false,
+                definition_param_decls: Vec::new(),
                 is_objc_class: false,
                 is_static: true,
                 body: Some(Box::new(CgStmt {
@@ -11055,7 +11331,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         })
-                        .unwrap_or_else(|| "NPObject *, SEL".into());
+                        .unwrap_or_else(|| "NPObject *, tuzo_SEL".into());
                     // Variadic method → C `...` in the fn-ptr type; the dispatch
                     // cast must match the emitted variadic signature exactly
                     // (tuzo has no msgSend runtime to paper over a mismatch).
@@ -11120,7 +11396,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         })
-                        .unwrap_or_else(|| "NPObject *, SEL".into());
+                        .unwrap_or_else(|| "NPObject *, tuzo_SEL".into());
                     let ellipsis = if cm.method_variadic.get(j).copied().unwrap_or(false) {
                         ", ..."
                     } else {
@@ -11148,7 +11424,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                     .method_params_list
                     .get(j)
                     .map(|p| p.iter().map(|(pt, _)| pt.clone()).collect::<Vec<_>>())
-                    .unwrap_or_else(|| vec!["NPClass *".into(), "SEL".into()]);
+                    .unwrap_or_else(|| vec!["NPClass *".into(), "tuzo_SEL".into()]);
                 inner.insert(mname.clone(), params);
             }
         }
@@ -11174,6 +11450,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
                     parents,
                     required_methods,
                     optional_methods,
+                    ..
                 } => {
                     if let Some(ref name) = d.name {
                         out.push((
@@ -11231,11 +11508,21 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
     // Capture rewriting is function-granular: a block literal can only capture
     // variables of its *enclosing* function, so a TU-wide name set would
     // corrupt same-named params/locals in every other function.
-    fn collect_block_vars_from_stmt(stmt: &CgStmt, bv: &mut std::collections::HashSet<String>) {
+    fn collect_block_vars_from_stmt(stmt: &CgStmt, bv: &mut HashMap<String, Option<String>>) {
         match &stmt.data {
-            CgStmtData::Decl { is_block, name, .. } => {
+            CgStmtData::Decl {
+                is_block,
+                is_weak,
+                decl_type,
+                name,
+                ..
+            } => {
                 if *is_block {
-                    bv.insert(name.clone());
+                    bv.insert(
+                        name.clone(),
+                        (*is_weak && is_clang_backend())
+                            .then(|| decl_type.trim_start_matches("__block ").to_owned()),
+                    );
                 }
             }
             CgStmtData::Compound(stmts) => {
@@ -11264,10 +11551,12 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
             _ => {}
         }
     }
-    fn rewrite_expr(e: &mut CgExpr, bv: &std::collections::HashSet<String>) {
+    fn rewrite_expr(e: &mut CgExpr, bv: &HashMap<String, Option<String>>) {
         match &mut e.data {
             CgExprData::Ident(name) | CgExprData::SourceIdent { name, .. } => {
-                if bv.contains(name.as_str()) {
+                if let Some(Some(ty)) = bv.get(name.as_str()) {
+                    e.data = CgExprData::Raw(format!("(({})*({})())", ty, name));
+                } else if bv.contains_key(name.as_str()) {
                     let name_clone = name.clone();
                     *e = CgExpr {
                         kind: CgExprKind::Arrow,
@@ -11302,6 +11591,22 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
                 rewrite_expr(right, bv);
             }
             CgExprData::Assign { target, value, .. } => {
+                let mut lvalue = target.as_ref();
+                while let CgExprData::Paren(inner) = &lvalue.data {
+                    lvalue = inner;
+                }
+                if let CgExprData::Ident(name) | CgExprData::SourceIdent { name, .. } = &lvalue.data
+                {
+                    if let Some(Some(ty)) = bv.get(name) {
+                        rewrite_expr(value, bv);
+                        e.data = CgExprData::WeakByrefStore {
+                            name: name.clone(),
+                            ty: ty.clone(),
+                            value: value.clone(),
+                        };
+                        return;
+                    }
+                }
                 rewrite_expr(target, bv);
                 rewrite_expr(value, bv);
             }
@@ -11344,7 +11649,7 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
             _ => {}
         }
     }
-    fn rewrite_stmt(s: &mut CgStmt, bv: &std::collections::HashSet<String>) {
+    fn rewrite_stmt(s: &mut CgStmt, bv: &HashMap<String, Option<String>>) {
         match &mut s.data {
             CgStmtData::Expr(e) => rewrite_expr(e, bv),
             CgStmtData::Compound(stmts) => {
@@ -11419,13 +11724,13 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
     }
     // File-scope `__block` variables (rare) — their initializers may reference
     // nothing capturable, but keep the old behavior of rewriting their inits.
-    let file_scope_vars: std::collections::HashSet<String> = unit
+    let file_scope_vars: HashMap<String, Option<String>> = unit
         .decls
         .iter()
         .filter_map(|d| {
             if let CgDeclData::Variable { is_block, .. } = &d.data {
                 if *is_block {
-                    Some(d.name.clone())
+                    Some((d.name.clone(), None))
                 } else {
                     None
                 }
@@ -11439,7 +11744,7 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
             CgDeclData::Function { params, body, .. } => {
                 let Some(ref mut b) = body else { continue };
                 // Collect only THIS function's own __block declarations.
-                let mut block_vars = std::collections::HashSet::new();
+                let mut block_vars = HashMap::new();
                 collect_block_vars_from_stmt(b, &mut block_vars);
                 if block_vars.is_empty() {
                     continue;
@@ -11448,7 +11753,7 @@ fn rewrite_block_var_refs(unit: &mut CgUnit) {
                 // variable shadows it inside this function — rewriting its
                 // references would corrupt the parameter. Skip those names.
                 for (pname, _) in params.iter() {
-                    if block_vars.contains(pname) {
+                    if block_vars.contains_key(pname) {
                         block_vars.remove(pname);
                         eprintln!("warning: parameter '{}' shadows a __block variable; block capture rewriting skipped for it in this function", pname);
                     }
@@ -11899,22 +12204,13 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
             }
         }
         CgExprData::Float(val) => {
-            // A bare float literal is a DOUBLE in C, and both the checker
-            // (`AstExprData::Float` → `TypePrim::Double`) and this file's own
-            // type table agree — appending `f` narrowed every one of them to
-            // single precision, so `double d = 0.1;` compiled to `0.1f` and
-            // lost its low bits (0.10000000149011612 instead of 0.1).
-            //
-            // An explicit `0.1f` in the source is not modelled yet: the lexer
-            // consumes the suffix without recording it (integers keep theirs in
-            // `int_suffix`), so both spellings land here. Emitting the double
-            // spelling is C-exact for the bare one, and identical in value for
-            // the suffixed one in a `float` context.
-            let s = format!("{}", val);
-            if s.contains('.') || s.contains('e') || s.contains('E') {
-                let _ = write!(out, "{}", s);
-            } else {
-                let _ = write!(out, "{}.0", s);
+            let s = val.to_string();
+            out.push_str(&s);
+            if !s.contains(['.', 'e', 'E']) {
+                out.push_str(".0");
+            }
+            if e.type_str.as_deref() == Some("float") {
+                out.push('f');
             }
         }
         CgExprData::FloatRaw(raw) => {
@@ -11965,6 +12261,10 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
                 out.push_str(&linked);
                 return;
             }
+            if QUALIFIED_ENUM_MEMBERS.with(|members| members.borrow().contains(name)) {
+                out.push_str(&enum_member_c_name(name));
+                return;
+            }
             let mut marker = None;
             LINE_CTX.with(|cell| {
                 let mut slot = cell.borrow_mut();
@@ -11996,6 +12296,15 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
             } else {
                 out.push_str(name);
             }
+        }
+        CgExprData::WeakByrefStore { name, ty, value } => {
+            let _ = write!(
+                out,
+                "(({})tuzo_weak_byref_store({}, (NPObject *)(",
+                ty, name
+            );
+            emit_expr(value, out);
+            out.push_str(")))");
         }
         CgExprData::Raw(s) => {
             out.push_str(s);
@@ -12925,6 +13234,37 @@ pub fn emit_stmt(s: &CgStmt, out: &mut String, indent: usize) {
             attributes,
             std_attributes,
         } => {
+            if *is_block && *is_weak && is_clang_backend() {
+                let cell = format!("__tuzo_weak_cell_{name}");
+                let carrier = format!("__tuzo_weak_carrier_{name}");
+                let _ = writeln!(out, "{ind}tuzo_weak_byref_cell {cell} __attribute__((cleanup(tuzo_weak_byref_scope_exit))) = {{");
+                let _ = writeln!(
+                    out,
+                    "{ind}    .forwarding = &{cell}, .flags = 1 << 25, .size = sizeof({cell}),"
+                );
+                let _ = writeln!(
+                    out,
+                    "{ind}    .move = tuzo_weak_byref_move, .destroy = tuzo_weak_byref_destroy,"
+                );
+                let _ = writeln!(out, "{ind}}};");
+                let _ = writeln!(out, "{ind}tuzo_weak_byref_block {carrier} = {{");
+                let _ = writeln!(
+                    out,
+                    "{ind}    _NSConcreteStackBlock, 1 << 25, 0, tuzo_weak_byref_address,"
+                );
+                let _ = writeln!(out, "{ind}    &tuzo_weak_byref_descriptor, &{cell}");
+                let _ = writeln!(out, "{ind}}};");
+                let _ = writeln!(
+                    out,
+                    "{ind}NPObject **(^{name})(void) = (tuzo_weak_byref_accessor)&{carrier};"
+                );
+                if let Some(value) = init {
+                    let _ = write!(out, "{ind}tuzo_weak_byref_store({name}, (NPObject *)(");
+                    emit_expr(value, out);
+                    out.push_str("));\n");
+                }
+                return;
+            }
             if *is_block {
                 let byref_name = format!("__tuzo_byref_{}", name);
                 let _ = write!(out, "{}struct {} {{\n", ind, byref_name);
@@ -13280,6 +13620,10 @@ fn emit_attrs_prefix(attrs: &[String], out: &mut String) {
     for a in attrs {
         if a == "__tuzo_thread_local" {
             out.push_str("__thread ");
+        } else if a == "__tuzo_register" {
+            // ISO C storage class, not an attribute: keep the keyword in the
+            // legacy C output so the declaration says what the source said.
+            out.push_str("register ");
         } else if a.starts_with("__tuzo_") {
             continue;
         } else {
@@ -13492,6 +13836,7 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
         CgDeclData::Function {
             return_type,
             params,
+            definition_param_decls,
             body,
             is_variadic,
             is_static,
@@ -13521,7 +13866,15 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
                 if i > 0 {
                     sig_params.push_str(", ");
                 }
-                sig_params.push_str(&format_param_decl(pt, pn));
+                if let Some(declarator) = body
+                    .as_ref()
+                    .and_then(|_| definition_param_decls.get(i))
+                    .and_then(Option::as_deref)
+                {
+                    sig_params.push_str(declarator);
+                } else {
+                    sig_params.push_str(&format_param_decl(pt, pn));
+                }
             }
             if params.is_empty() {
                 sig_params.push_str("void");
@@ -13602,7 +13955,7 @@ pub fn emit_decl(d: &CgDecl, out: &mut String) {
                 out.push_str("static ");
             }
             // `convert_decl` folds the decl-level `const` into the spelled type
-            // (`const SEL`), so adding it again here produced `const const`.
+            // (`const tuzo_SEL`), so adding it again here produced `const const`.
             if *is_const && !var_type.starts_with("const ") && !var_type.starts_with("constexpr ") {
                 out.push_str("const ");
             }
@@ -14014,8 +14367,19 @@ pub fn emit_unit_with_headers_provenance(
         // C-superset file (no Foundation import, no block literal) otherwise
         // generates C with undeclared identifiers (second-referendum root
         // cause). runtime.h is a plain C header — harmless to include.
-        if eh_checked && !c_headers.iter().any(|h| h.contains("tuzo/runtime.h")) {
-            out.push_str("#include <tuzo/runtime.h>\n");
+        if !c_headers.iter().any(|h| h.contains("tuzo/runtime.h")) {
+            if eh_checked
+                || unit.decls.iter().any(|decl| {
+                    decl.kind == CgDeclKind::Function && decl.name.starts_with("tuzo_async_state_")
+                })
+            {
+                out.push_str("#include <tuzo/runtime.h>\n");
+            } else {
+                out.push_str("#ifndef TUZO_BOOL_DEFINED\n#define TUZO_BOOL_DEFINED\ntypedef _Bool tuzo_BOOL;\n#endif\n");
+                out.push_str("extern void __tuzo_NPPrintBytes(const char *, ...);\n");
+                out.push_str("extern void __tuzo_NPPrintlnBytes(const char *, ...);\n");
+                out.push_str("extern int __tuzo_NPInputBytes(const char *, ...);\n");
+            }
         }
     }
     for h in c_headers {
@@ -14080,14 +14444,14 @@ pub fn emit_unit_with_headers_provenance(
         out.push('\n');
     }
 
-    // SEL constants
-    section_comment(&mut out, comments, "Section 3 · SEL constants");
+    // tuzo_SEL constants
+    section_comment(&mut out, comments, "Section 3 · tuzo_SEL constants");
     for sel in &unit.selectors {
         let h = fnv1a_hash(sel);
         let sn = sel_const_name(sel);
         let _ = write!(
             out,
-            "static const SEL {} = {{.name = \"{}\", .hash = 0x{:08X}}};\n",
+            "static const tuzo_SEL {} = {{.name = \"{}\", .hash = 0x{:08X}}};\n",
             sn, sel, h
         );
     }
@@ -14486,7 +14850,7 @@ pub fn emit_unit_with_headers_provenance(
             let fc = name_flat(&cm.class_name);
             let _ = write!(
                 out,
-                "NPClass * {}(NPClass * self, SEL _cmd);\n",
+                "NPClass * {}(NPClass * self, tuzo_SEL _cmd);\n",
                 meta_symbol("GETCLASS_", &fc)
             );
         }
@@ -14641,7 +15005,7 @@ pub fn emit_unit_with_headers_provenance(
             let _ = write!(
                 out,
                 "/* respondsToSelector: helper for selector member '{member}' */\n\
-                 static BOOL tuzo_resp_{member}(NPObject *__o) {{\n\
+                 static _Bool tuzo_resp_{member}(NPObject *__o) {{\n\
                      return __o && ((struct tuzo_vtable *)__o->isa->vtable)->{member} != 0;\n\
                  }}\n\n",
                 member = member
@@ -14678,7 +15042,7 @@ pub fn emit_unit_with_headers_provenance(
                                     .collect::<Vec<_>>()
                                     .join(", ")
                             })
-                            .unwrap_or_else(|| "NPClass *, SEL".to_string());
+                            .unwrap_or_else(|| "NPClass *, tuzo_SEL".to_string());
                         // Variadic class method → `...` in the fn-ptr member type;
                         // must match the function signature exactly (same rule as
                         // the METHOD_METADATA / CLASS_METHOD_METADATA casts) or the
@@ -14691,7 +15055,7 @@ pub fn emit_unit_with_headers_provenance(
                         let _ = write!(out, "    {} (*{})({}{});\n", rt, mname, params, ellipsis);
                     }
                 }
-                let _ = write!(out, "    NPClass * (*class)(NPClass *, SEL);\n");
+                let _ = write!(out, "    NPClass * (*class)(NPClass *, tuzo_SEL);\n");
                 out.push_str("};\n");
             }
         }
@@ -14983,7 +15347,7 @@ pub fn emit_unit_with_headers_provenance(
         };
         let _ = write!(
             out,
-            "{}NPClass * {}(NPClass * self, SEL _cmd) {{\n",
+            "{}NPClass * {}(NPClass * self, tuzo_SEL _cmd) {{\n",
             cw,
             meta_symbol("GETCLASS_", &name_flat(&cm.class_name))
         );
@@ -15155,7 +15519,7 @@ pub fn emit_unit_with_headers_provenance(
                 }
                 if !is_scalar {
                     let _ = write!(kvc_out,
-                        "static id {w}(id self) {{\n    return (id){f}((NPObject *)self, {s});\n}}\n\n",
+                        "static tuzo_id_t {w}(tuzo_id_t self) {{\n    return (tuzo_id_t){f}((NPObject *)self, {s});\n}}\n\n",
                         w = wrapper, f = fn_sym, s = sel);
                 } else if !has_npnumber {
                     // No NPNumber in this TU: a scalar key cannot be boxed.
@@ -15169,12 +15533,12 @@ pub fn emit_unit_with_headers_provenance(
                     // C -Wincompatible-pointer-types silent (ObjC would allow
                     // the implicit narrowing).
                     let _ = write!(kvc_out,
-                        "static id {w}(id self) {{\n    return (id){box_fn}(&TUZO_CLASS_$_NPNumber, {s}, {f}((NPObject *)self, {s}));\n}}\n\n",
+                        "static tuzo_id_t {w}(tuzo_id_t self) {{\n    return (tuzo_id_t){box_fn}(&TUZO_CLASS_$_NPNumber, {s}, {f}((NPObject *)self, {s}));\n}}\n\n",
                         box_fn = linked_method("NPNumber", "numberWithDouble_", true),
                         w = wrapper, f = fn_sym, s = sel);
                 } else {
                     let _ = write!(kvc_out,
-                        "static id {w}(id self) {{\n    return (id){box_fn}(&TUZO_CLASS_$_NPNumber, {s}, {f}((NPObject *)self, {s}));\n}}\n\n",
+                        "static tuzo_id_t {w}(tuzo_id_t self) {{\n    return (tuzo_id_t){box_fn}(&TUZO_CLASS_$_NPNumber, {s}, {f}((NPObject *)self, {s}));\n}}\n\n",
                         box_fn = linked_method("NPNumber", "numberWithInt_", true),
                         w = wrapper, f = fn_sym, s = sel);
                 }
@@ -15384,7 +15748,20 @@ pub fn emit_unit_with_headers_provenance(
         let sym = meta_symbol("CLASS_", &flat);
         let owned = class_is_owned(unit, &cm.class_name);
         if !owned {
-            let _ = write!(out, "NPClass {};\n", sym);
+            // A class implemented by an imported `.tuzo` (self-contained /
+            // umbrella mode) has weak method bodies and vtables in this TU, so
+            // it needs a matching weak metadata definition to own their
+            // storage. A class with no visible implementation is owned by
+            // another TU or a precompiled archive: a tentative definition here
+            // is a second definition, and Homebrew clang 23 emits it as
+            // `__DATA,__common`, which its linker rejects against the owner's
+            // strong symbol. Declare those extern so the owner object (or
+            // archive member) is pulled in normally.
+            let _ = if cm.has_impl {
+                write!(out, "__attribute__((weak)) NPClass {};\n", sym)
+            } else {
+                write!(out, "extern NPClass {};\n", sym)
+            };
             continue;
         }
         let _ = write!(out, "NPClass {} = {{\n", sym);
@@ -15437,7 +15814,7 @@ pub fn emit_unit_with_headers_provenance(
         // dealloc, else NULL.
         if let Some(wrapper) = arc_dealloc_names.get(&flat) {
             out.push_str(&format!(
-                "        .dealloc = (void (*)(NPObject *, SEL)){},\n",
+                "        .dealloc = (void (*)(NPObject *, tuzo_SEL)){},\n",
                 wrapper
             ));
         } else if let Some(pos) = cm.method_names.iter().position(|n| n == "dealloc") {
@@ -15448,7 +15825,7 @@ pub fn emit_unit_with_headers_provenance(
                     .cloned()
                     .unwrap_or_else(|| flat.clone());
                 out.push_str(&format!(
-                    "        .dealloc = (void (*)(NPObject *, SEL)){},\n",
+                    "        .dealloc = (void (*)(NPObject *, tuzo_SEL)){},\n",
                     linked_method(&owner, "dealloc", false)
                 ));
             } else {
@@ -15616,7 +15993,7 @@ pub fn emit_unit_with_headers_provenance(
             let flat_here = name_flat(&cm.class_name);
             if let Some(wrapper) = arc_dealloc_names.get(&flat_here) {
                 out.push_str(&format!(
-                    "        .dealloc = (void (*)(NPObject *, SEL)){},\n",
+                    "        .dealloc = (void (*)(NPObject *, tuzo_SEL)){},\n",
                     wrapper
                 ));
             } else if let Some(pos) = cm.method_names.iter().position(|n| n == "dealloc") {
@@ -15627,7 +16004,7 @@ pub fn emit_unit_with_headers_provenance(
                         .cloned()
                         .unwrap_or_else(|| name_flat(&cm.class_name));
                     out.push_str(&format!(
-                        "        .dealloc = (void (*)(NPObject *, SEL)){},\n",
+                        "        .dealloc = (void (*)(NPObject *, tuzo_SEL)){},\n",
                         linked_method(&owner, "dealloc", false)
                     ));
                 } else {
@@ -16095,7 +16472,7 @@ mod source_token_marker_tests {
     #[test]
     fn marker_prefix_avoids_imported_source_and_preserves_raw_text() {
         let raw = "/*__TUZO_SOURCE_TOKEN_0_0__*/raw";
-        let mut registry = tuzo_cst::source_map::SourceRegistry::new();
+        let mut registry = cst::source_map::SourceRegistry::new();
         registry.add("main.tuzo", "int value;");
         registry.add("imported.htu", raw);
         let sm = SourceMap::from_regions(Vec::new(), registry);
@@ -16250,7 +16627,7 @@ pub fn emit_bridge_definitions(out: &mut String, unit: &CgUnit) {
                     owner_flat
                 );
                 out.push_str(&format!(
-                    "    SEL __tuzo_sel = sel_registerName({});\n",
+                    "    tuzo_SEL __tuzo_sel = tuzo_sel_register_name({});\n",
                     sel
                 ));
                 let fallback = nil_msg_fallback(Some(ret));
@@ -16284,7 +16661,7 @@ pub fn emit_bridge_definitions(out: &mut String, unit: &CgUnit) {
                 };
                 let _ = writeln!(out, "{}{} {}({}) {{", weak, ret, bridge_name, sig);
                 out.push_str(&format!(
-                    "    SEL __tuzo_sel = sel_registerName({});\n",
+                    "    tuzo_SEL __tuzo_sel = tuzo_sel_register_name({});\n",
                     sel
                 ));
                 let fallback = nil_msg_fallback(Some(ret));
@@ -16399,6 +16776,7 @@ mod function_linkage_tests {
                 return_type: "int".into(),
                 params: vec![],
                 is_variadic: false,
+                definition_param_decls: Vec::new(),
                 is_objc_class: false,
                 is_static: true,
                 body: Some(Box::new(CgStmt {
@@ -16423,6 +16801,7 @@ mod function_linkage_tests {
                 return_type: "int".into(),
                 params: vec![],
                 is_variadic: false,
+                definition_param_decls: Vec::new(),
                 is_objc_class: false,
                 is_static: true,
                 body: None,
@@ -16471,23 +16850,23 @@ mod volatile_type_render_tests {
         pointer.subtype = Some(Box::new(AstType::new(TypePrim::Int)));
         assert_eq!(ast_type_to_c_str(&pointer), "int * restrict");
 
-        let mut cst_pointer = tuzo_cst::CstType::new(TypePrim::Int);
+        let mut cst_pointer = cst::CstType::new(TypePrim::Int);
         cst_pointer.is_pointer = true;
         cst_pointer.is_const = true;
         cst_pointer.is_restrict = true;
-        cst_pointer.subtype = Some(Box::new(tuzo_cst::CstType::new(TypePrim::Int)));
+        cst_pointer.subtype = Some(Box::new(cst::CstType::new(TypePrim::Int)));
         assert_eq!(cst_type_to_c_str(&cst_pointer), "int * const restrict");
     }
 
     #[test]
     fn cst_renderer_preserves_volatile_qualifiers() {
-        let mut pointer = tuzo_cst::CstType::new(TypePrim::Int);
+        let mut pointer = cst::CstType::new(TypePrim::Int);
         pointer.is_pointer = true;
         pointer.is_volatile = true;
-        pointer.subtype = Some(Box::new(tuzo_cst::CstType::new(TypePrim::Int)));
+        pointer.subtype = Some(Box::new(cst::CstType::new(TypePrim::Int)));
         assert_eq!(cst_type_to_c_str(&pointer), "int * volatile");
 
-        let mut base = tuzo_cst::CstType::new(TypePrim::Int);
+        let mut base = cst::CstType::new(TypePrim::Int);
         base.is_volatile = true;
         pointer.is_volatile = false;
         pointer.subtype = Some(Box::new(base));
@@ -16652,23 +17031,23 @@ mod vtable_sig_tests {
         let _ = METHOD_METADATA.set(HashMap::from([
             (
                 "dealloc".to_string(),
-                (0usize, "void (*)(NPObject *, SEL)".to_string()),
+                (0usize, "void (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "init".to_string(),
-                (0usize, "NPObject * (*)(NPObject *, SEL)".to_string()),
+                (0usize, "NPObject * (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "ping".to_string(),
-                (0usize, "void (*)(NPObject *, SEL)".to_string()),
+                (0usize, "void (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "release".to_string(),
-                (0usize, "void (*)(NPObject *, SEL)".to_string()),
+                (0usize, "void (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "retain".to_string(),
-                (0usize, "NPObject * (*)(NPObject *, SEL)".to_string()),
+                (0usize, "NPObject * (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
         ]));
         let headers = unit.c_headers.clone();
@@ -16810,23 +17189,23 @@ mod vtable_sig_tests {
         let _ = METHOD_METADATA.set(HashMap::from([
             (
                 "dealloc".to_string(),
-                (0usize, "void (*)(NPObject *, SEL)".to_string()),
+                (0usize, "void (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "init".to_string(),
-                (0usize, "NPObject * (*)(NPObject *, SEL)".to_string()),
+                (0usize, "NPObject * (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "ping".to_string(),
-                (0usize, "void (*)(NPObject *, SEL)".to_string()),
+                (0usize, "void (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "release".to_string(),
-                (0usize, "void (*)(NPObject *, SEL)".to_string()),
+                (0usize, "void (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
             (
                 "retain".to_string(),
-                (0usize, "NPObject * (*)(NPObject *, SEL)".to_string()),
+                (0usize, "NPObject * (*)(NPObject *, tuzo_SEL)".to_string()),
             ),
         ]));
         let headers = unit.c_headers.clone();

@@ -24,12 +24,20 @@
     if (!root || ![root isKindOfClass:[NPDictionary class]]) {
         return NULL;
     }
+#ifdef __TUZO_ARC_STRONG_IVARS__
+    NPDictionary *dictionary = (NPDictionary *)root;
+    _root = dictionary;
+#else
     _root = (NPDictionary *)tuzo_retain(root);
+#endif
     return self;
 }
 
 - (void)dealloc {
-    if (_root) { tuzo_release(_root); _root = NULL; }
+#ifndef __TUZO_ARC_STRONG_IVARS__
+    tuzo_release(_root);
+#endif
+    _root = NULL;
     [super dealloc];
 }
 

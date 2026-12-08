@@ -20,15 +20,15 @@ fn statements(src: &str, names: &[String], complete: bool) -> Vec<String> {
         .find(|d| d.name.as_deref() == Some("main"))
         .expect("main");
     let mut out = Vec::new();
-    if let tuzo_cst::CstDeclData::Function { body: Some(b), .. } = &main_fn.data {
-        if let tuzo_cst::CstStmtData::Compound(stmts) = &b.data {
+    if let cst::CstDeclData::Function { body: Some(b), .. } = &main_fn.data {
+        if let cst::CstStmtData::Compound(stmts) = &b.data {
             for s in stmts {
                 out.push(match &s.data {
-                    tuzo_cst::CstStmtData::Decl(d) => {
+                    cst::CstStmtData::Decl(d) => {
                         format!("Decl({})", d.name.as_deref().unwrap_or("?"))
                     }
-                    tuzo_cst::CstStmtData::Expr(_) => "Expr".to_string(),
-                    tuzo_cst::CstStmtData::Return(_) => "Return".to_string(),
+                    cst::CstStmtData::Expr(_) => "Expr".to_string(),
+                    cst::CstStmtData::Return(_) => "Return".to_string(),
                     other => format!("Other({:?})", std::mem::discriminant(other)),
                 });
             }

@@ -21,11 +21,8 @@
     size_t _capacity;
 }
 
-// Class-side factories keep erased `id` params (the specialization still
-// rewrites K/V positions in instance methods; factories stay bare to avoid
-// nested-generic-in-template return types like NPArray<K>).
 + (NPDictionary *)dictionary;
-+ (NPDictionary *)dictionaryWithObject:(V)value forKey:(K)key;
++ (instancetype)dictionaryWithObject:(V)value forKey:(K)key;
 + (NPDictionary *)dictionaryWithObjects:(id *)values forKeys:(id *)keys count:(size_t)n;
 
 - (size_t)count;

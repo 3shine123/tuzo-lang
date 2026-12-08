@@ -47,8 +47,8 @@
             return self;
         }
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 // ============================================================================
 // 2. 命名空间「Cyber::Infrastructure」：主机防御防火墙
@@ -100,8 +100,8 @@
             return breachProbability;
         }
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 // ============================================================================
 // 3. 命名空间「Cyber::Exploits」：黑客扩充攻击模组
@@ -143,8 +143,8 @@
             }
         }
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 
 // ============================================================================

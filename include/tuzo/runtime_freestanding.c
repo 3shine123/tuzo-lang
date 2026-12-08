@@ -26,10 +26,10 @@ NPClass TUZO_CLASS_$_tuzo_root;
 
 #ifdef __TUZO_FREESTANDING
 jmp_buf __tuzo_exception_buf;
-id      __tuzo_exception_value;
+tuzo_id_t      __tuzo_exception_value;
 #else
 __thread jmp_buf __tuzo_exception_buf;
-__thread id      __tuzo_exception_value;
+__thread tuzo_id_t      __tuzo_exception_value;
 #endif
 
 // ─── memcpy (used by @try/@catch jmp_buf save/restore) ──────────────────────
@@ -162,7 +162,7 @@ struct tuzo_autoreleasepool {
 
 static tuzo_autoreleasepool_t *current_pool = NULL;
 
-tuzo_autoreleasepool_t *tuzo_autoreleasepoolPush(void) {
+tuzo_autoreleasepool_t *tuzo_autoreleasepool_push(void) {
     tuzo_autoreleasepool_t *pool = tuzo_malloc(sizeof(tuzo_autoreleasepool_t));
     if (!pool) return NULL;
     pool->next = current_pool;
@@ -173,7 +173,7 @@ tuzo_autoreleasepool_t *tuzo_autoreleasepoolPush(void) {
     return pool;
 }
 
-void tuzo_autoreleasepoolPop(tuzo_autoreleasepool_t *pool) {
+void tuzo_autoreleasepool_pop(tuzo_autoreleasepool_t *pool) {
     if (!pool) return;
     for (int i = 0; i < pool->count; i++) {
         tuzo_release(pool->objects[i]);
@@ -183,11 +183,21 @@ void tuzo_autoreleasepoolPop(tuzo_autoreleasepool_t *pool) {
     tuzo_free(pool);
 }
 
+tuzo_SEL tuzo_sel_register_name(const char *name) {
+    unsigned hash = 0x811C9DC5;
+    for (const char *p = name; *p; p++) {
+        hash ^= (unsigned char)*p;
+        hash *= 0x01000193;
+    }
+    tuzo_SEL sel = { name, hash };
+    return sel;
+}
+
 // ─── Type introspection (parity with hosted runtime.c) ──────────────────────
 // Same isa-chain walk as the hosted runtime: walk obj->isa up the superclass
 // chain looking for cls. Ten lines of pure C — no allocation, no libc.
 
-BOOL tuzo_isKindOf(NPObject *obj, NPClass *cls) {
+int tuzo_isKindOf(NPObject *obj, NPClass *cls) {
     if (!obj || !cls) return 0;
     NPClass *isa = obj->isa;
     while (isa) {
@@ -199,7 +209,7 @@ BOOL tuzo_isKindOf(NPObject *obj, NPClass *cls) {
 
 /* Official ObjC spelling of isKindOf: (kept as a compatible alias).
  * Same isa-chain walk. */
-BOOL tuzo_isKindOfClass(NPObject *obj, NPClass *cls) {
+int tuzo_isKindOfClass(NPObject *obj, NPClass *cls) {
     return tuzo_isKindOf(obj, cls);
 }
 
@@ -209,14 +219,14 @@ BOOL tuzo_isKindOfClass(NPObject *obj, NPClass *cls) {
 // freestanding (single core).
 #ifdef __TUZO_FREESTANDING
 int  __tuzo_eh_flag;
-id   __tuzo_eh_val;
+tuzo_id_t   __tuzo_eh_val;
 #else
 __thread int  __tuzo_eh_flag;
-__thread id   __tuzo_eh_val;
+__thread tuzo_id_t   __tuzo_eh_val;
 #endif
 
 void tuzo_console_write(const char *s, unsigned len);
-static const char *tuzo_safe_isa_name(id obj);
+static const char *tuzo_safe_isa_name(tuzo_id_t obj);
 
 int __tuzo_eh_isa(NPObject *obj, NPClass *cls) {
     if (!obj || !cls) return 0;
@@ -261,6 +271,7 @@ static void task_destroy(NPTask *t) {
     /* The failure channel owns one reference (see tuzo_task_fail). */
     if (t->failed && t->result) tuzo_release((NPObject *)t->result);
     ensure_default_allocator();
+    if (t->owns_self) tuzo_release(t->self_obj);
     if (t->frame) task_free_fn(t->frame);
     task_free_fn(t);
     if (task_live) task_live--;
@@ -277,6 +288,7 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
                        look failed */
     t->entry = entry;
     t->self_obj = self_obj;
+    t->owns_self = 0;
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
     t->parent = NULL;
@@ -284,6 +296,15 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->coro = NULL;  /* stackful scheduler is hosted-only; M2 drives here */
     t->queued = 0;  /* scheduler idempotency flag reads this before enqueue */
     return t;
+}
+
+NPTask *tuzo_task_create_owned_receiver(tuzo_task_entry_fn entry, NPObject *self_obj, size_t frame_size) {
+    NPTask *task = tuzo_task_create(entry, self_obj, frame_size);
+    if (task && self_obj) {
+        tuzo_retain(self_obj);
+        task->owns_self = 1;
+    }
+    return task;
 }
 
 int tuzo_task_resume(NPTask *task) {
@@ -418,7 +439,9 @@ tuzo_timer tuzo_sched_add_timer(uint64_t delay_ms, uint64_t period_ms,
 }
 
 void tuzo_sched_cancel_timer(tuzo_timer timer) {
-    if (!timer || !timer->valid) return;
+    if (!timer) return;
+    timer->period = 0;
+    if (!timer->valid) return;
     struct tuzo_timer_s **link = &timer_head;
     while (*link && *link != timer) link = &(*link)->next;
     if (*link) {
@@ -489,7 +512,7 @@ void *tuzo_task_await(NPTask *task) {
     }
     if (task->failed) {
         __tuzo_eh_flag = 1;
-        __tuzo_eh_val = (id)task->result;
+        __tuzo_eh_val = (tuzo_id_t)task->result;
         /* @throw's ownership contract, re-applied in the waiting context. */
         if (__tuzo_eh_val) {
             tuzo_retain(__tuzo_eh_val);
@@ -620,14 +643,14 @@ __attribute__((weak)) void tuzo_console_write(const char *s, unsigned len) {
 }
 
 /* 1 when p came from the bump allocator (a real object), 0 for raw
- * pointers (C string literals cast to id). Zero cost: two compares. */
+ * pointers (C string literals cast to tuzo_id_t). Zero cost: two compares. */
 static int tuzo_is_heap_object(const void *p) {
     return (const unsigned char *)p >= tuzo_heap
         && (const unsigned char *)p < tuzo_heap + TUZO_HEAP_SIZE;
 }
 
 /* Safe class name for tuzo_eh_uncaught: raw literals have no isa. */
-static const char *tuzo_safe_isa_name(id obj) {
+static const char *tuzo_safe_isa_name(tuzo_id_t obj) {
     if (obj && tuzo_is_heap_object(obj) && obj->isa && obj->isa->name)
         return obj->isa->name;
     return "?";
@@ -659,7 +682,7 @@ NPObject *tuzo_init(NPObject *self) {
 }
 
 NPObject *tuzo_retain(NPObject *obj) {
-    /* Raw pointers (@"..." literals without NPString, C strings cast to id)
+    /* Raw pointers (@"..." literals without NPString, C strings cast to tuzo_id_t)
      * live outside the bump heap: writing retain_count there faults. No-op. */
     if (!obj || !tuzo_is_heap_object(obj)) return obj;
     obj->retain_count++;
@@ -676,7 +699,7 @@ void tuzo_release(NPObject *obj) {
         // dealloc's own `[super dealloc]` calls the parent's dealloc directly
         // (not tuzo_release), so no double-free.
         if (obj->isa && obj->isa->dealloc) {
-            obj->isa->dealloc(obj, (SEL){ .name = "dealloc", .hash = 0xD9929EB3 });
+            obj->isa->dealloc(obj, (tuzo_SEL){ .name = "dealloc", .hash = 0xD9929EB3 });
         }
         tuzo_free(obj);
     }

@@ -1,6 +1,6 @@
 [package]
 name = "tuzo-lsp"
-version = "0.0.8"
+version = "0.0.9"
 edition = "2021"
 license = "Apache-2.0"
 
@@ -13,12 +13,13 @@ name = "tuzo-lsp"
 path = "src/main.rs"
 
 [dependencies]
-tuzo-ast = { path = "../ast" }
-tuzo-cst = { path = "../cst" }
+ast = { package = "tuzo-ast", path = "../ast" }
+cst = { package = "tuzo-cst", path = "../cst" }
 tuzoc = { path = "../tuzoc" }
-tuzo-checker = { path = "../checker" }
-tuzo-layout = { path = "../layout" }
-tuzo-lexer = { path = "../lexer" }
+checker = { package = "tuzo-checker", path = "../checker" }
+layout = { package = "tuzo-layout", path = "../layout" }
+lexer = { package = "tuzo-lexer", path = "../lexer" }
+tuir-builder = { path = "../tuir_builder" }
 serde_json = "1.0.154"
 
 [dev-dependencies]

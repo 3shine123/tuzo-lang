@@ -108,7 +108,7 @@
     - (int)keyCount;
     @end
 
-@endnamespace // @namespace TOML
+@endns // @namespace TOML
 
 // 泛型 + Watcher（不在 namespace 内，全局可用）
 @interface Buffer<T> : NPObject {

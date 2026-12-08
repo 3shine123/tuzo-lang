@@ -66,6 +66,15 @@ run_case() {
     local out="$WORK/$name"
     mkdir -p "$out"
 
+    # A case that inlines Foundation.tuzo contains its ObjC-style pointer
+    # conversions; Clang 23 hard-errors on them even under -w. tuzoc applies the
+    # same waiver when it compiles such a TU, so mirror it here for the
+    # transpile-then-clang path.
+    local clang_flags=(-std=c99 -fblocks -w)
+    if grep -Rq --include='*.htu' --include='*.tuzo' '<Foundation/Foundation.tuzo>' "$dir"; then
+        clang_flags+=(-Wno-incompatible-pointer-types)
+    fi
+
     local sources=()
     while IFS= read -r f; do sources+=("$f"); done < <(find "$dir" -name '*.tuzo' | sort)
     if [[ ${#sources[@]} -eq 0 ]]; then
@@ -109,10 +118,11 @@ run_case() {
         # `--slots` on the client side — discovery is the feature under test.
         local lib_slots=()
         if [[ -f "$dir/PIN_SLOTS" ]]; then
+            : > "$out/lib$name.slots"
             lib_slots=(--slots "$out/lib$name.slots")
         fi
         if ! "$TUZOC" -rewrite-tuzo "$dir/lib.tuzo" -o "$out/lib.c" -I "$dir" "${INCS[@]}" ${lib_slots[@]+"${lib_slots[@]}"} > "$lib_log" 2>&1 \
-           || ! clang -std=c99 -fblocks -w -c "${INCS[@]}" "$out/lib.c" -o "$out/lib.o" >> "$lib_log" 2>&1 \
+           || ! clang "${clang_flags[@]}" -c "${INCS[@]}" "$out/lib.c" -o "$out/lib.o" >> "$lib_log" 2>&1 \
            || ! ar rcs "$out/lib$name.a" "$out/lib.o" >> "$lib_log" 2>&1; then
             echo "FAIL  $name (library archive build)"
             sed 's/^/      /' "$lib_log" | head -12
@@ -160,7 +170,7 @@ run_case() {
             main_tu="${sources[0]}"
             rest=("${sources[@]:1}")
         fi
-        if ! "$TUZOC" "$main_tu" ${rest[@]+"${rest[@]}"} -I "$dir" "${INCS[@]}" \
+        if ! "$TUZOC" -pipeline legacy "$main_tu" ${rest[@]+"${rest[@]}"} -I "$dir" "${INCS[@]}" \
                 ${slots_args[@]+"${slots_args[@]}"} ${eh_args[@]+"${eh_args[@]}"} \
                 ${lib_args[@]+"${lib_args[@]}"} \
                 -o "$out/$name.bin" > "$log" 2>&1; then
@@ -192,7 +202,7 @@ run_case() {
         done
 
         # 2. link them into one program together with the runtime
-        if ! clang -std=c99 -fblocks -w "${INCS[@]}" \
+        if ! clang "${clang_flags[@]}" "${INCS[@]}" \
                 "${objs[@]}" "$TUZO_INC/tuzo/runtime.c" \
                 -o "$out/$name.bin" > "$out/$name.link.log" 2>&1; then
         # A negative case may legitimately fail at LINK time. Under rule R2 a

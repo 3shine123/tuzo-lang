@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install.sh — 本平台安装脚本（由 build-all.sh 自动复制到每个平台的 target/<triple>/release/ 下）
+# install.sh — build and install from the repository, or install a release bundle
 # 用法：./install.sh [PREFIX] [SYSTEM_INC]
 #   默认目录：Linux/Darwin → /opt/tuzo ；系统头文件 → /usr/local/include
 # 检测系统语言，中文环境显示中文，其他环境显示英语
@@ -59,6 +59,19 @@ else
     MSG_COMP_SKIP="completion install skipped"
 fi
 
+if [[ -f "$BUNDLE/Cargo.toml" && -f "$BUNDLE/crates/tuzoc/Cargo.toml" ]]; then
+    ROOT="$BUNDLE"
+    (
+        cd "$ROOT"
+        cargo build --release -p tuzoc --target-dir "$ROOT/target"
+    )
+    BUNDLE="$ROOT/target/release"
+    TUZOC="$BUNDLE/tuzoc" "$ROOT/tools/build-foundation-lib.sh" "$ROOT/target/install-foundation"
+    FOUNDATION_ARCHIVE="$ROOT/target/install-foundation/libtuzofoundation.a"
+else
+    FOUNDATION_ARCHIVE="$BUNDLE/libtuzofoundation.a"
+fi
+
 echo "==> ${MSG_TITLE} (${BIN})"
 echo "    ${MSG_INSTALL_DIR}: $PREFIX"
 echo "    ${MSG_SYS_INC}: $SYSTEM_INC"
@@ -75,12 +88,25 @@ if [ -f "$BUNDLE/libtuzo.a" ]; then
     echo "    ${MSG_LIB}:  $PREFIX/lib/libtuzo.a"
 fi
 
+if [ -f "$FOUNDATION_ARCHIVE" ]; then
+    install -m 644 "$FOUNDATION_ARCHIVE" "$PREFIX/lib/libtuzofoundation.a"
+    echo "    ${MSG_LIB}:  $PREFIX/lib/libtuzofoundation.a"
+    FOUNDATION_METADATA="${FOUNDATION_ARCHIVE%.a}"
+    if [ -f "$FOUNDATION_METADATA.slots" ]; then
+        install -m 644 "$FOUNDATION_METADATA.slots" "$PREFIX/lib/libtuzofoundation.slots"
+    fi
+    if [ -f "$FOUNDATION_METADATA.templates" ]; then
+        sed 's|^root .*|root ../include|' "$FOUNDATION_METADATA.templates" \
+            > "$PREFIX/lib/libtuzofoundation.templates"
+    fi
+fi
+
 # 头文件（libVec<...>、runtime.h 等）
 cp -r "$BUNDLE/include/." "$PREFIX/include/"
 echo "    ${MSG_INC}:   $PREFIX/include/"
 
 # 系统头文件：Foundation + tuzo runtime → 系统 include 目录
-if [ -d "$BUNDLE/include/Foundation" ] && [ -d "$BUNDLE/include/tuzo" ]; then
+if [ "$SYSTEM_INC" != "$PREFIX/include" ] && [ -d "$BUNDLE/include/Foundation" ] && [ -d "$BUNDLE/include/tuzo" ]; then
     if mkdir -p "$SYSTEM_INC/Foundation" "$SYSTEM_INC/tuzo" 2>/dev/null; then
         cp -r "$BUNDLE/include/Foundation/." "$SYSTEM_INC/Foundation/"
         cp -r "$BUNDLE/include/tuzo/." "$SYSTEM_INC/tuzo/"
@@ -104,7 +130,7 @@ if [ -d "$BUNDLE/completions" ]; then
 fi
 
 # ── 自动把补全脚本装进当前用户的 shell 并注册 ──
-if [ -d "$PREFIX/share/tuzoc/completions" ]; then
+if [ -t 0 ] && [ -d "$PREFIX/share/tuzoc/completions" ]; then
     COMP_DIR="$PREFIX/share/tuzoc/completions"
     printf "\n==> %s\n" "$MSG_AUTOCOMP"
     if [ "$I18N" = "zh" ]; then
@@ -121,16 +147,15 @@ if [ -d "$PREFIX/share/tuzoc/completions" ]; then
             ZCOMP="$HOME/.zsh/completions"
             mkdir -p "$ZCOMP"
             cp -f "$COMP_DIR/_tuzoc" "$ZCOMP/_tuzoc"
-            # 在 ~/.zshrc 里注册 fpath（若未注册）
-            if [ -f "$HOME/.zshrc" ]; then
-                LINE="fpath=($ZCOMP \$fpath)"
-                if ! grep -qF "$ZCOMP" "$HOME/.zshrc"; then
-                    {
-                        echo ""
-                        echo "# tuzoc completion (install.sh auto-added)"
-                        echo "$LINE"
-                    } >> "$HOME/.zshrc"
-                fi
+            ZRC="${ZDOTDIR:-$HOME}/.zshrc"
+            if ! grep -qsF '# tuzoc zsh completion registration' "$ZRC"; then
+                {
+                    printf '\n'
+                    printf '%s\n' '# tuzoc zsh completion registration'
+                    printf '%s\n' 'if (( ! $+functions[compdef] )); then autoload -Uz compinit; compinit; fi'
+                    printf '%s\n' 'autoload -Uz "$HOME/.zsh/completions/_tuzoc"'
+                    printf '%s\n' 'compdef _tuzoc tuzoc'
+                } >> "$ZRC"
             fi
             echo "  zsh: $ZCOMP/_tuzoc  (restart zsh or run: source ~/.zshrc)"
         fi

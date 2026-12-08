@@ -4,16 +4,6 @@
 #import "diamond_base.htu"
 #include <stdio.h>
 
-@interface NPCraftPilot : NPObject
-{
-    @public
-    NPShipSystem* boundSystem; // 逆向持有互引用
-    const char* pilotName;
-}
-- (id)initWithName:(const char*)name;
-- (void)bindSystem:(NPShipSystem*)sys;
-@end
-
 @implementation NPCraftPilot
 - (id)initWithName:(const char*)name {
     self = [super init];
@@ -40,14 +30,6 @@
 
 // ============ 3. 终极符号轰炸：实现多重菱形协议的混合类 ============
 // 该类同时实现了 Left 和 Right 协议，而它们都继承自 Base 协议
-@interface NPDiamondAbuser : NPObject <NPLeftProtocol, NPRightProtocol>
-{
-    @public
-    int _collisionCounter;
-}
-@property (nonatomic, assign) int collisionCounter;
-@end
-
 @implementation NPDiamondAbuser
 @synthesize collisionCounter = _collisionCounter;
 

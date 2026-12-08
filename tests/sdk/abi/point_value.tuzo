@@ -9,3 +9,8 @@ CGPoint sdk_transform_point(CGPoint point, CGFloat scale) {
 CGRect sdk_transform_rect(CGRect rect, CGAffineTransform transform) {
     return CGRectApplyAffineTransform(rect, transform);
 }
+
+CGRect sdk_call_rect(CGRect (*apply)(CGRect, CGAffineTransform),
+                     CGRect rect, CGAffineTransform transform) {
+    return apply(rect, transform);
+}

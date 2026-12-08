@@ -99,14 +99,14 @@ run_scene() {
         eh_argv "$m"
         local d="$WORK/$scene.$m"
         local log="$d.stdout" errf="$d.stderr" rcfile="$d.rc" bin="$d.bin"
-        "$TUZOC_ABS" run -o "$bin" ${EH_ARGV[@]+"${EH_ARGV[@]}"} \
+        "$TUZOC_ABS" -pipeline legacy run -o "$bin" ${EH_ARGV[@]+"${EH_ARGV[@]}"} \
             ${extra[@]+"${extra[@]}"} "$file" >"$log" 2>"$errf"
         local rc=$?
         local used_mrc=0
         # ARC->MRC retry: the exact fallback test_all.py applies to goldens
         # that still carry explicit retain/release.
         if [[ $rc -ne 0 ]] && grep -q "not allowed in ARC mode" "$errf"; then
-            "$TUZOC_ABS" run -o "$bin" -fno-tuzo-arc ${EH_ARGV[@]+"${EH_ARGV[@]}"} \
+            "$TUZOC_ABS" -pipeline legacy run -o "$bin" -fno-tuzo-arc ${EH_ARGV[@]+"${EH_ARGV[@]}"} \
                 ${extra[@]+"${extra[@]}"} "$file" >"$log" 2>"$errf"
             rc=$?; used_mrc=1
         fi

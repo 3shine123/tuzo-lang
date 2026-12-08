@@ -29,10 +29,10 @@
 @end
 
 @implementation NPObject
-+ (id)alloc {
++ (instancetype)alloc {
     return tuzo_alloc(self);
 }
-+ (id)new {
++ (instancetype)new {
     id obj = tuzo_alloc(self);
     return tuzo_init(obj);
 }

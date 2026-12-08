@@ -31,10 +31,7 @@
     double _timeInterval;              // 秒（NSTimeInterval 对齐）
     double _tolerance;                 // 触发宽松度（秒，>= 0）；见诚实边界
     int _repeats;
-    // 已知解析器缺口（NPNotificationCenter.htu 同款）：块指针 ivar 形态
-    // `void (^)(…)` 会被 codegen 从结构体里丢弃，故存 id、调用点强转
-    // （clang 块语义下合法）。
-    id _block;                         // 实际类型 void (^)(NPTimer *)
+    void *_block;                      // void (^)(NPTimer *) held by _Block_copy
     tuzo_timer _handle;                // 运行期注册表句柄；NULL = 未排程
 }
 // 创建但不排程（对应 +timerWithTimeInterval:...：须再排程才走；Tuzo v1 的

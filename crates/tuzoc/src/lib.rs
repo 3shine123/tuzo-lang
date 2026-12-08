@@ -5,5 +5,6 @@
 #![deny(dead_code)]
 pub mod ctype_probe;
 pub mod header_index;
+pub mod i18n;
 pub mod pipeline;
 pub use pipeline::*;

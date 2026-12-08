@@ -346,11 +346,12 @@ static void np_json_escape_string(NPString *s, NPMutableString *out) {
         return out;
     }
     if ([obj isKindOfClass:[NPArray class]]) {
+        NPArray *array = (NPArray *)obj;
         NPMutableString *out = [NPMutableString stringWithUTF8String:""];
         [out appendUTF8String:"["];
-        for (size_t i = 0; i < [obj count]; i++) {
+        for (size_t i = 0; i < [array count]; i++) {
             if (i > 0) { [out appendUTF8String:","]; }
-            NPObject *v = [obj objectAtIndex:i];
+            NPObject *v = [array objectAtIndex:i];
             NPString *vs = [NPJSONSerialization stringWithJSONObject:v];
             if (!vs) { return NULL; }
             [out appendUTF8String:[vs UTF8String]];

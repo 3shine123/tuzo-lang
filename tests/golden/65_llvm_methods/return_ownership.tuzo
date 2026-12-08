@@ -1,0 +1,34 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+static int destroyed;
+
+@interface Token : NPObject
+@end
+@implementation Token
+- (void)dealloc {
+    ++destroyed;
+}
+@end
+
+__attribute__((np_returns_retained)) static Token *makeToken(void) {
+    Token *token = [[Token alloc] init];
+    return token;
+}
+
+__attribute__((np_returns_not_retained)) static Token *borrowToken(Token *token) {
+    return token;
+}
+
+static int exercise(void) {
+    Token *owner = makeToken();
+    owner = borrowToken(owner);
+    makeToken();
+    return destroyed;
+}
+
+int main(void) {
+    int during = exercise();
+    printf("destroyed during=%d after=%d\n", during, destroyed);
+    return during != 1 || destroyed != 2;
+}

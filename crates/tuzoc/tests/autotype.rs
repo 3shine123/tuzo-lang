@@ -1,7 +1,7 @@
 //! `autotype` local type deduction (`docs/plans/autotype_design.md`): the
 //! marker is recognized only in a declaration's type position, the deduced
 //! static type is the initializer's checker type (never a fallback guess), and
-//! every lowering pass downstream sees the resolved type — no `autotype`
+//! every lowering pass downstream sees the resolved type — no `auto`
 //! placeholder survives into generated C.
 //!
 //! Generated-C checks go through the CLI: codegen initializes process-global
@@ -17,19 +17,135 @@ use tuzoc::pipeline::Pipeline;
 
 static CASE: AtomicUsize = AtomicUsize::new(0);
 
+#[test]
+fn llvm_auto_language_modes() {
+    let dir = std::env::temp_dir().join(format!("tuzo_auto_modes_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("probe.c");
+    let probe = |language, standard, source: &str, error: Option<&str>| {
+        std::fs::write(&input, source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .args(["run", "-x", language, standard])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if let Some(message) = error {
+            assert!(
+                !output.status.success() && stderr.contains(message),
+                "{stderr}"
+            );
+        } else {
+            assert!(output.status.success(), "{language} {standard}: {stderr}");
+        }
+    };
+    for standard in ["-std=c89", "-std=c99", "-std=c11", "-std=c17", "-std=c23"] {
+        probe("tuzo", standard, "auto f(void) { return 4294967296L; } int main(void) { auto int zero = 0; auto x = f(); return zero + (x != 4294967296L); }", None);
+        probe(
+            "c",
+            standard,
+            "int main(void) { auto int x = 1; __auto_type y = 2L; return x + y != 3; }",
+            None,
+        );
+    }
+    probe("c", "-std=c23", "auto g = 3; int main(void) { static auto x = 4; const auto y = 5; register auto z = 6; return g + x + y + z != 18; }", None);
+    for (specifiers, diagnostic) in [
+        (
+            "auto register int",
+            "cannot combine with previous 'register' declaration specifier",
+        ),
+        (
+            "register auto int",
+            "cannot combine with previous 'register' declaration specifier",
+        ),
+        (
+            "auto static int",
+            "cannot combine with previous 'static' declaration specifier",
+        ),
+        (
+            "static int auto",
+            "cannot combine with previous 'static' declaration specifier",
+        ),
+        ("auto auto int", "duplicate 'auto' declaration specifier"),
+    ] {
+        let source = format!("int main(void) {{ {specifiers} x = 1; return 0; }}");
+        for (language, standard) in [("c", "-std=c17"), ("c", "-std=c23"), ("tuzo", "-std=c23")] {
+            probe(language, standard, &source, Some(diagnostic));
+        }
+    }
+    probe(
+        "c",
+        "-std=c23",
+        "typedef long T; int main(void) { auto T x = 4294967296L; return x != 4294967296L; }",
+        None,
+    );
+    probe(
+        "c",
+        "-std=c17",
+        "int main(void) { auto x = 3; return x; }",
+        Some("requires C23"),
+    );
+    probe(
+        "c",
+        "-std=c23",
+        "auto f(void) { return 1; } int main(void) { return 0; }",
+        Some("only available for object definitions"),
+    );
+    probe("tuzo", "-std=c23", "auto f(void) { int x = 0; { auto x = 4294967296L; return x; } } int main(void) { return f() != 4294967296L; }", None);
+    probe("tuzo", "-std=c23", "auto f(void) { for (long x = 4294967296L;;) { return x; } } int main(void) { return f() != 4294967296L; }", None);
+    probe("tuzo", "-std=c23", "#import <Foundation/NPObject.htu>
+@interface Probe : NPObject\n+ (auto)value;\n@end\n@implementation Probe\n+ (auto)value { long x = 4294967296L; return x; }\n@end\nint main(void) { return [Probe value] != 4294967296L; }", None);
+    std::fs::remove_file(input).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
+
 fn analyze_errors(src: &str, c23: bool) -> Vec<String> {
     let mut pipeline = Pipeline::new();
     pipeline.c23 = c23;
     pipeline
         .analyze(src, "autotype.tuzo")
         .into_iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message)
         .collect()
 }
 
 fn errors(src: &str) -> Vec<String> {
     analyze_errors(src, false)
+}
+
+#[test]
+fn tuzo_bool_spellings_share_the_c_type() {
+    let source = "BOOL short_name(tuzo_BOOL value) { return value; }\n\
+                  tuzo_BOOL full_name(BOOL value) { return value; }\n\
+                  _Bool c_name(_Bool value) { return value; }\n\
+                  struct { BOOL short_value; tuzo_BOOL full_value; } flags;\n\
+                  struct Flags { union { const BOOL ready; _Bool raw; } state; } tagged;";
+    for flags in [&[][..], &["-eh", "legacy"][..]] {
+        let c = rewrite_with(source, flags);
+        assert!(c.contains("tuzo_BOOL short_name(tuzo_BOOL value)"), "{c}");
+        assert!(c.contains("tuzo_BOOL full_name(tuzo_BOOL value)"), "{c}");
+        assert!(c.contains("_Bool c_name(_Bool value)"), "{c}");
+        assert!(
+            c.contains("tuzo_BOOL short_value; tuzo_BOOL full_value;"),
+            "{c}"
+        );
+        assert!(c.contains("const tuzo_BOOL ready; _Bool raw;"), "{c}");
+    }
+}
+
+#[test]
+fn inline_selector_fields_use_the_runtime_type() {
+    let source = "#include <tuzo/runtime.h>\n\
+                  struct { SEL value; int SEL_count; } flags;\n\
+                  struct Tagged { union { const SEL *ptr; tuzo_SEL raw; } state; } tagged;\n\
+                  struct { char label[sizeof(\"SEL\")]; } literal;";
+    for flags in [&[][..], &["-eh", "legacy"][..]] {
+        let c = rewrite_with(source, flags);
+        assert!(c.contains("tuzo_SEL value; int SEL_count;"), "{c}");
+        assert!(c.contains("const tuzo_SEL *ptr; tuzo_SEL raw;"), "{c}");
+        assert!(c.contains("sizeof(\"SEL\")"), "{c}");
+    }
 }
 
 /// Transpile `src` through the real CLI and return the generated C.
@@ -88,26 +204,26 @@ int sum3(int a[3]) { return a[0] + a[1] + a[2]; }
 int main(void) {
     struct S a;
     a.x = 4;
-    autotype s = a;
+    auto s = a;
     double y = 2.5;
-    autotype dy = y;
-    autotype cp = &ci;
+    auto dy = y;
+    auto cp = &ci;
     int x = 3;
     int *p = &x;
-    autotype pp = &p;
-    autotype pa = &arr;
-    autotype ap = arr;
-    autotype ch = 'z';
-    autotype ul = 5UL;
-    autotype b = ^int(int v) { return v + 1; };
-    autotype c = ^(int v) { int t = v; return t * 2; };
-    autotype d = ^void(void) { };
+    auto pp = &p;
+    auto pa = &arr;
+    auto ap = arr;
+    auto ch = 'z';
+    auto ul = 5UL;
+    auto b = ^int(int v) { return v + 1; };
+    auto c = ^(int v) { int t = v; return t * 2; };
+    auto d = ^void(void) { };
     void (*fp)(int) = 0;
-    autotype g = fp;
-    autotype f1 = add_one;
-    autotype f2 = &add_one;
-    autotype f3 = printf_like;
-    autotype f4 = sum3;
+    auto g = fp;
+    auto f1 = add_one;
+    auto f2 = &add_one;
+    auto f3 = printf_like;
+    auto f4 = sum3;
     d();
     return b(1) + c(2) + s.x + (int)dy + (*cp) + **pp + (*pa)[1] + ap[2]
          + (int)ch + (int)ul + (g == 0) + f1(1) + f2(2) + f3(\"x\");
@@ -115,7 +231,8 @@ int main(void) {
 ";
     let c = rewrite(src);
     assert!(
-        !c.contains("autotype"),
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
         "the marker reached generated C:\n{c}"
     );
     for expected in [
@@ -154,20 +271,24 @@ int main(void) {
 #[test]
 fn method_return_types_are_deduced_from_all_value_returns() {
     let c = rewrite(
-        "@interface Counter : NPObject { int _value; }\n- (autotype)value;\n@end\n\
-         @implementation Counter\n- (autotype)value { return _value; }\n@end\n\
+        "@interface Counter : NPObject { int _value; }\n- (auto)value;\n@end\n\
+         @implementation Counter\n- (auto)value { return _value; }\n@end\n\
          int main(void) { return [[Counter alloc] value]; }",
     );
-    assert!(c.contains("int (*value)(NPObject *, SEL);"), "{c}");
-    assert!(!c.contains("autotype"), "{c}");
+    assert!(c.contains("int (*value)(NPObject *, tuzo_SEL);"), "{c}");
+    assert!(
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
+        "{c}"
+    );
 }
 
 #[test]
 fn unsupported_method_return_inference_is_rejected() {
     for src in [
-        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (autotype)value { return [self value]; }\n@end",
-        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (autotype)value { if (1) return 1; return 1.0; }\n@end",
-        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (autotype)value { if (1) return 1; return; }\n@end",
+        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (auto)value { return [self value]; }\n@end",
+        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (auto)value { if (1) return 1; return 1.0; }\n@end",
+        "@interface F : NPObject\n- (int)value;\n@end\n@implementation F\n- (auto)value { if (1) return 1; return; }\n@end",
     ] {
         assert_rejected(src, "consistent, non-recursive value returns");
     }
@@ -196,10 +317,10 @@ fn object_initializers_deduce_their_static_type() {
          - (T)item { return _storage; }\n\
          @end\n\
          int main(void) {\n\
-             autotype c = [[Counter alloc] initWithValue:9];\n\
-             autotype gb = [[Box<NPString *> alloc] initWithItem:@\"x\"];\n\
-             autotype s = @\"hi\";\n\
-             autotype ps = &s;\n\
+             auto c = [[Counter alloc] initWithValue:9];\n\
+             auto gb = [[Box<NPString *> alloc] initWithItem:@\"x\"];\n\
+             auto s = @\"hi\";\n\
+             auto ps = &s;\n\
              return [c value] + (int)[s length] + ([gb item] != 0) + (ps != 0);\n\
          }",
     );
@@ -211,7 +332,11 @@ fn object_initializers_deduce_their_static_type() {
     assert!(c.contains("NPObject * s = "), "{c}");
     // `&` on an erased object variable adds a real pointer level.
     assert!(c.contains("NPObject * * ps = "), "{c}");
-    assert!(!c.contains("autotype"), "{c}");
+    assert!(
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
+        "{c}"
+    );
 }
 
 #[test]
@@ -220,13 +345,13 @@ fn deduction_is_target_independent() {
 struct S { int x; };
 int add_one(int v) { return v + 1; }
 int main(void) {
-    autotype i = 42;
+    auto i = 42;
     int arr[2] = {1, 2};
-    autotype a = arr;
-    autotype f = add_one;
-    autotype b = ^int(int v) { return v; };
+    auto a = arr;
+    auto f = add_one;
+    auto b = ^int(int v) { return v; };
     struct S v;
-    autotype w = v;
+    auto w = v;
     return i + a[0] + f(1) + b(2) + w.x;
 }";
     let hosted = rewrite(src);
@@ -253,31 +378,31 @@ int main(void) {
 fn undeducible_initializers_are_rejected() {
     for (src, needle) in [
         (
-            "int main(void) { autotype x = nil; return 0; }",
+            "int main(void) { auto x = nil; return 0; }",
             "cannot deduce a type from this initializer",
         ),
         (
-            "int main(void) { autotype x = {}; return 0; }",
+            "int main(void) { auto x = {}; return 0; }",
             "cannot deduce a type from this initializer",
         ),
         (
-            "int main(void) { autotype x = (void)0; return 0; }",
+            "int main(void) { auto x = (void)0; return 0; }",
             "cannot deduce a type from a 'void' expression",
         ),
         (
-            "int main(void) { autotype x; return 0; }",
-            "'autotype' requires an initializer to deduce a type",
+            "int main(void) { auto x; return 0; }",
+            "'auto' requires an initializer to deduce a type",
         ),
         (
-            "void cb(int x) { } int main(void) { void (*fp)(int) = cb; autotype g = &fp; return 0; }",
+            "void cb(int x) { } int main(void) { void (*fp)(int) = cb; auto g = &fp; return 0; }",
             "cannot deduce a type from this initializer",
         ),
         (
-            "int main(void) { int (^b)(int) = ^int(int v) { return v; }; autotype c = &b; return 0; }",
+            "int main(void) { int (^b)(int) = ^int(int v) { return v; }; auto c = &b; return 0; }",
             "cannot deduce a type from this initializer",
         ),
         (
-            "#include <stdio.h>\nint main(void) { autotype p = printf; return 0; }",
+            "#include <stdio.h>\nint main(void) { auto p = printf; return 0; }",
             "declared by a C header without a Tuzo-visible type",
         ),
     ] {
@@ -289,53 +414,38 @@ fn undeducible_initializers_are_rejected() {
 fn illegal_positions_are_rejected() {
     for (src, needle) in [
         (
-            "autotype g = 1; int main(void) { return g; }",
-            "can only be used on a local variable declaration or a static field",
-        ),
-        (
-            "int main(void) { static autotype x = 1; return x; }",
-            "cannot be combined with 'static'",
-        ),
-        (
-            "int main(void) { const autotype x = 1; return x; }",
-            "cannot be combined with 'const'",
-        ),
-        (
-            "int main(void) { autotype *p = 0; return 0; }",
+            "int main(void) { auto *p = 0; return 0; }",
             "cannot be combined with pointer, array, block or qualifier declarators",
         ),
         (
-            "int main(void) { autotype x = 1, y = 2; return x + y; }",
+            "int main(void) { auto x = 1, y = 2; return x + y; }",
             "cannot be used with multiple declarators",
         ),
         (
-            "void f(autotype x); int main(void) { return 0; }",
+            "void f(auto x); int main(void) { return 0; }",
             "cannot be used in a parameter type",
         ),
         (
-            "autotype f(void); int main(void) { return 0; }",
-            "cannot be used as a return type",
+            "auto f(void); int main(void) { return 0; }",
+            "function return type requires a definition",
         ),
         (
-            "@interface F\n@property autotype x;\n@end\nint main(void) { return 0; }",
+            "@interface F\n@property auto x;\n@end\nint main(void) { return 0; }",
             "cannot be used in a property type",
         ),
         (
-            "struct S { autotype x; }; int main(void) { return 0; }",
+            "struct S { auto x; }; int main(void) { return 0; }",
             "cannot be used in a struct or union field type",
         ),
         (
-            "typedef autotype T; int main(void) { return 0; }",
+            "typedef auto T; int main(void) { return 0; }",
             "cannot be used in a typedef",
         ),
     ] {
         assert_rejected(src, needle);
     }
     // The fixed-underlying-type spelling itself is C23-gated.
-    let messages = analyze_errors(
-        "enum E : autotype { A }; int main(void) { return 0; }",
-        true,
-    );
+    let messages = analyze_errors("enum E : auto { A }; int main(void) { return 0; }", true);
     assert!(
         messages
             .iter()
@@ -348,13 +458,13 @@ fn illegal_positions_are_rejected() {
 fn field_initializers_are_deduced_and_run_from_the_class_hook() {
     let c = rewrite(
         "@interface Counter : NPObject {\n\
-             autotype _value = 41;\n\
-             autotype _tag = 'z';\n\
+             auto _value = 41;\n\
+             auto _tag = 'z';\n\
          }\n\
          - (int)value;\n\
          @end\n\
          @implementation Counter\n\
-         static autotype _bump = 1;\n\
+         static auto _bump = 1;\n\
          - (int)value { return _value + _bump; }\n\
          @end\n\
          int main(void) { return [[Counter alloc] value]; }",
@@ -371,30 +481,37 @@ fn field_initializers_are_deduced_and_run_from_the_class_hook() {
         c.contains(".init_instance = Counter__tuzo_init_instance,"),
         "{c}"
     );
-    assert!(!c.contains("autotype"), "{c}");
+    assert!(
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
+        "{c}"
+    );
 }
 
 #[test]
 fn fields_require_an_initializer_and_reject_undeducible_values() {
     assert_rejected(
-        "@interface F : NPObject { autotype _x; }\n@end\nint main(void) { return 0; }",
-        "'autotype' requires an initializer to deduce a type",
+        "@interface F : NPObject { auto _x; }\n@end\nint main(void) { return 0; }",
+        "'auto' requires an initializer to deduce a type",
     );
     assert_rejected(
-        "@interface F : NPObject { autotype _x = nil; }\n@end\nint main(void) { return 0; }",
+        "@interface F : NPObject { auto _x = nil; }\n@end\nint main(void) { return 0; }",
         "cannot deduce a type from this initializer",
     );
     // The class header anchor is the ivar itself, not the opening brace.
     let mut pipeline = Pipeline::new();
     let diags = pipeline.analyze(
-        "@interface F : NPObject {\n    autotype _x;\n}\n@end\nint main(void) { return 0; }",
+        "@interface F : NPObject {\n    auto _x;\n}\n@end\nint main(void) { return 0; }",
         "field_diag.tuzo",
     );
     let diag = diags
         .iter()
         .find(|d| d.message.contains("requires an initializer"))
         .expect("ivar diagnostic");
-    assert_eq!(diag.line, 2, "diagnostic must sit on the ivar line: {diag:?}");
+    assert_eq!(
+        diag.line, 2,
+        "diagnostic must sit on the ivar line: {diag:?}"
+    );
 }
 
 #[test]
@@ -404,19 +521,23 @@ fn deduced_field_type_is_visible_to_method_return_inference() {
     // marker and reports "no resolved type".
     let c = rewrite(
         "@interface Counter : NPObject {\n\
-             autotype _value = 0;\n\
+             auto _value = 0;\n\
          }\n\
-         - (autotype)value;\n\
+         - (auto)value;\n\
          @end\n\
          @implementation Counter\n\
-         - (autotype)value { return _value; }\n\
+         - (auto)value { return _value; }\n\
          @end\n\
          int main(void) { return [[Counter alloc] value]; }",
     );
     assert!(c.contains("int _value;"), "{c}");
-    assert!(c.contains("int (*value)(NPObject *, SEL);"), "{c}");
+    assert!(c.contains("int (*value)(NPObject *, tuzo_SEL);"), "{c}");
     assert!(c.contains("Counter__tuzo_init_instance"), "{c}");
-    assert!(!c.contains("autotype"), "{c}");
+    assert!(
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
+        "{c}"
+    );
 }
 
 #[test]
@@ -428,19 +549,19 @@ fn failed_field_deduction_is_reported_once_at_the_definition() {
     let mut pipeline = Pipeline::new();
     let diags = pipeline.analyze(
         "@interface Counter : NPObject {\n\
-             autotype _value;\n\
+             auto _value;\n\
          }\n\
-         - (autotype)value;\n\
+         - (auto)value;\n\
          @end\n\
          @implementation Counter\n\
-         - (autotype)value { return _value; }\n\
+         - (auto)value { return _value; }\n\
          @end\n\
          int main(void) { return 0; }",
         "cascade.tuzo",
     );
     let errors: Vec<_> = diags
         .iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .collect();
     assert!(
         errors
@@ -463,14 +584,18 @@ fn failed_field_deduction_is_reported_once_at_the_definition() {
 }
 
 #[test]
-fn static_fields_deduce_but_file_scope_globals_do_not() {
+fn static_fields_deduce() {
     let c = rewrite(
         "@interface F : NPObject\n@end\n\
-         @implementation F\nstatic autotype s = 2.5;\n@end\n\
+         @implementation F\nstatic auto s = 2.5;\n@end\n\
          int main(void) { return (int)s; }",
     );
     assert!(c.contains("static double s = 2.5;"), "{c}");
-    assert!(!c.contains("autotype"), "{c}");
+    assert!(
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
+        "{c}"
+    );
 }
 
 #[test]
@@ -480,7 +605,7 @@ fn autotype_stays_an_ordinary_identifier() {
     assert_accepted("int main(void) { int autotype = 5; return autotype - 5; }");
     assert_accepted("int f(int autotype) { return autotype; }");
     assert_accepted("struct S { int autotype; }; int main(void) { return 0; }");
-    // A typedef shadows the marker: `autotype x` is a plain declaration of the
+    // A typedef shadows the marker: `auto x` is a plain declaration of the
     // alias type, so the spelling survives as an ordinary C type name.
     let c = rewrite("typedef int autotype; int main(void) { autotype x = 5; return x - 5; }");
     assert!(c.contains("typedef int autotype;"), "{c}");
@@ -491,7 +616,11 @@ fn autotype_stays_an_ordinary_identifier() {
 fn c_auto_storage_class_is_unchanged() {
     let c = rewrite("int main(void) { auto int x = 5; return x - 5; }");
     assert!(c.contains("int x = 5;"), "{c}");
-    assert!(!c.contains("autotype"), "{c}");
+    assert!(
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
+        "{c}"
+    );
 }
 
 #[test]
@@ -500,25 +629,29 @@ fn deduction_is_local_and_scopes_nest() {
         "int main(void) {\n\
          int x = 1;\n\
          {\n\
-             autotype x = 2.5;\n\
-             if (x > 1) { autotype y = x + 1; if (y < 1) { return 1; } }\n\
+             auto x = 2.5;\n\
+             if (x > 1) { auto y = x + 1; if (y < 1) { return 1; } }\n\
          }\n\
          return x - 1;\n\
          }",
     );
     // `for` initialization declarations are block-scope declarations.
-    let c = rewrite("int main(void) { for (autotype i = 0; i < 3; i++) { } return 0; }");
+    let c = rewrite("int main(void) { for (auto i = 0; i < 3; i++) { } return 0; }");
     assert!(c.contains("int i = 0;"), "{c}");
 }
 
 #[test]
 fn no_checker_still_resolves_and_rejects() {
     let c = rewrite_with(
-        "int main(void) { autotype b = ^int(int v) { return v; }; return b(1) - 1; }",
+        "int main(void) { auto b = ^int(int v) { return v; }; return b(1) - 1; }",
         &["-fno-checker"],
     );
     assert!(c.contains("int (^b)(int) = "), "{c}");
-    assert!(!c.contains("autotype"), "{c}");
+    assert!(
+        !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+            .any(|word| word == "auto"),
+        "{c}"
+    );
 
     // An undeducible type is never emitted as a placeholder: the CLI refuses
     // the file even with the checker off.
@@ -527,7 +660,7 @@ fn no_checker_still_resolves_and_rejects() {
     std::fs::create_dir_all(&dir).unwrap();
     let tuzo = dir.join(format!("case{n}_nil.tuzo"));
     let c_path = dir.join(format!("case{n}_nil.c"));
-    std::fs::write(&tuzo, "int main(void) { autotype x = nil; return 0; }").unwrap();
+    std::fs::write(&tuzo, "int main(void) { auto x = nil; return 0; }").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
         .args([
             "-fno-checker",
@@ -551,8 +684,8 @@ fn no_checker_still_resolves_and_rejects() {
 #[test]
 fn c23_bitint_and_nullptr_deduce_their_own_types() {
     let c = rewrite_with(
-        "int main(void) { _BitInt(8) v = 5; autotype x = v; \
-         autotype n = nullptr; return (int)x + (n == nullptr); }",
+        "int main(void) { _BitInt(8) v = 5; auto x = v; \
+         auto n = nullptr; return (int)x + (n == nullptr); }",
         &["-std=c23"],
     );
     assert!(c.contains("_BitInt(8) x = v;"), "{c}");
@@ -562,7 +695,7 @@ fn c23_bitint_and_nullptr_deduce_their_own_types() {
     // The deduced type is `nullptr_t`, not a pointer or integer: scalar
     // initialization is rejected with the C23 wording.
     let messages = analyze_errors(
-        "int main(void) { autotype n = nullptr; int x = n; return x; }",
+        "int main(void) { auto n = nullptr; int x = n; return x; }",
         true,
     );
     assert!(

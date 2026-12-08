@@ -1,0 +1,17 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+@import GameEngine.Gameplay;
+
+int main(void) {
+    Game::Player *player = [[Game::Player alloc] init];
+    player->health = Game::startingHealth();
+    int health = [player healthValue];
+    int bonus = Game::Scoring::bonus();
+    int score = Game::calculateScore(health);
+    int sum = Game::golden_c_add(20, 22);
+    int callback = Game::golden_c_callback();
+
+    printf("health=%d bonus=%d score=%d\n", health, bonus, score);
+    printf("C add=%d C callback=%d\n", sum, callback);
+    return health != 40 || bonus != 2 || score != 42 || sum != 42 || callback != 42;
+}

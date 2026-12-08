@@ -128,7 +128,7 @@ static void trim_leading(const char **p) {
         return len;
     }
 
-@endnamespace // @namespace TOML
+@endns // @namespace TOML
 
 // ── @implementation: value types ────────────────────────────────────────────
 
@@ -262,7 +262,7 @@ static void trim_leading(const char **p) {
 
     @end
 
-@endnamespace // @namespace TOML
+@endns // @namespace TOML
 
 // ── @implementation: Table ──────────────────────────────────────────────────
 
@@ -380,7 +380,7 @@ static void trim_leading(const char **p) {
 
     @end
 
-@endnamespace // @namespace TOML
+@endns // @namespace TOML
 
 // ── @implementation: Parser ─────────────────────────────────────────────────
 
@@ -937,7 +937,7 @@ static void trim_leading(const char **p) {
     static int emit_value(id val, int isArrayElement, char *buf, int size) {
         int pos = 0;
         if ([val isKindOf:[String class]]) {
-            const char *s = [val value];
+            const char *s = [(String *)val value];
             if (strchr(s, '\n') || strlen(s) > 80) {
                 buf[pos++] = '"';
                 buf[pos++] = '"';
@@ -959,43 +959,24 @@ static void trim_leading(const char **p) {
                 buf[pos++] = '"';
                 buf[pos] = '\0';
             } else {
-                int needQuotes = 1;
+                buf[pos++] = '"';
+                buf[pos] = '\0';
                 for (const char *c = s; *c; c++) {
-                    if (!isalnum(*c) && *c != '_' && *c != '-' && *c != '.' && *c != '/') {
-                        needQuotes = 1;
-                        break;
+                    if ((*c == '"' || *c == '\\') && pos < size-1) {
+                        buf[pos++] = '\\';
+                        buf[pos] = '\0';
                     }
-                    needQuotes = 0;
-                }
-                if (needQuotes) {
-                    buf[pos++] = '"';
-                    buf[pos] = '\0';
-                    for (const char *c = s; *c; c++) {
-                        if (*c == '"' || *c == '\\') {
-                            if (pos < size-1) {
-                                buf[pos++] = '\\';
-                                buf[pos] = '\0';
-                            }
-                        }
-                        if (pos < size-1) {
-                            buf[pos++] = *c;
-                            buf[pos] = '\0';
-                        }
-                    }
-                    buf[pos++] = '"';
-                    buf[pos] = '\0';
-                } else {
-                    for (const char *c = s; *c; c++) {
-                        if (pos < size-1) {
-                            buf[pos++] = *c;
-                            buf[pos] = '\0';
-                        }
+                    if (pos < size-1) {
+                        buf[pos++] = *c;
+                        buf[pos] = '\0';
                     }
                 }
+                buf[pos++] = '"';
+                buf[pos] = '\0';
             }
         } else if ([val isKindOf:[Integer class]]) {
             char tmp[32];
-            snprintf(tmp, sizeof(tmp), "%lld", [val value]);
+            snprintf(tmp, sizeof(tmp), "%lld", [(Integer *)val value]);
             for (char *c = tmp; *c; c++) {
                 if (pos < size-1) {
                     buf[pos++] = *c;
@@ -1004,7 +985,7 @@ static void trim_leading(const char **p) {
             }
         } else if ([val isKindOf:[Float class]]) {
             char tmp[32];
-            snprintf(tmp, sizeof(tmp), "%g", [val value]);
+            snprintf(tmp, sizeof(tmp), "%g", [(Float *)val value]);
             for (char *c = tmp; *c; c++) {
                 if (pos < size-1) {
                     buf[pos++] = *c;
@@ -1012,7 +993,7 @@ static void trim_leading(const char **p) {
                 }
             }
         } else if ([val isKindOf:[Bool class]]) {
-            const char *s = [val value] ? "true" : "false";
+            const char *s = [(Bool *)val value] ? "true" : "false";
             for (const char *c = s; *c; c++) {
                 if (pos < size-1) {
                     buf[pos++] = *c;
@@ -1075,7 +1056,7 @@ static void trim_leading(const char **p) {
 
     @end
 
-@endnamespace // @namespace TOML
+@endns // @namespace TOML
 
 // ── @implementation: Editor ─────────────────────────────────────────────────
 
@@ -1376,7 +1357,7 @@ static void trim_leading(const char **p) {
 
     @end
 
-@endnamespace // @namespace TOML
+@endns // @namespace TOML
 
 // ── Buffer<T> + Watcher ─────────────────────────────────────────────────────
 

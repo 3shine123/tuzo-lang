@@ -58,6 +58,7 @@ pub enum TokenKind {
     RParen,
     Arrow,
     Ellipsis,
+    HalfOpenRange,
 
     // Compound operators
     PlusAssign,
@@ -127,8 +128,11 @@ pub enum KeywordKind {
     AtPrivate,
     AtDefs,
     AtNamespace,
-    AtEndNamespace,
+    AtEndNs,
     AtUsing,
+    AtModule,
+    AtImport,
+    AtExport,
     AtNoArc,
     AtReadwrite,
     AtReadonly,
@@ -322,6 +326,7 @@ impl fmt::Display for TokenKind {
             TokenKind::RParen => write!(f, "')'"),
             TokenKind::Arrow => write!(f, "'->'"),
             TokenKind::Ellipsis => write!(f, "'...'"),
+            TokenKind::HalfOpenRange => write!(f, "'..<'"),
             TokenKind::PlusAssign => write!(f, "'+='"),
             TokenKind::MinusAssign => write!(f, "'-='"),
             TokenKind::StarAssign => write!(f, "'*='"),

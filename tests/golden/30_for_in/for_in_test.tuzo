@@ -27,6 +27,36 @@ int main() {
             hits = hits + 1;
         }
         printf("empty hits: %d\n", hits);
+
+        int x = 4;
+        int closed = 0;
+        for (int i in 1...x) {
+            closed = closed * 10 + i;
+        }
+        int half_open = 0;
+        for (int i in 1..<x) {
+            half_open = half_open * 10 + i;
+        }
+        printf("ranges: %d %d\n", closed, half_open);
+        if (closed != 1234 || half_open != 123) return 1;
+
+        int boxed = 0;
+        for (NPObject *item in [NPStride from:1 to:7 by:2]) {
+            boxed = boxed * 10 + (int)[(NPNumber *)item longLongValue];
+        }
+        int scalar = 0;
+        for (int i in [NPStride from:6 through:0 by:-2]) {
+            scalar = scalar * 10 + i;
+        }
+        int last = 9;
+        for (last in [NPStride from:1 through:6 by:2]) {
+            last += 10;
+        }
+        for (last in [NPStride from:0 to:0 by:1]) {
+            return 2;
+        }
+        printf("stride: %d %d %d\n", boxed, scalar, last);
+        if (boxed != 135 || scalar != 6420 || last != 15) return 3;
     }
     printf("for-in done\n");
     return 0;

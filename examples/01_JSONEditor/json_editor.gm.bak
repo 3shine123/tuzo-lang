@@ -322,7 +322,7 @@ static int read_line(char *buf, int size) {
         }
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 // ============================================================================
 // Parser — C helpers + implementation
@@ -511,7 +511,7 @@ static int read_line(char *buf, int size) {
         }
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 // ============================================================================
 // Category + Editor
@@ -876,7 +876,7 @@ static int read_line(char *buf, int size) {
         - (void)cmdQuit { printf("  Bye!\n"); _running = NO; }
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 // ============================================================================
 // 泛型 Buffer<T>

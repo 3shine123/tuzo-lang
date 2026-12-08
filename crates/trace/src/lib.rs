@@ -18,14 +18,12 @@
 //! increased → green, decreased (still alive) → blue, freed (reached 0) →
 //! cyan, error (over-released / leak) → red, first print / unchanged → plain.
 
+use ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstStmtKind, AstUnit};
+use cfg::cfg_build;
+use cst::source_map::SourceMap;
+use cst::{CstParam, CstType, TypePrim};
 use std::collections::HashMap;
 use std::collections::{HashSet, VecDeque};
-use tuzo_ast::{
-    AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstStmtKind, AstUnit,
-};
-use tuzo_cfg::cfg_build;
-use tuzo_cst::source_map::SourceMap;
-use tuzo_cst::{CstParam, CstType, TypePrim};
 
 const GREEN: &str = "\x1b[32m";
 const BLUE: &str = "\x1b[34m";
@@ -1425,8 +1423,8 @@ fn is_obj_cst_type(t: Option<&CstType>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tuzo_ast::{AstDeclKind, AstExprKind, AstStmtKind};
-    use tuzo_cst::{CstParam, CstType, TypePrim};
+    use ast::{AstDeclKind, AstExprKind, AstStmtKind};
+    use cst::{CstParam, CstType, TypePrim};
 
     fn var_ref(name: &str) -> AstExpr {
         AstExpr {
@@ -1539,6 +1537,9 @@ mod tests {
             line: 1,
             col: 1,
             data: AstDeclData::Function {
+                param_array_bounds: Vec::new(),
+                is_inline: false,
+                is_extern: false,
                 func_sym: None,
                 return_type: None,
                 params: None,
@@ -1778,6 +1779,7 @@ mod tests {
                     par_type: Some(Box::new(t)),
                     name: Some("e".to_string()),
                     external_name: None,
+                    is_register: false,
                     next: None,
                     attributes: vec![],
                     std_attributes: Vec::new(),

@@ -7,14 +7,14 @@
 //! compiler synthesized it) — resolving it through `SourceMap::span_from_node`
 //! yields a zero-width span rather than a bogus range.
 
-use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
-use tuzo_binder::Binder;
-use tuzo_cst::TranslationUnit;
+use ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
+use binder::Binder;
+use cst::TranslationUnit;
+use symbol::SymbolTable;
 use tuzo_elaborator::Elaborator;
-use tuzo_symbol::SymbolTable;
 
 fn elaborate(src: &str) -> AstUnit {
-    let mut p = tuzo_parser::Parser::new(src);
+    let mut p = parser::Parser::new(src);
     let mut tu: TranslationUnit = p.parse_translation_unit().expect("parse");
     let mut binder = Binder::new(SymbolTable::new());
     assert_eq!(binder.bind(&mut tu), 0, "bind failed");
@@ -80,7 +80,7 @@ fn elaboration_copies_the_cst_extent_onto_the_ast() {
         AstStmtData::Compound(stmts) => {
             assert_eq!(stmts.len(), 1);
             let if_stmt = &stmts[0];
-            assert_eq!(if_stmt.kind, tuzo_ast::AstStmtKind::If);
+            assert_eq!(if_stmt.kind, ast::AstStmtKind::If);
             assert_eq!(extent_stmt(if_stmt), (3, 5, 5, 6), "the whole `if`");
         }
         other => panic!("expected a compound body: {other:?}"),
@@ -151,14 +151,14 @@ fn a_using_does_not_rename_the_declarations_around_it() {
 @namespace A
     @interface Player : tuzo_root
     @end
-@endnamespace
+@endns
 
 @using A::Player;
 
 @namespace B
     @interface Player : tuzo_root
     @end
-@endnamespace
+@endns
 ";
     let unit = elaborate(src);
     let names: Vec<&str> = unit
@@ -178,7 +178,7 @@ fn a_namespace_block_is_recorded_with_its_extent() {
     // Flattening lifts a namespace's members to the top level under their
     // qualified name (C has no namespaces), which leaves the block itself with
     // no node to point at. It is kept in `AstUnit::namespaces` instead — with
-    // the extent of the whole block, `@namespace` through `@endnamespace` — for
+    // the extent of the whole block, `@namespace` through `@endns` — for
     // the editor's outline and go-to-definition on a namespace name.
     let src = "\
 @namespace Game
@@ -186,8 +186,8 @@ fn a_namespace_block_is_recorded_with_its_extent() {
         @interface Player : tuzo_root
         - (void)deep;
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 int g(void) { return 0; }
 ";
@@ -200,7 +200,7 @@ int g(void) { return 0; }
         .collect();
     assert_eq!(
         recorded,
-        vec![("Game", (1, 1, 7, 14)), ("Game::Entities", (2, 5, 6, 18)),],
+        vec![("Game", (1, 1, 7, 7)), ("Game::Entities", (2, 5, 6, 11)),],
         "source order, outer first, each block's own extent"
     );
 
@@ -222,7 +222,7 @@ fn a_using_declaration_is_recorded_with_its_extent() {
 @namespace Game
     @interface Player : tuzo_root
     @end
-@endnamespace
+@endns
 
 @using Game::Player;
 @using Alias = Game::Player;

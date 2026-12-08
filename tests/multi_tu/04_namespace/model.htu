@@ -19,6 +19,6 @@
 
     @interface Origin : Point
     @end
-@endnamespace
+@endns
 
 int GeoHelper(void);

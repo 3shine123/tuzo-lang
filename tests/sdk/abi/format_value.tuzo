@@ -1,0 +1,10 @@
+#include <stdarg.h>
+#include <stdio.h>
+
+int sdk_format(char *buffer, size_t capacity, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int result = vsnprintf(buffer, capacity, format, args);
+    va_end(args);
+    return result;
+}

@@ -20,7 +20,7 @@ fn c23_errors(src: &str) -> Vec<String> {
     c23_pipeline()
         .analyze(src, "c23_nullptr.tuzo")
         .into_iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message)
         .collect()
 }
@@ -90,7 +90,7 @@ fn c17_dialect_does_not_accept_nullptr() {
             "c17.tuzo",
         )
         .into_iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message)
         .collect::<Vec<_>>();
     assert!(

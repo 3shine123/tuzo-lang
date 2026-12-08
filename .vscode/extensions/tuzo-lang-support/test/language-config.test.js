@@ -127,11 +127,11 @@ check('braces, parens and method headers still increase the indent', () => {
   assert.ok(!increase.test('+ (instancetype)alloc'));
 });
 
-check('@end keeps the indent it inherited; @endnamespace closes the block', () => {
+check('@end keeps the indent it inherited; @endns closes the block', () => {
   assert.ok(!decrease.test('@end'));
   assert.ok(!decrease.test('    @end'));
-  assert.ok(decrease.test('@endnamespace'));
-  assert.ok(decrease.test('    @endnamespace'));
+  assert.ok(decrease.test('@endns'));
+  assert.ok(decrease.test('    @endns'));
   assert.ok(decrease.test('}'));
   assert.ok(decrease.test(')'));
 });
@@ -186,7 +186,7 @@ check('@namespace indents everything inside it exactly once', () => {
       '@interface Other : tuzo_root',
       '- (void)x;',
       '@end',
-      '@endnamespace',
+      '@endns',
     ]),
     [
       '@namespace Board',
@@ -200,7 +200,7 @@ check('@namespace indents everything inside it exactly once', () => {
       '    @interface Other : tuzo_root',
       '    - (void)x;',
       '    @end',
-      '@endnamespace',
+      '@endns',
     ]
   );
 });

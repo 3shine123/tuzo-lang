@@ -1,0 +1,21 @@
+name: macOS SDK acceptance
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show && xcrun --sdk macosx --show-sdk-path
+      - run: cargo build --locked -p tuzoc
+      - run: ./test_all.sh -j8
+      - run: ./tests/multi_tu/run_multi_tu.sh
+      - run: ./tests/eh_matrix/run_eh_matrix.sh
+      - run: ./tests/eh_diff/run_eh_diff.sh
+      - run: ./tests/arc_order/run_arc_order.sh
+      - run: ./tests/arc_intern/run_arc_intern_test.sh

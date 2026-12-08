@@ -29,10 +29,10 @@ use std::io::{BufRead, Write};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use cst::diagnostic::{Diagnostic, Severity};
+use cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
 use serde_json::{json, Value};
-use tuzo_cst::diagnostic::{Diagnostic, Severity};
-use tuzo_cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
-use tuzoc::pipeline::Pipeline;
+use tuzoc::pipeline::{Pipeline, SourceDialect};
 
 use crate::index::{typed_name_at, typed_name_range, Resolved};
 
@@ -195,6 +195,10 @@ pub struct AnalysisOptions {
     /// C23 dialect (`_BitInt`, view attributes) — on by default, matching
     /// tuzoc; `-std=c17` opts back into the C17-compatible front end.
     pub c23: bool,
+    pub source_dialect: SourceDialect,
+    pub pure_c: Option<bool>,
+    pub freestanding: bool,
+    pub tuir_backend: Option<String>,
 }
 
 impl Default for AnalysisOptions {
@@ -207,6 +211,10 @@ impl Default for AnalysisOptions {
             no_inlay_hints: false,
             eh_checked: tuzoc::pipeline::DEFAULT_EH_CHECKED,
             c23: true,
+            source_dialect: SourceDialect::C23,
+            pure_c: None,
+            freestanding: false,
+            tuir_backend: None,
         }
     }
 }
@@ -244,8 +252,12 @@ pub fn apply_flags(
             index += 1;
             continue;
         }
-        match arg.trim_start_matches('-') {
-            "I" | "include" => {
+        let flag = arg.trim_start_matches('-');
+        let (name, inline) = flag
+            .split_once('=')
+            .map_or((flag, None), |(name, value)| (name, Some(value)));
+        match name {
+            "I" | "include" if inline.is_none() => {
                 if let Some(dir) = value(index) {
                     options.search_dirs.push(resolve(dir));
                     index += 2;
@@ -259,6 +271,26 @@ pub fn apply_flags(
                     continue;
                 }
             }
+            "pipeline" | "tuir-backend" | "x" if arg.starts_with('-') => {
+                if let Some(setting) = inline.or_else(|| value(index)) {
+                    match (name, setting) {
+                        ("pipeline", "legacy") => options.tuir_backend = Some("legacy".into()),
+                        ("pipeline", "tuir") if options.tuir_backend.as_deref() != Some("c") => {
+                            options.tuir_backend = Some("llvm".into());
+                        }
+                        ("tuir-backend", "c" | "llvm") => {
+                            options.tuir_backend = Some(setting.into())
+                        }
+                        ("x", "c" | "tuzo") => options.pure_c = Some(setting == "c"),
+                        _ => {}
+                    }
+                    index += if inline.is_some() { 1 } else { 2 };
+                    continue;
+                }
+            }
+            "emit-c" => options.tuir_backend = Some("c".into()),
+            "rewrite-tuzo" => options.tuir_backend = Some("legacy".into()),
+            "ffreestanding" => options.freestanding = true,
             "o" => {
                 // An output path takes a value; skip it so it is not read as
                 // anything else.
@@ -283,8 +315,9 @@ pub fn apply_flags(
                     // Joined form, the usual spelling in a flags file. An
                     // unknown value changes nothing — tuzoc itself diagnoses
                     // it, and the editor must not silently pick a dialect.
-                    if let Some(c23) = dialect_choice(dialect) {
-                        options.c23 = c23;
+                    if let Some(dialect) = SourceDialect::from_flag(dialect) {
+                        options.source_dialect = dialect;
+                        options.c23 = dialect == SourceDialect::C23;
                     }
                 }
                 // Any other flag, and any bare word (a file name), is not
@@ -292,17 +325,6 @@ pub fn apply_flags(
             }
         }
         index += 1;
-    }
-}
-
-/// Which front end a `-std` value selects: `Some(true)` for the C23 family,
-/// `Some(false)` for the C17 family, `None` for anything else (tuzoc
-/// diagnoses it; the editor leaves the default untouched).
-fn dialect_choice(value: &str) -> Option<bool> {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "c23" | "c2x" | "gnu23" | "gnu2x" => Some(true),
-        "c17" | "c18" | "gnu17" | "gnu18" => Some(false),
-        _ => None,
     }
 }
 
@@ -368,16 +390,69 @@ pub fn analyze_for_editor(
 ) -> AnalyzedDocument {
     let mut pipeline = Pipeline::new();
     pipeline.search_dirs = search_dirs_for(path, &options.search_dirs);
-    pipeline.no_arc = options.no_arc;
+    let backend = match options.tuir_backend.as_deref() {
+        Some("legacy") => None,
+        Some(backend) => Some(backend),
+        None => Some("llvm"),
+    };
+    pipeline.pure_c = options.pure_c.unwrap_or(false);
+    pipeline.no_arc = options.no_arc || pipeline.pure_c;
     pipeline.no_checker = options.no_checker;
-    pipeline.eh_checked = options.eh_checked;
+    pipeline.no_libc = options.freestanding;
+    pipeline.eh_checked = options.eh_checked && backend != Some("c");
+    pipeline.ordered_c_macros = backend.is_some();
+    pipeline.llvm_constexpr_enums = backend == Some("llvm");
+    pipeline.llvm_auto_for_in = backend == Some("llvm");
+    pipeline.llvm_strong_ivar_arc = backend == Some("llvm");
+    if pipeline.ordered_c_macros {
+        pipeline.c_cc = vec!["clang".into()];
+    }
     pipeline.c23 = options.c23;
+    pipeline.source_dialect = options.source_dialect;
     // The editor shows the `-Wall` family the way clangd does — an unused
     // variable has to be visible while you type, so there is no flag to pass.
     // This is the editor's own choice, not a compiler default: `tuzoc` on the
     // command line stays silent without `-Wall`.
     pipeline.wall = true;
-    let analysis = pipeline.analyze_document(text, path);
+    let analysis = pipeline.analyze_document_with_module_sources(text, path, text_of);
+    let mut backend_diagnostics = Vec::new();
+    if let Some(ast) = &analysis.ast {
+        let map = &analysis.source_map;
+        backend_diagnostics = tuzoc::pipeline::syntax_backend_diagnostics(ast, map, backend);
+        if let Some(backend) = backend.filter(|_| options.tuir_backend.is_some()) {
+            if !analysis
+                .diagnostics
+                .iter()
+                .chain(&backend_diagnostics)
+                .any(|diagnostic| diagnostic.severity == Severity::Error)
+            {
+                let object_options = tuir_builder::ObjectOptions {
+                    checked_eh: pipeline.eh_checked,
+                    uses_checked_eh_runtime: pipeline.eh_checked
+                        && tuzoc::pipeline::uses_checked_runtime(ast),
+                    local_arc: !options.no_arc && backend == "llvm",
+                    emit_c: backend == "c",
+                    freestanding: options.freestanding,
+                    slots: None,
+                    public_methods: tuzoc::pipeline::collect_public_methods(ast, path, map),
+                    owned_classes: tuzoc::pipeline::collect_owned_classes(ast, path, map),
+                };
+                if let Err(errors) = tuir_builder::build_module_with_header_map(
+                    ast,
+                    map,
+                    analysis.header_source_map.as_ref(),
+                    &object_options,
+                    analysis.header_ast.as_ref(),
+                    &analysis.header_macros,
+                    options.c23,
+                ) {
+                    backend_diagnostics.extend(errors.into_iter().map(|error| {
+                        Diagnostic::error(&error.file, error.line, error.column, error.message)
+                    }));
+                }
+            }
+        }
+    }
 
     // Positions of imported files resolve from the open buffers or from disk —
     // a header the editor never opened still has to project its own columns.
@@ -394,16 +469,34 @@ pub fn analyze_for_editor(
     let mut diagnostics: Vec<Value> = analysis
         .diagnostics
         .iter()
+        .chain(backend_diagnostics.iter())
         .map(|d| diagnostic_to_json(d, path, text, &analysis.source_map, &resolve))
         .collect();
     // The index is built from the same AST the diagnostics came from, so a
     // request never re-runs the front end; a document whose front end failed
     // simply has no symbols to offer.
     let mut index = match &analysis.ast {
-        Some(ast) => SymbolIndex::build(ast, &analysis.source_map, &resolve, path),
+        Some(ast) => SymbolIndex::build_with_for_in(
+            ast,
+            &analysis.source_map,
+            &resolve,
+            path,
+            &analysis.inlay_suppression.for_in_bindings,
+        ),
         None => SymbolIndex::default(),
     };
-    // `autotype` leaves no trace in the AST (the marker is replaced by the
+    index.module_search_root = analysis.module_search_root;
+    index.attach_block_end_hints(analysis.block_ends, &analysis.source_map, text, path);
+    index.attach_inlay_suppression(
+        &analysis.inlay_suppression.for_headers,
+        &analysis.inlay_suppression.subscripts,
+        &analysis.inlay_suppression.for_in_tokens,
+        &analysis.inlay_suppression.for_in_completion,
+        &analysis.source_map,
+        text,
+        path,
+    );
+    // `auto` leaves no trace in the AST (the marker is replaced by the
     // deduced type), so the resolution pass' name spans are the only record of
     // which declarators get the editor's `*` inlay.
     index.attach_autotype_pointer_hints(
@@ -948,6 +1041,8 @@ impl Server {
                 let position = request_position(message);
                 let uri = request_uri(message);
                 let mut hover = Value::Null;
+                let c23 = self.docs.get(uri).map(|doc| doc.path.clone())
+                    .map_or(self.options.c23, |path| self.effective_options(&path).c23);
                 if let (Some(doc), Some(index)) = (self.docs.get(uri), self.indexes.get(uri)) {
                     let text_of = self.text_of();
                     let resolve = |path: &str| text_or_disk(&text_of, path);
@@ -962,7 +1057,12 @@ impl Server {
                     // `[[gnu::packed]]`) there is no declaration to index, so
                     // the attribute itself is the answer.
                     if hover.is_null() {
-                        if let Some(markdown) = attribute_hover_markdown(&doc.text, position) {
+                        if let Some(markdown) = attribute_hover_markdown(&doc.text, position)
+                            .or_else(|| recent_syntax_hover(&doc.text, position, c23))
+                            .or_else(|| index.is_for_in_separator(position).then(|| {
+                                "**`in`**\n\nSeparates a for-in loop binding from the collection or range it iterates. In an inferred binding (`auto`), the collection element or range bounds determine the variable type.".into()
+                            }))
+                        {
                             hover = json!({
                                 "contents": { "kind": "markdown", "value": markdown },
                             });
@@ -973,7 +1073,7 @@ impl Server {
                     // it — answer from the computed layout. It beats a
                     // same-named top-level declaration: inner scope wins, as
                     // in clangd.
-                    if let Some(word) = word_at(&doc.text, position) {
+                    if let Some(word) = word_at(&doc.text, position).filter(|_| hover.is_null()) {
                         if let Some(fref) = index.field_at(&word, position) {
                             if let Some(markdown) =
                                 field_hover_markdown(index, fref, &word, &resolve)
@@ -1072,13 +1172,25 @@ impl Server {
                     // the cursor (that is what made it look like the string
                     // had been split into pieces).
                     if hover.is_null() {
-                        if let Some((range, bytes)) =
+                        if let Some((range, literal)) =
                             index::string_literal_at(&doc.text, position)
                         {
+                            let markdown = match literal {
+                                index::StringLiteral::C { bytes } => string_literal_markdown(bytes),
+                                index::StringLiteral::Object { bytes } => {
+                                    let mut card = format!(
+                                        "**string-literal**\n\nType: NPString *\n\nLiteral content: {bytes} bytes (excluding the terminating NUL)\n"
+                                    );
+                                    if index.is_static_c_format(range) {
+                                        card.push_str("\nThe C backend passes a NUL-terminated static C format string (1 byte for the terminator) without constructing an NPString.\n");
+                                    }
+                                    card
+                                }
+                            };
                             hover = json!({
                                 "contents": {
                                     "kind": "markdown",
-                                    "value": string_literal_markdown(bytes),
+                                    "value": markdown,
                                 },
                                 "range": range_json(range),
                             });
@@ -1143,13 +1255,42 @@ impl Server {
                 // inlayHint handler below).
                 let document = self.docs.get(uri).map(|doc| (doc.path.clone(), doc.text.clone()));
                 let mut prefix = String::new();
+                let mut c23 = self.options.c23;
                 if let Some((path, text)) = document {
+                    let options = self.effective_options(&path);
+                    c23 = options.c23;
+                    if options.pure_c != Some(true) {
+                        let roots = Path::new(&path).parent().into_iter()
+                            .chain(self.indexes.get(uri).and_then(|index| index.module_search_root.as_deref()))
+                            .chain(options.search_dirs.iter().map(Path::new));
+                        if let Some(items) = module_import_completion(&text, position, roots) {
+                            return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
+                        }
+                    }
                     // What has been typed is the prefix — including a namespace
                     // qualifier, so `Game::En` completes to `Game::Enemies` and
                     // a bare `Game::` lists what the namespace holds instead of
                     // every name in the index.
                     prefix = typed_name_at(&text, position).unwrap_or_default();
                     replace = typed_name_range(&text, position);
+                    if "in".starts_with(&prefix) && self.indexes.get(uri)
+                        .is_some_and(|index| index.can_complete_for_in_separator(position))
+                    {
+                        let range = replace.unwrap_or(LspRange { start: position, end: position });
+                        let item = completion_item("in".into(), 14, "for-in separator", Some(range));
+                        return vec![response(id, json!({ "isIncomplete": false, "items": [item] }))];
+                    }
+                    if c23 && SourceFile::lsp_to_offset(&text, position).is_some_and(|offset| {
+                        let start = text[..offset].rfind('\n').map_or(0, |at| at + 1);
+                        embed_option_context(&text[start..offset], offset - start)
+                    }) {
+                        let range = replace.unwrap_or(LspRange { start: position, end: position });
+                        let items: Vec<_> = EMBED_OPTIONS.iter()
+                            .filter(|(name, _)| name.starts_with(&prefix))
+                            .map(|(name, detail)| completion_item((*name).into(), 14, detail, Some(range)))
+                            .collect();
+                        return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
+                    }
                     // Members of the receiver come first: inside a send they are
                     // what the user is looking for, and the global names follow
                     // as a fallback (the same list, deduplicated by label).
@@ -1212,9 +1353,9 @@ impl Server {
                     // `prin` offers `printf` although no line of the buffer
                     // declares it — the headers are the declaration, both the
                     // ones the buffer names and the ones its imports carry.
-                    let dirs = self.effective_options(&path).search_dirs;
-                    let c_table =
-                        crate::cheader::signatures_for(&self.c_headers_for(uri, &text), &dirs);
+                    let c_table = crate::cheader::signatures_for(
+                        &self.c_headers_for(uri, &text), &options.search_dirs,
+                    );
                     for item in c_table.surface(&prefix) {
                         if !entries.iter().any(|(label, _, _)| *label == item.label) {
                             entries.push((item.label, surface_completion_kind(item.kind), item.detail));
@@ -1241,7 +1382,7 @@ impl Server {
                     let line_start = doc.text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
                     doc.text[line_start..offset].contains('[')
                 });
-                let keyword_candidates = tuzo_lexer::keyword_completions(&keyword_prefix);
+                let keyword_candidates = lexer::keyword_completions(&keyword_prefix, c23);
                 if directive_mode {
                     entries.retain(|(label, _, _)| label.starts_with('#'));
                 }
@@ -1326,13 +1467,14 @@ impl Server {
                                             "line": hint.position.line,
                                             "character": hint.position.character,
                                         },
-                                        // LSP InlayHintKind: 1 = Type, 2 = Parameter.
-                                        "kind": hint.kind,
                                         "label": hint.label,
                                     });
-                                    if let Some(padding) = hint.padding {
-                                        wire["paddingLeft"] = json!(padding);
-                                        wire["paddingRight"] = json!(padding);
+                                    if let Some(kind) = hint.kind {
+                                        wire["kind"] = json!(kind);
+                                    }
+                                    if let Some((left, right)) = hint.padding {
+                                        wire["paddingLeft"] = json!(left);
+                                        wire["paddingRight"] = json!(right);
                                     }
                                     wire
                                 })
@@ -1942,7 +2084,7 @@ fn macro_args_at(text: &str, position: LspPosition, word: &str) -> Vec<String> {
 }
 
 /// Builtin type keywords — the card clangd shows for `int`, terse and
-/// factual. C17 6.2.5 spells the type system; ObjC adds the object kinds.
+/// factual. C17 6.2.5 covers C types. Tuzo defines its own object types.
 fn builtin_type_markdown(word: &str) -> Option<String> {
     let (name, desc) = match word {
         "void" => ("void", "no type (C17 6.2.5) — void-returning functions and `void *`"),
@@ -1962,10 +2104,10 @@ fn builtin_type_markdown(word: &str) -> Option<String> {
         "_Bool" => ("_Bool", "boolean type, 1 byte (C99/C23 6.2.5) — `bool` is the C23 keyword spelling"),
         "bool" => ("bool", "boolean type (C23 keyword, 1 byte; `<stdbool.h>` before C23)"),
         "_Complex" => ("_Complex", "complex floating type (C99 6.2.5p11)"),
-        "BOOL" => ("BOOL", "ObjC boolean (4-byte integer)"),
-        "SEL" => ("SEL", "selector — the interned handle of a message name"),
-        "id" => ("id", "object pointer wildcard — any object assigns to it"),
-        "Class" => ("Class", "class-object pointer — the receiver of `+[… alloc]`"),
+        "BOOL" | "tuzo_BOOL" => ("tuzo_BOOL", "Tuzo boolean type, abbreviated as `BOOL`. Its C representation is `_Bool`."),
+        "SEL" => ("SEL", "Tuzo selector value containing a message name and its hash"),
+        "id" => ("id", "Tuzo object pointer — accepts any Tuzo object pointer"),
+        "Class" => ("Class", "Tuzo class-object pointer — the receiver of `+[… alloc]`"),
         "instancetype" => ("instancetype", "the instance type of the method's class (more precise than id)"),
         "self" => ("self", "the current receiver: the instance in an instance method, the class object in a class method"),
         "super" => ("super", "compile-time directive to message the superclass (still self)"),
@@ -1986,7 +2128,7 @@ fn c23_keyword_markdown(word: &str) -> Option<String> {
         "constinit" => ("constinit", "static-storage object initialized at compile time (C23 6.7.1)"),
         "typeof" => ("typeof", "type specifier: the type of the operand expression (C23 6.7.2.5)"),
         "typeof_unqual" => ("typeof_unqual", "`typeof` with top-level qualifiers stripped (C23 6.7.2.5)"),
-        "__typeof_unqual__" => ("__typeof_unqual__", "Clang-compatible spelling of `typeof_unqual`"),
+        "__typeof_unqual" | "__typeof_unqual__" => (word, "Clang-compatible spelling of `typeof_unqual`"),
         "_Generic" => ("_Generic", "generic selection: picks an association by the controlling expression's type (C23 6.5.1.1)"),
         "nullptr" => ("nullptr", "null pointer constant of type `nullptr_t` (C23 6.3.2.3)"),
         "_BitInt" => ("_BitInt", "bit-precise integer type: `_BitInt(N)`, 1 <= N <= `BITINT_MAXWIDTH` (C23 6.2.5)"),
@@ -2007,7 +2149,7 @@ fn c23_keyword_markdown(word: &str) -> Option<String> {
 /// are not declarations and the index has no entry for them, so the card comes
 /// from the attribute table — the same answer clangd gives.
 fn attribute_hover_markdown(text: &str, position: LspPosition) -> Option<String> {
-    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
     let before = &text[line_start..offset];
     let open = before.rfind("[[")?;
@@ -2019,6 +2161,295 @@ fn attribute_hover_markdown(text: &str, position: LspPosition) -> Option<String>
     after.find("]]")?;
     let word = word_at(text, position)?;
     attribute_markdown(&word)
+}
+
+fn module_import_completion<'a>(
+    text: &str,
+    position: LspPosition,
+    roots: impl Iterator<Item = &'a Path>,
+) -> Option<Vec<Value>> {
+    let offset = SourceFile::lsp_to_offset(text, position)?;
+    let start = text[..offset].rfind('\n').map_or(0, |at| at + 1);
+    let after_directive = text[start..offset].trim_start().strip_prefix("@import")?;
+    if !after_directive.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let prefix = after_directive.trim_start();
+    let valid_segment = |segment: &str| {
+        segment.starts_with(|ch: char| ch.is_ascii_alphabetic() || ch == '_')
+            && segment
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    };
+    let (qualifier, partial) = prefix.rsplit_once('.').unwrap_or(("", prefix));
+    if (!qualifier.is_empty() && !qualifier.split('.').all(valid_segment))
+        || (qualifier.is_empty() && prefix.contains('.'))
+        || (!partial.is_empty() && !valid_segment(partial))
+    {
+        return None;
+    }
+    let directory = qualifier.replace('.', "/");
+    let mut candidates = std::collections::BTreeMap::new();
+    for root in roots {
+        let Ok(entries) = std::fs::read_dir(root.join(&directory)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_module = path.extension().is_some_and(|ext| ext == "tuzom") && path.is_file();
+            let (name, kind, detail) = if is_module {
+                (path.file_stem(), 9, "Tuzo module")
+            } else if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                (path.file_name(), 19, "Module directory")
+            } else {
+                continue;
+            };
+            let Some(name) = name.and_then(|name| name.to_str()) else {
+                continue;
+            };
+            if valid_segment(name) && name.starts_with(partial) {
+                let label = if qualifier.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{qualifier}.{name}")
+                };
+                candidates.entry(label).or_insert((kind, detail));
+            }
+        }
+    }
+    let end = offset
+        + text[offset..]
+            .bytes()
+            .take_while(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'_' | b'.'))
+            .count();
+    let range = LspRange {
+        start: SourceFile::offset_to_lsp(text, offset - prefix.len()),
+        end: SourceFile::offset_to_lsp(text, end),
+    };
+    Some(
+        candidates
+            .into_iter()
+            .map(|(label, (kind, detail))| completion_item(label, kind, detail, Some(range)))
+            .collect(),
+    )
+}
+
+const EMBED_OPTIONS: [(&str, &str); 4] = [
+    (
+        "limit",
+        "Sets the maximum number of bytes read from the resource.",
+    ),
+    (
+        "prefix",
+        "Emits these tokens before the bytes of a nonempty resource.",
+    ),
+    (
+        "suffix",
+        "Emits these tokens after the bytes of a nonempty resource.",
+    ),
+    (
+        "if_empty",
+        "Emits these tokens when the resource supplies zero bytes.",
+    ),
+];
+
+fn embed_option_context(line: &str, cursor: usize) -> bool {
+    use lexer::{Lexer, TokenKind};
+
+    let Some(operand) = line
+        .trim_start()
+        .strip_prefix('#')
+        .map(str::trim_start)
+        .and_then(|rest| rest.strip_prefix("embed"))
+        .map(str::trim_start)
+    else {
+        return false;
+    };
+    let delimiter = match operand.as_bytes().first() {
+        Some(b'"') => '"',
+        Some(b'<') => '>',
+        _ => return false,
+    };
+    let Some((_, options)) = operand[1..].split_once(delimiter) else {
+        return false;
+    };
+    let start = line.len() - options.len();
+    let Some(before) = line.get(start..cursor) else {
+        return false;
+    };
+    let mut lexer = Lexer::new(before);
+    let mut depth = 0usize;
+    loop {
+        match lexer.next_token().kind {
+            TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth += 1,
+            TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
+                depth = depth.saturating_sub(1)
+            }
+            TokenKind::Eof => return depth == 0,
+            _ => {}
+        }
+    }
+}
+
+fn recent_syntax_hover(text: &str, position: LspPosition, c23: bool) -> Option<String> {
+    use lexer::{Lexer, TokenKind};
+
+    let offset = SourceFile::lsp_to_offset(text, position)?;
+    let start = text[..offset].rfind('\n').map_or(0, |index| index + 1);
+    let line = text[start..].lines().next()?;
+    let column = offset - start;
+    let end = |token: &lexer::Token| token.end_col - 1;
+    let mut lexer = Lexer::new(line);
+    let head = lexer.next_token();
+    if let Some((directive, body)) = line.trim_start().strip_prefix('#').map(|rest| {
+        let rest = rest.trim_start();
+        let name = rest
+            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+            .next()
+            .unwrap_or("");
+        (name, &rest[name.len()..])
+    }) {
+        if c23 && directive == "embed" {
+            let directive_end = line.len() - body.len();
+            if column < directive_end && column >= line.len() - line.trim_start().len() {
+                return Some("**`#embed`**\n\nC23 directive that expands a binary resource into comma-separated byte values. Use `limit`, `prefix`, `suffix`, and `if_empty` to control the expansion.".into());
+            }
+            let mut tokens = Lexer::new(body);
+            loop {
+                let token = tokens.next_token();
+                if token.kind == TokenKind::Eof {
+                    break;
+                }
+                let start = directive_end + token.start;
+                if !(start..start + token.length).contains(&column)
+                    || !embed_option_context(line, start)
+                {
+                    continue;
+                }
+                let word = token.text(body);
+                let canonical = word
+                    .strip_prefix("__")
+                    .and_then(|name| name.strip_suffix("__"))
+                    .unwrap_or(word);
+                if tokens.next_token().kind == TokenKind::LParen {
+                    if let Some((_, detail)) =
+                        EMBED_OPTIONS.iter().find(|(name, _)| *name == canonical)
+                    {
+                        return Some(format!("**`{word}`**\n\n{detail}"));
+                    }
+                }
+                break;
+            }
+        }
+    }
+    if head.text(line) == "async" && (head.start..end(&head)).contains(&column) {
+        let rest = line.get(end(&head)..)?;
+        if !rest.trim_start().starts_with('^') && index::soft_keyword_token("async", rest).is_some()
+        {
+            return Some("**`async`**\n\nDeclares a function whose result is obtained with `await`. Use `NPTask blockOn:` to enter async code from a synchronous function.".into());
+        }
+    }
+    if matches!(head.text(line), "@module" | "@import" | "@export")
+        && (head.start..end(&head)).contains(&column)
+    {
+        return tuzo_keyword_markdown(head.text(line));
+    }
+    if matches!(head.text(line), "@module" | "@import") {
+        let first = lexer.next_token();
+        if first.kind == TokenKind::Identifier {
+            let mut last_end = end(&first);
+            let mut name = first.text(line).to_string();
+            while lexer.next_token().kind == TokenKind::Dot {
+                let part = lexer.next_token();
+                if part.kind != TokenKind::Identifier {
+                    break;
+                }
+                name.push('.');
+                name.push_str(part.text(line));
+                last_end = end(&part);
+            }
+            if (first.start..last_end).contains(&column) {
+                return Some(format!(
+                    "**module** `{name}`\n\nModule source: `{}.tuzom`",
+                    name.replace('.', "/")
+                ));
+            }
+        }
+    }
+    let mut lexer = Lexer::new(line);
+    let mut previous = lexer.next_token();
+    let mut token = lexer.next_token();
+    while token.kind != TokenKind::Eof {
+        if previous.text(line) == "extern"
+            && token.kind == TokenKind::String
+            && token.text(line) == "C"
+            && (previous.start..=end(&token)).contains(&column)
+        {
+            return Some("**`extern \"C\"`**\n\nGives non-static functions C language linkage. It applies to one declaration or to a block of declarations.".into());
+        }
+        if (token.start..end(&token)).contains(&column) {
+            let word = word_at(text, position)?;
+            let desc = match word.as_str() {
+                "async" if async_method_modifier(line, token.start) =>
+                    "Declares a method whose result is obtained with `await`. Use `NPTask blockOn:` to enter async code from a synchronous function.",
+                "direct" | "final" if method_modifier(line, token.start, &word) => {
+                    if word == "direct" {
+                        "Marks an instance method definition for direct dispatch in the TUIR LLVM pipeline."
+                    } else {
+                        "Marks an instance or class method declaration that subclasses cannot override with the same selector and method kind."
+                    }
+                }
+                _ if line[..token.start].rfind("__attribute").is_some_and(|start| {
+                    let prefix = &line[start..token.start];
+                    prefix.contains('(') && !prefix.contains(')')
+                }) => match word.trim_matches('_') {
+                    "np_returns_retained" => "The function returns an owned (+1) Tuzo object reference. Requires the TUIR LLVM pipeline.",
+                    "np_returns_not_retained" => "The function returns a borrowed (+0) Tuzo object reference. Requires the TUIR LLVM pipeline.",
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            return Some(format!("**`{word}`**\n\n{desc}"));
+        }
+        previous = token;
+        token = lexer.next_token();
+    }
+    None
+}
+
+fn async_method_modifier(line: &str, start: usize) -> bool {
+    let Some(before) = line[..start].trim_start().strip_prefix(['-', '+']) else {
+        return false;
+    };
+    let Some(before) = before.trim_start().strip_prefix('(') else {
+        return false;
+    };
+    matches!(before.trim(), "" | "final")
+        && index::soft_keyword_token("async", &line[start + "async".len()..]).is_some()
+}
+
+pub(crate) fn method_modifier(line: &str, start: usize, word: &str) -> bool {
+    if !matches!(word, "direct" | "final") {
+        return false;
+    }
+    let before = line[..start].trim_start();
+    let after = line[start + word.len()..].trim_start();
+    let Some(return_type) = before
+        .strip_prefix(['-', '+'])
+        .and_then(|rest| rest.trim_start().strip_prefix('('))
+    else {
+        return false;
+    };
+    if word == "final" {
+        return matches!(return_type.trim(), "" | "async")
+            && after.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+    }
+    before
+        .trim_end()
+        .chars()
+        .last()
+        .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_')
+        && (after.is_empty() || after.starts_with([';', '{']))
 }
 
 fn attribute_markdown(word: &str) -> Option<String> {
@@ -2057,12 +2488,15 @@ fn tuzo_keyword_markdown(word: &str) -> Option<String> {
         "@selector" => ("@selector", "compiles a message name into a SEL"),
         "@autoreleasepool" => ("@autoreleasepool", "autoreleasepool scope"),
         "@synchronized" => ("@synchronized", "mutex scope"),
+        "@module" => ("@module", "Declares the dotted name of this `.tuzom` module. Place it before imports and declarations."),
+        "@import" => ("@import", "Makes a named module's exported declarations available. Link the implementation separately and use the declarations' own namespaces to qualify their names."),
+        "@export" => ("@export", "Exposes a non-static function or class interface to importers. On a namespace block it also exports eligible declarations within that block."),
         "@namespace" => ("@namespace", "namespace: declarations inside get a qualified prefix"),
         "@using" => ("@using", "imports a fully-qualified name under a short name"),
         "@public" => ("@public", "ivar visibility: accessible from anywhere"),
         "@private" => ("@private", "ivar visibility: this class only"),
         "@protected" => ("@protected", "ivar visibility: this class and subclasses"),
-        "autotype" => ("autotype", "deduced type: the variable's type comes from its initializer (a compile-time deduction, not `auto`)"),
+        "auto" => ("auto", "With an explicit type, `auto` is a storage-class specifier. In an inferred declaration, the initializer determines the object's type; in Tuzo, return expressions can also determine a function or method's result type."),
         "NPTask" => ("NPTask", "task-handle type — the value `[NPTask spawn:…]` returns and `[NPTask blockOn:…]` waits on"),
         "spawn" => ("+[NPTask spawn:]", "creates a task from an `async` block; the handle is an `NPTask<…> *`"),
         "blockOn" => ("+[NPTask blockOn:]", "runs an `async` block to completion and returns its value — the sync bridge"),
@@ -2233,7 +2667,7 @@ fn field_hover_markdown(
     let mut markdown = format!("**field** `{name}` · in `{kind_word} {}`", fref.struct_name);
     markdown.push_str(&format!("\n\nType: {}", field.type_spelling));
     if field.size > 0 {
-        let mut line = format!("Size: {}", tuzo_layout::field_size_text(field));
+        let mut line = format!("Size: {}", layout::field_size_text(field));
         if field.bit_width.is_none() && field.alignment > 0 {
             line.push_str(&format!(", alignment {} bytes", field.alignment));
         }
@@ -2280,7 +2714,7 @@ fn member_use_markdown(member: &index::MemberUse, name: &str) -> String {
 /// declaration snippet stays, because it is what makes the card recognizable.
 fn hover_markdown_with_layout(
     location: &Location,
-    layout: Option<&tuzo_layout::StructLayout>,
+    layout: Option<&layout::StructLayout>,
     aliased: Option<&String>,
     resolve: &dyn Fn(&str) -> Option<String>,
 ) -> String {
@@ -2292,7 +2726,7 @@ fn hover_markdown_with_layout(
     let mut markdown = format!("**{kind_word}** `{}`", location.name);
     markdown.push_str("\n\n");
     if let Some(l) = layout {
-        markdown.push_str(&tuzo_layout::hover_body(l));
+        markdown.push_str(&layout::hover_body(l));
         markdown.push_str("\n\n");
     } else if let Some(target) = aliased {
         markdown.push_str(&format!("typedef — aliases `{target}`\n\n"));
@@ -2959,6 +3393,54 @@ int use(void) { return add(1, 2); }
         );
     }
 
+    #[test]
+    fn inlays_stay_out_of_loop_headers_and_subscripts() {
+        let mut server = Server::new(AnalysisOptions::default());
+        server.quiet_period = Duration::ZERO;
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/compact-inlays.tuzo");
+        let text = concat!(
+            "int next(int value) { return value; }\n",
+            "int f(int *a, int i) {\n",
+            "    for (i = 0; i < next(3); i++) i++;\n",
+            "    for (i in i..<next(i)) i++;\n",
+            "    for (auto p = a; p != a; p++) next(i);\n",
+            "    return next(a[/* \u{1f642} */ next(a[i++])]) + i;\n",
+            "}\n",
+        );
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "textDocument/inlayHint",
+            "params": { "textDocument": { "uri": uri } },
+        }));
+        let hints = out[0]["result"].as_array().expect("inlay array");
+        let on_line = |line| {
+            hints
+                .iter()
+                .filter(|h| h["position"]["line"] == line)
+                .collect::<Vec<_>>()
+        };
+        for (line, body_start) in [(2, 33), (3, 29)] {
+            let row = on_line(line);
+            assert_eq!(row.iter().filter(|h| h["kind"] == 2).count(), 1, "{row:?}");
+            let types: Vec<_> = row.iter().filter(|h| h["kind"] == 1).collect();
+            assert_eq!(types.len(), 1, "{row:?}");
+            assert!(types[0]["position"]["character"].as_u64().unwrap() >= body_start);
+        }
+        let row = on_line(4);
+        assert_eq!(row.len(), 2, "{row:?}");
+        assert_eq!(row[0]["label"], "value:");
+        assert_eq!(row[1]["label"], " -> int");
+        let row = on_line(5);
+        assert_eq!(row.len(), 2, "{row:?}");
+        assert_eq!(row[0]["label"], "value:");
+        assert_eq!(row[1]["label"], " -> int");
+    }
+
     /// An `@"..."` argument is one literal that starts at the `@`: its hint goes
     /// in front of it, not between the `@` and the quote.
     #[test]
@@ -2992,7 +3474,7 @@ int use(void) { return add(1, 2); }
         );
     }
 
-    /// An `autotype` declarator whose deduced type is a pointer gets the `*`
+    /// An `auto` declarator whose deduced type is a pointer gets the `*`
     /// the author would otherwise write, drawn as a type inlay right before
     /// the declared name — clangd's `auto *p` rendering, for a marker that
     /// `resolve_autotype` erases from the AST. Scalars get none, and a block's
@@ -3003,8 +3485,8 @@ int use(void) { return add(1, 2); }
         server.quiet_period = Duration::ZERO;
         let uri = path_to_uri("/tmp/tuzo_lsp_unit/autotype_star.tuzo");
         let text = "@interface Probe : NPObject {\n\
-                    \x20   autotype _seed = 0;\n\
-                    \x20   autotype _ref = (Probe *)0;\n\
+                    \x20   auto _seed = 0;\n\
+                    \x20   auto _ref = (Probe *)0;\n\
                     }\n\
                     + (instancetype)alloc;\n\
                     - (instancetype)init;\n\
@@ -3013,9 +3495,9 @@ int use(void) { return add(1, 2); }
                     @end\n\
                     \n\
                     int main(void) {\n\
-                    \x20   autotype p = [[Probe alloc] init];\n\
-                    \x20   autotype n = 42;\n\
-                    \x20   autotype blk = ^(void){ return 1; };\n\
+                    \x20   auto p = [[Probe alloc] init];\n\
+                    \x20   auto n = 42;\n\
+                    \x20   auto blk = ^(void){ return 1; };\n\
                     \x20   return 0;\n\
                     }\n";
         server.handle(&json!({
@@ -3037,18 +3519,64 @@ int use(void) { return add(1, 2); }
                 .map(|hint| hint["position"].clone())
                 .collect::<Vec<_>>(),
             vec![
-                json!({"line": 2, "character": 13}),
-                json!({"line": 11, "character": 13}),
+                json!({"line": 2, "character": 9}),
+                json!({"line": 11, "character": 9}),
             ],
             "{hints:?}"
         );
         assert!(stars.iter().all(|hint| hint["kind"] == 1), "{stars:?}");
-        // Glued to the name (`autotype *p`), not spaced away from it.
+        // Glued to the name (`auto *p`), not spaced away from it.
         assert!(
             stars
                 .iter()
                 .all(|hint| hint["paddingLeft"] == false && hint["paddingRight"] == false),
             "{stars:?}"
+        );
+    }
+
+    #[test]
+    fn block_end_hints_follow_written_closers_in_a_recovered_document() {
+        let mut server = Server::new(AnalysisOptions::default());
+        server.quiet_period = Duration::ZERO;
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/block_ends.tuzo");
+        let text = concat!(
+            "@module Example;\n",
+            "@protocol Runnable\n",
+            "/* \u{1f680} */ @end // @endns\n",
+            "@export @namespace Engine\n",
+            "@interface Box<T> : tuzo_root\n",
+            "@end\n",
+            "@implementation Box<T>\n",
+            "@end\n",
+            "@endns\n",
+            "@namespace Unfinished\n",
+            "// @endns\n",
+        );
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint",
+            "params": { "textDocument": { "uri": uri } },
+        }));
+        let actual: Vec<_> = out[0]["result"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|hint| hint.get("kind").is_none())
+            .map(|hint| (&hint["label"], &hint["position"]))
+            .collect();
+        assert_eq!(
+            actual,
+            vec![
+                (&json!("Runnable"), &json!({"line": 2, "character": 13})),
+                (&json!("Box<T>"), &json!({"line": 5, "character": 4})),
+                (&json!("Box<T>"), &json!({"line": 7, "character": 4})),
+                (&json!("Engine"), &json!({"line": 8, "character": 6})),
+            ]
         );
     }
 
@@ -3405,7 +3933,7 @@ int use(void) { return add(1, 2); }
         // shared header changed. It is the files the preprocessor actually
         // read, not a guess from the source text — an import chain two levels
         // deep is covered for free.
-        let dir = std::path::PathBuf::from("/tmp/tuzo_lsp_unit/deps");
+        let dir = std::env::temp_dir().join(format!("tuzo-lsp-deps-{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok();
         let header = dir.join("shared.htu");
         std::fs::write(&header, "typedef int tuzo_lsp_shared_t;\n").ok();
@@ -3436,7 +3964,7 @@ int use(void) { return add(1, 2); }
         // Editing a header must not leave the documents that import it showing
         // diagnostics from the old header text — nothing else would refresh
         // them, since the editor only touched the header.
-        let dir = std::path::PathBuf::from("/tmp/tuzo_lsp_unit/dep_refresh");
+        let dir = std::env::temp_dir().join(format!("tuzo-lsp-dep-refresh-{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok();
         let header = dir.join("shared.htu");
         let main = dir.join("main.tuzo");
@@ -3498,7 +4026,8 @@ int use(void) { return add(1, 2); }
         // another front-end run — but the editor still has to be told the
         // settled state. Deleting the import proves it: a re-run would fail to
         // find the header and report it, the cached result cannot.
-        let dir = std::path::PathBuf::from("/tmp/tuzo_lsp_unit/revert_cache");
+        let dir =
+            std::env::temp_dir().join(format!("tuzo-lsp-revert-cache-{}", std::process::id()));
         std::fs::create_dir_all(&dir).ok();
         let header = dir.join("shared.htu");
         let main = dir.join("main.tuzo");
@@ -3903,7 +4432,7 @@ int helper(int value) { return value; }
 
     #[test]
     fn known_calls_do_not_suppress_unused_locals() {
-        for call in ["printf(\"hello\");", "tuzo_autoreleasepoolPush();"] {
+        for call in ["printf(\"hello\");", "tuzo_autoreleasepool_push();"] {
             let source = format!("#include <stdio.h>\nint main(void) {{\n    int alpha, beta, gamma;\n    {call}\n    return beta;\n}}\n");
             let analyzed = analyze(&source);
             let messages: Vec<_> = analyzed
@@ -4009,7 +4538,7 @@ int helper(int value) { return value; }
 
     #[test]
     fn qualified_free_function_calls_are_checked() {
-        let source = "@namespace TestGeneric\nint hello(int value) { return value; }\n@endnamespace\nint main(void) { TestGeneric::hello(); return 0; }\n";
+        let source = "@namespace TestGeneric\nint hello(int value) { return value; }\n@endns\nint main(void) { TestGeneric::hello(); return 0; }\n";
         let analyzed = analyze(source);
         assert!(
             analyzed.diagnostics.iter().any(|d| d["message"]
@@ -4192,7 +4721,7 @@ int helper(int value) { return value; }
 @interface Player : tuzo_root
 - (void)play;
 @end
-@endnamespace
+@endns
 
 int main(void) {
     Core::Player *p;
@@ -4205,7 +4734,7 @@ int main(void) {
 @interface Max : tuzo_root
 + (int)max:(int)a b:(int)b;
 @end
-@endnamespace
+@endns
 
 int main(void) {
     int result = [Game::Max max:1 b:2];
@@ -4218,19 +4747,19 @@ int main(void) {
 @interface Player : tuzo_root
 - (void)fromA;
 @end
-@endnamespace
+@endns
 
 @namespace B
 @interface Player : tuzo_root
 - (void)fromB;
 @end
-@endnamespace
+@endns
 
 @namespace A::Inner
 @interface Player : tuzo_root
 - (void)deep;
 @end
-@endnamespace
+@endns
 
 int main() {
     A::Player *p;
@@ -4492,19 +5021,19 @@ int useInner(void) {
     Player *p;
     return 0;
 }
-@endnamespace
+@endns
 
 int useOuter(void) {
     Player *q;
     return 0;
 }
-@endnamespace
+@endns
 
 @namespace B
 @interface Player : tuzo_root
 - (void)fromB;
 @end
-@endnamespace
+@endns
 
 int useTop(void) {
     Player *r;
@@ -4562,13 +5091,13 @@ int useTop(void) {
 @interface Player : tuzo_root
 - (void)fromA;
 @end
-@endnamespace
+@endns
 
 @namespace B
 @interface Hero : tuzo_root
 - (void)fromB;
 @end
-@endnamespace
+@endns
 
 @using A::Player;
 @using Alias = B::Hero;
@@ -5152,7 +5681,7 @@ int main(void) { return 0; }
 @implementation Foo
 - (void)bar:(int)x other:(id)y {
     constexpr int n = 1;
-    autotype m = 2;
+    auto m = 2;
     NPTask<int> *t = [NPTask spawn:async ^ int (void) { return n + m; }];
     x = x + 1;
     (void)y;
@@ -5174,10 +5703,7 @@ int main(void) { return 0; }
             Some((9, 0))
         );
         // Tuzo's type spellings read as types, like any other type name.
-        assert_eq!(
-            token_for(src, &tokens, "autotype m", "autotype"),
-            Some((2, 0))
-        );
+        assert_eq!(token_for(src, &tokens, "auto m", "auto"), Some((2, 0)));
         assert_eq!(
             token_for(src, &tokens, "NPTask<int> *t", "NPTask"),
             Some((2, 0))
@@ -5235,6 +5761,432 @@ int main(void) { return 0; }
     }
 
     #[test]
+    fn module_hover_and_open_buffer_exports() {
+        let directory =
+            std::env::temp_dir().join(format!("tuzo-lsp-modules-{}", std::process::id()));
+        let module = directory.join("Tools/Math.tuzom");
+        std::fs::create_dir_all(module.parent().unwrap()).unwrap();
+        std::fs::write(&module, "@module Tools.Math;\n").unwrap();
+        let source =
+            "@module Tools.Math;\n@export @namespace Demo\nextern \"C\" int add(void);\n@endns\n";
+        let client = "@import Tools.Math;\nint main(void) { return Demo::add(); }\n";
+        let mut server = Server::new(AnalysisOptions::default());
+        let module_uri = path_to_uri(module.to_str().unwrap());
+        let client_uri = path_to_uri(directory.join("client.tuzo").to_str().unwrap());
+        for (uri, text) in [(&module_uri, source), (&client_uri, client)] {
+            let result = server.handle(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": { "uri": uri, "text": text, "version": 1, "languageId": "tuzo" } },
+            }));
+            assert!(
+                !result
+                    .iter()
+                    .any(|msg| msg.to_string().contains("undeclared function")),
+                "{result:?}"
+            );
+        }
+        for (uri, text, needle, expected) in [
+            (&module_uri, source, "@module", "dotted name"),
+            (&module_uri, source, "@export", "namespace block"),
+            (&module_uri, source, "extern", "C language linkage"),
+            (&module_uri, source, "C\"", "C language linkage"),
+            (&client_uri, client, "@import", "exported declarations"),
+            (&client_uri, client, "Math", "Tools/Math.tuzom"),
+            (&client_uri, client, "add()", "Math.tuzom"),
+        ] {
+            let result = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "textDocument/hover",
+                "params": { "textDocument": { "uri": uri }, "position": position_json(position(text, needle, 0)) },
+            }));
+            assert!(
+                result[0]["result"]["contents"]["value"]
+                    .as_str()
+                    .is_some_and(|card| card.contains(expected)),
+                "{needle}: {result:?}"
+            );
+        }
+        for (uri, text, directive) in [
+            (&module_uri, source, "@module"),
+            (&client_uri, client, "@import"),
+        ] {
+            let tokens = semantic_token_triples(&server.indexes[uri].semantic_tokens(text));
+            assert_eq!(token_for(text, &tokens, directive, "Tools"), Some((0, 0)));
+            assert_eq!(token_for(text, &tokens, directive, "Math"), Some((0, 0)));
+        }
+        let end = position(client, "Tools.Math", "Tools.Ma".len());
+        let result = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
+            "params": { "textDocument": { "uri": client_uri }, "position": position_json(end) },
+        }));
+        let items = result[0]["result"]["items"].as_array().unwrap();
+        let module_item = items
+            .iter()
+            .find(|item| item["label"] == "Tools.Math")
+            .unwrap();
+        let end = position(client, "Tools.Math", "Tools.Math".len());
+        assert_eq!(
+            module_item["textEdit"],
+            json!({
+                "range": range_json(LspRange { start: position(client, "Tools.Math", 0), end }),
+                "newText": "Tools.Math",
+            })
+        );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn inferred_range_bindings_use_their_loop_scope() {
+        let source = "int probe(void) {\n    long row = 1;\n    for (auto row in row ..< 4) {\n        (void)row;\n        for (int row in 0 ... 1) (void)row;\n        (void)(row + 1);\n    }\n    (void)(row + 2);\n    for (auto hidden in 0 ..< 2) (void)hidden;\n    return 0;\n}\n";
+        let analyzed = analyze_for_editor(
+            "/tmp/lsp_range.tuzo",
+            source,
+            &AnalysisOptions::default(),
+            &|_| None,
+        );
+        assert!(
+            analyzed.diagnostics.is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let index = analyzed.index;
+        for (needle, offset, spelling, definition) in [
+            ("in row", 3, "long", None),
+            ("(void)row;", 6, "long", Some("auto row")),
+            ("1) (void)row;", 9, "int", Some("int row")),
+            ("row + 1", 0, "long", Some("auto row")),
+            ("row + 2", 0, "long", None),
+        ] {
+            let pos = position(source, needle, offset);
+            assert_eq!(
+                index.local_at(pos, "row").unwrap().type_spelling,
+                spelling,
+                "{needle}"
+            );
+            let definitions = index.definitions_at(source, pos);
+            assert_eq!(
+                definitions.first().map(|d| d.range.start),
+                definition.map(|d| position(source, d, d.len() - 3)),
+                "{needle}"
+            );
+        }
+        let inner_use = position(source, "1) (void)row;", 9);
+        assert_eq!(index.complete_locals("row", inner_use)[0].detail, "int");
+        let outside = position(source, "return 0", 0);
+        assert!(index.complete_locals("hidden", outside).is_empty());
+        assert!(index.complete_locals("__tuzo", inner_use).is_empty());
+    }
+
+    #[test]
+    fn for_in_completion_replaces_only_the_separator_prefix() {
+        let uri = "file:///tmp/for_in_completion.tuzo";
+        for (header, needle, typed, expected) in [
+            ("for (auto row ) {}", "row ", 0, true),
+            ("for (auto row i) {}", "row i", 1, true),
+            ("for (int in = 0; in < 3; ++in) {}", "int in", 2, false),
+            ("for (auto row in 0..<2) {}", "row in", 2, false),
+        ] {
+            let text = format!("void f(void) {{ {header} }}");
+            let mut server = Server::new(AnalysisOptions::default());
+            server.handle(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": { "uri": uri, "text": text, "version": 1, "languageId": "tuzo" } },
+            }));
+            let end = position(&text, needle, needle.len());
+            let result = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "textDocument/completion",
+                "params": { "textDocument": { "uri": uri }, "position": position_json(end) },
+            }));
+            let items = result[0]["result"]["items"].as_array().unwrap();
+            let separator = items
+                .iter()
+                .find(|item| item["detail"] == "for-in separator");
+            assert_eq!(separator.is_some(), expected, "{header}");
+            if let Some(item) = separator {
+                let start = position(&text, needle, needle.len() - typed);
+                assert_eq!(
+                    item["textEdit"],
+                    json!({
+                        "range": range_json(LspRange { start, end }), "newText": "in",
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn recently_added_syntax_hover_is_contextual() {
+        let source = "#embed \"asset.bin\" limit(4) prefix(suffix) __suffix__(1) if_empty(0)\n- (async int)load;\nint async = 0;\n";
+        for (needle, fragment) in [
+            ("#embed", "binary resource"),
+            ("limit", "maximum"),
+            ("prefix", "before"),
+            ("__suffix__", "after"),
+            ("if_empty", "zero bytes"),
+            ("async int", "await"),
+        ] {
+            assert!(
+                recent_syntax_hover(source, position(source, needle, 1), true)
+                    .is_some_and(|card| card.contains(fragment)),
+                "{needle}"
+            );
+        }
+        assert!(recent_syntax_hover(source, position(source, "async =", 1), true).is_none());
+        assert!(recent_syntax_hover(source, position(source, "suffix)", 1), true).is_none());
+        assert!(recent_syntax_hover(source, position(source, "limit", 1), false).is_none());
+    }
+
+    #[test]
+    fn embed_completion_uses_the_document_dialect_and_parameter_context() {
+        let uri = "file:///tmp/embed_completion.tuzo";
+        let text = "#embed <asset.bin> li\n#embed <asset.bin> prefix(li)\n";
+        for c23 in [false, true] {
+            let mut server = Server::new(AnalysisOptions {
+                c23,
+                ..Default::default()
+            });
+            server.handle(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": { "uri": uri, "text": text, "version": 1, "languageId": "tuzo" } },
+            }));
+            for (needle, offset, expected) in [(" li\n", 3, c23), ("prefix(li", 9, false)] {
+                let end = position(text, needle, offset);
+                let result = server.handle(&json!({
+                    "jsonrpc": "2.0", "id": 1, "method": "textDocument/completion",
+                    "params": { "textDocument": { "uri": uri }, "position": position_json(end) },
+                }));
+                let items = result[0]["result"]["items"].as_array().unwrap();
+                let limit = items.iter().find(|item| item["label"] == "limit");
+                assert_eq!(limit.is_some(), expected, "{needle:?} in C23 {c23}");
+                if let Some(item) = limit {
+                    let start = position(text, needle, offset - 2);
+                    assert_eq!(
+                        item["textEdit"],
+                        json!({
+                            "range": range_json(LspRange { start, end }), "newText": "limit",
+                        })
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn c23_highlights_typeof_unqual_and_dialect_completion_is_scoped() {
+        let source =
+            "int main(void) {\n    __typeof_unqual((const int){1}) value;\n    return value;\n}\n";
+        let mut options = AnalysisOptions {
+            c23: true,
+            ..Default::default()
+        };
+        let mut args = vec!["tuzoc".to_string(), "-std=c23".to_string()];
+        apply_flags(&args, None, None, &mut options);
+        let analyzed = analyze_for_editor("/tmp/c23_scope.tuzo", source, &options, &|_| None);
+        assert!(
+            !analyzed.diagnostics.iter().any(|d| d["severity"] == 1),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let tokens = semantic_token_triples(&analyzed.index.semantic_tokens(source));
+        assert!(
+            tokens
+                .iter()
+                .any(|(_, start, len, token, _)| *start == 4 && *len == 15 && *token == 9),
+            "{tokens:?}"
+        );
+        args = vec!["tuzoc".to_string(), "-std=c17".to_string()];
+        apply_flags(&args, None, None, &mut options);
+        assert_eq!(options.c23, false);
+    }
+
+    #[test]
+    fn for_in_editor_modes_and_collection_types() {
+        let path = "/tmp/tuzo_lsp_unit/for_in.tuzo";
+        let source = "#import <Foundation/Foundation.htu>\nvoid probe(NPArray<NPNumber *> *numbers, NPStride *stride) {\n    int in = 0;\n    for (auto item in numbers) (void)[item intValue];\n    for (auto count in stride) in += count;\n    for (in in 0..<2) in += 1;\n}\n";
+        let options = AnalysisOptions {
+            search_dirs: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../include")
+                .canonicalize()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()],
+            ..Default::default()
+        };
+        let analyzed = analyze_for_editor(path, source, &options, &|_| None);
+        assert!(
+            !analyzed.diagnostics.iter().any(|d| d["severity"] == 1),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let index = analyzed.index;
+        for (name, reference, detail) in [
+            ("item", "item intValue", "NPNumber *"),
+            ("count", "count;", "long long"),
+        ] {
+            let pos = position(source, reference, 0);
+            assert_eq!(
+                index.local_hover_at(pos, name).unwrap().0.type_spelling,
+                detail
+            );
+            assert_eq!(
+                index.definitions_at(source, pos)[0].range.start,
+                position(source, &format!("{name} in"), 0)
+            );
+        }
+        assert!(index.is_for_in_separator(position(source, "in numbers", 0)));
+        assert!(!index.is_for_in_separator(position(source, "in += count", 0)));
+        assert_eq!(
+            index
+                .local_at(position(source, "in += 1", 0), "in")
+                .unwrap()
+                .type_spelling,
+            "int"
+        );
+
+        for standard in ["-std=c89", "-std=c90"] {
+            let mut options = options.clone();
+            apply_flags(&["tuzoc".into(), standard.into()], None, None, &mut options);
+            let source = "#import <Foundation/Foundation.htu>\nvoid probe(NPStride *stride) {\n    int x;\n    for (x in 0..<3) (void)x;\n    for (x in stride) (void)x;\n    for (int x in stride) (void)x;\n}\n";
+            let doc = analyze_for_editor(path, source, &options, &|_| None);
+            let errors: Vec<_> = doc
+                .diagnostics
+                .iter()
+                .filter(|d| d["severity"] == 1)
+                .collect();
+            assert_eq!(errors.len(), 1, "{standard}: {errors:?}");
+            assert_eq!(
+                errors[0]["message"],
+                "C89/C90 requires the for-in variable to be declared before the loop"
+            );
+            assert_eq!(
+                errors[0]["range"]["start"],
+                position_json(position(source, "int x in stride", 0))
+            );
+        }
+
+        let range = "int probe(void) { for (auto row in 0..<3) return row; return 0; }";
+        for (flags, accepted) in [
+            (&["-std=c89", "-ffreestanding"][..], false),
+            (&["-std=c90"][..], false),
+            (&["-std=c99"][..], true),
+            (&["-std=c23", "-x=tuzo"][..], true),
+            (&["-std=c23", "-x=c"][..], false),
+            (&["-pipeline=legacy"][..], false),
+            (&["-tuir-backend=c"][..], false),
+        ] {
+            let mut options = AnalysisOptions::default();
+            let args = std::iter::once("tuzoc")
+                .chain(flags.iter().copied())
+                .map(str::to_string)
+                .collect::<Vec<_>>();
+            apply_flags(&args, None, None, &mut options);
+            let doc = analyze_for_editor(path, range, &options, &|_| None);
+            assert_eq!(
+                !doc.diagnostics.iter().any(|d| d["severity"] == 1),
+                accepted,
+                "{flags:?}: {:?}",
+                doc.diagnostics
+            );
+        }
+    }
+
+    #[test]
+    fn llvm_syntax_hover_and_backend_diagnostics() {
+        let source = "#import <Foundation/Foundation.htu>\n@interface Probe : NPObject\n- (final int)value;\n@end\n@implementation Probe\n- (int)value { return 1; }\n- (int)helper direct { return 2; }\n@end\n__attribute__((np_returns_retained)) Probe *make(void);\n__attribute__((np_returns_not_retained)) Probe *borrow(Probe *p);\nint final = 1;\n";
+        for (needle, expected) in [
+            ("final int", "cannot override"),
+            ("direct {", "direct dispatch"),
+            ("np_returns_retained", "owned (+1)"),
+            ("np_returns_not_retained", "borrowed (+0)"),
+        ] {
+            assert!(
+                recent_syntax_hover(source, position(source, needle, 0), true)
+                    .is_some_and(|card| card.contains(expected)),
+                "{needle}"
+            );
+        }
+        assert!(recent_syntax_hover(source, position(source, "final =", 0), true).is_none());
+        let async_source = "async void work(void);\nint async = 0;";
+        assert!(
+            recent_syntax_hover(async_source, position(async_source, "async void", 0), true)
+                .is_some_and(|card| card.contains("obtained with `await`"))
+        );
+        assert!(
+            recent_syntax_hover(async_source, position(async_source, "async =", 0), true).is_none()
+        );
+        let path = "/tmp/tuzo_lsp_unit/llvm_syntax.tuzo";
+        let options_for = |backend: Option<&str>| AnalysisOptions {
+            search_dirs: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../include")
+                .canonicalize()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()],
+            tuir_backend: backend.map(str::to_string),
+            ..Default::default()
+        };
+        for backend in [None, Some("llvm"), Some("legacy"), Some("c")] {
+            let analyzed = analyze_for_editor(path, source, &options_for(backend), &|_| None);
+            let backend_errors = analyzed
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| {
+                    diagnostic["message"]
+                        .as_str()
+                        .is_some_and(|message| message.contains("TUIR LLVM pipeline"))
+                })
+                .count();
+            let llvm = matches!(backend, None | Some("llvm"));
+            assert_eq!(
+                backend_errors,
+                if llvm { 0 } else { 3 },
+                "{:?}",
+                analyzed.diagnostics
+            );
+            if llvm {
+                for source in [
+                    include_str!("../../../tests/golden/65_llvm_methods/methods.tuzo"),
+                    include_str!("../../../tests/golden/65_llvm_methods/return_ownership.tuzo"),
+                ] {
+                    let golden = analyze_for_editor(path, source, &options_for(backend), &|_| None);
+                    assert!(
+                        !golden
+                            .diagnostics
+                            .iter()
+                            .any(|diagnostic| diagnostic["severity"] == 1),
+                        "{:?}",
+                        golden.diagnostics
+                    );
+                }
+            }
+        }
+        let options = options_for(Some("llvm"));
+        let invalid = "#import <Foundation/Foundation.htu>\n@interface Base : NPObject\n- (final int)value;\n@end\n@interface Child : Base\n- (int)value;\n@end\n";
+        let analyzed = analyze_for_editor(path, invalid, &options, &|_| None);
+        let messages = analyzed
+            .diagnostics
+            .iter()
+            .filter_map(|diagnostic| diagnostic["message"].as_str())
+            .collect::<Vec<_>>();
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.contains("override final method")),
+            "{messages:?}"
+        );
+        let invalid_return = "__attribute__((np_returns_retained)) int bad(void);";
+        let analyzed = analyze_for_editor(path, invalid_return, &options, &|_| None);
+        assert!(
+            analyzed.diagnostics.iter().any(|diagnostic| {
+                diagnostic["message"]
+                    .as_str()
+                    .is_some_and(|message| message.contains("require a Tuzo object pointer result"))
+            }),
+            "{:?}",
+            analyzed.diagnostics
+        );
+    }
+
+    #[test]
     fn hover_covers_c23_keywords_attributes_and_tuzo_type_spellings() {
         let src = "\
 [[gnu::packed]] struct Packed { char c; int i; };
@@ -5242,7 +6194,7 @@ int main(void) { return 0; }
 constexpr int limit = 3;
 _BitInt(12) small = 1;
 int main(void) {
-    autotype n = limit;
+    auto n = limit;
     NPTask<int> *t = [NPTask spawn:async ^ int (void) { return n + (int)small; }];
     (void)t;
     return 0;
@@ -5272,8 +6224,12 @@ int main(void) {
         assert!(value.contains("compile-time constant"), "{value}");
         let value = hover_at("_BitInt").expect("_BitInt hover");
         assert!(value.contains("bit-precise"), "{value}");
-        let value = hover_at("autotype").expect("autotype hover");
-        assert!(value.contains("deduced type"), "{value}");
+        let value = hover_at("auto").expect("auto hover");
+        assert!(value.contains("storage-class specifier"), "{value}");
+        assert!(
+            value.contains("initializer determines the object's type"),
+            "{value}"
+        );
         let value = hover_at("NPTask<int>").expect("NPTask hover");
         assert!(value.contains("task-handle"), "{value}");
         let value = hover_at("spawn:async").expect("spawn hover");
@@ -5460,9 +6416,7 @@ int main(void) { return 0; }
         }));
         for (needle, extra, in_string) in [
             ("%d\"", 1, true),
-            // `NPLog(@"中文 %d", d)` is an `@"…"` object literal, not a char
-            // array: no card, and still no variable.
-            ("中文 %d", "中文 %".len(), false),
+            ("中文 %d", "中文 %".len(), true),
             ("escaped \\\" %d", "escaped \\\" %".len(), true),
             ("'d'", 1, false),
             ("// d", 3, false),
@@ -5509,15 +6463,20 @@ int main(void) { return 0; }
     /// A C string literal is not a name — every name path answers `None` for a
     /// cursor inside quotes — but it does have a type, and that is what the
     /// hover card reports (clangd-parity: `printf`'s format string, `char[N]`
-    /// where N is the decoded content length plus the NUL). An `@"…"` Tuzo
-    /// string object and a `'x'` character literal are not char arrays and
-    /// must stay cardless.
+    /// where N is the decoded content length plus the NUL).
     #[test]
-    fn string_literal_hover_reports_its_char_array_size() {
+    fn string_literal_hover_reports_c_and_tuzo_byte_lengths() {
         let src = r#"int main(void) {
     printf("2.6 typed %s %s %zu\n", 1, 2, 3);
     printf("中a");
     NPString *s = @"tuzo";
+    NPString *escaped = @"\u4e2d\n\1234";
+    int n = 0;
+    NPPrint(@"prompt");
+    NPPrintln((@"value=%?"), n);
+    NPInput(@"%d", &n);
+    NPPrintln(@"%@", @"object argument");
+    NPLog(@"log text");
     char c = 'x';
     return 0;
 }
@@ -5578,11 +6537,34 @@ int main(void) { return 0; }
             json!({ "line": 1, "character": 34 }),
             "range ends just past the closing quote: {result}"
         );
-        // Neither an object literal nor a character literal is a char array.
-        assert!(
-            hover(position(src, "@\"tuzo\"", 2)).is_null(),
-            "`@\"…\"` is an object"
-        );
+        for (literal, bytes, static_format) in [
+            ("@\"tuzo\"", 4, false),
+            (r#"@"\u4e2d\n\1234""#, 6, false),
+            ("@\"prompt\"", 6, true),
+            ("@\"value=%?\"", 8, true),
+            ("@\"%d\"", 2, true),
+            ("@\"object argument\"", 15, false),
+            ("@\"log text\"", 8, false),
+        ] {
+            let start = position(src, literal, 0);
+            let end = position(src, literal, literal.len());
+            for offset in [0, 2, literal.len() - 1] {
+                let result = hover(position(src, literal, offset));
+                let card = value_of(&result).expect("object literal has a card");
+                assert!(card.contains("Type: NPString *"), "{card}");
+                assert!(
+                    card.contains(&format!("Literal content: {bytes} bytes")),
+                    "{card}"
+                );
+                assert_eq!(
+                    card.contains("static C format string"),
+                    static_format,
+                    "{literal}: {card}"
+                );
+                assert_eq!(result["range"], range_json(LspRange { start, end }));
+            }
+            assert!(hover(end).is_null(), "past {literal}");
+        }
         assert!(
             hover(position(src, "'x'", 1)).is_null(),
             "`'x'` is not an array"
@@ -5936,8 +6918,8 @@ int main(void) {
         @interface Player : tuzo_root
         - (void)deep;
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 int main() {
     Game::Entities::Player *p;
@@ -6005,17 +6987,17 @@ int main() {
         // appears in the outline.
         const SRC: &str = "\
 @namespace Empty
-@endnamespace
+@endns
 
 @namespace Reopened
 @interface One : tuzo_root
 @end
-@endnamespace
+@endns
 
 @namespace Reopened
 @interface Two : tuzo_root
 @end
-@endnamespace
+@endns
 
 int main() {
     Reopened::One *a;
@@ -6080,7 +7062,7 @@ int main() {
         let header = dir.join("shapes.htu");
         std::fs::write(
             &header,
-            "@namespace Shapes\n@interface Circle : tuzo_root\n- (void)draw;\n@end\n@endnamespace\n",
+            "@namespace Shapes\n@interface Circle : tuzo_root\n- (void)draw;\n@end\n@endns\n",
         )
         .expect("write header");
         let source =
@@ -6972,7 +7954,7 @@ int helper(int value, int other) {
             "Cast to 'char *' from smaller integer type 'int'"
         );
         assert_eq!(
-            tuzo_cst::diagnostic::render_plain(std::slice::from_ref(&lower)),
+            cst::diagnostic::render_plain(std::slice::from_ref(&lower)),
             "/x.tuzo:1:1: cast to 'char *' from smaller integer type 'int'"
         );
         // A quoted opening token is left alone: capitalizing inside the quotes

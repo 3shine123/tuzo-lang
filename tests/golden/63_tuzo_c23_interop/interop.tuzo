@@ -32,7 +32,7 @@ static_assert(kSlots == 3, "constexpr is a constant expression");
 
 static int sumTo(int n) {
     // `auto` stays the C storage class; C23 type inference is deliberately
-    // rejected with a diagnostic (use Tuzo's `autotype` instead).
+    // rejected with a diagnostic (use Tuzo's `auto` instead).
     auto int acc = 0;
     for (int i = 0; i < n; i++) {
         acc += i;
@@ -47,7 +47,7 @@ static int echo(typeof_unqual(const int) v) { return v; }
     [[maybe_unused]] int tentative = 1;
     typeof_unqual(const int) local = mirror;
     _BitInt(12) small = 3;
-    autotype deduced = kSlots;
+    auto deduced = kSlots;
     int total = sumTo(deduced);
     total += aligned + tagged + local + (int)small + tentative;
     return total;

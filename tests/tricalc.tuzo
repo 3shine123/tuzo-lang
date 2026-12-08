@@ -423,7 +423,7 @@
 
     }
     @end
-@endnamespace
+@endns
 
 int main(int argc, const char * argv[]) {
     @autoreleasepool {

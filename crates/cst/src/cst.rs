@@ -1,5 +1,112 @@
 use crate::SourceSpan;
 
+// clang/lib/Lex/LiteralSupport.cpp, NumericLiteralParser: the GNU imaginary
+// marker is independent of the optional floating-point precision suffix.
+pub fn imaginary_float_parts(raw: &str) -> Option<(&str, Option<u8>)> {
+    let precision = |c: char| matches!(c, 'f' | 'F' | 'l' | 'L');
+    let imaginary = ['i', 'I', 'j', 'J'];
+    if let Some(body) = raw.strip_suffix(imaginary) {
+        Some((
+            body.strip_suffix(precision).unwrap_or(body),
+            body.as_bytes()
+                .last()
+                .copied()
+                .filter(|c| precision(*c as char)),
+        ))
+    } else {
+        let body = raw.strip_suffix(precision)?.strip_suffix(imaginary)?;
+        Some((body, raw.as_bytes().last().copied()))
+    }
+}
+
+pub fn imaginary_float_value(raw: &str) -> Option<(f64, Option<u8>)> {
+    let (body, suffix) = imaginary_float_parts(raw)?;
+    let single = matches!(suffix, Some(b'f' | b'F'));
+    let value = if let Some(hex) = body.strip_prefix("0x").or_else(|| body.strip_prefix("0X")) {
+        hex_float_value(hex, single)
+    } else if single {
+        f64::from(body.parse::<f32>().ok()?)
+    } else {
+        body.parse::<f64>().ok()?
+    };
+    Some((value, suffix))
+}
+
+// llvm/lib/Support/APFloat.cpp, convertFromHexadecimalString: retain discarded bits for rounding.
+/// Decode a lexer-validated hexadecimal significand and exponent, without the `0x` prefix.
+pub fn hex_float_value(text: &str, single: bool) -> f64 {
+    let (significand, exponent) = text.split_once(['p', 'P']).expect("lexed hex float");
+    let negative = exponent.starts_with('-');
+    let exponent = exponent
+        .trim_start_matches(['+', '-'])
+        .bytes()
+        .fold(0_i64, |value, digit| {
+            value
+                .saturating_mul(10)
+                .saturating_add(i64::from(digit - b'0'))
+        });
+    let exponent = if negative { -exponent } else { exponent };
+    let whole_digits = significand.find('.').unwrap_or(significand.len()) as i64;
+    let (fraction_bits, bias) = if single { (23, 127) } else { (52, 1023) };
+    let precision = fraction_bits + 1;
+    let mut leading_exponent = None;
+    let mut prefix = 0_u64;
+    let mut stored = 0;
+    let mut sticky = false;
+    for (index, digit) in significand.chars().filter(|&c| c != '.').enumerate() {
+        let digit = digit.to_digit(16).expect("lexed hex digit");
+        for bit in (0..4).rev() {
+            let set = digit & (1 << bit) != 0;
+            if leading_exponent.is_none() {
+                if !set {
+                    continue;
+                }
+                leading_exponent =
+                    Some(exponent.saturating_add(4 * (whole_digits - index as i64 - 1) + bit));
+            }
+            if stored <= precision {
+                prefix = (prefix << 1) | u64::from(set);
+                stored += 1;
+            } else {
+                sticky |= set;
+            }
+        }
+    }
+    let Some(exponent) = leading_exponent else {
+        return 0.0;
+    };
+    if exponent > bias {
+        return f64::INFINITY;
+    }
+    let min_normal = 1 - bias;
+    let min_subnormal = min_normal - fraction_bits;
+    if exponent < min_subnormal - 1 {
+        return 0.0;
+    }
+
+    let keep = precision - (min_normal - exponent).max(0);
+    let rounding_bits = keep + 1;
+    if stored > rounding_bits {
+        let discarded = stored - rounding_bits;
+        sticky |= prefix & ((1 << discarded) - 1) != 0;
+        prefix >>= discarded;
+    } else {
+        prefix <<= rounding_bits - stored;
+    }
+    let mut rounded = prefix >> 1;
+    if prefix & 1 != 0 && (sticky || rounded & 1 != 0) {
+        rounded += 1;
+    }
+    // Adding the rounded significand also handles a carry into the next exponent.
+    let exponent_field = (exponent - min_normal).max(0) as u64;
+    let bits = (exponent_field << fraction_bits) + rounded;
+    if single {
+        f64::from(f32::from_bits(bits as u32))
+    } else {
+        f64::from_bits(bits)
+    }
+}
+
 // Type primitives
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypePrim {
@@ -57,7 +164,7 @@ impl TagKind {
 /// an annotation retroactively changes the meaning of untouched declarations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Nullability {
-    /// No annotation. In an `NS_ASSUME_NONNULL` region this is coerced to
+    /// No annotation. In an `NP_ASSUME_NONNULL_BEGIN` / `END` region this is coerced to
     /// `Nonnull` by the parser.
     #[default]
     Unspecified,
@@ -85,6 +192,8 @@ pub struct CstType {
     /// C99 `_Complex` (§6.2.5p13): `float _Complex x`. Pure passthrough — the
     /// base type renders unchanged and `_Complex` is appended when emitting C.
     pub is_complex: bool,
+    pub is_long_double: bool,
+    pub is_tuzo_bool: bool,
     /// C11 `_Atomic` applied as a type qualifier (`int _Atomic`).
     pub is_atomic: bool,
     /// C11 `_Atomic(type)` type specifier, equivalent to Clang's AtomicType.
@@ -97,11 +206,15 @@ pub struct CstType {
     /// `FSNode *_children[MAX_CHILDREN];`). When Some, codegen emits the
     /// named size rather than `[]` (flexible array member).
     pub array_size_name: Option<String>,
+    pub array_bound: Option<Box<CstExpr>>,
+    pub adjusted_param_array_bound: Option<Box<CstExpr>>,
+    pub param_array_suffix: Option<(bool, Vec<String>)>,
     pub subtype: Option<Box<CstType>>,
     pub name: Option<String>,
     pub block_name: Option<String>,
     pub block_params: Option<Box<CstType>>,
     pub next: Option<Box<CstType>>,
+    pub attributes: Vec<String>,
     pub protocols: Vec<String>,
     pub type_args: Vec<CstType>,
     /// Nullability annotation (`nullable` / `nonnull` / unspecified). Purely a
@@ -142,6 +255,9 @@ pub struct CstType {
     /// come from a macro or constant expression the source did not spell as a
     /// decimal literal).
     pub bitint_width_text: Option<String>,
+    pub typeof_type: Option<Box<CstType>>,
+    pub typeof_expr: Option<Box<CstExpr>>,
+    pub typeof_unqual: bool,
 }
 
 impl CstType {
@@ -159,6 +275,8 @@ impl CstType {
             is_fn_ptr: false,
             is_function_type: false,
             is_complex: false,
+            is_long_double: false,
+            is_tuzo_bool: false,
             is_atomic: false,
             is_atomic_type: false,
             is_block_qual: false,
@@ -170,9 +288,13 @@ impl CstType {
             block_name: None,
             block_params: None,
             next: None,
+            attributes: Vec::new(),
             protocols: Vec::new(),
             type_args: Vec::new(),
             array_size_name: None,
+            array_bound: None,
+            adjusted_param_array_bound: None,
+            param_array_suffix: None,
             nulls: Nullability::Unspecified,
             anon_struct_body: None,
             anon_struct_fields: Vec::new(),
@@ -182,6 +304,9 @@ impl CstType {
             is_bitint: false,
             bitint_width: None,
             bitint_width_text: None,
+            typeof_type: None,
+            typeof_expr: None,
+            typeof_unqual: false,
         }
     }
 }
@@ -323,6 +448,9 @@ pub struct CstParam {
     pub name: Option<String>,
     pub external_name: Option<String>,
     pub next: Option<Box<CstParam>>,
+    /// ISO C `register` storage class on this parameter. It is a declaration
+    /// property, not an attribute: no `__attribute__` spelling is emitted.
+    pub is_register: bool,
     /// Raw `__attribute__((...))` spellings.
     pub attributes: Vec<String>,
     /// C23 standard attribute groups (`[[maybe_unused]]`) on this parameter.
@@ -499,12 +627,12 @@ pub struct CstArm {
     pub end_column: usize,
 }
 
-/// Case pattern kinds (M1). `Const` covers plain constants AND ObjC object
+/// Case pattern kinds (M1). `Const` covers plain constants AND Tuzo object
 /// literals (`@1`, `@"x"`, `@YES`) — value-vs-identity equality is decided at
 /// lowering (M1-f), not in the grammar.
 #[derive(Debug, Clone)]
 pub enum CstPattern {
-    /// Compile-time constant (or ObjC object literal) — `case 1:` / `case @1:`
+    /// Compile-time constant (or Tuzo object literal) — `case 1:` / `case @1:`
     Const(Box<CstExpr>),
     /// Dangling comparison against the switch subject — `case > 10:`,
     /// `case > 0 && < 100:`. Parser pre-binds nothing; the pattern crate
@@ -567,6 +695,8 @@ pub enum CstStmtData {
     },
     ForIn {
         var: Box<CstExpr>,
+        binding_type: Option<Box<CstType>>,
+        name_span: Option<crate::SourceSpan>,
         collection: Box<CstExpr>,
         body: Box<CstStmt>,
     },
@@ -679,6 +809,8 @@ pub enum CstDeclData {
         has_variadic: bool,
         body: Option<Box<CstStmt>>,
         is_static: bool,
+        is_inline: bool,
+        is_extern: bool,
         name_line: usize,
         name_column: usize,
         /// Trailing `throws` / `throws(T)` annotation (declaration position).
@@ -799,6 +931,7 @@ pub enum CstDeclData {
     Using {
         fqn: String,
         alias: Option<String>,
+        target_type: Option<Box<CstType>>,
     },
     Asm {
         is_volatile: bool,
@@ -811,6 +944,17 @@ pub enum CstDeclData {
     },
     /// A raw C line passed through verbatim (e.g. `#pragma mark - Foo`).
     RawLine(String),
+    StaticAssert {
+        text: String,
+        condition: Box<CstExpr>,
+    },
+}
+
+#[derive(Debug, Clone)]
+pub struct CstModuleImport {
+    pub name: String,
+    pub line: usize,
+    pub column: usize,
 }
 
 // Translation unit
@@ -818,6 +962,8 @@ pub enum CstDeclData {
 pub struct TranslationUnit {
     pub decls: Vec<CstDecl>,
     pub filename: String,
+    pub module_name: Option<String>,
+    pub imports: Vec<CstModuleImport>,
 }
 
 #[derive(Debug, Clone)]

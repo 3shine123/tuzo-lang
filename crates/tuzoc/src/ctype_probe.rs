@@ -433,13 +433,14 @@ fn parse_search_list(stderr: &str) -> Vec<String> {
 /// real compile does: `sys/cdefs.h` rejects an unknown architecture, and
 /// `__GNUC__` / `__STDC_VERSION__` gates select different declaration shapes.
 /// This is a macro-table query, not semantic parsing of the headers — the
-/// header text itself is still parsed in Rust. Cached per (compiler, arch).
-pub fn predefined_macros(cc: &[String], arch: Option<&str>) -> Vec<String> {
-    static CACHE: OnceLock<Mutex<HashMap<(String, String), Vec<String>>>> = OnceLock::new();
+/// header text itself is still parsed in Rust. Cached per (compiler, arch, dialect).
+pub fn predefined_macros(cc: &[String], arch: Option<&str>, c23: bool) -> Vec<String> {
+    type CacheKey = (String, String, bool);
+    static CACHE: OnceLock<Mutex<HashMap<CacheKey, Vec<String>>>> = OnceLock::new();
     if cc.is_empty() {
         return Vec::new();
     }
-    let key = (cc.join(" "), arch.unwrap_or_default().to_string());
+    let key = (cc.join(" "), arch.unwrap_or_default().to_string(), c23);
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = cache.lock() {
         if let Some(hit) = guard.get(&key) {
@@ -452,7 +453,9 @@ pub fn predefined_macros(cc: &[String], arch: Option<&str>) -> Vec<String> {
     if let Some(a) = arch {
         cmd.arg("-arch").arg(a);
     }
-    cmd.args(["-dM", "-E", "-x", "c", "-"]);
+    cmd.args(["-dM", "-E"]);
+    cmd.arg(if c23 { "-std=c23" } else { "-std=c17" });
+    cmd.args(["-x", "c", "-"]);
     cmd.stdin(Stdio::null());
     let defines = cmd
         .output()

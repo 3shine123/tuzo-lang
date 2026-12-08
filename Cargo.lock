@@ -275,6 +275,9 @@ dependencies = [
  "tuir",
  "tuzo-ast",
  "tuzo-cst",
+ "tuzo-elaborator",
+ "tuzo-ownership",
+ "tuzo-parser",
 ]
 
 [[package]]
@@ -417,10 +420,11 @@ dependencies = [
 
 [[package]]
 name = "tuzo-lsp"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "lsp-types",
  "serde_json",
+ "tuir-builder",
  "tuzo-ast",
  "tuzo-checker",
  "tuzo-cst",
@@ -480,7 +484,7 @@ dependencies = [
 
 [[package]]
 name = "tuzoc"
-version = "0.0.8"
+version = "0.0.9"
 dependencies = [
  "attrs",
  "cc",

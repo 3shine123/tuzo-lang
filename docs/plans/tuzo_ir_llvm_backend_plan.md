@@ -203,7 +203,7 @@ int T_Container$IM_sum$A_2$A_with_bridge(
     int a,
     int b
 ) {
-    SEL cmd = sel_registerName("sum:with:");
+    SEL cmd = tuzo_sel_register_name("sum:with:");
     return T_Container$IM_sum$A_2$A_with(
         (NPObject *)self,
         cmd,

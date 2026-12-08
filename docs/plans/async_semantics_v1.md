@@ -36,7 +36,9 @@
 **语法锚点（2026-10-15 定案，勿被历史评审稿带偏）**：async 块字面量是
 `async ^ …` —— `async` 修饰符在 `^` **之前**，块内布局与普通块完全一致
 （返回类型在 `^` **之后**，可省略走推导）：`async ^{ … }`、
-`async ^ int (int x) { … }`、`async ^(int x) { … }`（返回推导）。
+`async ^int (int x) { … }`、`async ^(int x) { … }`（返回推导）。
+显式标注返回类型时，示例统一写 `async ^int`，`^` 与类型之间不留空格；
+`async ^ int` 仍然合法，语义相同。
 `async` 仍是软关键字（标识符用法不受影响）；Tuzo 扩展语法豁免：
 `async` 后随 `^` 恒为 async 块起点，无 XOR 回退——变量名 `async` 与
 `^` 运算组合不受支持。用户 typedef 名叫 `async` 时，`^async(int v)`
@@ -50,10 +52,10 @@
 spawn/blockOn 的块实参写法（spawn 语法属阶段3，此处仅示块拼法）：
 
 ```objc
-NPTask<int> *t = [NPTask spawn:async ^ int (void) {
+NPTask<int> *t = [NPTask spawn:async ^int (void) {
     return await [f compute:1];
 }];
-return [NPTask blockOn:async ^ void {
+return [NPTask blockOn:async ^void {
     await [Demo run];
 }];
 ```
@@ -67,6 +69,17 @@ A. 无带值 `return` → `void`；B. 有带值 `return` → 按其结果类型�
 调用点纪律：`async ^{…}(args)` IIFE 产生任务句柄，必须
 `await (async ^{…})(args)`；blockOn/IIFE 块体内嵌套的 async 块在降级期
 递归成 thunk（内层 await 真正挂起）。
+
+### 2.1 `async main`（入口特例）
+
+规则 3 的 blockOn 桥是普通同步代码进入异步世界的通道；`main` 本身也可以直接声明为 async，编译器负责入口驱动，不需要用户写 blockOn：
+
+- **签名**：`async int main(void)` 或 hosted 的 `async int main(int argc, char **argv)`（`char *argv[]` 等价）。返回类型必须 `int`；参数必须具名且只有这两种形状，变参与 `throws` 拒绝。
+- **入口仍是同步 C ABI**：生成代码保留 `int main(void)` / `int main(int argc, char **argv)`；根任务由宿主调度器驱动到完成后，其 `int` 结果直接作为进程退出码（desugar 把生成驱动的尾部 `return __tuzo_task;` 改写为 `tuzo_task_await_consume`）。没有第二套启动协议。
+- **argc/argv**：启动前按值写入根任务帧；任务体内形参是普通局部值。宿主的 argv 存储活到进程结束，无需深拷贝。
+- **已验证路径**：TUIR LLVM（`-O0`/`-O2`）验证 await 链、`argc`、`argv` 内容、`argv[argc] == NULL`、退出码；legacy 生成 C 路径同样支持；同步 `main` 行为不变。
+- **freestanding**：`async main` 明确拒绝——裸机泵归用户，保留"同步 `main` 显式驱动任务"的契约。
+- **重复入口**：前端在任何状态函数合成前报两条源位置诊断（后一个 duplicate、前一个 previous），不再泄漏 `tuzo_async_state___function_main` 级别的合成符号冲突；跨 TU 重复仍由链接器拒绝。
 
 ## 3. 反转记录（供未来会话查证，勿拿旧决策当依据）
 

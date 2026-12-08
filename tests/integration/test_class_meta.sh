@@ -25,7 +25,7 @@ fail() {
 }
 
 # Compile the fixture
-"$TUZOC" "$FIXTURE" -o "$OUTPUT" 2>/dev/null || { fail "tuzoc failed"; exit 1; }
+"$TUZOC" -pipeline legacy "$FIXTURE" -o "$OUTPUT" 2>/dev/null || { fail "tuzoc failed"; exit 1; }
 
 # Check +class function declarations
 test_name "+class declaration exists"

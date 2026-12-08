@@ -4,7 +4,7 @@
 //! (unsigned N >= 1, signed N >= 2, N <= BITINT_MAXWIDTH). Evidence and the
 //! target-limit table are in `docs/plans/c23_bitint_evidence.md`.
 
-use tuzo_cst::{CstDecl, CstDeclData, CstType};
+use cst::{CstDecl, CstDeclData, CstType};
 
 fn parse_c23(src: &str) -> Vec<CstDecl> {
     let mut parser = tuzo_parser::Parser::with_dialect(src, true);
@@ -46,7 +46,7 @@ fn width_and_signedness_are_recorded() {
     assert_eq!(a.bitint_width, Some(17));
     assert_eq!(a.bitint_width_text.as_deref(), Some("17"));
     assert!(!a.is_unsigned);
-    assert_eq!(a.prim, tuzo_cst::TypePrim::Int);
+    assert_eq!(a.prim, cst::TypePrim::Int);
 
     for name in ["b", "c"] {
         let ty = variable_type(&decls, name);

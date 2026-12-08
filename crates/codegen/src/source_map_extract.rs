@@ -22,7 +22,7 @@
 use std::fs;
 
 use crate::codegen::{EmittedExprPoint, EmittedTokenMapping};
-use tuzo_cst::source_map_file::{
+use cst::source_map_file::{
     hash_tag, AsyncStateMapping, ColumnMapping, ExprPoint, GeneratedArtifact, Mapping, SourceEntry,
     SourceMapFile,
 };

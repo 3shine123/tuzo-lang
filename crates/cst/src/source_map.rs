@@ -430,6 +430,29 @@ impl SourceMap {
         }
     }
 
+    pub fn append(&mut self, other: SourceMap) -> usize {
+        let offset = self.out_lines();
+        let ids: Vec<_> = other
+            .registry
+            .files
+            .iter()
+            .map(|file| self.registry.add(&file.path, &file.text))
+            .collect();
+        self.regions
+            .extend(other.regions.into_iter().map(|mut region| {
+                region.out_start += offset;
+                region.out_end += offset;
+                region.file = ids[region.file as usize];
+                region
+            }));
+        self.columns
+            .extend(other.columns.into_iter().map(|mut region| {
+                region.out_line += offset;
+                region
+            }));
+        offset as usize + 1
+    }
+
     pub fn regions(&self) -> &[LineRegion] {
         &self.regions
     }

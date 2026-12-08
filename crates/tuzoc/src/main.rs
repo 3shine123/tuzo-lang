@@ -5,19 +5,19 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-static NEXT_CLANG_C_FILE: AtomicU64 = AtomicU64::new(0);
+static NEXT_CLANG_INPUT: AtomicU64 = AtomicU64::new(0);
 
-fn write_clang_temp_file(contents: &str) -> std::io::Result<PathBuf> {
+fn write_clang_temp_file(contents: &[u8], extension: &str) -> std::io::Result<PathBuf> {
     loop {
-        let id = NEXT_CLANG_C_FILE.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("tuzoc-{}-{}.c", std::process::id(), id));
+        let id = NEXT_CLANG_INPUT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!("tuzoc-{}-{id}.{extension}", std::process::id()));
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&path)
         {
             Ok(mut file) => {
-                if let Err(error) = file.write_all(contents.as_bytes()) {
+                if let Err(error) = file.write_all(contents) {
                     let _ = fs::remove_file(&path);
                     return Err(error);
                 }
@@ -30,9 +30,9 @@ fn write_clang_temp_file(contents: &str) -> std::io::Result<PathBuf> {
 }
 use tuir::print_text;
 use tuir_builder::{
-    build_module_with_headers_macros_and_dialect as build_tuir_module_with_headers, ObjectOptions,
+    build_module_and_header_report, ObjectOptions,
 };
-use tuzo_cst::source_map_file::SourceMapFile;
+use cst::source_map_file::SourceMapFile;
 
 mod map_cmd;
 mod tuir_cli;
@@ -127,7 +127,7 @@ struct TuPass<'a> {
     /// C23 source dialect (the default); `-std=c17` opts out. Child TUs must
     /// parse with the same dialect as the main one or a C23 spelling could
     /// disagree, so the choice is forwarded explicitly in both directions.
-    c23: bool,
+    source_dialect: SourceDialect,
     /// Ask a sibling TU's rewrite pass for its own `.tuzo.map`, so a
     /// multi-input debug build has a sidecar for every source, not just main.
     tuzo_map: bool,
@@ -198,7 +198,7 @@ impl TuPass<'_> {
         }
         // Children default to the same dialect as the parent; spell c17 out
         // because the child's own default is c23.
-        cmd.push(if self.c23 { "-std=c23" } else { "-std=c17" }.into());
+        cmd.push(self.source_dialect.flag().into());
         if self.verbose {
             cmd.push("-v".into());
         }
@@ -235,7 +235,7 @@ impl TuPass<'_> {
             cmd.push(inst.clone());
         }
         if self.verbose {
-            eprintln!("[tuzoc] transpiling TU: {}", tu);
+            eprintln!("[tuzoc] {}", i18n::verbose_transpile(tu));
         }
         let mut child = Command::new(&cmd[0]);
         let running = child.args(&cmd[1..]);
@@ -251,7 +251,7 @@ impl TuPass<'_> {
                     out.status.success()
                 }
                 Err(e) => {
-                    eprintln!("error: failed to spawn tuzoc for {}: {}", tu, e);
+                    i18n::error(i18n::spawn_failed(tu, e));
                     std::process::exit(1);
                 }
             }
@@ -259,13 +259,13 @@ impl TuPass<'_> {
             match running.status() {
                 Ok(st) => st.success(),
                 Err(e) => {
-                    eprintln!("error: failed to spawn tuzoc for {}: {}", tu, e);
+                    i18n::error(i18n::spawn_failed(tu, e));
                     std::process::exit(1);
                 }
             }
         };
         if !ok {
-            eprintln!("error: transpiling {} failed", tu);
+            i18n::error(i18n::transpile_failed(tu));
             std::process::exit(1);
         }
         fs::read_to_string(out_demands)
@@ -297,7 +297,7 @@ impl TuPass<'_> {
         ];
         cmd.extend(self.common_args());
         if self.verbose {
-            eprintln!("[tuzoc] instantiating template specialization: {}", demand);
+            eprintln!("[tuzoc] {}", i18n::verbose_instantiate(demand));
         }
         // The generated C for a specialization is machine-made glue, and the
         // library it came from is compiled `-w`. Keep its warnings out of the
@@ -310,7 +310,7 @@ impl TuPass<'_> {
                 out.status.success()
             }
             Err(e) => {
-                eprintln!("error: failed to spawn tuzoc for {}: {}", wrapper, e);
+                i18n::error(i18n::spawn_failed(wrapper, e));
                 std::process::exit(1);
             }
         }
@@ -319,7 +319,8 @@ impl TuPass<'_> {
 use attrs;
 use clap::{Arg, Command as ClapCommand};
 use clap_complete::{generate, Shell};
-use tuzoc::pipeline::{Pipeline, DEFAULT_EH_CHECKED};
+use tuzoc::i18n;
+use tuzoc::pipeline::{Pipeline, SourceDialect, DEFAULT_EH_CHECKED};
 
 /// Locate the installed tuzoc bundle root (the directory containing `include/`).
 ///
@@ -415,6 +416,8 @@ fn clap_command() -> ClapCommand {
             .help("transpile to C only (no link)"))
         .arg(Arg::new("emit-tuir").long("emit-tuir")
             .help("emit typed TUIR text (.tuir)"))
+        .arg(Arg::new("header-report").long("header-report")
+            .help("report parsed C header declaration coverage as JSON"))
         .arg(Arg::new("pipeline").long("pipeline").value_name("LEGACY|TUIR"))
         .arg(Arg::new("tuir-backend").long("tuir-backend").value_name("C|LLVM"))
         .arg(Arg::new("target").long("target").value_name("TRIPLE"))
@@ -455,7 +458,8 @@ fn clap_command() -> ClapCommand {
             .help("add include dir").action(clap::ArgAction::Append))
         .arg(Arg::new("lib").short('L').value_name("DIR")
             .help("add lib dir").action(clap::ArgAction::Append))
-        .arg(Arg::new("asm").short('S').long("asm").value_name("FILE")
+        .arg(Arg::new("emit-assembly").short('S').help("Emit assembly and stop"))
+        .arg(Arg::new("asm").long("asm").value_name("FILE")
             .help("link a real assembly file (repeatable)").action(clap::ArgAction::Append))
         .arg(Arg::new("arch").long("arch").value_name("TARGET")
             .help("target arch (e.g. -arch x86_64)"))
@@ -491,6 +495,7 @@ fn clap_command() -> ClapCommand {
 const DOUBLE_TO_SINGLE: &[(&str, &str)] = &[
     ("--rewrite-tuzo", "-rewrite-tuzo"),
     ("--emit-tuir", "-emit-tuir"),
+    ("--header-report", "-header-report"),
     ("--pipeline", "-pipeline"),
     ("--tuir-backend", "-tuir-backend"),
     ("--target", "-target"),
@@ -522,16 +527,13 @@ fn gen_completions(shell: &str) {
         "powershell" | "pwsh" => Shell::PowerShell,
         "elvish" => Shell::Elvish,
         other => {
-            eprintln!(
-                "error: unsupported shell '{}' (try bash, zsh, fish, powershell, elvish)",
-                other
-            );
+            i18n::error(i18n::unsupported_shell(other));
             std::process::exit(1);
         }
     };
     let mut cmd = clap_command();
     for flag in [
-        "rewrite-tuzo", "emit-tuir", "emit-c", "emit-llvm", "compile-only",
+        "rewrite-tuzo", "emit-tuir", "header-report", "emit-c", "emit-llvm", "compile-only", "emit-assembly",
         "verbose", "version", "arc", "no-arc", "no-checker", "ffreestanding",
         "nostdinc", "no-comments", "trace-refcount", "trace-no-color",
     ] {
@@ -572,12 +574,23 @@ fn gen_completions(shell: &str) {
     println!("{}", dedup.join("\n"));
 }
 
+fn compiler_executable() -> std::io::Result<PathBuf> {
+    let path = env::current_exe()?;
+    Ok(fs::canonicalize(&path).unwrap_or(path))
+}
+
 fn find_libtuzo(custom_libs: &[String]) -> Option<String> {
-    if let Ok(exe_path) = std::env::current_exe() {
+    if let Ok(exe_path) = compiler_executable() {
         if let Some(exe_dir) = exe_path.parent() {
             let lib_path = exe_dir.join("libtuzo.a");
             if lib_path.exists() {
                 return Some(exe_dir.to_string_lossy().to_string());
+            }
+            if let Some(prefix) = exe_dir.parent() {
+                let lib_dir = prefix.join("lib");
+                if lib_dir.join("libtuzo.a").is_file() {
+                    return Some(lib_dir.to_string_lossy().into_owned());
+                }
             }
         }
     }
@@ -634,11 +647,17 @@ fn foundation_shared_name(dir: &str) -> Option<&'static str> {
 /// next to the binary first, then known install/dev locations, then the
 /// user's `-L` dirs. Returns the DIRECTORY that holds `libtuzofoundation.a`.
 fn find_libtuzofoundation(custom_libs: &[String]) -> Option<String> {
-    if let Ok(exe_path) = std::env::current_exe() {
+    if let Ok(exe_path) = compiler_executable() {
         if let Some(exe_dir) = exe_path.parent() {
             let lib_path = exe_dir.join("libtuzofoundation.a");
             if lib_path.exists() {
                 return Some(exe_dir.to_string_lossy().to_string());
+            }
+            if let Some(prefix) = exe_dir.parent() {
+                let lib_dir = prefix.join("lib");
+                if lib_dir.join("libtuzofoundation.a").is_file() {
+                    return Some(lib_dir.to_string_lossy().into_owned());
+                }
             }
             // In-repo dev layout: target/debug/tuzoc → target/foundation —
             // derived from the BINARY's location, not the process cwd, so
@@ -667,6 +686,60 @@ fn find_libtuzofoundation(custom_libs: &[String]) -> Option<String> {
         }
     }
     None
+}
+
+/// Force every member of the static Foundation archive into the link.
+///
+/// Weak class metadata emitted by a declaration-only client resolves but does
+/// not trigger ordinary archive extraction, so the archive's strong tables
+/// would never be pulled in. `-force_load` / `--whole-archive` make the
+/// archive the source of truth. `-Xlinker` is used for the path because the
+/// `-Wl,-force_load,<path>` spelling breaks on directories containing commas.
+fn push_foundation_force_link(args: &mut Vec<String>, archive: &std::path::Path) -> bool {
+    match std::env::consts::OS {
+        "macos" => {
+            args.push("-Xlinker".to_string());
+            args.push("-force_load".to_string());
+            args.push("-Xlinker".to_string());
+            args.push(archive.to_string_lossy().into_owned());
+            true
+        }
+        "linux" => {
+            args.push("-Xlinker".to_string());
+            args.push("--whole-archive".to_string());
+            args.push("-Xlinker".to_string());
+            args.push(archive.to_string_lossy().into_owned());
+            args.push("-Xlinker".to_string());
+            args.push("--no-whole-archive".to_string());
+            args.push("-lBlocksRuntime".to_string());
+            true
+        }
+        _ => false,
+    }
+}
+
+/// The archive an explicit `-ltuzofoundation` will actually resolve to:
+/// the user's `-L` dirs first (linker search order), then the default lookup.
+fn explicit_foundation_archive(lib_dirs: &[String]) -> Option<std::path::PathBuf> {
+    for dir in lib_dirs {
+        let p = std::path::Path::new(dir).join("libtuzofoundation.a");
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    find_libtuzofoundation(lib_dirs)
+        .map(|d| std::path::Path::new(&d).join("libtuzofoundation.a"))
+        .filter(|p| p.is_file())
+}
+
+fn find_foundation_slots(lib_dirs: &[String], libs: &[String]) -> Option<String> {
+    let archive = if libs.iter().any(|lib| lib == "tuzofoundation") {
+        explicit_foundation_archive(lib_dirs)
+    } else {
+        find_libtuzofoundation(lib_dirs).map(|dir| Path::new(&dir).join("libtuzofoundation.a"))
+    }?;
+    let seed = archive.with_extension("slots");
+    seed.is_file().then(|| seed.to_string_lossy().into_owned())
 }
 
 /// A `lib<name>.templates` manifest shipped beside a precompiled archive.
@@ -787,10 +860,7 @@ fn find_template_manifests(
         return match TemplateManifest::parse(p) {
             Some(m) => vec![m],
             None => {
-                eprintln!(
-                    "error: --template-manifest {} is not a usable template manifest",
-                    p
-                );
+                i18n::error(i18n::invalid_manifest(p));
                 std::process::exit(1);
             }
         };
@@ -883,6 +953,53 @@ fn spelling_is_erased_template(spelling: &str, params: &[String]) -> bool {
         let bare = a.trim().trim_end_matches('*').trim();
         params.iter().any(|p| p == bare)
     })
+}
+
+fn create_run_dir() -> std::io::Result<PathBuf> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    for id in 0u64.. {
+        let path = env::temp_dir().join(format!("tuzoc-run-{}-{id}", std::process::id()));
+        match builder.create(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!()
+}
+
+fn run_binary(path: &Path, args: &[String]) -> i32 {
+    let executable = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        Path::new(".").join(path)
+    };
+    let status = Command::new(executable).args(args).status();
+    let _ = fs::remove_file(path);
+    match status {
+        Ok(status) => match status.code() {
+            Some(code) => code,
+            None => match exit_signal(&status) {
+                Some(signal) => {
+                    i18n::error(i18n::program_signal(signal, signal_name(signal)));
+                    128 + signal
+                }
+                None => {
+                    i18n::error(i18n::program_abnormal());
+                    1
+                }
+            },
+        },
+        Err(error) => {
+            i18n::error(i18n::cannot_execute(path.display(), error));
+            1
+        }
+    }
 }
 
 /// The signal that killed a child, if it was killed rather than exiting.
@@ -979,7 +1096,7 @@ fn instantiate_shipped_templates(
         if spelling_is_erased_template(&demand, params) {
             continue;
         }
-        let flat = tuzo_codegen::symbol_flat_name(&demand);
+        let flat = codegen::symbol_flat_name(&demand);
         // The archive already defines this one: instantiating it again would
         // collide with the library's own body.
         if m.defined.contains(&flat) {
@@ -989,12 +1106,7 @@ fn instantiate_shipped_templates(
         let body = match fs::read_to_string(&src_path) {
             Ok(b) => b,
             Err(e) => {
-                eprintln!(
-                    "error: template manifest names {} for {} but it cannot be read: {}",
-                    src_path.display(),
-                    base,
-                    e
-                );
+                i18n::error(i18n::cannot_read_template(src_path.display(), base, e));
                 std::process::exit(1);
             }
         };
@@ -1011,11 +1123,7 @@ fn instantiate_shipped_templates(
             base, m.surface, body
         );
         if let Err(e) = fs::write(&wrapper, text) {
-            eprintln!(
-                "error: cannot write template wrapper {}: {}",
-                wrapper.display(),
-                e
-            );
+            i18n::error(i18n::cannot_write_wrapper(wrapper.display(), e));
             std::process::exit(1);
         }
         // Include order matters: the manifest root (its `surface`) first, then
@@ -1031,7 +1139,7 @@ fn instantiate_shipped_templates(
             ..*pass
         };
         if pass.verbose {
-            eprintln!("[tuzoc] template pass: {} → {}", demand, out_c.display());
+            eprintln!("[tuzoc] {}", i18n::verbose_template_pass(&demand, out_c.display()));
         }
         if !tpass.run_template(
             &wrapper.to_string_lossy(),
@@ -1039,11 +1147,7 @@ fn instantiate_shipped_templates(
             &demand,
             &dem.to_string_lossy(),
         ) {
-            eprintln!(
-                "error: cannot instantiate {} from {}",
-                demand,
-                src_path.display()
-            );
+            i18n::error(i18n::cannot_instantiate(demand, src_path.display()));
             std::process::exit(1);
         }
         quiet_generated_glue(&out_c.to_string_lossy());
@@ -1076,16 +1180,16 @@ fn import_quoted_target(t: &str) -> Option<&str> {
     Some(&rest[..end])
 }
 
-/// True when this TU — or anything it transitively `#import`s — pulls in a
-/// Foundation IMPLEMENTATION file (`*.tuzo` under Foundation: the
-/// self-contained umbrella `Foundation.tuzo` or a per-class `NPString.tuzo`).
-/// Such a TU already carries the full Foundation code; auto-linking the
-/// precompiled library would add a competing strong copy of the class
-/// tables whose Foundation-only vtable sig wins the weak merge and trips
-/// the cross-TU `__sig` check (tests/multi_tu/12_native_multi_input, and
+/// What a TU — or anything it transitively `#import`s — pulls in from
+/// Foundation. `Surface` means declarations only (`Foundation.htu` or a
+/// per-class `.htu`): such a client needs the precompiled library, and its
+/// weak metadata needs the archive force-extracted. `Implementation` means a
+/// Foundation `*.tuzo` is inlined (the self-contained umbrella
+/// `Foundation.tuzo` or a per-class `NPString.tuzo`); auto-linking the
+/// precompiled library would add a competing strong copy of the class tables
+/// whose Foundation-only vtable sig wins the weak merge and trips the
+/// cross-TU `__sig` check (tests/multi_tu/12_native_multi_input, and
 /// cross_file_test.tuzo whose Foundation arrives via `diamond_base.htu`).
-/// Declaration-only clients (`Foundation.htu`) do not match and stay
-/// auto-linkable — the ObjC library model.
 ///
 /// Checked at the SOURCE level on purpose: generated-C text markers cannot
 /// distinguish definitions from references (prototypes, vtable slots and
@@ -1096,26 +1200,46 @@ fn import_quoted_target(t: &str) -> Option<&str> {
 /// ignored. Commented-out `#import` lines never match (they do not start
 /// with `#import`); block comments are not handled (none in the bundled
 /// headers).
-fn tu_imports_foundation_impl(path: &str) -> bool {
-    let bundle = resolve_bundle_root();
-    let mut visited = std::collections::HashSet::new();
-    foundation_impl_scan(std::path::Path::new(path), &bundle, &mut visited)
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum FoundationImportKind {
+    None,
+    Surface,
+    Implementation,
 }
 
-fn foundation_impl_scan(
+fn is_foundation_named_import(line: &str) -> bool {
+    line.trim_start().strip_prefix("@import").is_some_and(|rest| {
+        rest.starts_with(char::is_whitespace)
+            && rest.trim().strip_suffix(';').is_some_and(|name| name.trim_end() == "Foundation")
+    })
+}
+
+fn tu_foundation_imports(path: &str) -> FoundationImportKind {
+    let bundle = resolve_bundle_root();
+    let mut visited = std::collections::HashSet::new();
+    foundation_import_scan(std::path::Path::new(path), &bundle, &mut visited)
+}
+
+fn foundation_import_scan(
     path: &std::path::Path,
     bundle: &std::path::Path,
     visited: &mut std::collections::HashSet<std::path::PathBuf>,
-) -> bool {
+) -> FoundationImportKind {
     if !visited.insert(path.to_path_buf()) {
-        return false;
+        return FoundationImportKind::None;
     }
     let Ok(src) = fs::read_to_string(path) else {
-        return false;
+        return FoundationImportKind::None;
     };
+    let foundation = bundle.join("include").join("Foundation");
     let file_dir = path.parent();
+    let mut kind = FoundationImportKind::None;
     for line in src.lines() {
         let t = line.trim_start();
+        if is_foundation_named_import(t) {
+            kind = kind.max(FoundationImportKind::Surface);
+            continue;
+        }
         if !t.starts_with("#import") {
             continue;
         }
@@ -1133,20 +1257,23 @@ fn foundation_impl_scan(
             roots.push(d.to_path_buf());
         }
         roots.push(bundle.join("include"));
-        roots.push(bundle.join("include").join("Foundation"));
+        roots.push(foundation.clone());
         let Some(resolved) = roots.iter().map(|r| r.join(target)).find(|p| p.exists()) else {
             continue;
         };
-        if target.ends_with(".tuzo")
-            && resolved.starts_with(bundle.join("include").join("Foundation"))
-        {
-            return true; // a Foundation implementation is inlined into this TU
+        if resolved.starts_with(&foundation) {
+            kind = kind.max(if target.ends_with(".tuzo") {
+                FoundationImportKind::Implementation
+            } else {
+                FoundationImportKind::Surface
+            });
         }
-        if foundation_impl_scan(&resolved, bundle, visited) {
-            return true;
+        kind = kind.max(foundation_import_scan(&resolved, bundle, visited));
+        if kind == FoundationImportKind::Implementation {
+            return kind;
         }
     }
-    false
+    kind
 }
 
 fn clang_line_column_to_offset(text: &str, line_no: usize, column_no: usize) -> Option<usize> {
@@ -1290,6 +1417,73 @@ fn split_leading_ansi(line: &str) -> (&str, &str) {
     line.split_at(end)
 }
 
+fn merge_compiler_diagnostics(
+    frontend: &mut [cst::Diagnostic],
+    compiler: Vec<u8>,
+) -> Vec<u8> {
+    use tuzoc::pipeline::{render_cli_diagnostics, sort_by_source_position};
+
+    let Ok(native) = std::str::from_utf8(&compiler) else {
+        if frontend.is_empty() {
+            return compiler;
+        }
+        let mut output = render_cli_diagnostics(frontend).into_bytes();
+        output.push(b'\n');
+        output.extend(compiler);
+        return output;
+    };
+
+    let mut blocks = Vec::new();
+    let color = std::io::stderr().is_terminal();
+    for diagnostic in frontend {
+        let position = (diagnostic.file.as_str(), diagnostic.line, diagnostic.col);
+        let text = tuzoc::pipeline::render_cli_diagnostic_lines(
+            std::slice::from_ref(diagnostic),
+            color,
+        );
+        blocks.push((position, text + "\n"));
+    }
+    let mut prefix = String::new();
+    let mut trailer = String::new();
+    let mut primary = None::<usize>;
+    for line in native.split_inclusive('\n') {
+        let (_, body) = split_leading_ansi(line);
+        let located = body.split_once(": ").and_then(|(location, rest)| {
+            let (file_and_line, col) = location.rsplit_once(':')?;
+            let (file, row) = file_and_line.rsplit_once(':')?;
+            let (_, message) = split_leading_ansi(rest);
+            Some((file, row.parse::<usize>().ok()?, col.parse::<usize>().ok()?, message))
+        });
+        if let Some((file, row, col, _)) = located.filter(|(_, _, _, message)| {
+            ["error:", "warning:", "fatal error:"].iter().any(|tag| message.starts_with(tag))
+        }) {
+            prefix.push_str(line);
+            blocks.push(((file, row, col), std::mem::take(&mut prefix)));
+            primary = Some(blocks.len() - 1);
+        } else if let Some(index) = primary.filter(|_| {
+            body.starts_with(char::is_whitespace)
+                || located.is_some_and(|(_, _, _, message)| message.starts_with("note:"))
+                || body.starts_with("fix-it:")
+        }) {
+            blocks[index].1.push_str(line);
+        } else if body.starts_with("In file included from ")
+            || body.contains(": In function ")
+            || !prefix.is_empty()
+        {
+            primary = None;
+            prefix.push_str(line);
+        } else {
+            primary = None;
+            trailer.push_str(line);
+        }
+    }
+    sort_by_source_position(&mut blocks, |(position, _)| *position);
+    let mut output = blocks.into_iter().map(|(_, text)| text).collect::<String>();
+    output.push_str(&trailer);
+    output.push_str(&prefix);
+    output.into_bytes()
+}
+
 fn compile_to_binary(
     cc: &[String],
     c_code: &str,
@@ -1306,7 +1500,9 @@ fn compile_to_binary(
     no_libc: bool,
     nostdinc: bool,
     shared: bool,
+    assembly_only: bool,
     foundation_impl_inlined: bool,
+    foundation_surface_imported: bool,
     debug_symbols: bool,
     opt_level: Option<&str>,
     dead_strip: bool,
@@ -1315,12 +1511,13 @@ fn compile_to_binary(
     source_map: Option<&SourceMapFile>,
     source_contents: &[(String, String)],
     sidecar_path: Option<&str>,
+    frontend: &mut [cst::Diagnostic],
 ) {
     // Compiler may be multi-word (e.g. `zig cc`): program + leading args.
     let program = cc.first().map(|s| s.as_str()).unwrap_or("clang");
     let cc_extra: Vec<String> = cc.get(1..).unwrap_or(&[]).to_vec();
     if verbose {
-        eprintln!("[tuzoc] compiling with {}...", cc.join(" "));
+        eprintln!("[tuzoc] {}", i18n::verbose_compiling(cc.join(" ")));
     }
     let self_dir = resolve_bundle_root();
     let include_root = self_dir.join("include");
@@ -1339,13 +1536,10 @@ fn compile_to_binary(
     let has_file_inputs =
         !extra_c_files.is_empty() || !extra_objects.is_empty() || !asm_files.is_empty();
     let clang_c = c_code.to_string();
-    let clang_c_path = match write_clang_temp_file(&clang_c) {
+    let clang_c_path = match write_clang_temp_file(clang_c.as_bytes(), "c") {
         Ok(path) => path,
         Err(e) => {
-            eprintln!(
-                "\x1b[1;31merror:\x1b[0m cannot write temporary C file: {}",
-                e
-            );
+            i18n::error(i18n::cannot_write_temp_c(e));
             std::process::exit(1);
         }
     };
@@ -1356,7 +1550,7 @@ fn compile_to_binary(
         if let Some(path) = sidecar_path {
             if let Err(error) = fs::write(path, map.to_json()) {
                 let _ = fs::remove_file(&clang_c_path);
-                eprintln!("error: cannot write {}: {}", path, error);
+                i18n::error(i18n::cannot_write(path, error));
                 std::process::exit(1);
             }
         }
@@ -1368,6 +1562,14 @@ fn compile_to_binary(
     // `remap_clang_diagnostics` carry the SGR prefix through the rewrite.
     if std::io::stderr().is_terminal() {
         clang_args.push("-fdiagnostics-color=always".to_string());
+    }
+    if foundation_impl_inlined {
+        // A self-contained TU compiles the Foundation implementation sources
+        // itself. Their ObjC-style up/down object-pointer conversions are
+        // valid (NPObject is the common prefix), but upstream Clang 23 treats
+        // -Wincompatible-pointer-types as a hard error even under -w. Keep the
+        // compatibility waiver scoped to Foundation-bearing compiles.
+        clang_args.push("-Wno-incompatible-pointer-types".to_string());
     }
     // `-std=c23` selects the source dialect for the Tuzo front end; the
     // generated C keeps C23-only spellings verbatim (`_BitInt`, `constexpr`,
@@ -1485,19 +1687,22 @@ fn compile_to_binary(
         clang_args.push("-I".to_string());
         clang_args.push(d.clone());
     }
-    if no_libc {
+    if assembly_only {
+        // Clang Driver.cpp: Driver::getFinalPhase stops -S before assembly/linking.
+        clang_args.push("-S".to_string());
+    } else if no_libc {
         // Freestanding: user provides their own runtime (TUZO_CLASS_$_tuzo_root,
         // exception state, etc.).  Do NOT link the bundled runtime.c (which
         // depends on libc malloc, __thread, etc.).
         if verbose {
-            eprintln!("[tuzoc]   bare-metal mode: skipping runtime.c");
+            eprintln!("[tuzoc] {}", i18n::verbose_bare_metal());
         }
     } else if shared {
         // Shared library: the runtime lives in the host executable — a module
         // must not carry its own copy (duplicate symbols / two metas). It talks
         // to the host through the ModAPI function-pointer table instead.
         if verbose {
-            eprintln!("[tuzoc]   shared-library mode: skipping runtime.c");
+            eprintln!("[tuzoc] {}", i18n::verbose_shared());
         }
     } else {
         // Link a prebuilt static libtuzo if one is available; otherwise compile
@@ -1506,7 +1711,7 @@ fn compile_to_binary(
         // carries the stackful scheduler, and longjmp cannot cross its stacks.
         let source_runtime = if !eh_checked {
             if verbose {
-                eprintln!("[tuzoc]   legacy EH: compiling runtime.c with __TUZO_ASYNC_M2");
+                eprintln!("[tuzoc] {}", i18n::verbose_legacy_eh());
             }
             true
         } else if let Some(lib_path) = find_libtuzo(lib_dirs) {
@@ -1540,11 +1745,11 @@ fn compile_to_binary(
         // does not — and needs the separate BlocksRuntime at link time
         // (apt install libblocksruntime-dev).
         clang_args.push("-fblocks".to_string());
-        if std::env::consts::OS == "linux" && !shared {
+        if std::env::consts::OS == "linux" && !shared && !assembly_only {
             clang_args.push("-lBlocksRuntime".to_string());
         }
     }
-    if !no_libc && !shared && std::env::consts::OS == "linux" {
+    if !assembly_only && !no_libc && !shared && std::env::consts::OS == "linux" {
         // macOS folds libm into libSystem (sin/cos link implicitly); Linux
         // needs an explicit -lm. The linker drops it when unused (--as-needed).
         clang_args.push("-lm".to_string());
@@ -1560,7 +1765,7 @@ fn compile_to_binary(
     // may rely on sections `--gc-sections` would collect) and for shared-library
     // output (the host may call symbols this TU never references). `-fno-dead-strip`
     // opts out everywhere.
-    if !no_libc && !shared && dead_strip {
+    if !assembly_only && !no_libc && !shared && dead_strip {
         if std::env::consts::OS == "macos" {
             // ld64 collects at symbol/section granularity; per-function sections
             // add nothing (measured identical output).
@@ -1573,9 +1778,9 @@ fn compile_to_binary(
             clang_args.push("-Wl,--gc-sections".to_string());
         }
     }
-    // Auto-link the precompiled Foundation library when one is findable —
-    // same policy as libtuzo: found → its real tables win the link; not
-    // found → silent no-op (a TU that imports Foundation.tuzo inlines the
+    // Link the precompiled Foundation library when one is findable — same
+    // policy as libtuzo: found → its real tables win the link; not found →
+    // silent no-op (a TU that imports Foundation.tuzo inlines the
     // implementations itself and needs no library). Skipped in freestanding
     // (the bare-metal user provides everything), shared mode (the host owns
     // the Foundation), and when any TU already inlines Foundation
@@ -1584,24 +1789,48 @@ fn compile_to_binary(
     // the weak merge and trip the __sig cross-TU check (multi_tu case 12).
     // Auto-link is for declaration-only clients (`Foundation.htu`) — the
     // ObjC model. An explicit `-l tuzofoundation` suppresses the auto one
-    // (no duplicate).
+    // (no duplicate), but still needs forced extraction for the same weak
+    // metadata reason.
+    //
+    // A declaration-only client emits WEAK metadata for every class it does
+    // not own, so its own references no longer satisfy the definition: the
+    // link needs the archive's STRONG metadata. But an ordinary `-l` only
+    // extracts archive members that resolve an undefined symbol, and weak
+    // definitions are not "undefined" — the class's object would stay in the
+    // archive and the client would dispatch through its zeroed weak table.
+    // Force the archive in so the owner TU's strong tables win the merge.
     //
     // Static archive only, deliberately: linking the shared Foundation is
     // prototyped but broken for KVC-driven code — see the KNOWN ISSUE note on
     // `foundation_shared_name` above. Do not switch this to the shared library
     // without fixing the metadata interposition first.
-    if !no_libc
-        && !shared
-        && !foundation_impl_inlined
-        && !libs.iter().any(|l| l == "tuzofoundation")
-    {
-        if let Some(fdir) = find_libtuzofoundation(lib_dirs) {
-            if verbose {
-                eprintln!("[tuzoc]   auto-linking Foundation from {}", fdir);
+    if !assembly_only && !no_libc && !shared && !foundation_impl_inlined {
+        if libs.iter().any(|l| l == "tuzofoundation") {
+            if foundation_surface_imported {
+                if let Some(archive) = explicit_foundation_archive(lib_dirs) {
+                    if verbose {
+                        eprintln!("[tuzoc] {}", i18n::verbose_force_foundation(archive.display()));
+                    }
+                    if !push_foundation_force_link(&mut clang_args, &archive) {
+                        if verbose {
+                            eprintln!("[tuzoc] {}", i18n::verbose_force_load());
+                        }
+                    }
+                }
             }
-            clang_args.push("-L".to_string());
-            clang_args.push(fdir);
-            clang_args.push("-ltuzofoundation".to_string());
+        } else if let Some(fdir) = find_libtuzofoundation(lib_dirs) {
+            let archive = std::path::Path::new(&fdir).join("libtuzofoundation.a");
+            if verbose {
+                eprintln!("[tuzoc] {}", i18n::verbose_auto_foundation(&fdir));
+            }
+            if !foundation_surface_imported
+                || !archive.is_file()
+                || !push_foundation_force_link(&mut clang_args, &archive)
+            {
+                clang_args.push("-L".to_string());
+                clang_args.push(fdir);
+                clang_args.push("-ltuzofoundation".to_string());
+            }
         }
     }
     // User link flags: -L dirs then -l libs, right before the implicit-libs
@@ -1627,7 +1856,7 @@ fn compile_to_binary(
         Ok(output) => output,
         Err(e) => {
             let _ = fs::remove_file(&clang_c_path);
-            eprintln!("\x1b[1;31merror:\x1b[0m failed to execute clang: {}", e);
+            i18n::error(i18n::cannot_execute_clang(e));
             std::process::exit(1);
         }
     };
@@ -1641,136 +1870,68 @@ fn compile_to_binary(
         )
     };
     let rendered_stdout = render(&output.stdout);
-    let rendered_stderr = render(&output.stderr);
+    let rendered_stderr = merge_compiler_diagnostics(frontend, render(&output.stderr));
     let stdout_result = std::io::stdout().write_all(&rendered_stdout);
     let stderr_result = std::io::stderr().write_all(&rendered_stderr);
     let _ = fs::remove_file(&clang_c_path);
     if let Err(error) = stdout_result.and(stderr_result) {
-        eprintln!("error: cannot forward compiler output: {}", error);
+        i18n::error(i18n::cannot_forward_output(error));
         std::process::exit(1);
     }
     if !output.status.success() {
-        eprintln!("Compilation failed");
+        eprintln!("{}", i18n::compile_failed());
         std::process::exit(1);
     }
-}
-
-/// All tuzoc flags, grouped by dash count.
-/// Returns (single_dash_flags, double_dash_flags).
-fn tuzoc_flags() -> (
-    Vec<(&'static str, &'static str)>,
-    Vec<(&'static str, &'static str)>,
-) {
-    let single = vec![
-        ("-Werror", "promote warnings to errors"),
-        (
-            "-Wall",
-            "report the warning family (unused entities and tautological comparisons)",
-        ),
-        (
-            "-emit-bridge-header",
-            "emit a C bridge header for calling Tuzo from C",
-        ),
-        ("-rewrite-tuzo", "transpile to C only (no link)"),
-        ("-ftuzo-arc", "enable ARC (default)"),
-        ("-fno-tuzo-arc", "disable ARC (MRC)"),
-        ("-fno-checker", "skip type checking"),
-        (
-            "-eh",
-            "exception backend: checked (default), or sjlj/legacy for the old backend",
-        ),
-        ("-ffreestanding", "bare-metal/freestanding output"),
-        (
-            "-nostdinc",
-            "pass -nostdinc to the C compiler (headers come from your -I dirs)",
-        ),
-        (
-            "-std=c23",
-            "source dialect: c23 (the default) enables C23-only syntax (_BitInt); -std=c17 opts out",
-        ),
-        (
-            "-no-comments",
-            "omit readability comments in generated C (default: on)",
-        ),
-        (
-            "-trace-refcount",
-            "print a static reference-count trace (no codegen)",
-        ),
-        (
-            "-trace-max-iters",
-            "loop iterations in the refcount trace (default 2)",
-        ),
-        ("-trace-no-color", "disable colors in the refcount trace"),
-        ("-backend", "C compiler backend (clang, ptuzoble, gcc)"),
-        ("-v", "verbose transpilation"),
-        ("-o", "output path (binary or .c)"),
-        ("-I", "add include dir"),
-        ("-L", "add lib dir"),
-        (
-            "-l",
-            "link a library (e.g. -l gmp; -I/-L/-l also accept joined form)",
-        ),
-        ("-asm", "link a real assembly file (repeatable)"),
-        ("-S", "link a real assembly file (repeatable)"),
-        ("-arch", "target arch (e.g. -arch x86_64)"),
-    ];
-    let double = vec![
-        ("--verbose", "show verbose transpilation info"),
-        ("--version", "print version and exit"),
-    ];
-    (single, double)
 }
 
 /// Interactive flag picker: shows all matching flags and lets the user select one.
 /// `prefix` is either "-" or "--". Returns the chosen flag, or None on cancel/error.
 fn interactive_flag_picker(prefix: &str) -> Option<&'static str> {
-    let (single, double) = tuzoc_flags();
-    let (list, label) = if prefix == "--" {
-        (double, "double-dash")
-    } else {
-        (single, "single-dash")
-    };
+    let (single, double) = i18n::tuzoc_flags();
+    let double_dash = prefix == "--";
+    let list = if double_dash { double } else { single };
+    let label = i18n::flag_group(double_dash);
 
     if list.is_empty() {
-        eprintln!("No {} flags available.", label);
+        eprintln!("{}", i18n::no_flags(label));
         return None;
     }
 
-    println!("=== Tuzo {} flags ===", label);
+    println!("{}", i18n::flag_picker_title(label));
     for (i, (flag, desc)) in list.iter().enumerate() {
         println!("  {:>2}) {}  \x1b[2m{}\x1b[0m", i + 1, flag, desc);
     }
-    println!("  {}  (cancel)", list.len() + 1);
-    print!("Select (1-{}): ", list.len() + 1);
+    println!("{}", i18n::flag_picker_cancel_item(list.len() + 1));
+    print!("{}", i18n::flag_picker_prompt(list.len() + 1));
     let _ = std::io::stdout().flush();
 
     let mut line = String::new();
     if std::io::stdin().read_line(&mut line).is_err() {
-        eprintln!("error reading input");
+        eprintln!("{}", i18n::cannot_read_selection());
         return None;
     }
     let trimmed = line.trim();
 
     if trimmed.is_empty() || trimmed == "0" || trimmed == (list.len() + 1).to_string() {
-        println!("Cancelled.");
+        println!("{}", i18n::flag_picker_cancelled());
         return None;
     }
 
     if let Ok(n) = trimmed.parse::<usize>() {
         if n >= 1 && n <= list.len() {
             let (flag, _) = list[n - 1];
-            println!("Selected: {}", flag);
+            println!("{}", i18n::flag_picker_selected(flag));
             return Some(flag);
         }
     }
 
     // Allow typing the flag name directly
     if let Some((flag, _)) = list.iter().find(|(f, _)| *f == trimmed) {
-        println!("Selected: {}", flag);
+        println!("{}", i18n::flag_picker_selected(flag));
         return Some(flag);
     }
 
-    eprintln!("Invalid selection: {}", trimmed);
+    eprintln!("{}", i18n::invalid_selection(trimmed));
     None
 }
 
@@ -1829,29 +1990,16 @@ fn is_opt_flag(a: &str) -> bool {
 
 /// `-std=<dialect>`: selects the tuzoc source dialect.
 ///
-/// The value is joined with `=`, as in clang; `-std c23` is not a spelling
-/// either compiler accepts. Only the two ends of the range are modeled: `c23`
-/// (the default since 2026-11-14, contract §2.1) enables C23-only syntax
-/// (`_BitInt`, structured attributes); `c17` opts back into the C17-compatible
-/// front end. In C23 mode the generated C is compiled with `-std=c23` so the
-/// backend reads the same dialect; C17 mode leaves the backend on its own
-/// default, exactly as before.
-fn std_dialect(value: &str) -> bool {
-    match value.trim().to_ascii_lowercase().as_str() {
-        "c23" | "c2x" | "gnu23" | "gnu2x" => true,
-        "c17" | "c18" | "gnu17" | "gnu18" => false,
-        other => {
-            eprintln!(
-                "error: unsupported -std= value '{}' (tuzoc models c17 and c23)",
-                other
-            );
-            std::process::exit(1);
-        }
-    }
+/// The value is joined with `=`, as in clang.
+fn std_dialect(value: &str) -> SourceDialect {
+    SourceDialect::from_flag(value).unwrap_or_else(|| {
+        i18n::error(i18n::unsupported_standard(value.trim()));
+        std::process::exit(1);
+    })
 }
 
 fn missing_std_value() -> ! {
-    eprintln!("error: -std requires its value joined with '=' (e.g. -std=c23)");
+    i18n::error(i18n::missing_standard());
     std::process::exit(1);
 }
 
@@ -1865,10 +2013,14 @@ fn split_flag_value(arg: &str) -> (&str, Option<&str>) {
     }
 }
 
+fn is_tuzo_source(path: &str) -> bool {
+    matches!(Path::new(path).extension().and_then(|ext| ext.to_str()), Some("tuzo" | "tuzom"))
+}
+
 fn main() {
     let mut args: Vec<String> = env::args().collect();
     let tuir_options = tuir_cli::Options::extract(&mut args).unwrap_or_else(|error| {
-        eprintln!("error: {error}");
+        i18n::error(error);
         std::process::exit(1);
     });
     let version = env!("TUZO_VERSION");
@@ -1887,7 +2039,7 @@ fn main() {
             match status {
                 Ok(s) => std::process::exit(s.code().unwrap_or(1)),
                 Err(e) => {
-                    eprintln!("error re-executing tuzoc: {}", e);
+                    eprintln!("{}", i18n::cannot_restart(e));
                     std::process::exit(1);
                 }
             }
@@ -1905,7 +2057,7 @@ fn main() {
 
     // Check for --version / -V first (before any other parsing)
     if args.len() > 1 && (args[1] == "--version" || args[1] == "-V") {
-        println!("tuzoc version {}", version);
+        println!("{}", i18n::version(version));
         return;
     }
 
@@ -1917,9 +2069,7 @@ fn main() {
         if let Some(shell) = args.get(idx + 1) {
             gen_completions(shell);
         } else {
-            eprintln!(
-                "error: -gen-completions requires a shell name (bash|zsh|fish|powershell|elvish)"
-            );
+            i18n::error(i18n::missing_shell());
             std::process::exit(1);
         }
         return;
@@ -1942,7 +2092,7 @@ fn main() {
                 }
             }
         };
-        let (single, double) = tuzoc_flags();
+        let (single, double) = i18n::tuzoc_flags();
         let all = single.iter().chain(double.iter());
         // The word being completed is the last token — the shell joins words with
         // commas (like clang), so split on commas and whitespace.
@@ -1960,118 +2110,7 @@ fn main() {
     }
 
     if args.len() < 2 || args[1] == "-h" || args[1] == "--help" {
-        println!("Usage: tuzoc [command] [options] <input.tuzo> [more.tuzo|file.o|lib.a ...]");
-        println!();
-        println!("Commands:");
-        println!("  run                 Compile, run, then delete binary");
-        println!(
-            "  map                 Translate between generated C and .tuzo positions (debugger"
-        );
-        println!("                      adapter over the -np-map sidecar):");
-        println!(
-            "                        tuzoc map to-tuzo <sidecar> <c-line|file.c:line> [--json]"
-        );
-        println!("                        tuzoc map to-c    <sidecar> <source-path:line> [--json]");
-        println!("                        tuzoc map info    <sidecar> [--json]");
-        println!("                        tuzoc map async   <sidecar> <state-fn> <state> [--json]");
-        println!(
-            "                        tuzoc map column  <sidecar> <source-path:line> <c-col> [--json]"
-        );
-        println!(
-            "                      A stale sidecar (generated C no longer matches its recorded"
-        );
-        println!("                      hash) is refused; --ignore-stale overrides. See");
-        println!("                      tools/tuzo_lldb.py for the LLDB front end.");
-        println!();
-        println!("Modes (default: compile to binary):");
-        println!("  -rewrite-tuzo       Transpile to C only (no link; single input)");
-        println!("  -emit-tuir          Emit typed TUIR text to .tuir (single input)");
-        println!("  -pipeline tuir      Compile the experimental scalar TUIR slice");
-        println!("  -tuir-backend c|llvm Select TUIR adapter (default: c)");
-        println!("  -emit-c/-emit-llvm  Emit TUIR backend text; -c emits an object");
-        println!("  -target TRIPLE      Require the native toolchain target (TUIR only)");
-        println!();
-        println!("Multi-TU (compile mode): extra positional .tuzo files become additional");
-        println!("translation units compiled and linked into the same binary; .o/.a files");
-        println!("are linked as-is. Example: tuzoc main.tuzo lib.tuzo -I include -o app");
-        println!("Transpilation Options:");
-        println!("  -o <path>                            Output path (binary or .c)");
-        println!("  -I <dir>                             Add include directory");
-        println!("  -L <dir>                             Add lib directory");
-        println!("  -l <lib>                             Link a library (e.g. -l gmp)");
-        println!(
-            "                                       (-I/-L/-l also accept joined -I<path> form)"
-        );
-        println!("  -asm <file.s>                        Link a real assembly file (repeatable)");
-        println!(
-            "  -arch <target>                       Build for target arch (e.g. -arch x86_64)"
-        );
-        println!("  -v, --verbose                        Show verbose transpilation info");
-        println!("  -V, --version                        Print version and exit");
-        println!();
-        println!("Runtime Options:");
-        println!("  -ftuzo-arc                           Enable ARC (default)");
-        println!("  -g                                   Emit debug symbols (-g -O0 to the C");
-        println!("                                     compiler); with -line-directives, LLDB/");
-        println!("                                     GDB show .tuzo/.htu file and line numbers");
-        println!("  -O0|-O1|-O2|-O3|-Os|-Oz            Forwarded verbatim to the C compiler.");
-        println!("                                     Default: -O3. A -g build keeps its");
-        println!("                                     -g -O0 preset; an explicit level here");
-        println!("                                     overrides either default");
-        println!("  -line-directives                     Emit #line <file> in generated C so");
-        println!("                                     clang diagnostics point back at");
-        println!("                                     the .tuzo/.htu source (default: on)");
-        println!("  -fno-line-directives                 Disable #line emission: clang");
-        println!("                                     diagnostics then report <stdin>");
-        println!("                                     instead of .tuzo/.htu locations");
-        println!("  -np-map                              Emit a versioned .tuzo.map sidecar for");
-        println!("                                     each .tuzo input (one per TU), mapping");
-        println!(
-            "                                     generated C lines back to .tuzo/.htu sources"
-        );
-        println!("  -fno-dead-strip                      Keep unreferenced code/data at link");
-        println!("                                     time. Dead stripping is ON by default");
-        println!("                                     (-Wl,-dead_strip on macOS, --gc-sections");
-        println!(
-            "                                     elsewhere); freestanding and shared-library"
-        );
-        println!("                                     links skip it either way");
-        println!("  -fno-tuzo-arc                        Disable ARC (MRC)");
-        println!("  -ffreestanding                       Bare-metal/freestanding output");
-        println!("                                     (no libc headers, no TLS, no bundled");
-        println!("                                     runtime. The C compiler gets");
-        println!("                                     -ffreestanding -fno-builtin ... (NOT");
-        println!("                                     -nostdinc; see below).");
-        println!("  -nostdinc                            Pass -nostdinc to the C compiler:");
-        println!("                                     strip system include paths — all");
-        println!("                                     headers must come from -I dirs.");
-        println!("  -no-comments                         Omit the readability comments in the");
-        println!("                                     generated C code (comments are on by");
-        println!("                                     default).");
-        println!(
-            "  -backend <mode>                      C compiler backend (clang, ptuzoble, gcc)"
-        );
-        println!("                                     Default: clang");
-        println!("                                     ptuzoble: only gcc+clang common attributes");
-        println!("                                     gcc:   allow gcc-specific __attribute__");
-        println!("  -eh <mode>                           Exception backend:");
-        println!("                                     checked (default): flag + guard lowering,");
-        println!("                                       unwind-safe ARC, no setjmp/longjmp —");
-        println!("                                       works on bare metal");
-        println!("                                     legacy (alias: sjlj): old setjmp/longjmp");
-        println!("                                       backend, kept as a full rollback");
-        println!();
-        println!("Type Checking Options:");
-        println!("  -fno-checker                         Skip type checking");
-        println!();
-        println!("Refcount Trace (debug aid):");
-        println!("  -trace-refcount                      Print a static reference-count trace");
-        println!("                                     of each retained object, in source order.");
-        println!("  -trace-max-iters <N>                 Loop iterations in the trace (default 2)");
-        println!("  -trace-no-color                      Disable colors in the trace");
-        println!();
-        println!("Additional help:");
-        println!("  -h, --help                           Print this help and exit");
+        print!("{}", i18n::help());
         std::process::exit(0);
     }
 
@@ -2098,7 +2137,7 @@ fn main() {
                                    // (the C compiler's own default applies).
     let mut opt_level: Option<String> = None;
     let mut nostdinc = false; // strip system include paths (orthogonal flag)
-    let mut c23 = true; // C23 source dialect is the default; -std=c17 opts out
+    let mut source_dialect = SourceDialect::C23;
     let mut no_comments = false; // readability comments in generated C (on by default)
     let mut tuzo_map = false; // -np-map: emit a .tuzo.map sidecar source map
     let mut shared = false; // dynamic library output (-shared/-dynamiclib)
@@ -2143,21 +2182,19 @@ fn main() {
     // taking the next word as its value (i.e. not `-o run` or `-I run`). A flag
     // whose value is joined (`-std=c23`, `-arch=x86_64`) cannot own it, so
     // `tuzoc -std=c23 run file` still finds the subcommand.
-    let mut run_pos = None;
-    for (pos, arg) in args.iter().enumerate() {
-        if arg == "run" && pos > 0 {
-            if pos > 1
-                && args[pos - 1].starts_with('-')
-                && !args[pos - 1].contains('=')
-                && !matches!(args[pos - 1].as_str(), "-v" | "--verbose")
-            {
-                continue;
-            }
-            run_pos = Some(pos);
-            break;
+    let legacy_run_pos = (1..args.len()).find(|&pos| {
+        args[pos] == "run"
+            && (pos == 1
+                || !args[pos - 1].starts_with('-')
+                || args[pos - 1].contains('=')
+                || matches!(args[pos - 1].as_str(), "-v" | "--verbose"))
+    });
+    if tuir_options.enabled {
+        if let Some(pos) = tuir_options.run_pos {
+            args.remove(pos);
+            mode = "run";
         }
-    }
-    if let Some(pos) = run_pos {
+    } else if let Some(pos) = legacy_run_pos {
         mode = "run";
         i = pos + 1;
         // Re-process flags before "run"
@@ -2181,7 +2218,7 @@ fn main() {
                 nostdinc = true;
             } else if nj == "-std" {
                 match inline_val {
-                    Some(v) => c23 = std_dialect(v),
+                    Some(v) => source_dialect = std_dialect(v),
                     None => missing_std_value(),
                 }
             } else if nj == "-no-comments" {
@@ -2228,10 +2265,7 @@ fn main() {
                     // flag to false (the default is now true).
                     "sjlj" | "legacy" | "" => eh_checked = false,
                     other => {
-                        eprintln!(
-                            "error: -eh expects 'checked', 'sjlj' or 'legacy' (got '{}')",
-                            other
-                        );
+                        i18n::error(i18n::exception_mode(other));
                         std::process::exit(1);
                     }
                 }
@@ -2244,7 +2278,7 @@ fn main() {
                     }
                 });
                 if slots_manifest.is_none() {
-                    eprintln!("error: --slots expects a manifest file path");
+                    i18n::error(i18n::manifest_path("--slots"));
                     std::process::exit(1);
                 }
             } else if nj == "--slots-seed" {
@@ -2256,7 +2290,7 @@ fn main() {
                     }
                 });
                 if slots_seed.is_none() {
-                    eprintln!("error: --slots-seed expects a manifest file path");
+                    i18n::error(i18n::manifest_path("--slots-seed"));
                     std::process::exit(1);
                 }
             } else if nj == "--generic-instantiation" {
@@ -2269,7 +2303,7 @@ fn main() {
                 }) {
                     forced_generic_instantiations.push(v);
                 } else {
-                    eprintln!("error: --generic-instantiation expects Class<Args>");
+                    i18n::error(i18n::generic_instantiation());
                     std::process::exit(1);
                 }
             } else if nj == "--emit-generic-demands" {
@@ -2281,7 +2315,7 @@ fn main() {
                     }
                 });
                 if generic_demands_out.is_none() {
-                    eprintln!("error: --emit-generic-demands expects a file path");
+                    i18n::error(i18n::file_path("--emit-generic-demands"));
                     std::process::exit(1);
                 }
             }
@@ -2319,7 +2353,7 @@ fn main() {
             i += 1;
         } else if normalized == "-std" {
             match inline_val {
-                Some(v) => c23 = std_dialect(v),
+                Some(v) => source_dialect = std_dialect(v),
                 None => missing_std_value(),
             }
             i += 1;
@@ -2369,10 +2403,7 @@ fn main() {
                     i += adv;
                 }
                 other => {
-                    eprintln!(
-                        "error: -eh expects 'checked', 'sjlj' or 'legacy' (got '{}')",
-                        other.unwrap_or("(missing)")
-                    );
+                    i18n::error(i18n::exception_mode(other.unwrap_or("(missing)")));
                     std::process::exit(1);
                 }
             }
@@ -2390,7 +2421,7 @@ fn main() {
                     i += adv;
                 }
                 None => {
-                    eprintln!("error: --slots expects a manifest file path");
+                    i18n::error(i18n::manifest_path("--slots"));
                     std::process::exit(1);
                 }
             }
@@ -2408,7 +2439,7 @@ fn main() {
                     i += adv;
                 }
                 None => {
-                    eprintln!("error: --slots-seed expects a manifest file path");
+                    i18n::error(i18n::manifest_path("--slots-seed"));
                     std::process::exit(1);
                 }
             }
@@ -2426,7 +2457,7 @@ fn main() {
                     i += adv;
                 }
                 None => {
-                    eprintln!("error: --generic-instantiation expects Class<Args>");
+                    i18n::error(i18n::generic_instantiation());
                     std::process::exit(1);
                 }
             }
@@ -2447,7 +2478,7 @@ fn main() {
                     i += adv;
                 }
                 None => {
-                    eprintln!("error: --template-manifest expects a file path");
+                    i18n::error(i18n::file_path("--template-manifest"));
                     std::process::exit(1);
                 }
             }
@@ -2468,7 +2499,7 @@ fn main() {
                     i += adv;
                 }
                 None => {
-                    eprintln!("error: -backend requires a mode (clang, ptuzoble, or gcc)");
+                    i18n::error(i18n::missing_backend());
                     std::process::exit(1);
                 }
             }
@@ -2513,7 +2544,7 @@ fn main() {
             // ambiguity is the user's to resolve with the spaced form.)
             libs.push(normalized[2..].to_string());
             i += 1;
-        } else if (normalized == "-asm" || normalized == "-S") && i + 1 < args.len() {
+        } else if normalized == "-asm" && i + 1 < args.len() {
             asm_files.push(args[i + 1].clone());
             i += 2;
         } else if normalized == "-framework" && i + 1 < args.len() {
@@ -2535,76 +2566,114 @@ fn main() {
             // feed it back to the sibling TUs.
             generic_demands_out = Some(args[i + 1].clone());
             i += 2;
-        } else if tuir_options.enabled && normalized.starts_with('-') && mode != "run" {
-            eprintln!("error: unsupported TUIR CLI option {}", args[i]);
+        } else if tuir_options.enabled && normalized.starts_with('-') {
+            i18n::error(i18n::unsupported_option(&args[i]));
             std::process::exit(1);
         } else if input.is_none() {
             input = Some(args[i].clone());
             i += 1;
         } else if mode == "compile"
-            && (args[i].ends_with(".tuzo") || args[i].ends_with(".o") || args[i].ends_with(".a"))
+            && (is_tuzo_source(&args[i]) || args[i].ends_with(".o") || args[i].ends_with(".a"))
         {
             // Additional input (multi-input mode). .tuzo → an extra translation
             // unit (transpiled in its own tuzoc pass); .o/.a → linked as-is.
             // Compile mode only: in run mode positionals are program arguments,
             // and -rewrite-tuzo emits one .c per invocation.
-            if args[i].ends_with(".tuzo") {
+            if is_tuzo_source(&args[i]) {
                 extra_inputs.push(args[i].clone());
             } else {
                 extra_objects.push(args[i].clone());
             }
             i += 1;
-        } else if mode == "rewrite" && args[i].ends_with(".tuzo") {
-            eprintln!("error: multiple inputs are supported in compile mode only — run one -rewrite-tuzo per file");
+        } else if mode == "rewrite" && is_tuzo_source(&args[i]) {
+            i18n::error(i18n::multiple_rewrite_inputs());
             std::process::exit(1);
         } else if mode == "run" {
             program_args.push(args[i].clone());
             i += 1;
         } else {
-            eprintln!("Unknown argument: {}", args[i]);
+            eprintln!("{}", i18n::unknown_argument(&args[i]));
             std::process::exit(1);
         }
+    }
+
+    if tuir_options.header_report && (mode != "tuir" || !extra_inputs.is_empty() || !extra_objects.is_empty()) {
+        i18n::error(i18n::header_report_input());
+        std::process::exit(1);
     }
 
     let input_path = input.unwrap_or_else(|| {
-        eprintln!("No input file specified");
+        i18n::error(i18n::no_input());
         std::process::exit(1);
     });
 
-    if tuir_options.enabled {
-        if args.iter().any(|arg| matches!(arg.as_str(), "-line-directives" | "--line-directives" | "-fno-line-directives" | "--fno-line-directives" | "-fdead-strip" | "-fno-dead-strip" | "-no-comments" | "--no-comments")) {
-            eprintln!("error: unsupported code generation option for the TUIR scalar CLI slice");
+    let assembly_only = tuir_options.action.as_deref() == Some("S");
+    if assembly_only {
+        if mode != "compile" || shared || trace_refcount || instantiate_only {
+            i18n::error(i18n::assembly_mode());
             std::process::exit(1);
         }
-        if mode == "run" || mode == "rewrite" || no_checker || no_libc || nostdinc
-            || debug_symbols || shared || trace_refcount || tuzo_map || !eh_checked
-            || arch.is_some() || bridge_header.is_some()
-            || instantiate_only || template_manifest.is_some()
-            || generic_demands_out.is_some() || !forced_generic_instantiations.is_empty()
-            || !extra_inputs.is_empty() || !asm_files.is_empty() || !frameworks.is_empty()
+        if !extra_inputs.is_empty() || !extra_objects.is_empty() || !asm_files.is_empty()
+            || !frameworks.is_empty() || !lib_dirs.is_empty() || !libs.is_empty()
         {
-            eprintln!("error: unsupported option or multiple source inputs for the TUIR scalar CLI slice");
-            std::process::exit(1);
-        }
-        if mode == "tuir" && tuir_options.action.is_some() {
-            eprintln!("error: TUIR output actions are mutually exclusive");
-            std::process::exit(1);
-        }
-        if mode != "compile" && !extra_objects.is_empty() {
-            eprintln!("error: object inputs require TUIR link mode");
+            i18n::error(i18n::assembly_single_source());
             std::process::exit(1);
         }
     }
 
+    if tuir_options.enabled {
+        if args.iter().any(|arg| matches!(arg.as_str(), "-line-directives" | "--line-directives" | "-fno-line-directives" | "--fno-line-directives" | "-fdead-strip" | "-fno-dead-strip" | "-no-comments" | "--no-comments")) {
+            i18n::error(i18n::scalar_codegen_option());
+            std::process::exit(1);
+        }
+        if mode == "run" && !tuir_options.uses_llvm() {
+            i18n::error(i18n::llvm_run());
+            std::process::exit(1);
+        }
+        if mode == "rewrite" || no_checker || nostdinc
+            || (debug_symbols && (!tuir_options.uses_llvm() || mode == "tuir"))
+            || shared || trace_refcount || tuzo_map || !eh_checked
+            || arch.is_some() || bridge_header.is_some()
+            || instantiate_only || template_manifest.is_some()
+            || generic_demands_out.is_some() || !forced_generic_instantiations.is_empty()
+            || !frameworks.is_empty()
+        {
+            i18n::error(i18n::use_legacy_pipeline());
+            std::process::exit(1);
+        }
+        if no_libc && !tuir_options.uses_llvm() {
+            i18n::error(i18n::freestanding_backend());
+            std::process::exit(1);
+        }
+        if mode == "tuir" && tuir_options.action.is_some() {
+            i18n::error(i18n::conflicting_actions());
+            std::process::exit(1);
+        }
+        if (!asm_files.is_empty() && mode == "tuir")
+            || (mode != "compile" && !extra_objects.is_empty())
+        {
+            i18n::error(i18n::object_link_mode());
+            std::process::exit(1);
+        }
+    }
+
+    if !extra_inputs.is_empty()
+        && (mode == "tuir" || tuir_options.enabled)
+        && !(mode == "compile" && tuir_options.uses_llvm() && tuir_options.action.is_none())
+    {
+        i18n::error(i18n::multiple_llvm_inputs());
+        std::process::exit(1);
+    }
+
     if trace_refcount && !extra_inputs.is_empty() {
-        eprintln!("error: -trace-refcount traces one translation unit; drop the extra inputs");
+        i18n::error(i18n::trace_single_source());
         std::process::exit(1);
     }
 
     let source = match fs::read_to_string(&input_path) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("\x1b[1;31merror:\x1b[0m cannot read {}: {}", input_path, e);
+            i18n::error(i18n::cannot_read(input_path, e));
             std::process::exit(1);
         }
     };
@@ -2613,7 +2682,7 @@ fn main() {
     // link unit. Forward every concrete `Box<T>` spelling seen in any source
     // to every transpilation pass; a TU emits it only when it also contains the
     // generic implementation body.
-    if !extra_inputs.is_empty() {
+    if !extra_inputs.is_empty() && !tuir_options.enabled {
         let mut all = forced_generic_instantiations;
         all.extend(scan_generic_instantiations(&source));
         for tu in &extra_inputs {
@@ -2652,11 +2721,26 @@ fn main() {
     // inherit the identical base.
     if slots_seed.is_none() && slots_manifest.is_none() {
         slots_seed = find_slots_seed(&lib_dirs, &libs);
+        // An auto-linked Foundation archive ships its frozen slot assignment
+        // beside the `.a` (R6). Without it, a client that adds its own
+        // selectors shifts the Foundation prefix; once the archive is actually
+        // extracted, the strong tables and the client's `__sig` disagree and
+        // startup aborts. Discover the archive the same way the link step
+        // will, and freeze this build onto its prefix.
+        if slots_seed.is_none() && !tuir_options.enabled && mode != "tuir" {
+            let mut imports = tu_foundation_imports(&input_path);
+            for t in &extra_inputs {
+                imports = imports.max(tu_foundation_imports(t));
+            }
+            if imports == FoundationImportKind::Surface {
+                slots_seed = find_foundation_slots(&lib_dirs, &libs);
+            }
+        }
     }
     let mut extra_c_files: Vec<String> = Vec::new();
-    if !extra_inputs.is_empty() {
+    if !extra_inputs.is_empty() && !tuir_options.enabled {
         let exe = std::env::current_exe().unwrap_or_else(|e| {
-            eprintln!("error: cannot locate tuzoc for multi-TU transpile: {}", e);
+            i18n::error(i18n::cannot_locate_for_multi_tu(e));
             std::process::exit(1);
         });
         let exe = exe.to_string_lossy().to_string();
@@ -2674,7 +2758,7 @@ fn main() {
             no_libc,
             nostdinc,
             no_comments,
-            c23,
+            source_dialect,
             tuzo_map,
             verbose,
         };
@@ -2741,6 +2825,9 @@ fn main() {
     pipeline.search_dirs.push(".".to_string());
     pipeline.search_dirs.extend(include_dirs.clone());
     pipeline.no_arc = no_arc;
+    pipeline.llvm_strong_ivar_arc = tuir_options.uses_llvm();
+    pipeline.llvm_constexpr_enums = tuir_options.enabled && tuir_options.uses_llvm();
+    pipeline.llvm_auto_for_in = tuir_options.enabled && tuir_options.uses_llvm();
     pipeline.no_checker = no_checker;
     pipeline.no_libc = no_libc;
     pipeline.nostdinc = nostdinc;
@@ -2761,10 +2848,7 @@ fn main() {
         match attrs::Backend::parse(b) {
             Some(be) => pipeline.backend = be,
             None => {
-                eprintln!(
-                    "error: unknown backend '{}' (try clang, ptuzoble, or gcc)",
-                    b
-                );
+                i18n::error(i18n::unknown_backend(b));
                 std::process::exit(1);
             }
         }
@@ -2780,7 +2864,13 @@ fn main() {
     // C23 source dialect (the default since 2026-11-14; `-std=c17` opts out).
     // The parser decides the target's BITINT_MAXWIDTH from the same `-arch`
     // handed to the probe.
+    let c23 = source_dialect == SourceDialect::C23;
     pipeline.c23 = c23;
+    pipeline.source_dialect = source_dialect;
+    pipeline.pure_c = tuir_options.pure_c;
+    if pipeline.pure_c {
+        pipeline.no_arc = true;
+    }
     // Escape hatch, same spirit as `$TUZO_CC`: skip the probe entirely (no
     // compiler is spawned, no header is read). The parser then falls back to
     // the builtin type list and its shape heuristics.
@@ -2796,114 +2886,233 @@ fn main() {
     pipeline.tuzo_map = tuzo_map || mode != "rewrite";
 
     if mode == "tuir" || tuir_options.enabled {
-        // The TUIR slice has no exception lowering: checked-EH desugar wraps
-        // call sites in `__tuzo_eh_flag` guards that exist only for the C
-        // backend's runtime. Analyze in source shape instead, so the builder
-        // sees `@try`/`@throw` as written and rejects them explicitly.
-        pipeline.eh_checked = false;
+        let checked_eh = pipeline.eh_checked && (mode == "tuir" || tuir_options.uses_llvm());
+        pipeline.eh_checked = checked_eh;
+        pipeline.ordered_c_macros = true;
         if tuir_options.enabled {
             tuir_options.validate_compiler(backend.as_deref()).unwrap_or_else(|error| {
-                eprintln!("error: {error}");
+                i18n::error(error);
                 std::process::exit(1);
             });
         }
-        let analysis = pipeline.analyze_document(&source, &input_path);
-        if analysis
-            .diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic.severity == tuzo_cst::diagnostic::Severity::Error)
-        {
-            eprintln!(
-                "{}",
-                tuzo_cst::diagnostic::render_plain(&analysis.diagnostics)
-            );
-            std::process::exit(1);
-        }
-        if !analysis.diagnostics.is_empty() {
-            eprintln!("{}", tuzo_cst::diagnostic::render_plain(&analysis.diagnostics));
-        }
-        let Some(ast) = analysis.ast else {
-            eprintln!("error: front end did not produce an AST");
-            std::process::exit(1);
-        };
-        let slots_base = slots_manifest.as_ref().or(slots_seed.as_ref());
-        let slots: Option<Vec<String>> = slots_base.and_then(|path| {
-            std::fs::read_to_string(path).ok().map(|content| {
-                content
-                    .lines()
-                    .map(|line| line.trim().to_string())
-                    .filter(|line| !line.is_empty())
-                    .collect()
-            })
-        });
-        let object_options = ObjectOptions {
-            slots,
-            public_methods: tuzoc::pipeline::collect_public_methods(
-                &ast,
-                &input_path,
-                &analysis.source_map,
-            ),
-            owned_classes: tuzoc::pipeline::collect_owned_classes(
-                &ast,
-                &input_path,
-                &analysis.source_map,
-            ),
-        };
-        let module = match build_tuir_module_with_headers(
-            &ast,
-            &analysis.source_map,
-            &object_options,
-            analysis.header_ast.as_ref(),
-            &analysis.header_macros,
-            pipeline.c23,
-        ) {
-            Ok(module) => module,
-            Err(errors) => {
-                for error in errors {
-                    eprintln!("{}", error);
+        let mut modules = Vec::new();
+        let mut header_entries = Vec::new();
+        let mut header_available = false;
+        let foundation_dir = fs::canonicalize(&foundation_include).ok();
+        let mut foundation_imports = FoundationImportKind::None;
+        let mut analyses = Vec::new();
+        for path in std::iter::once(&input_path).chain(&extra_inputs) {
+            let extra_source;
+            let text = if path == &input_path {
+                &source
+            } else {
+                extra_source = fs::read_to_string(path).unwrap_or_else(|error| {
+                    i18n::error(i18n::cannot_read(path, error));
+                    std::process::exit(1);
+                });
+                &extra_source
+            };
+            let mut analysis = pipeline.analyze_document(text, path);
+            if let Some(ast) = &analysis.ast {
+                let backend = if mode == "tuir" || tuir_options.uses_llvm() { "llvm" } else { "c" };
+                analysis.diagnostics.extend(tuzoc::pipeline::syntax_backend_diagnostics(
+                    ast, &analysis.source_map, Some(backend),
+                ));
+            }
+            if werror {
+                for diagnostic in &mut analysis.diagnostics {
+                    if diagnostic.severity == cst::diagnostic::Severity::Warning {
+                        diagnostic.severity = cst::diagnostic::Severity::Error;
+                    }
+                }
+            }
+            let frontend_failed = analysis
+                .diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.severity == cst::diagnostic::Severity::Error);
+            if frontend_failed || analysis.ast.is_none() {
+                if !analysis.diagnostics.is_empty() {
+                    eprintln!("{}", tuzoc::pipeline::render_cli_diagnostics(&mut analysis.diagnostics));
+                }
+                if !frontend_failed {
+                    i18n::error(i18n::missing_ast());
                 }
                 std::process::exit(1);
             }
-        };
+            if let Some(dir) = &foundation_dir {
+                for file in &analysis.source_map.registry().files {
+                    let path = Path::new(&file.path);
+                    if !matches!(path.extension().and_then(|ext| ext.to_str()), Some("htu" | "tuzo")) {
+                        continue;
+                    }
+                    if fs::canonicalize(path).is_ok_and(|path| path.starts_with(dir)) {
+                        foundation_imports = foundation_imports.max(if path.extension().is_some_and(|ext| ext == "tuzo") {
+                            FoundationImportKind::Implementation
+                        } else {
+                            FoundationImportKind::Surface
+                        });
+                    }
+                }
+            }
+            analyses.push((path, analysis));
+        }
+        if slots_seed.is_none() && slots_manifest.is_none() && foundation_imports == FoundationImportKind::Surface {
+            slots_seed = find_foundation_slots(&lib_dirs, &libs);
+        }
+        let slots = slots_manifest.as_ref().or(slots_seed.as_ref()).and_then(|path| {
+            fs::read_to_string(path).ok().map(|content| {
+                content.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect::<Vec<_>>()
+            })
+        });
+        for (path, mut analysis) in analyses {
+            let ast = analysis.ast.take().unwrap();
+            let object_options = ObjectOptions {
+                checked_eh,
+                uses_checked_eh_runtime: checked_eh && eh::uses_checked_runtime(&ast),
+                local_arc: !no_arc && tuir_options.uses_llvm(),
+                emit_c: mode != "tuir" && !tuir_options.uses_llvm(),
+                freestanding: no_libc,
+                slots: slots.clone(),
+                public_methods: tuzoc::pipeline::collect_public_methods(
+                    &ast,
+                    path,
+                    &analysis.source_map,
+                ),
+                owned_classes: tuzoc::pipeline::collect_owned_classes(
+                    &ast,
+                    path,
+                    &analysis.source_map,
+                ),
+            };
+            let mut entries = Vec::new();
+            let result = build_module_and_header_report(
+                &ast,
+                &analysis.source_map,
+                analysis.header_source_map.as_ref(),
+                &object_options,
+                analysis.header_ast.as_ref(),
+                &analysis.header_macros,
+                pipeline.c23,
+                tuir_options.header_report.then_some(&mut entries),
+            );
+            let module = result.map_err(|errors| {
+                analysis.diagnostics.extend(errors.into_iter().map(|error| {
+                    let mut diagnostic = cst::diagnostic::Diagnostic::error(
+                        error.file,
+                        error.line,
+                        error.column,
+                        error.message,
+                    );
+                    diagnostic.chinese_message = error.chinese_message;
+                    diagnostic
+                }));
+            });
+            if !analysis.diagnostics.is_empty() {
+                eprintln!("{}", tuzoc::pipeline::render_cli_diagnostics(&mut analysis.diagnostics));
+            }
+            let Ok(mut module) = module else {
+                std::process::exit(1);
+            };
+            if tuir_options.enabled && mode != "tuir" && object_options.local_arc && !debug_symbols {
+                if let Err(errors) = module.elide_arc_slot_self_assignments() {
+                    for error in errors {
+                        i18n::error(error);
+                    }
+                    std::process::exit(1);
+                }
+            }
+            header_entries.extend(entries);
+            header_available |= analysis.header_ast.is_some();
+            modules.push(module);
+        }
         if tuir_options.enabled && mode != "tuir" {
-            // Same auto-link policy as the C backend: the bundled runtime and a
-            // prebuilt declaration-only Foundation are found, not spelled by
-            // the user. Text/object outputs carry no link step, so they keep
-            // their link-input guard untouched. The TUIR scalar CLI rejects
-            // extra inputs, so only the main input can inline Foundation
-            // implementations (and the object slice rejects that outright).
             let mut link_dirs = lib_dirs.clone();
             let mut link_libs = libs.clone();
-            if tuir_options.action.is_none() {
+            let mut foundation_link_args: Vec<String> = Vec::new();
+            let foundation_impl_inlined =
+                foundation_imports == FoundationImportKind::Implementation;
+            let foundation_surface_imported =
+                foundation_imports != FoundationImportKind::None;
+            // Freestanding owns the link: no Foundation/libtuzo auto-link, same
+            // policy as the legacy bare-metal path.
+            if tuir_options.action.is_none() && !no_libc {
+                let explicit_foundation =
+                    link_libs.iter().any(|lib| lib == "tuzofoundation");
+                if explicit_foundation {
+                    if let Some(archive) = explicit_foundation_archive(&link_dirs) {
+                        if verbose {
+                            eprintln!("[tuzoc] {}", i18n::verbose_force_foundation(archive.display()));
+                        }
+                        if push_foundation_force_link(&mut foundation_link_args, &archive) {
+                            link_libs.retain(|lib| lib != "tuzofoundation");
+                        }
+                    }
+                } else if !foundation_impl_inlined {
+                    if let Some(dir) = find_libtuzofoundation(&link_dirs) {
+                        if verbose {
+                            eprintln!("[tuzoc] {}", i18n::verbose_auto_foundation(&dir));
+                        }
+                        if foundation_surface_imported {
+                            let archive =
+                                std::path::Path::new(&dir).join("libtuzofoundation.a");
+                            if push_foundation_force_link(
+                                &mut foundation_link_args,
+                                &archive,
+                            ) {
+                                // Forced extraction replaces the ordinary -l.
+                            } else {
+                                link_dirs.push(dir);
+                                link_libs.push("tuzofoundation".into());
+                            }
+                        } else {
+                            link_dirs.push(dir);
+                            link_libs.push("tuzofoundation".into());
+                        }
+                    }
+                }
                 if !link_libs.iter().any(|lib| lib == "tuzo") {
                     if let Some(dir) = find_libtuzo(&link_dirs) {
                         link_dirs.push(dir);
                         link_libs.push("tuzo".into());
                     }
                 }
-                if !link_libs.iter().any(|lib| lib == "tuzofoundation")
-                    && !tu_imports_foundation_impl(&input_path)
-                {
-                    if let Some(dir) = find_libtuzofoundation(&link_dirs) {
-                        if verbose {
-                            eprintln!("[tuzoc]   auto-linking Foundation from {}", dir);
-                        }
-                        link_dirs.push(dir);
-                        link_libs.push("tuzofoundation".into());
-                    }
-                }
             }
+            let run_dir = if mode == "run" && output.is_none() {
+                Some(create_run_dir().unwrap_or_else(|error| {
+                    i18n::error(i18n::cannot_create_run_dir(error));
+                    std::process::exit(1);
+                }))
+            } else {
+                None
+            };
+            let run_output = run_dir.as_ref().map(|dir| {
+                dir.join(format!("program{}", env::consts::EXE_SUFFIX))
+            });
+            let destination = output.as_deref().map(Path::new).or(run_output.as_deref());
+            extra_objects.extend(asm_files);
             let result = tuir_options.emit(
-                &module, &input_path, output.as_deref(), &cc, opt_level.as_deref(),
-                &extra_objects, &link_dirs, &link_libs, verbose,
+                &modules, &input_path, &extra_inputs, destination, &cc, c23, opt_level.as_deref(),
+                &extra_objects, &foundation_link_args, &link_dirs, &link_libs, verbose,
+                debug_symbols, no_libc, mode == "run",
             );
+            let exit_code = if mode == "run" && result.is_ok() {
+                Some(run_binary(destination.unwrap(), &tuir_options.program_args))
+            } else {
+                None
+            };
+            if let Some(dir) = run_dir {
+                let _ = fs::remove_dir(dir);
+            }
+            if let Some(code) = exit_code {
+                std::process::exit(code);
+            }
             if let Err(error) = result {
-                eprintln!("error: {error}");
+                i18n::error(error);
                 std::process::exit(1);
             }
             return;
         }
-        let text = match print_text(&module, None) {
+        let text = match print_text(&modules[0], None) {
             Ok(text) => text,
             Err(errors) => {
                 for error in errors {
@@ -2924,19 +3133,41 @@ fn main() {
             }
         }
         if let Err(error) = fs::write(&output_path, text) {
-            eprintln!("error: cannot write {}: {}", output_path, error);
+            i18n::error(i18n::cannot_write(output_path, error));
             std::process::exit(1);
+        }
+        if tuir_options.header_report {
+            let modeled = header_entries.iter().filter(|entry| entry.status == "modeled").count();
+            let lazy = header_entries.iter().filter(|entry| entry.status == "lazy").count();
+            let total = header_entries.len();
+            let declarations: Vec<_> = header_entries.iter().map(|entry| serde_json::json!({
+                "name": entry.name, "kind": entry.kind, "file": entry.file,
+                "line": entry.line, "column": entry.column,
+                "status": entry.status, "reason": entry.reason,
+            })).collect();
+            println!("{}", serde_json::json!({
+                "schema_version": 1,
+                "scope": "parsed_header_ast",
+                "header_ast_available": header_available,
+                "counts": {"total": total, "modeled": modeled, "lazy": lazy, "unsupported": total - modeled - lazy},
+                "modeled_fraction": (total != 0).then(|| modeled as f64 / total as f64),
+                "declarations": declarations,
+            }));
         }
         return;
     }
 
-    let c_code = match pipeline.transpile(&source, &input_path) {
-        Ok(code) => code,
+    let (c_code, mut diagnostics) = match pipeline.transpile_with_diagnostics(&source, &input_path) {
+        Ok(result) => result,
         Err(e) => {
-            eprintln!("\x1b[1;31merror:\x1b[0m {}", e);
+            eprintln!("{e}");
             std::process::exit(1);
         }
     };
+
+    if (mode == "rewrite" || trace_refcount) && !diagnostics.is_empty() {
+        eprintln!("{}", tuzoc::pipeline::render_cli_diagnostics(&mut diagnostics));
+    }
 
     // Internal multi-TU transport: publish what this TU demanded (direct +
     // transitively derived) so the driver can close the specialization chain
@@ -2947,7 +3178,7 @@ fn main() {
             manifest.push('\n');
         }
         if let Err(e) = fs::write(path, manifest) {
-            eprintln!("error: cannot write generic demands to {}: {}", path, e);
+            i18n::error(i18n::cannot_write_demands(path, e));
             std::process::exit(1);
         }
     }
@@ -2960,11 +3191,15 @@ fn main() {
     // Multi-TU extra TUs were transpiled above by the closure driver, which
     // also owns their output paths (`extra_c_files`).
 
-    // Does any TU in this binary inline Foundation implementations? Checked
-    // at the SOURCE level (see tu_imports_foundation_impl) across the main
-    // input and every extra TU — a mixed binary must not auto-link either.
-    let foundation_impl_inlined = tu_imports_foundation_impl(&input_path)
-        || extra_inputs.iter().any(|t| tu_imports_foundation_impl(t));
+    // What do the TUs in this binary import from Foundation? Checked at the
+    // SOURCE level (see tu_foundation_imports) across the main input and every
+    // extra TU — a mixed binary must not auto-link either.
+    let mut foundation_imports = tu_foundation_imports(&input_path);
+    for t in &extra_inputs {
+        foundation_imports = foundation_imports.max(tu_foundation_imports(t));
+    }
+    let foundation_impl_inlined = foundation_imports == FoundationImportKind::Implementation;
+    let foundation_surface_imported = foundation_imports != FoundationImportKind::None;
 
     // ── Specializations a precompiled archive cannot satisfy by itself ──
     //
@@ -2974,7 +3209,7 @@ fn main() {
     // also shipped its template sources (`lib<name>.templates`), close the gap
     // by compiling just those demands — the same Cfront-style manifest closure
     // the multi-TU path runs between source TUs, one level down.
-    if mode != "rewrite" && !instantiate_only {
+    if mode != "rewrite" && !instantiate_only && !assembly_only {
         let manifests = find_template_manifests(template_manifest.as_ref(), &lib_dirs, &libs);
         if !manifests.is_empty() {
             let mut demands = forced_generic_instantiations.clone();
@@ -2983,7 +3218,7 @@ fn main() {
             demands.dedup();
             if !demands.is_empty() {
                 let exe = std::env::current_exe().unwrap_or_else(|e| {
-                    eprintln!("error: cannot locate tuzoc for the template pass: {}", e);
+                    i18n::error(i18n::cannot_locate_for_template(e));
                     std::process::exit(1);
                 });
                 let exe = exe.to_string_lossy().to_string();
@@ -3001,7 +3236,7 @@ fn main() {
                     no_libc,
                     nostdinc,
                     no_comments,
-                    c23,
+                    source_dialect,
                     tuzo_map: false,
                     verbose,
                 };
@@ -3025,7 +3260,7 @@ fn main() {
     if tuzo_map && mode == "rewrite" {
         if let Some(mut map) = pipeline.last_source_map.clone() {
             map.generated.path = output.clone().unwrap_or_else(|| {
-                if input_path.ends_with(".tuzo") {
+                if is_tuzo_source(&input_path) {
                     Path::new(&input_path)
                         .with_extension("c")
                         .display()
@@ -3043,14 +3278,11 @@ fn main() {
             match fs::write(&sidecar_path, map.to_json()) {
                 Ok(_) => {
                     if verbose {
-                        eprintln!("[tuzoc] wrote source map {}", sidecar_path);
+                        eprintln!("[tuzoc] {}", i18n::verbose_source_map(sidecar_path));
                     }
                 }
                 Err(e) => {
-                    eprintln!(
-                        "\x1b[1;31merror:\x1b[0m cannot write {}: {}",
-                        sidecar_path, e
-                    );
+                    i18n::error(i18n::cannot_write(sidecar_path, e));
                     std::process::exit(1);
                 }
             }
@@ -3061,7 +3293,7 @@ fn main() {
         "rewrite" => {
             // -rewrite-tuzo: output C code to file
             let output_path = output.unwrap_or_else(|| {
-                if input_path.ends_with(".tuzo") {
+                if is_tuzo_source(&input_path) {
                     Path::new(&input_path)
                         .with_extension("c")
                         .display()
@@ -3078,10 +3310,7 @@ fn main() {
             match fs::write(&output_path, &c_code) {
                 Ok(_) => {}
                 Err(e) => {
-                    eprintln!(
-                        "\x1b[1;31merror:\x1b[0m cannot write {}: {}",
-                        output_path, e
-                    );
+                    i18n::error(i18n::cannot_write(output_path, e));
                     std::process::exit(1);
                 }
             }
@@ -3114,7 +3343,9 @@ fn main() {
                 no_libc,
                 nostdinc,
                 false,
+                false,
                 foundation_impl_inlined,
+                foundation_surface_imported,
                 debug_symbols,
                 opt_level.as_deref(),
                 dead_strip,
@@ -3123,55 +3354,41 @@ fn main() {
                 compile_source_map.as_ref(),
                 &pipeline.last_source_contents,
                 compile_sidecar_path.as_deref(),
+                &mut diagnostics,
             );
 
             for t in &extra_c_files {
                 let _ = fs::remove_file(t);
             }
 
-            let run_status = Command::new(&bin_path)
-                .args(&program_args)
-                .status()
-                .expect("failed to execute binary");
-
-            let _ = fs::remove_file(&bin_path);
-
-            // A program killed by a signal (SIGSEGV/SIGABRT/…) has no exit code:
-            // `code()` is `None`, and the old `unwrap_or(1)` turned that into a
-            // bare `1` with no output whatsoever — a segfault was
-            // indistinguishable from a deliberate `return 1`, and a probe that
-            // died looked like it had merely "exited quietly". Name the signal,
-            // and report the shell's 128+N status so a caller can tell a crash
-            // from a clean non-zero exit.
-            match run_status.code() {
-                Some(code) => std::process::exit(code),
-                None => {
-                    let sig = exit_signal(&run_status);
-                    match sig {
-                        Some(n) => eprintln!(
-                            "\x1b[1;31merror:\x1b[0m program terminated by signal {} ({})",
-                            n,
-                            signal_name(n)
-                        ),
-                        None => eprintln!("\x1b[1;31merror:\x1b[0m program terminated abnormally"),
-                    }
-                    std::process::exit(sig.map_or(1, |n| 128 + n));
-                }
-            }
+            std::process::exit(run_binary(Path::new(&bin_path), &program_args));
         }
         _ => {
             // compile mode: compile to binary, keep it
-            let bin_path =
-                output.unwrap_or_else(|| format!("a.out{}", std::env::consts::EXE_SUFFIX));
-
-            if bin_path.ends_with(".c") {
-                eprintln!("error: use -rewrite-tuzo to output C code");
+            let bin_path = output.unwrap_or_else(|| {
+                if assembly_only {
+                    Path::new(&input_path).with_extension("s").to_string_lossy().into_owned()
+                } else {
+                    format!("a.out{}", std::env::consts::EXE_SUFFIX)
+                }
+            });
+            if assembly_only && (bin_path == input_path
+                || fs::canonicalize(&bin_path).ok().is_some_and(|path| {
+                    fs::canonicalize(&input_path).ok().as_ref() == Some(&path)
+                }))
+            {
+                i18n::error(i18n::output_overwrites_input());
                 std::process::exit(1);
             }
-            let shared = shared
+
+            if !assembly_only && bin_path.ends_with(".c") {
+                i18n::error(i18n::rewrite_for_c_output());
+                std::process::exit(1);
+            }
+            let shared = !assembly_only && (shared
                 || bin_path.ends_with(".dylib")
                 || bin_path.ends_with(".so")
-                || bin_path.ends_with(".dll");
+                || bin_path.ends_with(".dll"));
 
             compile_to_binary(
                 &cc,
@@ -3189,7 +3406,9 @@ fn main() {
                 no_libc,
                 nostdinc,
                 shared,
+                assembly_only,
                 foundation_impl_inlined,
+                foundation_surface_imported,
                 debug_symbols,
                 opt_level.as_deref(),
                 dead_strip,
@@ -3198,6 +3417,7 @@ fn main() {
                 compile_source_map.as_ref(),
                 &pipeline.last_source_contents,
                 compile_sidecar_path.as_deref(),
+                &mut diagnostics,
             );
 
             for t in &extra_c_files {
@@ -3210,7 +3430,28 @@ fn main() {
 mod clang_diagnostic_mapping_tests {
     use super::*;
     use std::process::Stdio;
-    use tuzo_cst::source_map_file::{ColumnMapping, GeneratedArtifact, SourceEntry};
+    use cst::source_map_file::{ColumnMapping, GeneratedArtifact, SourceEntry};
+
+    #[test]
+    fn compiler_diagnostics_keep_notes_and_source_with_their_primary() {
+        let mut frontend = [cst::Diagnostic::warning("probe.tuzo", 5, 2, "frontend")];
+        let native = concat!(
+            "\x1b[1mprobe.tuzo:9:2: \x1b[0m\x1b[31merror: later\x1b[0m\n",
+            "    9 | later();\n",
+            "      | ^\n",
+            "probe.tuzo:1:2: note: declared here\n",
+            "In file included from probe.tuzo:1:\n",
+            "probe.tuzo:3:2: warning: earlier\n",
+            "    3 | earlier();\n",
+            "1 warning and 1 error generated.\n",
+        );
+        let merged = String::from_utf8(merge_compiler_diagnostics(&mut frontend, native.as_bytes().to_vec())).unwrap();
+        let earlier = "In file included from probe.tuzo:1:\nprobe.tuzo:3:2: warning: earlier\n    3 | earlier();\n";
+        let later = "error: later\x1b[0m\n    9 | later();\n      | ^\nprobe.tuzo:1:2: note: declared here\n";
+        assert!(merged.find(earlier).unwrap() < merged.find("probe.tuzo:5:2:").unwrap(), "{merged}");
+        assert!(merged.find("probe.tuzo:5:2:").unwrap() < merged.find(later).unwrap(), "{merged}");
+        assert!(merged.ends_with("1 warning and 1 error generated.\n"), "{merged}");
+    }
 
     #[test]
     fn clang_columns_count_utf8_bytes_and_reject_non_boundary_offsets() {
@@ -3245,7 +3486,7 @@ mod clang_diagnostic_mapping_tests {
                 path: source_path.into(),
                 hash: String::new(),
             }],
-            mappings: vec![tuzo_cst::source_map_file::Mapping {
+            mappings: vec![cst::source_map_file::Mapping {
                 c_start: 20,
                 c_end: c_text.len() as u64,
                 c_start_line: 2,
@@ -3331,7 +3572,7 @@ mod clang_diagnostic_mapping_tests {
         let imported = std::env::temp_dir().join(format!(
             "diagnostic-snapshot-{}-{}.tuzo",
             std::process::id(),
-            NEXT_CLANG_C_FILE.fetch_add(1, Ordering::Relaxed)
+            NEXT_CLANG_INPUT.fetch_add(1, Ordering::Relaxed)
         ));
         fs::write(&imported, imported_text).unwrap();
         let imported_path = imported.to_str().unwrap();

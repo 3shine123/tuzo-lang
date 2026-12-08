@@ -1,7 +1,7 @@
 # Tuzo 命名规范（Tuzo Naming Convention）
 
 > 状态：2026-11-10 更新（包含函数 / 方法实现的分段链接符号 ABI）
-> 对标 Objective-C Runtime 命名体系：Tuzo 有的必须跟 ObjC 的分类和命名方式一致，没有的坚决不引入。
+> Tuzo 是独立语言，语法和命名风格可以借鉴 Objective-C。Tuzo Foundation 使用 `NP`，运行时导出符号使用 `tuzo_`。下表用于说明前缀惯例。Tuzo 自行定义 API 和 ABI，外部 C SDK 标识符沿用其声明中的拼写和 ABI。
 
 ---
 
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | 框架类 | `NSObject`, `NSString` | `NPObject`, `NPString`, `NPArray` | CamelCase + `NP` 前缀 |
 | 运行时 C API（基础） | `objc_alloc`, `objc_release` | `tuzo_alloc`, `tuzo_release` | snake_case + `tuzo_` 前缀 |
-| 运行时 C API（方法级） | `objc_autoreleasePoolPush` | `tuzo_autoreleasepoolPush` | 直译 ObjC 方法名的 CamelCase |
+| 运行时 C API（方法级） | `objc_autoreleasePoolPush` | `tuzo_autoreleasepool_push` | `tuzo_` 前缀 + camelCase 后缀 |
 | 运行时元数据变量 | `objc_class` 外部符号 | `TUZO_CLASS_$_X` | 全大写 + `_` / `$_` 分隔 |
 | 运行时类型 | `objc_object`, `objc_class` | `struct tuzo_vtable`, `struct tuzo_root` | snake_case + `tuzo_` 前缀 |
 | 编译器内部符号 | `__block_impl`, `_cmd` | `__tuzo_byref_X`, `_cmd` | `__` 前缀（编译器保留） |
@@ -35,13 +35,15 @@ ObjC 的 `NS`/`CF`/`CG` 前缀 → Tuzo 用 `NP`。
 | `NPDictionary` | ✅ | `NSDictionary` |
 | `NPMutableDictionary` | ✅ | `NSMutableDictionary` |
 
-> 类名用 `NP`（Tuzo）前缀，与 ObjC 的 `NS` 一一对应；后续新增容器（`NPSet`/`NPOrderedSet` 等）沿用。
+> 类名用 `NP` 前缀。新增 Foundation 类型沿用此前缀，具体 API 由 Tuzo 自行设计。
 
 ---
 
 ## 3. 运行时 C API（`tuzo_` 前缀）
 
-ObjC 用 `objc_` 前缀 → Tuzo 用 `tuzo_`。
+Tuzo 运行时导出符号使用 `tuzo_`。Tuzo 的 selector 构造函数为 `tuzo_sel_register_name`。使用旧拼写 `sel_registerName` 的调用方需要更新并重新编译，桥接头也需要重新生成。libobjc 的同名入口有不同的 ABI。
+
+`tuzo_BOOL` 是 Tuzo 布尔类型的正式名称，源码也接受常用简写 `BOOL`。生成的 C 和运行时头使用 `tuzo_BOOL`，其 C 表示为 `_Bool`。Tuzo 的 `SEL` 和 `id` 在 C 中分别对应 `tuzo_SEL` 和 `tuzo_id_t`（`NPObject *` 的别名），二者都是 Tuzo 运行时类型。
 
 ### 3.1 基础内存 / 引用计数（snake_case）
 
@@ -53,19 +55,19 @@ ObjC 用 `objc_` 前缀 → Tuzo 用 `tuzo_`。
 | `tuzo_autorelease` | `objc_autorelease` | 池化释放 |
 | `tuzo_free` / `tuzo_malloc` | 裸机分配器 | bump allocator |
 
-### 3.2 方法级 / 池 / 元数据（直译 ObjC 方法名，CamelCase）
+### 3.2 方法辅助函数、池和元数据
 
 | 符号 | 说明 |
 |---|---|
 | `tuzo_metaInit` | 初始化类元数据（弱符号） |
-| `tuzo_autoreleasepoolPush` / `tuzo_autoreleasepoolPop` | 自动释放池 |
+| `tuzo_autoreleasepool_push` / `tuzo_autoreleasepool_pop` | 自动释放池 |
 | `tuzo_stringFromCstr` | C 串 → `NPString`（codegen 弱发射） |
 | `tuzo_isKindOf` | 类型判断（保留 CamelCase，不转 snake） |
 | `tuzo_array_create` | `@[...]` 字面量的运行时构造 |
 | `tuzo_dictionary_create` | `@{...}` 字面量的运行时构造（交替 key/value varargs） |
 | `tuzo_weakRegister` / `tuzo_weakUnregister` / `tuzo_weakClearAll` | 弱引用 |
 
-> **关于 snake 与 Camel 混用**：基础内存/RC 函数沿用早期 snake_case（`tuzo_alloc`…）；后加的、直接对应某条 ObjC 方法语义的函数按 ObjC 方法名 CamelCase（`tuzo_metaInit`、`tuzo_autoreleasepoolPush`）。两者都以 `tuzo_` 前缀开头，不冲突。
+> **关于 snake 与 Camel 混用**：基础内存/RC 函数沿用早期 snake_case（`tuzo_alloc`…）；后加的、直接对应某条 ObjC 方法语义的函数按 ObjC 方法名 CamelCase（`tuzo_metaInit`、`tuzo_autoreleasepool_push`）。两者都以 `tuzo_` 前缀开头，不冲突。
 
 ---
 
@@ -168,10 +170,10 @@ CompileFlags:
 __tuzo_sel_{selector名}   selector 用 `_` 代替 `:` 
 __tuzo_sel_init                       → init
 __tuzo_sel_stringWithUTF8String_      → stringWithUTF8String:
-__tuzo_sel_timsort_count_using_       → timsort:count:using:
+__tuzo_SELimsort_count_using_       → timsort:count:using:
 ```
 
-常量本体是 `static const SEL`（`.name` + FNV-1a `.hash`）。
+常量本体是 `static const tuzo_SEL`（`.name` + FNV-1a `.hash`）。
 
 ---
 

@@ -1,7 +1,7 @@
 # Tuzo Naming Convention
 
 > Status: updated 2026-11-10 (adds the segmented linkage-symbol ABI for function / method implementations)
-> Modeled on the Objective-C Runtime naming system: anything Tuzo has must match ObjC's classification and naming; anything ObjC's runtime offers that Tuzo does not need is deliberately not introduced.
+> Tuzo is an independent language. Objective-C can inform syntax and naming style. Use `NP` for Tuzo Foundation names and `tuzo_` for Tuzo runtime exports. The examples below illustrate the prefix convention. Tuzo defines its own APIs and ABI; external C SDK names keep their declared spelling and ABI.
 
 ---
 
@@ -11,7 +11,7 @@
 |---|---|---|---|
 | Framework classes | `NSObject`, `NSString` | `NPObject`, `NPString`, `NPArray` | CamelCase + `NP` prefix |
 | Runtime C API (basic) | `objc_alloc`, `objc_release` | `tuzo_alloc`, `tuzo_release` | snake_case + `tuzo_` prefix |
-| Runtime C API (method-level) | `objc_autoreleasePoolPush` | `tuzo_autoreleasepoolPush` | CamelCase mirroring the ObjC method name |
+| Runtime C API (method-level) | `objc_autoreleasePoolPush` | `tuzo_autoreleasepool_push` | `tuzo_` prefix with a camelCase suffix |
 | Runtime metadata variables | `objc_class` external symbols | `TUZO_CLASS_$_X` | ALL CAPS + `_` / `$_` separators |
 | Runtime types | `objc_object`, `objc_class` | `struct tuzo_vtable`, `struct tuzo_root` | snake_case + `tuzo_` prefix |
 | Compiler-internal symbols | `__block_impl`, `_cmd` | `__tuzo_byref_X`, `_cmd` | `__` prefix (compiler-reserved) |
@@ -35,13 +35,15 @@ ObjC's `NS`/`CF`/`CG` prefixes → Tuzo uses `NP`.
 | `NPDictionary` | ✅ | `NSDictionary` |
 | `NPMutableDictionary` | ✅ | `NSMutableDictionary` |
 
-> Classes keep the `NP` (Tuzo) prefix, matching ObjC's `NS` one-to-one; future containers (`NPSet`/`NPOrderedSet`, …) follow the same rule.
+> Classes keep the `NP` prefix. New Foundation types follow the same prefix convention according to Tuzo's own API design.
 
 ---
 
 ## 3. Runtime C API (`tuzo_` prefix)
 
-ObjC uses `objc_` → Tuzo uses `tuzo_`.
+Tuzo runtime exports use `tuzo_`. The Tuzo selector constructor is `tuzo_sel_register_name`. Regenerate bridge headers and rebuild callers that used its former spelling, `sel_registerName`, which is also the name of an unrelated libobjc entry point with a different ABI.
+
+`tuzo_BOOL` is the canonical Tuzo boolean type. Tuzo source also accepts `BOOL` as its usual shorthand. The generated C and runtime header use `tuzo_BOOL`, represented as C `_Bool`. The C names for Tuzo `SEL` and `id` are `tuzo_SEL` and `tuzo_id_t` (an alias for `NPObject *`). These names describe Tuzo runtime types.
 
 ### 3.1 Basic memory / reference counting (snake_case)
 
@@ -53,19 +55,19 @@ ObjC uses `objc_` → Tuzo uses `tuzo_`.
 | `tuzo_autorelease` | `objc_autorelease` | pool the release |
 | `tuzo_free` / `tuzo_malloc` | bare-metal allocator | bump allocator |
 
-### 3.2 Method-level / pool / metadata (CamelCase mirroring ObjC method names)
+### 3.2 Method helpers, pools, and metadata
 
 | Symbol | Purpose |
 |---|---|
 | `tuzo_metaInit` | initialize class metadata (weak symbol) |
-| `tuzo_autoreleasepoolPush` / `tuzo_autoreleasepoolPop` | autorelease pool |
+| `tuzo_autoreleasepool_push` / `tuzo_autoreleasepool_pop` | autorelease pool |
 | `tuzo_stringFromCstr` | C string → `NPString` (weakly emitted by codegen) |
 | `tuzo_isKindOf` | type check (keeps CamelCase, not snake) |
 | `tuzo_array_create` | runtime construction of `@[...]` literals |
 | `tuzo_dictionary_create` | runtime construction of `@{...}` literals (alternating key/value varargs) |
 | `tuzo_weakRegister` / `tuzo_weakUnregister` / `tuzo_weakClearAll` | weak references |
 
-> **On mixing snake and Camel**: the basic memory/RC functions keep the early snake_case (`tuzo_alloc`…); later functions that directly mirror an ObjC method's semantics take the method's CamelCase (`tuzo_metaInit`, `tuzo_autoreleasepoolPush`). Both start with `tuzo_` and do not collide.
+> **On mixing snake and Camel**: the basic memory/RC functions keep the early snake_case (`tuzo_alloc`…); later functions that directly mirror an ObjC method's semantics take the method's CamelCase (`tuzo_metaInit`, `tuzo_autoreleasepool_push`). Both start with `tuzo_` and do not collide.
 
 ---
 
@@ -170,10 +172,10 @@ This ABI change requires Foundation, application object files, libraries, and br
 __tuzo_sel_{selector name}   the selector's `:` becomes `_`
 __tuzo_sel_init                       → init
 __tuzo_sel_stringWithUTF8String_      → stringWithUTF8String:
-__tuzo_sel_timsort_count_using_       → timsort:count:using:
+__tuzo_SELimsort_count_using_       → timsort:count:using:
 ```
 
-The constant itself is a `static const SEL` (`.name` + FNV-1a `.hash`).
+The constant itself is a `static const tuzo_SEL` (`.name` + FNV-1a `.hash`).
 
 ---
 

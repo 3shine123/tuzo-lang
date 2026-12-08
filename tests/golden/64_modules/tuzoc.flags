@@ -1,0 +1,3 @@
+tests/golden/64_modules/GameEngine/Gameplay.tuzom
+tests/golden/64_modules/GameRules.tuzom
+-asm tests/golden/64_modules/c_bridge.c

@@ -28,23 +28,14 @@
 use std::fs;
 use std::process::exit;
 
-use tuzo_cst::source_map_file::SourceMapFile;
+use cst::source_map_file::SourceMapFile;
+use tuzoc::i18n;
 
 const EXIT_NO_ANSWER: i32 = 1;
 const EXIT_USAGE: i32 = 2;
 
 fn usage() {
-    eprintln!("usage: tuzoc map to-tuzo <sidecar.tuzo.map> <c-line|file.c:line> [--generated <c.c>] [--json]");
-    eprintln!("       tuzoc map to-c    <sidecar.tuzo.map> <source-path:line> [--json]");
-    eprintln!("       tuzoc map async   <sidecar.tuzo.map> <function> <state> [--json]");
-    eprintln!("       tuzoc map column  <sidecar.tuzo.map> <source-path:line> <c-column> [--json]");
-    eprintln!("       tuzoc map info    <sidecar.tuzo.map> [--generated <c.c>] [--json]");
-    eprintln!();
-    eprintln!(
-        "Maps generated-C positions back to Tuzo source and Tuzo breakpoints to generated C,"
-    );
-    eprintln!("reading the versioned sidecar written by `tuzoc -np-map`. Exit 0 = answer printed,");
-    eprintln!("1 = no answer or stale sidecar, 2 = usage error.");
+    eprint!("{}", i18n::map_help());
 }
 
 /// Parsed invocation: subcommand, positional arguments, flags.
@@ -68,13 +59,13 @@ fn parse_args(raw: &[String]) -> Result<Args, String> {
             "--json" => out.json = true,
             "--ignore-stale" => out.ignore_stale = true,
             "--generated" => {
-                let value = raw.get(i + 1).ok_or("--generated requires a path")?;
+                let value = raw.get(i + 1).ok_or_else(i18n::map_needs_generated_path)?;
                 out.generated = Some(value.clone());
                 i += 1;
             }
             "-h" | "--help" => return Err(String::new()),
             other if other.starts_with('-') => {
-                return Err(format!("unknown flag '{other}'"));
+                return Err(i18n::map_unknown_flag(other));
             }
             other => out.positional.push(other.to_string()),
         }
@@ -98,7 +89,7 @@ fn load_sidecar(
 ) -> Result<SourceMapFile, LoadError> {
     let text = fs::read_to_string(path).map_err(|e| LoadError {
         code: EXIT_USAGE,
-        message: format!("cannot read {path}: {e}"),
+        message: i18n::cannot_read(path, e),
     })?;
     let map = SourceMapFile::from_json(&text).map_err(|e| LoadError {
         code: EXIT_USAGE,
@@ -114,11 +105,7 @@ fn load_sidecar(
             if !map.generated_is_current(&bytes) {
                 return Err(LoadError {
                     code: EXIT_NO_ANSWER,
-                    message: format!(
-                        "stale source map: {} does not match the hash recorded in {path} \
-                         (rebuild with -np-map, or pass --ignore-stale)",
-                        c_path
-                    ),
+                    message: i18n::map_stale(&c_path, path),
                 });
             }
         }
@@ -129,17 +116,17 @@ fn load_sidecar(
 /// `to-tuzo <c-line|file:line>` — the stack-frame direction.
 fn cmd_to_tuzo(args: &Args) -> i32 {
     let Some(sidecar) = args.positional.first() else {
-        eprintln!("error: to-tuzo needs a sidecar path");
+        i18n::error(i18n::map_needs_sidecar("to-tuzo"));
         return EXIT_USAGE;
     };
     let Some(pos_arg) = args.positional.get(1) else {
-        eprintln!("error: to-tuzo needs a generated-C line (as <line> or <file.c:line>)");
+        i18n::error(i18n::map_needs_c_line());
         return EXIT_USAGE;
     };
     let map = match load_sidecar(sidecar, args.generated.as_deref(), args.ignore_stale) {
         Ok(map) => map,
         Err(e) => {
-            eprintln!("error: {}", e.message);
+            i18n::error(e.message);
             return e.code;
         }
     };
@@ -164,10 +151,7 @@ fn cmd_to_tuzo(args: &Args) -> i32 {
             0
         }
         None => {
-            eprintln!(
-                "error: generated-C line {c_line} has no Tuzo source position \
-                 (synthetic region, out of the mapped range, or past the last #line)"
-            );
+            i18n::error(i18n::map_no_source_position(c_line));
             EXIT_NO_ANSWER
         }
     }
@@ -176,43 +160,40 @@ fn cmd_to_tuzo(args: &Args) -> i32 {
 /// `to-c <source-path:line>` — the breakpoint direction.
 fn cmd_to_c(args: &Args) -> i32 {
     let Some(sidecar) = args.positional.first() else {
-        eprintln!("error: to-c needs a sidecar path");
+        i18n::error(i18n::map_needs_sidecar("to-c"));
         return EXIT_USAGE;
     };
     let Some(pos_arg) = args.positional.get(1) else {
-        eprintln!("error: to-c needs <source-path:line>");
+        i18n::error(i18n::map_needs_source_position("to-c"));
         return EXIT_USAGE;
     };
     let Some((path, line)) = pos_arg.rsplit_once(':') else {
-        eprintln!("error: expected <source-path:line>, got '{pos_arg}'");
+        i18n::error(i18n::map_invalid_position(pos_arg));
         return EXIT_USAGE;
     };
     let Ok(line) = line.trim().parse::<u32>() else {
-        eprintln!("error: '{}' is not a line number", line.trim());
+        i18n::error(i18n::map_invalid_line(line.trim()));
         return EXIT_USAGE;
     };
     let map = match load_sidecar(sidecar, args.generated.as_deref(), args.ignore_stale) {
         Ok(map) => map,
         Err(e) => {
-            eprintln!("error: {}", e.message);
+            i18n::error(e.message);
             return e.code;
         }
     };
     let Some(src_id) = map.source_id_for_path(path) else {
         let known: Vec<&str> = map.sources.iter().map(|s| s.path.as_str()).collect();
-        eprintln!(
-            "error: '{path}' is not a source of this build (sources: {})",
-            known.join(", ")
-        );
+        i18n::error(i18n::map_unknown_source(path, known.join(", ")));
         return EXIT_NO_ANSWER;
     };
     let c_lines = map.c_lines_for_source_line(src_id, line);
     if c_lines.is_empty() {
-        eprintln!(
-            "error: {}:{line} compiled to no generated C lines (mapped range is {})",
+        i18n::error(i18n::map_no_c_lines(
             map.source_path(src_id).unwrap_or(path),
+            line,
             map_source_range(&map, src_id),
-        );
+        ));
         return EXIT_NO_ANSWER;
     }
     // A line may map to several sites: a breakpoint belongs on each of them,
@@ -236,25 +217,25 @@ fn cmd_to_c(args: &Args) -> i32 {
 /// `async <function> <state>` — async state number -> `await` source line.
 fn cmd_async_state(args: &Args) -> i32 {
     let Some(sidecar) = args.positional.first() else {
-        eprintln!("error: async needs a sidecar path");
+        i18n::error(i18n::map_needs_sidecar("async"));
         return EXIT_USAGE;
     };
     let Some(function) = args.positional.get(1) else {
-        eprintln!("error: async needs an async state-machine function name");
+        i18n::error(i18n::map_needs_async_function());
         return EXIT_USAGE;
     };
     let Some(state_arg) = args.positional.get(2) else {
-        eprintln!("error: async needs a state number");
+        i18n::error(i18n::map_needs_async_state());
         return EXIT_USAGE;
     };
     let Ok(state) = state_arg.trim().parse::<u32>() else {
-        eprintln!("error: '{}' is not a state number", state_arg.trim());
+        i18n::error(i18n::map_invalid_state(state_arg.trim()));
         return EXIT_USAGE;
     };
     let map = match load_sidecar(sidecar, args.generated.as_deref(), args.ignore_stale) {
         Ok(map) => map,
         Err(e) => {
-            eprintln!("error: {}", e.message);
+            i18n::error(e.message);
             return e.code;
         }
     };
@@ -271,18 +252,15 @@ fn cmd_async_state(args: &Args) -> i32 {
         functions.sort_unstable();
         functions.dedup();
         let hint = if functions.is_empty() {
-            "this sidecar has no async states (non-async build, or map version 1)".to_string()
+            i18n::map_no_async_states()
         } else {
-            format!("known async functions: {}", functions.join(", "))
+            i18n::map_known_async_functions(functions.join(", "))
         };
-        eprintln!("error: no async state {state} for function '{function}' ({hint})");
+        i18n::error(i18n::map_unknown_async_state(state, function, hint));
         return EXIT_NO_ANSWER;
     };
     let Some(path) = map.source_path(found.src_id) else {
-        eprintln!(
-            "error: state {state} refers to unknown source id {}",
-            found.src_id
-        );
+        i18n::error(i18n::map_unknown_source_id(state, found.src_id));
         return EXIT_NO_ANSWER;
     };
     if args.json {
@@ -306,42 +284,39 @@ fn cmd_async_state(args: &Args) -> i32 {
 /// same Tuzo line (the lookup used by `tuzo-step-expr`).
 fn cmd_column(args: &Args) -> i32 {
     let Some(sidecar) = args.positional.first() else {
-        eprintln!("error: column needs a sidecar path");
+        i18n::error(i18n::map_needs_sidecar("column"));
         return EXIT_USAGE;
     };
     let Some(pos_arg) = args.positional.get(1) else {
-        eprintln!("error: column needs <source-path:line>");
+        i18n::error(i18n::map_needs_source_position("column"));
         return EXIT_USAGE;
     };
     let Some(col_arg) = args.positional.get(2) else {
-        eprintln!("error: column needs a generated-C column number");
+        i18n::error(i18n::map_needs_c_column());
         return EXIT_USAGE;
     };
     let Some((path, line)) = pos_arg.rsplit_once(':') else {
-        eprintln!("error: expected <source-path:line>, got '{pos_arg}'");
+        i18n::error(i18n::map_invalid_position(pos_arg));
         return EXIT_USAGE;
     };
     let Ok(line) = line.trim().parse::<u32>() else {
-        eprintln!("error: '{}' is not a line number", line.trim());
+        i18n::error(i18n::map_invalid_line(line.trim()));
         return EXIT_USAGE;
     };
     let Ok(c_col) = col_arg.trim().parse::<u32>() else {
-        eprintln!("error: '{}' is not a column number", col_arg.trim());
+        i18n::error(i18n::map_invalid_column(col_arg.trim()));
         return EXIT_USAGE;
     };
     let map = match load_sidecar(sidecar, args.generated.as_deref(), args.ignore_stale) {
         Ok(map) => map,
         Err(e) => {
-            eprintln!("error: {}", e.message);
+            i18n::error(e.message);
             return e.code;
         }
     };
     let Some(src_id) = map.source_id_for_path(path) else {
         let known: Vec<&str> = map.sources.iter().map(|s| s.path.as_str()).collect();
-        eprintln!(
-            "error: '{path}' is not a source of this build (sources: {})",
-            known.join(", ")
-        );
+        i18n::error(i18n::map_unknown_source(path, known.join(", ")));
         return EXIT_NO_ANSWER;
     };
     match map.source_column_for_c_column(src_id, line, c_col) {
@@ -360,10 +335,7 @@ fn cmd_column(args: &Args) -> i32 {
             0
         }
         None => {
-            eprintln!(
-                "error: no expression starts at or before column {c_col} on {}:{line}",
-                map.source_path(src_id).unwrap_or(path)
-            );
+            i18n::error(i18n::map_no_expression(c_col, map.source_path(src_id).unwrap_or(path), line));
             EXIT_NO_ANSWER
         }
     }
@@ -382,7 +354,7 @@ fn map_source_range(map: &SourceMapFile, src_id: u64) -> String {
         }
     }
     if hi == 0 {
-        "empty".to_string()
+        i18n::map_empty_range()
     } else {
         format!("{lo}..{hi}")
     }
@@ -391,13 +363,13 @@ fn map_source_range(map: &SourceMapFile, src_id: u64) -> String {
 /// `info` — what this sidecar covers, and whether it still matches its C.
 fn cmd_info(args: &Args) -> i32 {
     let Some(sidecar) = args.positional.first() else {
-        eprintln!("error: info needs a sidecar path");
+        i18n::error(i18n::map_needs_sidecar("info"));
         return EXIT_USAGE;
     };
     let map = match load_sidecar(sidecar, args.generated.as_deref(), true) {
         Ok(map) => map,
         Err(e) => {
-            eprintln!("error: {}", e.message);
+            i18n::error(e.message);
             return e.code;
         }
     };
@@ -437,22 +409,19 @@ fn cmd_info(args: &Args) -> i32 {
         });
         println!("{doc}");
     } else {
-        println!("version:        {}", map.version);
-        println!("generator:      {}", map.generator);
-        println!("primary source: {}", map.primary_source);
-        println!("generated C:    {}", map.generated.path);
-        println!("sources:        {}", map.sources.len());
-        println!(
-            "mappings:       {} source, {synthetic} synthetic",
-            map.mappings.len() - synthetic
-        );
-        println!("expr points:    {}", map.expr_points.len());
+        println!("{}", i18n::map_info_version(map.version));
+        println!("{}", i18n::map_info_generator(map.generator));
+        println!("{}", i18n::map_info_primary_source(map.primary_source));
+        println!("{}", i18n::map_info_generated(map.generated.path));
+        println!("{}", i18n::map_info_sources(map.sources.len()));
+        println!("{}", i18n::map_info_mappings(map.mappings.len() - synthetic, synthetic));
+        println!("{}", i18n::map_info_expr_points(map.expr_points.len()));
         if !map.async_states.is_empty() {
-            println!("async states:   {}", map.async_states.len());
-            println!("async functions: {}", async_functions.join(", "));
+            println!("{}", i18n::map_info_async_states(map.async_states.len()));
+            println!("{}", i18n::map_info_async_functions(async_functions.join(", ")));
         }
         if stale {
-            println!("status:         STALE (generated C no longer matches the recorded hash)");
+            println!("{}", i18n::map_info_stale());
         }
     }
     0
@@ -464,7 +433,7 @@ pub fn run(args: &[String]) -> i32 {
         Ok(parsed) => parsed,
         Err(e) => {
             if !e.is_empty() {
-                eprintln!("error: {e}");
+                i18n::error(e);
             }
             usage();
             return EXIT_USAGE;
@@ -488,7 +457,7 @@ pub fn run(args: &[String]) -> i32 {
         "column" => cmd_column(&rest),
         "info" => cmd_info(&rest),
         other => {
-            eprintln!("error: unknown map subcommand '{other}'");
+            i18n::error(i18n::map_unknown_command(other));
             usage();
             EXIT_USAGE
         }

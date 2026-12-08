@@ -2,7 +2,7 @@
 //! tree structure and source spans. The GNU `__attribute__((...))` spelling is
 //! a separate path and must stay untouched.
 
-use tuzo_cst::{
+use cst::{
     CstAttributeDelimiter, CstAttributeGroup, CstAttributeToken, CstDecl, CstDeclData, CstDeclKind,
     CstStmtData, SourceMap, SourceRegistry, SpanOrigin,
 };
@@ -19,7 +19,7 @@ fn parse_with_map(src: &str) -> Vec<CstDecl> {
     let file = registry.add("t.tuzo", src);
     let lines = src.lines().count().max(1) as u32;
     let map = SourceMap::from_regions(
-        vec![tuzo_cst::LineRegion {
+        vec![cst::LineRegion {
             out_start: 1,
             out_end: lines,
             file,
@@ -206,7 +206,7 @@ fn attribute_at_statement_start_opens_a_declaration() {
     }
 }
 
-fn function_body_stmts(src: &str) -> Vec<tuzo_cst::CstStmt> {
+fn function_body_stmts(src: &str) -> Vec<cst::CstStmt> {
     let decls = parse(src);
     let body = match &decls[0].data {
         CstDeclData::Function {
@@ -246,7 +246,7 @@ fn attribute_prefixed_statement_wraps_the_inner_statement() {
         panic!("expected an attributed statement: {:?}", stmts[0]);
     };
     assert_eq!(attributes[0].items[0].name, "likely");
-    assert_eq!(inner.kind, tuzo_cst::CstStmtKind::If);
+    assert_eq!(inner.kind, cst::CstStmtKind::If);
 }
 
 #[test]
@@ -260,5 +260,5 @@ fn attribute_prefixed_label_wraps_the_label() {
         panic!("expected an attributed label: {:?}", stmts[0]);
     };
     assert_eq!(attributes[0].items[0].name, "maybe_unused");
-    assert_eq!(inner.kind, tuzo_cst::CstStmtKind::Label);
+    assert_eq!(inner.kind, cst::CstStmtKind::Label);
 }

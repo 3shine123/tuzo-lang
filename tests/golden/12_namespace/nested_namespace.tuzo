@@ -33,7 +33,7 @@
             return self;
         }
         @end
-    @endnamespace
+    @endns
 
     @namespace Items
         @interface Potion : NPObject {
@@ -50,8 +50,8 @@
             return self;
         }
         @end
-    @endnamespace
-@endnamespace
+    @endns
+@endns
 
 int main() {
     @autoreleasepool {

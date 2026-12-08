@@ -21,13 +21,13 @@ int main(void) {
     enum Color c = Red;
 
     // %*s 抑制第一个字段；%? 依次展开为 %d %hd %lf %c %d，中间 %15s 原样保留
-    int got = NPInput("%*s %? %? %? %? %15s %?", &n, &sh, &d, &ch, word, &c);
-    NPPrintln("got=%? n=%? sh=%? d=%? c=%? word=%? color=%?", got, n, sh, d, ch, word, c);
+    int got = NPInput(@"%*s %? %? %? %? %15s %?", &n, &sh, &d, &ch, word, &c);
+    NPPrintln(@"got=%? n=%? sh=%? d=%? c=%? word=%? color=%?", got, n, sh, d, ch, word, c);
 
     // 格式串里的字面 ? 只作为待匹配文本；这里先跳过换行再匹配 "value?"
     int m = 0;
-    int got2 = NPInput(" value? %?", &m);
-    NPPrintln("got2=%? m=%?", got2, m);
+    int got2 = NPInput(@" value? %?", &m);
+    NPPrintln(@"got2=%? m=%?", got2, m);
 
     remove(path);
     return 0;

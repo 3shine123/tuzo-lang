@@ -10,6 +10,17 @@
 #import <Foundation/Foundation.htu>
 #import <stdio.h>
 
+static int callbackResult;
+
+static void registerSelfRemovingObserver(NPNotificationCenter *center, NPObject *token) {
+    int value = 42;
+    [center addObserver:token forName:NULL object:NULL
+         usingBlock:^(NPNotification *note) {
+            [center removeObserver:token];
+            callbackResult = value;
+        }];
+}
+
 int main(void) {
     // NPNotificationCenter: 精确匹配 + 通配观察者，注销后计数减一。
     NPNotificationCenter *nc = [NPNotificationCenter defaultCenter];
@@ -27,6 +38,10 @@ int main(void) {
     [nc postNotificationName:[NPString stringWithUTF8String:"evt"] object:@"hello"];
     [nc removeObserver:token];
     printf("n=%zu\n", [nc observerCount]);
+    NPNotificationCenter *isolated = [[NPNotificationCenter alloc] init];
+    registerSelfRemovingObserver(isolated, token);
+    [isolated postNotificationName:@"evt" object:NULL];
+    if (callbackResult != 42 || [isolated observerCount] != 0) return 1;
 
     // NPCountedSet: 重复 add 累加计数，值语义成员，移除递减。
     NPCountedSet *cs = [NPCountedSet countedSet];

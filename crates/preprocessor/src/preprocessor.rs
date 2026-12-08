@@ -2,9 +2,58 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use tuzo_cst::{ColOrigin, ColumnRegion, SourceMap, SourceRegistry};
+use cst::{ColOrigin, ColumnRegion, SourceMap, SourceRegistry};
 
-use tuzo_cpp::{self as cpp, MacroDef};
+use cpp::{self as cpp, MacroDef};
+
+use crate::c_headers::{parse_line_marker, HeaderPreprocessor};
+
+#[derive(Clone)]
+struct SourceLine {
+    file: String,
+    physical: u32,
+    presumed: u32,
+}
+
+struct OrderedMacros<'a> {
+    headers: HeaderPreprocessor<'a>,
+    columns: Vec<ColumnRegion>,
+    offset: usize,
+    line_offset: usize,
+    expand_sdk_intrinsics: bool,
+}
+
+impl OrderedMacros<'_> {
+    fn flush(
+        &mut self,
+        text: &mut String,
+        lines: &mut Vec<SourceLine>,
+        macros: &HashMap<String, MacroDef>,
+    ) -> Result<(), String> {
+        let pending = &text[self.offset..];
+        if !pending.is_empty() && (!macros.is_empty() || pending.contains("__LINE__")) {
+            let source_lines: Vec<_> = lines[self.line_offset..]
+                .iter()
+                .map(|line| line.presumed)
+                .collect();
+            let (expanded, mapping) =
+                cpp::expand_mapped_with_lines(pending, macros, &source_lines)?;
+            self.columns
+                .extend(column_regions_from(&mapping, self.line_offset as u32));
+            let mapped: Vec<_> = mapping
+                .iter()
+                .map(|line| lines[self.line_offset + line.src_line as usize - 1].clone())
+                .collect();
+            lines.truncate(self.line_offset);
+            lines.extend(mapped);
+            text.truncate(self.offset);
+            text.push_str(&expanded);
+        }
+        self.offset = text.len();
+        self.line_offset = lines.len();
+        Ok(())
+    }
+}
 
 pub struct Preprocessor {
     pub resolved_tuzo: String,
@@ -79,16 +128,40 @@ fn is_directive(line: &str) -> Option<(bool, String)> {
     Some((is_tuzo_import, name))
 }
 
-/// Try to open a file, searching through multiple directories.
-fn try_open(name: &str, search_dirs: &[String]) -> Option<String> {
-    for dir in search_dirs {
-        let path = format!("{}/{}", dir, name);
-        if let Ok(content) = fs::read_to_string(&path) {
-            return Some(content);
-        }
+fn foundation_module_header(dir: &str, search_dirs: &[String]) -> Option<String> {
+    let module = std::iter::once(dir)
+        .chain(search_dirs.iter().map(String::as_str))
+        .map(|root| Path::new(root).join("Foundation.tuzom"))
+        .find(|path| path.is_file())?;
+    let source = fs::read_to_string(&module).ok()?;
+    let mut lines = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    if lines.next() != Some("@module Foundation;")
+        || lines.next() != Some("#import <Foundation/Foundation.htu>")
+        || lines.next().is_some()
+    {
+        return None;
     }
-    // Also try the raw name
-    fs::read_to_string(name).ok()
+    let root = fs::canonicalize(module.parent()?).ok()?;
+    Some(
+        root.join("Foundation/Foundation.htu")
+            .to_string_lossy()
+            .into_owned(),
+    )
+}
+
+fn is_foundation_import(line: &str) -> bool {
+    line.trim_start()
+        .strip_prefix("@import")
+        .is_some_and(|rest| {
+            rest.starts_with(char::is_whitespace)
+                && rest
+                    .trim()
+                    .strip_suffix(';')
+                    .is_some_and(|name| name.trim_end() == "Foundation")
+        })
 }
 
 /// A conditional-block frame on the `cond_stack`.
@@ -193,8 +266,9 @@ fn resolve_source(
     defined: &mut HashSet<String>,
     tuzo_macros: &mut HashMap<String, MacroDef>,
     cond_stack: &mut Vec<CondFrame>,
-    line_map: &mut Vec<(String, u32)>,
+    line_map: &mut Vec<SourceLine>,
     registry: &mut SourceRegistry,
+    ordered: &mut Option<OrderedMacros<'_>>,
 ) -> Result<(), String> {
     // Register this file with its real text (line-start table for byte-offset
     // mapping, plan 阶段 1). Dedup by path.
@@ -246,9 +320,37 @@ fn resolve_source(
         }
     }
 
-    for (line, src_line) in &logical {
+    let embed_directives = if content.contains("embed") || content.contains("@import") {
+        let joined = logical
+            .iter()
+            .map(|(line, _)| line.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        crate::c_headers::normalize_header(&joined).ok()
+    } else {
+        None
+    };
+    let embed_lines: Vec<_> = embed_directives
+        .as_deref()
+        .map_or_else(Vec::new, |text| text.split('\n').collect());
+    let mut line_delta = 0;
+    for (index, (line, src_line)) in logical.iter().enumerate() {
         let line = line.as_str();
+        let embed_command = embed_lines
+            .get(index)
+            .copied()
+            .unwrap_or(line)
+            .trim_start()
+            .strip_prefix('#')
+            .map(|rest| split_directive(rest.trim_start()))
+            .filter(|(command, _)| *command == "embed");
         let src_line = *src_line;
+        let presumed_line = (i64::from(src_line) + line_delta) as u32;
+        let source_line = || SourceLine {
+            file: file_path.to_string(),
+            physical: src_line,
+            presumed: presumed_line,
+        };
         let trimmed = line.trim();
         // `active` = all blocks (including current) are emitting code.
         let active = cond_stack.iter().all(|f| f.active);
@@ -292,7 +394,16 @@ fn resolve_source(
             } else if command == "if" {
                 // A nested `#if` under a skipped group is not evaluated at all
                 // (clang accepts even a malformed expression there).
-                let truthy = active && eval_if_expr(rest.trim(), defined, tuzo_macros);
+                let truthy = active
+                    && eval_source_condition(
+                        rest,
+                        defined,
+                        tuzo_macros,
+                        file_path,
+                        src_line,
+                        presumed_line,
+                        search_dirs,
+                    )?;
                 cond_stack.push(CondFrame {
                     active: truthy,
                     any_met: truthy,
@@ -328,7 +439,15 @@ fn resolve_source(
                     frame.active = false;
                 } else {
                     let condition = if command == "elif" {
-                        eval_if_expr(rest.trim(), defined, tuzo_macros)
+                        eval_source_condition(
+                            rest,
+                            defined,
+                            tuzo_macros,
+                            file_path,
+                            src_line,
+                            presumed_line,
+                            search_dirs,
+                        )?
                     } else {
                         let name = macro_name_operand_at(rest, file_path, src_line)?;
                         let is_defined = defined.contains(name) || predefined_macro(name);
@@ -385,6 +504,41 @@ fn resolve_source(
                 continue;
             }
         }
+        if let Some((_, operand)) = embed_command {
+            if active {
+                poison_top_guard(cond_stack, c_out);
+                let expanded =
+                    crate::embed::expand(operand, Path::new(file_path), search_dirs, tuzo_macros)
+                        .map_err(|error| format!("{file_path}:{src_line}: {error}"))?;
+                if let Some(ordered) = ordered {
+                    ordered.flush(tuzo_out, line_map, tuzo_macros)?;
+                }
+                tuzo_out.push_str(&expanded);
+                tuzo_out.push('\n');
+                line_map.push(source_line());
+                if let Some(ordered) = ordered {
+                    ordered.columns.push(crate::embed::column_region(
+                        line_map.len(),
+                        expanded.len(),
+                        line,
+                    ));
+                    ordered.offset = tuzo_out.len();
+                    ordered.line_offset = line_map.len();
+                }
+            }
+            continue;
+        }
+        if trimmed
+            .strip_prefix('#')
+            .is_some_and(|rest| split_directive(rest.trim_start()).0 == "embed")
+        {
+            if active {
+                tuzo_out.push_str(line);
+                tuzo_out.push('\n');
+                line_map.push(source_line());
+            }
+            continue;
+        }
 
         // Only process non-directive and active sections past this point. A
         // skipped group (§6.10.1p6) is not processed at all: conditionals it
@@ -394,7 +548,14 @@ fn resolve_source(
             continue;
         }
 
-        if let Some((is_tuzo_import, name)) = is_directive(line) {
+        let foundation_header =
+            is_foundation_import(embed_lines.get(index).copied().unwrap_or(line))
+                .then(|| foundation_module_header(&dir, search_dirs))
+                .flatten();
+        if let Some((is_tuzo_import, name)) = foundation_header
+            .map(|name| (true, name))
+            .or_else(|| is_directive(line))
+        {
             // Anything inside a guard candidate besides the define it guards
             // forces the flat (non-preserved) emission.
             if is_tuzo_import {
@@ -416,6 +577,7 @@ fn resolve_source(
                     cond_stack,
                     line_map,
                     registry,
+                    ordered,
                 )?;
             } else {
                 poison_top_guard(cond_stack, c_out);
@@ -432,6 +594,48 @@ fn resolve_source(
                 } else {
                     line.trim().to_string()
                 };
+                if let Some(ordered) = ordered {
+                    ordered.flush(tuzo_out, line_map, tuzo_macros)?;
+                    // Clang Preprocessor.cpp, Preprocessor::HandleIdentifier: expand the macro active at the use site.
+                    for (name, def) in ordered.headers.include_macros(&orig, file_path) {
+                        tuzo_macros.remove(&name);
+                        defined.remove(&name);
+                        if let Some(mut def) = def {
+                            defined.insert(name.clone());
+                            if ordered.expand_sdk_intrinsics
+                                && name == "CFSTR"
+                                && def.params.as_deref().is_some_and(|p| p == ["cStr"])
+                            {
+                                let compact: String = def
+                                    .body
+                                    .chars()
+                                    .filter(|c| !c.is_ascii_whitespace())
+                                    .collect();
+                                if matches!(compact.as_str(),
+                                    "((CFStringRef)__builtin___CFStringMakeConstantString(\"\"cStr\"\"))"
+                                    | "__CFStringMakeConstantString(\"\"cStr\"\")") {
+                                    // Keep the argument parseable so the builtin can diagnose non-literals.
+                                    def.body = "((CFStringRef)__builtin___CFStringMakeConstantString(cStr))".into();
+                                }
+                            }
+                            if ordered.expand_sdk_intrinsics
+                                && matches!(name.as_str(), "CMPLX" | "CMPLXF" | "CMPLXL")
+                            {
+                                // Clang Lex/Pragma.cpp, Preprocessor::Handle_Pragma: diagnostic pragmas do not enter the expression token stream.
+                                let body = def.body.trim();
+                                if let Some(literal) = body.strip_prefix(r#"_Pragma("clang diagnostic push")"#)
+                                    .map(str::trim_start)
+                                    .and_then(|body| body.strip_prefix(r#"_Pragma("clang diagnostic ignored \"-Wcomplex-component-init\"")"#))
+                                    .map(str::trim_end)
+                                    .and_then(|body| body.strip_suffix(r#"_Pragma("clang diagnostic pop")"#))
+                                {
+                                    def.body = literal.trim().into();
+                                }
+                            }
+                            tuzo_macros.insert(name, def);
+                        }
+                    }
+                }
                 if !c_out.contains(&orig) {
                     c_out.push(orig);
                 }
@@ -475,6 +679,14 @@ fn resolve_source(
                 // clang's own expansion a no-op.
                 let parsed = cpp::parse_define(rest);
                 if let Some(def) = parsed.clone() {
+                    if let Some(ordered) = ordered {
+                        ordered.flush(tuzo_out, line_map, tuzo_macros)?;
+                        ordered
+                            .headers
+                            .macros_mut()
+                            .insert(def.name.clone(), def.clone());
+                        defined.insert(def.name.clone());
+                    }
                     tuzo_macros.insert(def.name.clone(), def);
                 }
                 // Except: a body with tuzo syntax (`@"..."` boxed string,
@@ -523,31 +735,39 @@ fn resolve_source(
                     .unwrap_or("")
                     .to_string();
                 if !name.is_empty() {
+                    if let Some(ordered) = ordered {
+                        ordered.flush(tuzo_out, line_map, tuzo_macros)?;
+                        ordered.headers.macros_mut().remove(&name);
+                    }
                     defined.remove(&name);
                     tuzo_macros.remove(&name);
                 }
                 poison_top_guard(cond_stack, c_out);
                 c_out.push(trimmed.to_string());
-            } else if directive.starts_with("#pragma mark") {
-                // `#pragma mark ...` is a purely cosmetic IDE marker (Xcode
-                // navigator). Keep it inline in the tuzo stream so the parser
-                // carries it at its original position and codegen re-emits it
-                // there. Hoisting it into the C prelude would collect every
-                // marker at the top of the generated file. Other `#pragma`
-                // directives still go to the prelude (they typically must
-                // precede the code they affect).
+            } else if directive.strip_prefix("#pragma").is_some_and(|body| {
+                let body = body.trim_start();
+                body.starts_with("mark")
+                    || body.strip_prefix("pack").is_some_and(|rest| {
+                        rest.is_empty()
+                            || rest.starts_with(|c: char| c == '(' || c.is_ascii_whitespace())
+                    })
+            }) {
+                // Clang SemaAttr.cpp, AddAlignmentAttributesForRecord: pack affects records at its source position.
                 poison_top_guard(cond_stack, c_out);
-                tuzo_out.push_str(line);
+                let prefix_len = line.len() - line.trim_start().len();
+                tuzo_out.push_str(&line[..prefix_len]);
+                tuzo_out.push_str(&directive);
                 tuzo_out.push('\n');
-                line_map.push((file_path.to_string(), src_line));
-            } else if directive.starts_with("#line") {
-                // `#line` is scaffolding, not content. Our own generated C
-                // re-read as input carries the previous rounds' directives;
-                // forwarding them into the prelude re-emitted the whole
-                // accumulated chain, which was the last growth layer of the
-                // re-transpile fixed-point probe (k0→k4: +308 B every round,
-                // all of it `#line`). The mapping is re-derived from real
-                // source positions, so a stale directive is dropped here.
+                line_map.push(source_line());
+            } else if let Some((operand, expand)) = line_control(&directive[1..]) {
+                poison_top_guard(cond_stack, c_out);
+                let marker = read_line_control(operand, expand, tuzo_macros, presumed_line)
+                    .map_err(|error| format!("{file_path}:{src_line}: {error}"))?;
+                if let Some((number, _)) = marker {
+                    line_delta = line_control_delta(number, src_line);
+                }
+                // Keep line markers out of the generated C prelude. Tuzo's
+                // source map still points at the actual input buffer.
             } else {
                 // #pragma (non-mark), #warning, etc.
                 poison_top_guard(cond_stack, c_out);
@@ -563,7 +783,7 @@ fn resolve_source(
             }
             tuzo_out.push_str(line);
             tuzo_out.push('\n');
-            line_map.push((file_path.to_string(), src_line));
+            line_map.push(source_line());
         }
     }
 
@@ -590,7 +810,8 @@ fn predefined_macro(name: &str) -> bool {
     matches!(
         name,
         "__APPLE__" | "__MACH__" | "__LP64__" | "__x86_64__" | "__aarch64__" | "__amd64__"
-    ) || (name == "_WIN32" && (cfg!(windows) || std::env::var_os("TUZOC_WINDOWS").is_some()))
+    ) || matches!(name, "__has_embed" | "__LINE__")
+        || (name == "_WIN32" && (cfg!(windows) || std::env::var_os("TUZOC_WINDOWS").is_some()))
 }
 
 /// Evaluate a `#if`/`#elif` expression. Per the standard (ISO 9899 §6.10.1p4)
@@ -623,39 +844,119 @@ pub(crate) const BUILTIN_OPERATORS: &[&str] = &[
     "__has_declspec_attribute",
     "__has_include",
     "__has_include_next",
+    "__has_embed",
     "__has_warning",
 ];
+
+pub(crate) fn line_control(directive: &str) -> Option<(&str, bool)> {
+    let (command, rest) = split_directive(directive);
+    if command == "line" {
+        Some((rest, true))
+    } else if command.as_bytes().first().is_some_and(u8::is_ascii_digit) {
+        Some((directive, false))
+    } else {
+        None
+    }
+}
+
+// Clang clang/lib/Lex/PPDirectives.cpp, Preprocessor::HandleLineDirective and
+// HandleDigitDirective: expand standard #line operands, not GNU marker numbers.
+pub(crate) fn read_line_control(
+    operand: &str,
+    expand: bool,
+    macros: &HashMap<String, MacroDef>,
+    presumed_line: u32,
+) -> Result<Option<(u32, Option<String>)>, String> {
+    if expand {
+        Ok(parse_line_marker(&expand_at_line(
+            operand,
+            macros,
+            presumed_line,
+        )?))
+    } else {
+        Ok(parse_line_marker(operand))
+    }
+}
+
+// Clang clang/lib/Basic/SourceManager.cpp, SourceManager::getPresumedLoc:
+// a line note changes numbering from the line after its numeric operand.
+pub(crate) fn line_control_delta(number: u32, physical_line: u32) -> i64 {
+    i64::from(number) - i64::from(physical_line) - 1
+}
+
+// Clang clang/lib/Lex/PPExpressions.cpp, Preprocessor::EvaluateDirectiveExpression,
+// expands tokens before evaluation. PPMacroExpansion.cpp, ExpandBuiltinMacro,
+// resolves __LINE__ at the presumed expansion site.
+fn expand_at_line(
+    text: &str,
+    macros: &HashMap<String, MacroDef>,
+    presumed_line: u32,
+) -> Result<String, String> {
+    cpp::expand_mapped_with_lines(text, macros, &[presumed_line]).map(|(text, _)| text)
+}
 
 pub(crate) fn eval_header_condition(
     expr: &str,
     macros: &HashMap<String, MacroDef>,
+    source: &Path,
+    dirs: &[String],
+    presumed_line: u32,
 ) -> Result<bool, String> {
-    let mut defined: HashSet<String> = macros.keys().cloned().collect();
-    defined.extend(BUILTIN_OPERATORS.iter().map(|s| s.to_string()));
-    let shielded = resolve_defined_in(expr, &defined, false);
-    let expanded = cpp::expand(&shielded, macros)?;
+    let defined = |name: &str| {
+        name == "__LINE__" || macros.contains_key(name) || BUILTIN_OPERATORS.contains(&name)
+    };
+    let shielded = resolve_defined_in(expr, &defined);
+    let expanded = expand_at_line(&shielded, macros, presumed_line)?;
     // A macro body may itself contain `defined(...)`
     // (`__is_modern_darwin` in Apple's `secure/_string.h` does): the operator
     // is only recognized once the invocation is replaced, so resolve again on
     // the expanded text before evaluating.
-    let expanded = resolve_defined_in(&expanded, &defined, false);
+    let expanded = resolve_defined_in(&expanded, &defined);
+    let expanded = crate::embed::substitute_queries(&expanded, source, dirs)?;
     Ok(eval_const_expr(&expanded, &defined)? != 0)
 }
 
-fn eval_if_expr(expr: &str, defined: &HashSet<String>, macros: &HashMap<String, MacroDef>) -> bool {
+fn eval_source_condition(
+    expr: &str,
+    defined: &HashSet<String>,
+    macros: &HashMap<String, MacroDef>,
+    file: &str,
+    line: u32,
+    presumed_line: u32,
+    dirs: &[String],
+) -> Result<bool, String> {
     let shielded = resolve_defined(expr, defined);
-    let expanded = cpp::expand(&shielded, macros).unwrap_or_else(|_| shielded.clone());
-    eval_if_expr_inner(&expanded, defined)
+    let expanded = expand_at_line(&shielded, macros, presumed_line).unwrap_or(shielded);
+    if !expanded.contains("__has_embed") {
+        return Ok(eval_if_expr_inner(&expanded, defined));
+    }
+    let expanded = resolve_defined(&expanded, defined);
+    let expanded = crate::embed::substitute_queries(&expanded, Path::new(file), dirs)
+        .map_err(|error| format!("{file}:{line}: {error}"))?;
+    Ok(eval_if_expr_inner(&expanded, defined))
+}
+
+pub(crate) fn eval_embed_limit(expr: &str) -> Result<u64, String> {
+    if if_tokenize(expr)?
+        .iter()
+        .any(|token| matches!(token, IfTok::Ident(name) if name == "defined"))
+    {
+        return Err("'defined' is not permitted in embed limit()".into());
+    }
+    let value = eval_const_expr(expr, &|_| false)?;
+    u64::try_from(value).map_err(|_| "embed limit() must be nonnegative".into())
 }
 
 /// Replace `defined(X)` / `defined X` with `1` or `0`. Doing this before
 /// macro expansion both exempts the operands from expansion (§6.10.1) and
 /// keeps the evaluator free of placeholder plumbing.
 fn resolve_defined(expr: &str, defined: &HashSet<String>) -> String {
-    resolve_defined_in(expr, defined, true)
+    resolve_defined_in(expr, &|name| {
+        defined.contains(name) || predefined_macro(name)
+    })
 }
 
-fn resolve_defined_in(expr: &str, defined: &HashSet<String>, host_macros: bool) -> String {
+fn resolve_defined_in(expr: &str, defined: &dyn Fn(&str) -> bool) -> String {
     let mut out = String::with_capacity(expr.len());
     let b = expr.as_bytes();
     let mut i = 0;
@@ -675,15 +976,15 @@ fn resolve_defined_in(expr: &str, defined: &HashSet<String>, host_macros: bool) 
                         Some(k) => j + k,
                         None => break,
                     };
-                    (expr[j + 1..close].trim().to_string(), close + 1)
+                    (expr[j + 1..close].trim(), close + 1)
                 } else {
                     let s = j;
                     while j < b.len() && (b[j].is_ascii_alphanumeric() || b[j] == b'_') {
                         j += 1;
                     }
-                    (expr[s..j].to_string(), j)
+                    (&expr[s..j], j)
                 };
-                let truthy = defined.contains(&name) || (host_macros && predefined_macro(&name));
+                let truthy = defined(name);
                 out.push_str(if truthy { "1" } else { "0" });
                 i = next;
                 continue;
@@ -701,7 +1002,7 @@ fn resolve_defined_in(expr: &str, defined: &HashSet<String>, host_macros: bool) 
 /// to false instead of panicking (the old char-slicing evaluator panicked on
 /// `3 > 2` and mis-evaluated every comparison as `l == r` on bools).
 fn eval_if_expr_inner(expr: &str, defined: &HashSet<String>) -> bool {
-    eval_const_expr(expr, defined)
+    eval_const_expr(expr, &|name| defined.contains(name))
         .map(|v| v != 0)
         .unwrap_or(false)
 }
@@ -847,7 +1148,7 @@ fn if_tokenize(s: &str) -> Result<Vec<IfTok>, String> {
 struct IfParser<'a> {
     toks: &'a [IfTok],
     pos: usize,
-    defined: &'a HashSet<String>,
+    defined: &'a dyn Fn(&str) -> bool,
 }
 
 impl<'a> IfParser<'a> {
@@ -958,7 +1259,7 @@ impl<'a> IfParser<'a> {
                 // as 1 (platform probes like `#if __APPLE__` — tuzo records
                 // their names but not values); anything else is 0 per the
                 // standard's "replaced by 0" rule.
-                Ok((self.defined.contains(&name) || predefined_macro(&name)) as i64)
+                Ok(((self.defined)(&name) || predefined_macro(&name)) as i64)
             }
             other => Err(format!("unexpected {:?} in #if expression", other)),
         }
@@ -999,7 +1300,7 @@ fn apply_if_binop(op: &str, l: i64, r: i64) -> Result<i64, String> {
     })
 }
 
-fn eval_const_expr(expr: &str, defined: &HashSet<String>) -> Result<i64, String> {
+fn eval_const_expr(expr: &str, defined: &dyn Fn(&str) -> bool) -> Result<i64, String> {
     let toks = if_tokenize(expr)?;
     let mut p = IfParser {
         toks: &toks,
@@ -1023,25 +1324,24 @@ fn resolve_imports(
     defined: &mut HashSet<String>,
     tuzo_macros: &mut HashMap<String, MacroDef>,
     cond_stack: &mut Vec<CondFrame>,
-    line_map: &mut Vec<(String, u32)>,
+    line_map: &mut Vec<SourceLine>,
     registry: &mut SourceRegistry,
+    ordered: &mut Option<OrderedMacros<'_>>,
 ) -> Result<(), String> {
-    // Try to find the file
-    let content =
-        try_open(name, search_dirs).ok_or_else(|| format!("cannot open import: {}", name))?;
-
-    // Resolve the full path for dedup
-    let full_path = search_dirs
+    let target = Path::new(name);
+    let (full_path, content) = search_dirs
         .iter()
-        .map(|d| format!("{}/{}", d, name))
-        .find(|p| Path::new(p).exists())
-        .unwrap_or_else(|| name.to_string());
-
-    // Dedup: skip if already imported
-    if resolved.contains(&full_path) {
+        .map(Path::new)
+        .chain(std::iter::once(Path::new("")))
+        .filter(|root| !target.is_absolute() || root.as_os_str().is_empty())
+        .map(|root| root.join(target))
+        .find_map(|path| fs::read_to_string(&path).ok().map(|text| (path, text)))
+        .ok_or_else(|| format!("cannot open import: {name}"))?;
+    let canonical = fs::canonicalize(&full_path).map_err(|error| format!("{name}: {error}"))?;
+    if !resolved.insert(canonical.to_string_lossy().into_owned()) {
         return Ok(());
     }
-    resolved.insert(full_path.clone());
+    let full_path = full_path.to_string_lossy();
 
     resolve_source(
         &content,
@@ -1055,6 +1355,7 @@ fn resolve_imports(
         cond_stack,
         line_map,
         registry,
+        ordered,
     )
 }
 
@@ -1079,6 +1380,35 @@ impl Preprocessor {
         search_dirs: &[String],
         extra_macros: &[&str],
     ) -> Result<Preprocessor, String> {
+        Self::process_impl(content, file_path, search_dirs, extra_macros, None)
+    }
+
+    pub fn process_with_ordered_c_macros(
+        content: &str,
+        file_path: &str,
+        search_dirs: &[String],
+        extra_macros: &[&str],
+        c_dirs: &[String],
+        prelude: &[String],
+        expand_sdk_intrinsics: bool,
+    ) -> Result<Self, String> {
+        let ordered = OrderedMacros {
+            headers: HeaderPreprocessor::new(c_dirs, extra_macros, prelude),
+            columns: Vec::new(),
+            offset: 0,
+            line_offset: 0,
+            expand_sdk_intrinsics,
+        };
+        Self::process_impl(content, file_path, search_dirs, extra_macros, Some(ordered))
+    }
+
+    fn process_impl(
+        content: &str,
+        file_path: &str,
+        search_dirs: &[String],
+        extra_macros: &[&str],
+        mut ordered: Option<OrderedMacros<'_>>,
+    ) -> Result<Self, String> {
         let mut resolved = HashSet::new();
         resolved.insert(file_path.to_string());
 
@@ -1093,10 +1423,24 @@ impl Preprocessor {
         // expand are parsed here and expanded at the source level before
         // lexing; plain C defines keep flowing to the C prelude.
         let mut tuzo_macros: HashMap<String, MacroDef> = HashMap::new();
+        crate::embed::define_status_macros(&mut tuzo_macros);
+        defined.extend(tuzo_macros.keys().cloned());
+        if let Some(ordered) = ordered
+            .as_mut()
+            .filter(|ordered| ordered.expand_sdk_intrinsics)
+        {
+            // Clang InitPreprocessor.cpp, InitializePredefinedMacros: stdatomic.h uses the target's __ATOMIC_* definitions.
+            for (name, def) in ordered.headers.macros_mut() {
+                if name.starts_with("__ATOMIC_") && def.params.is_none() {
+                    defined.insert(name.clone());
+                    tuzo_macros.insert(name.clone(), def.clone());
+                }
+            }
+        }
         // Line map: for each emitted inline line, the (file, source line) it
         // came from. Lets parser/binder/checker errors point at real source
         // positions instead of the flattened inlined buffer.
-        let mut line_map: Vec<(String, u32)> = Vec::new();
+        let mut line_map: Vec<SourceLine> = Vec::new();
         // Per-file registry (plan 阶段 1): real line-start tables, indexed by
         // SourceId; the region-based SourceMap is built from it below.
         let mut registry = SourceRegistry::new();
@@ -1113,6 +1457,7 @@ impl Preprocessor {
             &mut cond_stack,
             &mut line_map,
             &mut registry,
+            &mut ordered,
         )?;
 
         // Expand tuzo-syntax macros across the whole resolved stream
@@ -1123,12 +1468,17 @@ impl Preprocessor {
         // emitted line, each pointing at the line its call *starts* on (the
         // invocation site). Collapsing is therefore invisible to every later
         // diagnostic: positions still name the line the author wrote.
-        let (tuzo_out, line_map, columns) = if tuzo_macros.is_empty() {
+        let (tuzo_out, line_map, columns) = if let Some(mut ordered) = ordered {
+            ordered.flush(&mut tuzo_out, &mut line_map, &tuzo_macros)?;
+            (tuzo_out, line_map, ordered.columns)
+        } else if tuzo_macros.is_empty() && !tuzo_out.contains("__LINE__") {
             (tuzo_out, line_map, Vec::new())
         } else {
-            let (text, expanded) = cpp::expand_mapped(&tuzo_out, &tuzo_macros)
-                .map_err(|e| format!("Macro expansion failed:\n[cpp] {}", e))?;
-            let mapped: Vec<(String, u32)> = expanded
+            let presumed: Vec<_> = line_map.iter().map(|line| line.presumed).collect();
+            let (text, expanded) =
+                cpp::expand_mapped_with_lines(&tuzo_out, &tuzo_macros, &presumed)
+                    .map_err(|e| format!("Macro expansion failed:\n[cpp] {}", e))?;
+            let mapped = expanded
                 .iter()
                 .filter_map(|l| {
                     l.src_line
@@ -1144,7 +1494,14 @@ impl Preprocessor {
         Ok(Preprocessor {
             resolved_tuzo: tuzo_out,
             c_headers: c_out,
-            source_map: SourceMap::from_line_table(line_map, &mut registry).with_columns(columns),
+            source_map: SourceMap::from_line_table(
+                line_map
+                    .into_iter()
+                    .map(|line| (line.file, line.physical))
+                    .collect(),
+                &mut registry,
+            )
+            .with_columns(columns),
             object_macros: Vec::new(),
         })
     }
@@ -1214,7 +1571,7 @@ mod if_eval_tests {
     fn eval(expr: &str, table: &[(&str, &str)], defined: &[&str]) -> bool {
         let macros: HashMap<String, MacroDef> = table.iter().map(|(n, b)| obj(n, b)).collect();
         let def: HashSet<String> = defined.iter().map(|s| s.to_string()).collect();
-        eval_if_expr(expr, &def, &macros)
+        eval_source_condition(expr, &def, &macros, "test.c", 1, 1, &[]).unwrap()
     }
 
     #[test]
@@ -1295,6 +1652,124 @@ mod directive_tests {
 
     fn body(src: &str) -> String {
         run(src).expect("snippet should resolve").trim().to_string()
+    }
+
+    #[test]
+    fn presumed_line_controls_conditions_and_ordinary_expansion() {
+        let source = "#define HERE() __LINE__\n\
+                      #if __LINE__ == 2 && defined(__LINE__)\n\
+                      int physical = __LINE__;\n\
+                      #endif\n\
+                      #define RESET 100\n\
+                      #line RESET \"virtual.c\"\n\
+                      #if 0\n\
+                      #line 999\n\
+                      #elif HERE() == 102\n\
+                      int chosen = __LINE__;\n\
+                      #endif\n\
+                      # 200 \"marker.c\"\n\
+                      int marker = HERE(\n);\n\
+                      #line __LINE__\n\
+                      int reset_again = __LINE__;\n";
+        for result in [
+            Preprocessor::process(source, "physical.tuzo", &[], &[]),
+            Preprocessor::process_with_ordered_c_macros(
+                source,
+                "physical.tuzo",
+                &[],
+                &[],
+                &[],
+                &[],
+                false,
+            ),
+            Preprocessor::process_with_ordered_c_macros(
+                source,
+                "physical.tuzo",
+                &[],
+                &[],
+                &[],
+                &[],
+                true,
+            ),
+        ] {
+            let result = result.unwrap();
+            assert_eq!(
+                result.resolved_tuzo,
+                "int physical = 3;\nint chosen = 103;\nint marker = 201;\nint reset_again = 202;\n"
+            );
+            assert_eq!(result.source_map.locate(2), ("physical.tuzo".into(), 10));
+        }
+    }
+
+    #[test]
+    fn imported_files_do_not_change_the_callers_presumed_line() {
+        let dir = std::env::temp_dir().join(format!("tuzo-presumed-lines-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let child = "#if __LINE__ == 1\n#line 6'00\nint child = __LINE__;\n#endif\n";
+        fs::write(dir.join("child.htu"), child).unwrap();
+        fs::write(dir.join("child.h"), child).unwrap();
+
+        let tuzo = Preprocessor::process(
+            "#line 50\n#import \"child.htu\"\n#if __LINE__ == 51\nint parent = __LINE__;\n#endif\n",
+            dir.join("main.tuzo").to_str().unwrap(),
+            &[],
+            &[],
+        );
+        let header = Preprocessor::process_c_header(
+            "#line 50\n#include \"child.h\"\n#if __LINE__ == 51\nint parent = __LINE__;\n#endif\n",
+            dir.join("main.h").to_str().unwrap(),
+            &[],
+            &[],
+        );
+        fs::remove_dir_all(&dir).unwrap();
+        for result in [tuzo, header] {
+            assert_eq!(
+                result.unwrap().resolved_tuzo,
+                "int child = 600;\nint parent = 52;\n"
+            );
+        }
+    }
+
+    #[test]
+    fn c_header_macro_changes_follow_directive_order() {
+        let dir = std::env::temp_dir().join(format!("tuzo-ordered-macros-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join("initial.h"),
+            "#define VALUE(x) x\n#define FLAG 4\n#define ALIAS VALUE(FLAG)\n",
+        )
+        .unwrap();
+        fs::write(dir.join("update.h"), "#undef FLAG\n#define FLAG 9\n").unwrap();
+        fs::write(dir.join("remove.h"), "#undef ALIAS\n").unwrap();
+        let source = "int before = FLAG;\n\
+                      #include \"initial.h\"\nint initial = ALIAS;\n\
+                      #include \"update.h\"\nint updated = ALIAS;\n\
+                      #undef FLAG\nint after_undef = ALIAS;\n\
+                      #include \"remove.h\"\nint after_header_undef = ALIAS;\n";
+        let filename = dir.join("main.tuzo");
+        let output = Preprocessor::process_with_ordered_c_macros(
+            source,
+            filename.to_str().unwrap(),
+            &[],
+            &[],
+            &[],
+            &[],
+            false,
+        );
+        fs::remove_dir_all(&dir).unwrap();
+        let text = output.unwrap().resolved_tuzo;
+        for line in [
+            "int before = FLAG;",
+            "int initial = 4;",
+            "int updated = 9;",
+            "int after_undef = FLAG;",
+            "int after_header_undef = ALIAS;",
+        ] {
+            assert!(
+                text.lines().any(|actual| actual.trim() == line),
+                "{line}: {text}"
+            );
+        }
     }
 
     #[test]

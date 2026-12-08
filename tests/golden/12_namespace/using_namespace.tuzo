@@ -32,7 +32,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 @using namespace Game;
 

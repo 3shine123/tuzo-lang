@@ -2,7 +2,7 @@
   "name": "tuzo-lang",
   "displayName": "Tuzo Language",
   "description": "Syntax highlighting and language support for Tuzo — a statically-dispatched Objective-C dialect",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "publisher": "tuzo-lang",
   "engines": {
     "vscode": "^1.80.0"
@@ -26,7 +26,8 @@
         ],
         "extensions": [
           ".tuzo",
-          ".htu"
+          ".htu",
+          ".tuzom"
         ],
         "configuration": "./language-configuration.json"
       }
@@ -115,7 +116,7 @@
         "tuzo.inlayHints": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Show inline parameter-name and type hints (gray text over the source). Turn this off to stop asking the server for hints in this editor. A project-wide switch also exists: write `-fno-inlay-hints` in `compile_flags.txt` (or pass it via `tuzo.arguments`) — the server then answers every hint request with an empty set, for all clients."
+          "markdownDescription": "Show inline parameter names, types, and names after `@end` and `@endns`. Turn this off to stop asking the server for hints in this editor. A project-wide switch also exists: write `-fno-inlay-hints` in `compile_flags.txt` (or pass it via `tuzo.arguments`) — the server then answers every hint request with an empty set, for all clients."
         },
         "tuzo.arguments": {
           "type": "array",

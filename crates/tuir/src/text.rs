@@ -3,7 +3,8 @@ use std::fmt::Write as _;
 use crate::{
     Block, ExternGlobal, ExternalSymbol, FloatBinOp, FloatCmpOp, Function, FunctionType, Global,
     GlobalData, GlobalItem, GlobalRef, GlobalSymbol, Instruction, IntBinOp, IntCmpOp, IntUnOp,
-    Linkage, Module, Operand, SourceOrigin, StructField, Terminator, Type, Value, ValueId, ValueKind,
+    Linkage, Module, Operand, SourceOrigin, StructField, Terminator, Type, Value, ValueId,
+    ValueKind,
 };
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,6 +45,7 @@ pub fn parse_text(input: &str) -> Result<ParsedText, TextError> {
     let tokens = tokenize(input)?;
     Parser {
         tokens,
+        input_len: input.len(),
         cursor: 0,
         version: 1,
         module: None,
@@ -67,10 +69,77 @@ pub fn print_text(
     writeln!(
         out,
         "tuir {}",
-        if module.functions.iter().any(|f| f.external.is_none() && f.signature.variadic)
-            || module.types.iter().any(|ty| matches!(ty, Type::VaList))
-            || module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions).any(|instruction| matches!(instruction, Instruction::VaStart { .. } | Instruction::VaArg { .. } | Instruction::VaCopy { .. } | Instruction::VaEnd { .. }))
+        if !module.constructors.is_empty() {
+            "0.30"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::Alloca { align: Some(_), .. } | Instruction::ArrayAlloca { align: Some(_), .. })) {
+            "0.29"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::Load { volatile: true, .. } | Instruction::Store { volatile: true, .. }
+                | Instruction::AtomicLoad { volatile: true, .. } | Instruction::AtomicStore { volatile: true, .. }
+                | Instruction::AtomicRmw { volatile: true, .. } | Instruction::AtomicCmpXchg { volatile: true, .. })) {
+            "0.28"
+        } else if module.types.iter().any(|ty| matches!(ty, Type::Complex(_))) {
+            "0.27"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).any(|block|
+            matches!(block.terminator, Some(Terminator::AsmGoto { .. }))
+            || block.instructions.iter().any(|inst| matches!(inst, Instruction::InlineAsm { .. }))) {
+            "0.26"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::AtomicLoad { order, address, .. }
+                | Instruction::AtomicStore { order, address, .. }
+                | Instruction::AtomicRmw { order, address, .. } if *order != crate::AtomicOrder::SeqCst
+                    || atomic_pointer_element(module, address).is_none())) {
+            "0.25"
+        } else if !module.debug_names.is_empty() {
+            "0.24"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::PtrOffset { index, .. } if module.operand_type(index) != Some(module.i32_type()))) {
+            "0.23"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::ArrayAlloca { .. } | Instruction::StackSave { .. } | Instruction::StackRestore { .. })) {
+            "0.22"
+        } else if module.globals.iter().filter_map(|global| global.symbol()).flat_map(|symbol| &symbol.init).any(GlobalItem::contains_selected_union) {
+            "0.21"
+        } else if module.functions.iter().any(|function| function.external.is_some() && function.linkage == Linkage::Weak)
+            || module.globals.iter().any(|global| global.extern_symbol().is_some_and(|symbol| symbol.weak))
         {
+            "0.20"
+        } else if module.types.iter().any(|ty| matches!(ty, Type::BitInt { .. } | Type::Nullptr))
+            || module.globals.iter().any(|global| global.symbol().is_some_and(|symbol| symbol.align.is_some()))
+        {
+            "0.19"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::PtrIntCast { .. }))
+            || module.types.iter().enumerate().any(|(id, ty)| {
+                matches!(ty, Type::Struct { name, is_union, fields, .. }
+                    if (*is_union || !name.starts_with("@class "))
+                        && fields.iter().any(|field| field.ty >= id))
+            }) {
+            "0.18"
+        } else if module.types.iter().enumerate().any(|(id, ty)| {
+            matches!(ty, Type::Struct { fields, .. } if fields.iter().any(|field| field.ty >= id))
+        }) {
+            "0.17"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::ArcField { .. })) {
+            "0.16"
+        } else if module.functions.iter().any(|function| function.signature.result_ownership != crate::ResultOwnership::Unspecified)
+            || module.types.iter().any(|ty| matches!(ty, Type::Function(signature) | Type::Block(signature) if signature.result_ownership != crate::ResultOwnership::Unspecified)) {
+            "0.15"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::ArcSlot { .. })) {
+            "0.14"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::ArcLocal { .. })) {
+            "0.13"
+        } else if module.values.iter().any(|v| matches!(v.kind, ValueKind::Parameter { noalias: true, .. })) {
+            "0.12"
+        } else if module_uses_c5c(module) || module.globals.iter().any(|g| g.cfstring_type().is_some()) {
+            "0.11"
+        } else if module_uses_c5b(module) {
+            "0.10"
+        } else if module_uses_c4c(module) {
             "0.9"
         } else if module_uses_c3d(module) {
             "0.8"
@@ -102,8 +171,18 @@ pub fn print_text(
     out.push_str("}\n");
     for (id, global) in module.globals.iter().enumerate() {
         match &global.data {
-            GlobalData::Bytes(bytes) => {
-                write!(out, "data @g{id} bytes [").unwrap();
+            GlobalData::Bytes(_) | GlobalData::CfString { .. } => {
+                let bytes = match &global.data {
+                    GlobalData::CfString { ty, text } => {
+                        write!(out, "data @g{id} cfstring %t{ty} [").unwrap();
+                        text.as_bytes()
+                    }
+                    GlobalData::Bytes(bytes) => {
+                        write!(out, "data @g{id} bytes [").unwrap();
+                        bytes
+                    }
+                    _ => unreachable!(),
+                };
                 for (index, byte) in bytes.iter().enumerate() {
                     if index > 0 {
                         out.push_str(", ");
@@ -134,11 +213,15 @@ pub fn print_text(
                     print_global_item(&mut out, item);
                 }
                 out.push_str(" }");
+                if let Some(align) = symbol.align {
+                    write!(out, " align {align}").unwrap();
+                }
             }
             GlobalData::Extern(symbol) => {
                 write!(
                     out,
-                    "extern @g{id} {}%t{} {}",
+                    "extern @g{id} {}{}%t{} {}",
+                    if symbol.weak { "weak " } else { "" },
                     if symbol.thread_local {
                         "thread_local "
                     } else {
@@ -161,7 +244,11 @@ pub fn print_text(
             function.signature.variadic,
         ));
         write!(out, ") -> %t{}", function.signature.result).unwrap();
+        out.push_str(result_ownership_suffix(function.signature.result_ownership));
         if let Some(symbol) = &function.external {
+            if function.linkage == Linkage::Weak {
+                out.push_str(" weak");
+            }
             write!(
                 out,
                 " external {} {} {}",
@@ -174,16 +261,14 @@ pub fn print_text(
         }
         out.push('\n');
     }
+    for id in &module.constructors {
+        writeln!(out, "constructor @f{id}").unwrap();
+    }
     for (function_id, function) in module.functions.iter().enumerate() {
         if function.external.is_some() {
             continue;
         }
-        write!(
-            out,
-            "\nfunction @f{function_id} {} ",
-            quote(&function.name)
-        )
-        .unwrap();
+        write!(out, "\nfunction @f{function_id} {} ", quote(&function.name)).unwrap();
         if function.linkage != Linkage::External {
             out.push_str(linkage_word(function.linkage));
             out.push(' ');
@@ -195,6 +280,9 @@ pub fn print_text(
             }
             let value = &module.values[*value_id];
             write!(out, "%v{value_id}: %t{}", value.ty).unwrap();
+            if matches!(value.kind, ValueKind::Parameter { noalias: true, .. }) {
+                out.push_str(" noalias");
+            }
         }
         if function.signature.variadic {
             if !function.params.is_empty() {
@@ -203,7 +291,11 @@ pub fn print_text(
             out.push_str("...");
         }
         write!(out, ") -> %t{}", function.signature.result).unwrap();
+        out.push_str(result_ownership_suffix(function.signature.result_ownership));
         print_origin(&mut out, function.origin.as_ref());
+        if let Some(name) = module.debug_names.get(&function_id) {
+            write!(out, " debug_name {}", quote(name)).unwrap();
+        }
         out.push_str(" {\n");
         for (block_id, block) in function.blocks.iter().enumerate() {
             write!(out, "  block ^b{block_id}").unwrap();
@@ -258,6 +350,11 @@ fn print_global_item(out: &mut String, item: &GlobalItem) {
         GlobalItem::Address(GlobalRef::Global(global)) => {
             write!(out, "address @g{global}").unwrap()
         }
+        GlobalItem::Union { member, value } => {
+            write!(out, "union {member} {{ ").unwrap();
+            print_global_item(out, value);
+            out.push_str(" }");
+        }
         GlobalItem::Aggregate(items) => {
             out.push('{');
             for (index, item) in items.iter().enumerate() {
@@ -273,6 +370,74 @@ fn print_global_item(out: &mut String, item: &GlobalItem) {
             out.push('}');
         }
     }
+}
+
+/// C5c covers the `_Atomic` storage type and the atomic instructions; any
+/// occurrence makes the module a 0.11 module.
+fn module_uses_c5c(module: &Module) -> bool {
+    module.types.iter().any(|ty| matches!(ty, Type::Atomic(_)))
+        || module.functions.iter().any(|function| {
+            function.blocks.iter().any(|block| {
+                block.instructions.iter().any(|instruction| {
+                    matches!(
+                        instruction,
+                        Instruction::AtomicInit { .. }
+                            | Instruction::AtomicLoad { .. }
+                            | Instruction::AtomicStore { .. }
+                            | Instruction::AtomicRmw { .. }
+                            | Instruction::AtomicCmpXchg { .. }
+                    )
+                })
+            })
+        })
+}
+
+/// C5b covers header `static`/`static inline` bodies compiled as TUIR
+/// `internal` definitions; such a module is a 0.10 module.
+fn module_uses_c5b(module: &Module) -> bool {
+    module
+        .functions
+        .iter()
+        .any(|function| function.external.is_none() && function.linkage == Linkage::Internal)
+}
+
+/// C4c covers the variadic machinery and the anonymous-argument coercion of
+/// aggregates; a module that only *calls* a variadic function with aggregate
+/// arguments still depends on those rules, so it is a 0.9 module.
+fn module_uses_c4c(module: &Module) -> bool {
+    module
+        .functions
+        .iter()
+        .any(|f| f.external.is_none() && f.signature.variadic)
+        || module.types.iter().any(|ty| matches!(ty, Type::VaList))
+        || module
+            .functions
+            .iter()
+            .flat_map(|f| &f.blocks)
+            .flat_map(|b| &b.instructions)
+            .any(|instruction| match instruction {
+                Instruction::VaStart { .. }
+                | Instruction::VaArg { .. }
+                | Instruction::VaCopy { .. }
+                | Instruction::VaEnd { .. } => true,
+                Instruction::Call { function, args, .. } => {
+                    let signature = &module.functions[*function].signature;
+                    signature.variadic
+                        && args.iter().skip(signature.params.len()).any(|arg| {
+                            module.operand_type(arg).is_some_and(|ty| {
+                                matches!(module.types.get(ty), Some(Type::Struct { .. }))
+                            })
+                        })
+                }
+                Instruction::FnAddress { function, .. } => {
+                    module.functions[*function].signature.variadic
+                }
+                Instruction::CallIndirect { callee, .. } => matches!(
+                    module.operand_type(callee).and_then(|ty| module.types.get(ty)),
+                    Some(Type::Function(signature)) if signature.variadic
+                ),
+                _ => false,
+            })
 }
 
 fn module_uses_c3d(module: &Module) -> bool {
@@ -312,10 +477,7 @@ fn module_uses_c1(module: &Module) -> bool {
 }
 
 fn module_uses_opaque(module: &Module) -> bool {
-    module
-        .types
-        .iter()
-        .any(|ty| matches!(ty, Type::Opaque(_)))
+    module.types.iter().any(|ty| matches!(ty, Type::Opaque(_)))
 }
 
 fn module_uses_array(module: &Module) -> bool {
@@ -351,12 +513,15 @@ fn module_uses_c3c_globals(module: &Module) -> bool {
                 })
         }
         GlobalData::Extern(symbol) => symbol.thread_local,
-        GlobalData::Bytes(_) => false,
+        GlobalData::Bytes(_) | GlobalData::CfString { .. } => false,
     })
 }
 
 fn module_uses_variadic(module: &Module) -> bool {
-    module.functions.iter().any(|function| function.signature.variadic)
+    module
+        .functions
+        .iter()
+        .any(|function| function.signature.variadic)
         || module.types.iter().any(|ty| match ty {
             Type::Block(signature) | Type::Function(signature) => signature.variadic,
             _ => false,
@@ -378,18 +543,28 @@ fn print_type_list(params: &[usize], variadic: bool) -> String {
     text
 }
 
+fn result_ownership_suffix(ownership: crate::ResultOwnership) -> &'static str {
+    match ownership {
+        crate::ResultOwnership::Unspecified => "",
+        crate::ResultOwnership::Retained => " returns retained",
+        crate::ResultOwnership::NotRetained => " returns not_retained",
+    }
+}
+
 fn print_type(ty: &Type) -> String {
     match ty {
         Type::Pointer(inner) => format!("ptr<%t{inner}>"),
         Type::Block(signature) => format!(
-            "block({}) -> %t{}",
+            "block({}) -> %t{}{}",
             print_type_list(&signature.params, signature.variadic),
-            signature.result
+            signature.result,
+            result_ownership_suffix(signature.result_ownership)
         ),
         Type::Function(signature) => format!(
-            "func({}) -> %t{}",
+            "func({}) -> %t{}{}",
             print_type_list(&signature.params, signature.variadic),
-            signature.result
+            signature.result,
+            result_ownership_suffix(signature.result_ownership)
         ),
         Type::Struct {
             name,
@@ -425,8 +600,14 @@ fn print_type(ty: &Type) -> String {
             text
         }
         Type::Opaque(name) => format!("opaque {}", quote(name)),
+        Type::Atomic(inner) => format!("atomic<%t{inner}>"),
+        Type::Complex(inner) => format!("complex<%t{inner}>"),
         Type::VaList => "va_list".into(),
         Type::Array { element, length } => format!("array<{length}, %t{element}>"),
+        Type::BitInt { bits, unsigned } => {
+            let sign = if *unsigned { "unsigned" } else { "signed" };
+            format!("bitint<{bits}, {sign}>")
+        }
         scalar => scalar.text_name().into(),
     }
 }
@@ -461,6 +642,19 @@ fn operand_type_id(module: &Module, operand: &Operand) -> Option<usize> {
     }
 }
 
+fn atomic_pointer_element(module: &Module, address: &Operand) -> Option<usize> {
+    match module
+        .operand_type(address)
+        .and_then(|id| module.types.get(id))
+    {
+        Some(Type::Pointer(inner)) => match module.types.get(*inner) {
+            Some(Type::Atomic(element)) => Some(*element),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// C1 arithmetic prints its `: %tN` annotation whenever one exists, and falls
 /// back to the operand value type when the builder omitted it, so a 0.2 module
 /// never re-reads as the untyped v0.1 form.
@@ -474,7 +668,110 @@ fn annotation_type(
         .or_else(|| rhs.and_then(|rhs| operand_type_id(module, rhs)))
 }
 
+fn print_atomic_instruction(out: &mut String, instruction: &Instruction) -> bool {
+    match instruction {
+        Instruction::AtomicInit {
+            address,
+            value,
+            origin,
+        } => {
+            out.push_str("atomic.init ");
+            print_operand(out, address);
+            out.push_str(", ");
+            print_operand(out, value);
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::AtomicLoad {
+            volatile,
+            result,
+            address,
+            order,
+            origin,
+        } => {
+            let qualifier = if *volatile { ".volatile" } else { "" };
+            write!(out, "%v{result} = atomic.load{qualifier} ").unwrap();
+            print_operand(out, address);
+            if *order != crate::AtomicOrder::SeqCst {
+                write!(out, " order {}", order.llvm_name()).unwrap();
+            }
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::AtomicStore {
+            volatile,
+            address,
+            value,
+            order,
+            origin,
+        } => {
+            out.push_str(if *volatile {
+                "atomic.store.volatile "
+            } else {
+                "atomic.store "
+            });
+            print_operand(out, address);
+            out.push_str(", ");
+            print_operand(out, value);
+            if *order != crate::AtomicOrder::SeqCst {
+                write!(out, " order {}", order.llvm_name()).unwrap();
+            }
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::AtomicRmw {
+            volatile,
+            result,
+            op,
+            address,
+            value,
+            order,
+            origin,
+        } => {
+            let qualifier = if *volatile { ".volatile" } else { "" };
+            write!(
+                out,
+                "%v{result} = atomic.rmw{qualifier} {} ",
+                op.text_name()
+            )
+            .unwrap();
+            print_operand(out, address);
+            out.push_str(", ");
+            print_operand(out, value);
+            if *order != crate::AtomicOrder::SeqCst {
+                write!(out, " order {}", order.llvm_name()).unwrap();
+            }
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::AtomicCmpXchg {
+            volatile,
+            result,
+            weak,
+            address,
+            expected,
+            desired,
+            origin,
+        } => {
+            let qualifier = if *volatile { ".volatile" } else { "" };
+            write!(
+                out,
+                "%v{result} = atomic.cmpxchg{qualifier} {} ",
+                if *weak { "weak" } else { "strong" }
+            )
+            .unwrap();
+            print_operand(out, address);
+            out.push_str(", ");
+            print_operand(out, expected);
+            out.push_str(", ");
+            print_operand(out, desired);
+            print_origin(out, origin.as_ref());
+        }
+        _ => return false,
+    }
+    true
+}
+
 fn print_instruction(module: &Module, out: &mut String, instruction: &Instruction) {
+    if print_atomic_instruction(out, instruction) {
+        return;
+    }
     match instruction {
         Instruction::IntConst {
             result,
@@ -705,9 +1002,36 @@ fn print_instruction(module: &Module, out: &mut String, instruction: &Instructio
         Instruction::Alloca {
             result,
             element,
+            align,
             origin,
         } => {
             write!(out, "%v{result} = alloca %t{element}").unwrap();
+            if let Some(align) = align {
+                write!(out, " align {align}").unwrap();
+            }
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::ArrayAlloca {
+            result,
+            element,
+            count,
+            align,
+            origin,
+        } => {
+            write!(out, "%v{result} = alloca.array %t{element}, ").unwrap();
+            print_operand(out, count);
+            if let Some(align) = align {
+                write!(out, " align {align}").unwrap();
+            }
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::StackSave { result, origin } => {
+            write!(out, "%v{result} = stack.save").unwrap();
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::StackRestore { token, origin } => {
+            out.push_str("stack.restore ");
+            print_operand(out, token);
             print_origin(out, origin.as_ref());
         }
         Instruction::IntConvert {
@@ -725,17 +1049,64 @@ fn print_instruction(module: &Module, out: &mut String, instruction: &Instructio
             result,
             address,
             origin,
+            volatile,
         } => {
-            write!(out, "%v{result} = load ").unwrap();
+            let opcode = if *volatile { "load.volatile" } else { "load" };
+            write!(out, "%v{result} = {opcode} ").unwrap();
             print_operand(out, address);
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::ArcSlot {
+            address,
+            op,
+            origin,
+        } => {
+            out.push_str(op.mnemonic());
+            out.push(' ');
+            print_operand(out, address);
+            if let Some(value) = op.value() {
+                out.push_str(", ");
+                print_operand(out, value);
+            }
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::ArcField {
+            address,
+            op,
+            origin,
+        } => {
+            out.push_str(match op {
+                crate::ArcFieldOp::ReplaceOwned(_) => "arc.field.replace_owned",
+                crate::ArcFieldOp::ReplaceBorrowed(_) => "arc.field.replace_borrowed",
+                crate::ArcFieldOp::Drop => "arc.field.drop",
+            });
+            out.push(' ');
+            print_operand(out, address);
+            if let crate::ArcFieldOp::ReplaceOwned(value)
+            | crate::ArcFieldOp::ReplaceBorrowed(value) = op
+            {
+                out.push_str(", ");
+                print_operand(out, value);
+            }
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::ArcLocal { op, value, origin } => {
+            out.push_str(op.mnemonic());
+            out.push(' ');
+            print_operand(out, value);
             print_origin(out, origin.as_ref());
         }
         Instruction::Store {
             address,
             value,
             origin,
+            volatile,
         } => {
-            out.push_str("store ");
+            out.push_str(if *volatile {
+                "store.volatile "
+            } else {
+                "store "
+            });
             print_operand(out, address);
             out.push_str(", ");
             print_operand(out, value);
@@ -820,6 +1191,17 @@ fn print_instruction(module: &Module, out: &mut String, instruction: &Instructio
             write!(out, " to %t{target}").unwrap();
             print_origin(out, origin.as_ref());
         }
+        Instruction::PtrIntCast {
+            result,
+            value,
+            target,
+            origin,
+        } => {
+            write!(out, "%v{result} = ptr.int.cast ").unwrap();
+            print_operand(out, value);
+            write!(out, " to %t{target}").unwrap();
+            print_origin(out, origin.as_ref());
+        }
         Instruction::PtrOffset {
             result,
             base,
@@ -859,12 +1241,50 @@ fn print_instruction(module: &Module, out: &mut String, instruction: &Instructio
             write!(out, "%v{result} = fn.address @f{function}").unwrap();
             print_origin(out, origin.as_ref());
         }
+        Instruction::InlineAsm {
+            result,
+            template,
+            constraints,
+            args,
+            side_effect,
+            origin,
+        } => {
+            if let Some(result) = result {
+                write!(out, "%v{result} = ").unwrap();
+            }
+            let result_ty = result.map_or(module.void_type(), |id| module.values[id].ty);
+            let effect = if *side_effect { "sideeffect" } else { "pure" };
+            write!(
+                out,
+                "asm %t{result_ty}, {effect}, {}, {}(",
+                quote(template),
+                quote(constraints)
+            )
+            .unwrap();
+            for (index, arg) in args.iter().enumerate() {
+                if index != 0 {
+                    out.push_str(", ");
+                }
+                print_operand(out, arg);
+            }
+            out.push(')');
+            print_origin(out, origin.as_ref());
+        }
         Instruction::VaStart { list, origin } => {
             write!(out, "va.start %v{list}").unwrap();
             print_origin(out, origin.as_ref());
         }
-        Instruction::VaArg { result, list, origin } => {
-            write!(out, "%v{result} = va.arg %v{list}, %t{}", module.values[*result].ty).unwrap();
+        Instruction::VaArg {
+            result,
+            list,
+            origin,
+        } => {
+            write!(
+                out,
+                "%v{result} = va.arg %v{list}, %t{}",
+                module.values[*result].ty
+            )
+            .unwrap();
             print_origin(out, origin.as_ref());
         }
         Instruction::VaCopy { dst, src, origin } => {
@@ -917,6 +1337,13 @@ fn print_instruction(module: &Module, out: &mut String, instruction: &Instructio
             out.push(')');
             print_origin(out, origin.as_ref());
         }
+        Instruction::AtomicInit { .. }
+        | Instruction::AtomicLoad { .. }
+        | Instruction::AtomicStore { .. }
+        | Instruction::AtomicRmw { .. }
+        | Instruction::AtomicCmpXchg { .. } => {
+            unreachable!("atomic instructions print through print_atomic_instruction")
+        }
     }
 }
 
@@ -946,6 +1373,25 @@ fn print_terminator(out: &mut String, term: &Terminator) {
         Terminator::Jump { target, args } => {
             out.push_str("jump ");
             print_edge(out, *target, args);
+        }
+        Terminator::AsmGoto {
+            template,
+            constraints,
+            args,
+            fallthrough,
+            targets,
+        } => {
+            write!(out, "asm.goto {}, {}(", quote(template), quote(constraints)).unwrap();
+            for (index, arg) in args.iter().enumerate() {
+                if index != 0 {
+                    out.push_str(", ");
+                }
+                print_operand(out, arg);
+            }
+            write!(out, "), ^b{fallthrough}").unwrap();
+            for target in targets {
+                write!(out, ", ^b{target}").unwrap();
+            }
         }
         Terminator::Unreachable => out.push_str("unreachable"),
     }
@@ -1028,17 +1474,23 @@ fn remap_instruction(instruction: &mut Instruction, remap: &[usize]) {
         | Instruction::SizeOf { result, .. }
         | Instruction::AlignOf { result, .. }
         | Instruction::Alloca { result, .. }
+        | Instruction::ArrayAlloca { result, .. }
+        | Instruction::StackSave { result, .. }
         | Instruction::IntConvert { result, .. }
         | Instruction::Load { result, .. }
         | Instruction::BitfieldLoad { result, .. }
         | Instruction::GlobalAddress { result, .. }
         | Instruction::FieldAddress { result, .. }
         | Instruction::NullPointer { result, .. }
+        | Instruction::PtrIntCast { result, .. }
         | Instruction::PtrCast { result, .. }
         | Instruction::PtrOffset { result, .. }
         | Instruction::ArrayDecay { result, .. }
         | Instruction::VaArg { result, .. }
         | Instruction::FnAddress { result, .. } => *result = remap[*result],
+        Instruction::AtomicLoad { result, .. }
+        | Instruction::AtomicRmw { result, .. }
+        | Instruction::AtomicCmpXchg { result, .. } => *result = remap[*result],
         _ => {}
     }
     match instruction {
@@ -1062,8 +1514,31 @@ fn remap_instruction(instruction: &mut Instruction, remap: &[usize]) {
         | Instruction::IntToFloat { value, .. }
         | Instruction::FloatToInt { value, .. } => remap_operand(value, remap),
         Instruction::SizeOf { .. } | Instruction::AlignOf { .. } => {}
-        Instruction::Alloca { .. } => {}
-        Instruction::IntConvert { value, .. } => remap_operand(value, remap),
+        Instruction::Alloca { .. } | Instruction::StackSave { .. } => {}
+        Instruction::ArrayAlloca { count, .. } => remap_operand(count, remap),
+        Instruction::StackRestore { token, .. } => remap_operand(token, remap),
+        Instruction::IntConvert { value, .. } | Instruction::ArcLocal { value, .. } => {
+            remap_operand(value, remap)
+        }
+        Instruction::ArcSlot { address, op, .. } => {
+            remap_operand(address, remap);
+            match op {
+                crate::ArcSlotOp::Init(value)
+                | crate::ArcSlotOp::ReplaceOwned(value)
+                | crate::ArcSlotOp::ReplaceBorrowed(value) => remap_operand(value, remap),
+                _ => {}
+            }
+        }
+        Instruction::ArcField { address, op, .. } => {
+            remap_operand(address, remap);
+            match op {
+                crate::ArcFieldOp::ReplaceOwned(value)
+                | crate::ArcFieldOp::ReplaceBorrowed(value) => {
+                    remap_operand(value, remap);
+                }
+                crate::ArcFieldOp::Drop => {}
+            }
+        }
         Instruction::Load { address, .. } => remap_operand(address, remap),
         Instruction::BitfieldLoad { address, .. } => remap_operand(address, remap),
         Instruction::Store { address, value, .. }
@@ -1074,13 +1549,15 @@ fn remap_instruction(instruction: &mut Instruction, remap: &[usize]) {
         Instruction::GlobalAddress { .. } => {}
         Instruction::FieldAddress { base, .. } => remap_operand(base, remap),
         Instruction::NullPointer { .. } => {}
-        Instruction::PtrCast { value, .. } => remap_operand(value, remap),
+        Instruction::PtrCast { value, .. } | Instruction::PtrIntCast { value, .. } => {
+            remap_operand(value, remap)
+        }
         Instruction::ArrayDecay { address, .. } => remap_operand(address, remap),
         Instruction::PtrOffset { base, index, .. } => {
             remap_operand(base, remap);
             remap_operand(index, remap);
         }
-        Instruction::Call { args, result, .. } => {
+        Instruction::Call { args, result, .. } | Instruction::InlineAsm { args, result, .. } => {
             for arg in args {
                 remap_operand(arg, remap);
             }
@@ -1115,6 +1592,23 @@ fn remap_instruction(instruction: &mut Instruction, remap: &[usize]) {
             *src = remap[*src];
         }
         Instruction::FnAddress { .. } => {}
+        Instruction::AtomicInit { address, value, .. }
+        | Instruction::AtomicStore { address, value, .. }
+        | Instruction::AtomicRmw { address, value, .. } => {
+            remap_operand(address, remap);
+            remap_operand(value, remap);
+        }
+        Instruction::AtomicLoad { address, .. } => remap_operand(address, remap),
+        Instruction::AtomicCmpXchg {
+            address,
+            expected,
+            desired,
+            ..
+        } => {
+            remap_operand(address, remap);
+            remap_operand(expected, remap);
+            remap_operand(desired, remap);
+        }
     }
 }
 fn remap_terminator(terminator: Option<&mut Terminator>, remap: &[usize]) {
@@ -1131,7 +1625,7 @@ fn remap_terminator(terminator: Option<&mut Terminator>, remap: &[usize]) {
                 remap_operand(value, remap);
             }
         }
-        Some(Terminator::Jump { args, .. }) => {
+        Some(Terminator::Jump { args, .. } | Terminator::AsmGoto { args, .. }) => {
             for value in args {
                 remap_operand(value, remap)
             }
@@ -1237,7 +1731,9 @@ fn tokenize(input: &str) -> Result<Vec<Token>, TextError> {
                 let mut after = chars.clone();
                 after.next();
                 if (word.ends_with('e') || word.ends_with('E'))
-                    && after.peek().is_some_and(|(_, digit)| digit.is_ascii_digit())
+                    && after
+                        .peek()
+                        .is_some_and(|(_, digit)| digit.is_ascii_digit())
                 {
                     word.push('-');
                     chars.next();
@@ -1258,6 +1754,7 @@ fn tokenize(input: &str) -> Result<Vec<Token>, TextError> {
 
 struct Parser {
     tokens: Vec<Token>,
+    input_len: usize,
     cursor: usize,
     version: u32,
     module: Option<Module>,
@@ -1280,9 +1777,28 @@ impl Parser {
             "0.7" => 7,
             "0.8" => 8,
             "0.9" => 9,
-            other => {
-                return self.fail_at_previous(format!("unsupported tuir version `{other}`"))
-            }
+            "0.10" => 10,
+            "0.11" => 11,
+            "0.13" => 13,
+            "0.14" => 14,
+            "0.15" => 15,
+            "0.16" => 16,
+            "0.17" => 17,
+            "0.18" => 18,
+            "0.19" => 19,
+            "0.21" => 21,
+            "0.22" => 22,
+            "0.23" => 23,
+            "0.24" => 24,
+            "0.25" => 25,
+            "0.26" => 26,
+            "0.27" => 27,
+            "0.28" => 28,
+            "0.29" => 29,
+            "0.30" => 30,
+            "0.20" => 20,
+            "0.12" => 12,
+            other => return self.fail_at_previous(format!("unsupported tuir version `{other}`")),
         };
         self.word("module")?;
         let name = self.string()?;
@@ -1312,7 +1828,16 @@ impl Parser {
                 if id != self.module().globals.len() {
                     return self.fail("global IDs must be defined in order");
                 }
-                self.word("bytes")?;
+                let cf_ty = if self.peek_word("cfstring") {
+                    if self.version < 11 {
+                        return self.fail("CFString data requires TUIR 0.11");
+                    }
+                    self.word("cfstring")?;
+                    Some(self.type_id()?)
+                } else {
+                    self.word("bytes")?;
+                    None
+                };
                 self.punct('[')?;
                 let mut bytes = Vec::new();
                 if !self.peek_punct(']') {
@@ -1330,10 +1855,14 @@ impl Parser {
                 }
                 self.punct(']')?;
                 let origin = self.origin()?;
-                self.module_mut().globals.push(Global {
-                    data: GlobalData::Bytes(bytes),
-                    origin,
-                });
+                let data = if let Some(ty) = cf_ty {
+                    let text = String::from_utf8(bytes)
+                        .map_err(|_| self.error("CFString data must be valid UTF-8"))?;
+                    GlobalData::CfString { ty, text }
+                } else {
+                    GlobalData::Bytes(bytes)
+                };
+                self.module_mut().globals.push(Global { data, origin });
                 continue;
             }
             if self.peek_word("extern") {
@@ -1342,12 +1871,14 @@ impl Parser {
                 if id != self.module().globals.len() {
                     return self.fail("global IDs must be defined in order");
                 }
+                let weak = self.weak_extern_keyword()?;
                 let thread_local = self.thread_local_keyword()?;
                 let ty = self.type_id()?;
                 let name = self.string()?;
                 let origin = self.origin()?;
                 self.module_mut().globals.push(Global {
                     data: GlobalData::Extern(ExternGlobal {
+                        weak,
                         name,
                         ty,
                         thread_local,
@@ -1390,6 +1921,18 @@ impl Parser {
                     }
                 }
                 self.punct('}')?;
+                let align = if self.peek_word("align") {
+                    if self.version < 19 {
+                        return self.fail("global alignment requires TUIR 0.19");
+                    }
+                    self.word("align")?;
+                    Some(self.take_word()?.parse::<u64>().map_err(|_| TextError {
+                        offset: self.previous_offset(),
+                        message: "expected global alignment".into(),
+                    })?)
+                } else {
+                    None
+                };
                 let origin = self.origin()?;
                 self.module_mut().globals.push(Global {
                     data: GlobalData::Symbol(GlobalSymbol {
@@ -1397,6 +1940,7 @@ impl Parser {
                         ty,
                         linkage,
                         thread_local,
+                        align,
                         init,
                     }),
                     origin,
@@ -1409,8 +1953,33 @@ impl Parser {
         while self.peek_word("declare") {
             self.declaration()?;
         }
+        while self.peek_word("constructor") {
+            if self.version < 30 {
+                return self.fail("constructor metadata requires TUIR 0.30");
+            }
+            self.word("constructor")?;
+            let id = self.func_id()?;
+            self.module_mut().constructors.push(id);
+        }
+        if self.version >= 15 && !self.declarations.is_empty() {
+            // Function addresses infer their type while reading bodies, including forward references.
+            let start = self.cursor;
+            let pending = self
+                .declarations
+                .iter()
+                .filter(|(_, _, ext)| ext.is_none())
+                .count();
+            for _ in 0..pending {
+                if self.is_eof() {
+                    break;
+                }
+                self.function(true)?;
+            }
+            self.cursor = start;
+            self.function_ids.clear();
+        }
         while !self.is_eof() {
-            self.function()?;
+            self.function(false)?;
         }
         if self
             .declarations
@@ -1463,6 +2032,17 @@ impl Parser {
         Ok((params, variadic))
     }
 
+    fn weak_extern_keyword(&mut self) -> Result<bool, TextError> {
+        if !self.peek_word("weak") {
+            return Ok(false);
+        }
+        if self.version < 20 {
+            return self.fail("weak external declarations require TUIR 0.20");
+        }
+        self.word("weak")?;
+        Ok(true)
+    }
+
     fn declaration(&mut self) -> Result<(), TextError> {
         self.word("declare")?;
         let id = self.func_id()?;
@@ -1481,6 +2061,8 @@ impl Parser {
         self.arrow()?;
         let result = self.type_id()?;
         self.require_type(result)?;
+        let result_ownership = self.result_ownership()?;
+        let weak = self.weak_extern_keyword()?;
         let external = if self.peek_word("external") {
             self.word("external")?;
             Some(ExternalSymbol {
@@ -1491,6 +2073,9 @@ impl Parser {
         } else {
             None
         };
+        if weak && external.is_none() {
+            return self.fail("weak declaration requires an external symbol");
+        }
         let origin = if external.is_some() {
             self.origin()?
         } else {
@@ -1499,11 +2084,16 @@ impl Parser {
         let signature = FunctionType {
             params,
             result,
+            result_ownership,
             variadic,
         };
         self.module_mut().functions.push(Function {
             external: external.clone(),
-            linkage: Linkage::External,
+            linkage: if weak {
+                Linkage::Weak
+            } else {
+                Linkage::External
+            },
             name: name.clone(),
             signature: signature.clone(),
             params: Vec::new(),
@@ -1514,7 +2104,7 @@ impl Parser {
         Ok(())
     }
 
-    fn function(&mut self) -> Result<(), TextError> {
+    fn function(&mut self, signature_only: bool) -> Result<(), TextError> {
         self.word("function")?;
         let id = self.func_id()?;
         let expected = if self.declarations.is_empty() {
@@ -1523,9 +2113,7 @@ impl Parser {
             .declarations
             .iter()
             .enumerate()
-            .find(|(id, (_, _, external))| {
-                external.is_none() && !self.function_ids.contains(id)
-            })
+            .find(|(id, (_, _, external))| external.is_none() && !self.function_ids.contains(id))
         {
             pending
         } else {
@@ -1544,6 +2132,9 @@ impl Parser {
         } else {
             Linkage::External
         };
+        // `internal` definitions predate C5b (a `tuir 0.1` Block thunk already
+        // used the suffix), so the reader accepts them at every version; only
+        // the printer tags such a module `0.10`.
         self.punct('(')?;
         let mut params = Vec::new();
         let mut param_types = Vec::new();
@@ -1559,19 +2150,29 @@ impl Parser {
                     break;
                 }
                 let (value_id, ty) = self.param()?;
-                if value_id != self.value_ids.len() {
-                    return self.fail("value IDs must be defined in order");
+                let noalias = self.peek_word("noalias");
+                if noalias {
+                    if self.version < 12 {
+                        return self.fail("noalias parameters require tuir 0.12");
+                    }
+                    self.word("noalias")?;
                 }
-                let value = self.module_mut().add_value(Value {
-                    ty,
-                    kind: ValueKind::Parameter {
-                        function: id,
-                        index: params.len(),
-                    },
-                    origin: None,
-                });
-                self.value_ids.push(value);
-                params.push(value);
+                if !signature_only {
+                    if value_id != self.value_ids.len() {
+                        return self.fail("value IDs must be defined in order");
+                    }
+                    let value = self.module_mut().add_value(Value {
+                        ty,
+                        kind: ValueKind::Parameter {
+                            function: id,
+                            index: params.len(),
+                            noalias,
+                        },
+                        origin: None,
+                    });
+                    self.value_ids.push(value);
+                    params.push(value);
+                }
                 param_types.push(ty);
                 if !self.consume_punct(',') {
                     break;
@@ -1582,23 +2183,48 @@ impl Parser {
         self.arrow()?;
         let result = self.type_id()?;
         self.require_type(result)?;
+        let mut result_ownership = self.result_ownership()?;
         let origin = self.origin()?;
-        if id < self.declarations.len() {
-            let signature = FunctionType {
-                params: param_types.clone(),
-                result,
-                variadic,
-            };
-            if self
-                .declarations
-                .get(id)
-                .map(|(decl_name, decl_signature, external)| (decl_name, decl_signature, external))
-                != Some((&name, &signature, &None))
+        let debug_name = if self.peek_word("debug_name") {
+            if self.version < 24 {
+                return self.fail("debug_name requires TUIR 0.24");
+            }
+            self.word("debug_name")?;
+            Some(self.string()?)
+        } else {
+            None
+        };
+        if let Some((decl_name, signature, external)) = self.declarations.get(id) {
+            if decl_name != &name
+                || external.is_some()
+                || signature.params != param_types
+                || signature.result != result
+                || signature.variadic != variadic
             {
                 return self.fail("function definition does not match its declaration");
             }
+            let Some(merged) = signature.result_ownership.merge(result_ownership) else {
+                return self
+                    .fail("conflicting result ownership in function declaration and definition");
+            };
+            result_ownership = merged;
         }
         self.punct('{')?;
+        if signature_only {
+            self.module_mut().functions[id].signature.result_ownership = result_ownership;
+            self.function_ids.push(id);
+            let mut depth = 1;
+            while depth != 0 {
+                match self.tokens.get(self.cursor).map(|token| &token.kind) {
+                    Some(TokenKind::Punct('{')) => depth += 1,
+                    Some(TokenKind::Punct('}')) => depth -= 1,
+                    Some(_) => {}
+                    None => return self.fail("unterminated function body"),
+                }
+                self.cursor += 1;
+            }
+            return Ok(());
+        }
         let mut function = Function {
             external: None,
             linkage,
@@ -1606,6 +2232,7 @@ impl Parser {
             signature: FunctionType {
                 params: param_types,
                 result,
+                result_ownership,
                 variadic,
             },
             params,
@@ -1625,6 +2252,9 @@ impl Parser {
             self.module_mut().functions[id] = function;
         } else {
             self.module_mut().functions.push(function);
+        }
+        if let Some(name) = debug_name {
+            self.module_mut().debug_names.insert(id, name);
         }
         self.function_ids.push(id);
         Ok(())
@@ -1675,6 +2305,7 @@ impl Parser {
         while !self.peek_word("return")
             && !self.peek_word("jump")
             && !self.peek_word("branch")
+            && !self.peek_word("asm.goto")
             && !self.peek_word("unreachable")
         {
             block
@@ -1721,10 +2352,7 @@ impl Parser {
                         self.require_type(annotation)?;
                         true
                     }
-                    None => {
-                        self.version >= 2
-                            && (self.c1_operand(&lhs) || self.c1_operand(&rhs))
-                    }
+                    None => self.version >= 2 && (self.c1_operand(&lhs) || self.c1_operand(&rhs)),
                 };
                 if c1 {
                     if comparator {
@@ -1786,11 +2414,7 @@ impl Parser {
                         function_id,
                         block_id,
                         index,
-                        self.scalar_type(if comparator {
-                            Type::Bool
-                        } else {
-                            Type::I32
-                        })?,
+                        self.scalar_type(if comparator { Type::Bool } else { Type::I32 })?,
                         origin.clone(),
                     )?;
                     match opcode.as_str() {
@@ -1827,8 +2451,8 @@ impl Parser {
                     }
                 }
             }
-            "cmp.ne" | "cmp.sle" | "cmp.sgt" | "cmp.sge" | "cmp.ult" | "cmp.ule"
-            | "cmp.ugt" | "cmp.uge" => {
+            "cmp.ne" | "cmp.sle" | "cmp.sgt" | "cmp.sge" | "cmp.ult" | "cmp.ule" | "cmp.ugt"
+            | "cmp.uge" => {
                 self.require_c1(&opcode)?;
                 let lhs = self.operand()?;
                 self.punct(',')?;
@@ -1844,7 +2468,14 @@ impl Parser {
                     self.require_type(annotation)?;
                 }
                 let bool_ty = self.scalar_type(Type::Bool)?;
-                self.define_result(result, function_id, block_id, index, bool_ty, origin.clone())?;
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    bool_ty,
+                    origin.clone(),
+                )?;
                 let op = match opcode.as_str() {
                     "cmp.ne" => IntCmpOp::Ne,
                     "cmp.sle" => IntCmpOp::Sle,
@@ -1864,8 +2495,7 @@ impl Parser {
                     origin,
                 }
             }
-            "sdiv" | "udiv" | "srem" | "urem" | "shl" | "ashr" | "lshr" | "and" | "or"
-            | "xor" => {
+            "sdiv" | "udiv" | "srem" | "urem" | "shl" | "ashr" | "lshr" | "and" | "or" | "xor" => {
                 self.require_c1(&opcode)?;
                 let lhs = self.operand()?;
                 self.punct(',')?;
@@ -2003,7 +2633,14 @@ impl Parser {
                     self.require_type(annotation)?;
                 }
                 let bool_ty = self.scalar_type(Type::Bool)?;
-                self.define_result(result, function_id, block_id, index, bool_ty, origin.clone())?;
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    bool_ty,
+                    origin.clone(),
+                )?;
                 let op = match opcode.as_str() {
                     "fcmp.eq" => FloatCmpOp::Eq,
                     "fcmp.ne" => FloatCmpOp::Ne,
@@ -2099,7 +2736,14 @@ impl Parser {
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
                 let bool_ty = self.scalar_type(Type::Bool)?;
-                self.define_result(result, function_id, block_id, index, bool_ty, origin.clone())?;
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    bool_ty,
+                    origin.clone(),
+                )?;
                 Instruction::FloatToBool {
                     result,
                     value,
@@ -2132,9 +2776,46 @@ impl Parser {
                     }
                 }
             }
-            "alloca" => {
+            "stack.save" | "stack.restore" | "alloca.array" if self.version < 22 => {
+                return self.fail("dynamic stack operations require TUIR 0.22");
+            }
+            "stack.save" => {
+                let origin = self.origin()?;
+                let result = self.expect_result(result_id)?;
+                let ty = self.module().types.iter().position(|ty| matches!(ty, Type::Pointer(pointee) if self.module().types.get(*pointee) == Some(&Type::Void)))
+                    .ok_or_else(|| self.error("stack.save requires a declared ptr<void> type"))?;
+                self.define_result(result, function_id, block_id, index, ty, origin.clone())?;
+                Instruction::StackSave { result, origin }
+            }
+            "stack.restore" => {
+                if result_id.is_some() {
+                    return self.fail("stack.restore cannot define a result");
+                }
+                let token = self.operand()?;
+                let origin = self.origin()?;
+                Instruction::StackRestore { token, origin }
+            }
+            "alloca" | "alloca.array" => {
                 let element = self.type_id()?;
                 self.require_type(element)?;
+                let count = if opcode == "alloca.array" {
+                    self.punct(',')?;
+                    Some(self.operand()?)
+                } else {
+                    None
+                };
+                let align = if self.peek_word("align") {
+                    if self.version < 29 {
+                        return self.fail("stack alignment requires TUIR 0.29");
+                    }
+                    self.word("align")?;
+                    Some(self.take_word()?.parse::<u64>().map_err(|_| TextError {
+                        offset: self.previous_offset(),
+                        message: "expected stack alignment".into(),
+                    })?)
+                } else {
+                    None
+                };
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
                 let pointer_ty = Type::Pointer(element);
@@ -2152,42 +2833,58 @@ impl Parser {
                     pointer,
                     origin.clone(),
                 )?;
-                Instruction::Alloca {
-                    result,
-                    element,
-                    origin,
+                match count {
+                    Some(count) => Instruction::ArrayAlloca {
+                        result,
+                        element,
+                        count,
+                        align,
+                        origin,
+                    },
+                    None => Instruction::Alloca {
+                        result,
+                        element,
+                        align,
+                        origin,
+                    },
                 }
             }
             "global.address" => {
                 let global = self.id("@g", "global")?;
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
-                let pointer = self
-                    .module()
-                    .globals
-                    .get(global)
-                    .and_then(|entry| match &entry.data {
-                        GlobalData::Bytes(_) => {
-                            let types = &self.module().types;
-                            let bytes = types.iter().position(|ty| *ty == Type::I8);
-                            let c_char = types.iter().position(|ty| *ty == Type::CChar);
-                            c_char.into_iter().chain(bytes).find_map(|element| {
-                                types.iter().position(|ty| *ty == Type::Pointer(element))
-                            })
-                        }
-                        GlobalData::Symbol(symbol) => self
-                            .module()
-                            .types
-                            .iter()
-                            .position(|ty| *ty == Type::Pointer(symbol.ty)),
-                        GlobalData::Extern(symbol) => self
-                            .module()
-                            .types
-                            .iter()
-                            .position(|ty| *ty == Type::Pointer(symbol.ty)),
-                    });
+                let pointer =
+                    self.module()
+                        .globals
+                        .get(global)
+                        .and_then(|entry| match &entry.data {
+                            GlobalData::Bytes(_) => {
+                                let types = &self.module().types;
+                                let bytes = types.iter().position(|ty| *ty == Type::I8);
+                                let c_char = types.iter().position(|ty| *ty == Type::CChar);
+                                c_char.into_iter().chain(bytes).find_map(|element| {
+                                    types.iter().position(|ty| *ty == Type::Pointer(element))
+                                })
+                            }
+                            GlobalData::CfString { ty: element, .. } => self
+                                .module()
+                                .types
+                                .iter()
+                                .position(|ty| *ty == Type::Pointer(*element)),
+                            GlobalData::Symbol(symbol) => self
+                                .module()
+                                .types
+                                .iter()
+                                .position(|ty| *ty == Type::Pointer(symbol.ty)),
+                            GlobalData::Extern(symbol) => self
+                                .module()
+                                .types
+                                .iter()
+                                .position(|ty| *ty == Type::Pointer(symbol.ty)),
+                        });
                 let Some(pointer) = pointer else {
-                    return self.fail("global address requires an interned pointer type of the global");
+                    return self
+                        .fail("global address requires an interned pointer type of the global");
                 };
                 self.define_result(
                     result,
@@ -2219,6 +2916,7 @@ impl Parser {
                     })
                     .and_then(|ty| match ty {
                         Type::Struct { fields, .. } => fields.get(field).map(|field| field.ty),
+                        Type::Complex(element) if field < 2 => Some(*element),
                         _ => None,
                     });
                 let Some(field_ty) = field_ty else {
@@ -2249,6 +2947,43 @@ impl Parser {
                     origin,
                 }
             }
+            "asm" => {
+                if self.version < 26 {
+                    return self.fail("asm requires tuir 0.26");
+                }
+                let ty = self.type_id()?;
+                self.require_type(ty)?;
+                self.punct(',')?;
+                let side_effect = match self.take_word()?.as_str() {
+                    "sideeffect" => true,
+                    "pure" => false,
+                    _ => return self.fail("expected asm sideeffect or pure"),
+                };
+                self.punct(',')?;
+                let template = self.string()?;
+                self.punct(',')?;
+                let constraints = self.string()?;
+                let args = self.edge_args()?;
+                let origin = self.origin()?;
+                let result = if ty == self.module().void_type() {
+                    if result_id.is_some() {
+                        return self.fail("void asm cannot define a result");
+                    }
+                    None
+                } else {
+                    let result = self.expect_result(result_id)?;
+                    self.define_result(result, function_id, block_id, index, ty, origin.clone())?;
+                    Some(result)
+                };
+                Instruction::InlineAsm {
+                    result,
+                    template,
+                    constraints,
+                    args,
+                    side_effect,
+                    origin,
+                }
+            }
             "va.start" => {
                 if result_id.is_some() {
                     return self.fail("va.start cannot define a result");
@@ -2271,7 +3006,11 @@ impl Parser {
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
                 self.define_result(result, function_id, block_id, index, ty, origin.clone())?;
-                Instruction::VaArg { result, list, origin }
+                Instruction::VaArg {
+                    result,
+                    list,
+                    origin,
+                }
             }
             "va.copy" => {
                 if result_id.is_some() {
@@ -2360,13 +3099,21 @@ impl Parser {
                 self.require_type(pointer)?;
                 if !matches!(
                     self.module().types.get(pointer),
-                    Some(Type::Pointer(_) | Type::Function(_) | Type::Block(_))
+                    Some(Type::Pointer(_) | Type::Function(_) | Type::Block(_) | Type::Nullptr)
                 ) {
-                    return self.fail("null.ptr requires a pointer, function or block type");
+                    return self
+                        .fail("null.ptr requires a pointer, function, block or nullptr_t type");
                 }
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
-                self.define_result(result, function_id, block_id, index, pointer, origin.clone())?;
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    pointer,
+                    origin.clone(),
+                )?;
                 Instruction::NullPointer {
                     result,
                     pointer,
@@ -2394,10 +3141,33 @@ impl Parser {
                     origin,
                 }
             }
+            "ptr.int.cast" => {
+                if self.version < 18 {
+                    return self.fail("ptr.int.cast requires TUIR 0.18");
+                }
+                let value = self.operand()?;
+                self.word("to")?;
+                let target = self.type_id()?;
+                self.require_type(target)?;
+                let origin = self.origin()?;
+                let result = self.expect_result(result_id)?;
+                self.define_result(result, function_id, block_id, index, target, origin.clone())?;
+                Instruction::PtrIntCast {
+                    result,
+                    value,
+                    target,
+                    origin,
+                }
+            }
             "ptr.offset" => {
                 let base = self.operand()?;
                 self.punct(',')?;
                 let offset = self.operand()?;
+                if self.version < 23
+                    && self.module().operand_type(&offset) != Some(self.module().i32_type())
+                {
+                    return self.fail("non-i32 ptr.offset indices require TUIR 0.23");
+                }
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
                 let base_ty = self.module().operand_type(&base);
@@ -2422,7 +3192,11 @@ impl Parser {
                     origin,
                 }
             }
-            "load" => {
+            "load" | "load.volatile" => {
+                let volatile = opcode.ends_with(".volatile");
+                if volatile && self.version < 28 {
+                    return self.fail("volatile memory operations require TUIR 0.28");
+                }
                 let address = self.operand()?;
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
@@ -2441,12 +3215,89 @@ impl Parser {
                     origin.clone(),
                 )?;
                 Instruction::Load {
+                    volatile,
                     result,
                     address,
                     origin,
                 }
             }
-            "store" => {
+            "arc.field.replace_owned" | "arc.field.replace_borrowed" | "arc.field.drop" => {
+                use crate::ArcFieldOp;
+                if self.version < 16 || result_id.is_some() {
+                    return self
+                        .fail("ARC field operations require TUIR 0.16 and cannot define a result");
+                }
+                let address = self.operand()?;
+                let op = match opcode.as_str() {
+                    "arc.field.drop" => ArcFieldOp::Drop,
+                    "arc.field.replace_owned" | "arc.field.replace_borrowed" => {
+                        self.punct(',')?;
+                        let value = self.operand()?;
+                        if opcode == "arc.field.replace_owned" {
+                            ArcFieldOp::ReplaceOwned(value)
+                        } else {
+                            ArcFieldOp::ReplaceBorrowed(value)
+                        }
+                    }
+                    _ => unreachable!(),
+                };
+                Instruction::ArcField {
+                    address,
+                    op,
+                    origin: self.origin()?,
+                }
+            }
+            "arc.slot.init"
+            | "arc.slot.replace_owned"
+            | "arc.slot.replace_borrowed"
+            | "arc.slot.drop"
+            | "arc.slot.transfer" => {
+                use crate::ArcSlotOp;
+                if self.version < 14 || result_id.is_some() {
+                    return self
+                        .fail("ARC slot operations require TUIR 0.14 and cannot define a result");
+                }
+                let address = self.operand()?;
+                let op = match opcode.as_str() {
+                    "arc.slot.drop" => ArcSlotOp::Drop,
+                    "arc.slot.transfer" => ArcSlotOp::Transfer,
+                    opcode => {
+                        self.punct(',')?;
+                        let value = self.operand()?;
+                        match opcode {
+                            "arc.slot.init" => ArcSlotOp::Init(value),
+                            "arc.slot.replace_owned" => ArcSlotOp::ReplaceOwned(value),
+                            _ => ArcSlotOp::ReplaceBorrowed(value),
+                        }
+                    }
+                };
+                Instruction::ArcSlot {
+                    address,
+                    op,
+                    origin: self.origin()?,
+                }
+            }
+            "arc.acquire" | "arc.release" | "arc.transfer" => {
+                if self.version < 13 || result_id.is_some() {
+                    return self
+                        .fail("ARC operations require TUIR 0.13 and cannot define a result");
+                }
+                let op = match opcode.as_str() {
+                    "arc.acquire" => crate::ArcLocalOp::Acquire,
+                    "arc.release" => crate::ArcLocalOp::Release,
+                    _ => crate::ArcLocalOp::Transfer,
+                };
+                Instruction::ArcLocal {
+                    op,
+                    value: self.operand()?,
+                    origin: self.origin()?,
+                }
+            }
+            "store" | "store.volatile" => {
+                let volatile = opcode.ends_with(".volatile");
+                if volatile && self.version < 28 {
+                    return self.fail("volatile memory operations require TUIR 0.28");
+                }
                 if result_id.is_some() {
                     return self.fail("store cannot define a result");
                 }
@@ -2455,8 +3306,167 @@ impl Parser {
                 let value = self.operand()?;
                 let origin = self.origin()?;
                 Instruction::Store {
+                    volatile,
                     address,
                     value,
+                    origin,
+                }
+            }
+            "atomic.init" => {
+                self.require_atomic_opcode(&opcode)?;
+                if result_id.is_some() {
+                    return self.fail("atomic.init cannot define a result");
+                }
+                let address = self.operand()?;
+                self.punct(',')?;
+                let value = self.operand()?;
+                let origin = self.origin()?;
+                if atomic_pointer_element(self.module(), &address).is_none() {
+                    return self.fail("atomic.init address must be a pointer to an atomic type");
+                }
+                Instruction::AtomicInit {
+                    address,
+                    value,
+                    origin,
+                }
+            }
+            "atomic.load" | "atomic.load.volatile" => {
+                self.require_atomic_opcode(&opcode)?;
+                let volatile = opcode.ends_with(".volatile");
+                if volatile && self.version < 28 {
+                    return self.fail("volatile atomic operations require TUIR 0.28");
+                }
+                let address = self.operand()?;
+                let order = self.atomic_order()?;
+                let origin = self.origin()?;
+                let result = self.expect_result(result_id)?;
+                let Some(element) = self.scalar_atomic_pointer_element(&address) else {
+                    return self.fail("atomic.load address must be a pointer to an atomic type");
+                };
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    element,
+                    origin.clone(),
+                )?;
+                Instruction::AtomicLoad {
+                    volatile,
+                    order,
+                    result,
+                    address,
+                    origin,
+                }
+            }
+            "atomic.store" | "atomic.store.volatile" => {
+                self.require_atomic_opcode(&opcode)?;
+                let volatile = opcode.ends_with(".volatile");
+                if volatile && self.version < 28 {
+                    return self.fail("volatile atomic operations require TUIR 0.28");
+                }
+                if result_id.is_some() {
+                    return self.fail("atomic.store cannot define a result");
+                }
+                let address = self.operand()?;
+                self.punct(',')?;
+                let value = self.operand()?;
+                let order = self.atomic_order()?;
+                let origin = self.origin()?;
+                if self.scalar_atomic_pointer_element(&address).is_none() {
+                    return self.fail("atomic.store address must be a pointer to an atomic type");
+                }
+                Instruction::AtomicStore {
+                    volatile,
+                    order,
+                    address,
+                    value,
+                    origin,
+                }
+            }
+            "atomic.rmw" | "atomic.rmw.volatile" => {
+                self.require_atomic_opcode(&opcode)?;
+                let volatile = opcode.ends_with(".volatile");
+                if volatile && self.version < 28 {
+                    return self.fail("volatile atomic operations require TUIR 0.28");
+                }
+                let op = match self.take_word()?.as_str() {
+                    "xchg" => crate::AtomicRmwOp::Xchg,
+                    "add" => crate::AtomicRmwOp::Add,
+                    "sub" => crate::AtomicRmwOp::Sub,
+                    "and" => crate::AtomicRmwOp::And,
+                    "or" => crate::AtomicRmwOp::Or,
+                    "xor" => crate::AtomicRmwOp::Xor,
+                    _ => return self.fail_at_previous("unknown atomic.rmw operation".to_string()),
+                };
+                let address = self.operand()?;
+                self.punct(',')?;
+                let value = self.operand()?;
+                let order = self.atomic_order()?;
+                let origin = self.origin()?;
+                let result = self.expect_result(result_id)?;
+                let Some(element) = self.scalar_atomic_pointer_element(&address) else {
+                    return self.fail("atomic.rmw address must be a pointer to an atomic type");
+                };
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    element,
+                    origin.clone(),
+                )?;
+                Instruction::AtomicRmw {
+                    volatile,
+                    order,
+                    result,
+                    op,
+                    address,
+                    value,
+                    origin,
+                }
+            }
+            "atomic.cmpxchg" | "atomic.cmpxchg.volatile" => {
+                self.require_atomic_opcode(&opcode)?;
+                let volatile = opcode.ends_with(".volatile");
+                if volatile && self.version < 28 {
+                    return self.fail("volatile atomic operations require TUIR 0.28");
+                }
+                let weak = match self.take_word()?.as_str() {
+                    "strong" => false,
+                    "weak" => true,
+                    _ => {
+                        return self.fail_at_previous(
+                            "atomic.cmpxchg requires `strong` or `weak`".to_string(),
+                        )
+                    }
+                };
+                let address = self.operand()?;
+                self.punct(',')?;
+                let expected = self.operand()?;
+                self.punct(',')?;
+                let desired = self.operand()?;
+                let origin = self.origin()?;
+                let result = self.expect_result(result_id)?;
+                if atomic_pointer_element(self.module(), &address).is_none() {
+                    return self.fail("atomic.cmpxchg address must be a pointer to an atomic type");
+                }
+                let bool_ty = self.scalar_type(Type::Bool)?;
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    bool_ty,
+                    origin.clone(),
+                )?;
+                Instruction::AtomicCmpXchg {
+                    volatile,
+                    result,
+                    weak,
+                    address,
+                    expected,
+                    desired,
                     origin,
                 }
             }
@@ -2525,6 +3535,9 @@ impl Parser {
                 let Some(target) = self.module().functions.get(function) else {
                     return self.fail("fn.address references a missing function");
                 };
+                if target.signature.variadic && self.version < 9 {
+                    return self.fail("variadic function addresses require tuir 0.9");
+                }
                 let function_type = Type::Function(target.signature.clone());
                 let Some(ty) = self
                     .module()
@@ -2534,14 +3547,7 @@ impl Parser {
                 else {
                     return self.fail("fn.address requires the callee signature type");
                 };
-                self.define_result(
-                    result,
-                    function_id,
-                    block_id,
-                    index,
-                    ty,
-                    origin.clone(),
-                )?;
+                self.define_result(result, function_id, block_id, index, ty, origin.clone())?;
                 Instruction::FnAddress {
                     result,
                     function,
@@ -2569,6 +3575,9 @@ impl Parser {
                 let Some(Type::Function(signature)) = callee_ty else {
                     return self.fail("call.indirect callee must have Function type");
                 };
+                if signature.variadic && self.version < 9 {
+                    return self.fail("variadic indirect calls require tuir 0.9");
+                }
                 let signature = signature.clone();
                 let result = result_id;
                 match (signature.result == self.module().void_type(), result) {
@@ -2584,9 +3593,7 @@ impl Parser {
                     (true, Some(_)) => {
                         return self.fail("void indirect call must not have a result")
                     }
-                    (false, None) => {
-                        return self.fail("non-void indirect call must have a result")
-                    }
+                    (false, None) => return self.fail("non-void indirect call must have a result"),
                 }
                 Instruction::CallIndirect {
                     result,
@@ -2693,6 +3700,32 @@ impl Parser {
                 let origin = self.origin()?;
                 Ok((Terminator::Jump { target, args }, origin))
             }
+            "asm.goto" => {
+                if self.version < 26 {
+                    return self.fail("asm.goto requires tuir 0.26");
+                }
+                let template = self.string()?;
+                self.punct(',')?;
+                let constraints = self.string()?;
+                let args = self.edge_args()?;
+                self.punct(',')?;
+                let fallthrough = self.block_id()?;
+                let mut targets = Vec::new();
+                while self.consume_punct(',') {
+                    targets.push(self.block_id()?);
+                }
+                let origin = self.origin()?;
+                Ok((
+                    Terminator::AsmGoto {
+                        template,
+                        constraints,
+                        args,
+                        fallthrough,
+                        targets,
+                    },
+                    origin,
+                ))
+            }
             "unreachable" => {
                 let origin = self.origin()?;
                 Ok((Terminator::Unreachable, origin))
@@ -2744,6 +3777,40 @@ impl Parser {
         Ok(())
     }
 
+    fn scalar_atomic_pointer_element(&self, address: &Operand) -> Option<usize> {
+        if self.version >= 25 {
+            self.module().scalar_atomic_pointer_element(address)
+        } else {
+            atomic_pointer_element(self.module(), address)
+        }
+    }
+
+    fn atomic_order(&mut self) -> Result<crate::AtomicOrder, TextError> {
+        use crate::AtomicOrder::*;
+        if !self.peek_word("order") {
+            return Ok(SeqCst);
+        }
+        self.take_word()?;
+        if self.version < 25 {
+            return self.fail("explicit atomic ordering requires TUIR 0.25");
+        }
+        match self.take_word()?.as_str() {
+            "monotonic" => Ok(Relaxed),
+            "acquire" => Ok(Acquire),
+            "release" => Ok(Release),
+            "acq_rel" => Ok(AcqRel),
+            "seq_cst" => Ok(SeqCst),
+            _ => self.fail("unknown atomic ordering"),
+        }
+    }
+
+    fn require_atomic_opcode(&self, what: &str) -> Result<(), TextError> {
+        if self.version < 11 {
+            return Err(self.error(format!("`{what}` requires tuir 0.11")));
+        }
+        Ok(())
+    }
+
     fn c1_operand(&self, operand: &Operand) -> bool {
         self.operand_value_type(operand).is_some_and(|ty| {
             ty.is_c_integer() || ty.is_float() || matches!(ty, Type::I8 | Type::I64)
@@ -2766,11 +3833,7 @@ impl Parser {
         match operand {
             Operand::Value(id) => self.module().values.get(*id).map(|value| value.ty),
             Operand::I32(_) => self.module().types.iter().position(|ty| *ty == Type::I32),
-            Operand::Bool(_) => self
-                .module()
-                .types
-                .iter()
-                .position(|ty| *ty == Type::Bool),
+            Operand::Bool(_) => self.module().types.iter().position(|ty| *ty == Type::Bool),
         }
     }
 
@@ -2851,7 +3914,8 @@ impl Parser {
             packed = true;
             name = self.take_word()?;
             if name != "struct" && name != "union" {
-                return self.fail_at_previous("`packed` must precede a struct or union".to_string());
+                return self
+                    .fail_at_previous("`packed` must precede a struct or union".to_string());
             }
         }
         let c_scalar = match name.as_str() {
@@ -2873,9 +3937,7 @@ impl Parser {
         };
         if let Some(ty) = c_scalar {
             if self.version < 2 {
-                return self.fail_at_previous(format!(
-                    "type `{name}` requires tuir 0.2"
-                ));
+                return self.fail_at_previous(format!("type `{name}` requires tuir 0.2"));
             }
             return Ok(ty);
         }
@@ -2885,6 +3947,25 @@ impl Parser {
             "i64" => Ok(Type::I64),
             "i8" => Ok(Type::I8),
             "bool" => Ok(Type::Bool),
+            "nullptr_t" if self.version >= 19 => Ok(Type::Nullptr),
+            "bitint" => {
+                if self.version < 19 {
+                    return self.fail("bitint requires TUIR 0.19");
+                }
+                self.punct('<')?;
+                let bits = self.take_word()?.parse::<u32>().map_err(|_| TextError {
+                    offset: self.previous_offset(),
+                    message: "expected bitint width".into(),
+                })?;
+                self.punct(',')?;
+                let unsigned = match self.take_word()?.as_str() {
+                    "signed" => false,
+                    "unsigned" => true,
+                    _ => return self.fail_at_previous("expected bitint signedness"),
+                };
+                self.punct('>')?;
+                Ok(Type::BitInt { bits, unsigned })
+            }
             "ptr" => {
                 self.punct('<')?;
                 let inner = self.type_id()?;
@@ -2897,9 +3978,11 @@ impl Parser {
                 self.arrow()?;
                 let result = self.type_id()?;
                 self.require_type(result)?;
+                let result_ownership = self.result_ownership()?;
                 Ok(Type::Block(FunctionType {
                     params,
                     result,
+                    result_ownership,
                     variadic,
                 }))
             }
@@ -2908,9 +3991,11 @@ impl Parser {
                 self.arrow()?;
                 let result = self.type_id()?;
                 self.require_type(result)?;
+                let result_ownership = self.result_ownership()?;
                 Ok(Type::Function(FunctionType {
                     params,
                     result,
+                    result_ownership,
                     variadic,
                 }))
             }
@@ -2920,18 +4005,36 @@ impl Parser {
                 }
                 Ok(Type::VaList)
             }
+            "complex" => {
+                if self.version < 27 {
+                    return self.fail_at_previous("type `complex` requires tuir 0.27");
+                }
+                self.punct('<')?;
+                let element = self.type_id()?;
+                self.require_type(element)?;
+                self.punct('>')?;
+                Ok(Type::Complex(element))
+            }
+            "atomic" => {
+                if self.version < 11 {
+                    return self.fail_at_previous("type `atomic` requires tuir 0.11".to_string());
+                }
+                self.punct('<')?;
+                let inner = self.type_id()?;
+                self.require_type(inner)?;
+                self.punct('>')?;
+                Ok(Type::Atomic(inner))
+            }
             "opaque" => {
                 if self.version < 4 {
-                    return self
-                        .fail_at_previous("type `opaque` requires tuir 0.4".to_string());
+                    return self.fail_at_previous("type `opaque` requires tuir 0.4".to_string());
                 }
                 let name = self.string()?;
                 Ok(Type::Opaque(name))
             }
             "array" => {
                 if self.version < 5 {
-                    return self
-                        .fail_at_previous("type `array` requires tuir 0.5".to_string());
+                    return self.fail_at_previous("type `array` requires tuir 0.5".to_string());
                 }
                 self.punct('<')?;
                 let length = self.take_word()?.parse::<u64>().map_err(|_| TextError {
@@ -2950,9 +4053,7 @@ impl Parser {
             "struct" | "union" => {
                 let is_union = name == "union";
                 if (is_union || packed) && self.version < 8 {
-                    return self.fail_at_previous(format!(
-                        "type `{name}` requires tuir 0.8"
-                    ));
+                    return self.fail_at_previous(format!("type `{name}` requires tuir 0.8"));
                 }
                 let name = self.string()?;
                 let align = if self.peek_word("align") {
@@ -2974,7 +4075,12 @@ impl Parser {
                         let field = self.string()?;
                         self.punct(':')?;
                         let ty = self.type_id()?;
-                        self.require_type(ty)?;
+                        // The verifier checks C record fields after recursive pointer types are present.
+                        if self.version < 18
+                            && (self.version < 17 || is_union || !name.starts_with("@class "))
+                        {
+                            self.require_type(ty)?;
+                        }
                         let bit_width = if self.peek_word("bits") {
                             if self.version < 8 {
                                 return self
@@ -3099,6 +4205,21 @@ impl Parser {
         self.id("@f", "function")
     }
 
+    fn result_ownership(&mut self) -> Result<crate::ResultOwnership, TextError> {
+        if !self.peek_word("returns") {
+            return Ok(crate::ResultOwnership::Unspecified);
+        }
+        self.word("returns")?;
+        if self.version < 15 {
+            return self.fail_at_previous("result ownership requires tuir 0.15");
+        }
+        match self.take_word()?.as_str() {
+            "retained" => Ok(crate::ResultOwnership::Retained),
+            "not_retained" => Ok(crate::ResultOwnership::NotRetained),
+            other => self.fail_at_previous(format!("invalid result ownership `{other}`")),
+        }
+    }
+
     fn id(&mut self, prefix: &str, kind: &str) -> Result<usize, TextError> {
         let word = self.take_word()?;
         word.strip_prefix(prefix)
@@ -3118,17 +4239,20 @@ impl Parser {
     }
 
     fn arrow(&mut self) -> Result<(), TextError> {
-        match self.next_kind() {
-            Some(TokenKind::Arrow) => Ok(()),
-            _ => self.fail("expected `->`"),
+        if matches!(self.peek_kind(), Some(TokenKind::Arrow)) {
+            self.cursor += 1;
+            Ok(())
+        } else {
+            self.fail("expected `->`")
         }
     }
 
     fn string(&mut self) -> Result<String, TextError> {
-        match self.next_kind() {
-            Some(TokenKind::String(value)) => Ok(value),
-            _ => self.fail("expected quoted string"),
-        }
+        let Some(TokenKind::String(value)) = self.peek_kind().cloned() else {
+            return self.fail("expected quoted string");
+        };
+        self.cursor += 1;
+        Ok(value)
     }
 
     fn word(&mut self, expected: &str) -> Result<(), TextError> {
@@ -3141,10 +4265,11 @@ impl Parser {
     }
 
     fn take_word(&mut self) -> Result<String, TextError> {
-        match self.next_kind() {
-            Some(TokenKind::Word(word)) => Ok(word),
-            _ => self.fail("expected identifier or integer"),
-        }
+        let Some(TokenKind::Word(word)) = self.peek_kind().cloned() else {
+            return self.fail("expected identifier or integer");
+        };
+        self.cursor += 1;
+        Ok(word)
     }
 
     fn thread_local_keyword(&mut self) -> Result<bool, TextError> {
@@ -3178,6 +4303,19 @@ impl Parser {
         }
         let word = self.take_word()?;
         Ok(match word.as_str() {
+            "union" => {
+                if self.version < 21 {
+                    return self.fail("union member initializers require tuir 0.21");
+                }
+                let member = self
+                    .take_word()?
+                    .parse()
+                    .map_err(|_| self.error("invalid union member index"))?;
+                self.punct('{')?;
+                let value = Box::new(self.global_item()?);
+                self.punct('}')?;
+                GlobalItem::Union { member, value }
+            }
             "i32" => {
                 let value = self.take_word()?;
                 GlobalItem::I32(value.parse().map_err(|_| TextError {
@@ -3224,19 +4362,19 @@ impl Parser {
             "address" => {
                 let target = self.take_word()?;
                 if let Some(function) = target.strip_prefix("@f") {
-                    GlobalItem::Address(GlobalRef::Function(
-                        function.parse().map_err(|_| TextError {
+                    GlobalItem::Address(GlobalRef::Function(function.parse().map_err(|_| {
+                        TextError {
                             offset: self.previous_offset(),
                             message: format!("invalid function address `{target}`"),
-                        })?,
-                    ))
+                        }
+                    })?))
                 } else if let Some(global) = target.strip_prefix("@g") {
-                    GlobalItem::Address(GlobalRef::Global(
-                        global.parse().map_err(|_| TextError {
+                    GlobalItem::Address(GlobalRef::Global(global.parse().map_err(|_| {
+                        TextError {
                             offset: self.previous_offset(),
                             message: format!("invalid global address `{target}`"),
-                        })?,
-                    ))
+                        }
+                    })?))
                 } else {
                     return self.fail("expected a function or global address");
                 }
@@ -3248,9 +4386,10 @@ impl Parser {
     }
 
     fn punct(&mut self, expected: char) -> Result<(), TextError> {
-        match self.next_kind() {
-            Some(TokenKind::Punct(actual)) if actual == expected => Ok(()),
-            _ => self.fail(&format!("expected `{expected}`")),
+        if self.consume_punct(expected) {
+            Ok(())
+        } else {
+            self.fail(format!("expected `{expected}`"))
         }
     }
 
@@ -3281,13 +4420,13 @@ impl Parser {
     fn is_eof(&self) -> bool {
         self.cursor == self.tokens.len()
     }
-    fn next_kind(&mut self) -> Option<TokenKind> {
-        let token = self.tokens.get(self.cursor)?.kind.clone();
-        self.cursor += 1;
-        Some(token)
+    fn peek_kind(&self) -> Option<&TokenKind> {
+        self.tokens.get(self.cursor).map(|token| &token.kind)
     }
     fn current_offset(&self) -> usize {
-        self.tokens.get(self.cursor).map_or(0, |token| token.offset)
+        self.tokens
+            .get(self.cursor)
+            .map_or(self.input_len, |token| token.offset)
     }
     fn previous_offset(&self) -> usize {
         self.tokens
@@ -3320,6 +4459,42 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_errors_point_to_unexpected_token_or_end_of_input() {
+        for (input, unexpected, message) in [
+            ("tuir 0.1 module \"name\" types ) {}", ")", "expected `{`"),
+            (
+                "tuir 0.1 module name types {}",
+                "name",
+                "expected quoted string",
+            ),
+            (
+                "tuir 0.1 module \"name\" types { = }",
+                "=",
+                "expected identifier",
+            ),
+            (
+                "tuir 0.1 module \"name\" types { type %t0 = i32 } declare @f0 \"f\" () = %t0",
+                "= %t0",
+                "expected `->`",
+            ),
+            (
+                "tuir 0.1 module \"\u{4e2d}\" types { # trailing comment\n",
+                "",
+                "expected identifier",
+            ),
+        ] {
+            let error = parse_text(input).unwrap_err();
+            let offset = if unexpected.is_empty() {
+                input.len()
+            } else {
+                input.find(unexpected).unwrap()
+            };
+            assert_eq!(error.offset, offset, "{input}: {error}");
+            assert!(error.message.contains(message), "{error}");
+        }
+    }
 
     const ADD: &str = r#"tuir 0.1
 module "add"
@@ -3370,6 +4545,98 @@ function @f0 "add" (%v0: %t0, %v1: %t0) -> %t0 origin "add.tuzo":1:1 {
             ),
         ] {
             assert!(parse_text(&text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn callable_result_ownership_round_trip() {
+        use crate::ResultOwnership::{NotRetained, Retained, Unspecified};
+
+        let text = r#"tuir 0.15
+module "ownership"
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = struct "@class Probe" { "tag": %t1 }
+  type %t3 = ptr<%t2>
+  type %t4 = func() -> %t3 returns retained
+  type %t5 = block() -> %t3 returns not_retained
+}
+declare @f0 "test" (%t5) -> %t0
+declare @f1 "make" () -> %t3
+declare @f2 "borrow" () -> %t3 returns not_retained external "c" "borrow" "c"
+function @f0 "test" (%v0: %t5) -> %t0 {
+  block ^b0 {
+    %v1 = fn.address @f1
+    %v2 = call.indirect %v1()
+    %v3 = call.block %v0()
+    %v4 = call @f2()
+    return
+  }
+}
+function @f1 "make" () -> %t3 returns retained {
+  block ^b0 {
+    %v5 = null.ptr %t3
+    return %v5
+  }
+}
+"#;
+        let module = round_trip(text);
+        assert_eq!(module.functions[0].signature.result_ownership, Unspecified);
+        assert_eq!(module.functions[1].signature.result_ownership, Retained);
+        assert_eq!(module.functions[2].signature.result_ownership, NotRetained);
+        assert_eq!(module.values[1].ty, 4);
+        assert!(
+            matches!(&module.types[5], Type::Block(sig) if sig.result_ownership == NotRetained)
+        );
+        let declaration_only = text
+            .replace(
+                "declare @f1 \"make\" () -> %t3",
+                "declare @f1 \"make\" () -> %t3 returns retained",
+            )
+            .replace("-> %t3 returns retained {", "-> %t3 {");
+        assert_eq!(
+            round_trip(&declaration_only).functions[1]
+                .signature
+                .result_ownership,
+            Retained
+        );
+
+        let legacy = text
+            .replace("0.15", "0.14")
+            .replace(" returns retained", "")
+            .replace(" returns not_retained", "");
+        assert_eq!(
+            round_trip(&legacy).functions[1].signature.result_ownership,
+            Unspecified
+        );
+        for (invalid, diagnostic) in [
+            (text.replace("0.15", "0.14"), "requires tuir 0.15"),
+            (
+                text.replace("\"@class Probe\"", "\"CStruct\""),
+                "requires a Tuzo object pointer",
+            ),
+            (
+                text.replace("-> %t0 {", "-> %t0 returns retained {"),
+                "requires a Tuzo object pointer",
+            ),
+            (
+                text.replace(
+                    "func() -> %t3 returns retained",
+                    "func() -> %t3 returns not_retained",
+                ),
+                "requires the callee signature type",
+            ),
+            (
+                text.replace(
+                    "declare @f1 \"make\" () -> %t3",
+                    "declare @f1 \"make\" () -> %t3 returns not_retained",
+                ),
+                "conflicting result ownership",
+            ),
+        ] {
+            let error = parse_text(&invalid).unwrap_err();
+            assert!(error.message.contains(diagnostic), "{error}");
         }
     }
 
@@ -3475,6 +4742,32 @@ function @f0 "main" () -> %t0 {
         assert!(printed.contains("\"printf\" (%t2, ...) -> %t0 external"));
         assert!(module.functions[1].signature.variadic);
 
+        let aggregates = r#"tuir 0.9
+module "variadic-aggregate-argument"
+types {
+  type %t0 = c_int
+  type %t1 = c_long
+  type %t2 = struct "S" { "a": %t0 }
+  type %t3 = ptr<%t2>
+}
+declare @f0 "caller" () -> %t1
+declare @f1 "sink" (%t0, ...) -> %t1 external "c" "sink" "c"
+function @f0 "caller" () -> %t1 {
+  block ^b0 {
+    %v0 = int.const %t0, 1
+    %v1 = alloca %t2
+    %v2 = load %v1
+    %v3 = call @f1(%v0, %v2)
+    return %v3
+  }
+}
+"#;
+        let module = round_trip(aggregates);
+        assert!(print_text(&module, None).unwrap().starts_with("tuir 0.9\n"));
+        let scalar_only = aggregates.replace("call @f1(%v0, %v2)", "call @f1(%v0, %v0)");
+        let module = round_trip(&scalar_only);
+        assert!(print_text(&module, None).unwrap().starts_with("tuir 0.3\n"));
+
         let unpromoted = text.replace(
             "%v3 = call @f1(%v0, %v1, %v2)",
             "%v3 = int.convert %v1 to %t1\n    %v4 = call @f1(%v0, %v3)",
@@ -3485,7 +4778,7 @@ function @f0 "main" () -> %t0 {
         let indirect = r#"tuir 0.3
 module "variadic-indirect"
 types {
-  type %t0 = i32
+  type %t0 = c_int
   type %t1 = c_char
   type %t2 = ptr<%t1>
   type %t3 = func(%t2, ...) -> %t0
@@ -3505,9 +4798,20 @@ function @f0 "main" () -> %t0 {
 "#;
         let error = parse_text(indirect).unwrap_err();
         assert!(
-            error.message.contains("variadic indirect calls"),
+            error
+                .message
+                .contains("variadic indirect calls require tuir 0.9"),
             "{error}"
         );
+        let indirect = indirect.replacen("tuir 0.3", "tuir 0.9", 1);
+        let module = round_trip(&indirect);
+        assert!(print_text(&module, None).unwrap().starts_with("tuir 0.9\n"));
+        let missing_fixed = indirect.replace("%v1(%v2, %v3)", "%v1()");
+        let error = parse_text(&missing_fixed).unwrap_err();
+        assert!(error.message.contains("argument count"), "{error}");
+        let unpromoted = indirect.replace("%v3 = int.const %t0, 42", "%v3 = int.const %t1, 42");
+        let error = parse_text(&unpromoted).unwrap_err();
+        assert!(error.message.contains("default-promoted"), "{error}");
 
         let definition = text.replace(
             "function @f0 \"main\" () -> %t0 {",
@@ -3606,7 +4910,9 @@ function @f1 "main" () -> %t0 {
 "#;
         let module = round_trip(input);
         assert_eq!(module.globals[0].bytes(), Some(&b"hi\0"[..]));
-        assert!(print_text(&module, None).unwrap().contains("data @g0 bytes [104, 105, 0]"));
+        assert!(print_text(&module, None)
+            .unwrap()
+            .contains("data @g0 bytes [104, 105, 0]"));
         assert!(module.dump().contains("data @g0 [104, 105, 0]"));
         assert!(module.dump().contains("global.address @g0"));
 
@@ -3653,7 +4959,10 @@ function @f0 "make" () -> %t0 {
             input.replace("i32 7", "f32 1.5"),
             input.replace("address @f0", "address @f9"),
             input.replace("address @g0", "address @g7"),
-            input.replace(r#"external %t6 "T_Meta$CM_make$A_0""#, r#"external %t3 "T_Meta$CM_make$A_0""#),
+            input.replace(
+                r#"external %t6 "T_Meta$CM_make$A_0""#,
+                r#"external %t3 "T_Meta$CM_make$A_0""#,
+            ),
             input.replace(r#""T_Meta$CM_make$A_0""#, r#""""#),
         ] {
             let result = parse_text(&invalid);
@@ -3715,12 +5024,14 @@ function @f0 "add" (%v0: %t1) -> %t1 {
         assert_eq!(symbol(3).init, vec![GlobalItem::F64(0.75f64.to_bits())]);
         assert_eq!(
             symbol(4).init,
-            vec![GlobalItem::I32(1), GlobalItem::I32(2), GlobalItem::Zero, GlobalItem::Zero]
+            vec![
+                GlobalItem::I32(1),
+                GlobalItem::I32(2),
+                GlobalItem::Zero,
+                GlobalItem::Zero
+            ]
         );
-        assert_eq!(
-            symbol(5).init,
-            vec![GlobalItem::I32(7), GlobalItem::I32(9)]
-        );
+        assert_eq!(symbol(5).init, vec![GlobalItem::I32(7), GlobalItem::I32(9)]);
         assert_eq!(
             symbol(6).init,
             vec![GlobalItem::Address(GlobalRef::Function(0))]
@@ -3737,10 +5048,7 @@ function @f0 "add" (%v0: %t1) -> %t1 {
         assert!(module.verify().is_ok());
 
         for (invalid, message) in [
-            (
-                input.replace("tuir 0.7", "tuir 0.6"),
-                "requires tuir 0.7",
-            ),
+            (input.replace("tuir 0.7", "tuir 0.6"), "requires tuir 0.7"),
             (
                 input.replace("f32 2.0", "i32 2"),
                 "requires an integer field",
@@ -3813,7 +5121,10 @@ function @f0 "main" () -> %t3 {
         assert!(module.verify().is_ok());
 
         for (invalid, message) in [
-            (input.replace("tuir 0.8", "tuir 0.7"), "array length must be positive"),
+            (
+                input.replace("tuir 0.8", "tuir 0.7"),
+                "array length must be positive",
+            ),
             (
                 input.replace("\"a\": %t2 bits 4", "\"a\": %t2 bits 33"),
                 "exceeds its type",
@@ -3864,7 +5175,7 @@ function @f0 "main" () -> %t3 {
 
     #[test]
     fn round_trips_internal_definitions_after_declarations() {
-        let input = r#"tuir 0.1
+        let input = r#"tuir 0.10
 module "blocks"
 types { type %t0 = void type %t1 = i32 }
 declare @f0 "main" () -> %t1
@@ -3889,6 +5200,15 @@ function @f1 "thunk" internal (%v1: %t1) -> %t1 {
         assert!(printed.contains(r#""thunk" internal ("#));
         let invalid = input.replace(" internal", " external");
         assert!(parse_text(&invalid).is_err(), "accepted: {invalid}");
+        // `internal` definitions predate C5b — the suffix was already read in
+        // `tuir 0.1` Block thunks — so the reader accepts them at every
+        // version and only the printer tags the module `0.10`.
+        let older = input.replacen("0.10", "0.1", 1);
+        let parsed = parse_text(&older).unwrap();
+        assert_eq!(parsed.module.functions[1].linkage, Linkage::Internal);
+        assert!(print_text(&parsed.module, None)
+            .unwrap()
+            .starts_with("tuir 0.10\n"));
     }
 
     #[test]
@@ -3956,6 +5276,59 @@ function @f0 "main" () -> %t1 {
     }
 
     #[test]
+    fn round_trips_forward_class_pointer_fields_in_017() {
+        let input = r#"tuir 0.17
+module "forward_class_pointer"
+types { type %t0 = void type %t1 = struct "@class Probe" { "peer": %t2 } type %t2 = ptr<%t1> }
+"#;
+        let module = round_trip(input);
+        assert_eq!(
+            module.types[1],
+            Type::Struct {
+                name: "@class Probe".into(),
+                is_union: false,
+                packed: false,
+                align: None,
+                fields: vec![StructField {
+                    name: "peer".into(),
+                    ty: 2,
+                    bit_width: None,
+                    align: None,
+                }],
+            }
+        );
+        assert!(print_text(&module, None)
+            .unwrap()
+            .starts_with("tuir 0.17\n"));
+
+        let old_version = input.replacen("tuir 0.17", "tuir 0.16", 1);
+        assert!(parse_text(&old_version).is_err());
+
+        for invalid in [
+            input.replace("%t2 } type %t2 = ptr<%t1>", "%t2 } type %t2 = i32"),
+            input.replace("@class Probe", "Probe"),
+            input.replace("struct", "union"),
+            input.replace("\"peer\": %t2", "\"peer\": %t3"),
+        ] {
+            assert!(parse_text(&invalid).is_err(), "accepted: {invalid}");
+        }
+    }
+
+    #[test]
+    fn round_trips_recursive_c_record_in_018() {
+        let input = r#"tuir 0.18
+module "recursive_record"
+types { type %t0 = void type %t1 = struct "Node" { "next": %t2 } type %t2 = ptr<%t1> }
+"#;
+        let module = round_trip(input);
+        assert!(print_text(&module, None)
+            .unwrap()
+            .starts_with("tuir 0.18\n"));
+        assert!(parse_text(&input.replace("0.18", "0.17")).is_err());
+        assert!(parse_text(&input.replace("ptr<%t1>", "i32")).is_err());
+    }
+
+    #[test]
     fn round_trips_null_pointers_and_pointer_casts() {
         let input = r#"tuir 0.1
 module "pointers"
@@ -3982,6 +5355,40 @@ function @f0 "main" () -> %t1 {
             input.replace("ptr.cast %v0 to %t3", "ptr.cast %v0 to %t1"),
             input.replace("ptr.cast %v0 to %t3", "ptr.cast %v0 to %t9"),
             input.replace("ptr.cast %v0 to %t3", "ptr.cast 7 to %t3"),
+        ] {
+            assert!(parse_text(&invalid).is_err(), "accepted: {invalid}");
+        }
+    }
+
+    #[test]
+    fn round_trips_c23_types_and_global_alignment() {
+        let input = r#"tuir 0.19
+module "c23"
+types { type %t0 = void type %t1 = bitint<17, signed> type %t2 = nullptr_t }
+global @g0 weak %t1 "number" { zero } align 64
+declare @f0 "probe" () -> %t0
+function @f0 "probe" () -> %t0 {
+  block ^b0 () {
+    %v0 = null.ptr %t2
+    return
+  }
+}
+"#;
+        let module = round_trip(input);
+        assert_eq!(
+            module.types[1],
+            Type::BitInt {
+                bits: 17,
+                unsigned: false
+            }
+        );
+        assert_eq!(module.types[2], Type::Nullptr);
+        assert_eq!(module.globals[0].symbol().unwrap().align, Some(64));
+        for invalid in [
+            input.replace("tuir 0.19", "tuir 0.18"),
+            input.replace("align 64", "align 3"),
+            input.replace("align 64", "align 8589934592"),
+            input.replace("bitint<17, signed>", "bitint<1, signed>"),
         ] {
             assert!(parse_text(&invalid).is_err(), "accepted: {invalid}");
         }
@@ -4122,6 +5529,305 @@ function @f0 "choose" () -> %t0 {
 }
 "#;
 
+    #[test]
+    fn local_arc_round_trip_and_path_settlement() {
+        let input = r#"tuir 0.13
+module "arc"
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = struct "Object" { "tag": %t1 }
+  type %t3 = ptr<%t2>
+  type %t4 = bool
+}
+declare @f0 "make" () -> %t3 external "c" "make" "c"
+declare @f1 "test" (%t4) -> %t0
+function @f1 "test" (%v0: %t4) -> %t0 {
+  block ^b0 {
+    %v1 = null.ptr %t3
+    arc.acquire %v1
+    branch %v0, ^b1, ^b2
+  }
+  block ^b1 {
+    arc.release %v1
+    jump ^b3
+  }
+  block ^b2 {
+    arc.release %v1
+    jump ^b3
+  }
+  block ^b3 {
+    return
+  }
+}
+"#;
+        round_trip(input);
+        for (invalid, expected) in [
+            (
+                input.replace("arc.release %v1", "arc.acquire %v1"),
+                "unique",
+            ),
+            (input.replacen("arc.release %v1", "", 1), "CFG join"),
+            (input.replace("arc.release %v1", ""), "live at return"),
+            (input.replace("arc.acquire %v1", ""), "live +1"),
+            (input.replacen("0.13", "0.12", 1), "require TUIR 0.13"),
+        ] {
+            let error = parse_text(&invalid).unwrap_err();
+            assert!(error.message.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn arc_fields_require_tuir_016_and_round_trip() {
+        let input = r#"tuir 0.16
+module "arc-field"
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = struct "@class Child" { "tag": %t1 }
+  type %t3 = ptr<%t2>
+  type %t4 = ptr<%t3>
+  type %t5 = struct "@class Owner" { "child": %t3 }
+  type %t6 = ptr<%t5>
+}
+declare @f0 "test" (%t6) -> %t0
+function @f0 "test" (%v0: %t6) -> %t0 {
+  block ^b0 {
+    %v1 = field.address %v0, 0
+    %v2 = null.ptr %t3
+    arc.acquire %v2
+    arc.field.replace_owned %v1, %v2
+    %v3 = load %v1
+    arc.field.replace_borrowed %v1, %v3
+    arc.field.drop %v1
+    return
+  }
+}
+"#;
+        round_trip(input);
+        let owned = "arc.field.replace_owned %v1, %v2";
+        for (invalid, expected) in [
+            (input.replacen("0.16", "0.15", 1), "require TUIR 0.16"),
+            (
+                input.replace(owned, &format!("{owned}\n    {owned}")),
+                "requires a live +1",
+            ),
+            (input.replace("arc.acquire %v2", ""), "requires a live +1"),
+            (
+                input.replace("arc.field.replace_borrowed %v1, %v3", "store %v1, %v3"),
+                "ARC field address",
+            ),
+        ] {
+            let error = parse_text(&invalid).unwrap_err();
+            assert!(error.message.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn arc_field_owned_replacement_settles_on_each_branch() {
+        let input = r#"tuir 0.16
+module "arc-field-branches"
+types {
+  type %t0 = void
+  type %t1 = bool
+  type %t2 = struct "@class Child" { "tag": %t1 }
+  type %t3 = ptr<%t2>
+  type %t4 = ptr<%t3>
+  type %t5 = struct "@class Owner" { "child": %t3 }
+  type %t6 = ptr<%t5>
+}
+declare @f0 "make_child" () -> %t3 external "c" "make_child" "c"
+declare @f1 "test" (%t6, %t1) -> %t0
+function @f1 "test" (%v0: %t6, %v1: %t1) -> %t0 {
+  block ^b0 {
+    %v2 = field.address %v0, 0
+    %v3 = call @f0()
+    arc.acquire %v3
+    branch %v1, ^b1, ^b2
+  }
+  block ^b1 {
+    arc.field.replace_owned %v2, %v3
+    jump ^b3
+  }
+  block ^b2 {
+    arc.release %v3
+    jump ^b3
+  }
+  block ^b3 {
+    return
+  }
+}
+"#;
+        round_trip(input);
+
+        let leaked = input.replace("    arc.release %v3\n", "");
+        let error = parse_text(&leaked).unwrap_err();
+        assert!(error.message.contains("ARC resource"), "{error}");
+
+        let released_twice = input.replace(
+            "    arc.field.replace_owned %v2, %v3\n",
+            "    arc.field.replace_owned %v2, %v3\n    arc.release %v3\n",
+        );
+        let error = parse_text(&released_twice).unwrap_err();
+        assert!(error.message.contains("requires a live +1"), "{error}");
+    }
+
+    #[test]
+    fn arc_slots_track_storage_across_branches() {
+        let input = r#"tuir 0.14
+module "arc"
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = struct "Object" { "tag": %t1 }
+  type %t3 = ptr<%t2>
+  type %t4 = ptr<%t3>
+  type %t5 = bool
+}
+declare @f0 "test" (%t5) -> %t0
+function @f0 "test" (%v0: %t5) -> %t0 {
+  block ^b0 {
+    %v1 = alloca %t3
+    %v2 = null.ptr %t3
+    arc.acquire %v2
+    arc.slot.init %v1, %v2
+    branch %v0, ^b1, ^b2
+  }
+  block ^b1 {
+    %v3 = load %v1
+    arc.slot.replace_borrowed %v1, %v3
+    jump ^b2
+  }
+  block ^b2 {
+    arc.slot.drop %v1
+    return
+  }
+}
+"#;
+        round_trip(input);
+        for (invalid, expected) in [
+            (input.replace("arc.slot.drop %v1", ""), "live at return"),
+            (input.replace("arc.acquire %v2", ""), "requires a live +1"),
+            (
+                input.replace("arc.slot.replace_borrowed %v1, %v3", "arc.slot.drop %v1"),
+                "CFG join",
+            ),
+            (
+                input.replace("arc.slot.replace_borrowed %v1, %v3", "store %v1, %v3"),
+                "ARC slot address",
+            ),
+            (input.replacen("0.14", "0.13", 1), "require TUIR 0.14"),
+        ] {
+            let error = parse_text(&invalid).unwrap_err();
+            assert!(error.message.contains(expected), "{error}");
+        }
+    }
+
+    #[test]
+    fn round_trips_atomic_scalars_and_instructions() {
+        let input = r#"tuir 0.11
+module "atomics"
+types {
+  type %t0 = c_int
+  type %t1 = atomic<%t0>
+  type %t2 = ptr<%t1>
+  type %t3 = ptr<%t0>
+  type %t4 = bool
+}
+global @g0 internal %t1 "counter" { i32 0 }
+declare @f0 "bump" () -> %t0
+function @f0 "bump" () -> %t0 {
+  block ^b0 {
+    %v0 = alloca %t1
+    %v1 = int.const %t0, 1
+    atomic.init %v0, %v1
+    %v2 = alloca %t0
+    %v3 = atomic.load %v0
+    %v4 = int.const %t0, 2
+    atomic.store %v0, %v4
+    %v5 = atomic.rmw add %v0, %v3
+    %v6 = atomic.cmpxchg strong %v0, %v2, %v1
+    %v7 = atomic.cmpxchg weak %v0, %v2, %v4
+    %v8 = global.address @g0
+    %v9 = atomic.load %v8
+    return %v5
+  }
+}
+"#;
+        let module = round_trip(input);
+        let printed = print_text(&module, None).unwrap();
+        assert!(printed.starts_with("tuir 0.11\n"), "{printed}");
+        assert_eq!(module.types[1], Type::Atomic(0));
+        assert_eq!(module.types[2], Type::Pointer(1));
+
+        // Older readers must reject the atomic type and instructions.
+        let older = input.replacen("0.11", "0.10", 1);
+        let error = parse_text(&older).unwrap_err();
+        assert!(error.message.contains("0.11"), "{error}");
+
+        // Plain load/store of an atomic object is rejected: the reader lifts the
+        // element type, which may never be an SSA value, and the verifier also
+        // refuses atomic elements in `load`/`store` for built modules.
+        let plain_load = input.replace("%v3 = atomic.load %v0", "%v3 = load %v0");
+        let error = parse_text(&plain_load).unwrap_err();
+        assert!(error.message.contains("atomic storage"), "{error}");
+
+        // Casting the atomic address away is rejected.
+        let cast_away = r#"tuir 0.11
+module "atomics"
+types {
+  type %t0 = c_int
+  type %t1 = atomic<%t0>
+  type %t2 = ptr<%t1>
+  type %t3 = ptr<%t0>
+}
+declare @f0 "f" () -> %t0
+function @f0 "f" () -> %t0 {
+  block ^b0 {
+    %v0 = alloca %t1
+    %v1 = ptr.cast %v0 to %t3
+    %v2 = load %v1
+    return %v2
+  }
+}
+"#;
+        let error = parse_text(cast_away).unwrap_err();
+        assert!(
+            error.message.contains("ptr.cast cannot cast an atomic"),
+            "{error}"
+        );
+
+        let bool_rmw = r#"tuir 0.11
+module "atomics"
+types {
+  type %t0 = bool
+  type %t1 = atomic<%t0>
+  type %t2 = ptr<%t1>
+}
+declare @f0 "f" () -> %t0
+function @f0 "f" () -> %t0 {
+  block ^b0 {
+    %v0 = alloca %t1
+    %v1 = atomic.rmw add %v0, true
+    return %v1
+  }
+}
+"#;
+        let error = parse_text(bool_rmw).unwrap_err();
+        assert!(
+            error.message.contains("bool supports and/or/xor/xchg"),
+            "{error}"
+        );
+
+        // The CAS expected operand must be a plain `ptr<T>`.
+        let bad_expected = input.replace(
+            "%v6 = atomic.cmpxchg strong %v0, %v2, %v1",
+            "%v6 = atomic.cmpxchg strong %v0, %v1, %v1",
+        );
+        let error = parse_text(&bad_expected).unwrap_err();
+        assert!(error.message.contains("operand type mismatch"), "{error}");
+    }
+
     fn round_trip(input: &str) -> Module {
         let parsed = parse_text(input).unwrap();
         let printed = print_text(&parsed.module, None).unwrap();
@@ -4131,6 +5837,24 @@ function @f0 "choose" () -> %t0 {
             printed
         );
         parsed.module
+    }
+
+    #[test]
+    fn round_trips_inline_asm_and_goto() {
+        let input = r#"tuir 0.26
+module "assembly"
+types { type %t0 = i32 type %t1 = void }
+function @f0 "choose" (%v0: %t0) -> %t0 {
+  block ^b0 {
+    asm %t1, sideeffect, "nop", ""()
+    %v1 = asm %t0, pure, "", "=r,0"(%v0)
+    asm.goto "", "r,!i"(%v1), ^b1, ^b2
+  }
+  block ^b1 { return %v1 }
+  block ^b2 { return %v0 }
+}
+"#;
+        round_trip(input);
     }
 
     #[test]

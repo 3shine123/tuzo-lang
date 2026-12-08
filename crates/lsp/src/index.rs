@@ -27,13 +27,13 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use serde_json::{json, Value};
-use tuzo_ast::ast::{
+use ast::{
     AstDecl, AstDeclData, AstDesignator, AstExpr, AstExprData, AstStmt, AstStmtData, AstType,
     AstUnit, AstUsing,
 };
-use tuzo_cst::source_map::{LspPosition, LspRange, SourceMap, SourceSpan};
-use tuzo_cst::{CstAttributeToken, CstParam, CstType, TypePrim};
+use cst::source_map::{LspPosition, LspRange, SourceMap, SourceSpan};
+use cst::{CstAttributeToken, CstParam, CstType, TypePrim};
+use serde_json::{json, Value};
 
 use crate::same_file;
 
@@ -186,7 +186,7 @@ struct NamespaceBlock {
     /// Fully-qualified name of the block, `A::Inner` for a nested one.
     name: String,
     path: String,
-    /// The block's extent, `@namespace` line through `@endnamespace`.
+    /// The block's extent, `@namespace` line through `@endns`.
     range: LspRange,
 }
 
@@ -233,11 +233,8 @@ pub struct InlayHint {
     /// LSP `InlayHintKind`: 1 = Type, 2 = Parameter — the spec's numbering.
     /// Getting it backwards files the hints under the wrong editor setting
     /// (`show_type_hints` / `show_parameter_hints`), which is how they vanish.
-    pub kind: u8,
-    /// Explicit `paddingLeft`/`paddingRight` for the wire; `None` leaves the
-    /// client's default. A declarator marker (`*` in `autotype *p`) is
-    /// punctuation glued to the name, clangd-style, so it asks for none.
-    pub padding: Option<bool>,
+    pub kind: Option<u8>,
+    pub padding: Option<(bool, bool)>,
 }
 
 /// A member access *use* in a body (`r.lo`, `self->_handle`) whose host
@@ -278,6 +275,15 @@ pub struct MemberEntry {
 /// A local can be both at once is impossible, but keeping two fields rather
 /// than one string keeps `id<P>` first-class: the protocol is the type, not a
 /// detail of it.
+#[derive(Debug)]
+struct LoopLocal {
+    declaration: LspRange,
+    body: LspRange,
+    local: ScopeLocal,
+    owner: String,
+    uses: Vec<LspRange>,
+}
+
 #[derive(Debug, Clone)]
 pub struct ScopeLocal {
     pub name: String,
@@ -378,6 +384,7 @@ struct CallSite {
     call: LspRange,
     name: String,
     args: Vec<LspRange>,
+    static_c_format: Option<LspRange>,
 }
 
 /// The declaration index of one analysis run.
@@ -402,11 +409,16 @@ pub struct SymbolIndex {
     protocol_parents: HashMap<String, Vec<String>>,
     /// Scopes of the document being edited.
     scopes: Vec<Scope>,
+    loop_locals: Vec<LoopLocal>,
+    for_in_tokens: Vec<LspRange>,
+    for_in_completion: Vec<LspRange>,
+    for_in_bindings: Vec<SourceSpan>,
+    pub(crate) module_search_root: Option<std::path::PathBuf>,
     /// Aggregates' computed layout (C17 6.7.2.1) keyed by the name as
     /// written, and the typedef alias → aliased-type map. Built during
     /// `build()` from the same AST every other answer derives from; the
     /// hover cards read these for clangd-parity size/offset lines.
-    pub layouts: HashMap<String, tuzo_layout::StructLayout>,
+    pub layouts: HashMap<String, layout::StructLayout>,
     pub typedef_types: HashMap<String, AstType>,
     /// C headers the tuzo files inlined into this document bring in, from the
     /// same run's source map. The buffer's own includes are read live from its
@@ -441,6 +453,9 @@ pub struct SymbolIndex {
     /// (outside its own declaration) the declared type is shown as a gray
     /// `: T`, clangd-style.
     type_hints: Vec<InlayHint>,
+    block_end_hints: Vec<InlayHint>,
+    inlay_for_headers: Vec<LspRange>,
+    inlay_subscripts: Vec<LspRange>,
     /// Byte offset of each line's start in the document. Anchoring a hint per
     /// declaration needs its line, and `text.lines().nth(n)` per declaration is
     /// quadratic. Shared (an `Arc`) so the body walk can hold it beside the
@@ -491,6 +506,16 @@ impl SymbolIndex {
         text_of: &dyn Fn(&str) -> Option<String>,
         document: &str,
     ) -> SymbolIndex {
+        Self::build_with_for_in(ast, source_map, text_of, document, &[])
+    }
+
+    pub(crate) fn build_with_for_in(
+        ast: &AstUnit,
+        source_map: &SourceMap,
+        text_of: &dyn Fn(&str) -> Option<String>,
+        document: &str,
+        for_in_bindings: &[SourceSpan],
+    ) -> SymbolIndex {
         let mut cache: HashMap<String, Option<String>> = HashMap::new();
         let mut lookup = |path: &str| -> Option<String> {
             cache
@@ -500,9 +525,10 @@ impl SymbolIndex {
         };
         let mut index = SymbolIndex::default();
         index.document = document.to_string();
+        index.for_in_bindings = for_in_bindings.to_vec();
         index.line_offsets =
             std::sync::Arc::new(line_offsets(lookup(document).as_deref().unwrap_or("")));
-        let (layouts, typedef_types) = tuzo_layout::collect_layouts(&ast.decls);
+        let (layouts, typedef_types) = layout::collect_layouts(&ast.decls);
         index.layouts = layouts;
         index.typedef_types = typedef_types;
         index.extend_layouts_with_typedef_aggregates(&ast.decls);
@@ -558,13 +584,13 @@ impl SymbolIndex {
             };
             let tag = aliased_type.as_deref().map(|t| t.tag);
             let synth = |name: &str| AstDecl {
-                kind: tuzo_ast::AstDeclKind::Struct,
+                kind: ast::AstDeclKind::Struct,
                 line: decl.line,
                 col: decl.col,
                 name: Some(name.to_string()),
                 data: AstDeclData::Aggregate {
                     fields: struct_fields.clone(),
-                    is_union: matches!(tag, Some(tuzo_cst::TagKind::Union)),
+                    is_union: matches!(tag, Some(cst::TagKind::Union)),
                     is_forward: struct_fields.is_empty(),
                 },
                 attributes: Vec::new(),
@@ -584,7 +610,7 @@ impl SymbolIndex {
                     continue;
                 }
                 if let Some(layout) =
-                    tuzo_layout::layout_of(&synth(&name), &self.layouts, &self.typedef_types)
+                    layout::layout_of(&synth(&name), &self.layouts, &self.typedef_types)
                 {
                     if !layout.name.is_empty() {
                         self.layouts.insert(name, layout);
@@ -785,6 +811,9 @@ impl SymbolIndex {
     /// (a class member) did — this is the missing half. Hover-only:
     /// references and definition keep the declaration-index semantics.
     pub fn local_at(&self, position: LspPosition, name: &str) -> Option<ScopeLocal> {
+        if let Some(binding) = self.loop_local_at(position, name) {
+            return Some(binding.local.clone());
+        }
         for scope in &self.scopes {
             if let Some(range) = &scope.range {
                 if !(range.start <= position && position <= range.end) {
@@ -796,6 +825,14 @@ impl SymbolIndex {
             }
         }
         None
+    }
+
+    fn loop_local_at(&self, position: LspPosition, name: &str) -> Option<&LoopLocal> {
+        self.loop_locals.iter().rev().find(|binding| {
+            binding.local.name == name
+                && (range_contains(binding.declaration, position)
+                    || (binding.body.start <= position && position < binding.body.end))
+        })
     }
 
     /// The field whose host aggregate the cursor sits inside, or `None`. The
@@ -851,6 +888,9 @@ impl SymbolIndex {
         position: LspPosition,
         name: &str,
     ) -> Option<(ScopeLocal, String)> {
+        if let Some(binding) = self.loop_local_at(position, name) {
+            return Some((binding.local.clone(), binding.owner.clone()));
+        }
         for scope in &self.scopes {
             if let Some(range) = &scope.range {
                 if !(range.start <= position && position <= range.end) {
@@ -1018,7 +1058,11 @@ impl SymbolIndex {
                     // any class's `- copy` member).
                     let attr_pos = inside_property_attrs(line, from);
                     let at_directive = from > 0 && bytes[from - 1] == b'@';
-                    if !attr_pos && !at_directive && !inside_c23_attributes(line, from) {
+                    if !attr_pos
+                        && !at_directive
+                        && !inside_c23_attributes(line, from)
+                        && !crate::method_modifier(line, from, word)
+                    {
                         if let Some((t, mods)) = self.classify_token(
                             word,
                             pos,
@@ -1061,6 +1105,7 @@ impl SymbolIndex {
                 if !inside_property_attrs(line, from)
                     && !at_directive
                     && !inside_c23_attributes(line, from)
+                    && !crate::method_modifier(line, from, word)
                 {
                     if let Some((t, mods)) = self.classify_token(
                         word,
@@ -1106,7 +1151,21 @@ impl SymbolIndex {
         access: bool,
         before: &str,
     ) -> Option<(u8, u8)> {
-        if BUILTIN_AND_KEYWORDS.contains(&word) {
+        if ["@module", "@import"].iter().any(|directive| {
+            before
+                .trim_start()
+                .strip_prefix(directive)
+                .is_some_and(|tail| {
+                    tail.starts_with(char::is_whitespace)
+                        && tail
+                            .trim_start()
+                            .bytes()
+                            .all(|byte| is_ident_byte(byte) || byte == b'.')
+                })
+        }) {
+            return Some((0, 0));
+        }
+        if word != "auto" && BUILTIN_AND_KEYWORDS.contains(&word) {
             return None;
         }
         // Nullability qualifiers: clangd emits no semantic token for these —
@@ -1140,6 +1199,12 @@ impl SymbolIndex {
                 return Some((9, 0));
             }
         }
+        if self.enum_names.contains(word) && before.split_whitespace().last() == Some("enum") {
+            return Some((3, 0));
+        }
+        if word == "in" && self.is_for_in_separator(pos) {
+            return Some((9, 0));
+        }
         // A soft keyword in keyword position colors as a keyword; the same
         // spelling in identifier position falls through to the usual rules.
         if let Some(t) = soft_keyword_token(word, rest) {
@@ -1153,13 +1218,13 @@ impl SymbolIndex {
         if macros.contains(word) {
             return Some((7, 0));
         }
-        // Tuzo's language-level spellings: `autotype` is a type deduced from
+        // Tuzo's language-level spellings: `auto` is a type deduced from
         // its initializer, `NPTask` the task-handle type, and `spawn:` /
         // `blockOn:` the two selectors that built it. None of them is an
         // `@interface`/typedef the index could learn from the AST, so they
         // are classified by shape here — the same color a real type or class
         // method would get.
-        if word == "autotype" {
+        if word == "auto" {
             let after = rest.trim_start();
             let prefix = before.trim_end();
             let method_return = after.starts_with(')')
@@ -1409,6 +1474,22 @@ impl SymbolIndex {
     /// with the block, a namespace the index only knows by name with nothing,
     /// an unknown name with nothing.
     pub fn definitions_at(&self, text: &str, position: LspPosition) -> Vec<Location> {
+        if let Some(binding) = self.loop_locals.iter().rev().find(|binding| {
+            range_contains(binding.declaration, position)
+                || binding
+                    .uses
+                    .iter()
+                    .any(|range| range_contains(*range, position))
+        }) {
+            return vec![Location {
+                name: binding.local.name.clone(),
+                kind: kind::VARIABLE,
+                detail: binding.local.type_spelling.clone(),
+                container: Some(binding.owner.clone()),
+                path: self.document.clone(),
+                range: binding.declaration,
+            }];
+        }
         match self.resolve_at(text, position) {
             Some(Resolved::Symbol(name)) => self.definitions(&name),
             _ => Vec::new(),
@@ -1583,7 +1664,7 @@ impl SymbolIndex {
         if self.namespaces.contains(&target) {
             return None;
         }
-        let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+        let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
         let is_selector = target.ends_with(':');
         for (token, start, end) in self.scan_target_tokens(text, &target) {
             let (seg_start, seg_end) = rename_segment(&token, start, end, is_selector, text);
@@ -1717,6 +1798,7 @@ impl SymbolIndex {
                     parents,
                     required_methods,
                     optional_methods,
+                    ..
                 },
             ) = (&decl.name, &decl.data)
             {
@@ -1737,10 +1819,14 @@ impl SymbolIndex {
                     }
                 }
             }
-            if let (Some(name), AstDeclData::Enum { members, .. }) = (&decl.name, &decl.data) {
-                self.enum_names.insert(name.clone());
+            if let AstDeclData::Enum { members, .. } = &decl.data {
+                if let Some(name) = &decl.name {
+                    self.enum_names
+                        .insert(name.rsplit("::").next().unwrap_or(name).to_string());
+                }
                 for member in members {
-                    self.enum_member_names.insert(member.clone());
+                    self.enum_member_names
+                        .insert(member.rsplit("::").next().unwrap_or(member).to_string());
                 }
             }
             if let (
@@ -1848,7 +1934,7 @@ impl SymbolIndex {
                     if let (Some(name), false) = (&decl.name, struct_fields.is_empty()) {
                         let is_union = matches!(
                             aliased_type.as_deref().map(|t| t.tag),
-                            Some(tuzo_cst::TagKind::Union)
+                            Some(cst::TagKind::Union)
                         );
                         self.record_fields(
                             struct_fields.iter(),
@@ -2108,6 +2194,9 @@ impl SymbolIndex {
         // Locals declared in the body, and the sends they contain.
         if let Some(body) = body {
             let mut walk = BodyWalk {
+                owner: &scope.owner,
+                for_in_bindings: &self.for_in_bindings,
+                loop_locals: &mut self.loop_locals,
                 locals: &mut scope.locals,
                 hover_locals: &mut scope.hover_locals,
                 sites: &mut self.sites,
@@ -2123,6 +2212,12 @@ impl SymbolIndex {
             walk.stmt(body);
         }
         Some(scope)
+    }
+
+    pub(crate) fn is_static_c_format(&self, literal: LspRange) -> bool {
+        self.calls
+            .iter()
+            .any(|call| call.static_c_format == Some(literal))
     }
 
     /// The class whose members answer a completion at `position`, when the
@@ -2257,10 +2352,10 @@ impl SymbolIndex {
         })
     }
 
-    /// Record the `*` inlays of the `autotype` declarations whose deduced type
+    /// Record the `*` inlays of the `auto` declarations whose deduced type
     /// is a pointer (`Analysis::autotype_pointer_spans`). [`Self::build`] only
     /// sees the deduced type: `resolve_autotype` has already replaced the
-    /// marker, so "was this spelled `autotype`?" has no answer in the AST.
+    /// marker, so "was this spelled `auto`?" has no answer in the AST.
     ///
     /// A span in another file is skipped: an imported header's declaration
     /// belongs to that header's own editor tab (and its text may not be open,
@@ -2281,8 +2376,67 @@ impl SymbolIndex {
             self.type_hints.push(InlayHint {
                 position: range.start,
                 label: "*".to_string(),
-                kind: 1,
-                padding: Some(false),
+                kind: Some(1),
+                padding: Some((false, false)),
+            });
+        }
+    }
+
+    pub fn attach_inlay_suppression(
+        &mut self,
+        for_headers: &[SourceSpan],
+        subscripts: &[SourceSpan],
+        for_in_tokens: &[SourceSpan],
+        for_in_completion: &[SourceSpan],
+        source_map: &SourceMap,
+        text: &str,
+        document: &str,
+    ) {
+        let project = |spans: &[SourceSpan]| {
+            let mut ranges: Vec<_> = spans
+                .iter()
+                .filter(|span| same_file(source_map.registry().path_of(span.file), document))
+                .map(|span| source_map.to_lsp_range(span, text))
+                .collect();
+            ranges.sort_by_key(|range| (range.start.line, range.start.character));
+            ranges
+        };
+        self.inlay_for_headers = project(for_headers);
+        self.inlay_subscripts = project(subscripts);
+        self.for_in_tokens = project(for_in_tokens);
+        self.for_in_completion = project(for_in_completion);
+    }
+
+    pub(crate) fn is_for_in_separator(&self, position: LspPosition) -> bool {
+        self.for_in_tokens
+            .iter()
+            .any(|range| range.start <= position && position < range.end)
+    }
+
+    pub(crate) fn can_complete_for_in_separator(&self, position: LspPosition) -> bool {
+        self.for_in_completion
+            .iter()
+            .any(|range| range.start < position && position <= range.end)
+    }
+
+    pub fn attach_block_end_hints(
+        &mut self,
+        block_ends: Vec<(SourceSpan, String)>,
+        source_map: &SourceMap,
+        text: &str,
+        document: &str,
+    ) {
+        for (span, label) in block_ends {
+            if !same_file(source_map.registry().path_of(span.file), document)
+                || !matches!(span.source_text(source_map), Some("@end" | "@endns"))
+            {
+                continue;
+            }
+            self.block_end_hints.push(InlayHint {
+                position: source_map.to_lsp_range(&span, text).end,
+                label,
+                kind: None,
+                padding: Some((true, false)),
             });
         }
     }
@@ -2331,7 +2485,7 @@ impl SymbolIndex {
                     hints.push(InlayHint {
                         position: arg.start,
                         label: format!("{name}:"),
-                        kind: 2,
+                        kind: Some(2),
                         padding: None,
                     });
                 }
@@ -2340,7 +2494,27 @@ impl SymbolIndex {
         // Variable-use type hints, collected on the same analysis. Source order
         // so the array reads the way the file does.
         hints.extend(self.type_hints.iter().cloned());
+        hints.extend(self.block_end_hints.iter().cloned());
         hints.sort_by_key(|hint| (hint.position.line, hint.position.character));
+        let mut for_headers = self.inlay_for_headers.iter().peekable();
+        let mut subscripts = self.inlay_subscripts.iter().peekable();
+        let mut for_end = None;
+        let mut subscript_end = None;
+        let position_key = |pos: LspPosition| (pos.line, pos.character);
+        let covers = |ranges: &mut std::iter::Peekable<std::slice::Iter<'_, LspRange>>,
+                      furthest_end: &mut Option<_>,
+                      point| {
+            while let Some(range) = ranges.next_if(|range| position_key(range.start) <= point) {
+                *furthest_end = (*furthest_end).max(Some(position_key(range.end)));
+            }
+            // A hint after the last token can sit exactly at the closing delimiter.
+            furthest_end.is_some_and(|end| point <= end)
+        };
+        hints.retain(|hint| {
+            let point = position_key(hint.position);
+            !covers(&mut subscripts, &mut subscript_end, point)
+                && !(hint.kind == Some(1) && covers(&mut for_headers, &mut for_end, point))
+        });
         hints
     }
 
@@ -2405,6 +2579,14 @@ impl SymbolIndex {
     /// something keeps it, the innermost-first order `local_at` uses.
     fn visible_locals(&self, position: LspPosition) -> Vec<ScopeLocal> {
         let mut out: Vec<ScopeLocal> = Vec::new();
+        for binding in self.loop_locals.iter().rev() {
+            if binding.body.start <= position
+                && position < binding.body.end
+                && !out.iter().any(|local| local.name == binding.local.name)
+            {
+                out.push(binding.local.clone());
+            }
+        }
         for scope in &self.scopes {
             if let Some(range) = &scope.range {
                 if !(range.start <= position && position <= range.end) {
@@ -2496,16 +2678,17 @@ impl SymbolIndex {
         if !is_identifier(name) && !is_qualified_name(name) {
             return None;
         }
-        if let Some(scope) = scope {
-            // Later declarations win (block-level shadowing flattened).
-            if let Some(local) = scope.locals.iter().rev().find(|local| local.name == name) {
-                return Some(ReceiverInfo {
-                    class: local.class.clone(),
-                    protocols: local.protocols.clone(),
-                    is_class_receiver: false,
-                    type_args: local.type_args.clone(),
-                });
-            }
+        let local = self
+            .loop_local_at(position, name)
+            .map(|binding| &binding.local)
+            .or_else(|| scope?.locals.iter().rev().find(|local| local.name == name));
+        if let Some(local) = local {
+            return Some(ReceiverInfo {
+                class: local.class.clone(),
+                protocols: local.protocols.clone(),
+                is_class_receiver: false,
+                type_args: local.type_args.clone(),
+            });
         }
         self.classes.contains_key(name).then(|| ReceiverInfo {
             class: Some(name.to_string()),
@@ -2598,7 +2781,7 @@ impl SymbolIndex {
             start: position,
             end: position,
         };
-        let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+        let Some(offset) = cst::source_map::SourceFile::lsp_to_offset(text, position) else {
             return (caret, Vec::new());
         };
         let Some(head) = send_head(text, offset) else {
@@ -3661,6 +3844,9 @@ fn render_type(parts: TypeParts<'_>) -> String {
 /// the recorded extents are in the editor's own coordinates; a node the
 /// compiler synthesized has no source origin and is skipped.
 struct BodyWalk<'a> {
+    owner: &'a str,
+    for_in_bindings: &'a [SourceSpan],
+    loop_locals: &'a mut Vec<LoopLocal>,
     locals: &'a mut Vec<ScopeLocal>,
     /// The hover surface: every visible name with its spelled type, no
     /// receiver-shaped filter (a scalar local still deserves a hover card).
@@ -3675,7 +3861,7 @@ struct BodyWalk<'a> {
     /// Line-start offsets, shared with the index (see [`SymbolIndex::line_offsets`]).
     line_offsets: std::sync::Arc<Vec<usize>>,
     /// Struct/union layouts, for the field names a designator inlay spells.
-    layouts: &'a HashMap<String, tuzo_layout::StructLayout>,
+    layouts: &'a HashMap<String, layout::StructLayout>,
     source_map: &'a SourceMap,
     text: &'a str,
     /// Expressions that must stay hint-free: the direct base of a member
@@ -3744,7 +3930,7 @@ impl BodyWalk<'_> {
             self.type_hints.push(InlayHint {
                 position: range.end,
                 label: format!(" -> {spelling}"),
-                kind: 1,
+                kind: Some(1),
                 padding: None,
             });
         }
@@ -3843,6 +4029,24 @@ impl BodyWalk<'_> {
                 return;
             };
             if let (Some(name), Some(ty)) = (&declaration.name, var_type.as_deref()) {
+                if matches!(
+                    &declaration.data,
+                    AstDeclData::Variable {
+                        name_span: None,
+                        ..
+                    }
+                ) && (name.starts_with("__tuzo_range_")
+                    || matches!(
+                        name.as_str(),
+                        "__tuzo_fi" | "__tuzo_fi_i" | "__tuzo_fi_wrapped"
+                    ))
+                {
+                    if let Some(init) = init {
+                        self.expr(init);
+                    }
+                    current = next.as_deref();
+                    continue;
+                }
                 let class = ast_type_name(ty);
                 let protocols = ast_id_protocols(ty);
                 let type_args = ast_type_args(ty);
@@ -3869,7 +4073,7 @@ impl BodyWalk<'_> {
                     self.type_hints.push(InlayHint {
                         position,
                         label: format!(" -> {}", ast_type_spell(inferred_ty)),
-                        kind: 1,
+                        kind: Some(1),
                         padding: None,
                     });
                 }
@@ -3903,7 +4107,24 @@ impl BodyWalk<'_> {
             // LAST designator (wrapping for a struct, the next index for an
             // array) — never by their position in the list.
             if let (Some(ty), Some(init_expr)) = (var_type.as_deref(), init.as_deref()) {
-                if let AstExprData::InitList(elems) | AstExprData::ArrayLit(elems) = &init_expr.data
+                if ty.is_array && matches!(init_expr.data, AstExprData::InitList(_)) {
+                    ast::walk_array_initializer(ty, init_expr, |event| {
+                        if let ast::ArrayInitEvent::Element { expr, indices } = event {
+                            if let Some(range) = self.expr_range(expr) {
+                                let mut label =
+                                    indices.iter().map(|i| format!("[{i}]")).collect::<String>();
+                                label.push('=');
+                                self.type_hints.push(InlayHint {
+                                    position: range.start,
+                                    label,
+                                    kind: Some(1),
+                                    padding: None,
+                                });
+                            }
+                        }
+                    });
+                } else if let AstExprData::InitList(elems) | AstExprData::ArrayLit(elems) =
+                    &init_expr.data
                 {
                     // Field names, copied out so the loop below does not hold a
                     // borrow of `self.layouts` across the hint pushes.
@@ -3951,7 +4172,7 @@ impl BodyWalk<'_> {
                             self.type_hints.push(InlayHint {
                                 position: range.start,
                                 label: designator,
-                                kind: 1,
+                                kind: Some(1),
                                 padding: None,
                             });
                         }
@@ -3992,6 +4213,52 @@ impl BodyWalk<'_> {
                 decl_line: None,
             });
         }
+    }
+
+    fn register_loop_binding<'a>(&mut self, body: &'a AstStmt) -> Option<&'a [AstStmt]> {
+        let AstStmtData::Compound(items) = &body.data else {
+            return None;
+        };
+        let [AstStmt {
+            data: AstStmtData::Decl(decl),
+            ..
+        }, rest @ ..] = items.as_slice()
+        else {
+            return None;
+        };
+        let AstDeclData::Variable {
+            name_span: Some(span),
+            var_type: Some(ty),
+            ..
+        } = &decl.data
+        else {
+            return None;
+        };
+        let body = self.range(body.line, body.col, body.end_line, body.end_col)?;
+        let declaration = self.source_map.to_lsp_range(span, self.text);
+        // Desugaring prepends the header binding to the body while retaining its header span.
+        if !self.for_in_bindings.contains(span)
+            || span.is_synthetic()
+            || declaration.start >= body.start
+        {
+            return None;
+        }
+        let name = decl.name.clone()?;
+        self.loop_locals.push(LoopLocal {
+            declaration,
+            body,
+            local: ScopeLocal {
+                name,
+                class: ast_type_name(ty),
+                protocols: ast_id_protocols(ty),
+                type_args: ast_type_args(ty),
+                type_spelling: ast_type_spell(ty),
+                decl_line: Some(declaration.start.line + 1),
+            },
+            owner: self.owner.to_string(),
+            uses: Vec::new(),
+        });
+        Some(rest)
     }
 
     fn stmt(&mut self, stmt: &AstStmt) {
@@ -4063,12 +4330,19 @@ impl BodyWalk<'_> {
                 if let Some(incr) = incr {
                     self.expr(incr);
                 }
-                self.stmt(body);
+                if let Some(items) = self.register_loop_binding(body) {
+                    for item in items {
+                        self.stmt(item);
+                    }
+                } else {
+                    self.stmt(body);
+                }
             }
             AstStmtData::ForIn {
                 var,
                 collection,
                 body,
+                ..
             } => {
                 self.expr(var);
                 self.expr(collection);
@@ -4167,10 +4441,26 @@ impl BodyWalk<'_> {
                 name, callee, args, ..
             } => {
                 if let Some(range) = self.expr_range(expr) {
+                    let static_c_format = if callee.is_none()
+                        && matches!(name.as_str(), "NPPrint" | "NPPrintln" | "NPInput")
+                    {
+                        args.first().and_then(|mut literal| {
+                            while let AstExprData::Paren(inner) = &literal.data {
+                                literal = inner;
+                            }
+                            match literal.data {
+                                AstExprData::AtString(_) => self.expr_range(literal),
+                                _ => None,
+                            }
+                        })
+                    } else {
+                        None
+                    };
                     self.calls.push(CallSite {
                         call: range,
                         name: name.clone(),
                         args: args.iter().filter_map(|arg| self.expr_range(arg)).collect(),
+                        static_c_format,
                     });
                 }
                 if let Some(callee) = callee {
@@ -4224,7 +4514,7 @@ impl BodyWalk<'_> {
                             self.type_hints.push(InlayHint {
                                 position: range.end,
                                 label: format!(" -> {spelling}"),
-                                kind: 1,
+                                kind: Some(1),
                                 padding: None,
                             });
                         }
@@ -4302,18 +4592,32 @@ impl BodyWalk<'_> {
             // declaration's own name is a decl field, never a VarRef, so this
             // cannot duplicate the definition.
             AstExprData::VarRef { name, .. } => {
-                if let Some(local) = self.hover_locals.iter().find(|l| &l.name == name) {
+                let range = self.expr_range(expr);
+                let binding = range.and_then(|range| {
+                    self.loop_locals.iter_mut().rev().find(|binding| {
+                        binding.local.name == *name
+                            && binding.body.start <= range.start
+                            && range.start < binding.body.end
+                    })
+                });
+                let local = if let (Some(binding), Some(range)) = (binding, range) {
+                    binding.uses.push(range);
+                    Some(&binding.local)
+                } else {
+                    self.hover_locals.iter().find(|l| &l.name == name)
+                };
+                if let Some(local) = local {
                     // A chain base (`r` in `r.hi`) stays hint-free: the hint
                     // would land inside the chain and read as the *chain
                     // result's* type.
                     if !local.type_spelling.is_empty()
                         && !self.chain_bases.contains(&(expr.line, expr.col))
                     {
-                        if let Some(range) = self.expr_range(expr) {
+                        if let Some(range) = range {
                             self.type_hints.push(InlayHint {
                                 position: range.end,
                                 label: format!(" -> {}", local.type_spelling),
-                                kind: 1,
+                                kind: Some(1),
                                 padding: None,
                             });
                         }
@@ -4408,7 +4712,7 @@ pub fn symbol_at(text: &str, position: LspPosition) -> Option<String> {
         return None;
     }
     let bytes = text.as_bytes();
-    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     if let Some(name) = standalone_name(bytes, text, offset) {
         return Some(name);
     }
@@ -4474,7 +4778,7 @@ impl QualifiedName {
 /// whitespace that no name reaches over.
 fn qualified_at(text: &str, position: LspPosition) -> Option<QualifiedName> {
     let bytes = text.as_bytes();
-    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let (segment_start, segment_end, on_name) = match word_bounds(bytes, offset) {
         Some((word_start, word_end)) => (word_start, word_end, true),
         None => {
@@ -4525,11 +4829,11 @@ fn compact(name: &str) -> String {
 /// send could take.
 pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
     let bytes = text.as_bytes();
-    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let line_start = text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
     let before = &text[line_start..offset];
     let trimmed = before.trim_start();
-    if trimmed.starts_with('#') && trimmed[1..].bytes().all(is_ident_byte) {
+    if trimmed.starts_with(['#', '@']) && trimmed[1..].bytes().all(is_ident_byte) {
         return Some(trimmed.to_string());
     }
     let (start, end) = typed_name_span(bytes, offset)?;
@@ -4547,11 +4851,11 @@ pub fn typed_name_at(text: &str, position: LspPosition) -> Option<String> {
 /// the accepted label was inserted after it, writing the namespace twice.
 pub fn typed_name_range(text: &str, position: LspPosition) -> Option<LspRange> {
     let bytes = text.as_bytes();
-    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let line_start = text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
     let before = &text[line_start..offset];
     let trimmed = before.trim_start();
-    if trimmed.starts_with('#') && trimmed[1..].bytes().all(is_ident_byte) {
+    if trimmed.starts_with(['#', '@']) && trimmed[1..].bytes().all(is_ident_byte) {
         let start = line_start + before.len() - trimmed.len();
         return Some(LspRange {
             start: offset_to_position(text, start),
@@ -4752,7 +5056,7 @@ fn is_blank(byte: u8) -> bool {
 /// Whether the cursor's word belongs to code, using the reference scanner's
 /// literal/comment boundaries and the same one-past-the-word cursor rule.
 pub(crate) fn code_word_at(text: &str, position: LspPosition) -> bool {
-    let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+    let Some(offset) = cst::source_map::SourceFile::lsp_to_offset(text, position) else {
         return false;
     };
     let Some((start, end)) = word_bounds(text.as_bytes(), offset) else {
@@ -4872,21 +5176,16 @@ fn code_mask(text: &str) -> Vec<bool> {
     mask
 }
 
-/// The `char[N]` size of the C string literal the cursor sits in: its decoded
-/// content length plus the terminating NUL, which is exactly `sizeof` and the
-/// array bound a C compiler gives the literal (`"abc"` → `char[4]`).
-///
-/// `None` when the cursor is not inside a `"…"` literal: not in a comment, not
-/// in a `'x'` character literal, and not in an `@"…"` Tuzo string object (its
-/// type is a Foundation object, not a char array, so a `char[N]` card would lie).
-///
-/// The cursor counts from the opening quote through the closing one, the way
-/// clangd answers anywhere between them. Escapes collapse to the bytes they
-/// spell (`\n` and `\x41` are one byte, `\u00e9` one, a `\`-newline none), and
-/// a source character counts as its own UTF-8 bytes, so a non-ASCII literal
-/// reports the same size the C compiler would store.
-pub(crate) fn string_literal_at(text: &str, position: LspPosition) -> Option<(LspRange, usize)> {
-    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+pub(crate) enum StringLiteral {
+    C { bytes: usize },
+    Object { bytes: usize },
+}
+
+pub(crate) fn string_literal_at(
+    text: &str,
+    position: LspPosition,
+) -> Option<(LspRange, StringLiteral)> {
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let bytes = text.as_bytes();
     let mut i = 0usize;
     while i < bytes.len() {
@@ -4923,7 +5222,6 @@ pub(crate) fn string_literal_at(text: &str, position: LspPosition) -> Option<(Ls
         }
         if b == b'"' {
             let start = i;
-            // An `@"…"` literal builds an object, not a char array.
             let is_tuzo_string = start > 0 && bytes[start - 1] == b'@';
             let mut decoded = 0usize;
             let mut j = start + 1;
@@ -4951,25 +5249,24 @@ pub(crate) fn string_literal_at(text: &str, position: LspPosition) -> Option<(Ls
                                 j += 1;
                             }
                         }
-                        b'u' => {
+                        b'u' | b'U' => {
                             j += 2;
-                            for _ in 0..4 {
-                                if j < bytes.len() && bytes[j].is_ascii_hexdigit() {
-                                    j += 1;
-                                }
+                            let start = j;
+                            let digits = if esc == b'u' { 4 } else { 8 };
+                            while j - start < digits
+                                && bytes.get(j).is_some_and(u8::is_ascii_hexdigit)
+                            {
+                                j += 1;
                             }
-                        }
-                        b'U' => {
-                            j += 2;
-                            for _ in 0..8 {
-                                if j < bytes.len() && bytes[j].is_ascii_hexdigit() {
-                                    j += 1;
-                                }
-                            }
+                            decoded += u32::from_str_radix(&text[start..j], 16)
+                                .ok()
+                                .and_then(char::from_u32)
+                                .map_or(1, char::len_utf8);
+                            continue;
                         }
                         b'0'..=b'7' => {
-                            j += 1;
-                            for _ in 0..3 {
+                            j += 2;
+                            for _ in 0..2 {
                                 if j < bytes.len() && (b'0'..=b'7').contains(&bytes[j]) {
                                     j += 1;
                                 }
@@ -4986,7 +5283,8 @@ pub(crate) fn string_literal_at(text: &str, position: LspPosition) -> Option<(Ls
             if let Some(close) = close {
                 // From the opening quote through the closing one, inclusive;
                 // the byte just past it already belongs to the next token.
-                if !is_tuzo_string && offset >= start && offset <= close {
+                let start = start - usize::from(is_tuzo_string);
+                if offset >= start && offset <= close {
                     // The answer is the whole literal, and so is the span: the
                     // editor highlights what `range` says, so one card covers
                     // `"2.7 box %s\n"` instead of the word under the cursor.
@@ -4994,7 +5292,12 @@ pub(crate) fn string_literal_at(text: &str, position: LspPosition) -> Option<(Ls
                         start: offset_to_position(text, start),
                         end: offset_to_position(text, close + 1),
                     };
-                    return Some((range, decoded + 1));
+                    let kind = if is_tuzo_string {
+                        StringLiteral::Object { bytes: decoded }
+                    } else {
+                        StringLiteral::C { bytes: decoded + 1 }
+                    };
+                    return Some((range, kind));
                 }
                 i = close + 1;
                 continue;
@@ -5119,7 +5422,7 @@ fn inside_c23_attributes(line: &str, col: usize) -> bool {
 
 /// `inside_property_attrs` over a full document + LSP position.
 fn position_inside_property_attrs(text: &str, position: LspPosition) -> bool {
-    let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+    let Some(offset) = cst::source_map::SourceFile::lsp_to_offset(text, position) else {
         return false;
     };
     let line_start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
@@ -5137,7 +5440,7 @@ fn lookup_names(text: &str, position: LspPosition) -> Vec<String> {
         return Vec::new();
     }
     let bytes = text.as_bytes();
-    let Some(offset) = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position) else {
+    let Some(offset) = cst::source_map::SourceFile::lsp_to_offset(text, position) else {
         return Vec::new();
     };
     // A selector or a declared keyword part is one name however many words it
@@ -5289,7 +5592,7 @@ fn send_identifier_runs(bytes: &[u8], open: usize) -> Vec<(usize, usize, bool)> 
 /// `Parser::at_async_modifier` / `at_await_operator`, so a user identifier
 /// spelled `async` anywhere else keeps its identifier color (C superset iron
 /// law). `rest` is the source right after the word.
-fn soft_keyword_token(word: &str, rest: &str) -> Option<u8> {
+pub(crate) fn soft_keyword_token(word: &str, rest: &str) -> Option<u8> {
     let after = rest.trim_start();
     match word {
         "async" => {
@@ -5384,6 +5687,7 @@ const C23_KEYWORDS: &[&str] = &[
     "thread_local",
     "typeof",
     "typeof_unqual",
+    "__typeof_unqual",
     "__typeof_unqual__",
     "_Alignas",
     "_Alignof",
@@ -5465,7 +5769,7 @@ fn is_ident_byte(byte: u8) -> bool {
 /// node does not exist until its name has been written. Message sends go through
 /// [`SymbolIndex::send_receiver`] instead, which is exact.
 pub fn access_receiver_at(text: &str, position: LspPosition) -> Option<String> {
-    let offset = tuzo_cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
     let bytes = text.as_bytes();
     let mut cursor = offset.min(bytes.len());
     if cursor >= 2 && &bytes[cursor - 2..cursor] == b"->" {
@@ -5538,14 +5842,14 @@ mod tests {
 
     #[test]
     fn autotype_method_return_positions_are_type_tokens() {
-        let source = "@interface Counter : NPObject { int _value; }\n- (autotype)value;\n@end\n@implementation Counter\n- (autotype)value { return _value; }\n@end\nint main(void) { int autotype = 1; return autotype; }";
+        let source = "@interface Counter : NPObject { int _value; }\n- (auto)value;\n@end\n@implementation Counter\n- (auto)value { return _value; }\n@end\nint main(void) { int autotype = 1; return autotype; }";
         let mut pipeline = tuzoc::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(source, "/tmp/autotype-color.tuzo");
+        let analysis = pipeline.analyze_document(source, "/tmp/auto-color.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(source.to_string()),
-            "/tmp/autotype-color.tuzo",
+            "/tmp/auto-color.tuzo",
         );
         let encoded = index.semantic_tokens(source);
         let mut line = 0u32;
@@ -5564,7 +5868,7 @@ mod tests {
                 .map(|part| part.encode_utf16().count() + 1)
                 .sum::<usize>()
                 + character as usize;
-            if source.get(start..start + "autotype".len()) == Some("autotype") && token[3] == 2 {
+            if source.get(start..start + "auto".len()) == Some("auto") && token[3] == 2 {
                 typed_autotype.push((line, token[3]));
             }
         }
@@ -5574,29 +5878,29 @@ mod tests {
             .all(|(_, token_type)| *token_type == 2));
     }
 
-    /// `autotype` colors as a type wherever the parser accepts it as one: an
+    /// `auto` colors as a type wherever the parser accepts it as one: an
     /// ivar default (line prefix empty), a file-level `static` field (prefix
     /// `static`), and a block-scope declaration. The same spelling as a
     /// declarator name (`int autotype`) stays an identifier.
     #[test]
     fn autotype_is_a_type_token_behind_declaration_specifiers() {
         let source = "@interface Counter : NPObject {\n\
-                      \x20   autotype _value = 41;\n\
+                      \x20   auto _value = 41;\n\
                       }\n\
                       @end\n\
                       @implementation Counter\n\
-                      static autotype _bump = 1;\n\
+                      static auto _bump = 1;\n\
                       static int autotype = 3;\n\
-                      - (int)value { autotype local = _value; return local + _bump + autotype; }\n\
+                      - (int)value { auto local = _value; return local + _bump + autotype; }\n\
                       @end\n\
                       int main(void) { return [[Counter alloc] value]; }";
         let mut pipeline = tuzoc::pipeline::Pipeline::new();
-        let analysis = pipeline.analyze_document(source, "/tmp/autotype-field-color.tuzo");
+        let analysis = pipeline.analyze_document(source, "/tmp/auto-field-color.tuzo");
         let index = SymbolIndex::build(
             analysis.ast.as_ref().expect("ast"),
             &analysis.source_map,
             &|_| Some(source.to_string()),
-            "/tmp/autotype-field-color.tuzo",
+            "/tmp/auto-field-color.tuzo",
         );
         let encoded = index.semantic_tokens(source);
         let mut line = 0u32;
@@ -5615,7 +5919,7 @@ mod tests {
                 .map(|part| part.encode_utf16().count() + 1)
                 .sum::<usize>()
                 + character as usize;
-            if source.get(start..start + "autotype".len()) == Some("autotype") && token[3] == 2 {
+            if source.get(start..start + "auto".len()) == Some("auto") && token[3] == 2 {
                 typed_lines.push(line);
             }
         }
@@ -5773,7 +6077,7 @@ int f(int *p, int i, int j) {
         let hints: Vec<(u32, u32, String)> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
             .into_iter()
-            .filter(|h| h.kind == 1)
+            .filter(|h| h.kind == Some(1))
             .map(|h| (h.position.line, h.position.character, h.label))
             .collect();
         assert_eq!(
@@ -5819,7 +6123,7 @@ int f(int *p, int i, int j) {
         let labels: Vec<String> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
             .into_iter()
-            .filter(|h| h.kind == 1)
+            .filter(|h| h.kind == Some(1))
             .map(|h| h.label)
             .collect();
         assert_eq!(labels, vec![" -> int", " -> int"], "{labels:?}");
@@ -5853,7 +6157,7 @@ int helper(int value, int other) { return helper(1, 2); }
     /// Parameter hints only (kind 2). The type hints (kind 1) are exercised by
     /// their own tests; these cases are about argument labeling.
     fn parameter_hints(hints: Vec<InlayHint>) -> Vec<InlayHint> {
-        hints.into_iter().filter(|h| h.kind == 2).collect()
+        hints.into_iter().filter(|h| h.kind == Some(2)).collect()
     }
 
     #[test]
@@ -5881,7 +6185,7 @@ int f(void) {
         let hints: Vec<InlayHint> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
             .into_iter()
-            .filter(|h| h.kind == 1)
+            .filter(|h| h.kind == Some(1))
             .collect();
         let labels: Vec<&str> = hints.iter().map(|h| h.label.as_str()).collect();
         // The three uses only: the `int a` / `long i` declarations are not
@@ -5913,7 +6217,7 @@ int f(void) {
         let hints: Vec<InlayHint> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
             .into_iter()
-            .filter(|h| h.kind == 1)
+            .filter(|h| h.kind == Some(1))
             .collect();
         let labels: Vec<&str> = hints.iter().map(|h| h.label.as_str()).collect();
         // The `__auto_type` definition and the use — both inferred as `int`,
@@ -5941,7 +6245,7 @@ int f(void) {
         let hints: Vec<InlayHint> = index
             .inlay_hints(&crate::cheader::CSignatures::default())
             .into_iter()
-            .filter(|h| h.kind == 1)
+            .filter(|h| h.kind == Some(1))
             .collect();
         assert!(hints.is_empty(), "{hints:?}");
     }
@@ -5977,6 +6281,35 @@ int use(void) {
             labels,
             vec!["[0]=", "[1]=", "[2]=", ".x=", ".y="],
             "{labels:?}"
+        );
+    }
+
+    #[test]
+    fn multidimensional_initializers_follow_subobject_boundaries() {
+        let src = "int f(void) {\n    int a[2][4] = {10, 11,\n        12, 13, 20};\n    int b[2][3] = {{1}, 2, 3};\n    int c[2][3] = {[0] = {1}, 2};\n    return a[1][0] + b[1][0] + c[1][0];\n}\n";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/y.tuzo");
+        let index = SymbolIndex::build(
+            analysis.ast.as_ref().expect("ast"),
+            &analysis.source_map,
+            &|_| Some(src.to_string()),
+            "/tmp/y.tuzo",
+        );
+        let hints: Vec<_> = index
+            .inlay_hints(&crate::cheader::CSignatures::default())
+            .into_iter()
+            .filter(|h| h.label.ends_with('='))
+            .collect();
+        assert_eq!(
+            hints.iter().map(|h| h.label.as_str()).collect::<Vec<_>>(),
+            [
+                "[0][0]=", "[0][1]=", "[0][2]=", "[0][3]=", "[1][0]=", "[0][0]=", "[1][0]=",
+                "[1][1]=", "[1][0]="
+            ]
+        );
+        assert_eq!(
+            (hints[4].position.line, hints[4].position.character),
+            (2, 16)
         );
     }
 

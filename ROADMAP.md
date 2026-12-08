@@ -59,6 +59,32 @@ Explicitly deferred (do not start without a concrete need):
 - **Package / build manifest** — `#import` + multi-TU + the `.slots` / `.templates`
   sidecars already describe a project; only the dependency list is missing.
 
+## Long-term goal: standalone C23 + Tuzo compiler
+
+`tuzoc` will compile standard C23 `.c` sources and `.tuzo` sources, including
+Tuzo's advanced language features, with its own preprocessor, parser, semantic
+analysis, and lowering. The native pipeline will use LLVM as a library and
+produce objects and linked executables without invoking Clang, GCC, or external
+LLVM tools. Hosted builds will still use the target platform's SDK, system
+libraries, and linker.
+
+- [x] **Compile to objects in process on macOS arm64.** The opt-in
+  `in-process-llvm` feature uses LLVM 23 to parse IR in memory, run optimization
+  passes, and emit Mach-O objects with `TargetMachine`. The header-free `-c`
+  regression runs with an empty tool search path and the C type probe disabled.
+  Executable output still uses the current Clang driver.
+- [ ] **Extend native object emission to other supported targets.**
+- [ ] **Own the link step.** Have `tuzoc` drive the platform linker or LLD
+  directly, supplying the target SDK, deployment target, startup files where
+  needed, system libraries, and Tuzo runtime and Foundation libraries. Verify
+  multi-TU linking with separately compiled C23 and Tuzo objects.
+- [ ] **Validate language coverage and make native compilation the default.**
+  Run C23 conformance tests and the existing Tuzo regressions through the native
+  pipeline, including ARC, Blocks, exceptions, `defer`, `async/await`, and
+  cross-TU metadata. On each supported target, verify that a clean installation
+  can compile, link, and run representative C23 and Tuzo programs with the
+  platform SDK and linker available and no Clang, GCC, or external LLVM tools.
+
 ## Language / compiler gaps
 
 - [ ] **C23 frontend** — semantic and implementation contract frozen in
@@ -72,14 +98,17 @@ Explicitly deferred (do not start without a concrete need):
   checks and translation-time floating environment, complete standard-attribute
   semantics, target-aware ABI/layout, and the TUIR contract for new
   types/operations.
-- [ ] **TUIR LLVM backend** — typed TUIR (`tuir 0.1`, strict verifier) with a
-  differential-tested LLVM backend: scalars/control flow, pointers and pointer
-  arithmetic, C strings, structs, function pointers, the O1 object-message
-  slice (static vtable dispatch), and the O1 Block-capture slice (clang Blocks
-  ABI subset, by-value captures incl. `self`, internal invoke thunks). The
-  TUIR→C backend is frozen at its verified slices and rejects the rest
-  explicitly. Remaining: ARC/EH/async slices, `__block`/copy-dispose Block
-  support, and the C SDK scalar/header/aggregate capability ladder. C1 (C
+- [ ] **TUIR LLVM backend** — verified typed IR with experimental text versions
+  `0.1`–`0.15`, selected by module features. Differential-tested slices include
+  scalars and control flow, pointers and pointer arithmetic, C strings, structs,
+  function pointers, O1 static vtable dispatch (including same-TU virtual and
+  external/direct instance `super` calls), and O1 Block captures (a subset
+  of the Clang Blocks ABI with by-value captures including `self` and internal
+  invoke thunks). Local ARC operations, strong slots, and result-ownership
+  signatures are implemented as limited slices (§8.7). Remaining work includes
+  general object and ARC semantics, EH and async, `__block` and Block copy/dispose,
+  and broader C and SDK coverage. The TUIR→C backend stays at its verified slices
+  and explicitly rejects unsupported operations. C1 (C
   scalar types, constants, explicit conversions, promotions, `sizeof`/
   `_Alignof`, Darwin LP64 checks) is implemented and differential-tested
   against clang through the builder and the LLVM backend per
@@ -87,11 +116,50 @@ Explicitly deferred (do not start without a concrete need):
   layout-only struct function-pointer slice) and C4a (switch/goto/label,
   do-while, comma, ++/--, compound assignment, ternary — frozen in §8.21) and
   C4b (by-value aggregate ABI, Darwin arm64 — frozen in §8.22) are implemented
-  and differential-tested against clang; C4c (variadic definitions and scalar
-  `va_list`, Darwin arm64 — frozen in §8.23) has its schema, LLVM lowering and
-  source-level `va_start`/`va_arg`/`va_copy`/`va_end` lowering in place, with
-  aggregate variadic arguments and the full Clang ABI oracle still open. The
-  staging order is recorded in `docs/plans/tuir_c_sdk_plan.md`.
+  and differential-tested against clang; C4c (variadic definitions, `va_list`,
+  and aggregate variadic arguments/`va_arg`, Darwin arm64 — frozen in §8.23) is
+  implemented and differential-tested against independent handwritten C oracles
+  (direct calls, register-spill fixed-param overflow, HFA, small, pair, indirect,
+  packed and 16-byte-aligned aggregates; O0/O2), completing C4. Darwin arm64
+  also supports indirect calls through prototyped variadic function pointers,
+  including default argument promotions and aggregate varargs (§8.23). The staging
+  order is recorded in `docs/plans/tuir_c_sdk_plan.md`; the C5 capability
+  boundary is frozen in §8.24. C5a is implemented — the capability fence names
+  `file:line: capability` rejections with no silent type degradation (main TU
+  eager, header declarations lazy until used), and
+  the front end now keeps leading/trailing `_Complex`, `_Atomic` qualifier
+  spelling, `unsigned __int128`, vector typedef attributes and GNU asm labels
+  representable. C5b is implemented — a header `static`/`static inline`
+  definition referenced by the main TU is lowered on first use into a TUIR
+  `internal` function (`tuir 0.10`, lazy reachable closure; unreferenced bodies
+  stay uncompiled/unchecked, prototype-only statics and out-of-fence bodies are
+  named rejections with body + reference positions), with header-buffer
+  body positions resolved through the header `SourceMap`. Review follow-ups
+  are fixed: C5a `declared at` now resolves real C-header positions, duplicate
+  header `static` definitions and header/main linkage conflicts are diagnosed
+  at file-scope merge (referenced or not, both positions named), and the
+  reader again accepts the `internal` suffix at every version while the
+  printer tags such a module `0.10`. The C5c `_Atomic` scalar `seq_cst` subset
+  (`tuir 0.11`) and the C5d CoreFoundation/`CFSTR` subset are implemented and
+  pass their Darwin arm64 Clang differential tests at `-O0` and `-O2`.
+  C6 SDK acceptance tooling is implemented: `tests/sdk/run_sdk.py` runs the Darwin
+  arm64 L0 SDK probe, L1 filesystem/time probe, and an L2 two-TU SQLite/zlib client
+  through `-pipeline tuir -tuir-backend llvm`. It checks JSON declaration
+  reports against expected modeled declarations for each fixture and compares
+  runtime output and exit status with independent Clang C oracles. A fourth
+  case links TUIR objects with a Clang caller built at `-O0` and `-O2` to check
+  `ldiv_t`, `struct stat`, CoreGraphics aggregates and callbacks, and `va_list`
+  forwarding to `vsnprintf`. `.github/workflows/sdk.yml` runs the suite alongside
+  workspace, multi-TU, EH and ARC baselines. `test_all.py` includes it on macOS
+  and excludes SDK fixtures from the legacy C-backend scan.
+  - [x] Accept `_Bool` parameters and results in external C prototypes; preserve
+    the Darwin ABI extension on LLVM declarations, definitions and calls.
+  - [x] Recompile regenerated Snake C with TUIR LLVM and explicit
+    `-ltuzofoundation`. Member and indirect-call typing, static callback tables,
+    straight-line GNU statement expressions, and default-priority hosted GNU
+    constructor definitions support this case. See [TUIR pending support](docs/tuir_pending_support.md).
+  - [ ] Extend GNU startup attributes to explicit priorities, propagation from
+    declarations, and `destructor`. Support control flow in GNU statement expressions.
 - [ ] **Source locations, debug info, and LSP foundation** — shared `SourceSpan` (CST/AST nodes carry 1-based line + byte columns + half-open end), UTF-16 conversion, `#line` emission, `-g`/`-O0` debug builds and the versioned `.tuzo.map` sidecar are in. **The LSP serves diagnostics, an outline, go-to-definition, hover, completion and signature help** (`crates/lsp`, binary `tuzo-lsp`; VS Code client wired): one `Pipeline::analyze_document` run per edit feeds `publishDiagnostics` plus a symbol index that answers `textDocument/documentSymbol`, `definition`, `hover`, `completion` and `signatureHelp` (no request re-parses the buffer), with every position projected through `SourceSpan::to_lsp_range`. Completion covers global names *and* the receiver's members (through the class chain, `[Worker ` for class methods, `obj.` too). Still open: `id<P>` protocol members and generic argument substitution in completion, caching/coalescing of analyses (projects can already state their own analysis flags through `compile_commands.json` / `compile_flags.txt`) (incremental sync and edit debounce are in, but every edit still re-runs the front end), workspace folders, ARC-only diagnostics, and variable-level debugging (Tuzo breakpoints and stack frames are delivered through `tuzoc map` + `tools/tuzo_lldb.py`). Plan: `docs/plans/source_locations_debug_lsp_plan.md`.
 - [x] **Generic class-method return instantiation (single TU)** — `[Box<NPString *> defaultValue]`
   substitutes T in the checker's result type and in the specialized vtable fn-ptr casts;
@@ -141,6 +209,29 @@ Explicitly deferred (do not start without a concrete need):
 - [x] **`conformsToProtocol:` runtime** — class metadata now carries a populated protocol table and the runtime query walks class + protocol parent chains (`docs/plans/categories_protocol_plan.md` §8).
 - [ ] **Shared (dynamic) Foundation library** — *accepted as a future direction, gated on a metadata-interposition design.* The current default is **static linking by design** (the weak-merge model depends on it; see `docs/plans/architecture.md` §7.2). A prototype exists (`tools/build-foundation-lib.sh` with `FOUNDATION_SHARED=1`) but it breaks KVC-driven code: declaration-only clients emit non-owned classes' `NPClass` as zeroed tentative definitions with a NULL `.kvc_entries`, and without cross-module weak-merge those stubs win. Prerequisite: a codegen mode (`-flink-foundation=shared`) that emits pure `extern` declarations for manifest-listed classes instead of tentative definitions. Not scheduled — the trigger is a real "multiple Tuzo apps sharing one Foundation install" need.
 
+## Generated-C maintenance backlog (deferred)
+
+This section tracks the legacy generated-C pipeline (`-pipeline legacy`,
+`-rewrite-tuzo`), not the separate TUIR-to-C adapter. Stabilize the default
+TUIR-to-LLVM pipeline first; do not fall back to legacy or change LLVM expected
+failures to hide missing support. Record new legacy issues here with the affected
+path, reproducer, expected and observed behavior, and verification status.
+
+- [ ] **Cross-TU synthesized property accessor slots (needs current recheck).**
+  Use the `properties.htu`, `property_owner.tuzo`, and `properties.tuzo` sources
+  in [`llvm_synthesized_accessors_match_the_c_pipeline`](crates/tuzoc/tests/tuir_cli.rs).
+  Build both `.tuzo` files with `tuzoc -pipeline legacy properties.tuzo property_owner.tuzo -o properties`.
+  Expected stdout: `12 0 42 0`. The suspected issue is an owner-only method
+  interfering with slots for properties declared in the shared header. The
+  existing regression checks cross-TU LLVM and single-TU legacy, not cross-TU
+  legacy; inspect both generated vtables before attributing the failure.
+- [ ] **Experimental shared Foundation loses KVC metadata.** With
+  `FOUNDATION_SHARED=1` and explicit dynamic linking in the generated-C prototype,
+  `NPPredicate` filtering of `@[ @1, @2, @3 ]` by `intValue > 1` yielded zero
+  matches instead of two. See [architecture section 7.2](docs/plans/architecture.md)
+  for the zeroed client metadata and the static-linking workaround. This does
+  not affect the default static Foundation link.
+
 ## EH known limitations (accepted, not scheduled)
 
 - **`-eh legacy` (sjlj)**: a cross-function `@throw` skips scope-end releases in intermediate frames (leak). The default `checked` backend does not have this issue.
@@ -153,3 +244,19 @@ Explicitly deferred (do not start without a concrete need):
 ## Tooling
 
 - [ ] **Windows native validation** — `tuzoc.exe` builds and cross-compiles, but runtime behavior on real Windows is untested (zig cc backend, `__thread` semantics).
+
+## Deferred optimizations
+
+- [ ] **General TUIR ARC optimization** — a narrow explicit-call prototype now
+  removes same-block `arc.acquire`/`arc.release` pairs for a proven null pointer,
+  allowing ordinary instructions between them but never crossing another ARC
+  operation. It runs `Module::verify` before and after and has an independent
+  Clang differential test. Ordinary TUIR → LLVM builds also elide borrowed
+  self-assignment of a verified local strong slot when its RHS is supplied by a
+  preceding load; matching may cross pure integer constants/operations, but stops
+  at memory effects, calls, ARC actions, and control-flow boundaries. `-g` preserves
+  the original ARC operations for runtime tracing. Cross-branch, cross-call, and
+  alias-based optimization remain deferred until the TUIR ownership-flow verifier
+  can validate parameter/return transfers; the first result-ownership signature
+  schema is frozen in `docs/plans/tuir_spec.md` §8.7. MRC must continue to emit no
+  compiler-generated ARC actions.

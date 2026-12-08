@@ -18,20 +18,20 @@
 @end
 
 void hello() {
-    NPPrintln("Hello from TestGeneric namespace!");
+    NPPrintln(@"Hello from TestGeneric namespace!");
 }
 
-@endnamespace
+@endns
 
 int main() {
     int a, b;
     float c, d;
-    NPInput("%d %d %f %f", &a, &b, &c, &d);
+    NPInput(@"%d %d %f %f", &a, &b, &c, &d);
     int result = [TestGeneric::Max<int> max:a b:b];
     float resultFloat = [TestGeneric::Max<float> max:c b:d];
     [TestGeneric::Max<int> max:a b:b];
-    NPPrint("Max of %d and %d is: %d\n", a, b, result);
-    NPPrint("Max of %.1f and %.1f is: %.1f\n", c, d, resultFloat);
+    NPPrint(@"Max of %d and %d is: %d\n", a, b, result);
+    NPPrint(@"Max of %.1f and %.1f is: %.1f\n", c, d, resultFloat);
 
     TestGeneric::hello();
 

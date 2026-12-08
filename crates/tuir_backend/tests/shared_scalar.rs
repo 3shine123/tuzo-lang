@@ -13,7 +13,11 @@ fn fixture() -> Module {
     for index in 0..2 {
         values.push(module.add_value(Value {
             ty: i32_ty,
-            kind: ValueKind::Parameter { function: 0, index },
+            kind: ValueKind::Parameter {
+                function: 0,
+                index,
+                noalias: false,
+            },
             origin: Some(SourceOrigin::new("choose.tuzo", 1, (index + 1) as u32)),
         }));
     }
@@ -60,6 +64,7 @@ fn fixture() -> Module {
         signature: FunctionType {
             params: params.to_vec(),
             result: i32_ty,
+            result_ownership: tuir::ResultOwnership::Unspecified,
             variadic: false,
         },
         params: values.clone(),
@@ -71,14 +76,17 @@ fn fixture() -> Module {
                     Instruction::Alloca {
                         result: ptr,
                         element: i32_ty,
+                        align: None,
                         origin: None,
                     },
                     Instruction::Store {
+                        volatile: false,
                         address: Operand::Value(ptr),
                         value: Operand::Value(values[0]),
                         origin: None,
                     },
                     Instruction::Load {
+                        volatile: false,
                         result: loaded,
                         address: Operand::Value(ptr),
                         origin: None,

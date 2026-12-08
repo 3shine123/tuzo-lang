@@ -4,7 +4,7 @@
 //       控制流（for-in·switch 模式） / 运行时块（try·synchronized·pool·defer·noarc·weak）
 //       nullability 全位 / throws(裸拼写)·async throws / 消息内括号 await / 内联 asm / Foundation 走查
 //       C23 混编（§6：constexpr·typeof_unqual·_BitInt·nullptr·[[属性]]·固定底层 enum）
-//       Tuzo 高级语法（§6.10：autotype·泛型·switch 模式绑定/@defer 与 C23 同处）
+//       Tuzo 高级语法（§6.10：auto·泛型·switch 模式绑定/@defer 与 C23 同处）
 //
 // 配套 tests/full_syntax_test.s（ARM64 外部汇编，test_all 自动链接同名 .s）。
 // 预期：exit=0，输出确定（无地址/无时序依赖）。
@@ -253,19 +253,19 @@ static void sec1_c_superset(void) {
 // 命名空间：类 + 跨命名空间继承 + @using 短名
 @namespace FsEngine
 
-@interface FsRenderable : NPObject
-- (int)render;
-@end
+    @interface FsRenderable : NPObject
+    - (int)render;
+    @end
 
-@implementation FsRenderable
-- (int)render { return 1; }
-@end
+    @implementation FsRenderable
+    - (int)render { return 1; }
+    @end
 
-@protocol FsNode <FsDrawable>
-- (int)nodeId;
-@end
+    @protocol FsNode <FsDrawable>
+    - (int)nodeId;
+    @end
 
-@endnamespace
+@endns
 
 // @using 短名导入 + 冲突检测的前提（此处无冲突）
 @using FsEngine;
@@ -885,7 +885,7 @@ static void sec5_misc(void) {
     printf("5.6 throws %d\n", caught);
 
     // 5.7 async 入口：唯一同步桥 blockOn（v1 规则3；语句位裸调用已被规则2废除）
-    [NPTask blockOn:async ^ void { await [FsFetcher runAll]; }];
+    [NPTask blockOn:async ^void { await [FsFetcher runAll]; }];
 
     // 5.8 内联 asm：basic / extended(volatile+clobber) / 命名操作数 / 读写 / asm goto
     asm("nop");
@@ -1108,11 +1108,11 @@ static void sec6_tuzo_advanced(void) {
     store->_record.serial = 1;
     store->_record.active = true;
 
-    // autotype 推导 C23 常量与固定底层类型 enum
-    autotype slots = kFsSlots;
-    autotype kind = FS_C23_B;
+    // auto 推导 C23 常量与固定底层类型 enum
+    auto slots = kFsSlots;
+    auto kind = FS_C23_B;
     FsC23Box<NPString *> *box = [[FsC23Box alloc] initWith:@"c23"];
-    printf("6.10 autotype %d %d %s\n", slots, (int)kind, [[box value] UTF8String]);
+    printf("6.10 auto %d %d %s\n", slots, (int)kind, [[box value] UTF8String]);
 
     // switch 模式绑定 + when 守卫（守卫读 C23 struct ivar）
     NPObject *subject = store;
@@ -1145,7 +1145,7 @@ int main(void) {
     sec4_control_runtime();
     sec5_misc();
     a(1);
-    [NPTask blockOn:async ^ void { await [FsApi runAll10]; }];
+    [NPTask blockOn:async ^void { await [FsApi runAll10]; }];
     sec6_c23_mixed();
     sec6_tuzo_advanced();
     printf("ALL SECTIONS DONE\n");

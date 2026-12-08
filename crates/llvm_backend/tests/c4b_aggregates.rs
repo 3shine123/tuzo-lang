@@ -34,19 +34,13 @@ fn build() -> (Module, Ids) {
     let cchar_ty = module.add_type(Type::CChar);
     let s1 = module.add_type(aggregate(
         "S1",
-        vec![
-            StructField::new("a", i32_ty),
-            StructField::new("b", i32_ty),
-        ],
+        vec![StructField::new("a", i32_ty), StructField::new("b", i32_ty)],
         false,
         None,
     ));
     let f2 = module.add_type(aggregate(
         "F2",
-        vec![
-            StructField::new("x", f32_ty),
-            StructField::new("y", f32_ty),
-        ],
+        vec![StructField::new("x", f32_ty), StructField::new("y", f32_ty)],
         false,
         None,
     ));
@@ -62,10 +56,7 @@ fn build() -> (Module, Ids) {
     ));
     let s16a = module.add_type(aggregate(
         "S16a",
-        vec![
-            StructField::new("a", i64_ty),
-            StructField::new("b", i64_ty),
-        ],
+        vec![StructField::new("a", i64_ty), StructField::new("b", i64_ty)],
         false,
         Some(16),
     ));
@@ -107,11 +98,13 @@ fn build() -> (Module, Ids) {
     let s1_fn = module.add_type(Type::Function(FunctionType {
         params: vec![s1],
         result: s1,
+        result_ownership: tuir::ResultOwnership::Unspecified,
         variadic: false,
     }));
     let s24_fn = module.add_type(Type::Function(FunctionType {
         params: vec![s24],
         result: s24,
+        result_ownership: tuir::ResultOwnership::Unspecified,
         variadic: false,
     }));
     append_indirect(&mut module, "indirect8", s1, s1_fn);
@@ -123,6 +116,7 @@ fn signature(ty: usize) -> FunctionType {
     FunctionType {
         params: vec![ty],
         result: ty,
+        result_ownership: tuir::ResultOwnership::Unspecified,
         variadic: false,
     }
 }
@@ -133,7 +127,11 @@ fn append_identity(module: &mut Module, name: &str, ty: usize) {
     let ptr_ty = module.add_type(Type::Pointer(ty));
     let param = module.add_value(Value {
         ty,
-        kind: ValueKind::Parameter { function, index: 0 },
+        kind: ValueKind::Parameter {
+            function,
+            index: 0,
+            noalias: false,
+        },
         origin: None,
     });
     let slot = module.add_value(Value {
@@ -167,14 +165,17 @@ fn append_identity(module: &mut Module, name: &str, ty: usize) {
                 Instruction::Alloca {
                     result: slot,
                     element: ty,
+                    align: None,
                     origin: None,
                 },
                 Instruction::Store {
+                    volatile: false,
                     address: Operand::Value(slot),
                     value: Operand::Value(param),
                     origin: None,
                 },
                 Instruction::Load {
+                    volatile: false,
                     result: loaded,
                     address: Operand::Value(slot),
                     origin: None,
@@ -210,7 +211,11 @@ fn append_roundtrip(module: &mut Module, name: &str, ty: usize, callee: usize) {
     let function = module.functions.len();
     let param = module.add_value(Value {
         ty,
-        kind: ValueKind::Parameter { function, index: 0 },
+        kind: ValueKind::Parameter {
+            function,
+            index: 0,
+            noalias: false,
+        },
         origin: None,
     });
     let called = module.add_value(Value {
@@ -249,12 +254,20 @@ fn append_indirect(module: &mut Module, name: &str, ty: usize, fn_ty: usize) {
     let function = module.functions.len();
     let value = module.add_value(Value {
         ty,
-        kind: ValueKind::Parameter { function, index: 0 },
+        kind: ValueKind::Parameter {
+            function,
+            index: 0,
+            noalias: false,
+        },
         origin: None,
     });
     let callee = module.add_value(Value {
         ty: fn_ty,
-        kind: ValueKind::Parameter { function, index: 1 },
+        kind: ValueKind::Parameter {
+            function,
+            index: 1,
+            noalias: false,
+        },
         origin: None,
     });
     let called = module.add_value(Value {
@@ -273,6 +286,7 @@ fn append_indirect(module: &mut Module, name: &str, ty: usize, fn_ty: usize) {
         signature: FunctionType {
             params: vec![ty, fn_ty],
             result: ty,
+            result_ownership: tuir::ResultOwnership::Unspecified,
             variadic: false,
         },
         params: vec![value, callee],
@@ -304,7 +318,10 @@ fn c4b_signature_lowering_matches_arm64_clang() {
         ir.contains(&format!("define %t{} @identity_f2([2 x float] ", ids.f2)),
         "{ir}"
     );
-    assert!(ir.contains("define [2 x i64] @identity12([2 x i64] "), "{ir}");
+    assert!(
+        ir.contains("define [2 x i64] @identity12([2 x i64] "),
+        "{ir}"
+    );
     assert!(ir.contains("define i128 @identity16a(i128 "), "{ir}");
     assert!(
         ir.contains(&format!(

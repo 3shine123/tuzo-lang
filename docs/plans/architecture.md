@@ -4,11 +4,13 @@
 > 历史决策与迁移过程见：`docs/plans/stable_slots_plan.md`（stable slots / multi-TU 迁移史）、`docs/plans/arc_intern_uaf.md`（ARC intern UAF 修复记录）。
 > 用户向文档见 `README.md` / `README_CHINESE.md`。
 
-> **Tuzo = Objective-C 语法 + C++ 式静态编译（转译为 C99）+ ARC。** 动态派发的缺席是特性而非缺失：所有消息在编译期解析为 vtable 槽位，`id` 上的鸭子派发靠**全程序统一 vtable 布局**实现。这个身份决定了一切后续规则：vtable 的稳定槽位（R1）、owner/弱 stub（R2）、启动期 `__sig` 校验（R3）、ivar 布局签名（R4）、`.slots` 清单（R6）都不是"奇怪的规矩"，而是这个静态模型的直接推论。
+> **Tuzo = Objective-C 语法 + C++ 式静态编译+ ARC。** 动态派发的缺席是特性而非缺失：所有消息在编译期解析为 vtable 槽位，`id` 上的鸭子派发靠**全程序统一 vtable 布局**实现。这个身份决定了一切后续规则：vtable 的稳定槽位（R1）、owner/弱 stub（R2）、启动期 `__sig` 校验（R3）、ivar 布局签名（R4）、`.slots` 清单（R6）都不是"奇怪的规矩"，而是这个静态模型的直接推论。
 
 ## 1. 编译流程
 
-Tuzo 是 Objective-C 风格语法转译到 C99 的静态语言。`tuzoc` 的流水线（Rust，`crates/`）：
+普通编译和 `run` 默认使用 TUIR → LLVM；构建失败不会自动回退。`-pipeline legacy` 显式选择生成 C 路径，`-rewrite-tuzo` 仍直接输出该路径的 C。`-tuir-backend c` 和 `-emit-c` 使用的是另一个能力较窄的 TUIR → C 适配器。两条主路径尚未达到功能和目标平台对等。`./test_all.sh -j8` 默认测 LLVM，`./test_all.sh -j8 --backend c` 测生成 C 的集成用例。
+
+生成 C 路径的流水线（Rust，`crates/`）：
 
 ```text
 .tuzo/.htu 源文件
@@ -27,7 +29,26 @@ Tuzo 是 Objective-C 风格语法转译到 C99 的静态语言。`tuzoc` 的流�
 - checker 默认开启（协议一致性、类型兼容、格式串检查等）；`-fno-checker` 可关。
 - EH 默认后端 `checked`（见 §9）。
 - 链接期自动带上 `libtuzo.a`（运行时）与 `libtuzofoundation.a`（若找到，见 §7）。
-- 实验入口 `-pipeline tuir -tuir-backend c|llvm` 从共享前端生成标量 TUIR，再输出 C 或 LLVM IR，并通过本机工具链生成对象或可执行文件；`-emit-c` / `-emit-llvm` 只输出后端文本，`-c` 只输出对象。当前支持单源 TU、i32/bool 局部值、分支、普通/递归调用及受限外部 C 函数，可链接独立 `.o/.a`；支持 `while` / `do/while` / `for`、嵌套 `break` / `continue` 与 `&&` / `||` 短路 CFG；`int.convert` 显式表达 i32 ↔ i8 ↔ bool 转换（i8 为有符号 8 位：`sext`/`trunc`；整数转 bool 按非零归一，bool 转整数零扩展），cast、条件、短路操作数、赋值、实参与返回都在 builder 阶段显式插入。plain `char` 局部/形参/返回、字符常量与字符串下标值已接入（读取与算术按 C 提升 `sext` 到 i32，赋值/返回截断；`-x` 展开为 `0 - x`），`unsigned char` 与 `u8'c'` 字面量明确拒绝。另支持普通指针切片（含 `void *`）：指针局部变量、`&局部变量`、`*p` 读写、指针形参/返回、指针相等与同型指针关系比较、指针加减整数与 `p[i]` 下标（`ptr.offset` 直接落为 `getelementptr inbounds`，无边界检查）、`ptr<void>`、`null.ptr` 空指针常量与 `ptr.cast`（`void *` ↔ 对象指针的隐式转换及源码显式指针强转；指针作条件按 C 语义与 null 比较），以及 i32/指针签名（含 `void *` 参数与指针结果）的外部 C 调用（指针差值与 `void *` 算术仍拒绝）。函数地址与间接调用已接入：函数设计符与 `&f` 在 builder 中成为 `fn.address`（LLVM 侧直接使用裸符号，不产生指令），函数指针局部/形参/初始化/赋值/实参、同签名相等比较、空指针比较与 `call.indirect` 已差分验证；仅 LLVM，C 后端显式拒绝。O1 对象消息切片（仅 LLVM）已接入：声明式 Foundation（`#import <Foundation/Foundation.htu>`）+ 预编译库模式，本 TU 拥有 `@implementation` 的 class 输出强 metadata 与 weak 方法定义，非 owner class 引用库中的 `extern` 强定义；对象消息降低为 nil 保护 + `isa` + `NPClass.vtable` + 槽 `3 + slot` + `call.indirect`（静态槽派发，无按名查找），`nil` 接收者只求值接收者表达式、实参与非 nil 分支一起留在调用块内（与 C 的条件求值一致）；`SEL` 按值传 `{ ptr<i8>, i32 }`，`id`/`instancetype` 映射为 root class 指针；槽序优先采用 `--slots` manifest（预编译库冻结前缀），无 manifest 时公共段在前、段内按去冒号键排序。`+` 方法实现、`super` 发送、property/`@synthesize`、category、ARC、EH/async/defer、结构体/浮点 ivar、variadic 与 unity 模式（`Foundation.tuzo`）均显式拒绝。O1 Block 捕获切片（仅 LLVM）已接入：块字面量在创建函数内构造 clang Blocks ABI 子集（32 字节头、`_NSConcreteStackBlock`、无 signature/copy-dispose 的 descriptor `{0, size}`），按值捕获 i32/i8/bool/指针（含对象指针与 `self`），每个 literal 生成 internal invoke thunk；`call.block` 从偏移 16 取 invoke 并静态签名调用，void 结果只允许语句位置；`__block`、struct/Block 捕获、嵌套 literal、返回/存入 ivar 或全局、async block 显式拒绝，不生成 `_Block_copy`/`_Block_release`。与 clang `-fblocks` 参考程序（含经 `_Block_copy` 的跨语言回调）差分一致；C 后端继续拒绝 Block 类型与 `call.block`。新增抽象切片须满足 `docs/plans/tuir_spec.md` §3.6 的零成本准入契约。C 字符串字面量以 `i8` 静态字节段（`data @gN bytes [...]`）与 `global.address` 接入，可赋给 `const char *` 局部或作为 `ptr<i8>` 实参（`puts("…")` 已差分验证）；`unsigned char`、更宽整数、`sizeof` 与 mixed-signedness 转换仍未接入。命名 struct（非 union、非匿名 typedef）以 `Type::Struct { name, fields }` + `field.address` 接入：局部结构体、指向结构体的指针、`.`/`->` 字段读写与嵌套字段地址可用，LLVM 后段输出 `%tN = type { ... }` 与字段 GEP（clang 差分已验证）；union、匿名 typedef 结构体、位域/字段属性、数组/函数指针字段、结构体初始化器、整体结构体赋值、按值结构体函数签名与递归布局均明确报错。完整的 C 整数种类（char 提升、long/unsigned、usual arithmetic conversions、target layout）、高级对象语义、一般指针、EH/async 及跨目标仍未接入，能力不足时明确报错。新增能力优先落在 LLVM 后端；`TUIR → C` 保留已验收切片，暂不扩展。TUIR 链接模式与 C 路径采用同一自动链接策略：优先链接预编译 `libtuzo.a`，声明式 Foundation 客户端自动链接 `libtuzofoundation.a`（`Foundation.tuzo` 内联实现的 TU 不自动链接；用户显式 `-ltuzo`/`-ltuzofoundation` 时不重复）。默认生产流水线保持上述 C99 路径。完整扩展契约见 `docs/plans/tuir_spec.md` §9。
+- 初期 TUIR 实验快照（下文为历史能力记录，不是当前支持清单）：`-pipeline tuir -tuir-backend c|llvm` 从共享前端生成标量 TUIR，再输出 C 或 LLVM IR，并通过本机工具链生成对象或可执行文件；`-emit-c` / `-emit-llvm` 只输出后端文本，`-c` 只输出对象。当前支持单源 TU、i32/bool 局部值、分支、普通/递归调用及受限外部 C 函数，可链接独立 `.o/.a`；支持 `while` / `do/while` / `for`、嵌套 `break` / `continue` 与 `&&` / `||` 短路 CFG；`int.convert` 显式表达 i32 ↔ i8 ↔ bool 转换（i8 为有符号 8 位：`sext`/`trunc`；整数转 bool 按非零归一，bool 转整数零扩展），cast、条件、短路操作数、赋值、实参与返回都在 builder 阶段显式插入。plain `char` 局部/形参/返回、字符常量与字符串下标值已接入（读取与算术按 C 提升 `sext` 到 i32，赋值/返回截断；`-x` 展开为 `0 - x`），`unsigned char` 与 `u8'c'` 字面量明确拒绝。另支持普通指针切片（含 `void *`）：指针局部变量、`&局部变量`、`*p` 读写、指针形参/返回、指针相等与同型指针关系比较、指针加减整数与 `p[i]` 下标（`ptr.offset` 直接落为 `getelementptr inbounds`，无边界检查）、`ptr<void>`、`null.ptr` 空指针常量与 `ptr.cast`（`void *` ↔ 对象指针的隐式转换及源码显式指针强转；指针作条件按 C 语义与 null 比较），以及 i32/指针签名（含 `void *` 参数与指针结果）的外部 C 调用（指针差值与 `void *` 算术仍拒绝）。函数地址与间接调用已接入：函数设计符与 `&f` 在 builder 中成为 `fn.address`（LLVM 侧直接使用裸符号，不产生指令），函数指针局部/形参/初始化/赋值/实参、同签名相等比较、空指针比较与 `call.indirect` 已差分验证；仅 LLVM，C 后端显式拒绝。O1 对象消息切片（仅 LLVM）已接入：声明式 Foundation（`#import <Foundation/Foundation.htu>`）+ 预编译库模式，本 TU 拥有 `@implementation` 的 class 输出强 metadata 与 weak 方法定义，非 owner class 引用库中的 `extern` 强定义；对象消息降低为 nil 保护 + `isa` + `NPClass.vtable` + 槽 `3 + slot` + `call.indirect`（静态槽派发，无按名查找），`nil` 接收者只求值接收者表达式、实参与非 nil 分支一起留在调用块内（与 C 的条件求值一致）；`SEL` 按值传 `{ ptr<i8>, i32 }`，`id`/`instancetype` 映射为 root class 指针；槽序优先采用 `--slots` manifest（预编译库冻结前缀），无 manifest 时公共段在前、段内按去冒号键排序。`+` 方法实现、`super` 发送、property/`@synthesize`、category、ARC、EH/async/defer、结构体/浮点 ivar、variadic 与 unity 模式（`Foundation.tuzo`）均显式拒绝。O1 Block 捕获切片（仅 LLVM）已接入：块字面量在创建函数内构造 clang Blocks ABI 子集（32 字节头、`_NSConcreteStackBlock`、无 signature/copy-dispose 的 descriptor `{0, size}`），按值捕获 i32/i8/bool/指针（含对象指针与 `self`），每个 literal 生成 internal invoke thunk；`call.block` 从偏移 16 取 invoke 并静态签名调用，void 结果只允许语句位置；`__block`、struct/Block 捕获、嵌套 literal、返回/存入 ivar 或全局、async block 显式拒绝，不生成 `_Block_copy`/`_Block_release`。与 clang `-fblocks` 参考程序（含经 `_Block_copy` 的跨语言回调）差分一致；C 后端继续拒绝 Block 类型与 `call.block`。新增抽象切片须满足 `docs/plans/tuir_spec.md` §3.6 的零成本准入契约。C 字符串字面量以 `i8` 静态字节段（`data @gN bytes [...]`）与 `global.address` 接入，可赋给 `const char *` 局部或作为 `ptr<i8>` 实参（`puts("…")` 已差分验证）；`unsigned char`、更宽整数、`sizeof` 与 mixed-signedness 转换仍未接入。命名 struct（非 union、非匿名 typedef）以 `Type::Struct { name, fields }` + `field.address` 接入：局部结构体、指向结构体的指针、`.`/`->` 字段读写与嵌套字段地址可用，LLVM 后段输出 `%tN = type { ... }` 与字段 GEP（clang 差分已验证）；union、匿名 typedef 结构体、位域/字段属性、数组/函数指针字段、结构体初始化器、整体结构体赋值、按值结构体函数签名与递归布局均明确报错。完整的 C 整数种类（char 提升、long/unsigned、usual arithmetic conversions、target layout）、高级对象语义、一般指针、EH/async 及跨目标仍未接入，能力不足时明确报错。新增能力优先落在 LLVM 后端；`TUIR → C` 保留已验收切片，暂不扩展。TUIR 链接模式与 C 路径采用同一自动链接策略：优先链接预编译 `libtuzo.a`，声明式 Foundation 客户端自动链接 `libtuzofoundation.a`（`Foundation.tuzo` 内联实现的 TU 不自动链接；用户显式 `-ltuzo`/`-ltuzofoundation` 时不重复）。完整扩展契约见 `docs/plans/tuir_spec.md` §9。
+
+### 1.1 入口 ABI：`async int main`
+
+- **签名**：`async int main(void)`，或 hosted 的 `async int main(int argc, char **argv)`（`char *argv[]` 按 C 参数调整规则等价）。返回类型必须是 `int`；参数只接受这两种形状且必须具名，变参与 `throws` 拒绝。
+- **仍是同步 C 入口**：生成的 `main` 保持 `int main(void)` / `int main(int argc, char **argv)` 的 C ABI，编译器在入口内用宿主调度器把根任务驱动到完成，再以根任务的 `int` 结果作为进程退出码（`tuzo_task_await_consume`）。没有第二套入口约定。
+- **argc/argv 传帧**：启动前把 `argc` 与 `argv` 指针按值写进根任务帧，任务体里的形参即普通局部值。宿主参数存储活到进程结束，不做深拷贝，也不会悬垂。
+- **已验证**：TUIR LLVM 在 `-O0`/`-O2` 下 await 链、`argc`、`argv[i]` 内容、`argv[argc] == NULL`、退出码；`legacy` 生成 C 路径同样支持；普通同步 `main` 的 ABI 与 C11 落空返回 0 不变。
+- **freestanding 拒绝**：`-ffreestanding` 下 `async main` 直接报错——裸机调度泵归用户，保留"同步 `main` + 用户显式驱动任务"的契约，不静默回退。
+- **重复入口**：同一 TU 出现两个 `main` 定义时，前端在任何状态函数合成之前报两条源位置诊断（后一个 `duplicate definition of the entry point`，前一个 `previous definition ... here`），不再产生 `tuzo_async_state___function_main` 之类的合成符号级噪音；跨 TU 的重复定义仍按链接期重复符号拒绝（每个 TU 独立分析）。
+
+### 1.2 TUIR 的 `-ffreestanding`
+
+`-pipeline tuir -tuir-backend llvm -ffreestanding` 是受支持的编译模式（`Pipeline::no_libc`），与 `legacy` 裸机路径同一契约：
+
+- 编译与链接参数对齐 legacy：`-ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables`；x86_64 目标追加 `-mno-sse -mno-mmx -mno-red-zone`。`-nostdlib` **只在链接可执行文件时**加入，`-c`/`-S` 对象/汇编输出不加。
+- 跳过 Foundation 与 `libtuzo` 的自动链接（用户自备运行时），显式 `-L`/`-l` 仍原样传递。
+- `-c` 对象与 `-S` 汇编可直接产出；实测纯 Tuzo 程序的对象 `nm -u` 为空，引用 `extern` 函数时只留该用户的未定义符号；macOS arm64 上用 `ld -static -e _start start.o probe.o` 可完成**零库**真实链接。macOS 拒绝**运行**静态可执行文件（OS 限制），Linux 可执行链接与运行未在本机验证。
+- 明确拒绝：`-ffreestanding` + TUIR C 适配器（`-emit-c` / `-tuir-backend c`）——适配器不保证无 libc；`-ffreestanding` 下异步入口（见 §1.1）；`-arch` 仍未进入 TUIR，跨目标裸机暂用 legacy。
+- **目标限制**：TUIR 只为工具链的 **host target** 生成代码——`-target` 必须与 `cc`/clang 查询到的目标一致，否则在 IR 生成前拒绝；IR 目标模型目前只有 Darwin LP64（arm64/x86_64），没有 i386、`*-none-elf` 或交叉 ABI。i386 裸机内核（如 `examples/04_soma-kernel`）仍走 legacy 生成 C 管线；不得用 host ABI 近似其他目标。host target 的 freestanding 对象已验证 `nm -u` 为空（无 hosted 依赖）。
 
 ## 2. `.htu` / `.tuzo` 语义
 
@@ -202,6 +223,7 @@ CompileFlags:
 - 类别追加协议要求类别方法声明位于共享 `.htu`；类别 TU 通过启动期注册补入 owner metadata（详见 `tests/multi_tu/16_category_protocol`）。
 - **泛型类方法返回类型的实例化**不完整（`ROADMAP.md`）。
 - **无 Tuzo 自己的 DWARF**：调试信息由 clang 的 `-g -O0` 生成，Tuzo 侧提供的是 `#line` 映射与 `-np-map` sidecar。
+- **TUIR 裸机边界**：`-ffreestanding` 只支持 LLVM 后端（TUIR C 适配器明确拒绝）；TUIR 只为 host target 生成代码，IR 目标模型仅 Darwin LP64，i386/`*-none-elf` 交叉裸机仍只走 legacy，不接受 ABI 近似；`-arch` 仍未进入 TUIR；macOS 宿主无法链接/运行无 libSystem 的动态可执行文件（可用 `ld -static` 验证零库链接，但系统拒绝运行静态二进制）。
 
 源码位置已统一：CST/AST 节点带半开区间 `[start, end)`，codegen 发射 `#line`，`-g` 调试构建与 `-np-map` sidecar 均已落地；
 诊断、LSP（诊断/大纲/跳转定义/悬停/补全/签名提示）、生成 C 的映射都消费同一套 SourceSpan/SourceMap 模型。
@@ -234,6 +256,8 @@ tuzoc app.tuzo -o app                  # 纯声明客户端：auto-link
 tuzoc -trace-refcount app.tuzo         # 引用计数静态追踪
 tuzoc app.tuzo -emit-bridge-header app.h -o app.c   # C 桥接头
 tuzoc -ffreestanding kernel.tuzo       # 裸机（自备运行时）
+tuzoc -pipeline tuir -tuir-backend llvm -ffreestanding -c kernel.tuzo -o kernel.o  # TUIR 裸机对象
+tuzoc -pipeline tuir -tuir-backend llvm -ffreestanding kernel.tuzo -o kernel          # 链接（-nostdlib）
 ```
 
 ## 12. KVC 与 NPPredicate（谓词 / 过滤）

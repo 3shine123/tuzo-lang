@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use tuzo_cst::Severity;
+use cst::Severity;
 use tuzoc::pipeline::Pipeline;
 
 fn c23_pipeline() -> Pipeline {
@@ -19,7 +19,7 @@ fn c23_pipeline() -> Pipeline {
     pipeline
 }
 
-fn errors(pipeline: &mut Pipeline, src: &str, name: &str) -> Vec<tuzo_cst::Diagnostic> {
+fn errors(pipeline: &mut Pipeline, src: &str, name: &str) -> Vec<cst::Diagnostic> {
     pipeline
         .analyze(src, name)
         .into_iter()

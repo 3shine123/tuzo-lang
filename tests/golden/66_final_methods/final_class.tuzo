@@ -1,0 +1,27 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+@interface FinalBase : NPObject
++ (final int)classValue;
+- (final int)value;
+@end
+
+@implementation FinalBase
++ (int)classValue { return 7; }
+- (int)value { return 11; }
+@end
+
+@interface FinalChild : FinalBase
+@end
+@implementation FinalChild
+@end
+
+int main(void) {
+    FinalBase *object = [[FinalChild alloc] init];
+    FinalBase *absent = nil;
+    int class_value = [FinalChild classValue];
+    int instance_value = [object value];
+    int nil_value = [absent value];
+    printf("class=%d instance=%d nil=%d\n", class_value, instance_value, nil_value);
+    return class_value != 7 || instance_value != 11 || nil_value != 0;
+}

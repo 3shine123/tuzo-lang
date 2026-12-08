@@ -1,5 +1,5 @@
 // json_editor_types.htu — Tuzo 全特性 JSON 编辑器 · 类型声明
-#import <Foundation/Foundation.tuzo>
+#import <Foundation/Foundation.htu>
 
 @namespace JSON
 
@@ -89,7 +89,7 @@
         - (void)run;
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 @interface Buffer<T> : NPObject {
     T _storage[16]; int _count;

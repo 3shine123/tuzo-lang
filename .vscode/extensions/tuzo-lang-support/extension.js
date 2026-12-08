@@ -20,7 +20,7 @@ const vscode = require('vscode');
 const { TuzoLanguageClient } = require('./lsp-client');
 
 const LANGUAGE_ID = 'tuzo';
-const TUZO_EXTENSIONS = ['.tuzo', '.htu'];
+const TUZO_EXTENSIONS = ['.tuzo', '.htu', '.tuzom'];
 
 /** LSP severity numbers → VS Code's enum. */
 const SEVERITY = new Map([
@@ -224,6 +224,8 @@ function toInlayHints(hints) {
     // LSP InlayHintKind: 1 = Type, 2 = Parameter.
     if (hint.kind === 1) converted.kind = vscode.InlayHintKind.Type;
     else if (hint.kind === 2) converted.kind = vscode.InlayHintKind.Parameter;
+    if (hint.paddingLeft !== undefined) converted.paddingLeft = hint.paddingLeft;
+    if (hint.paddingRight !== undefined) converted.paddingRight = hint.paddingRight;
     return converted;
   });
 }

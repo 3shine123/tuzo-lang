@@ -23101,7 +23101,7 @@ __attribute__((weak)) NPObject * N_TestGeneric$T_Max$CM_max$A_2$A_b(NPClass * se
 #line 1 "<tuzo-generated>"
 __attribute__((weak)) void N_TestGeneric$F_hello(void) {
 #line 21 "tests/tiny_generic_test.tuzo"
-    NPPrintln("Hello from TestGeneric namespace!");
+    __tuzo_NPPrintlnBytes("Hello from TestGeneric namespace!");
 #line 1 "<tuzo-generated>"
     if (__tuzo_eh_flag == 1) {
         return;
@@ -23117,7 +23117,7 @@ __attribute__((weak)) int main(void) {
     float c;
     float d;
 #line 29 "tests/tiny_generic_test.tuzo"
-    NPInput("%d %d %f %f", &a, &b, &c, &d);
+    __tuzo_NPInputBytes("%d %d %f %f", &a, &b, &c, &d);
 #line 1 "<tuzo-generated>"
     if (__tuzo_eh_flag == 0) {
         {
@@ -23125,12 +23125,12 @@ __attribute__((weak)) int main(void) {
             int result = ({ NPObject *__tuzo_tmp_0 = ((NPObject *)(&TUZO_CLASS_$_TestGeneric__Max_int)); __tuzo_tmp_0 ? N_TestGeneric$T_Max_int$CM_max$A_2$A_b(__tuzo_tmp_0, __tuzo_sel_max_b_, a, b) : (int){0}; });
             float resultFloat = ({ NPObject *__tuzo_tmp_1 = ((NPObject *)(&TUZO_CLASS_$_TestGeneric__Max_float)); __tuzo_tmp_1 ? N_TestGeneric$T_Max_float$CM_max$A_2$A_b(__tuzo_tmp_1, __tuzo_sel_max_b_, c, d) : (float){0}; });
             ({ NPObject *__tuzo_tmp_2 = ((NPObject *)(&TUZO_CLASS_$_TestGeneric__Max_int)); __tuzo_tmp_2 ? N_TestGeneric$T_Max_int$CM_max$A_2$A_b(__tuzo_tmp_2, __tuzo_sel_max_b_, a, b) : (int){0}; });
-            NPPrint("Max of %d and %d is: %d\n", a, b, result);
+            __tuzo_NPPrintBytes("Max of %d and %d is: %d\n", a, b, result);
 #line 1 "<tuzo-generated>"
             if (__tuzo_eh_flag == 0) {
                 {
 #line 34 "tests/tiny_generic_test.tuzo"
-                    NPPrint("Max of %.1f and %.1f is: %.1f\n", c, d, resultFloat);
+                    __tuzo_NPPrintBytes("Max of %.1f and %.1f is: %.1f\n", c, d, resultFloat);
 #line 1 "<tuzo-generated>"
                     if (__tuzo_eh_flag == 0) {
                         {

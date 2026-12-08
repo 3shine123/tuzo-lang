@@ -89,7 +89,7 @@
         - (void)run;
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 @interface Buffer<T> : NPObject {
     T _storage[16]; int _count;

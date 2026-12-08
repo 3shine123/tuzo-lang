@@ -15,6 +15,12 @@ _tuzoc() {
 
     local context curcontext="$curcontext" state line
     _arguments "${_arguments_options[@]}" : \
+'-h[print help and exit]' \
+'--help[print help and exit]' \
+'-V[print version and exit]' \
+'-Wall[enable additional warnings]' \
+'-Werror[treat warnings as errors]' \
+'*-l+[link a library]:library:_libraries' \
 '-target=[]:TRIPLE:_default' \
 '-eh=[exception backend\: checked (Swift-scheme, no cross-frame leak) or sjlj (setjmp/longjmp, default; '\''legacy'\'' is an alias)]:CHECKED|SJLJ:_default' \
 '-std=[source dialect (\`-std=<dialect>\`, clang-style joined value)\: default c23 (C23-only syntax such as _BitInt and attributes); c17 opts back into the C17-compatible front end]:c23|c17:_default' \
@@ -23,7 +29,6 @@ _tuzoc() {
 '-o+[output path (binary or .c)]:PATH:_default' \
 '*-I+[add include dir]:DIR:_default' \
 '*-L+[add lib dir]:DIR:_default' \
-'*-S+[link a real assembly file (repeatable)]:FILE:_default' \
 '*-asm=[link a real assembly file (repeatable)]:FILE:_default' \
 '-arch=[target arch (e.g. -arch x86_64)]:TARGET:_default' \
 '--gen-completions=[generate shell completion script (bash|zsh|fish|powershell|elvish)]:SHELL:_default' \
@@ -31,9 +36,11 @@ _tuzoc() {
 '-tuir-backend=[]:C|LLVM:(c llvm)' \
 '-rewrite-tuzo[transpile to C only (no link)]' \
 '-emit-tuir[emit typed TUIR text (.tuir)]' \
+'-header-report[report parsed C header declaration coverage as JSON]' \
 '-emit-c[]' \
 '-emit-llvm[]' \
 '-c[]' \
+'-S[Emit assembly and stop]' \
 '-v[show verbose transpilation info]' \
 '--verbose[show verbose transpilation info]' \
 '--version[print version and exit]' \

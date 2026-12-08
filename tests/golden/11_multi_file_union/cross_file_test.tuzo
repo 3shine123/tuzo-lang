@@ -2,8 +2,6 @@
 // 主程序入口：联动编译压测
 
 #import "diamond_base.htu"
-// 引入具体的实现细节类声明（这里假设转译器能够感知同目录或通过命令行联动编译）
-#import "diamond_impl-F.tuzo"
 #include <stdio.h>
 
 int main(int argc, const char* argv[])

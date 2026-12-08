@@ -10,9 +10,10 @@
 @synthesize age = _age;
 @end
 
-int main() {
+int main(void) {
     Person *p = [[Person alloc] init];
     p.age = 18;
-    NPLog(@"%d\n", [p age]);
-    return 0;
+    int age = [p age];
+    NPLog(@"%d", age);
+    return age == 18 ? 0 : 1;
 }

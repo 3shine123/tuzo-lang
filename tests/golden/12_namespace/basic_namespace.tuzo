@@ -34,7 +34,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 int main() {
     @autoreleasepool {

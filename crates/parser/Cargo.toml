@@ -5,7 +5,7 @@ edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
-tuzo-lexer = { path = "../lexer" }
-tuzo-cst = { path = "../cst" }
+lexer = { package = "tuzo-lexer", path = "../lexer" }
+cst = { package = "tuzo-cst", path = "../cst" }
 [dev-dependencies]
-tuzo-preprocessor = { path = "../preprocessor" }
+preprocessor = { package = "tuzo-preprocessor", path = "../preprocessor" }

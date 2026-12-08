@@ -3,8 +3,37 @@ use tuir::{Instruction, Module, Operand, Terminator, Type, ValueKind};
 
 pub fn emit_c(module: &Module) -> Result<String, String> {
     module.verify().map_err(format_errors)?;
+    if !module.constructors.is_empty() {
+        return Err("C backend does not support GNU constructor functions".into());
+    }
+    if module
+        .values
+        .iter()
+        .any(|v| matches!(v.kind, ValueKind::Parameter { noalias: true, .. }))
+    {
+        return Err("C backend does not support noalias parameters".into());
+    }
+    if module.globals.iter().any(|g| g.cfstring_type().is_some()) {
+        return Err("C backend does not support CFSTR (TUIR C5d)".into());
+    }
     if module.types.contains(&Type::VaList) {
         return Err("C backend does not support va_list (TUIR C4c)".into());
+    }
+    if module.types.iter().any(|ty| matches!(ty, Type::Atomic(_)))
+        || module.functions.iter().flat_map(|f| &f.blocks).any(|b| {
+            b.instructions.iter().any(|instruction| {
+                matches!(
+                    instruction,
+                    Instruction::AtomicInit { .. }
+                        | Instruction::AtomicLoad { .. }
+                        | Instruction::AtomicStore { .. }
+                        | Instruction::AtomicRmw { .. }
+                        | Instruction::AtomicCmpXchg { .. }
+                )
+            })
+        })
+    {
+        return Err("C backend does not support atomic types or instructions (TUIR C5c)".into());
     }
     if module
         .globals
@@ -12,6 +41,20 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
         .any(|global| global.symbol().is_some() || global.extern_symbol().is_some())
     {
         return Err("C backend does not support relocatable symbol globals".into());
+    }
+    if module
+        .functions
+        .iter()
+        .any(|function| function.linkage == tuir::Linkage::Internal)
+    {
+        return Err("C backend does not support internal function definitions (TUIR C5b)".into());
+    }
+    if module
+        .functions
+        .iter()
+        .any(|function| function.linkage == tuir::Linkage::Weak)
+    {
+        return Err("C backend does not support weak function linkage".into());
     }
     if module.types.iter().any(|ty| matches!(ty, Type::Block(_)))
         || module.functions.iter().flat_map(|f| &f.blocks).any(|b| !b.params.is_empty())
@@ -97,9 +140,15 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
         }
         for instruction in function.blocks.iter().flat_map(|block| &block.instructions) {
             if let Instruction::Alloca {
-                result, element, ..
+                result,
+                element,
+                align,
+                ..
             } = instruction
             {
+                if align.is_some() {
+                    return Err("explicit stack alignment requires the TUIR LLVM backend".into());
+                }
                 writeln!(
                     out,
                     "  {} slot{result};\n  {} *v{result};",
@@ -140,6 +189,11 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                     Instruction::Alloca { result, .. } => {
                         writeln!(out, "  v{result} = &slot{result};").unwrap()
                     }
+                    Instruction::StackSave { .. }
+                    | Instruction::StackRestore { .. }
+                    | Instruction::ArrayAlloca { .. } => {
+                        return Err("dynamic stack operations require the TUIR LLVM backend".into());
+                    }
                     Instruction::IntConvert {
                         result,
                         value,
@@ -154,9 +208,21 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                         )
                         .unwrap();
                     }
+                    Instruction::Load { volatile: true, .. }
+                    | Instruction::Store { volatile: true, .. } => {
+                        return Err(
+                            "volatile memory operations require the TUIR LLVM backend".into()
+                        );
+                    }
                     Instruction::Load {
                         result, address, ..
                     } => writeln!(out, "  v{result} = *{};", operand(address)).unwrap(),
+                    Instruction::ArcLocal { .. } | Instruction::ArcSlot { .. } => {
+                        return Err("local ARC requires the TUIR LLVM backend".into())
+                    }
+                    Instruction::ArcField { .. } => {
+                        return Err("field ARC requires the TUIR LLVM backend".into());
+                    }
                     Instruction::Store { address, value, .. } => {
                         writeln!(out, "  *{} = {};", operand(address), operand(value)).unwrap()
                     }
@@ -174,9 +240,7 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                     | Instruction::FloatToBool { .. }
                     | Instruction::SizeOf { .. }
                     | Instruction::AlignOf { .. } => {
-                        return Err(
-                            "C backend does not support C1 scalar instructions".into()
-                        )
+                        return Err("C backend does not support C1 scalar instructions".into())
                     }
                     Instruction::GlobalAddress { .. } => {
                         return Err("C backend does not support global addresses".into())
@@ -193,7 +257,7 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                     Instruction::NullPointer { .. } => {
                         return Err("C backend does not support null pointer constants".into())
                     }
-                    Instruction::PtrCast { .. } => {
+                    Instruction::PtrCast { .. } | Instruction::PtrIntCast { .. } => {
                         return Err("C backend does not support pointer casts".into())
                     }
                     Instruction::PtrOffset { .. } => {
@@ -208,11 +272,26 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                     Instruction::CallIndirect { .. } => {
                         return Err("C backend does not support indirect calls".into())
                     }
+                    Instruction::InlineAsm { .. } => {
+                        return Err("C backend does not support TUIR inline assembly".into())
+                    }
                     Instruction::VaStart { .. }
                     | Instruction::VaArg { .. }
                     | Instruction::VaCopy { .. }
                     | Instruction::VaEnd { .. } => {
-                        return Err("C backend does not support va_list instructions (TUIR C4c)".into())
+                        return Err(
+                            "C backend does not support va_list instructions (TUIR C4c)".into()
+                        )
+                    }
+                    Instruction::AtomicInit { .. }
+                    | Instruction::AtomicLoad { .. }
+                    | Instruction::AtomicStore { .. }
+                    | Instruction::AtomicRmw { .. }
+                    | Instruction::AtomicCmpXchg { .. } => {
+                        return Err(
+                            "C backend does not support atomic types or instructions (TUIR C5c)"
+                                .into(),
+                        )
                     }
                     Instruction::Call {
                         result,
@@ -247,6 +326,9 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                     operand(condition)
                 )
                 .unwrap(),
+                Terminator::AsmGoto { .. } => {
+                    return Err("C backend does not support TUIR asm goto".into())
+                }
                 Terminator::Unreachable => out.push_str("  __builtin_unreachable();\n"),
             }
         }

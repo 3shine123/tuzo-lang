@@ -9,9 +9,9 @@
 //! an already-consumed name (comma-chain declarators, ivars, enum members) start
 //! at that name.
 
-use tuzo_cst::{CstDecl, CstDeclData, CstStmt, CstStmtData};
+use cst::{CstDecl, CstDeclData, CstStmt, CstStmtData};
 
-fn parse(src: &str) -> tuzo_cst::TranslationUnit {
+fn parse(src: &str) -> cst::TranslationUnit {
     let mut p = tuzo_parser::Parser::new(src);
     p.parse_translation_unit().expect("parse")
 }

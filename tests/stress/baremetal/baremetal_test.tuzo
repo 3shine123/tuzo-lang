@@ -256,7 +256,7 @@ static unsigned loopsum(int n) {
     // forward-declared class, never defined (pointer-only use)
     @class Ghost;
 
-@endnamespace
+@endns
 
 // ── generic monomorphization: Box over a C pointer type (top level —
 //    namespace-qualified generic receivers do not specialize) ──

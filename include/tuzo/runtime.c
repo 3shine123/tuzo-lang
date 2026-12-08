@@ -93,20 +93,20 @@ void tuzo_register_category_protocols(NPClass *cls, struct NPProtocol **protocol
 
 #ifdef __TUZO_FREESTANDING
 jmp_buf __tuzo_exception_buf;
-id      __tuzo_exception_value;
+tuzo_id_t      __tuzo_exception_value;
 #else
 __thread jmp_buf __tuzo_exception_buf;
-__thread id     __tuzo_exception_value;
+__thread tuzo_id_t     __tuzo_exception_value;
 #endif
 
 // ─── Checked-exception (Swift-scheme) error flag ──────────────────────────────
 
 #ifdef __TUZO_FREESTANDING
 int __tuzo_eh_flag;
-id   __tuzo_eh_val;
+tuzo_id_t   __tuzo_eh_val;
 #else
 __thread int __tuzo_eh_flag;
-__thread id   __tuzo_eh_val;
+__thread tuzo_id_t   __tuzo_eh_val;
 #endif
 
 int __tuzo_eh_isa(NPObject *obj, NPClass *cls) {
@@ -241,19 +241,19 @@ void tuzo_syncAutoCleanup(void *ptr) {
 
 // ─── Selectors ───────────────────────────────────────────────────────────────
 
-SEL sel_registerName(const char *name) {
+tuzo_SEL tuzo_sel_register_name(const char *name) {
     unsigned hash = 0x811C9DC5;
     for (const char *p = name; *p; p++) {
         hash ^= (unsigned char)*p;
         hash *= 0x01000193;
     }
-    SEL sel = { name, hash };
+    tuzo_SEL sel = { name, hash };
     return sel;
 }
 
 // ─── Type introspection ─────────────────────────────────────────────────────────
 
-BOOL tuzo_isKindOf(NPObject *obj, NPClass *cls) {
+int tuzo_isKindOf(NPObject *obj, NPClass *cls) {
     if (!obj || !cls) return 0;
     NPClass *isa = obj->isa;
     while (isa) {
@@ -265,7 +265,7 @@ BOOL tuzo_isKindOf(NPObject *obj, NPClass *cls) {
 
 /* Official ObjC spelling of isKindOf: (kept as a compatible alias).
  * Same isa-chain walk. */
-BOOL tuzo_isKindOfClass(NPObject *obj, NPClass *cls) {
+int tuzo_isKindOfClass(NPObject *obj, NPClass *cls) {
     return tuzo_isKindOf(obj, cls);
 }
 
@@ -280,7 +280,7 @@ struct tuzo_autoreleasepool {
 
 static __thread tuzo_autoreleasepool_t *current_pool = NULL;
 
-tuzo_autoreleasepool_t *tuzo_autoreleasepoolPush(void) {
+tuzo_autoreleasepool_t *tuzo_autoreleasepool_push(void) {
     tuzo_autoreleasepool_t *pool = calloc(1, sizeof(tuzo_autoreleasepool_t));
     if (!pool) return NULL;
     pool->next = current_pool;
@@ -288,7 +288,7 @@ tuzo_autoreleasepool_t *tuzo_autoreleasepoolPush(void) {
     return pool;
 }
 
-void tuzo_autoreleasepoolPop(tuzo_autoreleasepool_t *pool) {
+void tuzo_autoreleasepool_pop(tuzo_autoreleasepool_t *pool) {
     if (!pool) return;
     for (int i = 0; i < pool->count; i++) {
         tuzo_release(pool->objects[i]);
@@ -315,7 +315,12 @@ NPObject *tuzo_alloc(NPClass *cls) {
     if (obj) {
         obj->isa = cls;
         obj->retain_count = 1;
-        tuzo_run_init_chain(cls, obj);
+        for (NPClass *ancestor = cls; ancestor; ancestor = ancestor->superclass) {
+            if (ancestor->init_instance) {
+                tuzo_run_init_chain(cls, obj);
+                break;
+            }
+        }
     }
     return obj;
 }
@@ -394,7 +399,7 @@ void tuzo_release(NPObject *obj) {
         // Call dealloc so ivar cleanup runs. dealloc's `[super dealloc]` calls
         // the parent's dealloc directly (not tuzo_release), so no double-free.
         if (obj->isa && obj->isa->dealloc) {
-            obj->isa->dealloc(obj, (SEL){ .name = "dealloc", .hash = 0xD9929EB3 });
+            obj->isa->dealloc(obj, (tuzo_SEL){ .name = "dealloc", .hash = 0xD9929EB3 });
         }
         free(obj);
     }
@@ -478,7 +483,7 @@ typedef struct tuzo_coro {
     NPTask *wait_next;   /* link in that child's waiter list */
     NPTask *waiters;     /* tasks suspended on THIS task */
     int eh_flag;         /* saved checked-EH flag/value across a switch */
-    id eh_val;
+    tuzo_id_t eh_val;
     tuzo_autoreleasepool_t *pool; /* saved autorelease-pool stack top */
 } tuzo_coro;
 
@@ -558,9 +563,9 @@ static void coro_trampoline(void) {
     /* Each task gets its own scope: an implicit autorelease pool keeps
      * autoreleased temporaries from escaping into (or outliving) the
      * creator's stack-bound pool. */
-    tuzo_autoreleasepool_t *pool = tuzo_autoreleasepoolPush();
+    tuzo_autoreleasepool_t *pool = tuzo_autoreleasepool_push();
     if (t->entry) (void)t->entry(t);
-    tuzo_autoreleasepoolPop(pool);
+    tuzo_autoreleasepool_pop(pool);
     coro_finish(t);
 }
 
@@ -583,6 +588,7 @@ static void task_destroy(NPTask *t) {
         t->coro = NULL;
     }
 #endif
+    if (t->owns_self) tuzo_release(t->self_obj);
     if (t->frame) task_free_fn(t->frame);
     task_free_fn(t);
     if (task_live) task_live--;
@@ -599,6 +605,7 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
                        look failed (ASan/scribble exposed exactly that) */
     t->entry = entry;
     t->self_obj = self_obj;
+    t->owns_self = 0;
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
     t->parent = NULL;
@@ -606,6 +613,15 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->coro = NULL;
     t->queued = 0;  /* scheduler idempotency flag reads this before enqueue */
     return t;
+}
+
+NPTask *tuzo_task_create_owned_receiver(tuzo_task_entry_fn entry, NPObject *self_obj, size_t frame_size) {
+    NPTask *task = tuzo_task_create(entry, self_obj, frame_size);
+    if (task && self_obj) {
+        tuzo_retain(self_obj);
+        task->owns_self = 1;
+    }
+    return task;
 }
 
 int tuzo_task_resume(NPTask *task) {
@@ -623,7 +639,7 @@ int tuzo_task_resume(NPTask *task) {
     ucontext_t *previous_home = sched_home;
     sched_home = &home;
     int sched_eh_flag = __tuzo_eh_flag;
-    id sched_eh_val = __tuzo_eh_val;
+    tuzo_id_t sched_eh_val = __tuzo_eh_val;
     tuzo_autoreleasepool_t *sched_pool = current_pool;
     __tuzo_eh_flag = c->eh_flag;
     __tuzo_eh_val = c->eh_val;
@@ -851,7 +867,7 @@ void *tuzo_task_await(NPTask *task) {
      * so @finally does not fire on suspension (§9.4). */
     if (task->failed) {
         __tuzo_eh_flag = 1;
-        __tuzo_eh_val = (id)task->result;
+        __tuzo_eh_val = (tuzo_id_t)task->result;
         /* Re-raise with @throw's ownership contract: the in-flight
          * reference is an autorelease in the WAITING task's pool (which
          * drains after the @catch body ran), not the finished child's. */
@@ -925,7 +941,9 @@ tuzo_timer tuzo_sched_add_timer(uint64_t delay_ms, uint64_t period_ms,
 }
 
 void tuzo_sched_cancel_timer(tuzo_timer timer) {
-    if (!timer || !timer->valid) return;
+    if (!timer) return;
+    timer->period = 0;
+    if (!timer->valid) return;
     struct tuzo_timer_s **link = &timer_head;
     while (*link && *link != timer) link = &(*link)->next;
     if (*link) {
@@ -943,8 +961,7 @@ void tuzo_sched_poll(void) {
     if (!timer_clock) return;   /* no time source: nothing is ever due */
     uint64_t now = timer_clock();
     while (timer_head && timer_head->deadline <= now) {
-        /* detach BEFORE firing: the callback may add or cancel freely, and
-         * cancelling itself must be a no-op on the firing timer */
+        /* Detach before invoking the callback, which may cancel rearming. */
         struct tuzo_timer_s *t = timer_head;
         timer_head = t->next;
         t->next = NULL;
@@ -1091,23 +1108,53 @@ const char *tuzo_np_bin(unsigned long long value, int width, int precision,
     return out;
 }
 
-void NPPrint(const char *format, ...) {
+static const char *np_stdio_format(NPString *format) {
+    return format ? ((struct __tuzo_npstring_layout *)format)->_cstr : NULL;
+}
+
+void NPPrint(NPString *format, ...) {
+    const char *bytes = np_stdio_format(format);
     va_list args;
     va_start(args, format);
-    vfprintf(stdout, format ? format : "", args);
+    vfprintf(stdout, bytes ? bytes : "", args);
     va_end(args);
 }
 
-void NPPrintln(const char *format, ...) {
+void NPPrintln(NPString *format, ...) {
+    const char *bytes = np_stdio_format(format);
     va_list args;
     va_start(args, format);
-    vfprintf(stdout, format ? format : "", args);
+    vfprintf(stdout, bytes ? bytes : "", args);
     va_end(args);
     fputc('\n', stdout);
 }
 
-int NPInput(const char *format, ...) {
-    if (!format) return EOF;
+int NPInput(NPString *format, ...) {
+    const char *bytes = np_stdio_format(format);
+    if (!bytes) return EOF;
+    va_list args;
+    va_start(args, format);
+    int assigned = vfscanf(stdin, bytes, args);
+    va_end(args);
+    return assigned;
+}
+
+void __tuzo_NPPrintBytes(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    vfprintf(stdout, format, args);
+    va_end(args);
+}
+
+void __tuzo_NPPrintlnBytes(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    vfprintf(stdout, format, args);
+    va_end(args);
+    fputc('\n', stdout);
+}
+
+int __tuzo_NPInputBytes(const char *format, ...) {
     va_list args;
     va_start(args, format);
     int assigned = vfscanf(stdin, format, args);
@@ -1122,7 +1169,7 @@ int NPInput(const char *format, ...) {
 // compiled without KVC emission leave the field NULL and the walk continues
 // to the superclass. The getter itself is an ordinary static vtable dispatch,
 // so this is table-driven lookup, never reflection.
-id tuzo_kvc_value(id obj, const char *key) {
+tuzo_id_t tuzo_kvc_value(tuzo_id_t obj, const char *key) {
     if (!obj || !key) return NULL;
     // Every object (NPObject or tuzo_root) starts with the isa pointer.
     NPClass *cls = *(NPClass **)obj;

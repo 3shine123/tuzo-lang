@@ -17,7 +17,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 @namespace UI
     @interface HUD : NPObject {
@@ -34,7 +34,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 @using GamePlayer = Game::Player;
 @using UIHUD = UI::HUD;

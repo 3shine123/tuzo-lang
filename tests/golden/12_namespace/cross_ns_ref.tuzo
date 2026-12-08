@@ -17,7 +17,7 @@
         return self;
     }
     @end
-@endnamespace
+@endns
 
 @namespace UI
     @interface HUD : NPObject {}
@@ -29,7 +29,7 @@
         printf("[cross] Player health: %d\n", player->health);
     }
     @end
-@endnamespace
+@endns
 
 // @using inside main, NOT inside a namespace
 @using namespace Game;

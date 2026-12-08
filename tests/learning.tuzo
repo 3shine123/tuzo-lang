@@ -1,39 +1,28 @@
-/* std = c90 */
+/* std = c89 */
+#include <string.h>
 #include <stdio.h>
-#import <Foundation/Foundation.htu>
-#import <Foundation/NPBigInteger.htu>
-
-static NPBigInteger *even_product(int first, int last) {
-    if (last - first >= 64) {
-        int mid = first + (last - first) / 2;
-        NPBigInteger *left = even_product(first, mid);
-        if (!left) return nil;
-        NPBigInteger *right = even_product(mid + 1, last);
-        if (!right) return nil;
-        return [left integerByMultiplying:right];
-    }
-
-    uint32_t batch = 1;
-    NPBigInteger *product = [NPBigInteger integerWithLongLong:1];
-    if (!product) return nil;
-    for (int i = first; i <= last; i++) {
-        uint32_t factor = 2U * (uint32_t)i;
-        if (batch > UINT32_MAX / factor) {
-            if (![product multiplyInPlaceByUInt32:batch]) return nil;
-            batch = 1;
-        }
-        batch *= factor;
-    }
-    if (batch != 1 && ![product multiplyInPlaceByUInt32:batch]) return nil;
-    return product;
-}
 
 int main(void) {
-    int n = 0;
-    printf("请输入一个整数：");
-    NPInput("%?", &n);
-    NPBigInteger *product = even_product(1, n > 0 ? n / 2 : 0);
-    if (!product) return 1;
-    NPPrintln("1~n之间偶数的乘积：%@", product);
+    int i, j;       /*索引变量*/
+    int sum = 0;    /*总和*/
+
+    int arr[5][6] = {   /*5行6列的数组*/
+        {23, 56, 12, 89, 34, 67},
+        {45, 91, 8, 32, 76, 54},
+        {11, 63, 28, 95, 42, 17},
+        {84, 39, 71, 6, 58, 26},
+        {49, 15, 93, 37, 62, 20}
+    };
+
+    for (i = 0; i < 5; i++) {   /*行循环5次*/
+        for (j = 0; j < 6; j++) {   /*列循环6次**/
+            if (arr[i][j] % 2 == 0) {   /*如果符合偶数*/
+                sum += arr[i][j];       /*就加入sum*/
+            }
+        }
+    }
+
+    printf("sum: %d\n", sum);   /*最后打印出sum*/
+
     return 0;
 }

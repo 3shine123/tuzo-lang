@@ -373,7 +373,7 @@ struct SomaCore__Calculator {
     uint32_t retain_count;
     int total;
 };
-extern NPClass tuzo_SomaCore__Calculator_class;
+extern NPClass TUZO_CLASS_$_SomaCore__Calculator;
 extern void tuzo_meta_init(void);
 void soma_class_demo(void);
 void soma_instance_demo(struct SomaCore__Calculator *acc);
@@ -384,13 +384,13 @@ struct SomaCore__NPIoError {
     uint32_t retain_count;
     int code;
 };
-extern NPClass tuzo_SomaCore__NPIoError_class;
-void soma_exc_demo(id err);
+extern NPClass TUZO_CLASS_$_SomaCore__NPIoError;
+void soma_exc_demo(tuzo_id_t err);
 void soma_heap_demo(void);
 void soma_advanced_demo(void);
 void soma_kbd_demo(void);
 
-/* Runtime globals (tuzo___tuzo_root_class, __tuzo_exception_buf,
+/* Runtime globals (TUZO_CLASS_$_tuzo_root, __tuzo_exception_buf,
  * __tuzo_exception_value, memcpy) are provided by runtime_freestanding.c. */
 void kmain(void) {
     extern volatile uint32_t tick;
@@ -415,15 +415,15 @@ void kmain(void) {
 
     struct SomaCore__Calculator acc;
     memset(&acc, 0, sizeof(acc));
-    acc.isa = &tuzo_SomaCore__Calculator_class;   /* hand-built instance */
+    acc.isa = &TUZO_CLASS_$_SomaCore__Calculator;   /* hand-built instance */
     soma_instance_demo(&acc);
 
     /* @try/@catch/@finally on bare metal: throw a hand-built NPIoError */
     struct SomaCore__NPIoError err;
     memset(&err, 0, sizeof(err));
-    err.isa = &tuzo_SomaCore__NPIoError_class;
+    err.isa = &TUZO_CLASS_$_SomaCore__NPIoError;
     err.code = 42;
-    soma_exc_demo((id)&err);
+    soma_exc_demo((tuzo_id_t)&err);
 
     /* alloc+init via bump allocator: [[HeapCounter alloc] init] */
     soma_heap_demo();

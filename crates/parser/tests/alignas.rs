@@ -1,4 +1,4 @@
-use tuzo_cst::{CstDecl, CstDeclData, CstDeclKind};
+use cst::{CstDecl, CstDeclData, CstDeclKind};
 use tuzo_parser::Parser;
 
 fn parse(src: &str) -> Vec<CstDecl> {

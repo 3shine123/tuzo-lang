@@ -119,6 +119,6 @@
         + (void)quit;    /* asks the main loop to exit */
     @end
 
-@endnamespace /* @namespace LibUI */
+@endns /* @namespace LibUI */
 
 #endif /* LIBUI_NH */

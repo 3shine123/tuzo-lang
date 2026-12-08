@@ -1,9 +1,8 @@
 //! Tuzo + C23 grammar interop: the C23 spellings that used to be silently
 //! swallowed (unprefixed `alignas`/`alignof`, tag attributes on enums and
-//! structs, attributes on ivars) and the deliberate refusal to reinterpret the
-//! C `auto` storage class as C23 type inference.
+//! structs, attributes on ivars) and disambiguation of `auto` declarations.
 
-use tuzo_cst::{CstDecl, CstDeclData, CstDeclKind};
+use cst::{CstDecl, CstDeclData, CstDeclKind};
 use tuzo_parser::Parser;
 
 fn parse_c23(src: &str) -> (Vec<CstDecl>, Vec<String>) {
@@ -12,7 +11,7 @@ fn parse_c23(src: &str) -> (Vec<CstDecl>, Vec<String>) {
     let errors = parser
         .diagnostics()
         .iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message.clone())
         .collect();
     (unit.decls, errors)
@@ -55,12 +54,25 @@ fn unprefixed_alignas_stays_an_identifier_under_c17() {
 }
 
 #[test]
-fn c23_auto_inference_is_rejected_with_guidance() {
-    let (_, errors) = parse_c23("int main(void) { auto count = 5; return count; }");
-    assert!(
-        errors.iter().any(|e| e.contains("not supported")),
-        "{errors:?}"
+fn c23_auto_inference_reaches_the_shared_type_resolver() {
+    let decls = parse_ok("auto (count) = 5;");
+    let count = decls
+        .iter()
+        .find(|d| d.name.as_deref() == Some("count"))
+        .unwrap();
+    let CstDeclData::Variable {
+        var_type,
+        initializer,
+        ..
+    } = &count.data
+    else {
+        panic!("expected variable declaration");
+    };
+    assert_eq!(
+        var_type.as_deref().and_then(|t| t.name.as_deref()),
+        Some("auto")
     );
+    assert!(initializer.is_some());
 }
 
 #[test]

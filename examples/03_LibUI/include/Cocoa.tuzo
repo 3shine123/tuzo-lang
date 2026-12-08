@@ -6,10 +6,8 @@
  * `#if defined(__APPLE__)` (the tuzo preprocessor knows __APPLE__, so other
  * platforms compile an empty namespace).
  *
- * Why dlsym: tuzo's runtime exports its own `sel_registerName`, which
- * shadows libobjc's at link time; and the real objc_msgSend must be handed
- * the *registered* SEL pointer (the runtime uses the pointer value as the
- * cache key), not a name string. So we fetch both entry points from
+ * The bridge needs a selector pointer registered by libobjc. It fetches
+ * that API and objc_msgSend from
  * /usr/lib/libobjc.A.dylib once and call them through typed pointers — one
  * per calling shape we need (no args / long arg / char arg).
  * ───────────────────────────────────────────────────────────────────────── */
@@ -41,11 +39,11 @@
         nk_msgSendC = (void *(*)(void *, void *, char))send;
         nk_realSel  = (void *(*)(const char *))dlsym(objc, "sel_registerName");
     }
-    @interface NSApp : NPObject
+    @interface NPAppActivation : NPObject
         + (void)activateApp;
     @end
 
-    @implementation NSApp : NPObject
+    @implementation NPAppActivation : NPObject
     /* [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]
      * [NSApp activateIgnoringOtherApps:YES] */
     + (void)activateApp {
@@ -62,6 +60,6 @@
     }
     @end
 
-@endnamespace /* @namespace Cocoa */
+@endns /* @namespace Cocoa */
 
 #endif /* defined(__APPLE__) */

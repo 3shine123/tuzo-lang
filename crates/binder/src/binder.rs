@@ -1,5 +1,5 @@
-use tuzo_cst::*;
-use tuzo_symbol::symbol::*;
+use ::cst::*;
+use ::symbol::*;
 
 // Strip trailing `*` from a type expression, return (stripped, ptr_level)
 fn strip_ptr(fqn: &str) -> (String, usize) {
@@ -27,8 +27,11 @@ pub struct Binder {
     pub symtab: SymbolTable,
     pub current_class: Option<String>,
     pub has_error: bool,
+    pub has_for_in: bool,
     pub err_msg: String,
+    diagnostics: Vec<Diagnostic>,
     pub ns_prefix: String,
+    statement_decl_depth: usize,
 }
 
 impl Binder {
@@ -37,8 +40,11 @@ impl Binder {
             symtab,
             current_class: None,
             has_error: false,
+            has_for_in: false,
             err_msg: String::new(),
+            diagnostics: Vec::new(),
             ns_prefix: String::new(),
+            statement_decl_depth: 0,
         };
         // Register built-in implicit root class tuzo_root
         binder
@@ -54,9 +60,15 @@ impl Binder {
         &self.err_msg
     }
 
-    fn error(&mut self, line: usize, col: usize, msg: &str) {
+    pub fn diagnostics(&self) -> &[Diagnostic] {
+        &self.diagnostics
+    }
+
+    fn error(&mut self, line: usize, col: usize, msg: Message) {
         self.has_error = true;
-        let entry = format!("{}:{}: {}", line, col, msg);
+        let diagnostic = Diagnostic::new(Severity::Error, "", line, col, msg);
+        let entry = diagnostic.to_plain();
+        self.diagnostics.push(diagnostic);
         if self.err_msg.is_empty() {
             self.err_msg = entry;
         } else {
@@ -126,6 +138,9 @@ impl Binder {
     }
 
     fn bind_type(&mut self, ct: &mut CstType) {
+        if let Some(bound) = &mut ct.array_bound {
+            self.bind_expr(bound);
+        }
         if ct.prim == TypePrim::Named {
             if let Some(ref name) = ct.name.clone() {
                 let cls = self.symtab.find_class(name).or_else(|| {
@@ -401,10 +416,17 @@ impl Binder {
             }
             CstStmtData::ForIn {
                 var,
+                binding_type,
                 collection,
                 body,
+                ..
             } => {
-                self.bind_expr(var);
+                self.has_for_in = true;
+                if let Some(ty) = binding_type {
+                    self.bind_type(ty);
+                } else {
+                    self.bind_expr(var);
+                }
                 self.bind_expr(collection);
                 self.bind_stmt(body);
             }
@@ -463,7 +485,9 @@ impl Binder {
                 self.bind_stmt(body);
             }
             CstStmtData::Decl(ref mut d) => {
+                self.statement_decl_depth += 1;
                 self.bind_decl(d);
+                self.statement_decl_depth -= 1;
             }
             CstStmtData::Attributed { statement, .. } => {
                 if let Some(inner) = statement {
@@ -682,11 +706,27 @@ impl Binder {
                     self.error(
                         d.line,
                         d.column,
-                        &format!("cannot find class '{}' for @implementation", cls_name),
+                        i18n::cannot_find_class(cls_name),
                     );
                     return;
                 }
+                if let CstDeclData::Class { ivars, .. } = &d.data {
+                    if let Some(symbol) =
+                        self.symtab.global.symbols.iter_mut().find(|symbol| {
+                            symbol.name == cls_name && symbol.kind == SymbolKind::Class
+                        })
+                    {
+                        if let SymbolData::Class { ivars: names, .. } = &mut symbol.data {
+                            names.extend(ivars.iter().filter_map(|ivar| ivar.name.clone()));
+                        }
+                    }
+                }
                 self.current_class = Some(cls_name);
+                if let CstDeclData::Class { ivars, .. } = &mut d.data {
+                    for ivar in ivars {
+                        self.bind_decl(ivar);
+                    }
+                }
 
                 let mut mcount = 0;
                 if let CstDeclData::Class { ref methods, .. } = d.data {
@@ -837,9 +877,14 @@ impl Binder {
                 } = d.data
                 {
                     for (i, member) in members.iter().enumerate() {
-                        if self.symtab.lookup(member).is_none() {
+                        let name = if self.statement_decl_depth == 0 {
+                            self.decl_name(member)
+                        } else {
+                            member.clone()
+                        };
+                        if self.symtab.lookup(&name).is_none() {
                             self.symtab
-                                .declare(Symbol::new(SymbolKind::Variable, member));
+                                .declare(Symbol::new(SymbolKind::Variable, &name));
                         }
                         if i < values.len() {
                             self.bind_expr(&mut values[i]);
@@ -1077,7 +1122,12 @@ impl Binder {
             }
 
             CstDeclKind::Using => {
-                if let CstDeclData::Using { ref fqn, ref alias } = d.data {
+                if let CstDeclData::Using {
+                    ref fqn,
+                    ref alias,
+                    ref target_type,
+                } = d.data
+                {
                     let line = d.line;
                     let col = d.column;
                     // Determine the short name that will become visible.
@@ -1094,10 +1144,7 @@ impl Binder {
                             self.error(
                                 line,
                                 col,
-                                &format!(
-                                    "ambiguous import: '{}' imported from both '{}' and '{}'",
-                                    sname, existing.fqn, fqn
-                                ),
+                                i18n::ambiguous_import(sname, &existing.fqn, fqn),
                             );
                             return;
                         }
@@ -1109,7 +1156,7 @@ impl Binder {
                             self.error(
                                 line,
                                 col,
-                                &format!("'{}' conflicts with an existing symbol", sname),
+                                i18n::name_conflict(sname),
                             );
                             return;
                         }
@@ -1124,21 +1171,27 @@ impl Binder {
                             || self.symtab.find_class(&base_name).is_some()
                             || self.symtab.find_protocol(&base_name).is_some()
                         {
-                            self.symtab.add_using(&base_fqn, a, ptr_level, false);
+                            self.symtab.add_using(
+                                &base_fqn,
+                                a,
+                                ptr_level,
+                                false,
+                                target_type.clone(),
+                            );
                         }
                     } else if fqn.contains("::") {
                         let short = fqn.rsplit("::").next().unwrap_or(fqn);
                         if self.symtab.find_class(fqn).is_some()
                             || self.symtab.find_protocol(fqn).is_some()
                         {
-                            self.symtab.add_using(fqn, short, 0, false);
+                            self.symtab.add_using(fqn, short, 0, false, None);
                         } else {
                             // @using namespace Engine::Physics; — register as namespace prefix
-                            self.symtab.add_using(fqn, fqn, 0, true);
+                            self.symtab.add_using(fqn, fqn, 0, true, None);
                         }
                     } else {
                         // @using namespace Render; — register as namespace prefix
-                        self.symtab.add_using(fqn, fqn, 0, true);
+                        self.symtab.add_using(fqn, fqn, 0, true, None);
                     }
                 }
             }

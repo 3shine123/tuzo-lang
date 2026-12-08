@@ -9,7 +9,7 @@
 - 普通转换（`%d`、`%15s`、`%*d`、`%%` …）原样保留；
 - C23 的 `%b` / `%B` 降级为 `%s` + `tuzo_np_bin()`（见下方「二进制输出」）。
 
-格式串必须是 C 字符串字面量（`"..."`，不是 `@"..."`）：所有推导都发生在编译期。
+格式串类型是 `NPString *`。`@"..."` 字面量在编译期完成格式推导，直接传给运行时的字节串入口。通过变量传入的格式串使用 libc 的常规转换。
 
 | 文件 | 期望 |
 |------|------|
@@ -24,9 +24,9 @@
 ## 展开结果（`-rewrite-tuzo` 可见）
 
 ```c
-NPPrintln("int=%d d=%g bool=%s char=%c s=%s color=%d",
-          42, 2.5, ok ? "true" : "false", 'Z', "tuzo", c);
-NPInput("%*s %d %hd %lf %c %15s %d", &n, &sh, &d, &ch, word, (int *)&c);
+__tuzo_NPPrintlnBytes("int=%d d=%g bool=%s char=%c s=%s color=%d",
+                      42, 2.5, ok ? "true" : "false", 'Z', "tuzo", c);
+__tuzo_NPInputBytes("%*s %d %hd %lf %c %15s %d", &n, &sh, &d, &ch, word, (int *)&c);
 ```
 
 宽度、精度、动态宽度只替换转换字符：`[%5?] [%-8?] [%.3?] [%*?]` →
@@ -38,10 +38,12 @@ C23 给 `printf` 增加了 `%b`/`%B`，但 libc 实现并不齐：glibc 2.35+ �
 **macOS libc 不支持**（`printf("%b", 5u)` 会原样输出 `b`）。所以 Tuzo 不把
 `%b` 直接交给 libc，而是在编译期降级：
 
+```tuzo
+NPPrintln(@"bin [%b] [%#B] [%08b] [%.*b]", 37u, 37u, 37u, 6, 5u);
+```
+
 ```c
-NPPrintln("bin [%b] [%#B] [%08b] [%.*b]", 37u, 37u, 37u, 6, 5u);
-// ->
-NPPrintln("bin [%s] [%s] [%s] [%s]",
+__tuzo_NPPrintlnBytes("bin [%s] [%s] [%s] [%s]",
           tuzo_np_bin((unsigned long long)(unsigned int)37U, 0, -1, 0, 0),
           tuzo_np_bin((unsigned long long)(unsigned int)37U, 0, -1, 1, 1),
           tuzo_np_bin((unsigned long long)(unsigned int)37U, 8, -1, 4, 0),

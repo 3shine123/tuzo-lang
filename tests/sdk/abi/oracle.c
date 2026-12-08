@@ -1,16 +1,29 @@
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <CoreGraphics/CGAffineTransform.h>
 
 _Static_assert(sizeof(struct stat) > 16, "struct stat must exercise indirect ABI");
 
 #ifdef SDK_MIXED_ABI
+extern int sdk_format(char *buffer, size_t capacity, const char *format, ...);
 extern ldiv_t sdk_quotient(ldiv_t operands);
 extern struct stat sdk_resize_stat(struct stat value, off_t delta);
 extern CGPoint sdk_transform_point(CGPoint point, CGFloat scale);
 extern CGRect sdk_transform_rect(CGRect rect, CGAffineTransform transform);
+extern CGRect sdk_call_rect(CGRect (*apply)(CGRect, CGAffineTransform),
+                            CGRect rect, CGAffineTransform transform);
 #else
+static int sdk_format(char *buffer, size_t capacity, const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int result = vsnprintf(buffer, capacity, format, args);
+    va_end(args);
+    return result;
+}
+
 static ldiv_t sdk_quotient(ldiv_t operands) {
     return ldiv(operands.quot, operands.rem);
 }
@@ -26,7 +39,19 @@ static CGPoint sdk_transform_point(CGPoint point, CGFloat scale) {
 static CGRect sdk_transform_rect(CGRect rect, CGAffineTransform transform) {
     return CGRectApplyAffineTransform(rect, transform);
 }
+
+static CGRect sdk_call_rect(CGRect (*apply)(CGRect, CGAffineTransform),
+                            CGRect rect, CGAffineTransform transform) {
+    return apply(rect, transform);
+}
 #endif
+
+static CGRect clang_transform_rect(CGRect rect, CGAffineTransform transform) {
+    CGRect bounds = CGRectApplyAffineTransform(rect, transform);
+    bounds.origin.x += 0.5;
+    bounds.size.height += 1.0;
+    return bounds;
+}
 
 static int check_stat(void) {
     const struct stat input = {
@@ -90,5 +115,21 @@ int main(void) {
         bounds.size.width != 4.5 || bounds.size.height != 8.0)
         return 1;
     puts("CGRect ABI ok");
+    CGRect callback_bounds = sdk_call_rect(clang_transform_rect, rect, transform);
+    if (callback_bounds.origin.x != 10.0 || callback_bounds.origin.y != -2.0 ||
+        callback_bounds.size.width != 4.5 || callback_bounds.size.height != 9.0)
+        return 1;
+    puts("CGRect callback ABI ok");
+    char buffer[32];
+    short count = -17;
+    float amount = 2.25f;
+    const char *label = "sdk";
+    int length = sdk_format(buffer, sizeof buffer, "%d %.2f %s", count, amount, label);
+    if (length != 12 || strcmp(buffer, "-17 2.25 sdk") != 0)
+        return 1;
+    length = sdk_format(buffer, 5, "%d %.2f %s", count, amount, label);
+    if (length != 12 || strcmp(buffer, "-17 ") != 0)
+        return 1;
+    puts("va_list ABI ok");
     return 0;
 }

@@ -17,7 +17,7 @@
 // Falls back to fgets when stdin is not a terminal (piped input)
 static int read_line(char *buf, int size) {
     if (!isatty(STDIN_FILENO)) {
-        if (!fgets(buf, size, stdin)) return 0;
+        if (!fgets(buf, size, stdin)) return -1;
         int len = (int)strlen(buf);
         while (len > 0 && (buf[len-1] == '\n' || buf[len-1] == '\r')) buf[--len] = '\0';
         return len;
@@ -322,7 +322,7 @@ static int read_line(char *buf, int size) {
         }
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 // ============================================================================
 // Parser — C helpers + implementation
@@ -511,7 +511,7 @@ static int read_line(char *buf, int size) {
         }
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 // ============================================================================
 // Category + Editor
@@ -590,7 +590,7 @@ static int read_line(char *buf, int size) {
         if (strcmp(name, "sel")   == 0) return @selector(cmdSels);
         if (strcmp(name, "help")  == 0) return @selector(cmdHelp);
         if (strcmp(name, "quit")  == 0) return @selector(cmdQuit);
-        return sel_registerName("");
+        return tuzo_sel_register_name("");
     }
 
     @implementation Editor
@@ -860,8 +860,8 @@ static int read_line(char *buf, int size) {
             };
             for (int i = 0; i < 9; i++)
                 printf("  SEL{name=\"%s\", hash=%u}\n", sa[i].name, sa[i].hash);
-            SEL c = sel_registerName("onValueChanged:");
-            printf("  sel_registerName: {name=\"%s\", hash=%u}\n", c.name, c.hash);
+            SEL c = tuzo_sel_register_name("onValueChanged:");
+            printf("  tuzo_sel_register_name: {name=\"%s\", hash=%u}\n", c.name, c.hash);
         }
 
         - (void)cmdHelp {
@@ -875,7 +875,7 @@ static int read_line(char *buf, int size) {
         - (void)cmdQuit { printf("  Bye!\n"); _running = NO; }
     @end
 
-@endnamespace // @namespace JSON
+@endns // @namespace JSON
 
 // ============================================================================
 // 泛型 Buffer<T>
@@ -918,13 +918,13 @@ int main(int argc, const char *argv[]) {
         printf("  Block — enumeration callback\n");
         printf("  @public weak — Watcher zeroing\n");
         printf("  instancetype — init return types\n");
-        printf("  sel_registerName — runtime API\n");
+        printf("  tuzo_sel_register_name — runtime API\n");
         printf("  Manual MRC — retain/release/dealloc\n\n");
 
-        // ── Part 1: @selector + sel_registerName ──
-        printf("─── 1. @selector + sel_registerName ───\n");
+        // ── Part 1: @selector + tuzo_sel_register_name ──
+        printf("─── 1. @selector + tuzo_sel_register_name ───\n");
         SEL a = @selector(init);
-        SEL b = sel_registerName("init");
+        SEL b = tuzo_sel_register_name("init");
         printf("  selA: {name=\"%s\", hash=%u}\n", a.name, a.hash);
         printf("  selB: {name=\"%s\", hash=%u}\n", b.name, b.hash);
         printf("  Match: %s\n\n", a.hash == b.hash ? "YES" : "NO");

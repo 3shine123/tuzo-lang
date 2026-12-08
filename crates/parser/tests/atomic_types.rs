@@ -1,7 +1,7 @@
-use tuzo_cst::{CstDeclData, CstStmtData};
+use cst::{CstDeclData, CstStmtData};
 use tuzo_parser::Parser;
 
-fn local_types(src: &str) -> Vec<(String, tuzo_cst::CstType)> {
+fn local_types(src: &str) -> Vec<(String, cst::CstType)> {
     let mut parser = Parser::new(src);
     let unit = parser.parse_translation_unit().expect("translation unit");
     assert!(!parser.has_error(), "{}", parser.last_error());
@@ -45,7 +45,7 @@ fn atomic_specifier_keeps_array_value_type() {
     assert_eq!(value.array_size, 3);
     assert_eq!(
         value.subtype.as_ref().map(|ty| ty.prim),
-        Some(tuzo_cst::TypePrim::Int)
+        Some(cst::TypePrim::Int)
     );
 }
 
@@ -59,7 +59,7 @@ fn atomic_function_type_keeps_function_declarator_shape() {
     assert!(!function.is_fn_ptr);
     assert_eq!(
         function.subtype.as_ref().map(|ty| ty.prim),
-        Some(tuzo_cst::TypePrim::Int)
+        Some(cst::TypePrim::Int)
     );
 }
 
@@ -75,7 +75,7 @@ fn atomic_specifier_and_qualifier_keep_distinct_type_layers() {
     assert!(!a.is_atomic);
     assert_eq!(
         a.subtype.as_ref().map(|ty| ty.prim),
-        Some(tuzo_cst::TypePrim::Int)
+        Some(cst::TypePrim::Int)
     );
 
     let b = &types[1].1;
@@ -104,6 +104,6 @@ fn atomic_specifier_and_qualifier_keep_distinct_type_layers() {
     assert!(atomic_pointee.is_atomic_type);
     assert_eq!(
         atomic_pointee.subtype.as_ref().map(|ty| ty.prim),
-        Some(tuzo_cst::TypePrim::Int)
+        Some(cst::TypePrim::Int)
     );
 }

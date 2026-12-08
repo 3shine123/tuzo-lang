@@ -1,0 +1,48 @@
+#import <Foundation/NPStride.htu>
+
+@implementation NPStride
+
++ (NPStride *)from:(long long)start to:(long long)end by:(long long)step {
+    return [self strideFrom:start end:end by:step inclusive:NO];
+}
+
++ (NPStride *)from:(long long)start through:(long long)end by:(long long)step {
+    return [self strideFrom:start end:end by:step inclusive:YES];
+}
+
++ (NPStride *)strideFrom:(long long)start end:(long long)end by:(long long)step inclusive:(BOOL)inclusive {
+    @noarc {
+        NPStride *stride = [[self alloc] init];
+        if (!stride) return nil;
+        stride->_start = start;
+        stride->_step = step;
+        stride->_empty = step == 0 || (step > 0 && start > end) || (step < 0 && start < end)
+            || (!inclusive && start == end);
+        if (!stride->_empty) {
+            unsigned long long distance = step > 0
+                ? (unsigned long long)end - (unsigned long long)start
+                : (unsigned long long)start - (unsigned long long)end;
+            unsigned long long magnitude = step > 0
+                ? (unsigned long long)step
+                : 0ULL - (unsigned long long)step;
+            stride->_lastIndex = (distance - (inclusive ? 0 : 1)) / magnitude;
+        }
+        return [stride autorelease];
+    }
+}
+
+- (BOOL)strideHasIndex:(unsigned long long)index {
+    return !_empty && index <= _lastIndex;
+}
+
+- (long long)longLongAtIndex:(unsigned long long)index {
+    unsigned long long bits = (unsigned long long)_start + index * (unsigned long long)_step;
+    if (bits <= (~0ULL >> 1)) return (long long)bits;
+    return -1 - (long long)~bits;
+}
+
+- (NPNumber *)strideObjectAtIndex:(unsigned long long)index {
+    return [NPNumber numberWithLongLong:[self longLongAtIndex:index]];
+}
+
+@end

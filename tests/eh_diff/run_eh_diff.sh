@@ -47,7 +47,7 @@ for np in *.tuzo; do
     "$bin" 2>"$WORK/$stem.objc.out"; objc_rc=$?
 
     # tuzo 侧:run 模式(与用户路径一致),捕获合并输出
-    "$TUZOC" run "$np" $EH_FLAG >"$WORK/$stem.tuzo.all" 2>&1; tuzo_rc=$?
+    "$TUZOC" -pipeline legacy run "$np" $EH_FLAG >"$WORK/$stem.tuzo.all" 2>&1; tuzo_rc=$?
     # 只取程序 stderr(NPLog 走 stderr;tuzoc 自身的 stdout/警告已在 all 里,按需剔除)
     # tuzoc 自身的诊断一律带 ANSI 前缀(`\x1b[1;31merror:` / `\x1b[1;33mwarning:`,见各
     # crate 的 eprintln 配色),且 tuzoc 不做 isatty/NO_COLOR 判断,重定向下照发;而程序

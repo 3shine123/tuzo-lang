@@ -3,10 +3,10 @@
 // than rot unnoticed. Mark intentional exceptions with #[allow(dead_code)]
 // and a comment saying who will use it.
 #![deny(dead_code)]
+use ::ast::*;
+use ::symbol::*;
+use cst::{CstParam, Diagnostic, Nullability, Severity, TagKind, TypePrim};
 use std::collections::HashMap;
-use tuzo_ast::ast::*;
-use tuzo_cst::{CstParam, Diagnostic, Nullability, Severity, TagKind, TypePrim};
-use tuzo_symbol::*;
 
 /// What kind of value a printf-style conversion consumes. Module-level so
 /// the `Checker` format helpers can return it.
@@ -38,7 +38,7 @@ enum FormatArgKind {
 #[derive(Debug, Clone)]
 pub struct LocalUse {
     pub name: String,
-    pub name_span: Option<tuzo_cst::SourceSpan>,
+    pub name_span: Option<cst::SourceSpan>,
     pub line: usize,
     pub col: usize,
     pub end_col: usize,
@@ -100,7 +100,11 @@ pub struct Checker {
     /// Legacy warning strings, kept for existing consumers; rendered from
     /// `diagnostics` on write.
     pub warnings: Vec<String>,
-    pub scope_vars: Vec<Vec<(String, AstType)>>,
+    /// Lexical variable bindings: `(name, type, is_register)`. The register
+    /// flag belongs to the BINDING, not the name: shadowing a register object
+    /// with an ordinary one (or the reverse) must resolve to the innermost
+    /// declaration, exactly as C does.
+    pub scope_vars: Vec<Vec<(String, AstType, bool)>>,
     /// `-Wall` gate for the unused family — tuzoc's OWN flag, never forwarded
     /// to the backend: clang compiles generated C, whose synthesized locals
     /// Phase 0 deliberately cleaned of warnings, so the backend can never give
@@ -165,9 +169,10 @@ pub struct Checker {
     /// for generic signature substitution: a specialized receiver's type_args
     /// replace Param (T) positions so the send's result type is the element
     /// type, not erased `id`.
+    method_returns_by_class: HashMap<(String, String, bool), AstType>,
     pub method_returns: HashMap<String, Option<AstType>>,
     /// Translates flattened inline-buffer lines back to (file, source line).
-    pub source_map: Option<tuzo_cst::source_map::SourceMap>,
+    pub source_map: Option<cst::source_map::SourceMap>,
     /// Function name → param types (from AST function declarations).
     pub function_params: HashMap<String, Vec<Option<AstType>>>,
     /// Same parameters **after C parameter adjustment** (C17 6.7.6.3p7):
@@ -252,6 +257,7 @@ pub struct Checker {
     /// typedef-named struct is invisible to the `==` rewrite and C rejects
     /// the comparison. Populated in `check()`'s first pass.
     pub struct_alias_tags: HashMap<String, String>,
+    aggregate_field_scopes: Vec<HashMap<(bool, String), HashMap<String, AstType>>>,
     /// Typedef alias → the block type it names. A variable declared
     /// `MySink sink = ...;` carries only the alias name in its type node, so
     /// the block signature (params + their annotations) is unreachable without
@@ -346,7 +352,7 @@ pub struct Checker {
     /// editor uses these spans to draw the `*` the declarator would need
     /// (`autotype *p = …`). A block's declarator marker is `^`, never `*`, so
     /// block deductions are not recorded.
-    pub autotype_pointer_spans: Vec<tuzo_cst::SourceSpan>,
+    pub autotype_pointer_spans: Vec<cst::SourceSpan>,
 }
 
 /// The C17 library function surface, curated from the library clause (clang
@@ -972,6 +978,7 @@ impl Checker {
             method_params: HashMap::new(),
             method_params_by_class: HashMap::new(),
             method_param_decls: HashMap::new(),
+            method_returns_by_class: HashMap::new(),
             method_returns: HashMap::new(),
             function_params: HashMap::new(),
             function_designator_params: HashMap::new(),
@@ -988,6 +995,7 @@ impl Checker {
             shadowed_locals: Vec::new(),
             struct_eq_tags: Vec::new(),
             struct_alias_tags: HashMap::new(),
+            aggregate_field_scopes: vec![HashMap::new()],
             typedef_blocks: HashMap::new(),
             typedef_alias_types: HashMap::new(),
             ivar_types: HashMap::new(),
@@ -1040,14 +1048,14 @@ impl Checker {
             .collect()
     }
 
-    fn check_error(&mut self, line: usize, col: usize, msg: &str) {
+    fn check_error(&mut self, line: usize, col: usize, msg: impl Into<cst::Message>) {
         self.record(Severity::Error, line, col, None, msg);
     }
 
     /// Span-aware entry point: `end_col` is the exclusive end of the
     /// annotated range on the same line (`None` = single caret). Call sites
     /// graduate to this one as spans are threaded through (span-widening work).
-    fn check_error_span(&mut self, line: usize, col: usize, end_col: Option<usize>, msg: &str) {
+    fn check_error_span(&mut self, line: usize, col: usize, end_col: Option<usize>, msg: impl Into<cst::Message>) {
         self.record(Severity::Error, line, col, end_col, msg);
     }
 
@@ -1073,13 +1081,13 @@ impl Checker {
         col: usize,
         end_line: usize,
         end_col: usize,
-        msg: &str,
+        msg: impl Into<cst::Message>,
     ) {
         let end = Self::span_end(line, col, end_line, end_col);
         self.check_error_span(line, col, end, msg);
     }
 
-    fn check_warning(&mut self, line: usize, col: usize, msg: &str) {
+    fn check_warning(&mut self, line: usize, col: usize, msg: impl Into<cst::Message>) {
         self.record(Severity::Warning, line, col, None, msg);
     }
 
@@ -1091,7 +1099,7 @@ impl Checker {
         col: usize,
         end_line: usize,
         end_col: usize,
-        msg: &str,
+        msg: impl Into<cst::Message>,
     ) {
         let end = Self::span_end(line, col, end_line, end_col);
         self.record(Severity::Warning, line, col, end, msg);
@@ -1147,7 +1155,7 @@ impl Checker {
         line: usize,
         col: usize,
         end_col: usize,
-        span: Option<tuzo_cst::SourceSpan>,
+        span: Option<cst::SourceSpan>,
     ) {
         self.note_local_decl(name, line, col, end_col, false);
         if let Some(local) = self.local_uses.last_mut().and_then(|f| f.last_mut()) {
@@ -1611,14 +1619,10 @@ impl Checker {
         line: usize,
         col: usize,
         end_col: Option<usize>,
-        msg: &str,
+        msg: impl Into<cst::Message>,
     ) {
         let (file, real_line) = self.resolve_line(line);
-        let mut d = match severity {
-            Severity::Error => Diagnostic::error(file, real_line, col, msg),
-            Severity::Warning => Diagnostic::warning(file, real_line, col, msg),
-            Severity::Note => Diagnostic::note(file, real_line, col, msg),
-        };
+        let mut d = Diagnostic::new(severity, file, real_line, col, msg);
         d.end_col = end_col;
         self.diagnostics.push(d.clone());
         if severity == Severity::Error {
@@ -1924,6 +1928,30 @@ impl Checker {
                 Some(s) => cur = s,
                 None => return None,
             }
+        }
+        None
+    }
+
+    fn method_return_for_receiver(
+        &self,
+        class_name: &str,
+        selector: &str,
+        is_class_method: bool,
+    ) -> Option<&AstType> {
+        let mut key = (class_name.to_owned(), selector.to_owned(), is_class_method);
+        for _ in 0..32 {
+            if let Some(ty) = self.method_returns_by_class.get(&key) {
+                return Some(ty);
+            }
+            let class = self.symtab.as_ref()?.find_class(&key.0)?;
+            let SymbolData::Class {
+                superclass: Some(parent),
+                ..
+            } = &class.data
+            else {
+                return None;
+            };
+            key.0.clone_from(parent);
         }
         None
     }
@@ -2460,6 +2488,61 @@ impl Checker {
             );
             return;
         }
+        if name == "__builtin_unreachable" {
+            if arg_count != 0 {
+                self.check_error_over(
+                    e.line,
+                    e.col,
+                    e.end_line,
+                    e.end_col,
+                    "`__builtin_unreachable` requires no arguments",
+                );
+            }
+            return;
+        }
+        if name == "__builtin_expect" {
+            if arg_count != 2 {
+                self.check_error_over(
+                    e.line,
+                    e.col,
+                    e.end_line,
+                    e.end_col,
+                    "`__builtin_expect` requires exactly two arguments",
+                );
+                return;
+            }
+            for (index, arg) in args.iter().enumerate() {
+                let mut operand = arg;
+                while let AstExprData::Paren(inner) = &operand.data {
+                    operand = inner;
+                }
+                let ty = match &operand.data {
+                    AstExprData::FuncCall {
+                        name, callee: None, ..
+                    } => self
+                        .function_returns
+                        .get(name)
+                        .and_then(Option::as_ref)
+                        .or(arg.expr_type.as_deref()),
+                    AstExprData::VarRef { .. }
+                    | AstExprData::Cast { .. }
+                    | AstExprData::String(_)
+                    | AstExprData::AtString(_)
+                    | AstExprData::Unary { op: 4, .. } => arg.expr_type.as_deref(),
+                    // The loose typer can preserve pointer types through dereference or negation.
+                    _ => None,
+                };
+                if operand.kind == AstExprKind::Nullptr
+                    || ty.is_some_and(|ty| self.expect_arg_incompatible(ty))
+                {
+                    self.check_error_over(
+                        arg.line, arg.col, arg.end_line, arg.end_col,
+                        &format!("argument {} to `__builtin_expect` is incompatible with parameter type 'long'", index + 1),
+                    );
+                }
+            }
+            return;
+        }
         let Some(expected_types) = self.function_params.get(&name).cloned() else {
             // Lowered runtime calls and known C-library functions cannot hide
             // reads of caller locals the way an opaque user macro can.
@@ -2489,6 +2572,15 @@ impl Checker {
             if name.starts_with("__") || name.starts_with("tuzo_") || name.starts_with('&') {
                 return; // compiler-internal namespace, never diagnose
             }
+            // C11 atomics are object-like macros in <stdatomic.h>, so the AST
+            // sees a call to an unresolved name. The TUIR builder names the
+            // capability (`atomic_*` / `_Atomic`, C5a) rather than treating it
+            // as an external function.
+            if name.starts_with("atomic_")
+                && self.included_c_headers.iter().any(|h| h == "stdatomic.h")
+            {
+                return;
+            }
             if let Some(ref st) = self.symtab {
                 if st.lookup(&name).is_some() {
                     return;
@@ -2511,9 +2603,7 @@ impl Checker {
             if self.has_quoted_c_include || Self::c_stdlib_declares(self, &name) {
                 return;
             }
-            self.check_error(e.line, e.col, &format!(
-                "call to undeclared function '{}'; ISO C99 and later do not support implicit function declarations",
-                name));
+            self.check_error(e.line, e.col, cst::i18n::undeclared_function_call(&name));
             return;
         };
         if *self.function_variadic.get(&name).unwrap_or(&false) {
@@ -2579,23 +2669,103 @@ impl Checker {
                     arg.col,
                     arg.end_line,
                     arg.end_col,
-                    &format!(
-                        "passing 'nullptr_t' to parameter of incompatible type '{}'",
-                        Self::type_display(pt)
-                    ),
+                    cst::i18n::pass_incompatible_nullptr(Self::type_display(pt)),
                 );
             }
         }
     }
 
-    /// Deep call-family walk for clone-evaluated subtrees. The assignment
-    /// hook evaluates clones of target/value with the post-inner hooks
-    /// suppressed (double-reporting guard), which silently exempted every
-    /// call nested inside an assignment value — `part = va_arg(ap, T)` was
-    /// fine but `r = wrap(one_arg(1))` never saw its arity check. This walk
-    /// fires check_call_family once per FuncCall node in the subtree; it must
-    /// only be called on nodes whose REAL counterparts are never visited
-    /// outside the clone (assignment target/value chains).
+    fn expect_arg_incompatible(&self, ty: &AstType) -> bool {
+        let mut ty = ty;
+        let mut aliases = std::collections::HashSet::new();
+        loop {
+            if ty.is_pointer
+                || ty.is_array
+                || ty.is_fn_ptr
+                || ty.is_function_type
+                || ty.is_block
+                || ty.is_nullptr_t
+                || matches!(ty.prim, TypePrim::Void | TypePrim::Id)
+            {
+                return true;
+            }
+            if ty.is_struct {
+                return ty.tag == TagKind::Struct || ty.tag == TagKind::Union;
+            }
+            let Some(alias) = ty.name.as_deref().filter(|_| ty.prim == TypePrim::Named) else {
+                return false;
+            };
+            let Some(underlying) = self.typedef_alias_types.get(alias) else {
+                return false;
+            };
+            if !aliases.insert(alias) {
+                return false;
+            }
+            ty = underlying;
+        }
+    }
+
+    // The unevaluated operand is not visited by the ordinary call checks.
+    fn check_builtin_calls_in_sizeof(&mut self, e: &AstExpr) {
+        if matches!(&e.data, AstExprData::FuncCall { name, callee: None, .. }
+            if matches!(name.as_str(), "__builtin_expect" | "__builtin_unreachable"))
+        {
+            let mut checked = e.clone();
+            self.in_clone_eval += 1;
+            self.check_expr(&mut checked);
+            self.in_clone_eval -= 1;
+            self.check_call_family(&checked);
+        }
+        match &e.data {
+            AstExprData::Unary { operand, .. }
+            | AstExprData::Paren(operand)
+            | AstExprData::Cast { expr: operand, .. }
+            | AstExprData::Sizeof {
+                expr: Some(operand),
+                ..
+            } => {
+                self.check_builtin_calls_in_sizeof(operand);
+            }
+            AstExprData::Binary { left, right, .. } => {
+                self.check_builtin_calls_in_sizeof(left);
+                self.check_builtin_calls_in_sizeof(right);
+            }
+            AstExprData::Ternary { cond, then, else_ } => {
+                self.check_builtin_calls_in_sizeof(cond);
+                self.check_builtin_calls_in_sizeof(then);
+                self.check_builtin_calls_in_sizeof(else_);
+            }
+            AstExprData::Comma(exprs) => {
+                for expr in exprs {
+                    self.check_builtin_calls_in_sizeof(expr);
+                }
+            }
+            AstExprData::Subscript { object, key } => {
+                self.check_builtin_calls_in_sizeof(object);
+                self.check_builtin_calls_in_sizeof(key);
+            }
+            AstExprData::FuncCall { callee, args, .. } => {
+                if let Some(callee) = callee {
+                    self.check_builtin_calls_in_sizeof(callee);
+                }
+                for arg in args {
+                    self.check_builtin_calls_in_sizeof(arg);
+                }
+            }
+            AstExprData::MsgSend { receiver, args, .. } => {
+                self.check_builtin_calls_in_sizeof(receiver);
+                for arg in args {
+                    self.check_builtin_calls_in_sizeof(arg);
+                }
+            }
+            AstExprData::Assign { target, value } => {
+                self.check_builtin_calls_in_sizeof(target);
+                self.check_builtin_calls_in_sizeof(value);
+            }
+            _ => {}
+        }
+    }
+
     fn check_call_family_deep(&mut self, e: &AstExpr) {
         self.check_overlap_comparison(e);
         if let AstExprData::FuncCall { .. } = &e.data {
@@ -2642,6 +2812,12 @@ impl Checker {
             AstExprData::Assign { target, value } => {
                 self.check_call_family_deep(target);
                 self.check_call_family_deep(value);
+            }
+            AstExprData::Sizeof {
+                expr: Some(operand),
+                ..
+            } => {
+                self.check_builtin_calls_in_sizeof(operand);
             }
             _ => {}
         }
@@ -2799,8 +2975,7 @@ impl Checker {
                 // warning (char * ← int * — probe_assign ③ measured). A
                 // declarator's variable name is not part of the type, so it
                 // is stripped before comparing function-pointer spellings.
-                (None, None)
-                    if Self::same_pointer_spelling(&tty_eff, &vty_eff) => return,
+                (None, None) if Self::same_pointer_spelling(&tty_eff, &vty_eff) => return,
                 _ => {}
             }
             // Child-class value into parent-class target is the ordinary
@@ -3352,11 +3527,7 @@ impl Checker {
                     *col,
                     end_line,
                     end_col,
-                    &format!(
-                        "cast to '{}' from smaller integer type '{}'",
-                        Self::cast_pointer_spelling(target),
-                        Self::type_display(src)
-                    ),
+                    cst::i18n::cast_from_smaller_integer(Self::cast_pointer_spelling(target), Self::type_display(src)),
                 );
             }
         } else if is_ptr(src) && Self::is_integral_type(target) {
@@ -3367,11 +3538,7 @@ impl Checker {
                     *col,
                     end_line,
                     end_col,
-                    &format!(
-                        "cast to smaller integer type '{}' from '{}'",
-                        Self::type_display(target),
-                        Self::cast_pointer_spelling(src)
-                    ),
+                    cst::i18n::cast_to_smaller_integer(Self::type_display(target), Self::cast_pointer_spelling(src)),
                 );
             }
         }
@@ -3530,14 +3697,102 @@ impl Checker {
     /// Type of a name visible in the body being checked (locals + params,
     /// innermost scope first). `None` when unknown — never guess.
     fn lookup_scope_var_type(&self, name: &str) -> Option<AstType> {
+        self.lookup_scope_var_binding(name).map(|(ty, _)| ty)
+    }
+
+    /// Full binding lookup: declared type plus the binding's ISO C `register`
+    /// storage class. Innermost scope wins, so shadowing is resolved by the
+    /// same walk that resolves the type.
+    fn lookup_scope_var_binding(&self, name: &str) -> Option<(AstType, bool)> {
         for scope in self.scope_vars.iter().rev() {
-            for (n, t) in scope.iter().rev() {
+            for (n, t, is_register) in scope.iter().rev() {
                 if n == name {
-                    return Some(t.clone());
+                    return Some((t.clone(), *is_register));
                 }
             }
         }
         None
+    }
+
+    /// True when taking the address of `e` would compute the address of an
+    /// object declared with the `register` storage class (C 6.5.3.2p1).
+    ///
+    /// Mirrors Clang's `getPrimaryDecl` (clang/lib/Sema/SemaExpr.cpp,
+    /// llvm-project 8e8d8275): a subscript only reaches its base object when
+    /// the base is an ARRAY (array-to-pointer decay, the implicit conversion
+    /// forbidden by C 6.7.1p6 footnote); `p[i]` on a register POINTER names
+    /// the pointed-to object and stays addressable. `*p` and `p->m` likewise
+    /// name storage reached through a pointer, never the register object.
+    fn addr_operand_is_register(&self, e: &AstExpr) -> bool {
+        match &e.data {
+            AstExprData::VarRef { name, .. } => self
+                .lookup_scope_var_binding(name)
+                .is_some_and(|(_, is_register)| is_register),
+            AstExprData::Paren(inner) => self.addr_operand_is_register(inner),
+            AstExprData::Subscript { object, key } => [object, key].into_iter().any(|base| {
+                self.addr_operand_is_register(base)
+                    && self
+                        .register_subobject_type(base)
+                        .is_some_and(|ty| ty.is_array)
+            }),
+            AstExprData::PropRef {
+                obj,
+                is_arrow: false,
+                ..
+            } => self.addr_operand_is_register(obj),
+            _ => false,
+        }
+    }
+
+    fn register_subobject_type(&self, expr: &AstExpr) -> Option<AstType> {
+        match &expr.data {
+            AstExprData::VarRef { name, .. } => self.lookup_scope_var_type(name),
+            AstExprData::Paren(inner) => self.register_subobject_type(inner),
+            AstExprData::Subscript { object, key } => [object, key].into_iter().find_map(|base| {
+                let ty = self.register_subobject_type(base)?;
+                if ty.is_array {
+                    ty.subtype.map(|element| *element)
+                } else {
+                    None
+                }
+            }),
+            AstExprData::PropRef {
+                obj,
+                name,
+                is_arrow: false,
+                ..
+            } => {
+                let ty = self.register_subobject_type(obj)?;
+                self.aggregate_field_type(&ty, name)
+            }
+            _ => None,
+        }
+    }
+
+    // Clang Sema.cpp, ImpCastExprToType: diagnose the direct declaration
+    // reference at array-to-pointer conversion, not every use of its name.
+    fn check_register_array_decay(&mut self, expr: &AstExpr) {
+        let AstExprData::VarRef { name, .. } = &expr.data else {
+            return;
+        };
+        let Some((ty, true)) = self.lookup_scope_var_binding(name) else {
+            return;
+        };
+        if !ty.is_array {
+            return;
+        }
+        self.check_error_over(
+            expr.line,
+            expr.col,
+            expr.end_line,
+            expr.end_col,
+            "address of register variable requested",
+        );
+    }
+
+    fn check_value_expr(&mut self, expr: &mut AstExpr) -> Option<AstType> {
+        self.check_register_array_decay(expr);
+        self.check_expr(expr)
     }
 
     /// True when `name` is currently proven non-null by control flow
@@ -3677,22 +3932,14 @@ impl Checker {
                 self.check_error(
                     line,
                     col,
-                    &format!(
-                        "too few arguments to block call, expected at least {}, have {}",
-                        required,
-                        args.len()
-                    ),
+                    cst::i18n::block_min_arguments(required, args.len()),
                 );
             }
         } else if args.len() != required {
             self.check_error(
                 line,
                 col,
-                &format!(
-                    "block call expects {} arguments, have {}",
-                    required,
-                    args.len()
-                ),
+                cst::i18n::block_argument_count(required, args.len()),
             );
         }
         for (index, (param, arg)) in params.iter().zip(args).enumerate() {
@@ -3707,10 +3954,7 @@ impl Checker {
                         arg.col,
                         arg.end_line,
                         arg.end_col,
-                        &format!(
-                            "passing 'nullptr_t' to parameter of incompatible type '{}'",
-                            Self::type_display(param)
-                        ),
+                        cst::i18n::pass_incompatible_nullptr(Self::type_display(param)),
                     );
                     continue;
                 }
@@ -3730,12 +3974,7 @@ impl Checker {
                         arg.col,
                         arg.end_line,
                         arg.end_col,
-                        &format!(
-                            "argument {} to block call has incompatible type '{}', expected '{}'",
-                            index + 1,
-                            Self::type_display(actual),
-                            Self::type_display(param)
-                        ),
+                        cst::i18n::block_argument_type(index + 1, Self::type_display(actual), Self::type_display(param)),
                     );
                 }
             }
@@ -4317,7 +4556,7 @@ impl Checker {
             AstExprData::Cast { target_type, .. } => Self::type_format_kind(target_type, scanf),
             AstExprData::VarRef { name, .. } => {
                 for scope in self.scope_vars.iter().rev() {
-                    for (vname, vtype) in scope.iter() {
+                    for (vname, vtype, _) in scope.iter() {
                         if vname == name {
                             return Self::type_format_kind(vtype, scanf);
                         }
@@ -4328,7 +4567,7 @@ impl Checker {
             AstExprData::Unary { op: 4, operand, .. } => {
                 if let AstExprData::VarRef { name, .. } = &operand.data {
                     for scope in self.scope_vars.iter().rev() {
-                        for (vname, vtype) in scope.iter() {
+                        for (vname, vtype, _) in scope.iter() {
                             if vname == name {
                                 return Some(if scanf {
                                     match vtype.prim {
@@ -4431,7 +4670,7 @@ impl Checker {
     }
 
     /// `NPPrint`/`NPPrintln`/`NPInput` are the standard-I/O builtins: the
-    /// format is a C string literal whose `%?` conversions are resolved at
+    /// format is an NPString whose literal `%?` conversions are resolved at
     /// compile time from the static argument type (no runtime type query),
     /// and input `%?` requires `&target` so the storage type is known.
     /// Ordinary printf/scanf conversions keep their usual meaning and stay
@@ -4439,35 +4678,43 @@ impl Checker {
     fn check_tuzo_io_call(&mut self, name: &str, args: &[AstExpr], line: usize, col: usize) {
         let input = name == "NPInput";
         let Some(fmt_expr) = args.first() else {
-            self.check_warning(line, col, &format!("{name} requires a format string literal"));
+            self.check_error(line, col, &format!("{name} requires an NPString * format"));
             return;
         };
-        let fmt = match &fmt_expr.data {
-            AstExprData::String(fmt) => fmt.clone(),
-            AstExprData::AtString(fmt) => {
+        let mut literal = fmt_expr;
+        while let AstExprData::Paren(inner) = &literal.data {
+            literal = inner;
+        }
+        let AstExprData::AtString(fmt) = &literal.data else {
+            let string_pointer = fmt_expr.expr_type.as_deref().is_some_and(|t| {
+                t.is_pointer
+                    && !t.is_array
+                    && !t.is_block
+                    && !t.is_fn_ptr
+                    && !t
+                        .subtype
+                        .as_deref()
+                        .is_some_and(|pointee| pointee.is_pointer)
+                    && Self::class_name_of(t).is_some_and(|class| {
+                        class == "NPString"
+                            || self
+                                .symtab
+                                .as_ref()
+                                .is_some_and(|st| self.is_subclass_of(st, &class, "NPString"))
+                    })
+            });
+            if !string_pointer && !Self::is_null_pointer_constant(fmt_expr) {
                 self.check_error_over(
                     fmt_expr.line,
                     fmt_expr.col,
                     fmt_expr.end_line,
                     fmt_expr.end_col,
-                    &format!(
-                        "{name} takes a C string literal; drop the @ — the format parameter is `const char *`"
-                    ),
+                    &format!("{name} requires an NPString * format; use @\"...\" for a literal"),
                 );
-                fmt.clone()
             }
-            _ => {
-                self.check_warning_over(
-                    fmt_expr.line,
-                    fmt_expr.col,
-                    fmt_expr.end_line,
-                    fmt_expr.end_col,
-                    &format!("{name} first argument should be a string literal (\"...\")"),
-                );
-                return;
-            }
+            return;
         };
-        let specs = Self::format_specifiers(&fmt, input);
+        let specs = Self::format_specifiers(fmt, input);
         let args = &args[1..];
         self.check_format_specs(args, line, col, name, input, specs.clone());
         if specs.len() != args.len() {
@@ -4619,7 +4866,7 @@ impl Checker {
     /// (Specifically NOT a class name and NOT a dynamic `[... class]` expression.)
     fn is_local_var(&self, name: &str) -> bool {
         for scope in self.scope_vars.iter().rev() {
-            for (n, _) in scope.iter() {
+            for (n, _, _) in scope.iter() {
                 if n == name {
                     return true;
                 }
@@ -4705,6 +4952,12 @@ impl Checker {
                             // classes, different param types — the global
                             // selector-keyed table clobbers one of them.
                             if let Some(ref cn) = cls_name {
+                                if let Some(ty) = return_type {
+                                    self.method_returns_by_class.insert(
+                                        (cn.clone(), sel.clone(), *is_class_method),
+                                        (**ty).clone(),
+                                    );
+                                }
                                 self.method_params_by_class
                                     .entry(cn.clone())
                                     .or_default()
@@ -4860,7 +5113,7 @@ impl Checker {
         }
     }
 
-    fn cst_type_to_ast_type(ct: &tuzo_cst::CstType) -> AstType {
+    fn cst_type_to_ast_type(ct: &cst::CstType) -> AstType {
         AstType::from_cst_type(ct)
     }
 
@@ -4870,7 +5123,7 @@ impl Checker {
     /// drops the array shape (`is_array`/`array_size` are not copied), which
     /// made a deduced designator spell `int (*g)(int)` for
     /// `int sum(int a[3])`.
-    fn adjusted_param_type(ct: &tuzo_cst::CstType) -> AstType {
+    fn adjusted_param_type(ct: &cst::CstType) -> AstType {
         let mut t = Self::cst_type_to_ast_type(ct);
         if ct.is_array {
             t.is_array = false;
@@ -4990,12 +5243,16 @@ impl Checker {
         vt: &AstType,
         it: &AstType,
         init: &AstExpr,
-    ) -> Option<String> {
+    ) -> Option<cst::Message> {
         if std::env::var("TUZO_DEBUG_INIT").is_ok() {
             eprintln!(
                 "[init-debug] vt={:?}/{:?} it={:?}/{:?}",
                 vt.name, vt.prim, it.name, it.prim
             );
+        }
+        // An array initializer's inferred type can describe its first element.
+        if vt.is_array && matches!(init.data, AstExprData::InitList(_)) {
+            return None;
         }
         let v_ptr = Self::is_object_type(vt) || vt.is_pointer;
         let i_ptr = Self::is_object_type(it) || it.is_pointer;
@@ -5014,10 +5271,7 @@ impl Checker {
             if !Self::nullptr_incompatible_with(vt) {
                 return None;
             }
-            return Some(format!(
-                "initializing '{}' with an expression of incompatible type 'nullptr_t'",
-                Self::type_display(vt)
-            ));
+            return Some(cst::i18n::init_from_nullptr(Self::type_display(vt)));
         }
         if v_ptr == i_ptr {
             // Both object-typed: two *named* class pointers must be name-equal
@@ -5029,11 +5283,7 @@ impl Checker {
                         eprintln!("[init-debug2] MISMATCH vt={:?} ptr={} args={} | it={:?} ptr={} args={}",
                             vt.name, vt.is_pointer, vt.type_args.len(), it.name, it.is_pointer, it.type_args.len());
                     }
-                    return Some(format!(
-                        "initializing '{}' from expression of incompatible object type '{}'",
-                        Self::type_display(vt),
-                        Self::type_display(it)
-                    ));
+                    return Some(cst::i18n::init_object_type(Self::type_display(vt), Self::type_display(it)));
                 }
             }
             return None;
@@ -5053,11 +5303,7 @@ impl Checker {
             if !literal_scalar || is_zero {
                 return None;
             }
-            Some(format!(
-                "initializing '{}' from scalar expression of type '{}' — pointer/object expected",
-                Self::type_display(vt),
-                Self::type_display(it)
-            ))
+            Some(cst::i18n::init_pointer_from_scalar(Self::type_display(vt), Self::type_display(it)))
         } else {
             // Pointer/object init into a scalar decl: only fire when the object
             // type is a *concrete named class* (substituted generic results).
@@ -5066,11 +5312,7 @@ impl Checker {
             if it.prim != TypePrim::Named || it.name.is_none() {
                 return None;
             }
-            Some(format!(
-                "initializing '{}' from pointer/object expression of type '{}' — scalar expected",
-                Self::type_display(vt),
-                Self::type_display(it)
-            ))
+            Some(cst::i18n::init_scalar_from_pointer(Self::type_display(vt), Self::type_display(it)))
         }
     }
 
@@ -5170,6 +5412,15 @@ impl Checker {
     }
 
     /// Check an expression, set its expr_type, and return the type.
+    fn check_array_bounds(&mut self, mut ty: Option<&mut AstType>) {
+        while let Some(array) = ty.filter(|node| node.is_array) {
+            if let Some(bound) = &mut array.array_bound {
+                self.check_expr(bound);
+            }
+            ty = array.subtype.as_deref_mut();
+        }
+    }
+
     pub fn check_expr(&mut self, e: &mut AstExpr) -> Option<AstType> {
         let result = self.check_expr_inner(e);
         e.expr_type = result.clone().map(Box::new);
@@ -5180,10 +5431,9 @@ impl Checker {
         // severities — see c_standard_diagnostics_plan §G-expr). Runs after
         // `check_expr_inner` because the match there holds `&mut e.data` and
         // this pass needs the node's span fields.
-        if let AstExprData::Cast { target_type, expr } = &e.data {
-            let mut src_expr = expr.clone();
+        if let AstExprData::Cast { target_type, expr } = &mut e.data {
             self.in_clone_eval += 1;
-            let src_ty = self.check_expr(&mut src_expr);
+            let src_ty = self.check_value_expr(expr);
             self.in_clone_eval -= 1;
             self.check_cast_types(
                 &e.line,
@@ -5191,7 +5441,7 @@ impl Checker {
                 e.end_line,
                 e.end_col,
                 target_type,
-                &src_expr,
+                expr,
                 src_ty.as_ref(),
             );
         }
@@ -5201,9 +5451,13 @@ impl Checker {
             if matches!(&e.data, AstExprData::FuncCall { .. }) {
                 self.check_call_family(e);
             }
-            // C17 6.5.16 assignment family — same post-inner shape. The
-            // inner Assign arm only visits the target, so the value's expr
-            // type is recorded here through cloned evaluation.
+            if let AstExprData::Sizeof {
+                expr: Some(operand),
+                ..
+            } = &e.data
+            {
+                self.check_builtin_calls_in_sizeof(operand);
+            }
             if let AstExprData::Assign { target, value } = &e.data {
                 let mut tclone = (**target).clone();
                 let mut vclone = (**value).clone();
@@ -5215,16 +5469,24 @@ impl Checker {
                 let was_target = std::mem::replace(&mut self.in_assign_target, true);
                 self.check_expr(&mut tclone);
                 self.in_assign_target = was_target;
-                let vt = self.check_expr(&mut vclone);
+                let vt = self.check_value_expr(&mut vclone);
                 self.in_clone_eval -= 1;
                 // Call family inside assignment values: the clone eval runs
                 // with the post-inner hooks suppressed, so every call in the
-                // value/target subtree gets its family check through the
-                // dedicated deep walk (each clone node fires exactly once —
-                // the real subtree is never visited outside this clone).
+                // value/target subtree gets its family check through the dedicated deep walk.
                 self.check_call_family_deep(&tclone);
                 self.check_call_family_deep(&vclone);
                 self.check_assign_family(e, &tclone, &vclone, vt.as_ref());
+                if let AstExprData::Assign { target, value } = &mut e.data {
+                    // Keep a subscript rewritten to a getter available for setter selection.
+                    if !matches!(
+                        (&target.data, &tclone.data),
+                        (AstExprData::Subscript { .. }, AstExprData::MsgSend { .. })
+                    ) {
+                        **target = tclone;
+                    }
+                    **value = vclone;
+                }
             }
         }
         // `a[i]` on an object receiver is not C indexing — C rejects it outright
@@ -5883,6 +6145,17 @@ impl Checker {
         self.struct_alias_tags.get(name).cloned()
     }
 
+    fn aggregate_field_type(&self, ty: &AstType, name: &str) -> Option<AstType> {
+        let tag = self.is_value_struct(ty)?;
+        let key = (ty.tag == TagKind::Union, tag);
+        self.aggregate_field_scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(&key))?
+            .get(name)
+            .cloned()
+    }
+
     /// Rewrite `a == b` / `a != b` when both sides are the SAME value struct
     /// type into a call to the generated field-wise comparison function
     /// `tuzo_struct_eq_<Tag>(a, b)` (`!=` becomes `(eq(a, b) == 0)`). C
@@ -5890,6 +6163,7 @@ impl Checker {
     /// this rewrite every struct comparison is a hard clang error. The tags
     /// used are recorded in `struct_eq_tags`; codegen emits one comparison
     /// function per tag, on demand (static, no unused warnings).
+    // clang/lib/Sema/SemaExpr.cpp (CheckCompareOperands) rejects record operands in C.
     fn maybe_rewrite_struct_eq(&mut self, e: &mut AstExpr) {
         let (op, is_eq) = match &e.data {
             AstExprData::Binary { op: 12, .. } => (12, true),
@@ -5931,7 +6205,7 @@ impl Checker {
             _ => unreachable!("matched Binary above"),
         };
         let call = AstExpr {
-            kind: AstExprKind::FuncCall,
+            kind: AstExprKind::StructEquality,
             expr_type: None,
             line,
             col,
@@ -5965,7 +6239,7 @@ impl Checker {
             }
         };
         e.kind = if is_eq {
-            AstExprKind::FuncCall
+            AstExprKind::StructEquality
         } else {
             AstExprKind::Binary
         };
@@ -5995,16 +6269,14 @@ impl Checker {
             AstExprData::Int(_) => {
                 Some(*int_pre_typed.unwrap_or_else(|| Box::new(AstType::new(TypePrim::Int))))
             }
-            AstExprData::Float(_) => Some(e.expr_type.as_deref().filter(|ty| matches!(ty.prim, TypePrim::Float | TypePrim::Double)).cloned().unwrap_or_else(|| AstType::new(TypePrim::Double))),
-            // Imaginary literal (`2.0i`) — the static type carries the complex
-            // flag so `check_decl` can flag implicit narrowing into a real
-            // variable (clang: -Wcomplex-component-init). The *value* is only
-            // the real component here; codegen re-emits the raw literal.
-            AstExprData::FloatRaw(_) => {
-                let mut t = AstType::new(TypePrim::Double);
-                t.is_complex = true;
-                Some(t)
-            }
+            AstExprData::Float(_) => Some(
+                e.expr_type
+                    .as_deref()
+                    .filter(|ty| matches!(ty.prim, TypePrim::Float | TypePrim::Double))
+                    .cloned()
+                    .unwrap_or_else(|| AstType::new(TypePrim::Double)),
+            ),
+            AstExprData::FloatRaw(_) => e.expr_type.as_deref().cloned(),
             AstExprData::String(_) => {
                 let mut t = AstType::new(TypePrim::Char);
                 t.is_pointer = true;
@@ -6045,7 +6317,7 @@ impl Checker {
                 // type"). Builtin macros (__FILE__/__LINE__) are never in
                 // scope, so this reordering cannot change their result.
                 for scope in self.scope_vars.iter().rev() {
-                    for (vname, vtype) in scope.iter() {
+                    for (vname, vtype, _) in scope.iter() {
                         if vname == name {
                             return Some(vtype.clone());
                         }
@@ -6062,7 +6334,7 @@ impl Checker {
                     return Some(AstType::new(TypePrim::Int));
                 }
                 for scope in self.scope_vars.iter().rev() {
-                    for (vname, vtype) in scope.iter() {
+                    for (vname, vtype, _) in scope.iter() {
                         if vname == name {
                             return Some(vtype.clone());
                         }
@@ -6144,7 +6416,21 @@ impl Checker {
                 is_class_method,
                 ..
             } => {
+                // The class designator's generic arguments are not its value type.
+                let class_type = if *is_class_method
+                    && receiver
+                        .expr_type
+                        .as_ref()
+                        .is_some_and(|ty| !ty.type_args.is_empty())
+                {
+                    receiver.expr_type.clone()
+                } else {
+                    None
+                };
                 self.check_expr(&mut *receiver);
+                if class_type.is_some() {
+                    receiver.expr_type = class_type;
+                }
                 // nil-messaging: sending a message to a receiver that is
                 // statically known to be `nil` is a safe no-op at runtime
                 // (returns 0/nil, never crashes — codegen guards against nil),
@@ -6228,7 +6514,7 @@ impl Checker {
                 // appears in this TU — a runtime `SEL` variable has no member to
                 // name. Reject it here so it never reaches codegen (which would
                 // fall through to the arrow-access path and emit bad C).
-                if selector == "respondsToSelector:" && args.len() == 1 {
+                if !*is_class_method && selector == "respondsToSelector:" && args.len() == 1 {
                     if !matches!(args[0].data, AstExprData::Selector(_)) {
                         self.check_error_over(
                             e.line,
@@ -6572,6 +6858,9 @@ impl Checker {
                         }
                     }
                 }
+                if !*is_class_method && selector == "respondsToSelector:" && args.len() == 1 {
+                    return Some(AstType::new(TypePrim::Bool));
+                }
                 // `instancetype` means "the receiver's own class" (ObjC): when
                 // the receiver's class is statically known, resolve the
                 // returned type to that class pointer. An erased receiver
@@ -6617,6 +6906,16 @@ impl Checker {
                         t.class_ref = Some("NPNumber".to_string());
                         t.is_pointer = true;
                         return Some(t);
+                    }
+                    let declared_return = recv_kind_class.as_deref().and_then(|class| {
+                        self.method_return_for_receiver(class, selector, *is_class_method)
+                    });
+                    if let Some(rt) = declared_return.filter(|rt| !Self::type_has_param(rt)) {
+                        return Some(if rt.prim == TypePrim::Instancetype {
+                            instancetype_ty.unwrap_or_else(|| AstType::new(TypePrim::Id))
+                        } else {
+                            rt.clone()
+                        });
                     }
                     self.method_returns
                         .get(selector)
@@ -6675,9 +6974,12 @@ impl Checker {
                             return Some(rt);
                         }
                     }
-                    self.method_returns
-                        .get(selector)
-                        .and_then(|rt| rt.as_ref())
+                    recv_kind_class
+                        .as_deref()
+                        .or(recv_class.as_deref())
+                        .and_then(|class| {
+                            self.method_return_for_receiver(class, selector, *is_class_method)
+                        })
                         .map(|rt| {
                             let sub = Self::substitute_type_args(rt, &recv_args, &param_names);
                             if sub.prim == TypePrim::Instancetype {
@@ -6701,12 +7003,10 @@ impl Checker {
                 // keeps silent). Harmless for real functions: no frame holds
                 // their name.
                 self.mark_local_read(name);
-                // Reads inside the callee also count (`s->fp(1)` reads `s`).
-                // A read-only walk, so this never re-types the callee — see
-                // `register_callee_reads`.
-                if let Some(callee) = callee {
-                    self.register_callee_reads(callee);
-                }
+                // SemaExpr.cpp (BuildResolvedCallExpr) uses the callee's function type for the result.
+                let callee_type = callee
+                    .as_deref_mut()
+                    .and_then(|callee| self.check_value_expr(callee));
                 if name == "NPLog" {
                     match args.first().map(|a| &a.data) {
                         Some(AstExprData::AtString(fmt)) => {
@@ -6752,10 +7052,68 @@ impl Checker {
                         }
                     }
                 }
+                if name == "__builtin_offsetof" && callee.is_none() {
+                    if let [AstExpr {
+                        data: AstExprData::TypeLiteral(ty),
+                        ..
+                    }, member] = args.as_mut_slice()
+                    {
+                        if let Some(operand) = ty.typeof_expr.as_mut() {
+                            self.check_value_expr(operand);
+                        }
+                        let mut designator = member;
+                        loop {
+                            match &mut designator.data {
+                                AstExprData::PropRef {
+                                    obj,
+                                    is_arrow: false,
+                                    ..
+                                } => designator = obj,
+                                AstExprData::Subscript { object, key } => {
+                                    self.check_value_expr(key);
+                                    designator = object;
+                                }
+                                AstExprData::VarRef { .. } => break,
+                                _ => {
+                                    self.check_error(
+                                        e.line,
+                                        e.col,
+                                        "`__builtin_offsetof` requires a member designator",
+                                    );
+                                    break;
+                                }
+                            }
+                        }
+                    } else {
+                        self.check_error(
+                            e.line,
+                            e.col,
+                            "`__builtin_offsetof` requires a type name and a member designator",
+                        );
+                    }
+                    let mut ty = AstType::new(TypePrim::Long);
+                    ty.is_unsigned = true;
+                    return Some(ty);
+                }
                 // General: warn about bare C-string literals passed to object-typed params.
                 let param_types = self.function_params.get(name).cloned().unwrap_or_default();
                 for a in args.iter_mut() {
-                    self.check_expr(a);
+                    if name == "__builtin_types_compatible_p" && callee.is_none() {
+                        if let AstExprData::TypeLiteral(ty) = &mut a.data {
+                            if let Some(operand) = ty.typeof_expr.as_mut() {
+                                self.check_value_expr(operand);
+                            }
+                        }
+                    }
+                    self.check_value_expr(a);
+                }
+                if callee.is_none() && self.lookup_scope_var_type(name).is_none() {
+                    match name.as_str() {
+                        "__builtin_expect" => return Some(AstType::new(TypePrim::Long)),
+                        "__builtin_types_compatible_p" => return Some(AstType::new(TypePrim::Int)),
+                        "__builtin_unreachable" => return Some(AstType::new(TypePrim::Void)),
+                        _ => {}
+                    }
                 }
                 // `%?` needs the argument types, so this runs after the loop
                 // above stamped them.
@@ -6781,9 +7139,7 @@ impl Checker {
                     }
                 }
                 for (i, a) in args.iter().enumerate() {
-                    // The format argument of the standard-I/O builtins is
-                    // owned by check_tuzo_io_call: it must be a C string
-                    // literal, and its `%?` machinery supersedes `@`.
+                    // check_tuzo_io_call checks the builtin's format argument.
                     if tuzo_io && i == 0 {
                         continue;
                     }
@@ -6838,26 +7194,30 @@ impl Checker {
                     self.check_block_call(bt, args, e.line, e.col);
                     return bt.subtype.as_deref().cloned();
                 }
-                if let Some(callee) = callee {
-                    let callee_type = callee.expr_type.as_deref().cloned().or_else(|| {
-                        if let AstExprData::VarRef { name, .. } = &callee.data {
-                            self.lookup_scope_var_type(name)
-                        } else {
-                            None
-                        }
-                    });
-                    if let Some(bt) = callee_type {
-                        if bt.is_block {
-                            self.check_block_call(&bt, args, e.line, e.col);
-                            return bt.subtype.as_deref().cloned();
-                        }
+                if let Some(ty) = callee_type {
+                    if ty.is_block {
+                        self.check_block_call(&ty, args, e.line, e.col);
+                    }
+                    if ty.is_block || ty.is_fn_ptr || ty.is_function_type {
+                        return ty.subtype.as_deref().cloned();
+                    }
+                } else if let Some(ty) = block_type.as_ref().filter(|ty| ty.is_fn_ptr) {
+                    return ty.subtype.as_deref().cloned();
+                }
+                if callee.is_none() && block_type.is_none() {
+                    if let Some(Some(return_type)) = self.function_returns.get(name) {
+                        return Some(return_type.clone());
                     }
                 }
                 Some(AstType::new(TypePrim::Int))
             }
-            AstExprData::Binary { left, right, .. } => {
-                self.check_expr(&mut *left);
-                self.check_expr(&mut *right);
+            AstExprData::Binary { op, left, right } => {
+                if *op >= 100 {
+                    self.check_expr(left);
+                } else {
+                    self.check_value_expr(left);
+                }
+                self.check_value_expr(right);
                 // Arithmetic promotion: if either operand is floating point,
                 // the result is double (C usual arithmetic conversions for
                 // the int/float cases the checker can prove). Lets codegen's
@@ -6887,30 +7247,50 @@ impl Checker {
                 }
             }
             AstExprData::Unary { op, operand, .. } => {
-                let t = self.check_expr(&mut *operand.clone());
-                // `&` yields a pointer to the operand's type (C 6.5.3.2).
-                // The bare-operand type previously flowed through, so
-                // `(void *)&fsi` was inferred as casting `int` — a checker
-                // false-warning source (C cast diagnostics §G-expr).
-                // The operand type becomes the POINTEE: `&ci` is
-                // `const int *`, not `int *const`, and `&p`/`&arr` nest a
-                // pointer level. Blocks and function pointers keep the old
-                // flow-through — the C type speller has no pointer-to-block
-                // declarator, and `autotype` rejects them explicitly.
-                if let Some(pt) = t.clone() {
-                    if *op == 4
-                        && !pt.is_block
-                        && !pt.is_fn_ptr
-                        && !pt.is_function_type
-                        && !matches!(pt.prim, TypePrim::Id | TypePrim::Class | TypePrim::Sel)
-                    {
-                        let mut ptr = AstType::new(pt.prim);
-                        ptr.is_pointer = true;
-                        ptr.subtype = Some(Box::new(pt));
-                        return Some(ptr);
-                    }
+                // C 6.5.3.2p1: the operand of unary `&` cannot be an object
+                // declared with the register storage class. The diagnostic is
+                // anchored on the `&` expression, as Clang anchors OpLoc.
+                let before = self.diagnostics.len();
+                let t = if matches!(*op, 3 | 5..=8) {
+                    self.check_value_expr(operand)
+                } else {
+                    self.check_expr(operand)
+                };
+                if *op == 4
+                    && self.addr_operand_is_register(operand)
+                    && !self.diagnostics[before..]
+                        .iter()
+                        .any(|d| d.message == "address of register variable requested")
+                {
+                    self.check_error_over(
+                        e.line,
+                        e.col,
+                        e.end_line,
+                        e.end_col,
+                        "address of register variable requested",
+                    );
                 }
-                t
+                t.map(|ty| match *op {
+                    // Clang clang/lib/Sema/SemaExpr.cpp, CheckIndirectionOperand: use the pointee type.
+                    3 if (ty.is_pointer || ty.is_array) && !ty.is_fn_ptr => {
+                        if let Some(pointee) = ty.subtype {
+                            *pointee
+                        } else {
+                            ty
+                        }
+                    }
+                    4 if !ty.is_block
+                        && !ty.is_fn_ptr
+                        && !ty.is_function_type
+                        && !matches!(ty.prim, TypePrim::Id | TypePrim::Class | TypePrim::Sel) =>
+                    {
+                        let mut pointer = AstType::new(ty.prim);
+                        pointer.is_pointer = true;
+                        pointer.subtype = Some(Box::new(ty));
+                        pointer
+                    }
+                    _ => ty,
+                })
             }
             AstExprData::Assign {
                 target: _,
@@ -6928,8 +7308,20 @@ impl Checker {
             }
             AstExprData::Subscript { object, key, .. } => {
                 let object_type = self.check_expr(&mut *object);
-                self.check_expr(&mut *key);
-                object_type.and_then(|mut ty| {
+                let key_type = self.check_expr(&mut *key);
+                if object_type
+                    .as_ref()
+                    .is_some_and(|ty| ty.is_array || ty.is_pointer)
+                {
+                    self.check_register_array_decay(object);
+                } else {
+                    self.check_register_array_decay(key);
+                }
+                let base_type = match object_type {
+                    Some(ty) if ty.is_array || ty.is_pointer => Some(ty),
+                    other => key_type.filter(|ty| ty.is_array || ty.is_pointer).or(other),
+                };
+                base_type.and_then(|mut ty| {
                     if ty.is_array || ty.is_pointer {
                         ty.is_array = false;
                         ty.array_size = 0;
@@ -6944,7 +7336,9 @@ impl Checker {
                     }
                 })
             }
-            AstExprData::Ternary { then, .. } => {
+            AstExprData::Ternary { cond, then, else_ } => {
+                self.check_value_expr(cond);
+                self.check_value_expr(else_);
                 // Deliberately types from `then` only: the checker's type
                 // inference is too loose to gate ternary branches (MsgSends
                 // fall back to `id`, ivar reads to `Int`), so a hard
@@ -6952,12 +7346,15 @@ impl Checker {
                 // `s ? [s utf8String] : ""` and `_cstr ? _cstr : ""`.
                 // Truly illegal mixes (NPTask* : int) are hard errors in C
                 // itself, so the generated-C compile is the backstop.
-                self.check_expr(&mut *then.clone())
+                self.check_value_expr(then)
             }
-            AstExprData::Comma(exprs) => exprs.last().and_then(|e| {
-                let mut e = e.clone();
-                self.check_expr(&mut e)
-            }),
+            AstExprData::Comma(exprs) => {
+                let (last, rest) = exprs.split_last_mut()?;
+                for expr in rest {
+                    self.check_value_expr(expr);
+                }
+                self.check_value_expr(last)
+            }
             AstExprData::Paren(inner) => self.check_expr(&mut *inner.clone()),
             AstExprData::IvarRef { obj, ivar, cls } => {
                 self.check_expr(&mut *obj);
@@ -6993,9 +7390,27 @@ impl Checker {
                 }
                 Some(AstType::new(TypePrim::Int))
             }
-            AstExprData::PropRef { obj, .. } => {
-                self.check_expr(&mut *obj);
-                Some(AstType::new(TypePrim::Int))
+            AstExprData::PropRef {
+                obj,
+                name,
+                is_arrow,
+                prop,
+                ..
+            } => {
+                let object_type = self.check_expr(&mut *obj);
+                if prop.is_some() {
+                    return Some(AstType::new(TypePrim::Int));
+                }
+                // SemaExprMember.cpp (BuildFieldReferenceExpr) derives the type from the field declaration.
+                let field_type = object_type.as_ref().and_then(|ty| {
+                    let aggregate = if *is_arrow {
+                        ty.subtype.as_deref()?
+                    } else {
+                        ty
+                    };
+                    self.aggregate_field_type(aggregate, name)
+                });
+                field_type.or_else(|| Some(AstType::new(TypePrim::Int)))
             }
             AstExprData::Selector(_) => Some(AstType::new(TypePrim::Sel)),
             AstExprData::ArrayLit(items) => {
@@ -7051,9 +7466,12 @@ impl Checker {
                 Some(AstType::new(TypePrim::Id))
             }
             AstExprData::InitList(items) => {
-                if let Some(first) = items.first() {
-                    let mut e = first.clone();
-                    self.check_expr(&mut e)
+                if let Some((first, rest)) = items.split_first() {
+                    let ty = self.check_value_expr(&mut first.clone());
+                    for item in rest {
+                        self.check_value_expr(&mut item.clone());
+                    }
+                    ty
                 } else {
                     Some(AstType::new(TypePrim::Int))
                 }
@@ -7062,8 +7480,7 @@ impl Checker {
                 // A designated entry `.field = v` / `[i] = v` has the type of
                 // its value expression (the enclosing struct/array type is the
                 // declaration's, not the entry's).
-                let mut e = (**expr).clone();
-                self.check_expr(&mut e)
+                self.check_value_expr(&mut (**expr).clone())
             }
             AstExprData::DictLit { keys, values } => {
                 // Same reasoning as ArrayLit above: the entries must be visited
@@ -7078,7 +7495,7 @@ impl Checker {
                         if !Self::is_object_type(&t) {
                             let tstr = Self::type_display(&t);
                             self.check_error_over(entry.line, entry.col, entry.end_line, entry.end_col, &format!(
-                                "illegal type '{}' in a dictionary literal — keys and values must be Objective-C objects",
+                                "illegal type '{}' in a dictionary literal — keys and values must be Tuzo objects",
                                 tstr));
                         }
                     }
@@ -7154,10 +7571,10 @@ impl Checker {
                     // resolves the param's declared type (not a fallback).
                     // Block expr params are `Vec<(AstType, String)>`.
                     self.scope_vars.push(Vec::new());
-                    let bound: Vec<(String, AstType)> = params
+                    let bound: Vec<(String, AstType, bool)> = params
                         .iter()
                         .filter(|(_, n)| !n.is_empty())
-                        .map(|(t, n)| (n.clone(), t.clone()))
+                        .map(|(t, n)| (n.clone(), t.clone(), false))
                         .collect();
                     self.scope_vars.last_mut().unwrap().extend(bound);
                     let old_ret = std::mem::replace(
@@ -7175,24 +7592,39 @@ impl Checker {
             // expression); the value is the last expression statement's type.
             AstExprData::StmtExpr(body) => {
                 self.scope_vars.push(Vec::new());
-                let mut last: Option<AstType> = None;
-                for s in body.iter_mut() {
-                    if let AstStmtData::Expr(e) = &mut s.data {
-                        last = self.check_expr(e);
+                self.aggregate_field_scopes.push(HashMap::new());
+                self.local_uses.push(Vec::new());
+                self.local_typedefs.push(Vec::new());
+                let mut result = Some(AstType::new(TypePrim::Void));
+                if let Some((last, preceding)) = body.split_last_mut() {
+                    for statement in preceding {
+                        self.check_stmt(statement);
+                    }
+                    if let AstStmtData::Expr(expr) = &mut last.data {
+                        result = self.check_value_expr(expr);
                     } else {
-                        self.check_stmt(s);
+                        self.check_stmt(last);
                     }
                 }
                 self.scope_vars.pop();
-                last
+                self.aggregate_field_scopes.pop();
+                self.finish_local_scope();
+                result
             }
-            AstExprData::Sizeof { type_expr, .. } => {
+            AstExprData::Sizeof { type_expr, expr } => {
                 self.note_type_use(type_expr);
-                let t = AstType::new(TypePrim::Long);
-                Some(t)
+                if let Some(operand) = expr {
+                    self.in_clone_eval += 1;
+                    self.check_expr(&mut operand.clone());
+                    self.in_clone_eval -= 1;
+                } else {
+                    self.check_array_bounds(Some(type_expr));
+                }
+                Some(AstType::new(TypePrim::Long))
             }
             AstExprData::Alignof(t) => {
                 self.note_type_use(t);
+                self.check_array_bounds(Some(t));
                 let mut lt = AstType::new(TypePrim::Long);
                 lt.is_pointer = false;
                 Some(lt)
@@ -7225,7 +7657,21 @@ impl Checker {
             // type is the selected association's type, chosen by the C
             // compiler from the controlling expression's type.
             AstExprData::Generic { control, assocs } => {
-                self.check_expr(control);
+                self.check_value_expr(control);
+                let mut controlling_expr = control.as_mut();
+                while let AstExprData::Paren(ref mut inner) = controlling_expr.data {
+                    controlling_expr = inner;
+                }
+                if let AstExprData::FuncCall {
+                    name, callee: None, ..
+                } = &controlling_expr.data
+                {
+                    if self.lookup_scope_var_type(name).is_none() {
+                        if let Some(Some(return_type)) = self.function_returns.get(name) {
+                            controlling_expr.expr_type = Some(Box::new(return_type.clone()));
+                        }
+                    }
+                }
                 // C23 6.5.1: a `nullptr` control matches the unqualified
                 // `nullptr_t` association or `default`; with neither, the
                 // selection is a constraint violation (clang's wording).
@@ -7275,11 +7721,12 @@ impl Checker {
         let (s_line, s_col, s_end_line, s_end_col) = (s.line, s.col, s.end_line, s.end_col);
         match &mut s.data {
             AstStmtData::Expr(e) => {
-                self.check_expr(e);
+                self.check_value_expr(e);
                 self.check_unused_comparison(e);
             }
             AstStmtData::Compound(stmts) => {
                 self.scope_vars.push(Vec::new());
+                self.aggregate_field_scopes.push(HashMap::new());
                 // Unused family frame. Empty means this is the body's outermost
                 // block, where the macro hazard flag is scoped to one body.
                 if self.local_uses.is_empty() {
@@ -7320,16 +7767,17 @@ impl Checker {
                     }
                 }
                 self.scope_vars.pop();
+                self.aggregate_field_scopes.pop();
                 self.finish_local_scope();
             }
             AstStmtData::Return(expr) => {
                 if let Some(e) = expr {
-                    self.check_expr(&mut *e);
+                    self.check_value_expr(e);
                     self.check_nullptr_return(e);
                 }
             }
             AstStmtData::If { cond, then, else_ } => {
-                self.check_expr(&mut *cond);
+                self.check_value_expr(cond);
                 // Flow-sensitive narrowing: the condition proves the name
                 // non-null in one arm and (for a bare `if (x)`) in the other.
                 // Scope-stack push/pop so it cannot escape the branch.
@@ -7352,12 +7800,12 @@ impl Checker {
                 }
             }
             AstStmtData::While { cond, body } => {
-                self.check_expr(&mut *cond);
+                self.check_value_expr(cond);
                 self.check_stmt(&mut *body);
             }
             AstStmtData::Do { body, cond } => {
                 self.check_stmt(&mut *body);
-                self.check_expr(&mut *cond);
+                self.check_value_expr(cond);
             }
             AstStmtData::For {
                 init,
@@ -7369,10 +7817,10 @@ impl Checker {
                     self.check_stmt(&mut *i);
                 }
                 if let Some(ref mut c) = cond {
-                    self.check_expr(&mut *c);
+                    self.check_value_expr(c);
                 }
                 if let Some(ref mut i) = incr {
-                    self.check_expr(&mut *i);
+                    self.check_value_expr(i);
                     // `for (; ; a == b)` — the increment's value is discarded
                     // too, and clang reports it there as well.
                     self.check_unused_comparison(i);
@@ -7383,6 +7831,7 @@ impl Checker {
                 var,
                 collection,
                 body,
+                ..
             } => {
                 // The loop variable (`for (id item in arr)`) is a valid
                 // binding inside the body but is never a *declaration* the
@@ -7396,8 +7845,8 @@ impl Checker {
                         let mut t = AstType::new(TypePrim::Id);
                         t.is_pointer = true;
                         if let Some(scope) = self.scope_vars.last_mut() {
-                            if scope.iter().all(|(n, _)| n != name) {
-                                scope.push((name.clone(), t.clone()));
+                            if scope.iter().all(|(n, _, _)| n != name) {
+                                scope.push((name.clone(), t.clone(), false));
                             }
                         }
                         // Unused family: a binding, so an unread one is
@@ -7411,8 +7860,8 @@ impl Checker {
                             let mut t = target_type.clone();
                             t.is_pointer = t.is_pointer || Self::is_pointer_like(&t);
                             if let Some(scope) = self.scope_vars.last_mut() {
-                                if scope.iter().all(|(n, _)| n != name) {
-                                    scope.push((name.clone(), t.clone()));
+                                if scope.iter().all(|(n, _, _)| n != name) {
+                                    scope.push((name.clone(), t.clone(), false));
                                 }
                             }
                             self.note_local_decl(name, var.line, var.col, var.end_col, true);
@@ -7459,7 +7908,7 @@ impl Checker {
                         self.scope_vars
                             .last_mut()
                             .expect("scope frame just pushed")
-                            .push((name.clone(), (**ty).clone()));
+                            .push((name.clone(), (**ty).clone(), false));
                     }
                     if let Some(guard) = arm.guard.as_deref_mut() {
                         self.check_expr(guard);
@@ -7561,11 +8010,12 @@ impl Checker {
             // label reached only from inline asm report as unused.
             AstStmtData::Asm {
                 labels,
+                goto_targets,
                 outputs,
                 inputs,
                 ..
             } => {
-                for l in labels {
+                for l in goto_targets.as_ref().unwrap_or(labels) {
                     self.note_label_use(l);
                 }
                 for operand in inputs {
@@ -7777,33 +8227,43 @@ impl Checker {
         if self.scope_vars.is_empty() {
             self.scope_vars.push(Vec::new());
         }
-        let mut p = params.as_ref().map(|b| &**b);
+        let mut p = params.as_deref();
         while let Some(param) = p {
-            // Function-pointer parameters spell their declarator name inside
-            // the type (`int (*cb)(int)` → par_type.block_name), not on the
-            // parameter node — both spellings declare `cb`.
-            let pname = param.name.clone().or_else(|| {
-                param.par_type.as_ref().and_then(|t| {
-                    if t.is_fn_ptr {
-                        t.block_name.clone()
-                    } else {
-                        None
-                    }
-                })
-            });
-            if let Some(ref name) = pname {
-                if let Some(scope) = self.scope_vars.last_mut() {
-                    if !scope.iter().any(|(n, _)| n == name) {
-                        let t = param
-                            .par_type
-                            .as_ref()
-                            .map(|ct| Self::cst_type_to_ast_type(ct))
-                            .unwrap_or_else(|| AstType::new(TypePrim::Int));
-                        scope.push((name.clone(), t));
-                    }
+            self.add_param_to_scope(param);
+            p = param.next.as_deref();
+        }
+    }
+
+    fn add_param_to_scope(&mut self, param: &CstParam) {
+        // Function-pointer parameters spell their declarator name inside
+        // the type (`int (*cb)(int)` → par_type.block_name), not on the
+        // parameter node — both spellings declare `cb`.
+        let pname = param.name.clone().or_else(|| {
+            param.par_type.as_ref().and_then(|t| {
+                if t.is_fn_ptr {
+                    t.block_name.clone()
+                } else {
+                    None
+                }
+            })
+        });
+        if let Some(ref name) = pname {
+            if let Some(scope) = self.scope_vars.last_mut() {
+                if !scope.iter().any(|(n, _, _)| n == name) {
+                    let t = param
+                        .par_type
+                        .as_ref()
+                        .map(|ct| {
+                            if param.is_register && ct.is_array {
+                                Self::adjusted_param_type(ct)
+                            } else {
+                                Self::cst_type_to_ast_type(ct)
+                            }
+                        })
+                        .unwrap_or_else(|| AstType::new(TypePrim::Int));
+                    scope.push((name.clone(), t, param.is_register));
                 }
             }
-            p = param.next.as_ref().map(|n| &**n);
         }
     }
 
@@ -8025,18 +8485,59 @@ impl Checker {
         }
     }
 
+    fn note_aggregate_fields(&mut self, tag: &str, is_union: bool, fields: &[AstDecl]) {
+        let mut types = HashMap::new();
+        for field in fields {
+            let mut current = Some(field);
+            while let Some(field) = current {
+                let (ty, next) = match &field.data {
+                    AstDeclData::Variable { var_type, next, .. } => {
+                        (var_type.as_deref(), next.as_deref())
+                    }
+                    AstDeclData::Ivar { ivar_type, .. } => (ivar_type.as_deref(), None),
+                    _ => break,
+                };
+                if let (Some(name), Some(ty)) = (&field.name, ty) {
+                    types.insert(name.clone(), ty.clone());
+                }
+                current = next;
+            }
+        }
+        self.aggregate_field_scopes
+            .last_mut()
+            .unwrap()
+            .insert((is_union, tag.to_owned()), types);
+    }
+
     pub fn check_decl(&mut self, d: &mut AstDecl) {
+        // ISO C `register` is a per-declaration property; the parser marks the
+        // declaration it belongs to, never a global name set.
+        let decl_is_register = d.attributes.iter().any(|a| a.trim() == "__tuzo_register");
         match &mut d.data {
             AstDeclData::Function {
                 body,
                 params,
                 throws,
+                param_array_bounds,
                 is_static,
                 name_line,
                 name_col,
                 return_type,
                 ..
             } => {
+                // C 6.9p2 / 6.7.1p5: a function cannot have the register
+                // storage class. Clang reports this at the declaration start
+                // (clang/lib/Sema/SemaDecl.cpp `getFunctionStorageClass`,
+                // 9665-9675, `err_typecheck_sclass_func`).
+                if decl_is_register {
+                    self.check_error_over(
+                        d.line,
+                        d.col,
+                        d.end_line,
+                        d.end_col,
+                        "illegal storage class on function",
+                    );
+                }
                 // `unused function` candidate (`-Wall`). Static functions have
                 // internal linkage, so an un-called one is dead code within
                 // this TU; the verdict waits until every body is walked.
@@ -8062,7 +8563,20 @@ impl Checker {
                     // Fresh frame for this function's params, popped right
                     // after the body: nothing leaks into the next declaration.
                     self.scope_vars.push(Vec::new());
-                    self.add_params_to_scope(params);
+                    let mut bounds = param_array_bounds.iter_mut().peekable();
+                    let mut index = 0;
+                    let mut param = params.as_deref();
+                    while let Some(current) = param {
+                        if current.par_type.is_some() {
+                            while bounds.peek().is_some_and(|(i, _)| *i == index) {
+                                let (_, bound) = bounds.next().unwrap();
+                                self.check_expr(bound);
+                            }
+                            index += 1;
+                        }
+                        self.add_param_to_scope(current);
+                        param = current.next.as_deref();
+                    }
                     // Labels are function-scoped, so the frame lives for the
                     // whole body and is decided when it ends.
                     self.label_frames.push(LabelFrame::default());
@@ -8086,6 +8600,24 @@ impl Checker {
                 is_const,
                 ..
             } => {
+                // C 6.9p2: register declares an automatic object, so it is
+                // invalid at file scope (clang/lib/Sema/SemaDecl.cpp 7935-7943,
+                // `err_typecheck_sclass_fscope`; Clang anchors the diagnostic
+                // at the identifier). The top-level frame is the only one open
+                // at len == 1.
+                if decl_is_register && self.scope_vars.len() == 1 {
+                    self.check_error_over(
+                        d.line,
+                        d.col,
+                        d.end_line,
+                        d.end_col,
+                        "illegal storage class on file-scoped variable",
+                    );
+                }
+                if let Some(ty) = var_type.as_deref_mut() {
+                    self.resolve_range_temporary(d.name.as_deref(), ty);
+                }
+                self.check_array_bounds(var_type.as_deref_mut());
                 let head_type = var_type.as_ref().map(|b| (**b).clone());
                 // Unused family: record BEFORE the initializer is walked, so a
                 // self-reference in a nested scope sees the record exist.
@@ -8127,7 +8659,7 @@ impl Checker {
                             name));
                     }
                     if let Some(scope) = self.scope_vars.last_mut() {
-                        if !scope.iter().any(|(n, _)| n == name) {
+                        if !scope.iter().any(|(n, _, _)| n == name) {
                             let mut t = head_type
                                 .clone()
                                 .unwrap_or_else(|| AstType::new(TypePrim::Int));
@@ -8138,15 +8670,50 @@ impl Checker {
                             // POINTEE and the variable stays assignable —
                             // clang errors on `p = x` only for `char *const`
                             // (probe_assign ①), never for `const char *p`.
-                            if decl_is_const && !t.is_pointer {
-                                t.is_const = true;
+                            if decl_is_const {
+                                let mut base = &mut t;
+                                while (base.is_pointer || base.is_array) && base.subtype.is_some() {
+                                    base = base.subtype.as_deref_mut().unwrap();
+                                }
+                                base.is_const = true;
                             }
-                            scope.push((name.clone(), t));
+                            scope.push((name.clone(), t, decl_is_register));
                         }
                     }
                 }
                 if let Some(ref mut i) = init {
-                    let init_ty = self.check_expr(i);
+                    if let Some(ty) = head_type.as_ref().filter(|ty| self.wall && ty.is_array) {
+                        if !matches!(&i.data, AstExprData::InitList(items) if matches!(items.as_slice(), [zero] if matches!(zero.data, AstExprData::Int(0))))
+                        {
+                            walk_array_initializer(ty, i, |event| {
+                                let ArrayInitEvent::MissingBraces { first, last } = event else {
+                                    return;
+                                };
+                                if first.line == 0 || first.col == 0 || last.end_col == 0 {
+                                    return;
+                                }
+                                let (file, line) = self.resolve_line(first.line);
+                                let (end_file, end_line) = self.resolve_line(last.end_line);
+                                let message = "suggest braces around initialization of subobject [-Wmissing-braces]";
+                                self.record(
+                                    Severity::Warning,
+                                    first.line,
+                                    first.col,
+                                    None,
+                                    message,
+                                );
+                                if file == end_file && (end_line, last.end_col) > (line, first.col)
+                                {
+                                    let diagnostic = self.diagnostics.last_mut().unwrap();
+                                    diagnostic.end_line = Some(end_line);
+                                    diagnostic.end_col = Some(last.end_col);
+                                    diagnostic.hint = Some((first.col, "{".into()));
+                                    diagnostic.end_hint = Some("}".into());
+                                }
+                            });
+                        }
+                    }
+                    let init_ty = self.check_value_expr(i);
                     // `__auto_type` (eh desugar's hoisted expression temp,
                     // `__tuzo_eh_tmp_N`): GNU semantics — infer the declared
                     // type from the initializer. An init the checker cannot
@@ -8162,7 +8729,7 @@ impl Checker {
                         if let (Some(scope), Some(ref name)) =
                             (self.scope_vars.last_mut(), d.name.as_ref())
                         {
-                            for (n, t) in scope.iter_mut() {
+                            for (n, t, _) in scope.iter_mut() {
                                 if n == name.as_str() {
                                     *t = derived;
                                     break;
@@ -8181,7 +8748,7 @@ impl Checker {
                         // sides were "unknown" before generic substitution.
                         // Now the substituted return type is concrete.
                         if let Some(m) = self.init_ptr_scalar_mismatch(vt, it, i) {
-                            self.check_error_over(d.line, d.col, d.end_line, d.end_col, &m);
+                            self.check_error_over(d.line, d.col, d.end_line, d.end_col, m);
                         }
                         // Bare → specialized generic assignment: safe at the
                         // machine level (layout-identical) but the element
@@ -8209,6 +8776,7 @@ impl Checker {
                         ..
                     } = &mut nd.data
                     {
+                        self.check_array_bounds(vt.as_deref_mut());
                         if let Some(ref name) = nd.name {
                             if !nd
                                 .attributes
@@ -8220,25 +8788,52 @@ impl Checker {
                                 );
                             }
                             if let Some(scope) = self.scope_vars.last_mut() {
-                                if !scope.iter().any(|(n, _)| n == name) {
+                                if !scope.iter().any(|(n, _, _)| n == name) {
                                     let t = vt
                                         .as_deref()
                                         .cloned()
                                         .or_else(|| head_type.clone())
                                         .unwrap_or_else(|| AstType::new(TypePrim::Int));
-                                    scope.push((name.clone(), t));
+                                    scope.push((name.clone(), t, decl_is_register));
                                 }
                             }
                         }
                         if let Some(ref mut i) = ni {
-                            self.check_expr(i);
+                            self.check_value_expr(i);
                         }
                         tail = nn.as_deref_mut();
                     }
                     cur = tail;
                 }
             }
-            AstDeclData::Typedef { alias_span, .. } => {
+            AstDeclData::Aggregate {
+                fields,
+                is_union,
+                is_forward,
+            } => {
+                if !*is_forward {
+                    if let Some(tag) = &d.name {
+                        self.note_aggregate_fields(tag, *is_union, fields);
+                    }
+                }
+            }
+            AstDeclData::Typedef {
+                alias_span,
+                aliased_type,
+                struct_fields,
+            } => {
+                if !struct_fields.is_empty() {
+                    if let Some(ty) = aliased_type.as_deref() {
+                        if let Some(tag) = &ty.name {
+                            self.note_aggregate_fields(
+                                tag,
+                                ty.tag == TagKind::Union,
+                                struct_fields,
+                            );
+                        }
+                    }
+                }
+                self.check_array_bounds(aliased_type.as_deref_mut());
                 // `unused typedef` (`-Wunused-local-typedef`): clang reports
                 // block-scope aliases only, so a file-scope typedef (no open
                 // frame) is never a candidate. The verdict comes when the
@@ -8279,7 +8874,21 @@ impl Checker {
                     });
                 }
             }
-            AstDeclData::Class { methods, .. } => {
+            AstDeclData::Class {
+                methods, impl_vars, ..
+            } => {
+                // Clang SemaDeclObjC.cpp, ActOnFinishObjCImplementation preserves file scope.
+                for member in impl_vars {
+                    if matches!(
+                        member.data,
+                        AstDeclData::Variable {
+                            is_static: true,
+                            ..
+                        }
+                    ) {
+                        self.check_decl(member);
+                    }
+                }
                 let old = self.current_class.clone();
                 self.current_class = d.name.clone();
                 for m in methods {
@@ -8325,7 +8934,7 @@ impl Checker {
                     // regression). Instance methods: instancetype; class
                     // methods: the class object itself.
                     if let Some(scope) = self.scope_vars.last_mut() {
-                        if !scope.iter().any(|(n, _)| n == "self") {
+                        if !scope.iter().any(|(n, _, _)| n == "self") {
                             let self_ty = if *is_class_method {
                                 let mut t = AstType::new(TypePrim::Named);
                                 t.name = self.current_class.clone();
@@ -8333,7 +8942,7 @@ impl Checker {
                             } else {
                                 AstType::new(TypePrim::Instancetype)
                             };
-                            scope.push(("self".to_string(), self_ty));
+                            scope.push(("self".to_string(), self_ty, false));
                         }
                     }
                     if params.is_some() {
@@ -9336,6 +9945,7 @@ impl Checker {
                 var,
                 collection,
                 body,
+                ..
             } => {
                 self.check_atomic_expr(var);
                 self.check_atomic_expr(collection);
@@ -9917,21 +10527,14 @@ impl Checker {
     /// A typedef may legitimately be named `autotype`; the marker is
     /// contextual, so a visible alias of that name wins over the marker
     /// spelling (the typedef table is collected before the walk).
-    fn autotype_shadowed_by_typedef(&self) -> bool {
-        self.typedef_alias_types.contains_key("autotype")
-    }
-
     fn is_autotype_base(t: &AstType) -> bool {
         t.prim == TypePrim::Named
-            && t.name.as_deref() == Some("autotype")
+            && t.name.as_deref() == Some("auto")
             && !t.is_struct
             && t.tag == TagKind::None
     }
 
     fn type_mentions_autotype(&self, t: &AstType) -> bool {
-        if self.autotype_shadowed_by_typedef() {
-            return false;
-        }
         if Self::is_autotype_base(t) {
             return true;
         }
@@ -9956,12 +10559,9 @@ impl Checker {
         t.type_args.iter().any(|a| self.type_mentions_autotype(a))
     }
 
-    fn cst_type_mentions_autotype(&self, t: &tuzo_cst::CstType) -> bool {
-        if self.autotype_shadowed_by_typedef() {
-            return false;
-        }
+    fn cst_type_mentions_autotype(&self, t: &cst::CstType) -> bool {
         if t.prim == TypePrim::Named
-            && t.name.as_deref() == Some("autotype")
+            && t.name.as_deref() == Some("auto")
             && !t.is_struct
             && t.tag == TagKind::None
         {
@@ -10023,7 +10623,7 @@ impl Checker {
                 col,
                 end_line,
                 end_col,
-                &format!("'autotype' cannot be used {context}"),
+                &format!("'auto' cannot be used {context}"),
             );
         }
     }
@@ -10046,7 +10646,7 @@ impl Checker {
                         col,
                         end_line,
                         end_col,
-                        &format!("'autotype' cannot be used {context}"),
+                        &format!("'auto' cannot be used {context}"),
                     );
                 }
             }
@@ -10067,7 +10667,7 @@ impl Checker {
                     f.col,
                     f.end_line,
                     f.end_col,
-                    "'autotype' cannot be used in a struct or union field type",
+                    "'auto' cannot be used in a struct or union field type",
                 );
             }
         }
@@ -10092,11 +10692,8 @@ impl Checker {
             self.resolve_autotype_decl(decl, false);
         }
         self.scope_vars.pop();
-        let mut inferred_methods: HashMap<(String, String), AstType> = HashMap::new();
-        // Definitions that wrote `autotype` but could not be deduced were
-        // already diagnosed at their own body; the declaration must not add a
-        // "requires a visible definition" error for a definition it can see.
-        let mut failed_definitions: std::collections::HashSet<(String, String)> =
+        let mut inferred_methods: HashMap<(String, String, bool), AstType> = HashMap::new();
+        let mut failed_definitions: std::collections::HashSet<(String, String, bool)> =
             std::collections::HashSet::new();
         for decl in &unit.decls {
             if let AstDeclData::Class { methods, .. } = &decl.data {
@@ -10109,16 +10706,16 @@ impl Checker {
                         AstDeclData::Method {
                             return_type: Some(ret),
                             body: Some(_),
+                            is_class_method,
                             ..
                         },
                     ) = (method.name.as_ref(), &method.data)
                     {
+                        let key = (class_name.clone(), selector.clone(), *is_class_method);
                         if self.type_mentions_autotype(ret) {
-                            failed_definitions
-                                .insert((class_name.clone(), selector.clone()));
+                            failed_definitions.insert(key);
                         } else {
-                            inferred_methods
-                                .insert((class_name.clone(), selector.clone()), (**ret).clone());
+                            inferred_methods.insert(key, (**ret).clone());
                         }
                     }
                 }
@@ -10130,19 +10727,25 @@ impl Checker {
                     continue;
                 };
                 for method in methods {
-                    let (Some(selector), AstDeclData::Method { return_type, .. }) =
-                        (method.name.as_ref(), &mut method.data)
+                    let (
+                        Some(selector),
+                        AstDeclData::Method {
+                            return_type,
+                            is_class_method,
+                            ..
+                        },
+                    ) = (method.name.as_ref(), &mut method.data)
                     else {
                         continue;
                     };
                     if return_type.as_deref().is_some_and(Self::is_autotype_base) {
-                        let key = (class_name.clone(), selector.clone());
+                        let key = (class_name.clone(), selector.clone(), *is_class_method);
                         if let Some(inferred) = inferred_methods.get(&key) {
                             *return_type = Some(Box::new(inferred.clone()));
                         } else if !failed_definitions.contains(&key) {
                             self.autotype_error_over(
                                 method.line, method.col, method.end_line, method.end_col,
-                                "'autotype' method declaration requires a visible non-virtual instance method definition",
+                                "'auto' method declaration requires a visible non-virtual method definition",
                             );
                         }
                     }
@@ -10185,8 +10788,7 @@ impl Checker {
             seen = true;
         }
         if unique {
-            self.unique_ivar_types
-                .insert(name.to_string(), ty.clone());
+            self.unique_ivar_types.insert(name.to_string(), ty.clone());
         } else {
             self.unique_ivar_types.remove(name);
         }
@@ -10278,7 +10880,7 @@ impl Checker {
                 init.col,
                 init.end_line,
                 init.end_col,
-                "'autotype' cannot deduce a type from this initializer; declare the type explicitly",
+                "'auto' cannot deduce a type from this initializer; declare the type explicitly",
             );
             return Err(());
         }
@@ -10311,7 +10913,7 @@ impl Checker {
                     init.col,
                     init.end_line,
                     init.end_col,
-                    "'autotype' cannot deduce a type from a function with an incomplete signature; declare a function pointer type explicitly",
+                    "'auto' cannot deduce a type from a function with an incomplete signature; declare a function pointer type explicitly",
                 );
                 return Err(());
             }
@@ -10325,7 +10927,7 @@ impl Checker {
                     init.col,
                     init.end_line,
                     init.end_col,
-                    "'autotype' cannot deduce a type from a name declared by a C header without a Tuzo-visible type; declare the type explicitly",
+                    "'auto' cannot deduce a type from a name declared by a C header without a Tuzo-visible type; declare the type explicitly",
                 );
                 return Err(());
             }
@@ -10335,7 +10937,7 @@ impl Checker {
                     init.col,
                     init.end_line,
                     init.end_col,
-                    "'autotype' cannot deduce a type from this initializer; declare the type explicitly",
+                    "'auto' cannot deduce a type from this initializer; declare the type explicitly",
                 );
                 return Err(());
             }
@@ -10365,7 +10967,7 @@ impl Checker {
                                 init.col,
                                 init.end_line,
                                 init.end_col,
-                                "'autotype' cannot deduce a type from this initializer",
+                                "'auto' cannot deduce a type from this initializer",
                             );
                             return Err(());
                         }
@@ -10404,7 +11006,7 @@ impl Checker {
                     init.col,
                     init.end_line,
                     init.end_col,
-                    "'autotype' cannot deduce a type from a 'void' expression",
+                    "'auto' cannot deduce a type from a 'void' expression",
                 );
                 Err(())
             }
@@ -10416,7 +11018,7 @@ impl Checker {
                     init.col,
                     init.end_line,
                     init.end_col,
-                    "'autotype' cannot deduce a type from this initializer",
+                    "'auto' cannot deduce a type from this initializer",
                 );
                 Err(())
             }
@@ -10447,10 +11049,10 @@ impl Checker {
         body: &AstStmt,
     ) -> Option<AstType> {
         self.scope_vars.push(Vec::new());
-        let bound: Vec<(String, AstType)> = params
+        let bound: Vec<(String, AstType, bool)> = params
             .iter()
             .filter(|(_, n)| !n.is_empty())
-            .map(|(t, n)| (n.clone(), t.clone()))
+            .map(|(t, n)| (n.clone(), t.clone(), false))
             .collect();
         self.scope_vars.last_mut().unwrap().extend(bound);
         let mut found = None;
@@ -10473,7 +11075,7 @@ impl Checker {
         self.scope_vars.push(Vec::new());
         self.add_params_to_scope(params);
         if let Some(scope) = self.scope_vars.last_mut() {
-            if !scope.iter().any(|(name, _)| name == "self") {
+            if !scope.iter().any(|(name, _, _)| name == "self") {
                 let mut self_ty = if is_class_method {
                     AstType::new(TypePrim::Named)
                 } else {
@@ -10482,7 +11084,7 @@ impl Checker {
                 if is_class_method {
                     self_ty.name = self.current_class.clone();
                 }
-                scope.push(("self".to_string(), self_ty));
+                scope.push(("self".to_string(), self_ty, false));
             }
         }
         let mut found = None;
@@ -10543,6 +11145,40 @@ impl Checker {
         }
     }
 
+    fn register_return_probe_locals(&mut self, mut decl: &AstDecl) {
+        loop {
+            let AstDeclData::Variable {
+                var_type,
+                init,
+                is_const,
+                next,
+                ..
+            } = &decl.data
+            else {
+                break;
+            };
+            if let (Some(name), Some(t)) = (&decl.name, var_type.as_deref()) {
+                let mut ty = t.clone();
+                if Self::is_autotype_base(t) {
+                    let saved = self.autotype_diags.len();
+                    if let Some(inferred) =
+                        init.as_deref().and_then(|e| self.deduce_autotype(e).ok())
+                    {
+                        ty = inferred;
+                    }
+                    self.autotype_diags.truncate(saved);
+                }
+                ty.is_const |= *is_const && !ty.is_pointer;
+                if let Some(scope) = self.scope_vars.last_mut() {
+                    scope.push((name.clone(), ty, false));
+                }
+            }
+            let Some(next) = next.as_deref() else { break };
+            decl = next;
+        }
+    }
+
+    // Clang SemaStmt.cpp, DeduceFunctionTypeFromReturnExpr: deduce from a typed return operand.
     fn scan_method_returns(
         &mut self,
         stmt: &AstStmt,
@@ -10580,6 +11216,15 @@ impl Checker {
                 }
             }
             AstStmtData::Return(None) => *invalid = true,
+            AstStmtData::Decl(decl) => self.register_return_probe_locals(decl),
+            AstStmtData::For { init, body, .. } => {
+                self.scope_vars.push(Vec::new());
+                if let Some(init) = init {
+                    self.scan_method_returns(init, selector, found, invalid);
+                }
+                self.scan_method_returns(body, selector, found, invalid);
+                self.scope_vars.pop();
+            }
             AstStmtData::Expr(expr) => {
                 if matches!(&expr.data, AstExprData::MsgSend { selector: called, .. } if called == selector)
                 {
@@ -10604,7 +11249,6 @@ impl Checker {
             | AstStmtData::Default(body)
             | AstStmtData::While { body, .. }
             | AstStmtData::Do { body, .. }
-            | AstStmtData::For { body, .. }
             | AstStmtData::ForIn { body, .. }
             | AstStmtData::Synchronized { body, .. }
             | AstStmtData::Autoreleasepool(body)
@@ -10665,7 +11309,7 @@ impl Checker {
                                 ty.is_const = true;
                             }
                             if let Some(scope) = self.scope_vars.last_mut() {
-                                scope.push((n.clone(), ty));
+                                scope.push((n.clone(), ty, false));
                             }
                         }
                     }
@@ -10733,7 +11377,25 @@ impl Checker {
                 body,
                 ..
             } => {
-                if let Some(rt) = return_type.as_deref() {
+                if return_type.as_deref().is_some_and(Self::is_autotype_base) {
+                    self.scope_vars.push(Vec::new());
+                    self.add_params_to_scope(params);
+                    let mut found = None;
+                    let mut invalid = false;
+                    if let Some(b) = body.as_deref() {
+                        self.scan_method_returns(b, "", &mut found, &mut invalid);
+                    }
+                    self.scope_vars.pop();
+                    if let Some(t) = found.filter(|t| !invalid && !self.type_mentions_autotype(t)) {
+                        if let Some(name) = d.name.as_ref() {
+                            self.function_returns.insert(name.clone(), Some(t.clone()));
+                        }
+                        *return_type = Some(Box::new(t));
+                    } else {
+                        self.autotype_error_over(dl, dc, del, dec,
+                            "'auto' function return type requires a definition with consistent, non-recursive value returns");
+                    }
+                } else if let Some(rt) = return_type.as_deref() {
                     self.reject_autotype_in_type(rt, dl, dc, del, dec, "as a return type");
                 }
                 if let Some(th) = throws.as_deref() {
@@ -10779,19 +11441,11 @@ impl Checker {
                         {
                             self.autotype_error_over(
                                 dl, dc, del, dec,
-                                "'autotype' cannot be combined with pointer, array or qualifier declarators in a method return type",
+                                "'auto' cannot be combined with pointer, array or qualifier declarators in a method return type",
                             );
                         }
                     }
-                    if *is_class_method {
-                        self.autotype_error_over(
-                            dl,
-                            dc,
-                            del,
-                            dec,
-                            "'autotype' method return type is only supported for instance methods",
-                        );
-                    } else if let Some(method_body) = body.as_deref() {
+                    if let Some(method_body) = body.as_deref() {
                         match self.infer_method_return_type(
                             method_body,
                             selector.as_deref().unwrap_or(""),
@@ -10810,11 +11464,11 @@ impl Checker {
                             // placeholder in the vtable.
                             Some(_) => self.autotype_error_over(
                                 dl, dc, del, dec,
-                                "'autotype' method return type cannot be deduced: a return expression has no resolved type",
+                                "'auto' method return type cannot be deduced: a return expression has no resolved type",
                             ),
                             None => self.autotype_error_over(
                                 dl, dc, del, dec,
-                                "'autotype' method return type requires consistent, non-recursive value returns",
+                                "'auto' method return type requires consistent, non-recursive value returns",
                             ),
                         }
                     }
@@ -10837,7 +11491,7 @@ impl Checker {
                     self.scope_vars.push(Vec::new());
                     self.add_params_to_scope(params);
                     if let Some(scope) = self.scope_vars.last_mut() {
-                        if !scope.iter().any(|(n, _)| n == "self") {
+                        if !scope.iter().any(|(n, _, _)| n == "self") {
                             let self_ty = if *is_class_method {
                                 let mut t = AstType::new(TypePrim::Named);
                                 t.name = self.current_class.clone();
@@ -10845,7 +11499,7 @@ impl Checker {
                             } else {
                                 AstType::new(TypePrim::Instancetype)
                             };
-                            scope.push(("self".to_string(), self_ty));
+                            scope.push(("self".to_string(), self_ty, false));
                         }
                     }
                     self.resolve_autotype_stmt(b);
@@ -10881,15 +11535,13 @@ impl Checker {
                 var_type,
                 init,
                 next,
-                is_static,
                 is_extern,
                 is_const,
                 is_block_qual,
                 is_weak,
                 ..
             } => {
-                let marker = !self.autotype_shadowed_by_typedef()
-                    && var_type.as_deref().is_some_and(Self::is_autotype_base);
+                let marker = var_type.as_deref().is_some_and(Self::is_autotype_base);
                 if marker {
                     let mut ok = true;
                     if let Some(base) = var_type.as_deref() {
@@ -10907,46 +11559,17 @@ impl Checker {
                             || !base.type_args.is_empty()
                         {
                             self.autotype_error_over(dl, dc, del, dec,
-                                "'autotype' cannot be combined with pointer, array, block or qualifier declarators");
+                                "'auto' cannot be combined with pointer, array, block or qualifier declarators");
                             ok = false;
                         }
                     }
-                    // `static` is legal for a FILE-LEVEL field (`@implementation`
-                    // scope): its initializer still runs once, and the checker
-                    // only needs the deduced type. A block-scope `static
-                    // autotype` keeps the old rejection — its initializer must
-                    // be a C constant expression, and the deduction would mask
-                    // that constraint instead of reporting it.
-                    let block_scope_static = *is_static && local_scope;
-                    if *is_extern || *is_const || *is_block_qual || *is_weak || block_scope_static
-                    {
-                        let q = if block_scope_static {
-                            "static"
-                        } else if *is_extern {
-                            "extern"
-                        } else if *is_const {
-                            "const"
-                        } else if *is_block_qual {
-                            "__block"
-                        } else {
-                            "__weak"
-                        };
+                    if *is_block_qual || *is_weak || (*is_extern && local_scope) {
                         self.autotype_error_over(
                             dl,
                             dc,
                             del,
                             dec,
-                            &format!("'autotype' cannot be combined with '{}'", q),
-                        );
-                        ok = false;
-                    }
-                    if !local_scope && !*is_static {
-                        self.autotype_error_over(
-                            dl,
-                            dc,
-                            del,
-                            dec,
-                            "'autotype' can only be used on a local variable declaration or a static field",
+                            "invalid storage or ownership qualifier on an inferred variable",
                         );
                         ok = false;
                     }
@@ -10956,7 +11579,7 @@ impl Checker {
                             dc,
                             del,
                             dec,
-                            "'autotype' cannot be used with multiple declarators",
+                            "'auto' cannot be used with multiple declarators",
                         );
                         ok = false;
                     }
@@ -10969,7 +11592,7 @@ impl Checker {
                                     dc,
                                     del,
                                     dec,
-                                    "'autotype' requires an initializer to deduce a type",
+                                    "'auto' requires an initializer to deduce a type",
                                 );
                                 None
                             }
@@ -10977,13 +11600,17 @@ impl Checker {
                     } else {
                         None
                     };
+                    let derived = derived.map(|mut ty| {
+                        ty.is_const |= *is_const;
+                        ty
+                    });
                     if let Some(ref name) = d.name {
                         if let Some(scope) = self.scope_vars.last_mut() {
-                            if !scope.iter().any(|(n, _)| n == name) {
+                            if !scope.iter().any(|(n, _, _)| n == name) {
                                 let t = derived
                                     .clone()
                                     .unwrap_or_else(|| AstType::new(TypePrim::Int));
-                                scope.push((name.clone(), t));
+                                scope.push((name.clone(), t, false));
                             }
                         }
                     }
@@ -11017,7 +11644,7 @@ impl Checker {
                     // deduced from this variable.
                     if let Some(ref name) = d.name {
                         if let Some(scope) = self.scope_vars.last_mut() {
-                            if !scope.iter().any(|(n, _)| n == name) {
+                            if !scope.iter().any(|(n, _, _)| n == name) {
                                 let mut t = var_type
                                     .as_deref()
                                     .cloned()
@@ -11025,7 +11652,7 @@ impl Checker {
                                 if *is_const && !t.is_pointer {
                                     t.is_const = true;
                                 }
-                                scope.push((name.clone(), t));
+                                scope.push((name.clone(), t, false));
                             }
                         }
                     }
@@ -11043,8 +11670,7 @@ impl Checker {
                 initializer,
                 ..
             } => {
-                let marker = !self.autotype_shadowed_by_typedef()
-                    && ivar_type.as_deref().is_some_and(Self::is_autotype_base);
+                let marker = ivar_type.as_deref().is_some_and(Self::is_autotype_base);
                 if marker {
                     let derived = match initializer.as_deref() {
                         Some(init_expr) => self.deduce_autotype(init_expr).ok(),
@@ -11054,7 +11680,7 @@ impl Checker {
                                 dc,
                                 del,
                                 dec,
-                                "'autotype' requires an initializer to deduce a type",
+                                "'auto' requires an initializer to deduce a type",
                             );
                             None
                         }
@@ -11128,11 +11754,560 @@ impl Checker {
         }
     }
 
+    fn lower_for_in(&mut self, stmt: &mut AstStmt) -> bool {
+        let AstStmtData::ForIn {
+            var,
+            binding_type,
+            name_span,
+            collection,
+            body,
+        } = &mut stmt.data
+        else {
+            unreachable!();
+        };
+        self.resolve_autotype_expr(collection);
+        let inferred = binding_type.as_deref().is_some_and(Self::is_autotype_base);
+        let mut sequence_type = if inferred {
+            self.probe_expr_type(collection).ok()
+        } else {
+            self.for_in_sequence_type(collection)
+        };
+        if let Some(ty) = &mut sequence_type {
+            *ty = self.for_in_alias_type(ty);
+        }
+        let stride = sequence_type.as_ref().is_some_and(|ty| {
+            ty.is_pointer && !ty.is_array && ty.name.as_deref() == Some("NPStride")
+        });
+        let AstExprData::VarRef { name, .. } = &var.data else {
+            unreachable!();
+        };
+        if inferred {
+            let element_type = if stride {
+                Some(AstType::new(TypePrim::LongLong))
+            } else {
+                sequence_type
+                    .as_ref()
+                    .and_then(|ty| self.infer_for_in_element(ty, var))
+            };
+            let Some(element_type) = element_type else {
+                self.autotype_error_over(
+                    var.line,
+                    var.col,
+                    var.end_line,
+                    var.end_col,
+                    "'auto' for-in requires an indexed collection with a known element type",
+                );
+                return false;
+            };
+            *binding_type = Some(Box::new(element_type));
+        }
+        let ty = binding_type
+            .as_deref()
+            .cloned()
+            .or_else(|| self.lookup_scope_var_type(name));
+        let canonical = ty.as_ref().map(|ty| self.for_in_alias_type(ty));
+        let error = match &canonical {
+            None => Some("for-in target must be a declared variable"),
+            Some(t) if binding_type.is_none() && t.is_const && !t.is_pointer => {
+                Some("for-in target is read-only")
+            }
+            Some(_) if binding_type.is_none() && !stride => {
+                Some("an existing for-in target requires a statically typed NPStride sequence")
+            }
+            Some(t) if stride && !Self::is_integral_type(t) && !Self::is_object_type(t) => {
+                Some("NPStride loop binding requires an integer or object pointer type")
+            }
+            _ => None,
+        };
+        if let Some(message) = error {
+            self.autotype_error_over(var.line, var.col, var.end_line, var.end_col, message);
+            return false;
+        }
+        let scalar = stride && canonical.as_ref().is_some_and(Self::is_integral_type);
+        let make_expr = |kind, data| AstExpr {
+            kind,
+            data,
+            expr_type: None,
+            line: 0,
+            col: 0,
+            end_line: 0,
+            end_col: 0,
+        };
+        let make_stmt = |kind, data| AstStmt {
+            kind,
+            data,
+            line: 0,
+            col: 0,
+            end_line: 0,
+            end_col: 0,
+        };
+        let reference = |name: &str| {
+            make_expr(
+                AstExprKind::VarRef,
+                AstExprData::VarRef {
+                    sym: None,
+                    name: name.into(),
+                },
+            )
+        };
+        let binary = |op, left, right| {
+            make_expr(
+                AstExprKind::Binary,
+                AstExprData::Binary {
+                    op,
+                    left: Box::new(left),
+                    right: Box::new(right),
+                },
+            )
+        };
+        let assignment = |target, value| {
+            make_expr(
+                AstExprKind::Assign,
+                AstExprData::Assign {
+                    target: Box::new(target),
+                    value: Box::new(value),
+                },
+            )
+        };
+        let zero = || make_expr(AstExprKind::Int, AstExprData::Int(0));
+        let sequence = || reference("__tuzo_fi");
+        let index = || reference("__tuzo_fi_i");
+        let wrapped = || reference("__tuzo_fi_wrapped");
+        let send = |selector: &str, args| {
+            make_expr(
+                AstExprKind::MsgSend,
+                AstExprData::MsgSend {
+                    receiver: Box::new(sequence()),
+                    method: None,
+                    vtable_index: -1,
+                    is_class_method: false,
+                    is_super: false,
+                    super_name: None,
+                    selector: selector.into(),
+                    args,
+                },
+            )
+        };
+        let declare = |name: String, ty, init, name_span, line, col, end_line, end_col| {
+            make_stmt(
+                AstStmtKind::Decl,
+                AstStmtData::Decl(AstDecl {
+                    kind: AstDeclKind::Variable,
+                    name: Some(name),
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                    data: AstDeclData::Variable {
+                        name_span,
+                        var_type: Some(Box::new(ty)),
+                        init: Some(Box::new(init)),
+                        is_static: false,
+                        is_extern: false,
+                        is_const: false,
+                        is_constexpr: false,
+                        is_block_qual: false,
+                        is_weak: false,
+                        next: None,
+                    },
+                    attributes: Vec::new(),
+                    std_attributes: Vec::new(),
+                }),
+            )
+        };
+        let mut seq_ty = if stride || inferred {
+            sequence_type.unwrap()
+        } else {
+            AstType::new(TypePrim::Id)
+        };
+        seq_ty.is_const = false;
+        let mut statements = vec![declare(
+            "__tuzo_fi".into(),
+            seq_ty,
+            (**collection).clone(),
+            None,
+            0,
+            0,
+            0,
+            0,
+        )];
+        let mut index_ty = AstType::new(if stride {
+            TypePrim::LongLong
+        } else {
+            TypePrim::Long
+        });
+        index_ty.is_unsigned = true;
+        let init = declare("__tuzo_fi_i".into(), index_ty, zero(), None, 0, 0, 0, 0);
+        let advance = |is_postfix| {
+            make_expr(
+                AstExprKind::Unary,
+                AstExprData::Unary {
+                    op: 1,
+                    operand: Box::new(index()),
+                    is_postfix,
+                },
+            )
+        };
+        let (cond, incr, element) = if stride {
+            statements.push(declare(
+                "__tuzo_fi_wrapped".into(),
+                AstType::new(TypePrim::Int),
+                zero(),
+                None,
+                0,
+                0,
+                0,
+                0,
+            ));
+            (
+                binary(
+                    17,
+                    binary(12, wrapped(), zero()),
+                    send("strideHasIndex:", vec![index()]),
+                ),
+                assignment(wrapped(), binary(12, advance(false), zero())),
+                send(
+                    if scalar {
+                        "longLongAtIndex:"
+                    } else {
+                        "strideObjectAtIndex:"
+                    },
+                    vec![index()],
+                ),
+            )
+        } else {
+            (
+                binary(8, index(), send("count", vec![])),
+                advance(true),
+                send("objectAtIndex:", vec![index()]),
+            )
+        };
+        let binding = if let Some(ty) = binding_type.take() {
+            declare(
+                name.clone(),
+                *ty,
+                element,
+                name_span.take(),
+                var.line,
+                var.col,
+                var.end_line,
+                var.end_col,
+            )
+        } else {
+            make_stmt(
+                AstStmtKind::Expr,
+                AstStmtData::Expr(assignment((**var).clone(), element)),
+            )
+        };
+        let mut body_items = vec![binding];
+        if !stride && !inferred {
+            if let AstStmtData::Compound(items) = &mut body.data {
+                body_items.append(items);
+            } else {
+                body_items.push((**body).clone());
+            }
+        } else {
+            body_items.push((**body).clone());
+        }
+        statements.push(make_stmt(
+            AstStmtKind::For,
+            AstStmtData::For {
+                init: Some(Box::new(init)),
+                cond: Some(Box::new(cond)),
+                incr: Some(Box::new(incr)),
+                body: Box::new(AstStmt {
+                    line: body.line,
+                    col: body.col,
+                    end_line: body.end_line,
+                    end_col: body.end_col,
+                    ..make_stmt(AstStmtKind::Compound, AstStmtData::Compound(body_items))
+                }),
+            },
+        ));
+        stmt.kind = AstStmtKind::Compound;
+        stmt.data = AstStmtData::Compound(statements);
+        true
+    }
+
+    fn infer_for_in_element(&mut self, sequence: &AstType, origin: &AstExpr) -> Option<AstType> {
+        if sequence.prim == TypePrim::Id && !sequence.is_pointer {
+            return Some(AstType::new(TypePrim::Id));
+        }
+        let class = sequence.name.as_deref().or(sequence.class_ref.as_deref())?;
+        let class = class.split('<').next()?;
+        if !Self::is_object_type(sequence)
+            || self
+                .method_return_for_receiver(class, "count", false)
+                .is_none()
+            || self
+                .method_return_for_receiver(class, "objectAtIndex:", false)
+                .is_none()
+        {
+            return None;
+        }
+        let mut receiver = origin.clone();
+        receiver.data = AstExprData::VarRef {
+            sym: None,
+            name: "__tuzo_fi".into(),
+        };
+        let mut index = origin.clone();
+        index.kind = AstExprKind::Int;
+        index.data = AstExprData::Int(0);
+        let mut send = origin.clone();
+        send.kind = AstExprKind::MsgSend;
+        send.data = AstExprData::MsgSend {
+            receiver: Box::new(receiver),
+            method: None,
+            vtable_index: -1,
+            is_class_method: false,
+            is_super: false,
+            super_name: None,
+            selector: "objectAtIndex:".into(),
+            args: vec![index],
+        };
+        self.scope_vars
+            .push(vec![("__tuzo_fi".into(), sequence.clone(), false)]);
+        let result = self.probe_expr_type(&send).ok();
+        self.scope_vars.pop();
+        result.filter(|ty| ty.prim != TypePrim::Void || ty.is_pointer)
+    }
+
+    fn for_in_sequence_type(&mut self, expr: &AstExpr) -> Option<AstType> {
+        match &expr.data {
+            AstExprData::FuncCall {
+                name, callee: None, ..
+            } => {
+                if let Some(ret) = self.function_returns.get(name) {
+                    return ret.clone();
+                }
+            }
+            AstExprData::MsgSend {
+                receiver,
+                selector,
+                is_class_method,
+                ..
+            } => {
+                if let Some(class) = self.receiver_static_class(receiver, *is_class_method) {
+                    if let Some(ty) = self.method_returns_by_class.get(&(
+                        class,
+                        selector.clone(),
+                        *is_class_method,
+                    )) {
+                        return Some(ty.clone());
+                    }
+                }
+            }
+            AstExprData::Paren(inner) => return self.for_in_sequence_type(inner),
+            AstExprData::Comma(items) => return self.for_in_sequence_type(items.last()?),
+            _ => {}
+        }
+        self.probe_expr_type(expr).ok()
+    }
+
+    fn resolve_range_temporary(&mut self, name: Option<&str>, ty: &mut AstType) {
+        let Some(name) = name else { return };
+        let cursor = name.starts_with("__tuzo_range_cursor_");
+        if !cursor && !name.starts_with("__tuzo_range_limit_") {
+            return;
+        }
+        let Some(target) = ty.typeof_expr.as_deref() else {
+            return;
+        };
+        let AstExprData::VarRef { name, .. } = &target.data else {
+            return;
+        };
+        let Some(binding) = self.lookup_scope_var_type(name) else {
+            return;
+        };
+        let mut binding = self.for_in_alias_type(&binding);
+        if !Self::is_integral_type(&binding)
+            || binding.prim == TypePrim::Bool
+            || binding.is_complex
+            || binding.is_atomic
+            || binding.is_atomic_type
+            || binding.is_bitint
+        {
+            if cursor {
+                self.check_error_over(
+                    target.line,
+                    target.col,
+                    target.end_line,
+                    target.end_col,
+                    "range loop target requires an integer variable",
+                );
+            }
+            return;
+        }
+        if cursor && binding.is_const {
+            self.check_error_over(
+                target.line,
+                target.col,
+                target.end_line,
+                target.end_col,
+                "range loop target is read-only",
+            );
+        }
+        binding.is_const = false;
+        binding.is_volatile = false;
+        *ty = binding;
+    }
+
+    fn for_in_alias_type(&self, ty: &AstType) -> AstType {
+        let mut result = ty.clone();
+        for _ in 0..self.typedef_alias_types.len() {
+            if result.is_pointer || result.is_array || result.is_struct {
+                break;
+            }
+            let Some(alias) = result
+                .name
+                .as_ref()
+                .and_then(|name| self.typedef_alias_types.get(name))
+            else {
+                break;
+            };
+            let is_const = result.is_const;
+            result = alias.clone();
+            result.is_const |= is_const;
+        }
+        result
+    }
+
+    fn resolve_auto_range_bounds(&mut self, stmts: &mut [AstStmt]) {
+        // The parser emits the two bound declarations before introducing the loop binding.
+        let [cursor, limit, ..] = stmts else { return };
+        let (AstStmtData::Decl(cursor), AstStmtData::Decl(limit)) =
+            (&mut cursor.data, &mut limit.data)
+        else {
+            return;
+        };
+        if !cursor
+            .name
+            .as_deref()
+            .is_some_and(|n| n.starts_with("__tuzo_range_cursor_"))
+            || !limit
+                .name
+                .as_deref()
+                .is_some_and(|n| n.starts_with("__tuzo_range_limit_"))
+        {
+            return;
+        }
+        let AstDeclData::Variable {
+            var_type: Some(cursor_ty),
+            init: Some(start),
+            ..
+        } = &mut cursor.data
+        else {
+            return;
+        };
+        if !Self::is_autotype_base(cursor_ty) {
+            return;
+        }
+        let AstDeclData::Variable {
+            var_type: Some(limit_ty),
+            init: Some(end),
+            ..
+        } = &mut limit.data
+        else {
+            return;
+        };
+        let mut bound_type = |expr: &AstExpr| {
+            self.auto_range_bound_type(expr).unwrap_or_else(|| {
+                self.autotype_error_over(
+                    expr.line,
+                    expr.col,
+                    expr.end_line,
+                    expr.end_col,
+                    "'auto' range bounds require built-in integer types",
+                );
+                AstType::new(TypePrim::Int)
+            })
+        };
+        let ty = Self::common_range_integer_type(bound_type(start), bound_type(end));
+        **cursor_ty = ty.clone();
+        **limit_ty = ty;
+    }
+
+    fn auto_range_bound_type(&mut self, expr: &AstExpr) -> Option<AstType> {
+        // The checker's general expression probe approximates arithmetic results.
+        match &expr.data {
+            AstExprData::Binary {
+                op: 8..=13 | 17..=18,
+                ..
+            }
+            | AstExprData::Unary { op: 8, .. } => return Some(AstType::new(TypePrim::Int)),
+            AstExprData::Binary {
+                op: 1..=5 | 14..=16,
+                left,
+                right,
+            }
+            | AstExprData::Ternary {
+                then: left,
+                else_: right,
+                ..
+            } => {
+                return Some(Self::common_range_integer_type(
+                    self.auto_range_bound_type(left)?,
+                    self.auto_range_bound_type(right)?,
+                ));
+            }
+            AstExprData::Binary {
+                op: 6..=7, left, ..
+            }
+            | AstExprData::Unary {
+                op: 5..=7,
+                operand: left,
+                ..
+            }
+            | AstExprData::Assign { target: left, .. }
+            | AstExprData::Paren(left) => return self.auto_range_bound_type(left),
+            AstExprData::Comma(items) => return self.auto_range_bound_type(items.last()?),
+            _ => {}
+        }
+        let ty = self.probe_expr_type(expr).ok()?;
+        let ty = self.for_in_alias_type(&ty);
+        if !Self::is_integral_type(&ty)
+            || ty.prim == TypePrim::Bool
+            || ty.is_complex
+            || ty.is_atomic
+            || ty.is_atomic_type
+            || ty.is_bitint
+        {
+            return None;
+        }
+        let (prim, unsigned) = match ty.prim {
+            TypePrim::Char | TypePrim::Short | TypePrim::Signed => (TypePrim::Int, false),
+            TypePrim::Unsigned => (TypePrim::Int, true),
+            prim => (prim, ty.is_unsigned),
+        };
+        let mut promoted = AstType::new(prim);
+        promoted.is_unsigned = unsigned;
+        Some(promoted)
+    }
+
+    fn common_range_integer_type(mut wide: AstType, mut narrow: AstType) -> AstType {
+        // Clang SemaExpr.cpp, handleIntegerConversion: equal width can require unsigned even at higher rank.
+        let rank = |ty: &AstType| match ty.prim {
+            TypePrim::LongLong => 3,
+            TypePrim::Long => 2,
+            _ => 1,
+        };
+        if rank(&wide) < rank(&narrow) {
+            std::mem::swap(&mut wide, &mut narrow);
+        }
+        if narrow.is_unsigned
+            && Self::integral_bit_width(&wide) == Self::integral_bit_width(&narrow)
+        {
+            wide.is_unsigned = true;
+        }
+        wide
+    }
+
     fn resolve_autotype_stmt(&mut self, s: &mut AstStmt) {
         match &mut s.data {
             AstStmtData::Decl(d) => self.resolve_autotype_decl(d, true),
             AstStmtData::Expr(e) => self.resolve_autotype_expr(e),
             AstStmtData::Compound(stmts) => {
+                self.resolve_auto_range_bounds(stmts);
                 self.scope_vars.push(Vec::new());
                 for st in stmts.iter_mut() {
                     self.resolve_autotype_stmt(st);
@@ -11200,6 +12375,7 @@ impl Checker {
                 incr,
                 body,
             } => {
+                self.scope_vars.push(Vec::new());
                 if let Some(i) = init.as_deref_mut() {
                     self.resolve_autotype_stmt(i);
                 }
@@ -11210,15 +12386,12 @@ impl Checker {
                     self.resolve_autotype_expr(i);
                 }
                 self.resolve_autotype_stmt(body);
+                self.scope_vars.pop();
             }
-            AstStmtData::ForIn {
-                var,
-                collection,
-                body,
-            } => {
-                self.resolve_autotype_expr(var);
-                self.resolve_autotype_expr(collection);
-                self.resolve_autotype_stmt(body);
+            AstStmtData::ForIn { .. } => {
+                if self.lower_for_in(s) {
+                    self.resolve_autotype_stmt(s);
+                }
             }
             AstStmtData::Return(expr) => {
                 if let Some(e) = expr.as_deref_mut() {
@@ -11251,7 +12424,7 @@ impl Checker {
                             s.col,
                             s.end_line,
                             s.end_col,
-                            "'autotype' cannot be used in a catch parameter type",
+                            "'auto' cannot be used in a catch parameter type",
                         );
                     }
                 }
@@ -11262,7 +12435,10 @@ impl Checker {
                         .as_deref()
                         .map(Self::cst_type_to_ast_type)
                         .unwrap_or_else(|| AstType::new(TypePrim::Id));
-                    self.scope_vars.last_mut().unwrap().push((name.clone(), t));
+                    self.scope_vars
+                        .last_mut()
+                        .unwrap()
+                        .push((name.clone(), t, param.is_register));
                 }
                 self.resolve_autotype_stmt(body);
                 self.scope_vars.pop();
@@ -11384,10 +12560,10 @@ impl Checker {
                         return_type.as_deref().cloned(),
                     );
                     self.scope_vars.push(Vec::new());
-                    let bound: Vec<(String, AstType)> = params
+                    let bound: Vec<(String, AstType, bool)> = params
                         .iter()
                         .filter(|(_, n)| !n.is_empty())
-                        .map(|(t, n)| (n.clone(), t.clone()))
+                        .map(|(t, n)| (n.clone(), t.clone(), false))
                         .collect();
                     self.scope_vars.last_mut().unwrap().extend(bound);
                     self.resolve_autotype_stmt(b);
@@ -11665,7 +12841,7 @@ mod tests {
         };
         checker
             .scope_vars
-            .push(vec![("offset".into(), element.clone())]);
+            .push(vec![("offset".into(), element.clone(), false)]);
         let mut sum = AstExpr {
             kind: AstExprKind::Binary,
             expr_type: None,
@@ -11703,7 +12879,9 @@ mod tests {
         let mut array = AstType::new(TypePrim::Named);
         array.is_pointer = true;
         array.subtype = Some(Box::new(element.clone()));
-        checker.scope_vars.push(vec![("items".into(), array)]);
+        checker
+            .scope_vars
+            .push(vec![("items".into(), array, false)]);
         let mut expr = AstExpr {
             kind: AstExprKind::Subscript,
             expr_type: None,
@@ -11810,7 +12988,7 @@ mod tests {
         npstring_ptr.name = Some("NPString".into());
         npstring_ptr.is_pointer = true;
         c.scope_vars
-            .push(vec![("__tuzo_eh_tmp_0".to_string(), npstring_ptr)]);
+            .push(vec![("__tuzo_eh_tmp_0".to_string(), npstring_ptr, false)]);
         let mut e = AstExpr {
             kind: AstExprKind::VarRef,
             expr_type: None,
@@ -11923,7 +13101,7 @@ mod tests {
         assert!(cstr_ty.is_pointer, "`const char *` must stay a pointer");
         // The hoisted `__auto_type` temporary inherits exactly this type.
         c.scope_vars
-            .push(vec![("__tuzo_eh_tmp_0".to_string(), cstr_ty)]);
+            .push(vec![("__tuzo_eh_tmp_0".to_string(), cstr_ty, false)]);
         let tmp_ref = AstExpr {
             kind: AstExprKind::VarRef,
             expr_type: None,
@@ -12278,6 +13456,9 @@ mod tests {
             line: 1,
             col: 1,
             data: AstDeclData::Function {
+                param_array_bounds: Vec::new(),
+                is_inline: false,
+                is_extern: false,
                 func_sym: None,
                 return_type: None,
                 params: None,
@@ -12345,6 +13526,7 @@ mod tests {
                 inputs: Vec::new(),
                 clobbers: Vec::new(),
                 labels: vec!["out".into()],
+                goto_targets: None,
             },
             end_line: 2,
             end_col: 20,

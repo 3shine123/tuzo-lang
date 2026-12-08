@@ -22,13 +22,11 @@
 //   语义来自 `initWithKey:ascending:comparator:` 的块。ObjC 的
 //   `compare:` 选择子路径（运行期按名反射）不存在——诚实边界，不是降级。
 // - `-reversedSortDescriptor` 返回新描述符（同 key、同比较块、升降反转）。
-// - 块指针 ivar 按 NPTimer 先例存 `id`（`_Block_copy` 持有），
-//   `compareObject:toObject:` 调用点强转。
 @interface NPSortDescriptor : NPObject {
 @protected
     NPString *_sdKey;        // 标签（不参与取值——见上）
     int _ascending;
-    id _comparator;          // int (^)(id, id)，_Block_copy 持有
+    void *_comparator;       // int (^)(id, id), owned by _Block_copy
 }
 // ObjC 拼写对齐：只存 key 标签 + 方向（无比较块时 compareObject:toObject:
 // 退化为按指针恒等比较——同对象 0，否则按地址序，仅够保序用途）。

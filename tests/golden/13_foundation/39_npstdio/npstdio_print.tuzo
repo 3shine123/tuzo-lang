@@ -21,27 +21,27 @@ int main(void) {
         enum Color c = Green;
 
         // 标量 / 别名 / 枚举：%? -> %d %g %s %c %s %d
-        NPPrintln("int=%? d=%? bool=%? char=%? s=%? color=%?", 42, 2.5, ok, 'Z', "tuzo", c);
+        NPPrintln(@"int=%? d=%? bool=%? char=%? s=%? color=%?", 42, 2.5, ok, 'Z', "tuzo", c);
 
         // 对象：%@ 与 %? 等价；nil 打印 "(null)"，不会崩溃
-        NPPrintln("obj=%@ q=%? none=%@", p, p, none);
+        NPPrintln(@"obj=%@ q=%? none=%@", p, p, none);
 
         // 宽度/精度/动态宽度：只替换转换字符，其余格式串原样保留
-        NPPrintln("width [%5?] [%-8?] [%.3?] dyn [%*?]", 7, "ab", 3.14159, 6, 42);
+        NPPrintln(@"width [%5?] [%-8?] [%.3?] dyn [%*?]", 7, "ab", 3.14159, 6, 42);
 
         // 句子里的普通 ? 是文本；只有 %? 才是占位符，%%? 是字面 "%?"
-        NPPrintln("question? %? and 100%%? literal", 7);
+        NPPrintln(@"question? %? and 100%%? literal", 7);
 
         // NPPrint 不追加换行；%% 仍是字面百分号
-        NPPrint("no newline: %? %%\n", 1);
+        NPPrint(@"no newline: %? %%\n", 1);
 
         // C23 的 %b/%B：libc 支持不齐，编译器降级为 %s + tuzo_np_bin()，
         // 宽度/精度/动态参数都由运行时 helper 处理
-        NPPrintln("bin [%b] [%#B] [%08b] [%.6b]", 37u, 37u, 37u, 37u);
-        NPPrintln("bin dyn [%*b] [%.*b]", 10, 5u, 6, 5u);
+        NPPrintln(@"bin [%b] [%#B] [%08b] [%.6b]", 37u, 37u, 37u, 37u);
+        NPPrintln(@"bin dyn [%*b] [%.*b]", 10, 5u, 6, 5u);
 
         // 普通转换不受影响，按原样输出
-        NPPrintln("plain %d %.2f %zu", 1, 3.14159, (size_t)9);
+        NPPrintln(@"plain %d %.2f %zu", 1, 3.14159, (size_t)9);
     }
     return 0;
 }

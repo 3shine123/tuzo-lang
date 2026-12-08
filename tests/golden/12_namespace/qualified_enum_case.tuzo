@@ -1,0 +1,30 @@
+#include <stdio.h>
+
+@namespace LLVM
+    enum Triple { arm = 23, armeb, thumb, thumbeb };
+@endns
+
+@namespace Other::Triple
+    enum { arm = LLVM::Triple::thumbeb + 1 };
+@endns
+
+const char *classify(int arch) {
+    switch (arch) {
+    case LLVM::Triple::arm:
+    case LLVM::Triple::armeb:
+        return "arm";
+    case LLVM::Triple::thumb, LLVM::thumbeb:
+        return "thumb";
+    case Other::Triple::arm:
+        return "other";
+    default:
+        return "unknown";
+    }
+}
+
+int main(void) {
+    for (int arch = 23; arch <= 28; ++arch) {
+        puts(classify(arch));
+    }
+    return 0;
+}

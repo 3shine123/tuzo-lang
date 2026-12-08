@@ -2,7 +2,7 @@
 //! a prototype parameter are legal and qualify the adjusted POINTER. Outside a
 //! prototype clang rejects them, and only the outermost bracket may carry them.
 
-use tuzo_cst::{CstDeclData, CstType};
+use cst::{CstDeclData, CstType};
 use tuzo_parser::Parser;
 
 fn first_param(src: &str) -> CstType {
@@ -50,7 +50,7 @@ fn bracket_qualifiers_decay_the_parameter_to_a_qualified_pointer() {
         assert!(ty.is_restrict, "{src}");
         assert_eq!(
             ty.subtype.as_ref().map(|t| t.prim),
-            Some(tuzo_cst::TypePrim::Int),
+            Some(cst::TypePrim::Int),
             "{src}"
         );
     }
@@ -62,7 +62,7 @@ fn const_and_volatile_inside_brackets_qualify_the_pointer() {
     assert!(ty.is_pointer && ty.is_const && ty.is_restrict);
     assert_eq!(
         ty.subtype.as_ref().map(|t| t.prim),
-        Some(tuzo_cst::TypePrim::Int)
+        Some(cst::TypePrim::Int)
     );
 
     let ty = first_param("void f(int a[volatile]);");
@@ -93,7 +93,7 @@ fn a_qualified_outer_array_decays_to_pointer_to_inner_array() {
     assert_eq!(inner.array_size, 3);
     assert_eq!(
         inner.subtype.as_ref().map(|t| t.prim),
-        Some(tuzo_cst::TypePrim::Int)
+        Some(cst::TypePrim::Int)
     );
 
     // `const` on the outermost bracket is legal too (clang accepts it) and

@@ -54,6 +54,8 @@
 #import "NPPredicate.tuzo"
 #import "NPNumber.htu"
 #import "NPNumber.tuzo"
+#import "NPStride.htu"
+#import "NPStride.tuzo"
 #import "NPError.htu"
 #import "NPError.tuzo"
 #import "NPTask.htu"

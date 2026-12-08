@@ -150,6 +150,89 @@ fn the_arc_switch_reaches_the_analysis() {
     assert_eq!(child.wait().expect("wait").code(), Some(0));
 }
 
+#[test]
+fn integer_ranges_show_type_hints_in_bodies_not_headers() {
+    let path = std::env::temp_dir().join("tuzo_lsp_integer_ranges.tuzo");
+    let uri = format!("file://{}", path.display());
+    let text = "\
+int accumulate(int x) {
+    int closed = 0;
+    for (int i in 1...x) {
+        closed += i;
+    }
+    int j;
+    for (j in 1..<x) {
+        closed += j;
+    }
+    return closed;
+}
+";
+    let (mut child, mut stdin, mut stdout) = spawn(&[]);
+    stdin
+        .write_all(
+            frame(&json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}))
+                .as_bytes(),
+        )
+        .unwrap();
+    stdin.flush().unwrap();
+    assert_eq!(read_frame(&mut stdout)["id"], 1);
+
+    stdin
+        .write_all(
+            frame(
+                &json!({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+                    "textDocument": {"uri": uri, "languageId": "tuzo", "version": 1, "text": text}
+                }}),
+            )
+            .as_bytes(),
+        )
+        .unwrap();
+    stdin.flush().unwrap();
+    let published = read_frame(&mut stdout);
+    assert_eq!(published["method"], "textDocument/publishDiagnostics");
+    assert_eq!(published["params"]["diagnostics"], json!([]));
+
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint", "params": {
+            "textDocument": {"uri": uri},
+            "range": {"start": {"line": 0, "character": 0}, "end": {"line": 9, "character": 0}}
+        }})).as_bytes())
+        .unwrap();
+    stdin.flush().unwrap();
+    let response = read_frame(&mut stdout);
+    assert_eq!(response["id"], 2);
+
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "id": 3, "method": "shutdown"})).as_bytes())
+        .unwrap();
+    stdin
+        .write_all(frame(&json!({"jsonrpc": "2.0", "method": "exit"})).as_bytes())
+        .unwrap();
+    stdin.flush().unwrap();
+    drop(stdin);
+    assert_eq!(child.wait().unwrap().code(), Some(0));
+
+    let hints = response["result"].as_array().expect("inlay hints");
+    for (bound, body_use) in [("1...x", "+= i"), ("1..<x", "+= j")] {
+        let bound_end = position_in(text, bound, bound.len());
+        let header_hints: Vec<_> = hints
+            .iter()
+            .filter(|hint| hint["position"]["line"] == bound_end["line"])
+            .collect();
+        assert!(
+            header_hints.is_empty(),
+            "unexpected hints in {bound}: {header_hints:?}"
+        );
+        let use_end = position_in(text, body_use, body_use.len());
+        assert!(
+            hints
+                .iter()
+                .any(|hint| { hint["position"] == use_end && hint["label"] == " -> int" }),
+            "missing loop-variable hint for {body_use}: {hints:?}"
+        );
+    }
+}
+
 /// `-std=c23` reaches the editor's analysis, so `_BitInt` is not a phantom
 /// error while typing. Without the flag the same buffer is a plain C17
 /// identifier and the declaration is reported as a parse error.

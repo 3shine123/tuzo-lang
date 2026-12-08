@@ -24,7 +24,8 @@ int main(void) {
     // Indexed subscript unchanged.
     NPMutableArray *ma = [[NPMutableArray alloc] init];
     [ma addObject:@10];
-    [ma addObject:@20];
+    [ma addObject:@0];
+    ma[1] = @20;
     NPNumber *x = ma[1];
     printf("arr=%lld\n", [x longLongValue]);
 

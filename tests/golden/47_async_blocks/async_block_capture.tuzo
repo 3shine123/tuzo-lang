@@ -22,7 +22,7 @@
 int main(void) {
     int local = 41;
     NPString *s = [NPString stringWithUTF8String:"captured"];
-    [NPTask blockOn:async ^ void {
+    [NPTask blockOn:async ^void {
         // `svc` is the block's own local; `local` and `s` come from main.
         Svc *svc = [[Svc alloc] init];
         int r = await [svc add:local];

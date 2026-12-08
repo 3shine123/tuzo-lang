@@ -100,7 +100,7 @@ extern void kputc(char c);
         return solution;
     }
     @end
-@endnamespace
+@endns
 
 // ============ @try 嵌套 + @selector + asm ============
 

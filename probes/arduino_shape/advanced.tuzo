@@ -83,7 +83,7 @@ static int host_read(int pin) { return pin + 1; }
     - (void)center { [self write:90]; }
     @end
 
-@endnamespace
+@endns
 
 // ── async + the freestanding scheduler ────────────────────────────────────
 @namespace Board
@@ -105,7 +105,7 @@ static int host_read(int pin) { return pin + 1; }
     }
     - (int)sweeps { return sweeps; }
     @end
-@endnamespace
+@endns
 
 // Deterministic clock for the scheduler (no OS tick on the host).
 static unsigned long long g_ticks = 0;

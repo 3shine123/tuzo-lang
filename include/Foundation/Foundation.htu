@@ -39,6 +39,7 @@
 #import "NPExpression.htu"
 #import "NPPredicate.htu"
 #import "NPNumber.htu"
+#import "NPStride.htu"
 #import "NPError.htu"
 #import "NPTask.htu"
 #import "NPNull.htu"

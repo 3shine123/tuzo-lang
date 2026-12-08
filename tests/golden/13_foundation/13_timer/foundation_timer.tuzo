@@ -88,6 +88,15 @@ int main() {
         double t_clamped = [tol tolerance];
         printf("A5 tolerance default=%.2f set=%.2f clamp=%.2f\n", t_default, t_set, t_clamped);
 
+        int captured = 42;
+        NPTimer *cancelled = [NPTimer scheduledTimerWithTimeInterval:0 repeats:1 block:^(NPTimer *t) {
+            [t invalidate];
+            g_runloop_fired = captured;
+        }];
+        tuzo_sched_poll();
+        if (g_runloop_fired != 42 || [cancelled isValid] || tuzo_sched_has_work()) return 1;
+        g_runloop_fired = 0;
+
         /* 回到真实时钟，B 部分验证阻塞泵（排空即返回） */
         probe_restore_clock();   /* NULL = 恢复 hosted 默认单调时钟 */
         [NPTimer scheduledTimerWithTimeInterval:0.05 repeats:0 block:^(NPTimer *t) {

@@ -6,3 +6,21 @@
 pub mod ast;
 
 pub use ast::*;
+
+pub fn free_function_link_name(name: &str, c_linkage: bool) -> String {
+    match name.rsplit_once("::") {
+        Some((_, leaf)) if c_linkage => leaf.to_owned(),
+        Some((namespace, leaf)) => {
+            let mut symbol = String::new();
+            for component in namespace.split("::") {
+                symbol.push_str("N_");
+                symbol.push_str(component);
+                symbol.push('$');
+            }
+            symbol.push_str("F_");
+            symbol.push_str(leaf);
+            symbol
+        }
+        None => name.to_owned(),
+    }
+}

@@ -25,7 +25,7 @@
 
 - (async int)runFail:(int)c {
     @try {
-        return await [NPTask spawn:async ^ int { return await [self fail:c]; }];
+        return await [NPTask spawn:async ^int { return await [self fail:c]; }];
     }
     @catch (NPError *e) {
         return -1;
@@ -35,18 +35,18 @@
 
 int main(void) {
     // Sync context may spawn; the handle is joined later through blockOn.
-    NPTask<int> *outer = [NPTask spawn:async ^ int { return 7; }];
-    [NPTask blockOn:async ^ void {
+    NPTask<int> *outer = [NPTask spawn:async ^int { return 7; }];
+    [NPTask blockOn:async ^void {
         Work *w = [[Work alloc] init];
         size_t base = tuzo_task_live_count();
         
-        NPTask<int> *t = [NPTask spawn:async ^ int { return await [w compute:21]; }];
+        NPTask<int> *t = [NPTask spawn:async ^int { return await [w compute:21]; }];
         int a = await t;
         int b = await t;
         printf("held=%d %d\n", a, b);
         tuzo_task_dispose(t);
 
-        int f = await [NPTask spawn:async ^ int { return await [w compute:5]; }];
+        int f = await [NPTask spawn:async ^int { return await [w compute:5]; }];
         printf("fresh=%d\n", f);
 
         int bad = await [w runFail:1];

@@ -27,7 +27,7 @@
     return [self dictionaryWithObjects:NULL forKeys:NULL count:0];
 }
 
-+ (NPDictionary *)dictionaryWithObject:(V)value forKey:(K)key {
++ (instancetype)dictionaryWithObject:(V)value forKey:(K)key {
     return [self dictionaryWithObjects:&value forKeys:&key count:1];
 }
 

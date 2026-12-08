@@ -17,9 +17,9 @@
 //! `__attribute__((packed))` on an aggregate drops every internal padding and
 //! caps the aggregate's alignment at 1 (gcc/clang semantics, probe-measured).
 
+use ast::{AstDecl, AstDeclData, AstType};
+use cst::TypePrim;
 use std::collections::HashMap;
-use tuzo_ast::{AstDecl, AstDeclData, AstType};
-use tuzo_cst::TypePrim;
 
 /// One field's computed layout, as the hover card spells it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -647,7 +647,7 @@ fn collect_into(
                 // A class's ivars form an implicit aggregate; hover over the
                 // class name can show its size the same way.
                 let synth = AstDecl {
-                    kind: tuzo_ast::AstDeclKind::Struct,
+                    kind: ast::AstDeclKind::Struct,
                     line: d.line,
                     col: d.col,
                     name: d.name.clone(),
@@ -729,7 +729,7 @@ mod tests {
 
     fn ivar(name: &str, ty: AstType, attrs: Vec<String>) -> AstDecl {
         AstDecl {
-            kind: tuzo_ast::AstDeclKind::Ivar,
+            kind: ast::AstDeclKind::Ivar,
             line: 1,
             col: 1,
             name: Some(name.into()),
@@ -749,7 +749,7 @@ mod tests {
 
     fn aggregate(name: &str, fields: Vec<AstDecl>, attrs: Vec<String>, is_union: bool) -> AstDecl {
         AstDecl {
-            kind: tuzo_ast::AstDeclKind::Struct,
+            kind: ast::AstDeclKind::Struct,
             line: 1,
             col: 1,
             name: Some(name.into()),
@@ -838,10 +838,10 @@ mod tests {
     fn std_group(
         namespace: Option<&str>,
         name: &str,
-        args: Option<Vec<tuzo_cst::CstAttributeToken>>,
-    ) -> tuzo_cst::CstAttributeGroup {
-        tuzo_cst::CstAttributeGroup {
-            items: vec![tuzo_cst::CstAttribute {
+        args: Option<Vec<cst::CstAttributeToken>>,
+    ) -> cst::CstAttributeGroup {
+        cst::CstAttributeGroup {
+            items: vec![cst::CstAttribute {
                 namespace: namespace.map(str::to_string),
                 name: name.to_string(),
                 arguments: args,
@@ -883,7 +883,7 @@ mod tests {
         d.std_attributes = vec![std_group(
             Some("gnu"),
             "aligned",
-            Some(vec![tuzo_cst::CstAttributeToken::Literal("8".into())]),
+            Some(vec![cst::CstAttributeToken::Literal("8".into())]),
         )];
         let (m, _) = collect_layouts(&[d]);
         let l = &m["CA"];
@@ -1065,7 +1065,7 @@ mod tests {
         alias_ty.is_struct = true;
         alias_ty.name = Some("Inner".into());
         let td = AstDecl {
-            kind: tuzo_ast::AstDeclKind::Typedef,
+            kind: ast::AstDeclKind::Typedef,
             line: 1,
             col: 1,
             name: Some("In".into()),
@@ -1110,14 +1110,14 @@ mod c23_enum_layout_tests {
     fn enum_type(name: &str) -> AstType {
         let mut t = AstType::new(TypePrim::Named);
         t.is_struct = true;
-        t.tag = tuzo_cst::TagKind::Enum;
+        t.tag = cst::TagKind::Enum;
         t.name = Some(name.into());
         t
     }
 
     fn fixed_enum(name: &str, underlying: AstType) -> AstDecl {
         AstDecl {
-            kind: tuzo_ast::AstDeclKind::Enum,
+            kind: ast::AstDeclKind::Enum,
             line: 1,
             col: 1,
             name: Some(name.into()),
@@ -1140,7 +1140,7 @@ mod c23_enum_layout_tests {
 
     fn aggr(name: &str, fields: Vec<AstDecl>) -> AstDecl {
         AstDecl {
-            kind: tuzo_ast::AstDeclKind::Struct,
+            kind: ast::AstDeclKind::Struct,
             line: 1,
             col: 1,
             name: Some(name.into()),
@@ -1158,7 +1158,7 @@ mod c23_enum_layout_tests {
 
     fn ivar(name: &str, ty: AstType) -> AstDecl {
         AstDecl {
-            kind: tuzo_ast::AstDeclKind::Ivar,
+            kind: ast::AstDeclKind::Ivar,
             line: 1,
             col: 1,
             name: Some(name.into()),
@@ -1223,7 +1223,7 @@ mod c23_enum_layout_tests {
     #[test]
     fn plain_enum_layout_is_unchanged() {
         let plain = AstDecl {
-            kind: tuzo_ast::AstDeclKind::Enum,
+            kind: ast::AstDeclKind::Enum,
             line: 1,
             col: 1,
             name: Some("P".into()),

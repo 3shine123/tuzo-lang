@@ -4,6 +4,7 @@
 // and a comment saying who will use it.
 #![deny(dead_code)]
 mod c_headers;
+mod embed;
 pub mod preprocessor;
 pub use preprocessor::*;
 

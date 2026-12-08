@@ -124,7 +124,7 @@ typedef struct {
         [super dealloc];
     }
     @end
-@endnamespace
+@endns
 
 // ============ 主程序 ============
 int main(int argc, const char* argv[])

@@ -29,21 +29,24 @@ typedef void *jmp_buf[16];
 
 // ─── Public types (used by generated code) ─────────────────────────────────────
 
-typedef bool Bool;
-typedef int BOOL;
-#define YES  true
-#define NO   false
+#ifndef TUZO_BOOL_DEFINED
+#define TUZO_BOOL_DEFINED
+#ifdef __cplusplus
+typedef bool tuzo_BOOL;
+#else
+typedef _Bool tuzo_BOOL;
+#endif
+#endif
 
 typedef struct {
     const char *name;
     unsigned hash;
-} SEL;
+} tuzo_SEL;
 
 typedef struct NPClass NPClass;
 typedef struct tuzo_root tuzo_root;
 typedef struct NPObject NPObject;
 typedef struct NPString NPString;
-typedef NPObject *id;
 typedef NPObject *tuzo_id_t;
 
 /* Always declared: the transpiler's tuzo_metaInit() references it.
@@ -90,7 +93,7 @@ struct NPObject {
  * result (scalars become NPNumber), so the engine needs no reflection. */
 typedef struct tuzo_kvc_entry {
     const char *key;            /* NULL marks the sentinel end */
-    id (*get)(id self);
+    tuzo_id_t (*get)(tuzo_id_t self);
 } tuzo_kvc_entry;
 
 struct NPClass {
@@ -104,8 +107,8 @@ struct NPClass {
     /* Populated by tuzo_metaInit() (codegen). tuzo_release() calls it when the
      * retain count reaches 0, so per-class dealloc cleanup (free-ing ivars)
      * actually runs. NULL if the class defines no instance dealloc. */
-    void (*dealloc)(NPObject *, SEL);
-    /* KVC: key → getter (id (*)(id)). Compiled-time table, no reflection:
+    void (*dealloc)(NPObject *, tuzo_SEL);
+    /* KVC: key → getter (tuzo_id_t (*)(tuzo_id_t)). Compiled-time table, no reflection:
      * a key lookup walks the isa chain comparing key strings, then calls
      * the getter — which is an ordinary static vtable dispatch inside. */
     const struct tuzo_kvc_entry *kvc_entries;
@@ -171,7 +174,7 @@ struct np_object {
 
 // ─── Runtime API ────────────────────────────────────────────────────────────────
 
-SEL sel_registerName(const char *name);
+tuzo_SEL tuzo_sel_register_name(const char *name);
 
 /* Class-metadata initialization. The transpiler emits `tuzo_metaInit()` at the
  * top of every `main` and declares it in generated C; every other symbol in this
@@ -193,10 +196,10 @@ NPObject *tuzo_init(NPObject *self);
 // Exception globals (TLS for thread safety; plain globals in freestanding)
 #ifdef __TUZO_FREESTANDING
 extern jmp_buf __tuzo_exception_buf;
-extern id     __tuzo_exception_value;
+extern tuzo_id_t     __tuzo_exception_value;
 #else
 extern __thread jmp_buf __tuzo_exception_buf;
-extern __thread id     __tuzo_exception_value;
+extern __thread tuzo_id_t     __tuzo_exception_value;
 #endif
 
 // Checked-exception (-eh checked) error flag: 1 while an error propagates.
@@ -205,10 +208,10 @@ extern __thread id     __tuzo_exception_value;
 // split as the sjlj exception state above.
 #ifdef __TUZO_FREESTANDING
 extern int  __tuzo_eh_flag;
-extern id   __tuzo_eh_val;
+extern tuzo_id_t   __tuzo_eh_val;
 #else
 extern __thread int  __tuzo_eh_flag;
-extern __thread id   __tuzo_eh_val;
+extern __thread tuzo_id_t   __tuzo_eh_val;
 #endif
 /* Isa check for typed catches: 1 when obj's isa chain matches cls.
  * NULL obj never matches. The desugar passes &TUZO_CLASS_$_<Flat> for the
@@ -221,16 +224,16 @@ void tuzo_eh_uncaught(void);
 NPObject *tuzo_retain(NPObject *obj);
 void tuzo_release(NPObject *obj);
 NPObject *tuzo_autorelease(NPObject *obj);
-BOOL tuzo_isKindOf(NPObject *obj, NPClass *cls);
+int tuzo_isKindOf(NPObject *obj, NPClass *cls);
 /* Official ObjC spelling of tuzo_isKindOf (same isa-chain walk). */
-BOOL tuzo_isKindOfClass(NPObject *obj, NPClass *cls);
+int tuzo_isKindOfClass(NPObject *obj, NPClass *cls);
 
 /* KVC lookup: walk obj's isa chain, scan each class's kvc_entries table for
  * `key`, call the getter. NULL when no class in the chain declares the key
  * (the caller — valueForKey: / the predicate engine — reports the error).
  * Lives here so the NPPredicate engine (Foundation) and a direct valueForKey:
  * call share one implementation. */
-id tuzo_kvc_value(id obj, const char *key);
+tuzo_id_t tuzo_kvc_value(tuzo_id_t obj, const char *key);
 
 /* Process arguments, for NPProcessInfo -arguments.
  *
@@ -247,8 +250,8 @@ const char *tuzo_argv(int index);
 // ─── Autorelease pool API ────────────────────────────────────────────────────────
 
 typedef struct tuzo_autoreleasepool tuzo_autoreleasepool_t;
-tuzo_autoreleasepool_t *tuzo_autoreleasepoolPush(void);
-void tuzo_autoreleasepoolPop(tuzo_autoreleasepool_t *pool);
+tuzo_autoreleasepool_t *tuzo_autoreleasepool_push(void);
+void tuzo_autoreleasepool_pop(tuzo_autoreleasepool_t *pool);
 
 // ─── Async task API (route map item #4) ─────────────────────────────────────
 
@@ -285,11 +288,13 @@ struct NPTask {
                                            (ucontext + stack); NULL when the
                                            runtime drives tasks synchronously
                                            (M2 fallback / bare metal) */
+    int owns_self;
 };
 
 /* Create a task. `frame_size` is the size of the method's lifted-locals
  * struct; the frame is zero-initialized and owned by the task. */
 NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t frame_size);
+NPTask *tuzo_task_create_owned_receiver(tuzo_task_entry_fn entry, NPObject *self_obj, size_t frame_size);
 
 /* Run the state machine until it suspends (return 0) or finishes (return 1). */
 int tuzo_task_resume(NPTask *task);
@@ -468,18 +473,20 @@ void __NPLogv(NPString *format, va_list args);
 //
 // NPPrint/NPPrintln write to stdout; NPLog keeps writing to stderr. NPInput
 // reads from stdin with scanf semantics and returns the number of assigned
-// inputs (EOF on end of input). Formats are C string literals: the compiler
-// resolves `%?` from the argument's static type and lowers `%@` to an object
-// description before calling these functions, so the runtime only ever sees
-// ordinary printf/scanf conversions.
+// inputs (EOF on end of input). Literal NPString formats bypass object
+// construction. The compiler resolves `%?` and `%@` before calling the
+// C-string entry points; dynamic formats use ordinary libc conversions.
 //
 // C23 `%b`/`%B` are the one exception: libc support is uneven (glibc 2.35+,
 // not macOS), so codegen lowers those to `%s` plus tuzo_np_bin(), which
 // formats the binary digits and applies the conversion's flags/width/precision
 // itself. flags: 1 = `#`, 2 = `-`, 4 = `0`; precision < 0 means omitted.
-void NPPrint(const char *format, ...);
-void NPPrintln(const char *format, ...);
-int NPInput(const char *format, ...);
+void NPPrint(NPString *format, ...);
+void NPPrintln(NPString *format, ...);
+int NPInput(NPString *format, ...);
+void __tuzo_NPPrintBytes(const char *format, ...);
+void __tuzo_NPPrintlnBytes(const char *format, ...);
+int __tuzo_NPInputBytes(const char *format, ...);
 const char *tuzo_np_bin(unsigned long long value, int width, int precision,
                         int flags, int upper);
 
@@ -499,6 +506,86 @@ void _Block_release(const void *aBlock);
 void tuzo_weakRegister(NPObject **weak_loc, NPObject *target);
 void tuzo_weakUnregister(NPObject **weak_loc);
 void tuzo_weakClearAll(NPObject *target);
+
+#ifdef __BLOCKS__
+typedef NPObject **(^tuzo_weak_byref_accessor)(void);
+
+// CGBlocks.cpp::emitByrefStructureInit: the runtime invokes move/destroy on promotion/disposal.
+typedef struct tuzo_weak_byref_cell {
+    void *isa;
+    struct tuzo_weak_byref_cell *forwarding;
+    int flags;
+    int size;
+    void (*move)(void *, void *);
+    void (*destroy)(void *);
+    NPObject *value;
+} tuzo_weak_byref_cell;
+
+typedef struct tuzo_weak_byref_block {
+    void *isa;
+    int flags;
+    int reserved;
+    NPObject **(*invoke)(struct tuzo_weak_byref_block *);
+    const struct tuzo_weak_byref_descriptor *descriptor;
+    tuzo_weak_byref_cell *cell;
+} tuzo_weak_byref_block;
+
+extern void *_NSConcreteStackBlock[];
+void _Block_object_assign(void *, const void *, const int);
+void _Block_object_dispose(const void *, const int);
+
+static inline void tuzo_weak_byref_destroy(void *ptr) {
+    tuzo_weak_byref_cell *cell = (tuzo_weak_byref_cell *)ptr;
+    tuzo_weakUnregister(&cell->value);
+}
+
+static inline void tuzo_weak_byref_move(void *to, void *from) {
+    tuzo_weak_byref_cell *dst = (tuzo_weak_byref_cell *)to;
+    tuzo_weak_byref_cell *src = (tuzo_weak_byref_cell *)from;
+    dst->value = src->value;
+    tuzo_weak_byref_destroy(src);
+    src->value = NULL;
+    tuzo_weakRegister(&dst->value, dst->value);
+}
+
+static inline void tuzo_weak_byref_scope_exit(tuzo_weak_byref_cell *cell) {
+    tuzo_weak_byref_destroy(cell);
+    _Block_object_dispose(cell, 8);
+}
+
+static inline NPObject **tuzo_weak_byref_address(tuzo_weak_byref_block *block) {
+    return &block->cell->forwarding->value;
+}
+
+// CGBlocks.cpp::GenerateCopyHelperFunction: the carrier captures a byref cell, not its value.
+static inline void tuzo_weak_byref_copy_block(void *to, const void *from) {
+    tuzo_weak_byref_block *dst = (tuzo_weak_byref_block *)to;
+    const tuzo_weak_byref_block *src = (const tuzo_weak_byref_block *)from;
+    _Block_object_assign(&dst->cell, src->cell, 8);
+}
+
+static inline void tuzo_weak_byref_dispose_block(const void *ptr) {
+    const tuzo_weak_byref_block *block = (const tuzo_weak_byref_block *)ptr;
+    _Block_object_dispose(block->cell, 8);
+}
+
+static const struct tuzo_weak_byref_descriptor {
+    unsigned long reserved;
+    unsigned long size;
+    void (*copy)(void *, const void *);
+    void (*dispose)(const void *);
+} tuzo_weak_byref_descriptor = {
+    0, sizeof(tuzo_weak_byref_block), tuzo_weak_byref_copy_block, tuzo_weak_byref_dispose_block
+};
+
+static inline NPObject *tuzo_weak_byref_store(tuzo_weak_byref_accessor accessor, NPObject *value) {
+    NPObject **slot = accessor();
+    tuzo_weakUnregister(slot);
+    *slot = value;
+    tuzo_weakRegister(slot, value);
+    return value;
+}
+#endif
 
 // ─── String literals ──────────────────────────────────────────────────────────
 

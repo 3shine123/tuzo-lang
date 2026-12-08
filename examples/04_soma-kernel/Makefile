@@ -29,7 +29,7 @@ $(BUILD)/%.o: kernel/%.c kernel/kernel.h
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 # ---------- Tuzo -> C transpile ----------
-$(BUILD)/soma_core.c: tuzo/soma_core.tuzo
+$(BUILD)/soma_core.c: orta/soma_core.tuzo
 	@mkdir -p $(BUILD)
 	$(TUZOC) -rewrite-tuzo -ffreestanding -o $@ $<
 

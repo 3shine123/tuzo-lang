@@ -30,12 +30,12 @@
 }
 
 + (NPError *)parseErrorWithMessage:(NPString *)message {
-    NPDictionary *info = @{ @"NSLocalizedDescription": message };
+    NPDictionary *info = @{ NPLocalizedDescriptionKey: message };
     return [self errorWithCode:1 domain:NPErrorParse userInfo:info];
 }
 
 + (NPError *)fileIOErrorWithMessage:(NPString *)message {
-    NPDictionary *info = @{ @"NSLocalizedDescription": message };
+    NPDictionary *info = @{ NPLocalizedDescriptionKey: message };
     return [self errorWithCode:2 domain:NPErrorFileIO userInfo:info];
 }
 
@@ -47,7 +47,7 @@
 
 - (NPString *)localizedDescription {
     if (_userInfo) {
-        NPString *msg = [_userInfo objectForKey:@"NSLocalizedDescription"];
+        NPString *msg = [_userInfo objectForKey:NPLocalizedDescriptionKey];
         if (msg) return msg;
     }
     char buf[128];

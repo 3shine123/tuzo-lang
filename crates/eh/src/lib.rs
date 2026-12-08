@@ -24,18 +24,22 @@
 
 #![deny(dead_code)]
 
+use ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
 use std::fmt;
-use tuzo_ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstUnit};
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
 
 pub struct EhDiagnostics {
     pub errors: Vec<String>,
+    pub has_eh_syntax: bool,
 }
 
 impl EhDiagnostics {
     fn new() -> Self {
-        Self { errors: Vec::new() }
+        Self {
+            errors: Vec::new(),
+            has_eh_syntax: false,
+        }
     }
     fn err(&mut self, msg: String) {
         self.errors.push(msg);
@@ -60,17 +64,13 @@ pub fn check_unit(unit: &AstUnit) -> EhDiagnostics {
 
 fn check_decl(decl: &AstDecl, d: &mut EhDiagnostics) {
     match &decl.data {
-        AstDeclData::Function { body, .. } => {
+        AstDeclData::Function { body, throws, .. } | AstDeclData::Method { body, throws, .. } => {
+            d.has_eh_syntax |= throws.is_some();
             if let Some(b) = body {
                 check_stmt_top(b, false, d);
             }
         }
-        AstDeclData::Method { body, .. } => {
-            if let Some(b) = body {
-                check_stmt_top(b, false, d);
-            }
-        }
-        AstDeclData::Class { methods, .. } => {
+        AstDeclData::Class { methods, .. } | AstDeclData::Namespace(methods) => {
             for m in methods {
                 check_decl(m, d);
             }
@@ -83,6 +83,7 @@ fn check_decl(decl: &AstDecl, d: &mut EhDiagnostics) {
 fn check_stmt_top(stmt: &AstStmt, in_block: bool, d: &mut EhDiagnostics) {
     match &stmt.data {
         AstStmtData::Throw(_) => {
+            d.has_eh_syntax = true;
             if in_block {
                 d.err(format!(
                     "line {}: col {}: @throw inside a block literal is not supported by -eh checked yet",
@@ -103,10 +104,14 @@ fn check_stmt_top(stmt: &AstStmt, in_block: bool, d: &mut EhDiagnostics) {
                 check_stmt_top(el, in_block, d);
             }
         }
-        AstStmtData::While { body, .. } | AstStmtData::Do { body, .. } => {
-            check_stmt_top(body, in_block, d);
-        }
-        AstStmtData::For { body, .. } => {
+        AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::Switch { body, .. }
+        | AstStmtData::Case { body, .. }
+        | AstStmtData::Default(body)
+        | AstStmtData::ForIn { body, .. }
+        | AstStmtData::Defer(body)
+        | AstStmtData::For { body, .. } => {
             check_stmt_top(body, in_block, d);
         }
         AstStmtData::Try {
@@ -114,6 +119,7 @@ fn check_stmt_top(stmt: &AstStmt, in_block: bool, d: &mut EhDiagnostics) {
             catches,
             finally_block,
         } => {
+            d.has_eh_syntax = true;
             check_stmt_top(try_block, in_block, d);
             for c in catches {
                 if let AstStmtData::Catch { body, .. } = &c.data {
@@ -215,20 +221,17 @@ fn expr_children(e: &AstExpr) -> Vec<&AstExpr> {
 // inserts scope-end releases on ALL paths — the sjlj cross-function leak is
 // impossible by construction.
 
-use tuzo_ast::AstType;
-use tuzo_cst::TypePrim;
+use ast::AstType;
+use cst::TypePrim;
 
 /// `NPObject *` type node (for the error value cast).
 fn npobject_ptr_type() -> AstType {
-    let mut t = AstType::new(TypePrim::Named);
-    t.name = Some("NPObject".into());
-    t.is_pointer = true;
-    t
+    type_from_c_spelling("NPObject *")
 }
 
 fn int_expr(n: i64) -> AstExpr {
     AstExpr {
-        kind: tuzo_ast::AstExprKind::Int,
+        kind: ast::AstExprKind::Int,
         expr_type: None,
         line: 0,
         col: 0,
@@ -240,7 +243,7 @@ fn int_expr(n: i64) -> AstExpr {
 
 fn varref(name: &str) -> AstExpr {
     AstExpr {
-        kind: tuzo_ast::AstExprKind::VarRef,
+        kind: ast::AstExprKind::VarRef,
         expr_type: None,
         line: 0,
         col: 0,
@@ -255,7 +258,7 @@ fn varref(name: &str) -> AstExpr {
 
 fn expr_stmt(e: AstExpr) -> AstStmt {
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::Expr,
+        kind: ast::AstStmtKind::Expr,
         line: 0,
         col: 0,
         data: AstStmtData::Expr(e),
@@ -266,7 +269,7 @@ fn expr_stmt(e: AstExpr) -> AstStmt {
 
 fn assign_stmt(target: &str, value: AstExpr) -> AstStmt {
     expr_stmt(AstExpr {
-        kind: tuzo_ast::AstExprKind::Assign,
+        kind: ast::AstExprKind::Assign,
         expr_type: None,
         line: 0,
         col: 0,
@@ -291,14 +294,14 @@ fn return_zero(ret: &AstType) -> AstStmt {
         None
     } else if aggregate_zero(ret) {
         Some(Box::new(AstExpr {
-            kind: tuzo_ast::AstExprKind::Cast,
+            kind: ast::AstExprKind::Cast,
             expr_type: None,
             line: 0,
             col: 0,
             data: AstExprData::Cast {
                 target_type: ret.clone(),
                 expr: Box::new(AstExpr {
-                    kind: tuzo_ast::AstExprKind::InitList,
+                    kind: ast::AstExprKind::InitList,
                     expr_type: None,
                     line: 0,
                     col: 0,
@@ -314,7 +317,7 @@ fn return_zero(ret: &AstType) -> AstStmt {
         Some(Box::new(int_expr(0)))
     };
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::Return,
+        kind: ast::AstStmtKind::Return,
         line: 0,
         col: 0,
         data: AstStmtData::Return(val),
@@ -349,12 +352,12 @@ fn guard_stmt(s: AstStmt) -> AstStmt {
     // `if (__tuzo_eh_flag == 0) { s }` — Binary op 12 is `==` (codegen
     // op_to_str table, verified in AGENTS.md).
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::If,
+        kind: ast::AstStmtKind::If,
         line: 0,
         col: 0,
         data: AstStmtData::If {
             cond: Box::new(AstExpr {
-                kind: tuzo_ast::AstExprKind::Binary,
+                kind: ast::AstExprKind::Binary,
                 expr_type: None,
                 line: 0,
                 col: 0,
@@ -367,7 +370,7 @@ fn guard_stmt(s: AstStmt) -> AstStmt {
                 end_col: 0,
             }),
             then: Box::new(AstStmt {
-                kind: tuzo_ast::AstStmtKind::Compound,
+                kind: ast::AstStmtKind::Compound,
                 line: 0,
                 col: 0,
                 data: AstStmtData::Compound(vec![s]),
@@ -384,7 +387,7 @@ fn guard_stmt(s: AstStmt) -> AstStmt {
 /// `__tuzo_eh_flag == <n>` — the query form used by every guard below.
 fn flag_is(n: i64) -> AstExpr {
     AstExpr {
-        kind: tuzo_ast::AstExprKind::Binary,
+        kind: ast::AstExprKind::Binary,
         expr_type: None,
         line: 0,
         col: 0,
@@ -403,7 +406,7 @@ fn flag_is(n: i64) -> AstExpr {
 /// is only consulted while nothing is in flight.
 fn cond_and_flag_clear(cond: AstExpr) -> AstExpr {
     AstExpr {
-        kind: tuzo_ast::AstExprKind::Binary,
+        kind: ast::AstExprKind::Binary,
         expr_type: None,
         line: 0,
         col: 0,
@@ -423,7 +426,7 @@ fn cond_and_flag_clear(cond: AstExpr) -> AstExpr {
 /// propagate to an enclosing @catch (differential cases 03/04/05).
 fn logical_or(a: AstExpr, b: AstExpr) -> AstExpr {
     AstExpr {
-        kind: tuzo_ast::AstExprKind::Binary,
+        kind: ast::AstExprKind::Binary,
         expr_type: None,
         line: 0,
         col: 0,
@@ -441,7 +444,7 @@ fn logical_or(a: AstExpr, b: AstExpr) -> AstExpr {
 /// `tuzo_autorelease`, `__tuzo_eh_*`).
 fn func_call(name: &str, args: Vec<AstExpr>) -> AstExpr {
     AstExpr {
-        kind: tuzo_ast::AstExprKind::FuncCall,
+        kind: ast::AstExprKind::FuncCall,
         expr_type: None,
         line: 0,
         col: 0,
@@ -467,11 +470,11 @@ fn next_seq() -> usize {
 /// A plain `T name = init;` (or bare `T name;`) declaration statement.
 fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: usize) -> AstStmt {
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::Decl,
+        kind: ast::AstStmtKind::Decl,
         line,
         col,
         data: AstStmtData::Decl(AstDecl {
-            kind: tuzo_ast::AstDeclKind::Variable,
+            kind: ast::AstDeclKind::Variable,
             name: Some(name.into()),
             line,
             col,
@@ -498,10 +501,34 @@ fn var_decl(name: &str, ty: AstType, init: Option<AstExpr>, line: usize, col: us
 }
 
 pub fn desugar_unit(unit: &mut AstUnit) {
-    let fx = EffectTable::build(unit);
+    desugar_unit_inner(unit, false);
+}
+
+pub fn desugar_unit_for_tuir(unit: &mut AstUnit) {
+    desugar_unit_inner(unit, true);
+}
+
+fn desugar_unit_inner(unit: &mut AstUnit, tuir: bool) {
+    let mut fx = EffectTable::build(unit);
+    fx.tuir = tuir;
     for decl in &mut unit.decls {
         desugar_decl(decl, &fx);
     }
+}
+
+pub fn uses_checked_runtime(unit: &AstUnit) -> bool {
+    fn uses_runtime(decl: &AstDecl) -> bool {
+        match &decl.data {
+            AstDeclData::Function { body, .. } | AstDeclData::Method { body, .. } => {
+                body.as_deref().is_some_and(stmt_has_eh_ident)
+            }
+            AstDeclData::Class { methods, .. } | AstDeclData::Namespace(methods) => {
+                methods.iter().any(uses_runtime)
+            }
+            _ => false,
+        }
+    }
+    unit.decls.iter().any(uses_runtime)
 }
 
 /// Legacy (sjlj) backend: make `@finally` run on the early-`return` path.
@@ -645,8 +672,8 @@ fn is_eh_ident(name: &str) -> bool {
     name.starts_with("__tuzo_eh_")
 }
 
-fn expr_has_eh_ident(e: &tuzo_ast::AstExpr) -> bool {
-    use tuzo_ast::AstExprData as E;
+fn expr_has_eh_ident(e: &ast::AstExpr) -> bool {
+    use ast::AstExprData as E;
     match &e.data {
         E::VarRef { name, .. } => is_eh_ident(name),
         E::FuncCall {
@@ -684,9 +711,9 @@ fn expr_has_eh_ident(e: &tuzo_ast::AstExpr) -> bool {
     }
 }
 
-fn var_chain_has_eh_ident(d: &tuzo_ast::AstDecl) -> bool {
+fn var_chain_has_eh_ident(d: &ast::AstDecl) -> bool {
     match &d.data {
-        tuzo_ast::AstDeclData::Variable { init, next, .. } => {
+        ast::AstDeclData::Variable { init, next, .. } => {
             init.as_deref().map(expr_has_eh_ident).unwrap_or(false)
                 || next.as_deref().map(var_chain_has_eh_ident).unwrap_or(false)
         }
@@ -694,8 +721,8 @@ fn var_chain_has_eh_ident(d: &tuzo_ast::AstDecl) -> bool {
     }
 }
 
-fn stmt_has_eh_ident(s: &tuzo_ast::AstStmt) -> bool {
-    use tuzo_ast::AstStmtData as S;
+fn stmt_has_eh_ident(s: &ast::AstStmt) -> bool {
+    use ast::AstStmtData as S;
     match &s.data {
         S::Expr(e) => expr_has_eh_ident(e),
         S::Attributed { statement, .. } => statement
@@ -800,13 +827,13 @@ fn desugar_body(body: &mut AstStmt, ret: &AstType, is_main: bool, fx: &EffectTab
                 // Uncaught exception escaping main: abort with ObjC wording.
                 // No return value of ours — the process is dying here.
                 stmts.push(AstStmt {
-                    kind: tuzo_ast::AstStmtKind::If,
+                    kind: ast::AstStmtKind::If,
                     line: 0,
                     col: 0,
                     data: AstStmtData::If {
                         cond: Box::new(flag_is(1)),
                         then: Box::new(AstStmt {
-                            kind: tuzo_ast::AstStmtKind::Compound,
+                            kind: ast::AstStmtKind::Compound,
                             line: 0,
                             col: 0,
                             data: AstStmtData::Compound(vec![expr_stmt(func_call(
@@ -821,6 +848,7 @@ fn desugar_body(body: &mut AstStmt, ret: &AstType, is_main: bool, fx: &EffectTab
                     end_line: 0,
                     end_col: 0,
                 });
+                stmts.push(zero_ret.clone());
             } else {
                 stmts.push(if_armed_ret(&zero_ret));
                 // An unconditional tail return is still required (non-void
@@ -843,13 +871,13 @@ fn desugar_body(body: &mut AstStmt, ret: &AstType, is_main: bool, fx: &EffectTab
 /// `if (__tuzo_eh_flag == 1) { return <zero>; }` — function-tail propagation.
 fn if_armed_ret(zero_ret: &AstStmt) -> AstStmt {
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::If,
+        kind: ast::AstStmtKind::If,
         line: 0,
         col: 0,
         data: AstStmtData::If {
             cond: Box::new(flag_is(1)),
             then: Box::new(AstStmt {
-                kind: tuzo_ast::AstStmtKind::Compound,
+                kind: ast::AstStmtKind::Compound,
                 line: 0,
                 col: 0,
                 data: AstStmtData::Compound(vec![zero_ret.clone()]),
@@ -874,7 +902,7 @@ fn rewrite_stmts(stmts: &mut Vec<AstStmt>, zero_ret: &AstStmt, fx: &EffectTable)
         // below blocks the rest of the *expression*, not just the rest of the
         // statement list. Re-entering at the same index lets the loop rewrite
         // them and build the nested guards.
-        let pre = hoist_stmt_calls(&mut stmts[i]);
+        let pre = hoist_stmt_calls(&mut stmts[i], fx);
         if !pre.is_empty() {
             for (k, p) in pre.into_iter().enumerate() {
                 stmts.insert(i + k, p);
@@ -904,7 +932,7 @@ fn rewrite_stmts(stmts: &mut Vec<AstStmt>, zero_ret: &AstStmt, fx: &EffectTable)
             return;
         }
         let mut tail_block = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Compound,
+            kind: ast::AstStmtKind::Compound,
             line: 0,
             col: 0,
             data: AstStmtData::Compound(tail),
@@ -950,6 +978,8 @@ struct EffectTable {
     methods: std::collections::HashMap<String, Effect>,
     /// Free-function effects keyed by name.
     functions: std::collections::HashMap<String, Effect>,
+    void_functions: std::collections::HashSet<String>,
+    tuir: bool,
 }
 
 /// M1 encoding of the bare `throws` form: `Some(Void)` non-pointer.
@@ -1023,6 +1053,11 @@ const NOTHROW_C_FUNCS: &[&str] = &[
     "va_arg",
     "va_end",
     "va_copy",
+    "__builtin_va_start",
+    "__builtin_c23_va_start",
+    "__builtin_va_arg",
+    "__builtin_va_end",
+    "__builtin_va_copy",
 ];
 
 fn is_nothrow_c_func(name: &str) -> bool {
@@ -1040,6 +1075,8 @@ impl EffectTable {
         let mut t = EffectTable {
             methods: std::collections::HashMap::new(),
             functions: std::collections::HashMap::new(),
+            void_functions: std::collections::HashSet::new(),
+            tuir: false,
         };
         for decl in &unit.decls {
             t.scan_decl(decl);
@@ -1054,9 +1091,13 @@ impl EffectTable {
                 func_sym,
                 body,
                 throws,
+                return_type,
                 ..
             } => {
                 if let Some(name) = func_sym {
+                    if return_type.as_deref().is_some_and(is_void_type) {
+                        self.void_functions.insert(name.clone());
+                    }
                     let base = throws.as_deref().map_or(Effect::NoThrow, throw_effect);
                     self.functions.insert(name.clone(), base);
                 }
@@ -1169,6 +1210,17 @@ impl EffectTable {
 
     /// Worst effect over an expression node and its subtree.
     fn node_effect(&self, e: &AstExpr) -> Effect {
+        if let AstExprData::StmtExpr(stmts) = &e.data {
+            if matches!(
+                e.kind,
+                ast::AstExprKind::CheckedSequence
+                    | ast::AstExprKind::CheckedCallArgument
+                    | ast::AstExprKind::CheckedDiscard
+            ) && stmts.iter().any(|stmt| self.stmt_may_arm(stmt))
+            {
+                return Effect::MayThrow;
+            }
+        }
         let mut worst = self.effect_of_call(e);
         if worst == Effect::AlwaysThrows {
             return worst;
@@ -1188,9 +1240,9 @@ impl EffectTable {
     /// time, not synchronously at this use site.
     fn effect_children(e: &AstExpr) -> Vec<&AstExpr> {
         match &e.data {
-            AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => {
-                vec![operand]
-            }
+            AstExprData::Unary { operand, .. }
+            | AstExprData::Cast { expr: operand, .. }
+            | AstExprData::Paren(operand) => vec![operand],
             AstExprData::Binary { left, right, .. }
             | AstExprData::Assign {
                 target: left,
@@ -1212,6 +1264,7 @@ impl EffectTable {
             AstExprData::Subscript { object, key } => vec![object, key],
             AstExprData::Comma(exprs) => exprs.iter().collect(),
             AstExprData::InitList(items) | AstExprData::ArrayLit(items) => items.iter().collect(),
+            AstExprData::DictLit { keys, values } => keys.iter().chain(values).collect(),
             AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => vec![obj],
             AstExprData::Await { inner, .. } => vec![inner],
             _ => Vec::new(),
@@ -1419,10 +1472,9 @@ fn auto_type() -> AstType {
 /// Boundaries (deliberate):
 ///   - the statement's own top-level expression is not hoisted in statement
 ///     positions where a void result is legal (`[obj foo];`, `return [obj bar];`)
-///   - C function calls are not hoisted (Foundation's runtime primitives would
-///     gain a temporary each; only tuzo message sends can `@throw` here)
+///   - free-function calls are hoisted when the effect table identifies them as throwing
 ///   - expressions containing an owned call (see `owns_result`) are untouched
-fn hoist_stmt_calls(s: &mut AstStmt) -> Vec<AstStmt> {
+fn hoist_stmt_calls(s: &mut AstStmt, fx: &EffectTable) -> Vec<AstStmt> {
     let mut pre: Vec<AstStmt> = Vec::new();
     if let AstStmtData::Attributed {
         statement: Some(inner),
@@ -1432,13 +1484,27 @@ fn hoist_stmt_calls(s: &mut AstStmt) -> Vec<AstStmt> {
         // Temporaries hoisted out of the attributed statement land in front of
         // the attribute wrapper; that is equivalent because the wrapper only
         // annotates its statement.
-        return hoist_stmt_calls(inner);
+        return hoist_stmt_calls(inner, fx);
     }
     let (line, col) = (s.line, s.col);
     match &mut s.data {
-        AstStmtData::Expr(e) => hoist_expr(e, true, &mut pre, line, col),
+        AstStmtData::Expr(e) => {
+            use ast::AstExprKind::CheckedWeakByrefArgument;
+            if fx.tuir
+                && weak_byref_argument_rhs(e)
+                    .is_some_and(|rhs| fx.expr_may_arm(rhs) && supports_checked_weak_rhs(rhs, fx))
+            {
+                e.kind = CheckedWeakByrefArgument;
+                mark_weak_assignment_rhs(e, fx);
+            } else {
+                hoist_expr(e, true, &mut pre, line, col, fx);
+            }
+        }
         AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => {
-            hoist_expr(e, true, &mut pre, line, col)
+            let top = !fx.tuir
+                || !matches!(unparen(e).data, AstExprData::FuncCall { .. })
+                || !assignment_call_needs_order(e, fx);
+            hoist_expr(e, top, &mut pre, line, col, fx)
         }
         AstStmtData::Decl(d) => {
             if let AstDeclData::Variable { init: Some(e), .. } = &mut d.data {
@@ -1446,61 +1512,416 @@ fn hoist_stmt_calls(s: &mut AstStmt) -> Vec<AstStmt> {
                 // has no earlier value to preserve, and the spliced temporaries
                 // are declarations themselves (`top` keeps them from being
                 // hoisted again).
-                hoist_expr(e, true, &mut pre, line, col);
+                hoist_expr(e, true, &mut pre, line, col, fx);
             }
         }
-        AstStmtData::If { cond, .. } => hoist_expr(cond, false, &mut pre, line, col),
-        AstStmtData::Switch { expr, .. } => hoist_expr(expr, false, &mut pre, line, col),
-        AstStmtData::Synchronized { lock, .. } => hoist_expr(lock, false, &mut pre, line, col),
+        AstStmtData::If { cond, .. } => hoist_expr(cond, false, &mut pre, line, col, fx),
+        AstStmtData::Switch { expr, .. } => hoist_expr(expr, false, &mut pre, line, col, fx),
+        AstStmtData::Synchronized { lock, .. } => hoist_expr(lock, false, &mut pre, line, col, fx),
         _ => {}
     }
     pre
 }
 
+fn unparen(mut expr: &AstExpr) -> &AstExpr {
+    while let AstExprData::Paren(inner) = &expr.data {
+        expr = inner;
+    }
+    expr
+}
+
+fn weak_byref_argument_rhs(arg: &AstExpr) -> Option<&AstExpr> {
+    let AstExprData::Assign { target, value } = &unparen(arg).data else {
+        return None;
+    };
+    (unparen(target).kind == ast::AstExprKind::WeakByrefRef).then(|| unparen(value))
+}
+
+fn mark_weak_assignment_rhs(mut assignment: &mut AstExpr, fx: &EffectTable) {
+    while let AstExprData::Paren(ref mut inner) = assignment.data {
+        assignment = inner;
+    }
+    if let AstExprData::Assign { value, .. } = &mut assignment.data {
+        mark_checked_rhs_arguments(value, fx);
+    }
+}
+
+fn supports_checked_weak_rhs(expr: &AstExpr, fx: &EffectTable) -> bool {
+    match &unparen(expr).data {
+        AstExprData::FuncCall {
+            name, callee, args, ..
+        } => {
+            !name.starts_with("__builtin_")
+                && !name.starts_with("__c11_atomic_")
+                && callee.as_deref().is_none_or(|callee| {
+                    !fx.expr_may_arm(callee) || supports_checked_weak_rhs(callee, fx)
+                })
+                && args
+                    .iter()
+                    .all(|arg| !fx.expr_may_arm(arg) || supports_checked_weak_rhs(arg, fx))
+        }
+        AstExprData::MsgSend {
+            receiver,
+            args,
+            is_class_method,
+            is_super,
+            ..
+        } => {
+            (!fx.expr_may_arm(receiver)
+                || (!is_class_method && !is_super && supports_checked_weak_rhs(receiver, fx)))
+                && args
+                    .iter()
+                    .all(|arg| !fx.expr_may_arm(arg) || supports_checked_weak_rhs(arg, fx))
+        }
+        AstExprData::Ternary { cond, then, else_ } => [cond, then, else_]
+            .into_iter()
+            .all(|child| !fx.expr_may_arm(child) || supports_checked_weak_rhs(child, fx)),
+        AstExprData::Binary {
+            op: 17 | 18,
+            left,
+            right,
+        } => [left, right]
+            .into_iter()
+            .all(|child| !fx.expr_may_arm(child) || supports_checked_weak_rhs(child, fx)),
+        AstExprData::ArrayLit(_) | AstExprData::DictLit { .. } => fx.tuir,
+        _ => false,
+    }
+}
+
+fn mark_checked_call_operand(operand: &mut AstExpr, fx: &EffectTable) {
+    if !supports_checked_weak_rhs(operand, fx) {
+        return;
+    }
+    if fx.expr_may_arm(operand) {
+        mark_checked_rhs_arguments(operand, fx);
+        operand.kind = ast::AstExprKind::CheckedCallArgument;
+    } else {
+        operand.kind = ast::AstExprKind::BorrowedCallArgument;
+    }
+}
+
+fn mark_collection_entry(entry: &mut AstExpr, fx: &EffectTable) {
+    if fx.expr_may_arm(entry) {
+        if supports_checked_weak_rhs(entry, fx) {
+            mark_checked_rhs_arguments(entry, fx);
+        } else {
+            sequence_expr(entry, true, fx);
+        }
+        entry.kind = ast::AstExprKind::CheckedCallArgument;
+    }
+}
+
+fn mark_checked_rhs_arguments(mut expr: &mut AstExpr, fx: &EffectTable) {
+    while let AstExprData::Paren(ref mut inner) = expr.data {
+        expr = inner;
+    }
+    let args = match &mut expr.data {
+        AstExprData::FuncCall { callee, args, .. } => {
+            if let Some(callee) = callee
+                .as_deref_mut()
+                .filter(|callee| fx.expr_may_arm(callee))
+            {
+                mark_checked_call_operand(callee, fx);
+            }
+            args
+        }
+        AstExprData::MsgSend {
+            receiver,
+            args,
+            is_class_method,
+            is_super,
+            ..
+        } => {
+            if !*is_class_method && !*is_super {
+                mark_checked_call_operand(receiver, fx);
+            }
+            args
+        }
+        AstExprData::Ternary { cond, then, else_ } => {
+            for child in [cond, then, else_] {
+                mark_checked_call_operand(child, fx);
+            }
+            return;
+        }
+        AstExprData::Binary {
+            op: 17 | 18,
+            left,
+            right,
+        } => {
+            mark_checked_call_operand(left, fx);
+            mark_checked_call_operand(right, fx);
+            return;
+        }
+        AstExprData::ArrayLit(items) => {
+            for item in items {
+                mark_collection_entry(item, fx);
+            }
+            return;
+        }
+        AstExprData::DictLit { keys, values } => {
+            for item in keys.iter_mut().chain(values) {
+                mark_collection_entry(item, fx);
+            }
+            return;
+        }
+        _ => return,
+    };
+    for arg in args {
+        mark_checked_call_operand(arg, fx);
+    }
+}
+
+fn assignment_call_needs_order(expr: &AstExpr, fx: &EffectTable) -> bool {
+    fn property_setter(arg: &AstExpr) -> Option<String> {
+        let AstExprData::Assign { target, .. } = &unparen(arg).data else {
+            return None;
+        };
+        let AstExprData::PropRef {
+            prop: Some(_),
+            name,
+            ..
+        } = &unparen(target).data
+        else {
+            return None;
+        };
+        let mut chars = name.chars();
+        Some(format!(
+            "set{}{}",
+            chars.next()?.to_uppercase(),
+            chars.as_str()
+        ))
+    }
+
+    let AstExprData::FuncCall {
+        name, callee, args, ..
+    } = &expr.data
+    else {
+        return EffectTable::effect_children(expr)
+            .into_iter()
+            .any(|child| assignment_call_needs_order(child, fx));
+    };
+    if name.starts_with("__builtin_") || name.starts_with("__c11_atomic_") {
+        return false;
+    }
+    let checked_callee = callee.as_deref().filter(|callee| fx.expr_may_arm(callee));
+    if checked_callee.is_some_and(|callee| !supports_checked_weak_rhs(callee, fx)) {
+        return false;
+    }
+    let mut saw_assignment = false;
+    let mut saw_weak_assignment = false;
+    let mut needs_sequence = false;
+    for arg in args {
+        if let Some(rhs) = weak_byref_argument_rhs(arg) {
+            let may_arm = fx.expr_may_arm(rhs);
+            if may_arm && !supports_checked_weak_rhs(rhs, fx) {
+                return false;
+            }
+            saw_assignment = true;
+            saw_weak_assignment = true;
+            needs_sequence |= may_arm;
+        } else if let Some(setter) = property_setter(arg) {
+            if fx.expr_may_arm(arg)
+                || fx
+                    .methods
+                    .get(&setter)
+                    .is_some_and(|&e| e != Effect::NoThrow)
+            {
+                return false;
+            }
+            saw_assignment = true;
+        } else if fx.expr_may_arm(arg) {
+            needs_sequence |= saw_assignment || assignment_call_needs_order(arg, fx);
+        }
+    }
+    if checked_callee.is_some() {
+        return saw_weak_assignment;
+    }
+    needs_sequence || (saw_assignment && fx.effect_of_call(expr) != Effect::NoThrow)
+}
+
+fn sequence_assignment_call_arguments(expr: &mut AstExpr, fx: &EffectTable) -> bool {
+    if !matches!(expr.data, AstExprData::FuncCall { .. }) || !assignment_call_needs_order(expr, fx)
+    {
+        return false;
+    }
+    let AstExprData::FuncCall { callee, args, .. } = &mut expr.data else {
+        unreachable!()
+    };
+    let checked_callee = callee
+        .as_deref_mut()
+        .filter(|callee| fx.expr_may_arm(callee));
+    let preserve_arc_operands = checked_callee.is_some()
+        || args
+            .iter()
+            .any(|arg| weak_byref_argument_rhs(arg).is_some_and(|rhs| fx.expr_may_arm(rhs)));
+    if let Some(callee) = checked_callee {
+        mark_checked_call_operand(callee, fx);
+    }
+    for arg in args {
+        use ast::AstExprKind::{BorrowedCallArgument, CheckedCallArgument, CheckedSequence};
+        if !fx.expr_may_arm(arg) {
+            if preserve_arc_operands
+                && matches!(
+                    unparen(arg).data,
+                    AstExprData::FuncCall { .. } | AstExprData::MsgSend { .. }
+                )
+            {
+                arg.kind = BorrowedCallArgument;
+            }
+            continue;
+        }
+        if arg.kind == CheckedCallArgument {
+            continue;
+        }
+        if weak_byref_argument_rhs(arg).is_some() {
+            arg.kind = ast::AstExprKind::CheckedWeakByrefArgument;
+            mark_weak_assignment_rhs(arg, fx);
+            continue;
+        }
+        if preserve_arc_operands && supports_checked_weak_rhs(arg, fx) {
+            mark_checked_rhs_arguments(arg, fx);
+            arg.kind = CheckedCallArgument;
+            continue;
+        }
+        if arg.kind != CheckedSequence {
+            let mut pre = Vec::new();
+            hoist_expr(arg, true, &mut pre, arg.line, arg.col, fx);
+            let zero = return_zero(&AstType::new(TypePrim::Void));
+            for stmt in &mut pre {
+                rewrite_stmt(stmt, &zero, fx);
+            }
+            pre.push(expr_stmt(arg.clone()));
+            arg.data = AstExprData::StmtExpr(pre);
+        }
+        arg.kind = CheckedCallArgument;
+    }
+    true
+}
+
 /// Walk `e` in evaluation order, replacing every hoistable call by a fresh
 /// temporary and pushing its declaration onto `pre`. `top` marks the node the
 /// statement's own result comes from (kept in place, see `hoist_stmt_calls`).
-fn hoist_expr(e: &mut AstExpr, top: bool, pre: &mut Vec<AstStmt>, line: usize, col: usize) {
+fn hoist_expr(
+    e: &mut AstExpr,
+    top: bool,
+    pre: &mut Vec<AstStmt>,
+    line: usize,
+    col: usize,
+    fx: &EffectTable,
+) {
+    if fx.tuir && sequence_assignment_call_arguments(e, fx) {
+        if !top {
+            let tmp = format!("__tuzo_eh_tmp_{}", next_seq());
+            let value = replace_with_temp(e, &tmp);
+            pre.push(var_decl(&tmp, auto_type(), Some(value), line, col));
+        }
+        return;
+    }
+    if fx.tuir
+        && matches!(
+            unparen(e).data,
+            AstExprData::ArrayLit(_) | AstExprData::DictLit { .. }
+        )
+    {
+        mark_checked_rhs_arguments(e, fx);
+        if !top {
+            let tmp = format!("__tuzo_eh_tmp_{}", next_seq());
+            let value = replace_with_temp(e, &tmp);
+            pre.push(var_decl(&tmp, auto_type(), Some(value), line, col));
+        }
+        return;
+    }
     match &mut e.data {
         AstExprData::MsgSend { receiver, args, .. } => {
-            hoist_expr(receiver, false, pre, line, col);
+            hoist_expr(receiver, false, pre, line, col, fx);
             for a in args.iter_mut() {
-                hoist_expr(a, false, pre, line, col);
+                hoist_expr(a, false, pre, line, col, fx);
             }
         }
         AstExprData::FuncCall { args, .. } => {
             for a in args.iter_mut() {
-                hoist_expr(a, false, pre, line, col);
+                hoist_expr(a, false, pre, line, col, fx);
             }
         }
         AstExprData::Binary {
             op, left, right, ..
         } => {
-            hoist_expr(left, false, pre, line, col);
-            // `&&` (17) / `||` (18) evaluate the right operand only when the
-            // left one does not already decide the result. Hoisting a send out
-            // of it would run the call unconditionally: side effects the source
-            // never asks for, and — for a selector the receiver's class does not
-            // implement — a NULL vtable slot dispatch. C semantics win over the
-            // extra stop-at-throw precision inside the skipped operand.
-            if *op != 17 && *op != 18 {
-                hoist_expr(right, false, pre, line, col);
+            hoist_expr(left, false, pre, line, col, fx);
+            if *op == 17 || *op == 18 {
+                let mut branch = Vec::new();
+                if fx.expr_may_arm(right) {
+                    hoist_expr(right, false, &mut branch, line, col, fx);
+                }
+                if !branch.is_empty() {
+                    let tmp = format!("__tuzo_eh_bool_{}", next_seq());
+                    pre.push(var_decl(
+                        &tmp,
+                        AstType::new(TypePrim::Int),
+                        Some(boolean_value((**left).clone())),
+                        line,
+                        col,
+                    ));
+                    branch.push(assign_stmt(&tmp, boolean_value((**right).clone())));
+                    let condition = if *op == 17 {
+                        varref(&tmp)
+                    } else {
+                        bool_binary(12, varref(&tmp), int_expr(0))
+                    };
+                    pre.push(AstStmt {
+                        kind: ast::AstStmtKind::If,
+                        line,
+                        col,
+                        data: AstStmtData::If {
+                            cond: Box::new(condition),
+                            then: Box::new(AstStmt {
+                                kind: ast::AstStmtKind::Compound,
+                                line,
+                                col,
+                                data: AstStmtData::Compound(branch),
+                                end_line: 0,
+                                end_col: 0,
+                            }),
+                            else_: None,
+                        },
+                        end_line: 0,
+                        end_col: 0,
+                    });
+                    replace_with_temp(e, &tmp);
+                }
+            } else {
+                hoist_expr(right, false, pre, line, col, fx);
             }
         }
-        AstExprData::Assign { value, .. } => hoist_expr(value, false, pre, line, col),
-        AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => {
-            hoist_expr(operand, false, pre, line, col)
+        AstExprData::Comma(items)
+            if items.len() > 1 && items.iter().any(|x| fx.expr_may_arm(x)) =>
+        {
+            let last = items.pop().unwrap();
+            for mut item in std::mem::take(items) {
+                hoist_expr(&mut item, true, pre, line, col, fx);
+                pre.push(expr_stmt(item));
+            }
+            *e = last;
+            hoist_expr(e, top, pre, line, col, fx);
+            return;
         }
-        AstExprData::Ternary { cond, .. } => {
-            hoist_expr(cond, false, pre, line, col);
-            // Only one branch runs, so both branches stay exactly as written.
-            // A hoisted send would evaluate the branch that is not taken —
-            // observable side effects, and for a selector the receiver's class
-            // does not implement, a NULL vtable slot dispatch. The condition is
-            // always evaluated, so it keeps the stop-at-throw hoist.
+        AstExprData::Assign { value, .. } => hoist_expr(value, false, pre, line, col, fx),
+        AstExprData::Unary { operand, .. } => hoist_expr(operand, false, pre, line, col, fx),
+        AstExprData::Paren(inner) => hoist_expr(inner, top, pre, line, col, fx),
+        AstExprData::Cast { target_type, expr } => {
+            let discards_result = target_type.prim == TypePrim::Void && !target_type.is_pointer;
+            hoist_expr(expr, discards_result, pre, line, col, fx);
+        }
+        AstExprData::Ternary { cond, then, else_ } => {
+            let arms_throw =
+                fx.expr_may_arm(cond) || fx.expr_may_arm(then) || fx.expr_may_arm(else_);
+            hoist_expr(cond, false, pre, line, col, fx);
+            if arms_throw {
+                sequence_expr(then, true, fx);
+                sequence_expr(else_, true, fx);
+            }
         }
         AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
-            hoist_expr(obj, false, pre, line, col)
+            hoist_expr(obj, false, pre, line, col, fx)
         }
         _ => {}
     }
@@ -1508,24 +1929,97 @@ fn hoist_expr(e: &mut AstExpr, top: bool, pre: &mut Vec<AstStmt>, line: usize, c
     let hoistable = !top
         && match &e.data {
             AstExprData::MsgSend { selector, .. } => !owns_result(selector),
+            AstExprData::Ternary { .. } => fx.expr_may_arm(e) && !is_void_expr(e, fx),
+            AstExprData::FuncCall { name, .. } => fx
+                .functions
+                .get(name)
+                .is_some_and(|effect| *effect != Effect::NoThrow),
             _ => false,
         };
     if !hoistable || expr_has_owning_call(e) {
         return;
     }
     let tmp = format!("__tuzo_eh_tmp_{}", next_seq());
-    let source = varref(&tmp);
-    let value = std::mem::replace(
-        e,
-        AstExpr {
-            line: e.line,
-            col: e.col,
-            end_line: e.end_line,
-            end_col: e.end_col,
-            ..source
-        },
-    );
+    let value = replace_with_temp(e, &tmp);
     pre.push(var_decl(&tmp, auto_type(), Some(value), line, col));
+}
+
+fn is_void_type(ty: &AstType) -> bool {
+    ty.prim == TypePrim::Void && !ty.is_pointer && !ty.is_fn_ptr && !ty.is_block
+}
+
+fn is_void_expr(e: &AstExpr, fx: &EffectTable) -> bool {
+    e.expr_type.as_deref().is_some_and(is_void_type)
+        || match &e.data {
+            AstExprData::Cast { target_type, .. } => is_void_type(target_type),
+            AstExprData::FuncCall { name, .. } => fx.void_functions.contains(name),
+            AstExprData::Paren(inner) => is_void_expr(inner, fx),
+            AstExprData::Comma(items) => items.last().is_some_and(|item| is_void_expr(item, fx)),
+            AstExprData::Ternary { then, else_, .. } => {
+                is_void_expr(then, fx) || is_void_expr(else_, fx)
+            }
+            _ => e.kind == ast::AstExprKind::CheckedDiscard,
+        }
+}
+
+fn sequence_expr(e: &mut AstExpr, value: bool, fx: &EffectTable) {
+    let value = value && !is_void_expr(e, fx);
+    let mut pre = Vec::new();
+    if fx.expr_may_arm(e) {
+        hoist_expr(e, true, &mut pre, e.line, e.col, fx);
+    }
+    if pre.is_empty() && value {
+        return;
+    }
+    let zero = return_zero(&AstType::new(TypePrim::Void));
+    for stmt in &mut pre {
+        rewrite_stmt(stmt, &zero, fx);
+    }
+    pre.push(expr_stmt(e.clone()));
+    e.kind = if value {
+        ast::AstExprKind::CheckedSequence
+    } else {
+        ast::AstExprKind::CheckedDiscard
+    };
+    e.data = AstExprData::StmtExpr(pre);
+}
+
+fn checked_loop_condition(cond: &mut AstExpr, fx: &EffectTable) {
+    let cond_arms = fx.expr_may_arm(cond);
+    sequence_expr(cond, true, fx);
+    let condition = cond_and_flag_clear(cond.clone());
+    *cond = if cond_arms {
+        bool_binary(17, condition, flag_is(0))
+    } else {
+        condition
+    };
+}
+
+fn replace_with_temp(e: &mut AstExpr, name: &str) -> AstExpr {
+    let source = AstExpr {
+        line: e.line,
+        col: e.col,
+        end_line: e.end_line,
+        end_col: e.end_col,
+        ..varref(name)
+    };
+    std::mem::replace(e, source)
+}
+
+fn bool_binary(op: i32, left: AstExpr, right: AstExpr) -> AstExpr {
+    AstExpr {
+        kind: ast::AstExprKind::Binary,
+        data: AstExprData::Binary {
+            op,
+            left: Box::new(left),
+            right: Box::new(right),
+        },
+        ..int_expr(0)
+    }
+}
+
+fn boolean_value(value: AstExpr) -> AstExpr {
+    bool_binary(17, int_expr(1), value)
 }
 
 /// Structural rewrite of one statement.
@@ -1553,7 +2047,7 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
                 None => Box::new(varref("nil")),
             };
             let cast = AstExpr {
-                kind: tuzo_ast::AstExprKind::Cast,
+                kind: ast::AstExprKind::Cast,
                 expr_type: None,
                 line: s.line,
                 col: s.col,
@@ -1565,7 +2059,7 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
                 end_col: s.end_col,
             };
             *s = AstStmt {
-                kind: tuzo_ast::AstStmtKind::Compound,
+                kind: ast::AstStmtKind::Compound,
                 line: s.line,
                 col: s.col,
                 data: AstStmtData::Compound(vec![
@@ -1579,7 +2073,7 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
                 end_col: s.end_col,
             };
         }
-        AstStmtData::Expr(e) => rewrite_expr_stmt(e),
+        AstStmtData::Expr(e) => rewrite_expr(e, fx),
         AstStmtData::Decl(d) => rewrite_decl(d, fx),
         AstStmtData::Return(Some(e)) => rewrite_expr(e, fx),
         AstStmtData::If { cond, then, else_ } => {
@@ -1595,11 +2089,56 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
             // a guarded call chain, ...). For a pure loop (`while (i < 5) i++;`)
             // the guard is dead weight on every iteration, so consult the effect
             // table — the same test the `for (;;)` branch below already used.
-            let arms = fx.expr_may_arm(cond) || fx.stmt_may_arm(body);
-            rewrite_expr(cond, fx);
-            rewrite_stmt(body, zero_ret, fx);
-            if arms {
-                **cond = cond_and_flag_clear((**cond).clone());
+            let cond_arms = fx.expr_may_arm(cond);
+            let arms = cond_arms || fx.stmt_may_arm(body);
+            let mut pre = Vec::new();
+            if cond_arms {
+                hoist_expr(cond, false, &mut pre, cond.line, cond.col, fx);
+            }
+            if pre.is_empty() {
+                rewrite_expr(cond, fx);
+                rewrite_stmt(body, zero_ret, fx);
+                if arms {
+                    let condition = cond_and_flag_clear((**cond).clone());
+                    **cond = if cond_arms {
+                        bool_binary(17, condition, flag_is(0))
+                    } else {
+                        condition
+                    };
+                }
+            } else {
+                let condition = std::mem::replace(cond, Box::new(flag_is(0)));
+                let break_stmt = AstStmt {
+                    kind: ast::AstStmtKind::Break,
+                    data: AstStmtData::Return(None),
+                    line: 0,
+                    col: 0,
+                    end_line: 0,
+                    end_col: 0,
+                };
+                pre.push(AstStmt {
+                    kind: ast::AstStmtKind::If,
+                    data: AstStmtData::If {
+                        cond: Box::new(bool_binary(12, boolean_value(*condition), int_expr(0))),
+                        then: Box::new(break_stmt.clone()),
+                        else_: None,
+                    },
+                    ..break_stmt
+                });
+                let original_body = std::mem::replace(
+                    body,
+                    Box::new(AstStmt {
+                        kind: ast::AstStmtKind::Compound,
+                        data: AstStmtData::Compound(Vec::new()),
+                        line: 0,
+                        col: 0,
+                        end_line: 0,
+                        end_col: 0,
+                    }),
+                );
+                pre.push(*original_body);
+                rewrite_stmts(&mut pre, zero_ret, fx);
+                body.data = AstStmtData::Compound(pre);
             }
         }
         AstStmtData::Do { body, cond } => {
@@ -1607,7 +2146,7 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
             rewrite_stmt(body, zero_ret, fx);
             rewrite_expr(cond, fx);
             if arms {
-                **cond = cond_and_flag_clear((**cond).clone());
+                checked_loop_condition(cond, fx);
             }
         }
         AstStmtData::For {
@@ -1624,12 +2163,37 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
             let incr_arms = incr.as_ref().map_or(false, |c| fx.expr_may_arm(c));
             let arms = init_arms || cond_arms || incr_arms || fx.stmt_may_arm(body);
             if let Some(init_s) = init.as_mut() {
+                if init_arms {
+                    match &mut init_s.data {
+                        AstStmtData::Expr(e) => sequence_expr(e, false, fx),
+                        AstStmtData::Decl(d) => {
+                            let mut decl = d;
+                            let mut preceding_arms = false;
+                            while let AstDeclData::Variable { init, next, .. } = &mut decl.data {
+                                if let Some(e) = init {
+                                    let arms = fx.expr_may_arm(e);
+                                    sequence_expr(e, true, fx);
+                                    if preceding_arms && e.kind != ast::AstExprKind::CheckedSequence
+                                    {
+                                        let tail = expr_stmt(e.as_ref().clone());
+                                        e.kind = ast::AstExprKind::CheckedSequence;
+                                        e.data = AstExprData::StmtExpr(vec![tail]);
+                                    }
+                                    preceding_arms |= arms;
+                                }
+                                let Some(next) = next else { break };
+                                decl = next;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 rewrite_stmt(init_s, zero_ret, fx);
             }
             if let Some(c) = cond.as_mut() {
                 rewrite_expr(c, fx);
                 if arms {
-                    **c = cond_and_flag_clear((**c).clone());
+                    checked_loop_condition(c, fx);
                 }
             } else if arms {
                 // `for (;;)` with a throwing body: with no condition at all the
@@ -1638,6 +2202,9 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
             }
             if let Some(inc) = incr.as_mut() {
                 rewrite_expr(inc, fx);
+                if arms {
+                    sequence_expr(inc, false, fx);
+                }
             }
             rewrite_stmt(body, zero_ret, fx);
         }
@@ -1701,11 +2268,11 @@ fn catch_param_decl(
 ) -> AstStmt {
     let vt = type_from_c_spelling(param_type);
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::Decl,
+        kind: ast::AstStmtKind::Decl,
         line,
         col,
         data: AstStmtData::Decl(AstDecl {
-            kind: tuzo_ast::AstDeclKind::Variable,
+            kind: ast::AstDeclKind::Variable,
             name: Some(param_name.into()),
             line,
             col,
@@ -1739,14 +2306,17 @@ fn type_from_c_spelling(s: &str) -> AstType {
     if s == "id" {
         return AstType::new(TypePrim::Id);
     }
-    let mut t = AstType::new(TypePrim::Named);
-    if let Some(stripped) = s.strip_suffix(" *") {
-        t.is_pointer = true;
-        t.name = Some(stripped.trim().to_string());
+    let mut ty = AstType::new(TypePrim::Named);
+    if let Some(pointee) = s.strip_suffix('*') {
+        ty.name = Some(pointee.trim().to_string());
+        let mut pointer = AstType::new(TypePrim::Named);
+        pointer.is_pointer = true;
+        pointer.subtype = Some(Box::new(ty));
+        pointer
     } else {
-        t.name = Some(s.to_string());
+        ty.name = Some(s.to_string());
+        ty
     }
-    t
 }
 
 fn rewrite_try(
@@ -1818,7 +2388,7 @@ fn rewrite_try(
     if let AstStmtData::Compound(inner) = &mut try_block.data {
         rewrite_stmts(inner, zero_ret, fx);
         out.push(AstStmt {
-            kind: tuzo_ast::AstStmtKind::Compound,
+            kind: ast::AstStmtKind::Compound,
             line: try_block.line,
             col: try_block.col,
             data: AstStmtData::Compound(std::mem::take(inner)),
@@ -1861,7 +2431,7 @@ fn rewrite_try(
             let param_used = stmt_refs_name(body, &param_name);
             if param_used {
                 let cast = AstExpr {
-                    kind: tuzo_ast::AstExprKind::Cast,
+                    kind: ast::AstExprKind::Cast,
                     expr_type: None,
                     line,
                     col,
@@ -1886,7 +2456,7 @@ fn rewrite_try(
             arm.push((**body).clone());
 
             let mut handled = AstStmt {
-                kind: tuzo_ast::AstStmtKind::Compound,
+                kind: ast::AstStmtKind::Compound,
                 line,
                 col,
                 data: AstStmtData::Compound(arm),
@@ -1895,7 +2465,7 @@ fn rewrite_try(
             };
             if !is_id_catch {
                 handled = AstStmt {
-                    kind: tuzo_ast::AstStmtKind::If,
+                    kind: ast::AstStmtKind::If,
                     line,
                     col,
                     data: AstStmtData::If {
@@ -1909,19 +2479,19 @@ fn rewrite_try(
             }
 
             catch_checks.push(AstStmt {
-                kind: tuzo_ast::AstStmtKind::If,
+                kind: ast::AstStmtKind::If,
                 line,
                 col,
                 data: AstStmtData::If {
                     cond: Box::new(AstExpr {
-                        kind: tuzo_ast::AstExprKind::Binary,
+                        kind: ast::AstExprKind::Binary,
                         expr_type: None,
                         line,
                         col,
                         data: AstExprData::Binary {
                             op: 17, // &&
                             left: Box::new(AstExpr {
-                                kind: tuzo_ast::AstExprKind::Binary,
+                                kind: ast::AstExprKind::Binary,
                                 expr_type: None,
                                 line,
                                 col,
@@ -1934,7 +2504,7 @@ fn rewrite_try(
                                 end_col: 0,
                             }),
                             right: Box::new(AstExpr {
-                                kind: tuzo_ast::AstExprKind::Binary,
+                                kind: ast::AstExprKind::Binary,
                                 expr_type: None,
                                 line,
                                 col,
@@ -1998,7 +2568,7 @@ fn rewrite_try(
     ));
 
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::Compound,
+        kind: ast::AstStmtKind::Compound,
         line,
         col,
         data: AstStmtData::Compound(out),
@@ -2039,12 +2609,12 @@ fn catch_check_return_block(
         body.push(c.clone());
     }
     body.push(AstStmt {
-        kind: tuzo_ast::AstStmtKind::If,
+        kind: ast::AstStmtKind::If,
         line,
         col,
         data: AstStmtData::If {
             cond: Box::new(AstExpr {
-                kind: tuzo_ast::AstExprKind::Binary,
+                kind: ast::AstExprKind::Binary,
                 expr_type: None,
                 line,
                 col,
@@ -2057,7 +2627,7 @@ fn catch_check_return_block(
                 end_col: 0,
             }),
             then: Box::new(AstStmt {
-                kind: tuzo_ast::AstStmtKind::Return,
+                kind: ast::AstStmtKind::Return,
                 line,
                 col,
                 data: AstStmtData::Return(Some(Box::new(varref(&ret_name)))),
@@ -2070,7 +2640,7 @@ fn catch_check_return_block(
         end_col: 0,
     });
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::Compound,
+        kind: ast::AstStmtKind::Compound,
         line,
         col,
         data: AstStmtData::Compound(body),
@@ -2240,7 +2810,7 @@ fn splice_finally_before_exits(s: &mut AstStmt, fin: &AstStmt) {
 fn isolated_block(s: AstStmt, line: usize, col: usize) -> AstStmt {
     let saved = format!("__tuzo_eh_saved_{}", next_seq());
     AstStmt {
-        kind: tuzo_ast::AstStmtKind::Compound,
+        kind: ast::AstStmtKind::Compound,
         line,
         col,
         data: AstStmtData::Compound(vec![
@@ -2274,7 +2844,7 @@ fn isa_test_expr(param_type: &str, line: usize, col: usize) -> AstExpr {
         "__tuzo_eh_isa",
         vec![
             AstExpr {
-                kind: tuzo_ast::AstExprKind::Cast,
+                kind: ast::AstExprKind::Cast,
                 expr_type: None,
                 line,
                 col,
@@ -2289,7 +2859,7 @@ fn isa_test_expr(param_type: &str, line: usize, col: usize) -> AstExpr {
             // definition (and extern decl) in every TU, so this resolves at link
             // time even for header-only imported classes.
             AstExpr {
-                kind: tuzo_ast::AstExprKind::VarRef,
+                kind: ast::AstExprKind::VarRef,
                 expr_type: None,
                 line,
                 col,
@@ -2304,11 +2874,6 @@ fn isa_test_expr(param_type: &str, line: usize, col: usize) -> AstExpr {
     )
 }
 
-/// Rewrite an expression-statement: nothing to do unless we later split
-/// multi-call expressions (M2). Call sites after the first arming statement
-/// are covered by guard tails.
-fn rewrite_expr_stmt(_e: &mut AstExpr) {}
-
 /// Recurse into an expression: block literal bodies get the same statement-list
 /// rewrite as function bodies (differential case 06 — a `@throw` inside a
 /// block arms the flag; the invoke returns normally and the caller's guard
@@ -2316,6 +2881,41 @@ fn rewrite_expr_stmt(_e: &mut AstExpr) {}
 /// the flag must stay armed across the invoke boundary, and the block's own
 /// return type is not ours to return from.
 fn rewrite_expr(e: &mut AstExpr, fx: &EffectTable) {
+    match &mut e.data {
+        AstExprData::MsgSend { receiver, args, .. } => {
+            rewrite_expr(receiver, fx);
+            for arg in args {
+                rewrite_expr(arg, fx);
+            }
+        }
+        AstExprData::FuncCall { callee, args, .. } => {
+            if let Some(callee) = callee {
+                rewrite_expr(callee, fx);
+            }
+            for arg in args {
+                rewrite_expr(arg, fx);
+            }
+        }
+        AstExprData::Assign { target, value }
+        | AstExprData::Binary {
+            left: target,
+            right: value,
+            ..
+        } => {
+            rewrite_expr(target, fx);
+            rewrite_expr(value, fx);
+        }
+        AstExprData::Paren(inner)
+        | AstExprData::Cast { expr: inner, .. }
+        | AstExprData::Await { inner }
+        | AstExprData::Unary { operand: inner, .. } => rewrite_expr(inner, fx),
+        AstExprData::Ternary { cond, then, else_ } => {
+            rewrite_expr(cond, fx);
+            rewrite_expr(then, fx);
+            rewrite_expr(else_, fx);
+        }
+        _ => {}
+    }
     if let AstExprData::Block {
         return_type,
         body: Some(b),
@@ -2375,8 +2975,8 @@ fn rewrite_decl(d: &mut AstDecl, fx: &EffectTable) {
 
 /// Minimal C spelling of a CstType (catch param types only — pointer-to-
 /// named, id, or scalar).
-fn cst_type_to_c_str(t: &tuzo_cst::CstType) -> String {
-    use tuzo_cst::TagKind as TK;
+fn cst_type_to_c_str(t: &cst::CstType) -> String {
+    use cst::TagKind as TK;
     let mut s = String::new();
     if t.is_const {
         s.push_str("const ");
@@ -2520,8 +3120,8 @@ fn decl_refs_name(d: &AstDecl, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tuzo_ast::AstType;
-    use tuzo_cst::{CstParam, TypePrim};
+    use ast::AstType;
+    use cst::{CstParam, TypePrim};
 
     /// ③ A bare `SEL` (`TypePrim::Sel` with no name) is a *struct* in tuzo's
     /// runtime, so its tail guard must emit `(SEL){0}`, never `0`. Regression
@@ -2531,7 +3131,7 @@ mod tests {
     #[test]
     fn hoisted_message_temp_keeps_original_source_span() {
         let mut call = AstExpr {
-            kind: tuzo_ast::AstExprKind::MsgSend,
+            kind: ast::AstExprKind::MsgSend,
             expr_type: None,
             line: 17,
             col: 9,
@@ -2549,7 +3149,13 @@ mod tests {
             end_col: 17,
         };
         let mut pre = Vec::new();
-        hoist_expr(&mut call, false, &mut pre, 17, 9);
+        let effects = EffectTable {
+            methods: Default::default(),
+            functions: Default::default(),
+            void_functions: Default::default(),
+            tuir: false,
+        };
+        hoist_expr(&mut call, false, &mut pre, 17, 9, &effects);
         assert_eq!(
             (call.line, call.col, call.end_line, call.end_col),
             (17, 9, 17, 17)
@@ -2601,7 +3207,7 @@ mod tests {
     #[test]
     fn checked_desugar_leaves_no_try_node() {
         let throw = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Throw,
+            kind: ast::AstStmtKind::Throw,
             line: 0,
             col: 0,
             data: AstStmtData::Throw(Some(Box::new(int_expr(1)))),
@@ -2609,7 +3215,7 @@ mod tests {
             end_col: 0,
         };
         let try_block = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Compound,
+            kind: ast::AstStmtKind::Compound,
             line: 0,
             col: 0,
             data: AstStmtData::Compound(vec![throw]),
@@ -2617,7 +3223,7 @@ mod tests {
             end_col: 0,
         };
         let catch = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Catch,
+            kind: ast::AstStmtKind::Catch,
             line: 0,
             col: 0,
             data: AstStmtData::Catch {
@@ -2625,12 +3231,13 @@ mod tests {
                     par_type: None,
                     name: Some("e".into()),
                     external_name: None,
+                    is_register: false,
                     next: None,
                     attributes: Vec::new(),
                     std_attributes: Vec::new(),
                 },
                 body: Box::new(AstStmt {
-                    kind: tuzo_ast::AstStmtKind::Compound,
+                    kind: ast::AstStmtKind::Compound,
                     line: 0,
                     col: 0,
                     data: AstStmtData::Compound(vec![]),
@@ -2642,11 +3249,11 @@ mod tests {
             end_col: 0,
         };
         let finally = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Finally,
+            kind: ast::AstStmtKind::Finally,
             line: 0,
             col: 0,
             data: AstStmtData::Finally(Box::new(AstStmt {
-                kind: tuzo_ast::AstStmtKind::Compound,
+                kind: ast::AstStmtKind::Compound,
                 line: 0,
                 col: 0,
                 data: AstStmtData::Compound(vec![]),
@@ -2657,7 +3264,7 @@ mod tests {
             end_col: 0,
         };
         let try_stmt = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Try,
+            kind: ast::AstStmtKind::Try,
             line: 0,
             col: 0,
             data: AstStmtData::Try {
@@ -2669,7 +3276,7 @@ mod tests {
             end_col: 0,
         };
         let body = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Compound,
+            kind: ast::AstStmtKind::Compound,
             line: 0,
             col: 0,
             data: AstStmtData::Compound(vec![try_stmt]),
@@ -2677,11 +3284,14 @@ mod tests {
             end_col: 0,
         };
         let func = AstDecl {
-            kind: tuzo_ast::AstDeclKind::Function,
+            kind: ast::AstDeclKind::Function,
             name: Some("probe".into()),
             line: 1,
             col: 1,
             data: AstDeclData::Function {
+                param_array_bounds: Vec::new(),
+                is_inline: false,
+                is_extern: false,
                 func_sym: None,
                 return_type: Some(Box::new(AstType::new(TypePrim::Int))),
                 params: None,
@@ -2820,7 +3430,7 @@ mod tests {
     #[test]
     fn throwing_loop_condition_keeps_its_flag_guard() {
         let throw = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Throw,
+            kind: ast::AstStmtKind::Throw,
             line: 0,
             col: 0,
             data: AstStmtData::Throw(Some(Box::new(int_expr(1)))),
@@ -2867,7 +3477,7 @@ mod tests {
     /// put a flag guard on the condition is the effect analysis under test.
     fn unit_with_while(extra: Option<AstStmt>) -> AstUnit {
         let mut items = vec![AstStmt {
-            kind: tuzo_ast::AstStmtKind::Expr,
+            kind: ast::AstStmtKind::Expr,
             line: 0,
             col: 0,
             data: AstStmtData::Expr(int_expr(1)),
@@ -2878,13 +3488,13 @@ mod tests {
             items.push(x);
         }
         let while_stmt = AstStmt {
-            kind: tuzo_ast::AstStmtKind::While,
+            kind: ast::AstStmtKind::While,
             line: 0,
             col: 0,
             data: AstStmtData::While {
                 cond: Box::new(int_expr(1)),
                 body: Box::new(AstStmt {
-                    kind: tuzo_ast::AstStmtKind::Compound,
+                    kind: ast::AstStmtKind::Compound,
                     line: 0,
                     col: 0,
                     data: AstStmtData::Compound(items),
@@ -2896,7 +3506,7 @@ mod tests {
             end_col: 0,
         };
         let body = AstStmt {
-            kind: tuzo_ast::AstStmtKind::Compound,
+            kind: ast::AstStmtKind::Compound,
             line: 0,
             col: 0,
             data: AstStmtData::Compound(vec![while_stmt]),
@@ -2904,11 +3514,14 @@ mod tests {
             end_col: 0,
         };
         let func = AstDecl {
-            kind: tuzo_ast::AstDeclKind::Function,
+            kind: ast::AstDeclKind::Function,
             name: Some("probe".into()),
             line: 1,
             col: 1,
             data: AstDeclData::Function {
+                param_array_bounds: Vec::new(),
+                is_inline: false,
+                is_extern: false,
                 func_sym: None,
                 return_type: Some(Box::new(AstType::new(TypePrim::Int))),
                 params: None,

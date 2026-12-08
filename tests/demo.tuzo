@@ -1,9 +1,16 @@
+/* std = c89 */
 #include <stdio.h>
+#include <string.h>
 #import <Foundation/Foundation.htu>
 
 int main(void) {
-    @autoreleasepool {
-        NPLog(@"Hello, Tuzo!");
+    char a[6] = {'A', 'B', 'C', 'D', 'E', 'F'};
+    int i, j;
+    for (i in 0..<6) {
+        for (j in 0...i) {
+            NPPrint(@"%3?", a[i]);
+        }
+        NPPrint(@"\n");
     }
     return 0;
 }

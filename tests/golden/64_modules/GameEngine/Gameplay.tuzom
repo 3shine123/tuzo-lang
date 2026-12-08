@@ -1,0 +1,43 @@
+@module GameEngine.Gameplay;
+#import <Foundation/Foundation.htu>
+@import GameRules;
+
+@export @namespace Game
+    @interface Player : NPObject {
+    @public
+        int health;
+    }
+    - (int)healthValue;
+    @end
+
+    @implementation Player
+    - (int)healthValue { return health; }
+    @end
+
+    @namespace Scoring
+        int bonus(void) { return [Rules::ScoringRules bonus]; }
+    @endns
+
+    static int normalize(int score) { return score < 0 ? 0 : score; }
+
+    @export int calculateScore(int score) {
+        return normalize(score) + Game::Scoring::bonus();
+    }
+@endns
+
+@namespace Game
+    @export int startingHealth(void) { return 40; }
+
+    extern "C" @export int golden_game_score(int score) {
+        return Game::calculateScore(score);
+    }
+
+    extern "C" {
+        @export int golden_c_add(int a, int b);
+        @export int golden_c_callback(void);
+    }
+@endns
+
+@namespace GameInternal
+    int normalize(int value) { return value; }
+@endns

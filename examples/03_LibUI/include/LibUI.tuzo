@@ -144,7 +144,7 @@ static int nk_fire_win_close(void *w, void *data) {
 - (void)onClosing:(int (^)(void))handler {
     uiWindowOnClosing(_handle, nk_fire_win_close, _Block_copy((const void *)handler));
 }
-- (void)bringToFront { [Cocoa::NSApp activateApp]; }
+- (void)bringToFront { [Cocoa::NPAppActivation activateApp]; }
 @end
 
 /* ════════════════════════════════ Box ════════════════════════════════ */
@@ -344,4 +344,4 @@ static unsigned long nk_ui_init_options[2] = {0, 0};   /* uiInitOptions {Size} *
 + (void)quit { uiQuit(); }
 @end
 
-@endnamespace /* @namespace LibUI */
+@endns /* @namespace LibUI */

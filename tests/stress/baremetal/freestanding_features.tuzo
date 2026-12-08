@@ -137,7 +137,7 @@ typedef int (*BinOp)(int, int);
     kputdec(r);
 }
 @end
-@endnamespace
+@endns
 
 static inline int twice(int v) { return 2 * v; }
 

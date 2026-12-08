@@ -19,7 +19,7 @@ fn c23_errors(src: &str) -> Vec<String> {
     c23_pipeline()
         .analyze(src, "c23_bitint.tuzo")
         .into_iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message)
         .collect()
 }
@@ -77,7 +77,7 @@ fn c17_dialect_does_not_accept_bitint_types() {
             "c17.tuzo",
         )
         .into_iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message)
         .collect::<Vec<_>>();
     assert!(
@@ -126,6 +126,7 @@ fn the_std_switch_takes_a_joined_value_like_clang() {
     .unwrap();
     let run = |args: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .env("LC_ALL", "C")
             .args(args)
             .output()
             .expect("tuzoc binary runs")

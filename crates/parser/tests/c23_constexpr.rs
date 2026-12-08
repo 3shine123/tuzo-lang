@@ -4,7 +4,7 @@
 //! pointer initializers to null pointer constants. Evidence and the
 //! Clang 21 differential probes are in `docs/plans/c23_constexpr_evidence.md`.
 
-use tuzo_cst::{CstDecl, CstDeclData, CstType};
+use cst::{CstDecl, CstDeclData, CstType};
 
 fn parse_c23(src: &str) -> Vec<CstDecl> {
     let mut parser = tuzo_parser::Parser::with_dialect(src, true);

@@ -1,4 +1,4 @@
-use tuzo_cst::{CstType, TypePrim};
+use cst::{CstType, TypePrim};
 
 // ─── Symbol kinds ───────────────────────────────────────────────────────────
 
@@ -280,6 +280,7 @@ pub struct UsingEntry {
     pub short_name: String,
     pub ptr_level: usize,
     pub is_namespace: bool,
+    pub target_type: Option<Box<CstType>>,
 }
 
 // ─── SymbolTable ────────────────────────────────────────────────────────────
@@ -369,12 +370,20 @@ impl SymbolTable {
         self.selectors.iter().find(|s| s.name == name)
     }
 
-    pub fn add_using(&mut self, fqn: &str, short_name: &str, ptr_level: usize, is_namespace: bool) {
+    pub fn add_using(
+        &mut self,
+        fqn: &str,
+        short_name: &str,
+        ptr_level: usize,
+        is_namespace: bool,
+        target_type: Option<Box<CstType>>,
+    ) {
         self.using_list.push(UsingEntry {
             fqn: fqn.to_string(),
             short_name: short_name.to_string(),
             ptr_level,
             is_namespace,
+            target_type,
         });
     }
 

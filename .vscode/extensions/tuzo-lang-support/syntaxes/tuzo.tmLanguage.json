@@ -4,6 +4,7 @@
   "fileTypes": [
     "tuzo",
     "htu",
+    "tuzom",
     "hot",
     "np",
     "nh"
@@ -20,6 +21,9 @@
     },
     {
       "include": "#character"
+    },
+    {
+      "include": "#for-in"
     },
     {
       "include": "#numbers"
@@ -74,6 +78,12 @@
     },
     {
       "include": "#objc-at-defs-encode"
+    },
+    {
+      "include": "#module-directives"
+    },
+    {
+      "include": "#ownership-attributes"
     },
     {
       "include": "#namespace-decl"
@@ -204,8 +214,21 @@
           }
         },
         {
+          "name": "meta.preprocessor.embed.tuzo",
+          "begin": "^\\s*(#\\s*embed)\\b",
+          "beginCaptures": { "1": { "name": "keyword.control.directive.embed" } },
+          "end": "(?<!\\\\)$",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#strings" },
+            { "name": "string.quoted.other.lt-gt.include", "match": "<[^>\\r\\n]+>" },
+            { "name": "keyword.other.embed.parameter.tuzo", "match": "\\b(?:limit|prefix|suffix|if_empty|__(?:limit|prefix|suffix|if_empty)__)\\b(?=\\s*\\()" },
+            { "include": "#numbers" }
+          ]
+        },
+        {
           "name": "keyword.control.directive",
-          "match": "^\\s*#\\s*(?:import|include|define|ifdef|ifndef|elifdef|elifndef|endif|pragma|if|else|elif|undef|embed)\\b"
+          "match": "^\\s*#\\s*(?:import|include|define|ifdef|ifndef|elifdef|elifndef|endif|pragma|if|else|elif|undef)\\b"
         }
       ]
     },
@@ -278,6 +301,39 @@
         }
       ]
     },
+    "for-in": {
+      "patterns": [
+        {
+          "name": "meta.loop.for-in.tuzo",
+          "begin": "\\b(for)\\s*(\\()\\s*(?:[A-Za-z_][A-Za-z0-9_]*(?:\\s*<[^;(){}]+?>)?(?:\\s+|\\s*\\*+\\s*))*?[A-Za-z_][A-Za-z0-9_]*\\s+(in)\\b",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.loop" },
+            "2": { "name": "punctuation.section.parens.begin" },
+            "3": { "name": "keyword.control.loop.in.tuzo" }
+          },
+          "end": "\\)|(?=;)",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#strings" },
+            { "include": "#character" },
+            { "include": "#for-in-parens" },
+            { "name": "keyword.operator.range.tuzo", "match": "\\.\\.<|\\.\\.\\." },
+            { "include": "#numbers" }
+          ]
+        }
+      ]
+    },
+    "for-in-parens": {
+      "begin": "\\(",
+      "end": "\\)",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#strings" },
+        { "include": "#character" },
+        { "include": "#for-in-parens" },
+        { "include": "#numbers" }
+      ]
+    },
     "numbers": {
       "patterns": [
         {
@@ -295,7 +351,7 @@
         },
         {
           "name": "constant.numeric.float",
-          "match": "\\b(?:[0-9]'?)+\\.(?:[0-9]'?)*(?:[eE][+-]?(?:[0-9]'?)+)?[fFlL]?\\b"
+          "match": "\\b(?:[0-9]'?)+\\.(?!\\.)(?:[0-9]'?)*(?:[eE][+-]?(?:[0-9]'?)+)?[fFlL]?\\b"
         },
         {
           "name": "constant.numeric.float",
@@ -491,7 +547,7 @@
       "patterns": [
         {
           "name": "storage.type.objc",
-          "match": "@endnamespace\\b"
+          "match": "@endns\\b"
         },
         {
           "name": "storage.type.objc",
@@ -594,7 +650,7 @@
     "tuzo-at-defer": {
       "patterns": [
         {
-          "name": "keyword.control.defer",
+          "name": "storage.type.objc",
           "match": "@defer\\b"
         }
       ]
@@ -610,7 +666,7 @@
     "tuzo-noarc": {
       "patterns": [
         {
-          "name": "keyword.control.noarc",
+          "name": "storage.type.objc",
           "match": "@noarc\\b"
         }
       ]
@@ -661,6 +717,60 @@
         }
       ]
     },
+    "module-directives": {
+      "patterns": [
+        {
+          "name": "meta.module.tuzo",
+          "begin": "(@(?:module|import))\\b",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.type.objc"
+            }
+          },
+          "end": ";|$",
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "entity.name.type.namespace",
+              "match": "\\b[A-Za-z_]\\w*\\b"
+            },
+            {
+              "name": "punctuation.separator.namespace",
+              "match": "\\."
+            }
+          ]
+        },
+        {
+          "name": "storage.type.objc",
+          "match": "@export\\b"
+        }
+      ]
+    },
+    "ownership-attributes": {
+      "patterns": [
+        {
+          "name": "meta.attribute.gnu.tuzo",
+          "begin": "\\b(__attribute(?:__)?)\\s*\\(\\s*\\((?=[^)]*\\b(?:__)?np_returns_(?:not_)?retained(?:__)?\\b)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.gcc"
+            }
+          },
+          "end": "\\)\\s*\\)",
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "name": "entity.other.attribute-name.c23",
+              "match": "\\b(?:__)?np_returns_(?:not_)?retained(?:__)?\\b"
+            }
+          ]
+        }
+      ]
+    },
     "namespace-decl": {
       "patterns": [
         {
@@ -675,7 +785,7 @@
               "name": "entity.name.type.namespace"
             }
           },
-          "end": "(@endnamespace)\\b",
+          "end": "(@endns)\\b",
           "endCaptures": {
             "1": {
               "name": "storage.type.objc"
@@ -1010,6 +1120,13 @@
               },
               "patterns": [
                 {
+                  "name": "storage.modifier.tuzo",
+                  "match": "\\bfinal\\b(?=\\s+[A-Za-z_])"
+                },
+                {
+                  "include": "#tuzo-soft-keywords"
+                },
+                {
                   "include": "#objc-protocol-qualifiers"
                 },
                 {
@@ -1075,6 +1192,10 @@
               ]
             },
             {
+              "name": "storage.modifier.tuzo",
+              "match": "\\bdirect\\b(?=\\s*(?:[;{]|$))"
+            },
+            {
               "include": "#tuzo-soft-keywords"
             },
             {
@@ -1101,9 +1222,9 @@
       ]
     },
     "tuzo-assume-markers": {
-      "comment": "clangd colors NS_ASSUME_NONNULL_BEGIN/END uses via the `macro` semantic token (its TextMate grammar has zero ASSUME hits - verified). In Tuzo the markers are true syntax (parser nonnull-region toggle, parser.rs parse_declaration), not macros, so the grammar carries the equivalent color with clang's functional-macro scope family.",
+      "comment": "clangd colors nullability-region markers via the `macro` semantic token. In Tuzo NP_ASSUME_NONNULL_BEGIN/END are true syntax (parser nonnull-region toggle), so the grammar carries the equivalent color with clang's functional-macro scope family.",
       "name": "entity.name.function.preprocessor.tuzo-foundation",
-      "match": "\\b(NP_ASSUME_NONNULL_BEGIN|NP_ASSUME_NONNULL_END|NS_ASSUME_NONNULL_BEGIN|NS_ASSUME_NONNULL_END)\\b"
+      "match": "\\b(NP_ASSUME_NONNULL_BEGIN|NP_ASSUME_NONNULL_END)\\b"
     }
   }
 }

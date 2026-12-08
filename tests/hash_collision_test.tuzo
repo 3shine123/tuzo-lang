@@ -4,7 +4,7 @@
 // Extreme hash-collision stress test.
 //
 // The runtime SEL type stores a 32-bit FNV-1a hash of the selector name
-// (see `fnv1a_hash` in codegen.rs and `sel_registerName` in runtime.c).
+// (see `fnv1a_hash` in codegen.rs and `tuzo_sel_register_name` in runtime.c).
 // Two *different* selectors with the SAME 32-bit hash:
 //   "DNEcBVy2KN" -> 0xE3670159
 //   "cQr7Q8hB"   -> 0xE3670159

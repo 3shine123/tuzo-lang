@@ -1,7 +1,7 @@
-use tuzo_ast::*;
-use tuzo_cfg::*;
-use tuzo_cst::TypePrim;
-use tuzo_ownership::*;
+use ::ast::*;
+use ::cfg::*;
+use ::ownership::*;
+use cst::TypePrim;
 
 #[derive(Debug, Clone, Copy)]
 pub enum ArcActionKind {
@@ -1249,12 +1249,16 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
                     }
                     AstStmtData::ForIn {
                         var,
+                        binding_type,
+                        name_span,
                         collection,
                         mut body,
                     } => {
                         recurse_loop_body(&mut body, res, stack, throw_floor);
                         stmts[i].data = AstStmtData::ForIn {
                             var,
+                            binding_type,
+                            name_span,
                             collection,
                             body,
                         };

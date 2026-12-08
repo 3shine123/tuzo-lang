@@ -19,11 +19,11 @@ int main() {
         .find(|d| d.name.as_deref() == Some("main"))
         .expect("main");
     let mut found = false;
-    if let tuzo_cst::CstDeclData::Function { body: Some(b), .. } = &main_fn.data {
-        if let tuzo_cst::CstStmtData::Compound(stmts) = &b.data {
+    if let cst::CstDeclData::Function { body: Some(b), .. } = &main_fn.data {
+        if let cst::CstStmtData::Compound(stmts) = &b.data {
             for s in stmts {
-                if let tuzo_cst::CstStmtData::Decl(d) = &s.data {
-                    if let tuzo_cst::CstDeclData::Variable {
+                if let cst::CstStmtData::Decl(d) = &s.data {
+                    if let cst::CstDeclData::Variable {
                         var_type: Some(_t),
                         initializer,
                         ..
@@ -38,13 +38,13 @@ int main() {
     assert!(found, "block literal with array decl not found in CST");
 }
 
-fn walk_init(e: Option<&tuzo_cst::CstExpr>, found: &mut bool) {
+fn walk_init(e: Option<&cst::CstExpr>, found: &mut bool) {
     if let Some(e) = e {
-        if let tuzo_cst::CstExprData::Block { body: Some(b), .. } = &e.data {
-            if let tuzo_cst::CstStmtData::Compound(stmts) = &b.data {
+        if let cst::CstExprData::Block { body: Some(b), .. } = &e.data {
+            if let cst::CstStmtData::Compound(stmts) = &b.data {
                 for s in stmts {
-                    if let tuzo_cst::CstStmtData::Decl(d) = &s.data {
-                        if let tuzo_cst::CstDeclData::Variable {
+                    if let cst::CstStmtData::Decl(d) = &s.data {
+                        if let cst::CstDeclData::Variable {
                             var_type: Some(t), ..
                         } = &d.data
                         {

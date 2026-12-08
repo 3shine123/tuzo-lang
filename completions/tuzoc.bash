@@ -29,7 +29,7 @@ _tuzoc() {
 
     case "${cmd}" in
         tuzoc)
-            opts="-o -I -L -S -c -v -target -eh -std -trace-max-iters -backend -asm -arch --gen-completions -rewrite-tuzo -emit-tuir -emit-c -emit-llvm --verbose --version -ftuzo-arc -fno-tuzo-arc -fno-checker -ffreestanding -nostdinc -no-comments -trace-refcount -trace-no-color -pipeline -tuir-backend run map"
+            opts="-o -I -L -c -S -v -target -eh -std -trace-max-iters -backend -asm -arch --gen-completions -rewrite-tuzo -emit-tuir -header-report -emit-c -emit-llvm --verbose --version -ftuzo-arc -fno-tuzo-arc -fno-checker -ffreestanding -nostdinc -no-comments -trace-refcount -trace-no-color -pipeline -tuir-backend run map"
             if [[ ${cur} == -* || ${COMP_CWORD} -eq 1 ]] ; then
                 COMPREPLY=( $(compgen -W "${opts}" -- "${cur}") )
                 return 0
@@ -68,10 +68,6 @@ _tuzoc() {
                     return 0
                     ;;
                 -asm)
-                    COMPREPLY=($(compgen -f "${cur}"))
-                    return 0
-                    ;;
-                -S)
                     COMPREPLY=($(compgen -f "${cur}"))
                     return 0
                     ;;

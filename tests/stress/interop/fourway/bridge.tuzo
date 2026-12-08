@@ -1,0 +1,129 @@
+@import Foundation;
+
+@protocol FourwayAdding <NPObject>
+- (int)add:(int)value;
+@end
+
+@interface FourwayBox<T : FourwayAdding> : NPObject {
+    T _value;
+}
+- (instancetype)initWithValue:(T)value;
+- (T)value;
+@end
+
+@implementation FourwayBox
+- (instancetype)initWithValue:(T)value {
+    self = [super init];
+    if (self) { _value = value; }
+    return self;
+}
+- (T)value { return _value; }
+@end
+
+@interface FourwayError : NPObject @end
+@implementation FourwayError @end
+
+@interface FourwayAccumulator : NPObject <FourwayAdding> {
+    int total;
+}
+- (int)add:(int)value;
+@end
+
+@implementation FourwayAccumulator
+- (int)add:(int)value {
+    total += value;
+    return total;
+}
+@end
+
+extern "C" int cpp_step(int x);
+extern "C" int rust_step(int x);
+extern "C" int swift_step(int x);
+
+@namespace Interop
+    extern "C" int tuzo_step(int x) { return 2 * x + 1; }
+    extern "C" int tuzo_run(void) {
+        if (rust_step(5) != 28 || swift_step(5) != 41) return -1;
+        return cpp_step(5);
+    }
+@endns
+
+typedef struct FourwayValue {
+    int count;
+    int tag;
+    double scale;
+} FourwayValue;
+
+typedef int (*FourwayCallback)(void *context, int value);
+
+extern "C" FourwayValue cpp_transform(FourwayValue value);
+
+extern "C" FourwayValue tuzo_transform(FourwayValue value) {
+    value.count += 1;
+    return cpp_transform(value);
+}
+
+extern "C" int tuzo_call_twice(FourwayCallback callback, void *context, int value) {
+    FourwayAccumulator *accumulator = [[FourwayAccumulator alloc] init];
+    int offset = [accumulator add:value];
+    int (^invoke)(int) = ^int(int input) { return callback(context, input + offset); };
+    int first = invoke(0);
+    return invoke(first);
+}
+
+extern "C" int cpp_advanced(int value);
+
+static void fourwayValidate(int value) throws {
+    if (value < 0 || value > 10) { @throw [[FourwayError alloc] init]; }
+}
+
+static async int fourwayScore(int value) throws {
+    fourwayValidate(value);
+    FourwayBox<FourwayAccumulator *> *box = [[FourwayBox<FourwayAccumulator *> alloc] initWithValue:[[FourwayAccumulator alloc] init]];
+    id<FourwayAdding> accumulator = [box value];
+    int total = 0;
+    for (int i in 1...3) {
+        total = [accumulator add:value + i];
+    }
+    return cpp_advanced(total);
+}
+
+extern "C" int tuzo_advanced(int value) {
+    int scopeCleanup = 0;
+    {
+        @defer { scopeCleanup += 4; }
+    }
+    int result = [NPTask blockOn:async ^int {
+        int outcome = 0;
+        int cleanup = 0;
+        @try {
+            outcome = await fourwayScore(value);
+            cleanup += 1;
+        }
+        @catch (FourwayError *error) {
+            (void)error;
+            outcome = -30;
+        }
+        @finally {
+            cleanup += 2;
+        }
+        return outcome * 10 + cleanup;
+    }];
+    NPPrintln(@"Tuzo async: input=%? result=%?", value, result + scopeCleanup);
+    return result + scopeCleanup;
+}
+
+extern "C" int tuzo_foundation(void) {
+    NPString *message = [@"Tuzo" stringByAppendingString:@" Foundation"];
+    NPArray<NPString *> *messages = [NPArray<NPString *> arrayWithObject:message];
+    NPString *stored = [messages objectAtIndex:0];
+    NPNumber *length = [NPNumber numberWithInt:(int)[stored length]];
+    NPDictionary<NPString *, NPNumber *> *stats =
+        [NPDictionary<NPString *, NPNumber *> dictionaryWithObject:length forKey:@"length"];
+    NPNumber *readback = [stats objectForKey:@"length"];
+    const char *text = [stored UTF8String];
+    NPData *bytes = [NPData dataWithBytes:text length:[stored length]];
+    NPPrintln(@"Tuzo Foundation: text=%? length=%? bytes=%?", stored, [readback intValue], [bytes length]);
+    return [messages count] == 1 && [stats count] == 1 && [readback intValue] == 15
+        && [bytes length] == 15 && [stored isEqual:@"Tuzo Foundation"];
+}

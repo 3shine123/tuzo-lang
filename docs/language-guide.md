@@ -1,0 +1,15 @@
+# Tuzo Language Guide
+
+[简体中文](language-guide-zh.md) · [Project README](../README.md)
+
+Tuzo combines C interoperability with Objective-C-style message syntax, its own object model, and automatic reference counting (ARC). This guide assumes familiarity with C. Start with a [source build](../README.md#quick-start), then try the examples below.
+
+## Chapters
+
+1. [Files, imports, and compilation](language/getting-started/README.md)
+2. [Objects, type deduction, and generics](language/objects/README.md)
+3. [Foundation and standard I/O](language/foundation/README.md)
+4. [Control flow](language/control-flow/README.md)
+5. [ARC, exceptions, and async](language/runtime/README.md)
+6. [Namespaces, modules, and C linkage](language/interop/README.md)
+7. [Tooling and further reading](language/tooling/README.md)

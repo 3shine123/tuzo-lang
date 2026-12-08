@@ -188,7 +188,7 @@ static void check_struct_eq(void) {
     - (int) weakAlive { return _weakRef != nil ? 1 : 0; }
     @end
 
-@endnamespace
+@endns
 
 // ── generics (top level; namespace-qualified receivers don't specialize) ──
 @interface Box<T> : NPObject {

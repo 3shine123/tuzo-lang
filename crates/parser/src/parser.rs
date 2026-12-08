@@ -1,5 +1,5 @@
-use tuzo_cst::*;
-use tuzo_lexer::{KeywordKind, Lexer, Token, TokenKind, INT_SUFFIX_L, INT_SUFFIX_LL, INT_SUFFIX_U};
+use ::cst::*;
+use lexer::{KeywordKind, Lexer, Token, TokenKind, INT_SUFFIX_L, INT_SUFFIX_LL, INT_SUFFIX_U};
 
 /// One bracket group of a function-prototype parameter's array declarator.
 /// C99 6.7.5.2 allows a qualifier list and/or `static` there; the qualifiers
@@ -15,6 +15,8 @@ struct ParamArraySuffix {
     is_static: bool,
     size: i32,
     size_name: Option<String>,
+    bound: Option<Box<CstExpr>>,
+    bound_range: Option<(usize, usize)>,
     /// Whether an assignment-expression was actually present (a literal `0`
     /// also yields `size == 0`, so the number alone cannot decide).
     has_size: bool,
@@ -45,11 +47,23 @@ impl ParamArraySuffix {
     }
 }
 
+type InlineTypeRewrite = (usize, usize, &'static str);
+
+#[derive(Default)]
+pub struct InlaySuppression {
+    pub for_headers: Vec<SourceSpan>,
+    pub subscripts: Vec<SourceSpan>,
+    pub for_in_tokens: Vec<SourceSpan>,
+    pub for_in_completion: Vec<SourceSpan>,
+    pub for_in_bindings: Vec<SourceSpan>,
+}
+
 pub struct Parser<'a> {
     lexer: Lexer<'a>,
     source: &'a str,
     current: Token,
     previous: Token,
+    inline_type_rewrites: Option<Vec<InlineTypeRewrite>>,
     has_error: bool,
     error_count: usize,
     err_msg: String,
@@ -57,6 +71,8 @@ pub struct Parser<'a> {
     /// alongside the legacy flat string; the pipeline renders these instead of
     /// re-parsing `err_msg`.
     diagnostics: Vec<Diagnostic>,
+    block_ends: Vec<(SourceSpan, String)>,
+    inlay_suppression: Option<InlaySuppression>,
     panic_mode: bool,
     type_names: Vec<String>,
     /// True when `type_names` is known to be *complete* — i.e. it came from the
@@ -98,7 +114,7 @@ pub struct Parser<'a> {
     region_file: Option<String>,
     /// Maps inlined-buffer lines back to (file, source line), so the region can
     /// be scoped to one file. Injected by the pipeline (`pre.source_map`).
-    source_map: Option<tuzo_cst::SourceMap>,
+    source_map: Option<::cst::SourceMap>,
     /// Bracket depth of the token stream, maintained by advance(). Used by the
     /// in-message bare-`await` ban: a message's `[` records the depth just
     /// inside it, and an `await` at that same depth sits unparenthesized in a
@@ -132,18 +148,27 @@ pub struct Parser<'a> {
     pending_alignas: Vec<(String, Token)>,
     pending_thread_local: bool,
     pending_register: bool,
-    pending_auto: bool,
-    /// Enumerator constants defined so far, file-wide. C gives them file scope
-    /// (not enum scope), so an enumerator value may name a constant from any
-    /// earlier enum: `enum { A = OTHER_ENUM_B };` (Security's cssmtype.h).
-    /// `None` marks a constant that is legal but layout-dependent
-    /// (`sizeof(struct S)` was its value).
+    register_conflicting_storage: Option<&'a str>,
+    /// True while the base type of an OBJECT/FUNCTION declaration is being
+    /// parsed, where a storage-class specifier may legally sit between the
+    /// base type and the declarator (`int register *p`). Type names, struct
+    /// members, casts and sizeof operands leave it false so `register` there
+    /// is never silently swallowed (Clang: "type name does not allow storage
+    /// class to be specified").
+    allow_register_spec: bool,
+    pending_auto: Option<Token>,
+    /// Visible file and namespace enumerators. `None` marks a layout-dependent value.
     enum_consts: std::collections::HashMap<String, Option<i64>>,
+    local_enum_consts: Vec<std::collections::HashMap<String, Option<i64>>>,
     /// C23 dialect flag. `Parser::new` starts dialect-neutral; the driver
     /// enables C23 unless `-std=c17` is given. Enables C23-only keywords such
     /// as `_BitInt`; see
     /// `docs/plans/c23_bitint_evidence.md` §2.
     c23: bool,
+    tuir_constexpr_enums: bool,
+    tuir_auto_for_in: bool,
+    c89_mode: bool,
+    pure_c: bool,
     /// The `constexpr` token of the declaration currently being parsed, if
     /// any. Recorded by `parse_decl_qualifiers` (or the post-type specifier
     /// position) so the declarator can be validated and misuse in other
@@ -158,13 +183,26 @@ pub struct Parser<'a> {
     /// the parser never invents target data; the default is the probed arm64
     /// value (128).
     bitint_max_width: u32,
+    module_name: Option<String>,
+    primary_filename: Option<String>,
+    linkage_depth: usize,
+    module_imports: Vec<CstModuleImport>,
+    saw_non_module_declaration: bool,
+    namespace_depth: usize,
+    enum_namespace: String,
+    block_depth: usize,
 }
 
 impl<'a> Parser<'a> {
     const BITINT_COMBINE_MSG: &'static str = "cannot combine '_BitInt' with other type specifiers";
 
     pub fn new(source: &'a str) -> Self {
+        Self::starting_at_line(source, 1)
+    }
+
+    pub fn starting_at_line(source: &'a str, line: usize) -> Self {
         let mut lexer = Lexer::new(source);
+        lexer.restore_pos((0, line, 1));
         let current = lexer.next_token();
         Parser {
             lexer,
@@ -182,10 +220,13 @@ impl<'a> Parser<'a> {
                 char_val: 0,
                 int_suffix: 0,
             },
+            inline_type_rewrites: None,
             has_error: false,
             error_count: 0,
             err_msg: String::new(),
             diagnostics: Vec::new(),
+            block_ends: Vec::new(),
+            inlay_suppression: None,
             panic_mode: false,
             type_names: vec![
                 // Built-in C types (from old C parser's register_builtin_types)
@@ -265,17 +306,48 @@ impl<'a> Parser<'a> {
             pending_alignas: Vec::new(),
             pending_thread_local: false,
             pending_register: false,
-            pending_auto: false,
+            register_conflicting_storage: None,
+            allow_register_spec: false,
+            pending_auto: None,
             enum_consts: std::collections::HashMap::new(),
+            local_enum_consts: Vec::new(),
             c23: false,
+            tuir_constexpr_enums: false,
+            tuir_auto_for_in: false,
+            c89_mode: false,
+            pure_c: false,
             constexpr_tok: None,
             constexpr_consts: std::collections::HashMap::new(),
             constexpr_scope_stack: Vec::new(),
             bitint_max_width: 128,
+            module_name: None,
+            primary_filename: None,
+            linkage_depth: 0,
+            module_imports: Vec::new(),
+            saw_non_module_declaration: false,
+            namespace_depth: 0,
+            enum_namespace: String::new(),
+            block_depth: 0,
         }
     }
 
+    pub fn set_tuir_constexpr_enums(&mut self, on: bool) {
+        self.tuir_constexpr_enums = on;
+    }
+
+    pub fn set_tuir_auto_for_in(&mut self, on: bool) {
+        self.tuir_auto_for_in = on;
+    }
+
+    pub fn set_c89_mode(&mut self, on: bool) {
+        self.c89_mode = on;
+    }
+
     /// Select the C23 dialect (the driver enables it unless `-std=c17`).
+    pub fn set_pure_c(&mut self, on: bool) {
+        self.pure_c = on;
+    }
+
     /// `Parser::new` starts dialect-neutral and does not read C23 keywords;
     /// only C23-only keywords are affected, common C syntax is identical.
     pub fn set_c23_mode(&mut self, on: bool) {
@@ -318,11 +390,21 @@ impl<'a> Parser<'a> {
 
     /// Give the parser the pipeline's line→file map so an `NP_ASSUME_NONNULL`
     /// region can be scoped to the file that opened it.
-    pub fn set_source_map(&mut self, sm: tuzo_cst::SourceMap) {
+    pub fn set_source_map(&mut self, sm: ::cst::SourceMap) {
         self.source_map = Some(sm);
         // The first token was read before the map arrived; catch it up so the
         // first diagnostic of a file is not the one that drifts.
         Self::remap_token_col(&self.source_map, &mut self.current);
+    }
+
+    pub fn set_primary_filename(&mut self, filename: &str) {
+        self.primary_filename = Some(filename.to_owned());
+    }
+
+    fn is_primary_file(&self, line: usize) -> bool {
+        self.primary_filename
+            .as_ref()
+            .is_none_or(|filename| self.file_of_line(line) == *filename)
     }
 
     /// The file the given inlined-buffer line came from, or `""` when unknown.
@@ -358,12 +440,21 @@ impl<'a> Parser<'a> {
     /// headers this TU includes (see `type_table_complete`). `complete` must
     /// only be `true` when those names came from the real C preprocessor.
     pub fn with_c_type_names(source: &'a str, names: &[String], complete: bool) -> Self {
-        let mut p = Self::new(source);
-        for n in names {
-            p.add_type_name(n);
+        Self::with_c_type_names_at_line(source, names, complete, 1)
+    }
+
+    pub fn with_c_type_names_at_line(
+        source: &'a str,
+        names: &[String],
+        complete: bool,
+        line: usize,
+    ) -> Self {
+        let mut parser = Self::starting_at_line(source, line);
+        for name in names {
+            parser.add_type_name(name);
         }
-        p.type_table_complete = complete;
-        p
+        parser.type_table_complete = complete;
+        parser
     }
 
     /// Is the type-name table the C preprocessor's own (so an unknown name here
@@ -386,6 +477,13 @@ impl<'a> Parser<'a> {
 
     fn check_keyword(&self, kw: KeywordKind) -> bool {
         self.current.kind == TokenKind::Keyword && self.current.keyword == kw
+    }
+
+    fn next_is_lparen(&mut self) -> bool {
+        let saved = self.lexer.save_pos();
+        let next = self.lexer.next_token();
+        self.lexer.restore_pos(saved);
+        next.kind == TokenKind::LParen
     }
 
     fn advance(&mut self) {
@@ -459,7 +557,7 @@ impl<'a> Parser<'a> {
     /// to, or past the end of, the line the author actually wrote. Rows need no
     /// work here: the map's line half attributes the line, and the checker
     /// translates it when it renders a diagnostic.
-    fn remap_token_col(sm: &Option<tuzo_cst::SourceMap>, token: &mut Token) {
+    fn remap_token_col(sm: &Option<::cst::SourceMap>, token: &mut Token) {
         if let Some(sm) = sm {
             token.column = sm.adjust_col(token.line, token.column as u32).0 as usize;
             // The end column needs the same correction; a macro that shifted
@@ -561,7 +659,7 @@ impl<'a> Parser<'a> {
             || self.is_contextual_kw_ident()
     }
 
-    fn consume(&mut self, kind: TokenKind, msg: &str) {
+    fn consume(&mut self, kind: TokenKind, msg: impl Into<Message>) {
         if self.check(kind) {
             self.advance();
         } else {
@@ -610,7 +708,7 @@ impl<'a> Parser<'a> {
             return;
         };
         let (file, real_line) = self.file_of_line_mapped(line);
-        let msg = format!("to match this {}", spelling);
+        let msg = i18n::match_opener(spelling);
         // The note's dedupe cannot use repeats_last alone: a consume failure
         // pushes error-then-note back to back, and the NEXT failure's note
         // compares against that error, not the previous note — one unclosed
@@ -621,15 +719,20 @@ impl<'a> Parser<'a> {
                 && d.file == file
                 && d.line == real_line
                 && d.col == col
-                && d.message == msg
+                && d.message == msg.english()
         }) {
             return;
         }
-        self.diagnostics
-            .push(Diagnostic::note(file, real_line, col, &msg));
+        self.diagnostics.push(Diagnostic::new(
+            Severity::Note,
+            file,
+            real_line,
+            col,
+            msg,
+        ));
     }
 
-    fn consume_keyword(&mut self, kw: KeywordKind, msg: &str) {
+    fn consume_keyword(&mut self, kw: KeywordKind, msg: impl Into<Message>) {
         if self.check_keyword(kw) {
             self.advance();
         } else {
@@ -645,7 +748,7 @@ impl<'a> Parser<'a> {
     /// fix-it both sit). A single caret: clang's `expected` family does not
     /// underline the offending token. `insert` keeps the clang-style fix-it
     /// that shows the missing character under the caret.
-    fn error_at_missing(&mut self, msg: &str, insert: &str) {
+    fn error_at_missing(&mut self, msg: impl Into<Message>, insert: &str) {
         // clang's `expected` family points the caret at the INSERTION POINT —
         // previous's end — for every missing token, whether or not an
         // unexpected token fills the slot: `f(1;` carets the `;` (insertion
@@ -662,19 +765,27 @@ impl<'a> Parser<'a> {
         // Same dedupe key as [`Self::error_at`]: the *recorded* (remapped)
         // position — the raw token line never matches a diagnostic's remapped
         // line once a map is set, and the guard would suppress nothing.
-        if self.repeats_last(&file, real_line, col, msg) {
+        let msg = msg.into();
+        if self.repeats_last(&file, real_line, col, msg.english()) {
             return;
         }
         self.panic_mode = true;
         self.has_error = true;
         self.error_count += 1;
-        let entry = format!("{}:{}: {}", line, col, msg);
+        let entry = format!("{}:{}: {}", line, col, msg.english());
         if self.err_msg.is_empty() {
             self.err_msg = entry;
         } else {
             self.err_msg = format!("{}\n{}", self.err_msg, entry);
         }
-        let mut diagnostic = Diagnostic::error(file, real_line, col, msg).with_end_col(col + 1);
+        let mut diagnostic = Diagnostic::new(
+            Severity::Error,
+            file,
+            real_line,
+            col,
+            msg,
+        )
+        .with_end_col(col + 1);
         if !insert.is_empty() {
             // The insertion point is where the missing token belongs: right
             // after the previous token (clang anchors its `;` fix-it there too).
@@ -704,7 +815,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn error(&mut self, msg: &str) {
+    fn error(&mut self, msg: impl Into<Message>) {
         let token = self.previous.clone();
         self.error_at(&token, msg);
     }
@@ -715,7 +826,7 @@ impl<'a> Parser<'a> {
     /// the time the parser would otherwise complain, `previous` is whatever
     /// token follows the literal, and the caret has to stay on the literal
     /// itself (as clang's `missing terminating '"' character` does).
-    fn error_at(&mut self, token: &Token, msg: &str) {
+    fn error_at(&mut self, token: &Token, msg: impl Into<Message>) {
         if self.panic_mode {
             return;
         }
@@ -733,20 +844,21 @@ impl<'a> Parser<'a> {
         // (remapped) position: comparing the raw token line against the
         // diagnostic's remapped line never matches once a map is set, and the
         // guard would suppress nothing.
-        if self.repeats_last(&file, real_line, col, msg) {
+        let msg = msg.into();
+        if self.repeats_last(&file, real_line, col, msg.english()) {
             return;
         }
         self.panic_mode = true;
         self.has_error = true;
         self.error_count += 1;
-        let entry = format!("{}:{}: {}", line, col, msg);
+        let entry = format!("{}:{}: {}", line, col, msg.english());
         if self.err_msg.is_empty() {
             self.err_msg = entry;
         } else {
             self.err_msg = format!("{}\n{}", self.err_msg, entry);
         }
         self.diagnostics
-            .push(Diagnostic::error(file, real_line, col, msg).with_end_col(end_col));
+            .push(Diagnostic::new(Severity::Error, file, real_line, col, msg).with_end_col(end_col));
     }
 
     /// Source span of the token the parser is currently positioned on.
@@ -766,6 +878,76 @@ impl<'a> Parser<'a> {
     /// Source span of the token just consumed (the twin of
     /// [`Self::current_token_span`] for `match_*` loops that name a
     /// declarator as they advance).
+    fn match_block_end(
+        &mut self,
+        keyword: KeywordKind,
+        name: &str,
+        category: Option<&str>,
+        type_params: &[String],
+    ) -> bool {
+        if !self.match_keyword(keyword) {
+            return false;
+        }
+        if let Some(span) = self.previous_token_span() {
+            let mut label = name.to_owned();
+            if let Some(category) = category {
+                label.push_str(&format!(" ({category})"));
+            }
+            if !type_params.is_empty() {
+                label.push_str(&format!("<{}>", type_params.join(", ")));
+            }
+            self.block_ends.push((span, label));
+        }
+        true
+    }
+
+    pub fn take_block_ends(&mut self) -> Vec<(SourceSpan, String)> {
+        std::mem::take(&mut self.block_ends)
+    }
+
+    pub fn collect_inlay_suppression(&mut self) {
+        self.inlay_suppression = Some(InlaySuppression::default());
+    }
+
+    pub fn take_inlay_suppression(&mut self) -> InlaySuppression {
+        self.inlay_suppression.take().unwrap_or_default()
+    }
+
+    fn inlay_opener(&self, kind: TokenKind) -> Option<SourceSpan> {
+        if self.inlay_suppression.is_some() && self.check(kind) {
+            self.current_token_span()
+        } else {
+            None
+        }
+    }
+
+    fn consume_inlay_closer(&mut self, open: Option<SourceSpan>, kind: TokenKind, msg: impl Into<Message>) {
+        if let Some(mut span) = open {
+            if let Some(close) = self.inlay_opener(kind) {
+                if span.file == close.file
+                    && !span.is_synthetic()
+                    && !close.is_synthetic()
+                    && matches!((span.end_byte, close.start_byte), (Some(a), Some(b)) if a <= b)
+                {
+                    span.start_line = span.end_line;
+                    span.start_col = span.end_col;
+                    span.start_byte = span.end_byte;
+                    span.end_line = close.start_line;
+                    span.end_col = close.start_col;
+                    span.end_byte = close.start_byte;
+                    if let Some(ranges) = &mut self.inlay_suppression {
+                        if kind == TokenKind::RParen {
+                            ranges.for_headers.push(span);
+                        } else {
+                            ranges.subscripts.push(span);
+                        }
+                    }
+                }
+            }
+        }
+        self.consume(kind, msg);
+    }
+
     fn previous_token_span(&self) -> Option<SourceSpan> {
         self.source_map.as_ref().map(|sm| {
             sm.span_from_node(
@@ -813,7 +995,7 @@ impl<'a> Parser<'a> {
                     | KeywordKind::AtImplementation
                     | KeywordKind::AtProtocol
                     | KeywordKind::AtEnd
-                    | KeywordKind::AtEndNamespace
+                    | KeywordKind::AtEndNs
                     | KeywordKind::AtClass
                     | KeywordKind::AtNamespace
                     | KeywordKind::AtUsing
@@ -879,77 +1061,36 @@ impl<'a> Parser<'a> {
         after.starts_with("::")
     }
 
-    /// Lookahead for `for (Type var in collection)`: scan the source after the
-    /// current token for a depth-0 `in` keyword before the matching `)` (and
-    /// before any depth-0 `;`, which means a plain for header). Non-advancing:
-    /// the caller parses the header normally after this returns true. `in` is
-    /// a hard keyword, so a source-slice word match is unambiguous.
-    fn scan_for_in_header(&self) -> bool {
-        let bytes = self.source.as_bytes();
-        let mut i = self.current.start;
-        let mut depth: i32 = 0;
-        while i < bytes.len() {
-            let c = bytes[i] as char;
-            match c {
-                '(' => {
-                    depth += 1;
-                    i += 1;
+    fn scan_for_in_header(&self) -> Option<bool> {
+        let mut lexer = Lexer::with_dialect(self.source, self.lexer.c23);
+        lexer.restore_pos(self.lexer.save_pos());
+        lexer.range_bounds = true;
+        let mut token = self.current.clone();
+        let mut depth = 0;
+        let mut saw_in = false;
+        let mut saw_range = false;
+        loop {
+            match token.kind {
+                TokenKind::Eof => return None,
+                TokenKind::RParen if depth == 0 => {
+                    return saw_in.then_some(saw_range);
                 }
-                ')' => {
-                    if depth == 0 {
-                        return false;
-                    } // end of for header
+                TokenKind::Semicolon if depth == 0 => return None,
+                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth += 1,
+                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace if depth > 0 => {
                     depth -= 1;
-                    i += 1;
                 }
-                ';' if depth == 0 => return false, // plain for header
-                '"' => {
-                    // skip string literal
-                    i += 1;
-                    while i < bytes.len() && bytes[i] != b'"' {
-                        if bytes[i] == b'\\' {
-                            i += 1;
-                        }
-                        i += 1;
-                    }
-                    i += 1;
+                TokenKind::Ellipsis | TokenKind::HalfOpenRange if depth == 0 => {
+                    saw_range = true;
                 }
-                '\'' => {
-                    // skip char literal
-                    i += 1;
-                    while i < bytes.len() && bytes[i] != b'\'' {
-                        if bytes[i] == b'\\' {
-                            i += 1;
-                        }
-                        i += 1;
-                    }
-                    i += 1;
+                _ if depth == 0 => {
+                    let word = &self.source[token.start..token.start + token.length];
+                    saw_in |= word == "in";
                 }
-                c if c.is_alphabetic() || c == '_' => {
-                    let word_start = i;
-                    while i < bytes.len() {
-                        let w = bytes[i] as char;
-                        if w.is_alphanumeric() || w == '_' {
-                            i += 1;
-                        } else {
-                            break;
-                        }
-                    }
-                    // Contextual `in`: only a standalone word at depth 0
-                    // counts. A `.` or `->` immediately before the word means
-                    // member access (`for (i = p.in; ...)`), not a for-in
-                    // connector — scan backwards over the just-read word.
-                    let is_member = word_start > 0 && matches!(bytes[word_start - 1], b'.' | b'>');
-                    if depth == 0 && !is_member && &self.source[word_start..i] == "in" {
-                        return true;
-                    }
-                }
-                _ => {
-                    i += 1;
-                }
+                _ => {}
             }
+            token = lexer.next_token();
         }
-        false
     }
 
     fn is_type_name(&self, name: &str) -> bool {
@@ -1023,7 +1164,7 @@ impl<'a> Parser<'a> {
     /// Parse one case pattern after the `case` keyword:
     ///   - dangling comparison (`> 10`, `<= 5`, `> 0 && < 100`) → Cond
     ///   - declaration shape (`NSString *s`, `int x`) → Bind
-    ///   - ObjC object literal (`@"x"`, `@1`, `@YES`, `@'c'`, `@(expr)`) → Const
+    ///   - Tuzo object literal (`@"x"`, `@1`, `@YES`, `@'c'`, `@(expr)`) → Const
     ///   - anything else → Const (plain constant; comma multi-value is
     ///     handled by the caller)
     /// Optionally followed by a `when <expr>` guard.
@@ -1041,7 +1182,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_case_pattern_head(&mut self) -> CstPattern {
-        // ObjC object literals keep Const (value-equality decided at
+        // Tuzo object literals keep Const (value-equality decided at
         // lowering): @"..." / @1 / @YES / @'c' / @(expr).
         match self.current.kind {
             TokenKind::AtString
@@ -1495,7 +1636,7 @@ impl<'a> Parser<'a> {
             tail = &mut tail.insert(boxed).next;
         }
         ft.block_params = head;
-        self.consume(TokenKind::RParen, "expected ')'");
+        self.consume(TokenKind::RParen, i18n::expected_token("')'"));
     }
 
     fn parse_type_name(&mut self) -> Option<CstType> {
@@ -1522,9 +1663,20 @@ impl<'a> Parser<'a> {
                     t.is_atomic = true;
                     true
                 }
+            } else if (self.in_param_ctx > 0 || self.allow_register_spec)
+                && self.match_keyword(KeywordKind::Register)
+            {
+                self.note_register_storage("register");
+                true
             } else if self.match_keyword(KeywordKind::Static) {
+                if self.in_param_ctx > 0 || self.allow_register_spec {
+                    self.note_register_storage("static");
+                }
                 true
             } else if self.match_keyword(KeywordKind::Extern) {
+                if self.in_param_ctx > 0 || self.allow_register_spec {
+                    self.note_register_storage("extern");
+                }
                 true
             } else if self.match_keyword(KeywordKind::Weak) {
                 t.is_weak_qual = true;
@@ -1580,7 +1732,11 @@ impl<'a> Parser<'a> {
         // C lets `unsigned` follow `_BitInt(N)` in the specifier list.
         let mut bitint_kw: Option<Token> = None;
         loop {
-            if self.match_keyword(KeywordKind::Unsigned) {
+            if (self.in_param_ctx > 0 || self.allow_register_spec)
+                && self.match_keyword(KeywordKind::Register)
+            {
+                self.note_register_storage("register");
+            } else if self.match_keyword(KeywordKind::Unsigned) {
                 t.is_unsigned = true;
             } else if self.match_keyword(KeywordKind::Signed) {
                 t.is_unsigned = false;
@@ -1624,7 +1780,14 @@ impl<'a> Parser<'a> {
                 if bitint_kw.is_some() {
                     self.error_at(&self.previous.clone(), Self::BITINT_COMBINE_MSG);
                 }
+                t.is_tuzo_bool = self.parsed_tuzo_bool();
                 base = Some(TypePrim::Bool);
+            } else if self.match_keyword(KeywordKind::Complex) {
+                // C99 §6.2.5p13: `_Complex` may lead (`_Complex double`) or
+                // trail (`double _Complex`) the real type, so it belongs to
+                // the order-independent specifier set, not only the trailing
+                // position the code below also accepts.
+                t.is_complex = true;
             } else if self.match_keyword(KeywordKind::BitInt) {
                 let kw = self.previous.clone();
                 if bitint_kw.is_some() {
@@ -1653,18 +1816,40 @@ impl<'a> Parser<'a> {
             None if saw_short => t.prim = TypePrim::Short,
             None if t.is_unsigned => t.prim = TypePrim::Unsigned,
             None if saw_signed => t.prim = TypePrim::Signed,
+            // Clang warns and assumes `_Complex double` for a bare `_Complex`.
+            None if t.is_complex => t.prim = TypePrim::Double,
             None => {}
         }
 
+        t.is_long_double = base == Some(TypePrim::Double) && long_count != 0;
+
         if let Some(kw) = bitint_kw {
             self.validate_bitint_width(&kw, &t);
+        }
+
+        // `__int128` / `unsigned __int128` / `signed __int128` are clang
+        // builtin type spellings, not keywords. Consuming the identifier in
+        // specifier position lets the declaration reach the AST so the TUIR
+        // C5 fence can name it instead of failing on a bogus declarator; the
+        // C path re-emits the spelling verbatim.
+        let mut saw_int128 = false;
+        if base.is_none()
+            && self.current.kind == TokenKind::Identifier
+            && self.current_text() == "__int128"
+        {
+            self.advance();
+            t.prim = TypePrim::Named;
+            t.name = Some("__int128".into());
+            saw_int128 = true;
         }
 
         // Only when the loop consumed no base type keyword is a primary type
         // still expected (struct/enum/typedef name/typeof/void-less spelling).
         // `Void` is also the "unset" sentinel, so the guard cannot key off
         // `t.prim` alone: `void` was consumed above and `prim` is Void.
-        if base.is_none()
+        if !saw_int128
+            && !t.is_complex
+            && base.is_none()
             && t.prim != TypePrim::Signed
             && t.prim != TypePrim::Unsigned
             && t.prim != TypePrim::Long
@@ -1680,7 +1865,10 @@ impl<'a> Parser<'a> {
             && t.prim != TypePrim::Sel
             && t.prim != TypePrim::Instancetype
         {
-            if self.match_keyword(KeywordKind::Void) {
+            if self.match_keyword(KeywordKind::Auto) {
+                t.prim = TypePrim::Named;
+                t.name = Some("auto".into());
+            } else if self.match_keyword(KeywordKind::Void) {
                 t.prim = TypePrim::Void;
             } else if self.match_keyword(KeywordKind::Char) {
                 t.prim = TypePrim::Char;
@@ -1692,12 +1880,14 @@ impl<'a> Parser<'a> {
                 t.prim = TypePrim::Double;
             } else if self.match_keyword(KeywordKind::Bool) {
                 t.prim = TypePrim::Bool;
+                t.is_tuzo_bool = self.parsed_tuzo_bool();
             } else if self.match_keyword(KeywordKind::Id) {
                 t.prim = TypePrim::Id;
             } else if self.match_keyword(KeywordKind::Class) {
                 t.prim = TypePrim::Class;
             } else if self.match_keyword(KeywordKind::Sel) {
                 t.prim = TypePrim::Sel;
+                self.record_inline_type_rewrite("tuzo_SEL");
             } else if self.match_keyword(KeywordKind::Instancetype) {
                 t.prim = TypePrim::Instancetype;
             } else if self.match_keyword(KeywordKind::Struct)
@@ -1725,8 +1915,13 @@ impl<'a> Parser<'a> {
                 let tag_std_attrs = self.parse_c23_attribute_specifiers();
                 if self.current.kind == TokenKind::Identifier {
                     let name_start = attrs_start;
-                    let tag_name = self.current_text().to_string();
-                    self.advance();
+                    let tag_name = if tag == TagKind::Enum {
+                        self.parse_qualified_name()?
+                    } else {
+                        let name = self.current_text().to_string();
+                        self.advance();
+                        name
+                    };
                     t.prim = TypePrim::Named;
                     t.is_struct = true;
                     // `enum Mode` and `struct Mode` are distinct, incompatible C
@@ -1739,11 +1934,16 @@ impl<'a> Parser<'a> {
                     // (tag name included) rides in `anon_struct_body` so codegen
                     // re-emits the definition at its use site.
                     if tag != TagKind::Enum && self.check(TokenKind::LBrace) {
-                        if let Some(fields) = self.parse_struct_body(tag == TagKind::Union) {
+                        if let Some((fields, type_rewrites)) =
+                            self.parse_inline_struct_body(tag == TagKind::Union)
+                        {
                             let body_end = self.previous.start + self.previous.length;
                             if body_end >= name_start && body_end <= self.source.len() {
-                                t.anon_struct_body =
-                                    Some(self.source[name_start..body_end].to_string());
+                                t.anon_struct_body = Some(self.inline_struct_text(
+                                    name_start,
+                                    body_end,
+                                    &type_rewrites,
+                                ));
                                 t.anon_struct_fields = fields;
                                 t.anon_struct_attributes = tag_attrs;
                                 t.anon_struct_std_attributes = tag_std_attrs;
@@ -1757,7 +1957,9 @@ impl<'a> Parser<'a> {
                     // Consume the body (so parsing stays in sync) and keep the
                     // raw text so codegen can re-emit the layout verbatim.
                     let body_start = attrs_start;
-                    if let Some(fields) = self.parse_struct_body(tag == TagKind::Union) {
+                    if let Some((fields, type_rewrites)) =
+                        self.parse_inline_struct_body(tag == TagKind::Union)
+                    {
                         let body_end = self.previous.start + self.previous.length;
                         if body_end >= body_start && body_end <= self.source.len() {
                             t.prim = TypePrim::Named;
@@ -1765,7 +1967,7 @@ impl<'a> Parser<'a> {
                             t.tag = tag;
                             t.name = None;
                             t.anon_struct_body =
-                                Some(self.source[body_start..body_end].to_string());
+                                Some(self.inline_struct_text(body_start, body_end, &type_rewrites));
                             t.anon_struct_fields = fields;
                             t.anon_struct_attributes = tag_attrs;
                             t.anon_struct_std_attributes = tag_std_attrs;
@@ -1775,33 +1977,21 @@ impl<'a> Parser<'a> {
             } else if self.match_keyword(KeywordKind::Typeof)
                 || self.match_keyword(KeywordKind::TypeofUnqual)
             {
-                // `typeof ( expr )` / `typeof_unqual ( expr )` (and the
-                // `__typeof*` spellings) — capture raw text so it passes
-                // through to C verbatim (e.g. `__typeof__(x) z = 2;`).
-                // `typeof_unqual` differs only in stripping top-level
-                // qualifiers (C23 6.7.3.6), which the C23 backend applies.
                 let start = self.previous.start;
-                self.consume(TokenKind::LParen, "expected '(' after 'typeof'");
-                let mut depth = 1;
-                while depth > 0 {
-                    if self.current.kind == TokenKind::Eof {
-                        break;
-                    }
-                    if self.current.kind == TokenKind::LParen {
-                        depth += 1;
-                    } else if self.current.kind == TokenKind::RParen {
-                        depth -= 1;
-                        if depth == 0 {
-                            break;
-                        }
-                    }
-                    self.advance();
+                t.typeof_unqual = self.previous.keyword == KeywordKind::TypeofUnqual;
+                self.consume(TokenKind::LParen, i18n::expected_typeof_open());
+                if self.is_builtin_type_arg_start()
+                    || self.check_keyword(KeywordKind::Atomic)
+                    || self.check_keyword(KeywordKind::BitInt)
+                {
+                    t.typeof_type = self.parse_type_full().map(Box::new);
+                } else {
+                    t.typeof_expr = self.parse_expression().map(Box::new);
                 }
                 let end = self.current.start + self.current.length;
-                self.consume(TokenKind::RParen, "expected ')'");
-                let raw = &self.source[start..end];
+                self.consume(TokenKind::RParen, i18n::expected_typeof_close());
                 t.prim = TypePrim::Named;
-                t.name = Some(raw.to_string());
+                t.name = Some(self.source[start..end].to_owned());
             } else if self.current.kind == TokenKind::Identifier {
                 let tname = self.current_text().to_string();
                 if self.is_type_param(&tname) {
@@ -1839,10 +2029,11 @@ impl<'a> Parser<'a> {
         while self.check_keyword(KeywordKind::Alignas) {
             self.parse_alignas_specifier();
         }
-        let mut t = if self.match_keyword(KeywordKind::Atomic) {
-            self.consume(TokenKind::LParen, "expected '(' after '_Atomic'");
+        let mut t = if self.check_keyword(KeywordKind::Atomic) && self.next_is_lparen() {
+            self.advance();
+            self.consume(TokenKind::LParen, i18n::expected_atomic_open());
             let inner = self.parse_type_full()?;
-            self.consume(TokenKind::RParen, "expected ')' after '_Atomic' type");
+            self.consume(TokenKind::RParen, i18n::expected_atomic_close());
             let mut atomic = CstType::new(inner.prim);
             atomic.is_atomic_type = true;
             atomic.name = inner.name.clone();
@@ -1851,6 +2042,9 @@ impl<'a> Parser<'a> {
             atomic.subtype = Some(Box::new(inner));
             atomic
         } else {
+            // `_Atomic` not followed by `(` is the qualifier spelling
+            // (`_Atomic int` / `int _Atomic`), which `parse_type_name`
+            // consumes in its qualifier loop.
             self.parse_type_name()?
         };
 
@@ -1942,7 +2136,7 @@ impl<'a> Parser<'a> {
                     if self.current.kind == TokenKind::Greater {
                         self.advance();
                     } else {
-                        self.error("expected '>'");
+                        self.error(i18n::expected_token("'>'"));
                         while self.current.kind != TokenKind::Eof
                             && self.current.kind != TokenKind::Greater
                         {
@@ -1979,6 +2173,17 @@ impl<'a> Parser<'a> {
             }
             if self.match_keyword(KeywordKind::Atomic) {
                 t.is_atomic = true;
+                ate = true;
+            }
+            // ISO C 6.7.1: a storage-class specifier may follow the base type
+            // (`int register *p`, `int f(int register x)`). Only consume it
+            // where a parameter or an object/function declaration is being
+            // parsed; in a type-name/field/cast position Clang rejects it and
+            // those callers diagnose it.
+            if (self.in_param_ctx > 0 || self.allow_register_spec)
+                && self.match_keyword(KeywordKind::Register)
+            {
+                self.note_register_storage("register");
                 ate = true;
             }
             // C11 6.7.5: declaration specifiers may follow the base type —
@@ -2108,7 +2313,7 @@ impl<'a> Parser<'a> {
                     bt.block_name = Some(self.current_text().to_string());
                     self.advance();
                 }
-                self.consume(TokenKind::RParen, "expected ')'");
+                self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                 if self.match_token(TokenKind::LParen) {
                     let mut params: Vec<CstType> = Vec::new();
                     self.in_param_array_ctx += 1;
@@ -2144,7 +2349,7 @@ impl<'a> Parser<'a> {
                         tail = &mut tail.insert(boxed).next;
                     }
                     bt.block_params = head;
-                    self.consume(TokenKind::RParen, "expected ')'");
+                    self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                 }
                 t = bt;
             } else if self.match_token(TokenKind::Star) {
@@ -2189,7 +2394,7 @@ impl<'a> Parser<'a> {
                             ft.array_size_name = Some(self.current_text().to_string());
                             self.advance();
                         }
-                        self.consume(TokenKind::RBracket, "expected ']'");
+                        self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                     }
                     // `T (*name(outer))(inner)`: the function's OWN params.
                     if self.check(TokenKind::LParen) {
@@ -2221,7 +2426,7 @@ impl<'a> Parser<'a> {
                         }
                         self.in_param_array_ctx -= 1;
                         self.in_param_ctx -= 1;
-                        self.consume(TokenKind::RParen, "expected ')'");
+                        self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                         let mut head = None;
                         let mut tail: &mut Option<Box<CstType>> = &mut head;
                         for p in outer {
@@ -2240,7 +2445,7 @@ impl<'a> Parser<'a> {
                         returned_fnptr = Some(ret_ptr);
                     }
                 }
-                self.consume(TokenKind::RParen, "expected ')'");
+                self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                 if self.match_token(TokenKind::LParen) {
                     let mut params: Vec<CstType> = Vec::new();
                     self.in_param_array_ctx += 1;
@@ -2295,7 +2500,8 @@ impl<'a> Parser<'a> {
                         }
                         None => ft.block_params = head,
                     }
-                    self.consume(TokenKind::RParen, "expected ')'");
+                    self.consume(TokenKind::RParen, i18n::expected_token("')'"));
+                    ft.attributes.extend(self.parse_attributes());
                 } else if let Some(rp) = returned_fnptr {
                     // `T (*name(outer))` with no inner list — the returned
                     // pointer-to-function has an unspecified parameter list.
@@ -2310,27 +2516,36 @@ impl<'a> Parser<'a> {
                     // carried the name, so the parameter's identity was lost and
                     // the checker reported "use of undeclared identifier 'row'"
                     // for every use in the body (probe: probes/stress_tuzoc).
-                    self.advance(); // '['
-                    let mut size = 0i32;
-                    let mut sname: Option<String> = None;
-                    if self.check(TokenKind::RBracket) {
-                        size = 0;
-                    } else if let Some(num) = self.current_text().parse::<i32>().ok() {
-                        size = num;
-                        self.advance();
-                    } else {
-                        sname = Some(self.current_text().to_string());
-                        self.advance();
+                    let start = self.current.start;
+                    let mut suffixes = Vec::new();
+                    while self.check(TokenKind::LBracket) && !self.at_c23_attribute_specifier() {
+                        if self.in_param_array_ctx > 0 {
+                            let suffix = self.parse_param_array_suffix();
+                            if let Some(tok) =
+                                suffix.qual_tok.as_ref().or(suffix.static_tok.as_ref())
+                            {
+                                self.error_at(tok, "array qualifiers and 'static' require an outermost array parameter");
+                            }
+                            suffixes.push(suffix);
+                        } else {
+                            self.advance();
+                            let (size, size_name, bound) = self.parse_array_bound();
+                            self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
+                            suffixes.push(ParamArraySuffix {
+                                size,
+                                size_name,
+                                bound: bound.map(Box::new),
+                                ..Default::default()
+                            });
+                        }
                     }
-                    self.consume(TokenKind::RBracket, "expected ']'");
-                    // The base type moves under a new array node; `ft` stays the
-                    // outer node, so `block_name` (the declarator name) survives
-                    // for the caller to adopt as the parameter name.
-                    let mut arr = CstType::new(ft.prim);
-                    arr.is_array = true;
-                    arr.array_size = size;
-                    arr.array_size_name = sname;
-                    arr.subtype = ft.subtype.take();
+                    if self.in_param_array_ctx > 0 {
+                        ft.param_array_suffix = self
+                            .param_array_fragments(start, &suffixes)
+                            .map(|parts| (true, parts));
+                    }
+                    let arr =
+                        Self::build_param_array_chain(ft.subtype.as_deref().unwrap(), &suffixes);
                     ft.is_fn_ptr = false;
                     ft.is_array = false;
                     ft.subtype = Some(Box::new(arr));
@@ -2364,7 +2579,7 @@ impl<'a> Parser<'a> {
                         // name is not part of the TYPE, so drop it and read the
                         // parameter list that follows.
                         self.advance(); // name
-                        self.consume(TokenKind::RParen, "expected ')'");
+                        self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                     }
                     // Clang's direct-abstract-declarator accepts `(params)` after a
                     // type specifier as a plain function type, e.g. `int (void)`.
@@ -2394,21 +2609,14 @@ impl<'a> Parser<'a> {
                 t = self.parse_proto_array_suffixes(t);
             } else {
                 while self.match_token(TokenKind::LBracket) {
-                    if self.reject_array_declarator_qualifier() {
-                        self.consume(TokenKind::RBracket, "expected ']'");
-                        continue;
-                    }
+                    let (size, size_name, bound) = self.parse_array_bound();
                     let mut arr = CstType::new(TypePrim::Named);
                     arr.subtype = Some(Box::new(t));
                     arr.is_array = true;
-                    if self.current.kind == TokenKind::Integer {
-                        arr.array_size = self.current_text().parse().unwrap_or(0);
-                        self.advance();
-                    } else if self.current.kind == TokenKind::Identifier {
-                        arr.array_size_name = Some(self.current_text().to_string());
-                        self.advance();
-                    }
-                    self.consume(TokenKind::RBracket, "expected ']'");
+                    arr.array_size = size;
+                    arr.array_size_name = size_name;
+                    arr.array_bound = bound.map(Box::new);
+                    self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                     t = arr;
                 }
             }
@@ -2459,7 +2667,7 @@ impl<'a> Parser<'a> {
         self.advance(); // '('
         self.parse_declarator_chain(CstType::new(TypePrim::Int), false)?;
         if !self.match_token(TokenKind::RParen) {
-            self.error("expected ')'");
+            self.error(i18n::expected_token("')'"));
             return None;
         }
         let suffixed = self.parse_declarator_suffixes(base)?;
@@ -2470,7 +2678,7 @@ impl<'a> Parser<'a> {
         self.advance(); // '('
         let ty = self.parse_declarator_chain(suffixed, true)?;
         if !self.match_token(TokenKind::RParen) {
-            self.error("expected ')'");
+            self.error(i18n::expected_token("')'"));
             return None;
         }
         self.lexer.restore_pos(end_lex);
@@ -2555,7 +2763,7 @@ impl<'a> Parser<'a> {
                     arr.array_size_name = Some(self.current_text().to_string());
                     self.advance();
                 }
-                self.consume(TokenKind::RBracket, "expected ']'");
+                self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                 arr.subtype = Some(Box::new(base));
                 base = arr;
             } else {
@@ -2734,7 +2942,28 @@ impl<'a> Parser<'a> {
     /// operator, casts/parentheses over any of those, and `sizeof`/`_Alignof`
     /// (opaque). Anything else — an identifier from outside this enum, a
     /// string — is `NotConstant`.
+    fn lookup_enum_constant(
+        &self,
+        name: &str,
+        seen: &std::collections::HashMap<String, Option<i64>>,
+    ) -> Option<Option<i64>> {
+        for locals in self.local_enum_consts.iter().rev() {
+            if let Some(value) = locals.get(name) {
+                return Some(*value);
+            }
+        }
+        let mut scope = self.enum_namespace.as_str();
+        while !scope.is_empty() {
+            if let Some(value) = seen.get(&format!("{scope}::{name}")) {
+                return Some(*value);
+            }
+            scope = scope.rsplit_once("::").map_or("", |(parent, _)| parent);
+        }
+        seen.get(name).copied()
+    }
+
     fn fold_enum_const(
+        &self,
         e: &CstExpr,
         seen: &std::collections::HashMap<String, Option<i64>>,
     ) -> Folded {
@@ -2743,13 +2972,19 @@ impl<'a> Parser<'a> {
             CstExprData::Char(c) => Folded::Value(*c as i64),
             CstExprData::Bool(b) => Folded::Value(if *b { 1 } else { 0 }),
             // `None` marks an enumerator that was opaque when it was defined.
-            CstExprData::Ident(name) => match seen.get(name) {
-                Some(Some(v)) => Folded::Value(*v),
+            CstExprData::Ident(name) => match self.lookup_enum_constant(name, seen) {
+                Some(Some(v)) => Folded::Value(v),
                 Some(None) => Folded::Opaque,
+                None if self.c23
+                    && self.tuir_constexpr_enums
+                    && self.constexpr_consts.contains_key(name) =>
+                {
+                    Folded::Opaque
+                }
                 None => Folded::NotConstant,
             },
-            CstExprData::Paren(inner) => Self::fold_enum_const(inner, seen),
-            CstExprData::Cast { expr, .. } => Self::fold_enum_const(expr, seen),
+            CstExprData::Paren(inner) => self.fold_enum_const(inner, seen),
+            CstExprData::Cast { expr, .. } => self.fold_enum_const(expr, seen),
             // Both are integer constant expressions, but their values depend on
             // type layout (sizeof(struct S) in CoreServices/hfs headers).
             CstExprData::Sizeof { .. } | CstExprData::Alignof(_) => Folded::Opaque,
@@ -2761,7 +2996,7 @@ impl<'a> Parser<'a> {
                 if *is_postfix {
                     return Folded::NotConstant; // `x++` is not a constant expression
                 }
-                let v = match Self::fold_enum_const(operand, seen) {
+                let v = match self.fold_enum_const(operand, seen) {
                     Folded::Value(v) => v,
                     Folded::Opaque => return Folded::Opaque,
                     Folded::NotConstant => return Folded::NotConstant,
@@ -2775,8 +3010,8 @@ impl<'a> Parser<'a> {
                 }
             }
             CstExprData::Binary { op, left, right } => {
-                let l = Self::fold_enum_const(left, seen);
-                let r = Self::fold_enum_const(right, seen);
+                let l = self.fold_enum_const(left, seen);
+                let r = self.fold_enum_const(right, seen);
                 if l == Folded::NotConstant || r == Folded::NotConstant {
                     return Folded::NotConstant;
                 }
@@ -2826,18 +3061,18 @@ impl<'a> Parser<'a> {
                 cond,
                 true_expr,
                 false_expr,
-            } => match Self::fold_enum_const(cond, seen) {
+            } => match self.fold_enum_const(cond, seen) {
                 Folded::Value(c) => {
                     if c != 0 {
-                        Self::fold_enum_const(true_expr, seen)
+                        self.fold_enum_const(true_expr, seen)
                     } else {
-                        Self::fold_enum_const(false_expr, seen)
+                        self.fold_enum_const(false_expr, seen)
                     }
                 }
                 // Unknown condition: still constant when both arms are.
                 Folded::Opaque => {
-                    let t = Self::fold_enum_const(true_expr, seen);
-                    let f = Self::fold_enum_const(false_expr, seen);
+                    let t = self.fold_enum_const(true_expr, seen);
+                    let f = self.fold_enum_const(false_expr, seen);
                     if t == Folded::NotConstant || f == Folded::NotConstant {
                         Folded::NotConstant
                     } else {
@@ -2859,7 +3094,7 @@ impl<'a> Parser<'a> {
         t.prim = TypePrim::Int;
         if !self.check(TokenKind::LParen) {
             let tok = self.current.clone();
-            self.error_at(&tok, "expected '(' after '_BitInt'");
+            self.error_at(&tok, i18n::expected_bitint_open());
             return;
         }
         self.advance(); // '('
@@ -2873,14 +3108,14 @@ impl<'a> Parser<'a> {
             self.advance();
         } else {
             let tok = self.current.clone();
-            self.error_at(&tok, "expected ')' after the '_BitInt' width");
+            self.error_at(&tok, i18n::expected_bitint_close());
         }
         let Some(expr) = expr else { return };
         let text = self.source.get(start..end).unwrap_or("").trim().to_string();
         if !text.is_empty() {
             t.bitint_width_text = Some(text);
         }
-        match Self::fold_enum_const(&expr, &self.enum_consts) {
+        match self.fold_enum_const(&expr, &self.enum_consts) {
             Folded::Value(v) => {
                 if v < 0 {
                     self.error_at(&width_tok, "width of '_BitInt' must be positive");
@@ -3207,10 +3442,22 @@ impl<'a> Parser<'a> {
             let non_decimal = text.starts_with('0') && text.len() > 1;
             let magnitude = val as u64;
             let unsigned = suf & INT_SUFFIX_U != 0;
-            let first_rank = if suf & INT_SUFFIX_LL != 0 { 2 } else if suf & INT_SUFFIX_L != 0 { 1 } else { 0 };
+            let first_rank = if suf & INT_SUFFIX_LL != 0 {
+                2
+            } else if suf & INT_SUFFIX_L != 0 {
+                1
+            } else {
+                0
+            };
             let mut expr_type = None;
-            for (rank, prim, bits) in [(0, TypePrim::Int, 32), (1, TypePrim::Long, 64), (2, TypePrim::LongLong, 64)] {
-                if rank < first_rank { continue; }
+            for (rank, prim, bits) in [
+                (0, TypePrim::Int, 32),
+                (1, TypePrim::Long, 64),
+                (2, TypePrim::LongLong, 64),
+            ] {
+                if rank < first_rank {
+                    continue;
+                }
                 if !unsigned && magnitude <= (1u64 << (bits - 1)) - 1 {
                     expr_type = Some(CstType::new(prim));
                     break;
@@ -3235,15 +3482,32 @@ impl<'a> Parser<'a> {
         }
         if self.match_token(TokenKind::Float) {
             let raw = self.previous_text().to_string();
-            // Imaginary suffix (§6.4.4.2): preserve the literal verbatim — an
-            // f64 parse would silently drop the imaginary part (`2.0i` -> 2.0).
-            if raw.ends_with(|c: char| c == 'i' || c == 'I' || c == 'j' || c == 'J') {
+            // clang/lib/Sema/SemaExpr.cpp, ActOnNumericConstant: keep the
+            // component precision on GNU imaginary literals.
+            if let Some((_, suffix)) = imaginary_float_parts(&raw) {
+                let mut ty = CstType::new(if matches!(suffix, Some(b'f' | b'F')) {
+                    TypePrim::Float
+                } else {
+                    TypePrim::Double
+                });
+                ty.is_complex = true;
+                ty.is_long_double = matches!(suffix, Some(b'l' | b'L'));
                 // The imaginary part is preserved verbatim; C23 separators are
                 // still folded so no `'` leaks into the C17 output.
                 let raw: String = raw.chars().filter(|c| *c != '\'').collect();
+                if raw.starts_with("0x") || raw.starts_with("0X") {
+                    if imaginary_float_value(&raw).is_some_and(|(value, _)| !value.is_finite()) {
+                        let token = self.previous.clone();
+                        self.error_at(
+                            &token,
+                            "hexadecimal floating literal exceeds its type's finite range",
+                        );
+                        return None;
+                    }
+                }
                 return Some(CstExpr {
                     kind: CstExprKind::Float,
-                    expr_type: None,
+                    expr_type: Some(Box::new(ty)),
                     line: pri_line,
                     col: pri_col,
                     data: CstExprData::FloatRaw(raw),
@@ -3252,13 +3516,31 @@ impl<'a> Parser<'a> {
                     end_col: self.previous.end_col,
                 });
             }
-            let text = raw.trim_end_matches(|c: char| c == 'f' || c == 'F');
-            // C23 digit separators (`1'000.5`) never change the value.
+            let single = raw.ends_with(['f', 'F']);
+            let text = raw.trim_end_matches(['f', 'F', 'l', 'L']);
             let text: String = text.chars().filter(|c| *c != '\'').collect();
-            let val = text.parse::<f64>().unwrap_or(0.0);
+            let val = if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"))
+            {
+                let value = hex_float_value(hex, single);
+                if !value.is_finite() {
+                    let token = self.previous.clone();
+                    self.error_at(
+                        &token,
+                        "hexadecimal floating literal exceeds its type's finite range",
+                    );
+                    return None;
+                }
+                value
+            } else {
+                text.parse::<f64>().unwrap_or(0.0)
+            };
             return Some(CstExpr {
                 kind: CstExprKind::Float,
-                expr_type: Some(Box::new(CstType::new(if raw.ends_with(['f', 'F']) { TypePrim::Float } else { TypePrim::Double }))),
+                expr_type: Some(Box::new(CstType::new(if raw.ends_with(['f', 'F']) {
+                    TypePrim::Float
+                } else {
+                    TypePrim::Double
+                }))),
                 line: pri_line,
                 col: pri_col,
                 data: CstExprData::Float(val),
@@ -3269,10 +3551,27 @@ impl<'a> Parser<'a> {
         }
         if self.match_token(TokenKind::String) {
             let mut text = self.previous_text().to_string();
-            // Adjacent string literals ("a" "b") are concatenated by the C
-            // preprocessor; support them so multi-line printf formats parse.
             while self.check(TokenKind::String) {
-                text.push_str(self.current_text());
+                let next = self.current_text();
+                let extends_escape = text.rsplit_once('\\').is_some_and(|(prefix, suffix)| {
+                    let unescaped =
+                        prefix.bytes().rev().take_while(|&b| b == b'\\').count() % 2 == 0;
+                    unescaped
+                        && (suffix.strip_prefix('x').is_some_and(|digits| {
+                            !digits.is_empty()
+                                && digits.bytes().all(|b| b.is_ascii_hexdigit())
+                                && next.starts_with(|c: char| c.is_ascii_hexdigit())
+                        }) || ((1..3).contains(&suffix.len())
+                            && suffix.bytes().all(|b| matches!(b, b'0'..=b'7'))
+                            && next.starts_with(|c| matches!(c, '0'..='7'))))
+                });
+                // Numeric escapes cannot consume digits from the next token.
+                if extends_escape {
+                    text.push_str(&format!("\\{:03o}", next.as_bytes()[0]));
+                    text.push_str(&next[1..]);
+                } else {
+                    text.push_str(next);
+                }
                 self.advance();
             }
             return Some(CstExpr {
@@ -3387,7 +3686,7 @@ impl<'a> Parser<'a> {
             let line = self.previous.line;
             let col = self.previous.column;
             let inner = self.parse_expression();
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             return inner.map(|e| CstExpr {
                 kind: CstExprKind::Boxed,
                 expr_type: None,
@@ -3423,7 +3722,7 @@ impl<'a> Parser<'a> {
 
         // @selector(...)
         if self.match_keyword(KeywordKind::AtSelector) {
-            self.consume(TokenKind::LParen, "expected '(' after '@selector'");
+            self.consume(TokenKind::LParen, i18n::expected_selector_open());
             let mut sel = String::new();
             while self.current.kind == TokenKind::Identifier
                 || (self.current.kind == TokenKind::Keyword
@@ -3456,7 +3755,7 @@ impl<'a> Parser<'a> {
                             | KeywordKind::AtPrivate
                             | KeywordKind::AtDefs
                             | KeywordKind::AtNamespace
-                            | KeywordKind::AtEndNamespace
+                            | KeywordKind::AtEndNs
                             | KeywordKind::AtUsing
                             | KeywordKind::Self_
                             | KeywordKind::Super
@@ -3509,7 +3808,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             return Some(CstExpr {
                 kind: CstExprKind::Selector,
                 expr_type: None,
@@ -3524,13 +3823,13 @@ impl<'a> Parser<'a> {
 
         // @protocol(...)
         if self.match_keyword(KeywordKind::AtProtocol) {
-            self.consume(TokenKind::LParen, "expected '(' after '@protocol'");
+            self.consume(TokenKind::LParen, i18n::expected_protocol_open());
             let mut proto = String::new();
             if self.current.kind == TokenKind::Identifier {
                 self.advance();
                 proto = self.previous_text().to_string();
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             return Some(CstExpr {
                 kind: CstExprKind::Protocol,
                 expr_type: None,
@@ -3545,11 +3844,11 @@ impl<'a> Parser<'a> {
 
         // @encode(...)
         if self.match_keyword(KeywordKind::AtEncode) {
-            self.consume(TokenKind::LParen, "expected '(' after '@encode'");
+            self.consume(TokenKind::LParen, i18n::expected_encode_open());
             let ty = self
                 .parse_type_full()
                 .unwrap_or_else(|| CstType::new(TypePrim::Void));
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             return Some(CstExpr {
                 kind: CstExprKind::Encode,
                 expr_type: None,
@@ -3598,8 +3897,8 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
-                self.consume(TokenKind::RBrace, "expected '}' in statement expression");
-                self.consume(TokenKind::RParen, "expected ')' after statement expression");
+                self.consume(TokenKind::RBrace, i18n::expected_statement_expr_brace());
+                self.consume(TokenKind::RParen, i18n::expected_statement_expr_paren());
                 return Some(CstExpr {
                     kind: CstExprKind::StmtExpr,
                     expr_type: None,
@@ -3729,7 +4028,7 @@ impl<'a> Parser<'a> {
                 }
             }
             let expr = self.parse_expression();
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             return expr.map(|e| CstExpr {
                 kind: CstExprKind::Paren,
                 expr_type: None,
@@ -3759,7 +4058,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RBracket, "expected ']'");
+            self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
             return Some(CstExpr {
                 kind: CstExprKind::ArrayLit,
                 expr_type: None,
@@ -3833,7 +4132,7 @@ impl<'a> Parser<'a> {
                             };
                             receiver = Some(CstExpr {
                                 kind: CstExprKind::Ident,
-                                expr_type: None,
+                                expr_type: (!t.type_args.is_empty()).then(|| Box::new(t)),
                                 line: pri_line,
                                 col: pri_col,
                                 data: CstExprData::Ident(rstr),
@@ -3878,7 +4177,7 @@ impl<'a> Parser<'a> {
                        KeywordKind::AtNoArc |
                       KeywordKind::AtPublic | KeywordKind::AtPackage | KeywordKind::AtProtected |
                       KeywordKind::AtPrivate | KeywordKind::AtDefs | KeywordKind::AtNamespace |
-                      KeywordKind::AtEndNamespace |
+                      KeywordKind::AtEndNs |
                       KeywordKind::AtUsing |
                       // Flow control / declaration keywords (never selectors)
                       KeywordKind::Return | KeywordKind::If | KeywordKind::Else |
@@ -3940,7 +4239,7 @@ impl<'a> Parser<'a> {
                 }
             }
             // If no args were parsed, it's a zero-arg message
-            self.consume(TokenKind::RBracket, "expected ']'");
+            self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
 
             // Variadic Foundation collection constructor:
             //   [NPArray arrayWithObjects:a, b, c, nil]  →  @[a, b, c]
@@ -4023,7 +4322,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RBracket, "expected ']'");
+            self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
             return Some(CstExpr {
                 kind: CstExprKind::ArrayLit,
                 expr_type: None,
@@ -4070,7 +4369,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RBrace, "expected '}'");
+            self.consume(TokenKind::RBrace, i18n::expected_token("'}'"));
             // `@{}` is an empty *dictionary* (ObjC: `@{}` and `@[]` are
             // different literals); only a colon-less non-empty body keeps the
             // tolerant array fallback.
@@ -4110,7 +4409,10 @@ impl<'a> Parser<'a> {
         let mut elements = Vec::new();
         while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
             // C99 designated initializer: `.field = e` / `[i] = e` / `[2].y = e`.
-            if self.check(TokenKind::Dot) || self.check(TokenKind::LBracket) {
+            if self.check(TokenKind::Dot)
+                || (self.check(TokenKind::LBracket)
+                    && self.bracket_starts_initializer_designation())
+            {
                 if let Some(e) = self.parse_designated_init() {
                     elements.push(e);
                 }
@@ -4126,7 +4428,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        self.consume(TokenKind::RBrace, "expected '}'");
+        self.consume(TokenKind::RBrace, i18n::expected_token("'}'"));
         Some(CstExpr {
             kind: CstExprKind::InitList,
             expr_type: None,
@@ -4137,6 +4439,38 @@ impl<'a> Parser<'a> {
             end_line: self.previous.end_line,
             end_col: self.previous.end_col,
         })
+    }
+
+    // Clang ParseInit.cpp, ParseInitializerWithPotentialDesignator: distinguish bracket-led designations from expressions.
+    fn bracket_starts_initializer_designation(&self) -> bool {
+        let mut lexer = Lexer::new(&self.source[self.current.start..]);
+        let mut token = lexer.next_token();
+        loop {
+            match token.kind {
+                TokenKind::LBracket => {
+                    let mut depth = 1;
+                    while depth != 0 {
+                        match lexer.next_token().kind {
+                            TokenKind::LBracket => depth += 1,
+                            TokenKind::RBracket => depth -= 1,
+                            TokenKind::Eof | TokenKind::Semicolon => return false,
+                            _ => {}
+                        }
+                    }
+                }
+                TokenKind::Dot => {
+                    if !matches!(
+                        lexer.next_token().kind,
+                        TokenKind::Identifier | TokenKind::Keyword
+                    ) {
+                        return false;
+                    }
+                }
+                TokenKind::Assign => return true,
+                _ => return false,
+            }
+            token = lexer.next_token();
+        }
     }
 
     /// Parse one C99 designated initializer entry: a chain of `.field` /
@@ -4155,23 +4489,23 @@ impl<'a> Parser<'a> {
                     self.advance();
                     t
                 } else {
-                    self.error("expected field name after '.' in designated initializer");
+                    self.error(i18n::expected_initializer_field());
                     return None;
                 };
                 designators.push(CstDesignator::Member(name));
             } else if self.match_token(TokenKind::LBracket) {
                 let idx = self.parse_expression()?;
-                self.consume(TokenKind::RBracket, "expected ']'");
+                self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                 designators.push(CstDesignator::Index(Box::new(idx)));
             } else {
                 break;
             }
         }
         if designators.is_empty() {
-            self.error("expected designator ('.field' or '[index]') in designated initializer");
+            self.error(i18n::expected_initializer_designator());
             return None;
         }
-        self.consume(TokenKind::Assign, "expected '='");
+        self.consume(TokenKind::Assign, i18n::expected_assign());
         let expr = self.parse_assignment()?;
         Some(CstExpr {
             kind: CstExprKind::DesignatedInit,
@@ -4234,7 +4568,7 @@ impl<'a> Parser<'a> {
         };
 
         if !self.match_token(TokenKind::Caret) {
-            self.error("expected '^' after 'async' return type");
+            self.error(i18n::expected_async_block_caret());
             return None;
         }
         // Shared tail: Parameters? BlockBody — identical to plain blocks.
@@ -4354,6 +4688,7 @@ impl<'a> Parser<'a> {
                         par_type: Some(Box::new(ptype)),
                         name: None,
                         external_name: None,
+                        is_register: false,
                         attributes: Vec::new(),
                         std_attributes: Vec::new(),
                         next: None,
@@ -4379,7 +4714,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             params = head;
         }
 
@@ -4433,12 +4768,12 @@ impl<'a> Parser<'a> {
     /// expression (it must not be evaluated anyway, 6.5.1p3).
     fn parse_generic_selection(&mut self, line: usize, col: usize) -> Option<CstExpr> {
         if !self.match_token(TokenKind::LParen) {
-            self.error_at(&self.current.clone(), "expected '(' after '_Generic'");
+            self.error_at(&self.current.clone(), i18n::expected_generic_open());
             return None;
         }
         let control = self.parse_assignment()?;
         if !self.match_token(TokenKind::Comma) {
-            self.error_at(&self.current.clone(), "expected ',' in generic selection");
+            self.error_at(&self.current.clone(), i18n::expected_generic_comma());
         }
         let mut assocs: Vec<CstGenericAssoc> = Vec::new();
         let mut default_tok: Option<Token> = None;
@@ -4468,7 +4803,7 @@ impl<'a> Parser<'a> {
                     None => {
                         self.error_at(
                             &assoc_tok,
-                            "expected a type-name or 'default' in generic association",
+                            i18n::expected_generic_association(),
                         );
                         return None;
                     }
@@ -4491,7 +4826,7 @@ impl<'a> Parser<'a> {
                 Some(ty)
             };
             if !self.match_token(TokenKind::Colon) {
-                self.error_at(&self.current.clone(), "expected ':' in generic association");
+                self.error_at(&self.current.clone(), i18n::expected_generic_colon());
             }
             let expr = self.parse_assignment()?;
             assocs.push(CstGenericAssoc { type_name, expr });
@@ -4499,7 +4834,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        self.consume(TokenKind::RParen, "expected ')' after generic selection");
+        self.consume(TokenKind::RParen, i18n::expected_generic_close());
         Some(CstExpr {
             kind: CstExprKind::Generic,
             expr_type: None,
@@ -4594,13 +4929,14 @@ impl<'a> Parser<'a> {
             // which is the common shape after a statement that forgot its `;`
             // (see `bracket_opens_a_message_send`).
             else if self.check(TokenKind::LBracket) && !self.bracket_opens_a_message_send() {
+                let open = self.inlay_opener(TokenKind::LBracket);
                 self.advance();
                 // `[` consumed, so an index is required: `a[]` is a hole, and
                 // the synthesized 0 must never stand in silently (the old fill
                 // made `a[] = 1;` mean `a[0] = 1;`). The synthesized node stays
                 // as the recovery fill.
                 let key = self.required_expression(|p| p.parse_expression());
-                self.consume(TokenKind::RBracket, "expected ']'");
+                self.consume_inlay_closer(open, TokenKind::RBracket, i18n::expected_token("']'"));
                 expr = CstExpr {
                     kind: CstExprKind::Subscript,
                     expr_type: None,
@@ -4655,6 +4991,10 @@ impl<'a> Parser<'a> {
             // Function call: expr(args)
             else if self.match_token(TokenKind::LParen) {
                 let mut args = Vec::new();
+                let offsetof =
+                    matches!(&expr.data, CstExprData::Ident(name) if name == "__builtin_offsetof");
+                let allows_type_arg = matches!(&expr.data, CstExprData::Ident(name)
+                    if name.starts_with("__builtin_") && name != "__builtin___CFStringMakeConstantString" || name == "va_arg");
                 // A consumed comma means one more argument is required — the C
                 // argument list has no trailing form, so `f(1,)` leaves the
                 // list one argument short and must report, not exit quietly.
@@ -4662,7 +5002,10 @@ impl<'a> Parser<'a> {
                 while !self.check(TokenKind::RParen) && !self.check(TokenKind::Eof) {
                     // Type arguments for builtins like `__builtin_offsetof(struct Pt, y)`,
                     // `__builtin_types_compatible_p(int, long)`, `va_arg(ap, int)`.
-                    if self.is_builtin_type_arg_start() {
+                    if allows_type_arg
+                        && (!offsetof || args.is_empty())
+                        && self.is_builtin_type_arg_start()
+                    {
                         if let Some(ty) = self.parse_type_full() {
                             args.push(CstExpr {
                                 kind: CstExprKind::TypeLiteral,
@@ -4696,7 +5039,7 @@ impl<'a> Parser<'a> {
                 if after_comma {
                     self.report_missing_expression();
                 }
-                self.consume(TokenKind::RParen, "expected ')'");
+                self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                 expr = CstExpr {
                     kind: CstExprKind::Call,
                     expr_type: None,
@@ -4897,6 +5240,14 @@ impl<'a> Parser<'a> {
                 // would be left over for the expression path.
                 let looks_like_type = match &self.current.kind {
                     TokenKind::Identifier => self.is_type_name(&self.current_text()),
+                    TokenKind::Keyword
+                        if matches!(
+                            self.current.keyword,
+                            KeywordKind::Typeof | KeywordKind::TypeofUnqual
+                        ) =>
+                    {
+                        true
+                    }
                     TokenKind::Keyword => matches!(
                         self.current_text(),
                         "struct"
@@ -4931,7 +5282,10 @@ impl<'a> Parser<'a> {
                     if let Some(ty) = self.parse_type_full() {
                         if self.match_token(TokenKind::RParen) {
                             // Only accept as sizeof(type) if it's a real type (struct, or known type name)
-                            let is_real_type = ty.is_struct
+                            let is_real_type = ty.is_array
+                                || ty.typeof_type.is_some()
+                                || ty.typeof_expr.is_some()
+                                || ty.is_struct
                                 || ty.is_bitint
                                 || matches!(
                                     ty.prim,
@@ -4981,7 +5335,7 @@ impl<'a> Parser<'a> {
                 // advancing here would skip it.
                 self.current = saved;
                 let expr = self.parse_expression();
-                self.consume(TokenKind::RParen, "expected ')'");
+                self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                 return expr.map(|e| CstExpr {
                     kind: CstExprKind::Sizeof,
                     expr_type: None,
@@ -5017,7 +5371,7 @@ impl<'a> Parser<'a> {
         if self.match_keyword(KeywordKind::Alignof) {
             if self.match_token(TokenKind::LParen) {
                 if let Some(ty) = self.parse_type_full() {
-                    self.consume(TokenKind::RParen, "expected ')'");
+                    self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                     return Some(CstExpr {
                         kind: CstExprKind::Alignof,
                         expr_type: None,
@@ -5296,7 +5650,7 @@ impl<'a> Parser<'a> {
         let mut expr = self.parse_logical_or()?;
         if self.match_token(TokenKind::Question) {
             let true_expr = self.required_expression(|p| p.parse_expression())?;
-            self.consume(TokenKind::Colon, "expected ':'");
+            self.consume(TokenKind::Colon, i18n::expected_token("':'"));
             let false_expr = self.required_expression(|p| p.parse_conditional())?;
             expr = CstExpr {
                 kind: CstExprKind::Ternary,
@@ -5341,7 +5695,7 @@ impl<'a> Parser<'a> {
     /// twice.
     fn report_missing_expression(&mut self) {
         let token = self.current.clone();
-        self.error_at(&token, "expected expression");
+        self.error_at(&token, i18n::expected_expression());
     }
 
     fn parse_assignment(&mut self) -> Option<CstExpr> {
@@ -5407,6 +5761,11 @@ impl<'a> Parser<'a> {
             }
         }
         Some(expr)
+    }
+
+    pub fn parse_standalone_constant_expression(&mut self) -> Option<CstExpr> {
+        let expr = self.parse_conditional()?;
+        (!self.has_error() && self.check(TokenKind::Eof)).then_some(expr)
     }
 
     fn parse_expression(&mut self) -> Option<CstExpr> {
@@ -5486,7 +5845,7 @@ impl<'a> Parser<'a> {
         // *previous* token — an earlier statement — which is how one real error
         // used to surface twice at one position. The caller resynchronizes.
         let expr = self.parse_expression()?;
-        self.consume(TokenKind::Semicolon, "expected ';' after expression");
+        self.consume(TokenKind::Semicolon, i18n::expected_expression_semicolon());
         Some(CstStmt {
             kind: CstStmtKind::Expr,
             line: expr.line,
@@ -5501,27 +5860,28 @@ impl<'a> Parser<'a> {
     // ─── Inline assembly ────────────────────────────────────────────────────
 
     /// Consume a GNU asm label after a declarator: `__asm("literal")` (also
-    /// spelled `asm` / `__asm__`). The parenthesised payload is skipped
-    /// token-wise because it can be adjacent string literals
-    /// (`"_" "wait"`) or a macro-built expression. The label only affects the
-    /// emitted symbol name, which header declarations never reach — the
-    /// checker consumes their types and names, not their linkage spelling.
-    fn parse_asm_label(&mut self) {
+    /// spelled `asm` / `__asm__`). The payload is one or more adjacent string
+    /// literals (`"_" "wait"` as in Apple's `_time.h`). The label only affects
+    /// the emitted symbol name; the C path re-emits it as written, and the TUIR
+    /// path rejects it by name (C5a: `asm label`).
+    fn parse_asm_label(&mut self) -> Option<String> {
         // Caller checked the keyword.
         self.advance();
         if !self.match_token(TokenKind::LParen) {
-            self.error("expected '(' after asm label");
-            return;
+            self.error(i18n::expected_asm_label_open());
+            return None;
         }
-        let mut depth = 1usize;
-        while depth > 0 && !self.check(TokenKind::Eof) {
-            match self.current.kind {
-                TokenKind::LParen => depth += 1,
-                TokenKind::RParen => depth -= 1,
-                _ => {}
-            }
+        if !self.check(TokenKind::String) {
+            self.error(i18n::expected_asm_label_string());
+            return None;
+        }
+        let mut label = String::new();
+        while self.check(TokenKind::String) {
             self.advance();
+            label.push_str(self.previous_text());
         }
+        self.consume(TokenKind::RParen, i18n::expected_asm_label_close());
+        (!label.is_empty()).then_some(label)
     }
 
     fn parse_asm_statement(&mut self) -> Option<CstStmt> {
@@ -5562,7 +5922,7 @@ impl<'a> Parser<'a> {
     )> {
         let is_volatile = self.match_keyword(KeywordKind::Volatile);
         let has_goto = self.match_keyword(KeywordKind::Goto);
-        self.consume(TokenKind::LParen, "expected '('");
+        self.consume(TokenKind::LParen, i18n::expected_token("'('"));
         let template = self.parse_asm_template()?;
         let mut outputs: Vec<CstAsmOperand> = Vec::new();
         let mut inputs: Vec<CstAsmOperand> = Vec::new();
@@ -5596,8 +5956,8 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        self.consume(TokenKind::RParen, "expected ')'");
-        self.consume(TokenKind::Semicolon, "expected ';' after asm");
+        self.consume(TokenKind::RParen, i18n::expected_token("')'"));
+        self.consume(TokenKind::Semicolon, i18n::expected_asm_semicolon());
         Some((
             is_volatile,
             has_goto,
@@ -5611,7 +5971,7 @@ impl<'a> Parser<'a> {
 
     fn parse_asm_template(&mut self) -> Option<String> {
         if !self.check(TokenKind::String) {
-            self.error("expected string literal in asm template");
+            self.error(i18n::expected_asm_template());
             return None;
         }
         let mut template = String::new();
@@ -5642,7 +6002,7 @@ impl<'a> Parser<'a> {
             } else {
                 String::new()
             };
-            self.consume(TokenKind::RBracket, "expected ']'");
+            self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
             if n.is_empty() {
                 None
             } else {
@@ -5652,20 +6012,20 @@ impl<'a> Parser<'a> {
             None
         };
         if !self.check(TokenKind::String) {
-            self.error("expected constraint string in asm operand");
+            self.error(i18n::expected_asm_constraint());
             return None;
         }
         self.advance();
         let constraint = self.previous_text().to_string();
-        self.consume(TokenKind::LParen, "expected '('");
+        self.consume(TokenKind::LParen, i18n::expected_token("'('"));
         let expr = match self.parse_expression() {
             Some(e) => e,
             None => {
-                self.error("expected expression in asm operand");
+                self.error(i18n::expected_asm_operand_expr());
                 return None;
             }
         };
-        self.consume(TokenKind::RParen, "expected ')'");
+        self.consume(TokenKind::RParen, i18n::expected_token("')'"));
         Some(CstAsmOperand {
             name,
             constraint,
@@ -5700,7 +6060,7 @@ impl<'a> Parser<'a> {
                 labels.push(self.current_text().to_string());
                 self.advance();
             } else {
-                self.error("expected identifier label in asm goto");
+                self.error(i18n::expected_asm_goto_label());
                 return None;
             }
             if !self.match_token(TokenKind::Comma) {
@@ -5715,7 +6075,9 @@ impl<'a> Parser<'a> {
         // where `self.previous` is `}`, so reading the start from `previous`
         // (as this used to) pointed the whole block at its own last line.
         let (start_line, start_col) = (self.current.line, self.current.column);
-        self.consume(TokenKind::LBrace, "expected '{'");
+        self.consume(TokenKind::LBrace, i18n::expected_token("'{'"));
+        self.block_depth += 1;
+        self.local_enum_consts.push(Default::default());
         self.constexpr_scope_stack
             .push(self.constexpr_consts.clone());
         let mut stmts = Vec::new();
@@ -5751,7 +6113,9 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        self.consume(TokenKind::RBrace, "expected '}'");
+        self.consume(TokenKind::RBrace, i18n::expected_token("'}'"));
+        self.block_depth -= 1;
+        self.local_enum_consts.pop();
         if let Some(outer) = self.constexpr_scope_stack.pop() {
             self.constexpr_consts = outer;
         }
@@ -5763,6 +6127,174 @@ impl<'a> Parser<'a> {
             end_column: self.previous.end_col,
             data: CstStmtData::Compound(stmts),
         })
+    }
+
+    fn lower_range_loop(
+        var_type: Option<CstType>,
+        var: CstExpr,
+        name_span: Option<SourceSpan>,
+        start: CstExpr,
+        end: CstExpr,
+        inclusive: bool,
+        body: CstStmt,
+        (line, col): (usize, usize),
+    ) -> CstStmt {
+        let cursor = format!("__tuzo_range_cursor_{line}_{col}");
+        let limit = format!("__tuzo_range_limit_{line}_{col}");
+        let done = format!("__tuzo_range_done_{line}_{col}");
+        let expr = |kind, data| CstExpr {
+            kind,
+            data,
+            line,
+            col,
+            expr_type: None,
+            end_line: 0,
+            end_col: 0,
+        };
+        let ident = |name: &str| expr(CstExprKind::Ident, CstExprData::Ident(name.into()));
+        let binary = |op, left, right| {
+            expr(
+                CstExprKind::Binary,
+                CstExprData::Binary {
+                    op,
+                    left: Box::new(left),
+                    right: Box::new(right),
+                },
+            )
+        };
+        let unary = |op, operand| {
+            expr(
+                CstExprKind::Unary,
+                CstExprData::Unary {
+                    op,
+                    operand: Box::new(operand),
+                    is_postfix: false,
+                },
+            )
+        };
+        let stmt = |kind, data| CstStmt {
+            kind,
+            data,
+            line,
+            column: col,
+            end_line: 0,
+            end_column: 0,
+        };
+        let decl = |name, name_span, ty, init| {
+            stmt(
+                CstStmtKind::Decl,
+                CstStmtData::Decl(CstDecl {
+                    kind: CstDeclKind::Variable,
+                    name: Some(name),
+                    line,
+                    column: col,
+                    end_line: 0,
+                    end_column: 0,
+                    next: None,
+                    attributes: Vec::new(),
+                    std_attributes: Vec::new(),
+                    data: CstDeclData::Variable {
+                        name_span,
+                        var_type: Some(Box::new(ty)),
+                        initializer: Some(Box::new(init)),
+                        is_static: false,
+                        is_extern: false,
+                        is_const: false,
+                        is_block_qual: false,
+                        is_weak: false,
+                        is_constexpr: false,
+                    },
+                }),
+            )
+        };
+        let CstExprData::Ident(name) = &var.data else {
+            unreachable!()
+        };
+        let mut cursor_type = var_type.clone().unwrap_or_else(|| {
+            let mut ty = CstType::new(TypePrim::Named);
+            ty.name = Some(format!("__typeof_unqual__({name})"));
+            ty.typeof_expr = Some(Box::new(var.clone()));
+            ty.typeof_unqual = true;
+            ty
+        });
+        cursor_type.is_const = false;
+        cursor_type.is_volatile = false;
+        let mut stmts = vec![
+            decl(cursor.clone(), None, cursor_type.clone(), start),
+            decl(limit.clone(), None, cursor_type, end),
+        ];
+        let (cond, incr) = if inclusive {
+            stmts.push(decl(
+                done.clone(),
+                None,
+                CstType::new(TypePrim::Int),
+                expr(CstExprKind::Integer, CstExprData::Integer(0)),
+            ));
+            let finished = expr(
+                CstExprKind::Assign,
+                CstExprData::Assign {
+                    target: Box::new(ident(&done)),
+                    value: Box::new(binary(12, ident(&cursor), ident(&limit))),
+                },
+            );
+            // Advance by zero on the final iteration, including after continue at INT_MAX.
+            let not_done = || {
+                binary(
+                    12,
+                    ident(&done),
+                    expr(CstExprKind::Integer, CstExprData::Integer(0)),
+                )
+            };
+            let step = binary(100, ident(&cursor), not_done());
+            (
+                binary(17, not_done(), binary(10, ident(&cursor), ident(&limit))),
+                expr(CstExprKind::Comma, CstExprData::Comma(vec![finished, step])),
+            )
+        } else {
+            (
+                binary(8, ident(&cursor), ident(&limit)),
+                unary(1, ident(&cursor)),
+            )
+        };
+        let binding = match var_type {
+            Some(ty) => decl(name.clone(), name_span, ty, ident(&cursor)),
+            None => {
+                let mut assignment = expr(
+                    CstExprKind::Assign,
+                    CstExprData::Assign {
+                        target: Box::new(var.clone()),
+                        value: Box::new(ident(&cursor)),
+                    },
+                );
+                assignment.line = var.line;
+                assignment.col = var.col;
+                assignment.end_line = var.end_line;
+                assignment.end_col = var.end_col;
+                stmt(CstStmtKind::Expr, CstStmtData::Expr(assignment))
+            }
+        };
+        let (body_line, body_col, end_line, end_column) =
+            (body.line, body.column, body.end_line, body.end_column);
+        let body = CstStmt {
+            line: body_line,
+            column: body_col,
+            end_line,
+            end_column,
+            ..stmt(
+                CstStmtKind::Compound,
+                CstStmtData::Compound(vec![binding, body]),
+            )
+        };
+        stmts.push(stmt(
+            CstStmtKind::For,
+            CstStmtData::For {
+                init: None,
+                cond: Some(Box::new(cond)),
+                incr: Some(Box::new(incr)),
+                body: Box::new(body),
+            },
+        ));
+        stmt(CstStmtKind::Compound, CstStmtData::Compound(stmts))
     }
 
     fn parse_statement(&mut self) -> Option<CstStmt> {
@@ -5838,7 +6370,7 @@ impl<'a> Parser<'a> {
                 let line = self.current.line;
                 let column = self.current.column;
                 self.advance();
-                self.consume(TokenKind::Colon, "expected ':'");
+                self.consume(TokenKind::Colon, i18n::expected_token("':'"));
                 return Some(CstStmt {
                     kind: CstStmtKind::Label,
                     line,
@@ -5861,7 +6393,7 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
-            self.consume(TokenKind::Semicolon, "expected ';' after return statement");
+            self.consume(TokenKind::Semicolon, i18n::expected_return_semicolon());
             return Some(CstStmt {
                 kind: CstStmtKind::Return,
                 line: kw_line,
@@ -5874,7 +6406,7 @@ impl<'a> Parser<'a> {
         }
         if self.match_keyword(KeywordKind::Break) {
             let (kw_line, kw_col) = (self.previous.line, self.previous.column);
-            self.consume(TokenKind::Semicolon, "expected ';' after break");
+            self.consume(TokenKind::Semicolon, i18n::expected_break_semicolon());
             return Some(CstStmt {
                 kind: CstStmtKind::Break,
                 line: kw_line,
@@ -5887,7 +6419,7 @@ impl<'a> Parser<'a> {
         }
         if self.match_keyword(KeywordKind::Continue) {
             let (kw_line, kw_col) = (self.previous.line, self.previous.column);
-            self.consume(TokenKind::Semicolon, "expected ';' after continue");
+            self.consume(TokenKind::Semicolon, i18n::expected_continue_semicolon());
             return Some(CstStmt {
                 kind: CstStmtKind::Continue,
                 line: kw_line,
@@ -5906,7 +6438,7 @@ impl<'a> Parser<'a> {
             } else {
                 String::new()
             };
-            self.consume(TokenKind::Semicolon, "expected ';' after goto");
+            self.consume(TokenKind::Semicolon, i18n::expected_goto_semicolon());
             return Some(CstStmt {
                 kind: CstStmtKind::Goto,
                 line: stmt_line,
@@ -5926,7 +6458,7 @@ impl<'a> Parser<'a> {
             } else {
                 None
             };
-            self.consume(TokenKind::Semicolon, "expected ';' after @throw");
+            self.consume(TokenKind::Semicolon, i18n::expected_throw_semicolon());
             return Some(CstStmt {
                 kind: CstStmtKind::Throw,
                 line: stmt_line,
@@ -5947,7 +6479,7 @@ impl<'a> Parser<'a> {
             self.advance();
             if self.match_token(TokenKind::LParen) {
                 let _ = self.parse_type_full();
-                self.consume(TokenKind::RParen, "expected ')' after throws(...)");
+                self.consume(TokenKind::RParen, i18n::expected_throws_close());
             }
             return None;
         }
@@ -5959,7 +6491,7 @@ impl<'a> Parser<'a> {
 
         // If
         if self.match_keyword(KeywordKind::If) {
-            self.consume(TokenKind::LParen, "expected '(' after 'if'");
+            self.consume(TokenKind::LParen, i18n::expected_if_open());
             let cond = self.parse_expression().unwrap_or_else(|| CstExpr {
                 kind: CstExprKind::Integer,
                 expr_type: None,
@@ -5969,7 +6501,7 @@ impl<'a> Parser<'a> {
                 end_line: self.previous.end_line,
                 end_col: self.previous.end_col,
             });
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             let then_branch = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstStmt {
                     kind: CstStmtKind::Compound,
@@ -6002,7 +6534,7 @@ impl<'a> Parser<'a> {
 
         // While
         if self.match_keyword(KeywordKind::While) {
-            self.consume(TokenKind::LParen, "expected '(' after 'while'");
+            self.consume(TokenKind::LParen, i18n::expected_while_open());
             let cond = self.parse_expression().unwrap_or_else(|| CstExpr {
                 kind: CstExprKind::Integer,
                 expr_type: None,
@@ -6012,7 +6544,7 @@ impl<'a> Parser<'a> {
                 end_line: self.previous.end_line,
                 end_col: self.previous.end_col,
             });
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstStmt {
                     kind: CstStmtKind::Compound,
@@ -6049,8 +6581,8 @@ impl<'a> Parser<'a> {
                     end_column: self.previous.end_col,
                 })
             });
-            self.consume_keyword(KeywordKind::While, "expected 'while'");
-            self.consume(TokenKind::LParen, "expected '(' after 'while'");
+            self.consume_keyword(KeywordKind::While, i18n::expected_token("'while'"));
+            self.consume(TokenKind::LParen, i18n::expected_while_open());
             let cond = self.parse_expression().unwrap_or_else(|| CstExpr {
                 kind: CstExprKind::Integer,
                 expr_type: None,
@@ -6060,10 +6592,10 @@ impl<'a> Parser<'a> {
                 end_line: self.previous.end_line,
                 end_col: self.previous.end_col,
             });
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             self.consume(
                 TokenKind::Semicolon,
-                "expected ';' after do/while statement",
+                i18n::expected_do_while_semicolon(),
             );
             return Some(CstStmt {
                 kind: CstStmtKind::Do,
@@ -6081,39 +6613,145 @@ impl<'a> Parser<'a> {
 
         // For / For-in
         if self.match_keyword(KeywordKind::For) {
-            self.consume(TokenKind::LParen, "expected '(' after 'for'");
-            // For-in: `for (Type var in collection)` — desugared here (like
-            // `@42` → `[NPNumber numberWithInt:]`) into a plain C for loop so
-            // downstream (checker/ARC/codegen) only ever sees For+Decl+MsgSend.
-            // Detection is a token scan (no parser rewind): if a depth-0 `in`
-            // keyword appears before the matching `)` (and no depth-0 `;`),
-            // this is a for-in header. `parse_declaration` consumes the `;`
-            // and would record an error at `in`, so a speculative full parse
-            // with rewind is not viable here.
-            if self.scan_for_in_header() {
-                let var_type = self.parse_type_full().unwrap_or_else(|| {
-                    let mut t = CstType::new(TypePrim::Named);
-                    t.name = Some("id".into());
-                    t
-                });
+            let open = self.inlay_opener(TokenKind::LParen);
+            self.consume(TokenKind::LParen, i18n::expected_for_open());
+            if let Some(is_range) = self.scan_for_in_header() {
+                let bare_binding = self.is_name_token() && {
+                    let mut lexer = Lexer::with_dialect(self.source, self.lexer.c23);
+                    lexer.restore_pos(self.lexer.save_pos());
+                    lexer.next_token().text(self.source) == "in"
+                };
+                let binding_start = self.current.clone();
+                let var_type = if bare_binding {
+                    None
+                } else {
+                    Some(self.parse_type_full()?)
+                };
+                let inferred_binding = var_type
+                    .as_ref()
+                    .is_some_and(|ty| ty.name.as_deref() == Some("auto"));
+                if inferred_binding && (self.pure_c || !self.tuir_auto_for_in) {
+                    self.error("'auto' for-in bindings require Tuzo with the LLVM backend");
+                    return None;
+                }
+                if inferred_binding
+                    && var_type.as_ref().is_some_and(|ty| {
+                        ty.is_pointer
+                            || ty.is_const
+                            || ty.is_volatile
+                            || ty.is_restrict
+                            || ty.is_atomic
+                            || ty.is_atomic_type
+                            || ty.is_unsigned
+                            || ty.is_complex
+                    })
+                {
+                    self.error("'auto' for-in bindings cannot have type modifiers");
+                    return None;
+                }
+                let name_token = self.current.clone();
                 let var_name_span = self.current_token_span();
                 let var_name = if self.is_name_token() {
                     let n = self.current_text().to_string();
                     self.advance();
                     n
                 } else {
-                    self.error("expected loop variable name in for-in");
+                    self.error(i18n::expected_loop_variable());
                     String::new()
                 };
                 // `in` is a contextual keyword (see scan_for_in_header): the
                 // scan already matched the token text `in` at depth 0, so
                 // consume it as a plain identifier token.
-                if self.current_text() == "in" {
-                    self.advance();
+                if self.current_text() != "in" {
+                    self.error(i18n::expected_loop_in());
+                    return None;
                 }
-                let coll_line = self.previous.line;
-                let coll_col = self.previous.column;
-                let collection = self.parse_expression().unwrap_or_else(|| CstExpr {
+                // Clang ParseStmt.cpp, ParseForStatement: locate the C99 declaration diagnostic on the first declaration token.
+                if self.c89_mode && var_type.is_some() && !self.panic_mode {
+                    self.error_at(
+                        &binding_start,
+                        "C89/C90 requires the for-in variable to be declared before the loop",
+                    );
+                    self.panic_mode = false;
+                }
+                let in_span = self.current_token_span();
+                if let Some(ranges) = &mut self.inlay_suppression {
+                    ranges.for_in_tokens.extend(in_span);
+                    if var_type.is_some() {
+                        ranges.for_in_bindings.extend(var_name_span);
+                    }
+                }
+                let coll_line = self.current.line;
+                let coll_col = self.current.column;
+                let range_mode = self.lexer.range_bounds;
+                self.lexer.range_bounds = is_range;
+                self.advance();
+                let iterable = self.parse_expression();
+                let range = match self.current.kind {
+                    TokenKind::Ellipsis | TokenKind::HalfOpenRange => {
+                        let inclusive = self.check(TokenKind::Ellipsis);
+                        self.advance();
+                        let end = self.required_expression(|p| p.parse_expression());
+                        Some((inclusive, end))
+                    }
+                    _ => None,
+                };
+                self.lexer.range_bounds = range_mode;
+                if let Some((inclusive, end)) = range {
+                    let start = iterable?;
+                    let end = end?;
+                    if var_type.as_ref().is_some_and(|ty| {
+                        ty.name.as_deref() != Some("auto")
+                            && (ty.is_pointer
+                                || ty.is_complex
+                                || ty.is_atomic
+                                || ty.is_atomic_type
+                                || !matches!(
+                                    ty.prim,
+                                    TypePrim::Char
+                                        | TypePrim::Short
+                                        | TypePrim::Int
+                                        | TypePrim::Long
+                                        | TypePrim::LongLong
+                                        | TypePrim::Signed
+                                        | TypePrim::Unsigned
+                                ))
+                    }) {
+                        self.error("range loop variable requires a built-in integer type");
+                        return None;
+                    }
+                    let var = CstExpr {
+                        kind: CstExprKind::Ident,
+                        expr_type: None,
+                        line: name_token.line,
+                        col: name_token.column,
+                        end_line: name_token.end_line,
+                        end_col: name_token.end_col,
+                        data: CstExprData::Ident(var_name),
+                    };
+                    self.consume_inlay_closer(
+                        open,
+                        TokenKind::RParen,
+                        i18n::expected_range_close(),
+                    );
+                    let body = self.parse_statement()?;
+                    let mut range = Self::lower_range_loop(
+                        var_type,
+                        var,
+                        var_name_span,
+                        start,
+                        end,
+                        inclusive,
+                        body,
+                        (coll_line, coll_col),
+                    );
+                    range.line = stmt_line;
+                    range.column = stmt_col;
+                    range.end_line = self.previous.end_line;
+                    range.end_column = self.previous.end_col;
+                    return Some(range);
+                }
+                let collection = iterable.unwrap_or_else(|| CstExpr {
                     kind: CstExprKind::Integer,
                     expr_type: None,
                     line: 0,
@@ -6122,7 +6760,7 @@ impl<'a> Parser<'a> {
                     end_line: self.previous.end_line,
                     end_col: self.previous.end_col,
                 });
-                self.consume(TokenKind::RParen, "expected ')'");
+                self.consume_inlay_closer(open, TokenKind::RParen, i18n::expected_token("')'"));
                 let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                     Box::new(CstStmt {
                         kind: CstStmtKind::Compound,
@@ -6133,238 +6771,59 @@ impl<'a> Parser<'a> {
                         end_column: self.previous.end_col,
                     })
                 });
-                // Desugar:
-                // { T *__tuzo_fi = <coll> (borrowed, not owned);
-                //   for (size_t __tuzo_fi_i = 0; __tuzo_fi_i < [__tuzo_fi count]; __tuzo_fi_i++) {
-                //       T var = [__tuzo_fi objectAtIndex:__tuzo_fi_i]; body } }
-                // The collection is an alias (never retained/released), the
-                // element variable is a borrowed element alias — ARC needs
-                // no injection and sees only plain For+Decl+MsgSend.
-                let fi = "__tuzo_fi";
-                let mk_ident = |name: &str, line: usize, col: usize| CstExpr {
-                    kind: CstExprKind::Ident,
-                    expr_type: None,
-                    line,
-                    col,
-                    data: CstExprData::Ident(name.to_string()),
-
-                    end_line: self.previous.end_line,
-                    end_col: self.previous.end_col,
-                };
-                let mk_msg =
-                    |recv: CstExpr, sel: &str, arg: Option<CstExpr>, line: usize, col: usize| {
-                        CstExpr {
-                            kind: CstExprKind::MessageSend,
-                            expr_type: None,
-                            line,
-                            col,
-                            data: CstExprData::Message {
-                                receiver: Box::new(recv),
-                                selector: sel.to_string(),
-                                args: arg.into_iter().collect(),
-                            },
-
-                            end_line: self.previous.end_line,
-                            end_col: self.previous.end_col,
-                        }
-                    };
-                let coll_ident = || mk_ident(fi, coll_line, coll_col);
-                // { id __tuzo_fi = <collection>;    (borrowed alias — no ARC;
-                //   `id` already renders as `NPObject *` — do NOT set
-                //   is_pointer here, that emitted `NPObject * * __tuzo_fi`)
-                // The alias is typed `id`, NOT the element type: the collection
-                // is whatever object the user passed (NPArray, or any type
-                // providing `count`/`objectAtIndex:`), which is unrelated to the
-                // loop variable's declared type. Using the element type here
-                // emitted `NPString * __tuzo_fi = arr;` — the checker then
-                // rejected every for-in whose element type was more specific
-                // than the collection's (e.g. `for (NPString *item in npArray)`).
-                let coll_decl = CstStmt {
-                    kind: CstStmtKind::Decl,
-                    line: coll_line,
-                    column: coll_col,
-                    data: CstStmtData::Decl(CstDecl {
-                        kind: CstDeclKind::Variable,
-                        line: coll_line,
-                        column: coll_col,
-                        name: Some(fi.to_string()),
-                        next: None,
-                        data: CstDeclData::Variable {
-                            name_span: None,
-                            var_type: Some(Box::new(CstType::new(TypePrim::Id))),
-                            initializer: Some(Box::new(collection.clone())),
-                            is_static: false,
-                            is_extern: false,
-                            is_const: false,
-                            is_block_qual: false,
-                            is_weak: false,
-                            is_constexpr: false,
-                        },
-                        attributes: Vec::new(),
-                        std_attributes: Vec::new(),
-
-                        end_line: self.previous.end_line,
-                        end_column: self.previous.end_col,
-                    }),
-
-                    end_line: self.previous.end_line,
-                    end_column: self.previous.end_col,
-                };
-                // __tuzo_fi_i < [__tuzo_fi count]
-                let cond = CstExpr {
-                    kind: CstExprKind::Binary,
-                    expr_type: None,
-                    line: coll_line,
-                    col: coll_col,
-                    data: CstExprData::Binary {
-                        op: 8, // <
-                        left: Box::new(mk_ident("__tuzo_fi_i", coll_line, coll_col)),
-                        right: Box::new(mk_msg(coll_ident(), "count", None, coll_line, coll_col)),
-                    },
-
-                    end_line: self.previous.end_line,
-                    end_col: self.previous.end_col,
-                };
-                // __tuzo_fi_i++
-                let incr = CstExpr {
-                    kind: CstExprKind::Unary,
-                    expr_type: None,
-                    line: coll_line,
-                    col: coll_col,
-                    data: CstExprData::Unary {
-                        op: 1, // ++
-                        operand: Box::new(mk_ident("__tuzo_fi_i", coll_line, coll_col)),
-                        is_postfix: true,
-                    },
-
-                    end_line: self.previous.end_line,
-                    end_col: self.previous.end_col,
-                };
-                // T var = [__tuzo_fi objectAtIndex:__tuzo_fi_i]
-                let elem_decl = CstStmt {
-                    kind: CstStmtKind::Decl,
-                    line: coll_line,
-                    column: coll_col,
-                    data: CstStmtData::Decl(CstDecl {
-                        kind: CstDeclKind::Variable,
-                        line: coll_line,
-                        column: coll_col,
-                        name: Some(var_name),
-                        next: None,
-                        data: CstDeclData::Variable {
-                            name_span: var_name_span,
-                            var_type: Some(Box::new(var_type.clone())),
-                            initializer: Some(Box::new(mk_msg(
-                                coll_ident(),
-                                "objectAtIndex:",
-                                Some(mk_ident("__tuzo_fi_i", coll_line, coll_col)),
-                                coll_line,
-                                coll_col,
-                            ))),
-                            is_static: false,
-                            is_extern: false,
-                            is_const: false,
-                            is_block_qual: false,
-                            is_weak: false,
-                            is_constexpr: false,
-                        },
-                        attributes: Vec::new(),
-                        std_attributes: Vec::new(),
-
-                        end_line: self.previous.end_line,
-                        end_column: self.previous.end_col,
-                    }),
-
-                    end_line: self.previous.end_line,
-                    end_column: self.previous.end_col,
-                };
-                // elem_decl + body → loop body (elem decl first, then user body)
-                let loop_body_stmts = match body.data {
-                    CstStmtData::Compound(stmts) => {
-                        let mut v = Vec::with_capacity(stmts.len() + 1);
-                        v.push(elem_decl);
-                        v.extend(stmts);
-                        v
-                    }
-                    _ => vec![elem_decl, *body],
-                };
-                let loop_body = Box::new(CstStmt {
-                    kind: CstStmtKind::Compound,
-                    line: coll_line,
-                    column: coll_col,
-                    data: CstStmtData::Compound(loop_body_stmts),
-
-                    end_line: self.previous.end_line,
-                    end_column: self.previous.end_col,
-                });
-                // size_t __tuzo_fi_i = 0  (for-init counter declaration)
-                let counter_init = CstStmt {
-                    kind: CstStmtKind::Decl,
-                    line: coll_line,
-                    column: coll_col,
-                    data: CstStmtData::Decl(CstDecl {
-                        kind: CstDeclKind::Variable,
-                        line: coll_line,
-                        column: coll_col,
-                        name: Some("__tuzo_fi_i".to_string()),
-                        next: None,
-                        data: CstDeclData::Variable {
-                            name_span: None,
-                            var_type: Some(Box::new({
-                                let mut t = CstType::new(TypePrim::Long);
-                                t.is_unsigned = true; // size_t
-                                t
-                            })),
-                            initializer: Some(Box::new(CstExpr {
-                                kind: CstExprKind::Integer,
-                                expr_type: None,
-                                line: coll_line,
-                                col: coll_col,
-                                data: CstExprData::Integer(0),
-
-                                end_line: self.previous.end_line,
-                                end_col: self.previous.end_col,
-                            })),
-                            is_static: false,
-                            is_extern: false,
-                            is_const: false,
-                            is_block_qual: false,
-                            is_weak: false,
-                            is_constexpr: false,
-                        },
-                        attributes: Vec::new(),
-                        std_attributes: Vec::new(),
-
-                        end_line: self.previous.end_line,
-                        end_column: self.previous.end_col,
-                    }),
-
-                    end_line: self.previous.end_line,
-                    end_column: self.previous.end_col,
-                };
-                let for_stmt = CstStmt {
-                    kind: CstStmtKind::For,
-                    line: coll_line,
-                    column: coll_col,
-                    data: CstStmtData::For {
-                        init: Some(Box::new(counter_init)),
-                        cond: Some(Box::new(cond)),
-                        incr: Some(Box::new(incr)),
-                        body: loop_body,
-                    },
-
-                    end_line: self.previous.end_line,
-                    end_column: self.previous.end_col,
-                };
                 return Some(CstStmt {
-                    kind: CstStmtKind::Compound,
-                    line: coll_line,
-                    column: coll_col,
-                    data: CstStmtData::Compound(vec![coll_decl, for_stmt]),
-
+                    kind: CstStmtKind::ForIn,
+                    line: stmt_line,
+                    column: stmt_col,
                     end_line: self.previous.end_line,
                     end_column: self.previous.end_col,
+                    data: CstStmtData::ForIn {
+                        binding_type: var_type.map(Box::new),
+                        name_span: var_name_span,
+                        var: Box::new(CstExpr {
+                            kind: CstExprKind::Ident,
+                            expr_type: None,
+                            line: name_token.line,
+                            col: name_token.column,
+                            end_line: name_token.end_line,
+                            end_col: name_token.end_col,
+                            data: CstExprData::Ident(var_name),
+                        }),
+                        collection: Box::new(collection),
+                        body,
+                    },
                 });
+            }
+            if self.inlay_suppression.is_some()
+                && self.tuir_auto_for_in
+                && !self.pure_c
+                && !self.c89_mode
+                && self.current_text() == "auto"
+            {
+                let mut lexer = Lexer::with_dialect(self.source, self.lexer.c23);
+                lexer.restore_pos(self.lexer.save_pos());
+                let name = lexer.next_token();
+                let next = lexer.next_token();
+                let partial_in =
+                    next.kind == TokenKind::Identifier && next.text(self.source) == "i";
+                if name.kind == TokenKind::Identifier
+                    && (partial_in || matches!(next.kind, TokenKind::RParen | TokenKind::Eof))
+                {
+                    let end = if partial_in {
+                        (next.end_line, next.end_col)
+                    } else {
+                        (next.line, next.column)
+                    };
+                    let span = self.source_map.as_ref().map(|map| {
+                        map.span_from_node(
+                            (name.end_line as u32, name.end_col as u32),
+                            (end.0 as u32, end.1 as u32),
+                        )
+                    });
+                    if let Some(ranges) = &mut self.inlay_suppression {
+                        ranges.for_in_completion.extend(span);
+                    }
+                }
             }
             let init = if !self.check(TokenKind::Semicolon) {
                 // Check for decl: type name = expr;  (uses the same declaration-start
@@ -6390,20 +6849,18 @@ impl<'a> Parser<'a> {
             };
             let cond = if !self.check(TokenKind::Semicolon) {
                 let e = self.parse_expression();
-                self.consume(TokenKind::Semicolon, "expected ';' after for condition");
+                self.consume(TokenKind::Semicolon, i18n::expected_for_condition_semicolon());
                 e
             } else {
                 self.advance();
                 None
             };
             let incr = if !self.check(TokenKind::RParen) {
-                let e = self.parse_expression();
-                self.consume(TokenKind::RParen, "expected ')'");
-                e
+                self.parse_expression()
             } else {
-                self.advance();
                 None
             };
+            self.consume_inlay_closer(open, TokenKind::RParen, i18n::expected_token("')'"));
             let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstStmt {
                     kind: CstStmtKind::Compound,
@@ -6435,7 +6892,7 @@ impl<'a> Parser<'a> {
 
         // Switch
         if self.match_keyword(KeywordKind::Switch) {
-            self.consume(TokenKind::LParen, "expected '(' after 'switch'");
+            self.consume(TokenKind::LParen, i18n::expected_switch_open());
             let expr = self.parse_expression().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstExpr {
                     kind: CstExprKind::Integer,
@@ -6447,7 +6904,7 @@ impl<'a> Parser<'a> {
                     end_col: self.previous.end_col,
                 })
             });
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstStmt {
                     kind: CstStmtKind::Compound,
@@ -6562,7 +7019,7 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
-            self.consume(TokenKind::Colon, "expected ':'");
+            self.consume(TokenKind::Colon, i18n::expected_token("':'"));
             let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstStmt {
                     kind: CstStmtKind::Compound,
@@ -6639,7 +7096,7 @@ impl<'a> Parser<'a> {
 
         // Default
         if self.match_keyword(KeywordKind::Default) {
-            self.consume(TokenKind::Colon, "expected ':'");
+            self.consume(TokenKind::Colon, i18n::expected_token("':'"));
             let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstStmt {
                     kind: CstStmtKind::Compound,
@@ -6679,6 +7136,7 @@ impl<'a> Parser<'a> {
                     par_type: None,
                     name: None,
                     external_name: None,
+                    is_register: false,
                     next: None,
                     attributes: Vec::new(),
                     std_attributes: Vec::new(),
@@ -6689,7 +7147,7 @@ impl<'a> Parser<'a> {
                         param.name = Some(self.current_text().to_string());
                         self.advance();
                     }
-                    self.consume(TokenKind::RParen, "expected ')'");
+                    self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                 }
                 let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                     Box::new(CstStmt {
@@ -6733,7 +7191,7 @@ impl<'a> Parser<'a> {
 
         // @synchronized
         if self.match_keyword(KeywordKind::AtSynchronized) {
-            self.consume(TokenKind::LParen, "expected '(' after '@synchronized'");
+            self.consume(TokenKind::LParen, i18n::expected_synchronized_open());
             let lock = self.parse_expression().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstExpr {
                     kind: CstExprKind::Integer,
@@ -6745,7 +7203,7 @@ impl<'a> Parser<'a> {
                     end_col: self.previous.end_col,
                 })
             });
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             let body = self.parse_statement().map(Box::new).unwrap_or_else(|| {
                 Box::new(CstStmt {
                     kind: CstStmtKind::Compound,
@@ -6935,6 +7393,9 @@ impl<'a> Parser<'a> {
     }
 
     fn is_declaration_start(&mut self) -> bool {
+        if self.at_thread_storage() {
+            return true;
+        }
         // A C23 attribute specifier can only begin a declaration.
         if self.at_c23_attribute_specifier() {
             return true;
@@ -6971,6 +7432,7 @@ impl<'a> Parser<'a> {
                 | KeywordKind::Typeof | KeywordKind::TypeofUnqual
                 | KeywordKind::Extension
                 | KeywordKind::Atomic
+                | KeywordKind::Complex
                 | KeywordKind::Alignas
                 // C23-only keywords are classified only in the C23 dialect
                 // (see `set_c23_mode`), so listing them here cannot change
@@ -7269,6 +7731,8 @@ impl<'a> Parser<'a> {
         top_level_async: bool,
         start: (usize, usize),
         is_static: bool,
+        is_inline: bool,
+        is_extern: bool,
         name_line: usize,
         name_column: usize,
     ) -> Option<CstDecl> {
@@ -7280,6 +7744,8 @@ impl<'a> Parser<'a> {
             start,
             None,
             is_static,
+            is_inline,
+            is_extern,
             name_line,
             name_column,
         )
@@ -7299,6 +7765,8 @@ impl<'a> Parser<'a> {
         start: (usize, usize),
         pre_params: Option<Vec<CstParam>>,
         is_static: bool,
+        is_inline: bool,
+        is_extern: bool,
         name_line: usize,
         name_column: usize,
     ) -> Option<CstDecl> {
@@ -7308,7 +7776,7 @@ impl<'a> Parser<'a> {
         if let Some(pp) = pre_params {
             params = pp;
         } else {
-            self.consume(TokenKind::LParen, "expected '('");
+            self.consume(TokenKind::LParen, i18n::expected_token("'('"));
             self.in_param_array_ctx += 1;
             self.in_param_ctx += 1;
             while !self.check(TokenKind::RParen) && !self.check(TokenKind::Eof) {
@@ -7320,12 +7788,24 @@ impl<'a> Parser<'a> {
                 // cannot appear in a parameter declaration — in either
                 // specifier position (`constexpr int x`, `int constexpr x`).
                 self.reject_constexpr_at("function parameter cannot be constexpr");
+                // ISO C 6.7.1: `register` may lead the parameter declaration
+                // (`register int x`) or follow the base type (`int register x`,
+                // consumed by parse_type_full). Keep it on THIS parameter; the
+                // enclosing declaration must not inherit it.
+                let outer_param_register = std::mem::replace(&mut self.pending_register, false);
+                let outer_storage = self.register_conflicting_storage.take();
+                while self.match_keyword(KeywordKind::Register) {
+                    self.note_register_storage("register");
+                }
                 // Leading parameter attributes: `__attribute__((__unused__))
                 // mig_reply_error_t *x` (Apple's mig_errors.h expands
                 // `__unused` there). They qualify this parameter.
                 let mut leading_param_attrs = self.parse_attributes();
                 let mut leading_param_std_attrs = self.parse_c23_attribute_specifiers();
                 let ptype = self.parse_type_annotated();
+                let param_is_register =
+                    std::mem::replace(&mut self.pending_register, outer_param_register);
+                self.register_conflicting_storage = outer_storage;
                 self.reject_constexpr_at("function parameter cannot be constexpr");
                 if let Some(mut pt) = ptype {
                     let pname = if self.is_name_token() {
@@ -7360,6 +7840,7 @@ impl<'a> Parser<'a> {
                         par_type: Some(Box::new(pt)),
                         name: if pname.is_empty() { None } else { Some(pname) },
                         external_name: None,
+                        is_register: param_is_register,
                         attributes: param_attrs,
                         std_attributes: param_std_attrs,
                         next: None,
@@ -7371,7 +7852,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             self.in_param_array_ctx -= 1;
             self.in_param_ctx -= 1;
         }
@@ -7385,11 +7866,13 @@ impl<'a> Parser<'a> {
 
         // GNU asm label: `int wait(int *) __asm("_" "wait");` — Apple's system
         // headers pin symbol names this way. It renames the emitted symbol
-        // only; the header index hands types/names to the checker and header
-        // text itself reaches the C compiler verbatim, so the label is
-        // consumed and dropped. Attributes may follow it.
+        // only; header text itself reaches the C compiler verbatim, so the
+        // marker rides along for the TUIR capability fence (C5a) and is
+        // otherwise inert. Attributes may follow it.
         while self.check_keyword(KeywordKind::Asm) {
-            self.parse_asm_label();
+            if let Some(label) = self.parse_asm_label() {
+                trailing_attrs.push(format!("__tuzo_asm_label({label})"));
+            }
             trailing_attrs.extend(self.parse_attributes());
             trailing_std_attrs.extend(self.parse_c23_attribute_specifiers());
         }
@@ -7403,20 +7886,20 @@ impl<'a> Parser<'a> {
             self.advance(); // consume the token for error recovery
             if self.match_token(TokenKind::LParen) {
                 let _ = self.parse_type_full();
-                self.consume(TokenKind::RParen, "expected ')' after throws(...)");
+                self.consume(TokenKind::RParen, i18n::expected_throws_close());
             }
         } else if self.current.kind == TokenKind::Identifier && self.current_text() == "throws" {
             self.advance(); // consume the soft keyword
             if self.match_token(TokenKind::LParen) {
                 throws = self.parse_type_full().map(Box::new);
-                self.consume(TokenKind::RParen, "expected ')' after throws(...)");
+                self.consume(TokenKind::RParen, i18n::expected_throws_close());
             } else {
                 // Bare `throws` — "declared to throw, type unstated" (void
                 // encoding, see the method tail for the rationale).
                 throws = Some(Box::new(CstType::new(TypePrim::Void)));
             }
             if !self.check(TokenKind::LBrace) && !self.check(TokenKind::Semicolon) {
-                self.error("expected '('type')' or ';' after throws");
+                self.error(i18n::expected_throws_type_or_semicolon());
             }
         } else if self.match_keyword(KeywordKind::AtThrow) {
             self.error("@throw is a statement (it raises an exception inside a body); use 'throws' or 'throws(<type>)' to annotate this declaration");
@@ -7431,7 +7914,7 @@ impl<'a> Parser<'a> {
         let body = if self.check(TokenKind::LBrace) {
             self.parse_compound_statement().map(Box::new)
         } else {
-            self.consume(TokenKind::Semicolon, "expected ';' after function decl");
+            self.consume(TokenKind::Semicolon, i18n::expected_function_semicolon());
             None
         };
         self.constexpr_consts = outer_constexpr_consts;
@@ -7457,6 +7940,8 @@ impl<'a> Parser<'a> {
                 has_variadic,
                 body,
                 is_static,
+                is_inline,
+                is_extern,
                 name_line,
                 name_column,
                 throws,
@@ -7527,30 +8012,25 @@ impl<'a> Parser<'a> {
     }
 
     /// `_Static_assert ( constant-expression , string-literal ) ;` — consumed
-    /// and re-emitted verbatim as a [`CstDeclKind::RawLine`] declaration. Tuzo
-    /// has no compile-time evaluator for arbitrary constant expressions, so the
-    /// C compiler keeps owning the check; passing the declaration through
-    /// keeps both sides in agreement. C23 allows the message to be omitted.
+    /// and re-emitted verbatim by the C backend. C23 permits omitting the message.
     fn parse_static_assert_decl(&mut self) -> Option<CstDecl> {
         let line = self.current.line;
         let column = self.current.column;
         let start = self.current.start;
         self.advance(); // `_Static_assert` / `static_assert`
         if !self.match_token(TokenKind::LParen) {
-            self.error("expected '(' after '_Static_assert'");
+            self.error(i18n::expected_static_assert_open());
             return None;
         }
-        let mut depth = 1usize;
-        while depth > 0 && !self.check(TokenKind::Eof) {
-            match self.current.kind {
-                TokenKind::LParen => depth += 1,
-                TokenKind::RParen => depth -= 1,
-                _ => {}
+        let condition = self.parse_conditional()?;
+        if self.match_token(TokenKind::Comma) {
+            while self.check(TokenKind::String) {
+                self.advance();
             }
-            self.advance();
         }
+        self.consume(TokenKind::RParen, i18n::expected_static_assert_close());
         if !self.match_token(TokenKind::Semicolon) {
-            self.error("expected ';' after '_Static_assert'");
+            self.error(i18n::expected_static_assert_semicolon());
         }
         let end = self.previous.start + self.previous.length.max(1);
         let text = self
@@ -7565,16 +8045,171 @@ impl<'a> Parser<'a> {
             column,
             name: None,
             next: None,
-            data: CstDeclData::RawLine(text),
+            data: CstDeclData::StaticAssert {
+                text,
+                condition: Box::new(condition),
+            },
             attributes: Vec::new(),
             std_attributes: Vec::new(),
-
             end_line: self.previous.end_line,
             end_column: self.previous.end_col,
         })
     }
 
+    fn linkage_string_ahead(&mut self) -> bool {
+        let saved = self.lexer.save_pos();
+        let next = self.lexer.next_token();
+        self.lexer.restore_pos(saved);
+        next.kind == TokenKind::String
+    }
+
+    fn mark_extern_c_decl(&mut self, mut decl: CstDecl, token: &Token) -> CstDecl {
+        if matches!(
+            decl.data,
+            CstDeclData::Function {
+                is_static: false,
+                ..
+            }
+        ) {
+            decl.attributes.push("__tuzo_extern_c".into());
+        } else {
+            self.error_at(
+                token,
+                "extern \"C\" currently applies only to non-static functions",
+            );
+        }
+        decl
+    }
+
+    fn parse_linkage_specifier(&mut self) -> Token {
+        let token = self.current.clone();
+        self.advance();
+        if self.current_text() != "C" {
+            self.error("only C language linkage is supported");
+        }
+        self.advance();
+        if self.block_depth != 0 {
+            self.error_at(&token, "language linkage requires file or namespace scope");
+        }
+        token
+    }
+
+    fn parse_linkage_declarations(&mut self, decls: &mut Vec<CstDecl>) -> bool {
+        if !self.check_keyword(KeywordKind::Extern) || !self.linkage_string_ahead() {
+            return false;
+        }
+        let token = self.parse_linkage_specifier();
+        self.linkage_depth += 1;
+        if self.match_token(TokenKind::LBrace) {
+            while !self.check(TokenKind::RBrace)
+                && !self.check(TokenKind::Eof)
+                && !self.check_keyword(KeywordKind::AtEndNs)
+            {
+                let start = self.current.start;
+                if !self.parse_linkage_declarations(decls) {
+                    if let Some(decl) = self.parse_declaration() {
+                        decls.push(self.mark_extern_c_decl(decl, &token));
+                    } else {
+                        self.error(i18n::expected_linkage_block_function());
+                    }
+                }
+                self.panic_mode = false;
+                if self.current.start == start {
+                    self.advance();
+                }
+            }
+            self.consume(
+                TokenKind::RBrace,
+                i18n::expected_linkage_block_close(),
+            );
+        } else if let Some(decl) = self.parse_declaration() {
+            decls.push(self.mark_extern_c_decl(decl, &token));
+        } else {
+            self.error(i18n::expected_linkage_function());
+        }
+        self.linkage_depth -= 1;
+        true
+    }
+
     fn parse_declaration(&mut self) -> Option<CstDecl> {
+        if self.check_keyword(KeywordKind::Extern) && self.linkage_string_ahead() {
+            let token = self.parse_linkage_specifier();
+            if self.check(TokenKind::LBrace) {
+                self.error_at(&token, "language linkage block requires a declaration list");
+                return None;
+            }
+            let decl = self.parse_declaration()?;
+            return Some(self.mark_extern_c_decl(decl, &token));
+        }
+        if self.check_keyword(KeywordKind::AtModule) || self.check_keyword(KeywordKind::AtImport) {
+            let line = self.current.line;
+            let column = self.current.column;
+            self.parse_module_directive();
+            return Some(CstDecl {
+                kind: CstDeclKind::RawLine,
+                line,
+                column,
+                end_line: self.previous.end_line,
+                end_column: self.previous.end_col,
+                name: None,
+                next: None,
+                data: CstDeclData::RawLine(String::new()),
+                attributes: Vec::new(),
+                std_attributes: Vec::new(),
+            });
+        }
+        if self.check_keyword(KeywordKind::AtExport) {
+            let token = self.current.clone();
+            self.advance();
+            let target = self.current.keyword;
+            if matches!(
+                target,
+                KeywordKind::AtModule | KeywordKind::AtImport | KeywordKind::AtExport
+            ) {
+                self.error_at(
+                    &token,
+                    i18n::expected_export_declaration(),
+                );
+                return None;
+            }
+            let Some(mut decl) = self.parse_declaration() else {
+                self.error_at(
+                    &token,
+                    i18n::expected_export_declaration(),
+                );
+                return None;
+            };
+            let exportable = matches!(
+                decl.data,
+                CstDeclData::Function {
+                    is_static: false,
+                    ..
+                }
+            ) || matches!(
+                decl.kind,
+                CstDeclKind::Namespace | CstDeclKind::ClassInterface
+            );
+            if !exportable || self.block_depth != 0 {
+                self.error_at(&token, "'@export' applies to namespaces, class interfaces, and non-static functions at file or namespace scope");
+            } else if self.module_name.is_none()
+                || !self.is_primary_file(token.line)
+                || !self.is_primary_file(decl.line)
+            {
+                self.error_at(&token, "'@export' requires a named module interface");
+            } else {
+                decl.attributes.push("__tuzo_export".into());
+            }
+            return Some(decl);
+        }
+        if self.namespace_depth == 0
+            && self.block_depth == 0
+            && !matches!(
+                self.current.keyword,
+                KeywordKind::AtModule | KeywordKind::AtImport
+            )
+        {
+            self.saw_non_module_declaration = true;
+        }
         // `NP_ASSUME_NONNULL_BEGIN` / `NP_ASSUME_NONNULL_END` — true syntax,
         // NOT macros. ObjC's spelling is a macro wrapping
         // `_Pragma("clang assume_nonnull begin")`, which tuzoc cannot use: it
@@ -7640,7 +8275,8 @@ impl<'a> Parser<'a> {
         let outer_alignas = std::mem::take(&mut self.pending_alignas);
         let outer_thread_local = std::mem::replace(&mut self.pending_thread_local, false);
         let outer_register = std::mem::replace(&mut self.pending_register, false);
-        let outer_auto = std::mem::replace(&mut self.pending_auto, false);
+        let outer_storage = self.register_conflicting_storage.take();
+        let outer_auto = self.pending_auto.take();
         while self.check_keyword(KeywordKind::Alignas) {
             self.parse_alignas_specifier();
         }
@@ -7665,6 +8301,7 @@ impl<'a> Parser<'a> {
                 self.pending_alignas = outer_alignas;
                 self.pending_thread_local = outer_thread_local;
                 self.pending_register = outer_register;
+                self.register_conflicting_storage = outer_storage;
                 self.pending_auto = outer_auto;
                 return None;
             }
@@ -7672,10 +8309,12 @@ impl<'a> Parser<'a> {
         let pending_alignas = std::mem::take(&mut self.pending_alignas);
         let has_thread_local = std::mem::replace(&mut self.pending_thread_local, false);
         let has_register = std::mem::replace(&mut self.pending_register, false);
-        let has_auto = std::mem::replace(&mut self.pending_auto, false);
+        let explicit_auto = self.pending_auto.take();
+        let conflicting_storage = self.register_conflicting_storage;
         self.pending_alignas = outer_alignas;
         self.pending_thread_local = outer_thread_local;
         self.pending_register = outer_register;
+        self.register_conflicting_storage = outer_storage;
         self.pending_auto = outer_auto;
         if has_thread_local {
             decl.attributes.push("__tuzo_thread_local".into());
@@ -7683,19 +8322,26 @@ impl<'a> Parser<'a> {
         if has_register {
             decl.attributes.push("__tuzo_register".into());
         }
-        if has_auto
-            && matches!(
+        // Clang ParseDecl.cpp, ParseDeclarationSpecifiers: only explicit-type auto is a storage class.
+        if let Some(token) = explicit_auto {
+            if let Some(other) = conflicting_storage.or(has_register.then_some("register")) {
+                self.error_at(
+                    &token,
+                    &format!("cannot combine with previous '{other}' declaration specifier"),
+                );
+            }
+            if matches!(
                 &decl.data,
                 CstDeclData::Variable {
                     is_constexpr: true,
                     ..
                 }
-            )
-        {
-            self.error_at(
-                &self.previous.clone(),
-                "cannot combine 'constexpr' with 'auto' in one declaration",
-            );
+            ) {
+                self.error_at(
+                    &token,
+                    "cannot combine 'constexpr' with 'auto' in one declaration",
+                );
+            }
         }
         self.finish_alignas(&mut decl, pending_alignas);
         // Merge: leading attrs go first, then any mid/trailing attrs collected
@@ -7837,7 +8483,7 @@ impl<'a> Parser<'a> {
         let opener = self.current.clone();
         self.advance(); // first '['
         if !self.match_token(TokenKind::LBracket) {
-            self.error_at(&opener, "expected '[[' to begin an attribute specifier");
+            self.error_at(&opener, i18n::expected_attribute_open());
             return None;
         }
         let mut items = Vec::new();
@@ -7850,7 +8496,7 @@ impl<'a> Parser<'a> {
             if self.current.kind != TokenKind::Identifier && self.current.kind != TokenKind::Keyword
             {
                 let bad = self.current.clone();
-                self.error_at(&bad, "expected an attribute name");
+                self.error_at(&bad, i18n::expected_attribute_name());
                 break;
             }
             let mut name = self.current_text().to_string();
@@ -7862,7 +8508,7 @@ impl<'a> Parser<'a> {
                     && self.current.kind != TokenKind::Keyword
                 {
                     let bad = self.current.clone();
-                    self.error_at(&bad, "expected an attribute name after '::'");
+                    self.error_at(&bad, i18n::expected_scoped_attribute_name());
                     break;
                 }
                 name = self.current_text().to_string();
@@ -7892,11 +8538,11 @@ impl<'a> Parser<'a> {
         }
         self.consume(
             TokenKind::RBracket,
-            "expected ']' closing the attribute list",
+            i18n::expected_attribute_list_close(),
         );
         self.consume(
             TokenKind::RBracket,
-            "expected ']]' closing the attribute specifier",
+            i18n::expected_attribute_close(),
         );
         let span = self.span_from_positions(
             start_line,
@@ -7919,7 +8565,7 @@ impl<'a> Parser<'a> {
         if self.check(TokenKind::RParen) {
             self.advance();
         } else {
-            self.error_at(&opener, "expected ')' closing the attribute arguments");
+            self.error_at(&opener, i18n::expected_attribute_args_close());
         }
         tokens
     }
@@ -7953,7 +8599,7 @@ impl<'a> Parser<'a> {
         if self.check(closer) {
             self.advance();
         } else {
-            self.error_at(&opener, "unterminated group in attribute arguments");
+            self.error_at(&opener, i18n::unterminated_attribute_argument_group());
         }
         CstAttributeToken::Group { delimiter, tokens }
     }
@@ -7991,7 +8637,7 @@ impl<'a> Parser<'a> {
         let spec_tok = self.current.clone();
         self.advance(); // `_Alignas`
         if !self.match_token(TokenKind::LParen) {
-            self.error_at(&spec_tok, "expected '(' after '_Alignas'");
+            self.error_at(&spec_tok, i18n::expected_alignas_open());
             return;
         }
         if self.in_param_ctx > 0 {
@@ -8037,14 +8683,14 @@ impl<'a> Parser<'a> {
             if Self::alignas_is_zero(raw) {
                 None
             } else if raw.is_empty() {
-                self.error_at(&self.current.clone(), "expected expression");
+                self.error_at(&self.current.clone(), i18n::expected_expression());
                 None
             } else {
                 Some(format!("aligned({raw})"))
             }
         };
         if !self.match_token(TokenKind::RParen) {
-            self.error_at_missing("expected ')'", ")");
+            self.error_at_missing(i18n::expected_token("')'"), ")");
         }
         if self.in_param_ctx == 0 {
             self.pending_alignas
@@ -8137,57 +8783,6 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Is the current `auto` token the C23 inference form (`auto x = init;`,
-    /// `auto *p = init;`) rather than the C storage-class specifier
-    /// (`auto int x;`)? Both start with the same keyword, so the following
-    /// token shape decides: a declarator directly after `auto` has no type
-    /// specifier, which only the C23 rule permits.
-    fn at_c23_auto_inference(&mut self) -> bool {
-        if !self.check_keyword(KeywordKind::Auto) {
-            return false;
-        }
-        let saved_lex = self.lexer.save_pos();
-        let saved_tok = self.current.clone();
-        self.advance(); // `auto`
-        let inference = if self.current.kind == TokenKind::Identifier {
-            self.advance();
-            matches!(
-                self.current.kind,
-                TokenKind::Assign | TokenKind::Comma | TokenKind::Semicolon | TokenKind::Eof
-            )
-        } else {
-            // `auto *p = …` has a declarator and therefore no type specifier.
-            matches!(self.current.kind, TokenKind::Star)
-        };
-        self.lexer.restore_pos(saved_lex);
-        self.current = saved_tok;
-        inference
-    }
-
-    /// Report C23 `auto` inference and recover at the declaration's `;`
-    /// (brace/paren/bracket balanced, so a block-literal initializer does not
-    /// end recovery early).
-    fn reject_c23_auto_inference(&mut self) {
-        let tok = self.current.clone();
-        self.error_at(
-            &tok,
-            "'auto' type inference (C23 6.7.1) is not supported; declare the type explicitly or use 'autotype'",
-        );
-        let mut depth = 0usize;
-        while !self.check(TokenKind::Eof) {
-            match self.current.kind {
-                TokenKind::LParen | TokenKind::LBracket | TokenKind::LBrace => depth += 1,
-                TokenKind::RParen | TokenKind::RBracket | TokenKind::RBrace => {
-                    depth = depth.saturating_sub(1)
-                }
-                TokenKind::Semicolon if depth == 0 => break,
-                _ => {}
-            }
-            self.advance();
-        }
-        self.match_token(TokenKind::Semicolon);
-    }
-
     fn parse_declaration_inner(&mut self) -> Option<CstDecl> {
         // A pending `constexpr` token belongs to exactly one declaration and
         // must never leak into the next one (see `reject_constexpr_at`).
@@ -8197,6 +8792,18 @@ impl<'a> Parser<'a> {
         // below are built after the declarator (and, for functions, the whole
         // body), so `self.previous` there is the *last* token, not the first.
         let (decl_line, decl_col) = (self.current.line, self.current.column);
+        if self.check(TokenKind::Identifier)
+            && self.current_text() == "final"
+            && !self.is_type_name("final")
+        {
+            let saved = self.lexer.save_pos();
+            let next = self.lexer.next_token();
+            self.lexer.restore_pos(saved);
+            if matches!(next.kind, TokenKind::Keyword | TokenKind::Identifier) {
+                self.error("'final' can only modify a method return type in @interface");
+                self.advance();
+            }
+        }
         // Top-level function-position `async` modifier (§4.2): identifier
         // `async` followed by a type start = `async T f(...)` / `async void
         // f(...)`; followed by `^` = async block literal, left to expression
@@ -8213,16 +8820,6 @@ impl<'a> Parser<'a> {
         // __extension__ suppresses pedantic warnings — skip it and continue.
         if self.match_keyword(KeywordKind::Extension) {
             return self.parse_declaration_inner();
-        }
-        // C23 6.7.1 `auto` type inference (`auto x = init;`). Tuzo keeps `auto`
-        // as the C storage-class specifier on purpose (see
-        // docs/plans/autotype_design.md §1) and has `autotype` for deduction,
-        // so an inference-shaped declaration cannot be built. It used to fall
-        // out of parse_type_name with no diagnostic at all; report it and
-        // recover at the declaration's terminator.
-        if self.at_c23_auto_inference() {
-            self.reject_c23_auto_inference();
-            return None;
         }
         // C11 6.7.4 `_Static_assert (expr, "message");` / C23 `static_assert`
         // with an optional message. Passed through verbatim (RawLine) — see
@@ -8319,13 +8916,14 @@ impl<'a> Parser<'a> {
                 let mut named_body: Option<String> = None;
                 let mut inline_fields = Vec::new();
                 if self.check(TokenKind::LBrace) {
-                    let fields = self.parse_struct_body(is_union)?;
+                    let (fields, type_rewrites) = self.parse_inline_struct_body(is_union)?;
                     aggregate_attrs.extend(self.parse_attributes());
                     aggregate_std_attrs.extend(self.parse_c23_attribute_specifiers());
                     if !self.check(TokenKind::Semicolon) {
                         let body_end = self.previous.start + self.previous.length;
                         if body_end >= name_start && body_end <= self.source.len() {
-                            named_body = Some(self.source[name_start..body_end].to_string());
+                            named_body =
+                                Some(self.inline_struct_text(name_start, body_end, &type_rewrites));
                             inline_fields = fields;
                         }
                     } else {
@@ -8386,6 +8984,7 @@ impl<'a> Parser<'a> {
                     subtype: None,
                     next: None,
                     block_params: None,
+                    attributes: Vec::new(),
                     is_const: false,
                     is_block: false,
                     is_array: false,
@@ -8398,15 +8997,23 @@ impl<'a> Parser<'a> {
                     protocols: Vec::new(),
                     type_args: Vec::new(),
                     array_size_name: None,
+                    array_bound: None,
+                    adjusted_param_array_bound: None,
+                    param_array_suffix: None,
                     is_fn_ptr: false,
                     is_function_type: false,
                     is_complex: false,
+                    is_long_double: false,
+                    is_tuzo_bool: false,
                     is_atomic_type: false,
                     is_atomic: false,
                     is_restrict: false,
                     is_bitint: false,
                     bitint_width: None,
                     bitint_width_text: None,
+                    typeof_type: None,
+                    typeof_expr: None,
+                    typeof_unqual: false,
                     nulls: Nullability::Unspecified,
                     anon_struct_body: named_body,
                     anon_struct_fields: inline_fields,
@@ -8471,6 +9078,8 @@ impl<'a> Parser<'a> {
                         top_level_async,
                         (decl_line, decl_col),
                         qualifiers.0,
+                        qualifiers.6,
+                        qualifiers.1,
                         name_line,
                         name_column,
                     );
@@ -8519,7 +9128,7 @@ impl<'a> Parser<'a> {
                             }
                             *var_type = Some(Box::new(array_type));
                         }
-                        self.consume(TokenKind::RBracket, "expected ']'");
+                        self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                     }
                     // Declarator attributes before the initializer:
                     // `struct S obj __attribute__((unused)) = {…};`
@@ -8613,10 +9222,10 @@ impl<'a> Parser<'a> {
                                 break;
                             }
                         }
-                        self.consume(TokenKind::Semicolon, "expected ';' at end of declaration");
+                        self.consume(TokenKind::Semicolon, i18n::expected_declaration_semicolon());
                         return Some(*head);
                     }
-                    self.consume(TokenKind::Semicolon, "expected ';' at end of declaration");
+                    self.consume(TokenKind::Semicolon, i18n::expected_declaration_semicolon());
                     return Some(var);
                 }
             }
@@ -8715,24 +9324,54 @@ impl<'a> Parser<'a> {
                 qualifiers.3 || again.3,
                 qualifiers.4 || again.4,
                 qualifiers.5 || again.5,
+                qualifiers.6 || again.6,
             );
+        }
+        if self.pending_register && self.match_keyword(KeywordKind::Typedef) {
+            self.note_register_storage("typedef");
+            return self.parse_typedef((decl_line, decl_col));
         }
         // Annotated: a top-level function's return type is a nullability
         // position (`nullable NPString *f(void)` / `NPString * _Nullable f(void)`).
         // Without this the annotation landed nowhere and the return direction of
         // the diagnostic could never fire.
-        let mut return_type = match self.parse_type_annotated() {
-            Some(t) => t,
-            None => {
-                // Fallback: treat unknown identifier as type name (like C parser)
-                if self.current.kind == TokenKind::Identifier {
-                    let tname = self.current_text().to_string();
-                    self.advance();
-                    let mut t = CstType::new(TypePrim::Named);
-                    t.name = Some(tname);
-                    t
-                } else {
-                    return None;
+        let inferred = self.pending_auto.is_some()
+            && (matches!(self.current.kind, TokenKind::LParen | TokenKind::Star)
+                || (self.current.kind == TokenKind::Identifier
+                    && !self.is_type_name(self.current_text())
+                    && self.current_text() != "__int128"));
+        let gnu_inferred = self.pure_c
+            && self.current.kind == TokenKind::Identifier
+            && self.current_text() == "__auto_type";
+        if inferred && self.pure_c && !self.c23 {
+            self.error_at(&self.current.clone(), "'auto' type inference requires C23 in C mode; use '__auto_type' or an explicit type");
+        }
+        if gnu_inferred {
+            self.advance();
+        }
+        let inferred = inferred || gnu_inferred;
+        let mut return_type = if inferred {
+            self.pending_auto = None;
+            let mut t = CstType::new(TypePrim::Named);
+            t.name = Some("auto".into());
+            t
+        } else {
+            let outer_allow = std::mem::replace(&mut self.allow_register_spec, true);
+            let parsed = self.parse_type_annotated();
+            self.allow_register_spec = outer_allow;
+            match parsed {
+                Some(t) => t,
+                None => {
+                    // Fallback: treat unknown identifier as type name (like C parser)
+                    if self.current.kind == TokenKind::Identifier {
+                        let tname = self.current_text().to_string();
+                        self.advance();
+                        let mut t = CstType::new(TypePrim::Named);
+                        t.name = Some(tname);
+                        t
+                    } else {
+                        return None;
+                    }
                 }
             }
         };
@@ -8752,13 +9391,48 @@ impl<'a> Parser<'a> {
                 qualifiers.5 = true;
                 self.constexpr_tok = Some(self.previous.clone());
             } else if self.match_keyword(KeywordKind::Auto) {
-                self.pending_auto = true;
+                self.note_auto_specifier();
+            } else if self.match_keyword(KeywordKind::Register) {
+                // ISO C 6.7.1 permits the storage-class specifier between the
+                // base type and the declarator (`int register x`, `int
+                // register *p`). It belongs to this declaration's bindings.
+                self.note_register_storage("register");
+            } else if self.pending_register && self.match_keyword(KeywordKind::Static) {
+                self.note_register_storage("static");
+            } else if self.pending_register && self.match_keyword(KeywordKind::Extern) {
+                self.note_register_storage("extern");
+            } else if self.pending_register && self.match_keyword(KeywordKind::Typedef) {
+                self.note_register_storage("typedef");
+            } else if self.pending_register && self.at_thread_storage() {
+                let spelling = self.current_text();
+                self.advance();
+                self.note_register_storage(spelling);
             } else {
                 break;
             }
         }
         if qualifiers.5 && qualifiers.2 {
             Self::mark_base_const(&mut return_type);
+        }
+        let mut groups = 0;
+        if inferred {
+            while self.match_token(TokenKind::LParen) {
+                groups += 1;
+            }
+            if self.check(TokenKind::Star) {
+                self.error_at(
+                    &self.current.clone(),
+                    "'auto' cannot be combined with pointer, array, block or qualifier declarators",
+                );
+                while self.match_token(TokenKind::Star) {}
+            }
+            if self.current.kind != TokenKind::Identifier {
+                self.error_at(
+                    &self.current.clone(),
+                    i18n::expected_auto_identifier(),
+                );
+                return None;
+            }
         }
         let (name_line, name_column) = (self.current.line, self.current.column);
         let name_span = if return_type.block_name.is_none() {
@@ -8769,9 +9443,20 @@ impl<'a> Parser<'a> {
         let name = if return_type.block_name.is_some() {
             // Block type consumed the name as block_name (e.g., int (^name)(params))
             return_type.block_name.clone().unwrap()
+        } else if let Some(name) = self.parse_qualified_name_with_keywords() {
+            name
         } else {
-            self.parse_qualified_name_with_keywords()?
+            if self.pending_register {
+                self.error_at(
+                    &self.current.clone(),
+                    i18n::expected_declarator(),
+                );
+            }
+            return None;
         };
+        for _ in 0..groups {
+            self.consume(TokenKind::RParen, i18n::expected_auto_declarator_close());
+        }
         self.shadow_constexpr_name(&name);
 
         // `T (*name(outer))(inner)` — a function RETURNING a function pointer.
@@ -8793,6 +9478,7 @@ impl<'a> Parser<'a> {
                     par_type: Some(Box::new(*p)),
                     name: pname,
                     external_name: None,
+                    is_register: false,
                     attributes: Vec::new(),
                     std_attributes: Vec::new(),
                     next: None,
@@ -8813,6 +9499,8 @@ impl<'a> Parser<'a> {
                 (decl_line, decl_col),
                 Some(params),
                 qualifiers.0,
+                qualifiers.6,
+                qualifiers.1,
                 name_line,
                 name_column,
             );
@@ -8820,6 +9508,12 @@ impl<'a> Parser<'a> {
 
         // Function or variable?
         if self.check(TokenKind::LParen) {
+            if gnu_inferred || (inferred && self.pure_c) {
+                self.error_at(
+                    &self.current.clone(),
+                    "C type inference is only available for object definitions",
+                );
+            }
             self.reject_constexpr_at("'constexpr' can only be used in variable declarations");
             self.parse_function_decl_or_definition(
                 return_type,
@@ -8828,6 +9522,8 @@ impl<'a> Parser<'a> {
                 top_level_async,
                 (decl_line, decl_col),
                 qualifiers.0,
+                qualifiers.6,
+                qualifiers.1,
                 name_line,
                 name_column,
             )
@@ -8872,12 +9568,13 @@ impl<'a> Parser<'a> {
                         .unwrap_or_else(|| CstType::new(TypePrim::Int));
                     array_type.subtype = Some(Box::new(base));
                     array_type.is_array = true;
-                    let (size, name) = self.parse_array_dimension();
+                    let (size, name, bound) = self.parse_array_bound();
                     array_type.array_size = size;
                     array_type.array_size_name = name;
+                    array_type.array_bound = bound.map(Box::new);
                     *var_type = Some(Box::new(array_type));
                 }
-                self.consume(TokenKind::RBracket, "expected ']'");
+                self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
             }
 
             // Declarator attributes before the initializer:
@@ -8908,10 +9605,12 @@ impl<'a> Parser<'a> {
 
             // GNU asm label on an object: `extern long timezone __asm("_"
             // "timezone");` (Apple's `_time.h`). Same reasoning as the
-            // function form: the symbol spelling is irrelevant to the header
-            // index, which reads types and names only.
+            // function form: the marker carries the symbol spelling to the
+            // TUIR capability fence (C5a) and is otherwise inert.
             while self.check_keyword(KeywordKind::Asm) {
-                self.parse_asm_label();
+                if let Some(label) = self.parse_asm_label() {
+                    var.attributes.push(format!("__tuzo_asm_label({label})"));
+                }
                 var.attributes.extend(self.parse_attributes());
                 var.std_attributes
                     .extend(self.parse_c23_attribute_specifiers());
@@ -8924,10 +9623,14 @@ impl<'a> Parser<'a> {
                 // cloned from the head so each subsequent declarator gets its
                 // own `*`/`[]` applied on top — `T *a = x, *b = y;` and
                 // `T a[N], b[M];` must work like C.
-                let base_type: Option<CstType> = match &head.data {
-                    CstDeclData::Variable { var_type, .. } => var_type.as_deref().cloned(),
-                    _ => None,
+                let CstDeclData::Variable { var_type, .. } = &head.data else {
+                    unreachable!()
                 };
+                let mut base = var_type.as_deref();
+                while let Some(ty) = base.filter(|ty| ty.is_array || ty.is_pointer) {
+                    base = ty.subtype.as_deref();
+                }
+                let base_type = base.cloned();
                 let mut tail = &mut head;
                 loop {
                     // Optional per-declarator pointer stars: `T *b`, `T **b`
@@ -8989,7 +9692,7 @@ impl<'a> Parser<'a> {
                         // possible, so treat as a syntax error like C would.
                         self.consume(
                             TokenKind::Identifier,
-                            "expected identifier in declaration list",
+                            i18n::expected_declaration_list_identifier(),
                         );
                         break;
                     }
@@ -9028,9 +9731,10 @@ impl<'a> Parser<'a> {
                     {
                         let mut array_type = CstType::new(TypePrim::Named);
                         array_type.is_array = true;
-                        let (size, name) = self.parse_array_dimension();
+                        let (size, name, bound) = self.parse_array_bound();
                         array_type.array_size = size;
                         array_type.array_size_name = name;
+                        array_type.array_bound = bound.map(Box::new);
                         let inner = match &mut next_var.data {
                             CstDeclData::Variable { var_type, .. } => var_type
                                 .take()
@@ -9045,7 +9749,7 @@ impl<'a> Parser<'a> {
                         {
                             *var_type = Some(Box::new(array_type));
                         }
-                        self.consume(TokenKind::RBracket, "expected ']'");
+                        self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                     }
                     // Attribute on this declarator: `extern const T a
                     // __attribute__((x)), b __attribute__((y));`
@@ -9077,46 +9781,92 @@ impl<'a> Parser<'a> {
                         break;
                     }
                 }
-                self.consume(TokenKind::Semicolon, "expected ';' at end of declaration");
+                self.consume(TokenKind::Semicolon, i18n::expected_declaration_semicolon());
                 return Some(*head);
             }
 
-            self.consume(TokenKind::Semicolon, "expected ';' at end of declaration");
+            self.consume(TokenKind::Semicolon, i18n::expected_declaration_semicolon());
             Some(var)
         }
     }
 
-    fn parse_decl_qualifiers(&mut self) -> (bool, bool, bool, bool, bool, bool) {
+    fn at_thread_storage(&self) -> bool {
+        self.current.kind == TokenKind::Identifier
+            && (matches!(
+                self.current_text(),
+                "__thread" | "__thread__" | "_Thread_local"
+            ) || (self.c23 && self.current_text() == "thread_local"))
+    }
+
+    // Clang DeclSpec.cpp, DeclSpec::SetStorageClassSpec reports repeated
+    // ordinary storage specifiers at the later token.
+    fn note_register_storage(&mut self, spelling: &'a str) {
+        let token = self.previous.clone();
+        if spelling == "register" {
+            if self.pending_register {
+                let (file, line) = self.file_of_line_mapped(token.line);
+                self.diagnostics.push(
+                    Diagnostic::warning(
+                        file,
+                        line,
+                        token.column,
+                        "duplicate 'register' declaration specifier",
+                    )
+                    .with_end_col(token.column + token.length),
+                );
+            } else if let Some(first) = self.register_conflicting_storage {
+                self.error_at(
+                    &token,
+                    &format!("cannot combine with previous '{first}' declaration specifier"),
+                );
+            }
+            self.pending_register = true;
+        } else {
+            if self.pending_register {
+                self.error_at(
+                    &token,
+                    "cannot combine with previous 'register' declaration specifier",
+                );
+            }
+            self.register_conflicting_storage.get_or_insert(spelling);
+        }
+    }
+
+    fn note_auto_specifier(&mut self) {
+        let token = self.previous.clone();
+        if self.pending_auto.is_some() {
+            self.error_at(&token, "duplicate 'auto' declaration specifier");
+        } else {
+            self.pending_auto = Some(token);
+        }
+    }
+
+    fn parse_decl_qualifiers(&mut self) -> (bool, bool, bool, bool, bool, bool, bool) {
         let mut is_static = false;
         let mut is_extern = false;
         let mut is_const = false;
         let mut is_block = false;
         let mut is_weak = false;
         let mut is_constexpr = false;
+        let mut is_inline = false;
         loop {
             if self.match_keyword(KeywordKind::Static) {
+                self.note_register_storage("static");
                 is_static = true;
             } else if self.match_keyword(KeywordKind::Register) {
-                self.pending_register = true;
-            } else if self.current.kind == TokenKind::Identifier
-                && matches!(
-                    self.current_text(),
-                    "__thread" | "__thread__" | "_Thread_local"
-                )
-            {
+                self.note_register_storage("register");
+            } else if self.at_thread_storage() {
+                let spelling = self.current_text();
                 self.pending_thread_local = true;
                 self.advance();
+                self.note_register_storage(spelling);
             } else if self.match_keyword(KeywordKind::Extern) {
+                self.note_register_storage("extern");
                 is_extern = true;
             } else if self.match_keyword(KeywordKind::Const) {
                 is_const = true;
             } else if self.match_keyword(KeywordKind::Auto) {
-                // C storage-class specifier (`auto int x;`). It has no effect
-                // in the generated C (every local is automatic), but it must
-                // be consumed or the whole declaration fell out of the
-                // language with no diagnostic. The C23 inference spelling is
-                // rejected earlier by `at_c23_auto_inference`.
-                self.pending_auto = true;
+                self.note_auto_specifier();
             } else if self.match_keyword(KeywordKind::Constexpr) {
                 // C23 storage-class specifier (6.7.1). Only the declaration
                 // path turns it into an object; typedef/parameter/struct-member
@@ -9127,14 +9877,8 @@ impl<'a> Parser<'a> {
                 is_block = true;
             } else if self.match_keyword(KeywordKind::Weak) {
                 is_weak = true;
-            }
-            // `inline` (and its `__inline` / `__inline__` spellings) is a
-            // function hint with no declaration effect here — but it MUST be
-            // consumed. Left standing, the earlier qualifiers ended the
-            // declaration at `inline`, so `static inline int f(...)` was
-            // parsed as three fragments (`static` / `inline` / `int f(...)`)
-            // and the surviving function decl lost its `static` flag.
-            else if self.match_keyword(KeywordKind::Inline) {
+            } else if self.match_keyword(KeywordKind::Inline) {
+                is_inline = true;
             }
             // C11 alignment specifier sits among the declaration specifiers:
             // `static _Alignas(16) int g;`. It lands in `pending_alignas`
@@ -9152,6 +9896,7 @@ impl<'a> Parser<'a> {
             is_block,
             is_weak,
             is_constexpr,
+            is_inline,
         )
     }
 
@@ -9185,9 +9930,14 @@ impl<'a> Parser<'a> {
             // `constexpr` objects are constants by construction. `None` marks
             // an opaque-but-constant value.
             CstExprData::Ident(name) => {
-                self.constexpr_consts.contains_key(name) || self.enum_consts.contains_key(name)
+                self.constexpr_consts.contains_key(name)
+                    || self.lookup_enum_constant(name, &self.enum_consts).is_some()
             }
             CstExprData::Paren(inner) => self.is_constexpr_constant(inner),
+            CstExprData::Dot { object, .. } => self.is_constexpr_constant(object),
+            CstExprData::Subscript { object, key } => {
+                self.is_constexpr_constant(object) && self.is_constexpr_constant(key)
+            }
             CstExprData::Cast { expr, .. } => self.is_constexpr_constant(expr),
             CstExprData::Sizeof { .. } | CstExprData::Alignof(_) => true,
             CstExprData::Unary {
@@ -9203,9 +9953,26 @@ impl<'a> Parser<'a> {
                 true_expr,
                 false_expr,
             } => {
-                self.is_constexpr_constant(cond)
-                    && self.is_constexpr_constant(true_expr)
-                    && self.is_constexpr_constant(false_expr)
+                if !self.is_constexpr_constant(cond) {
+                    return false;
+                }
+                let mut test = cond.as_ref();
+                while let CstExprData::Paren(inner) = &test.data {
+                    test = inner;
+                }
+                match &test.data {
+                    CstExprData::Integer(value) | CstExprData::Char(value) => {
+                        self.is_constexpr_constant(if *value != 0 { true_expr } else { false_expr })
+                    }
+                    CstExprData::Bool(value) => {
+                        self.is_constexpr_constant(if *value { true_expr } else { false_expr })
+                    }
+                    // The backend evaluates conditions that require C type conversions.
+                    _ => {
+                        self.is_constexpr_constant(true_expr)
+                            || self.is_constexpr_constant(false_expr)
+                    }
+                }
             }
             CstExprData::InitList(items) => items.iter().all(|i| self.is_constexpr_constant(i)),
             CstExprData::DesignatedInit { expr, .. } => self.is_constexpr_constant(expr),
@@ -9213,32 +9980,25 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// C23 `constexpr` pointers may only be initialized to a null pointer
-    /// constant (6.7.1p4): `nullptr`, an integer constant expression equal to
-    /// zero, or such an expression cast to a pointer type.
     fn shadow_constexpr_name(&mut self, name: &str) {
         self.constexpr_consts.remove(name);
     }
 
-    fn is_null_pointer_constant(&self, e: &CstExpr) -> bool {
+    // Diagnose obvious non-null initializers here. Typed constant evaluation
+    // handles expressions whose value depends on conversions or object types.
+    fn may_initialize_constexpr_pointer(&self, e: &CstExpr) -> bool {
         match &e.data {
-            // `nullptr` (C23) is carried as Integer(0) with
-            // `kind == CstExprKind::Nullptr`; both it and a plain `0` are
-            // null pointer constants.
-            CstExprData::Integer(0) => true,
-            CstExprData::Paren(inner) => self.is_null_pointer_constant(inner),
-            CstExprData::Cast { expr, .. } => self.is_null_pointer_constant(expr),
-            CstExprData::Ident(name) => matches!(self.constexpr_consts.get(name), Some(Some(0))),
-            CstExprData::Unary { .. }
-            | CstExprData::Binary { .. }
-            | CstExprData::Ternary { .. } => {
-                let mut seen = self.enum_consts.clone();
-                for (k, v) in &self.constexpr_consts {
-                    seen.insert(k.clone(), *v);
-                }
-                Self::fold_enum_const(e, &seen) == Folded::Value(0)
+            CstExprData::Integer(value) | CstExprData::Char(value) => *value == 0,
+            CstExprData::Bool(value) => !*value,
+            CstExprData::Paren(inner) => self.may_initialize_constexpr_pointer(inner),
+            CstExprData::InitList(items) => items
+                .iter()
+                .all(|item| self.may_initialize_constexpr_pointer(item)),
+            CstExprData::Cast { target_type, expr } if target_type.is_pointer => {
+                self.may_initialize_constexpr_pointer(expr)
             }
-            _ => false,
+            CstExprData::Ternary { cond, .. } => self.is_constexpr_constant(cond),
+            _ => self.is_constexpr_constant(e),
         }
     }
 
@@ -9329,7 +10089,7 @@ impl<'a> Parser<'a> {
         };
 
         let is_pointer = var_type.as_deref().map_or(false, |t| t.is_pointer);
-        if is_pointer && !self.is_null_pointer_constant(init) {
+        if is_pointer && !self.may_initialize_constexpr_pointer(init) {
             self.error_at(&tok, "constexpr pointer initializer is not null");
             self.constexpr_consts.insert(name.to_string(), None);
             return;
@@ -9369,7 +10129,7 @@ impl<'a> Parser<'a> {
             for (k, v) in &self.constexpr_consts {
                 seen.insert(k.clone(), *v);
             }
-            match Self::fold_enum_const(init, &seen) {
+            match self.fold_enum_const(init, &seen) {
                 Folded::Value(v) => Some(v),
                 Folded::Opaque | Folded::NotConstant => None,
             }
@@ -9380,6 +10140,10 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_typedef(&mut self, start: (usize, usize)) -> Option<CstDecl> {
+        self.register_conflicting_storage.get_or_insert("typedef");
+        while self.match_keyword(KeywordKind::Register) {
+            self.note_register_storage("register");
+        }
         // C23 6.7.1p2: `constexpr` is an object storage class, never a typedef
         // specifier (`typedef constexpr int T;` / `typedef int constexpr T;`).
         self.reject_constexpr_at("typedef cannot be constexpr");
@@ -9408,7 +10172,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                     self.consume(
                         TokenKind::Semicolon,
-                        "expected ';' after top level declarator",
+                        i18n::expected_top_level_semicolon(),
                     );
                     self.add_type_name(&tag);
                     self.add_type_name(&alias);
@@ -9452,7 +10216,7 @@ impl<'a> Parser<'a> {
                 enum_decl.attributes.extend(self.parse_attributes());
                 self.consume(
                     TokenKind::Semicolon,
-                    "expected ';' after top level declarator",
+                    i18n::expected_top_level_semicolon(),
                 );
                 self.add_type_name(&alias);
                 if let CstDeclData::Enum { .. } = enum_decl.data {
@@ -9462,7 +10226,7 @@ impl<'a> Parser<'a> {
             }
             self.consume(
                 TokenKind::Semicolon,
-                "expected ';' after top level declarator",
+                i18n::expected_top_level_semicolon(),
             );
             return Some(enum_decl);
         }
@@ -9523,7 +10287,7 @@ impl<'a> Parser<'a> {
                             .splice(0..0, aggregate_std_attrs);
                         return Some(typedef_decl);
                     }
-                    self.consume(TokenKind::Semicolon, "expected ';' after struct");
+                    self.consume(TokenKind::Semicolon, i18n::expected_struct_semicolon());
                     return Some(CstDecl {
                         kind: CstDeclKind::Struct,
                         line: start.0,
@@ -9553,7 +10317,7 @@ impl<'a> Parser<'a> {
                     return self.parse_typedef_general(start);
                 }
                 // Forward declaration
-                self.consume(TokenKind::Semicolon, "expected ';' after struct");
+                self.consume(TokenKind::Semicolon, i18n::expected_struct_semicolon());
                 return Some(CstDecl {
                     kind: CstDeclKind::Struct,
                     line: start.0,
@@ -9616,7 +10380,7 @@ impl<'a> Parser<'a> {
                     aggregate_attrs.extend(first_attrs);
                     self.consume(
                         TokenKind::Semicolon,
-                        "expected ';' after top level declarator",
+                        i18n::expected_top_level_semicolon(),
                     );
                     self.add_type_name(&alias);
                     return Some(CstDecl {
@@ -9637,7 +10401,7 @@ impl<'a> Parser<'a> {
                         end_column: self.previous.end_col,
                     });
                 }
-                self.consume(TokenKind::Semicolon, "expected ';' after struct");
+                self.consume(TokenKind::Semicolon, i18n::expected_struct_semicolon());
                 return Some(CstDecl {
                     kind: CstDeclKind::Struct,
                     line: start.0,
@@ -9656,7 +10420,7 @@ impl<'a> Parser<'a> {
                     end_column: self.previous.end_col,
                 });
             }
-            self.consume(TokenKind::Semicolon, "expected ';' after struct");
+            self.consume(TokenKind::Semicolon, i18n::expected_struct_semicolon());
             return None;
         }
 
@@ -9681,7 +10445,7 @@ impl<'a> Parser<'a> {
                 enum_decl.attributes.extend(self.parse_attributes());
                 self.consume(
                     TokenKind::Semicolon,
-                    "expected ';' after top level declarator",
+                    i18n::expected_top_level_semicolon(),
                 );
                 self.add_type_name(&alias);
                 // Override the enum decl's name to the trailing alias so codegen
@@ -9693,7 +10457,7 @@ impl<'a> Parser<'a> {
             }
             self.consume(
                 TokenKind::Semicolon,
-                "expected ';' after top level declarator",
+                i18n::expected_top_level_semicolon(),
             );
             return Some(enum_decl);
         }
@@ -9711,6 +10475,9 @@ impl<'a> Parser<'a> {
         // of a nullable return type. Without this the leading annotation landed
         // nowhere and the typedef failed to parse.
         let alias_type = self.parse_type_annotated();
+        while self.match_keyword(KeywordKind::Register) {
+            self.note_register_storage("register");
+        }
         // Post-type specifier position: `typedef int constexpr T;`.
         self.reject_constexpr_at("typedef cannot be constexpr");
         let mut decl_attrs = self.parse_attributes();
@@ -9725,7 +10492,7 @@ impl<'a> Parser<'a> {
                 let trailing_std_attrs = self.parse_c23_attribute_specifiers();
                 self.consume(
                     TokenKind::Semicolon,
-                    "expected ';' after top level declarator",
+                    i18n::expected_top_level_semicolon(),
                 );
                 self.add_type_name(&name);
                 return Some(CstDecl {
@@ -9759,7 +10526,7 @@ impl<'a> Parser<'a> {
         }
         self.consume(
             TokenKind::Semicolon,
-            "expected ';' after top level declarator",
+            i18n::expected_top_level_semicolon(),
         );
         None
     }
@@ -9832,7 +10599,7 @@ impl<'a> Parser<'a> {
                     if !self.is_name_token() {
                         self.error_at(
                             &self.current.clone(),
-                            "expected identifier in typedef declarator",
+                            i18n::expected_typedef_identifier(),
                         );
                         break;
                     }
@@ -9877,13 +10644,14 @@ impl<'a> Parser<'a> {
             // subscript — without this guard `typedef int T [[deprecated]];`
             // became the array type `int[[deprecated]]`.
             while !self.at_c23_attribute_specifier() && self.match_token(TokenKind::LBracket) {
-                let (size, size_name) = self.parse_array_dimension();
-                self.consume(TokenKind::RBracket, "expected ']'");
+                let (size, size_name, bound) = self.parse_array_bound();
+                self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                 let mut arr = CstType::new(TypePrim::Named);
                 arr.subtype = Some(Box::new(ty));
                 arr.is_array = true;
                 arr.array_size = size;
                 arr.array_size_name = size_name;
+                arr.array_bound = bound.map(Box::new);
                 ty = arr;
             }
             self.add_type_name(&name);
@@ -9928,7 +10696,7 @@ impl<'a> Parser<'a> {
         }
         self.consume(
             TokenKind::Semicolon,
-            "expected ';' after top level declarator",
+            i18n::expected_top_level_semicolon(),
         );
         // A typedef's pinned extent includes its terminating `;` (see
         // `tests/cst_spans.rs`); the declarators were built before it was
@@ -9946,17 +10714,10 @@ impl<'a> Parser<'a> {
         head.map(|b| *b)
     }
 
-    /// Parse an array dimension, with the `[` already consumed and the `]`
-    /// still pending. A plain integer literal keeps the numeric form
-    /// (`int a[65536];`); a name keeps its name (`int a[N];`); **anything
-    /// else** — a constant expression such as `A * B`, `N + 1` or
-    /// `sizeof(T)` — is recorded as its SOURCE TEXT, which codegen emits
-    /// verbatim so the C compiler folds it. The layout engine cannot fold a
-    /// named size and skips it (see `crates/layout`), so nothing silently
-    /// assumes a wrong extent.
-    fn parse_array_dimension(&mut self) -> (i32, Option<String>) {
+    // Clang SemaType.cpp, Sema::BuildArrayType: keep the bound expression for semantic evaluation.
+    fn parse_array_bound(&mut self) -> (i32, Option<String>, Option<CstExpr>) {
         if self.check(TokenKind::RBracket) {
-            return (0, None); // `int a[];`
+            return (0, None, None);
         }
         // C99 6.7.5.2: qualifiers and `static` inside array brackets only
         // exist in a function prototype's parameter declarator; this helper
@@ -9964,10 +10725,10 @@ impl<'a> Parser<'a> {
         // fields, ivars, properties), so report clang's diagnostic and skip
         // the bracket contents instead of failing the expression parse.
         if self.reject_array_declarator_qualifier() {
-            return (0, None);
+            return (0, None, None);
         }
         let start = self.current.start;
-        let _ = self.required_expression(|p| p.parse_assignment());
+        let bound = self.required_expression(|p| p.parse_assignment());
         let end = self.previous.start + self.previous.length;
         let text = if start <= end && end <= self.source.len() {
             self.source[start..end].trim().to_string()
@@ -9975,12 +10736,12 @@ impl<'a> Parser<'a> {
             String::new()
         };
         if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
-            return (text.parse::<i32>().unwrap_or(0), None);
+            return (text.parse::<i32>().unwrap_or(0), None, None);
         }
         if text.is_empty() {
-            return (0, None);
+            return (0, None, None);
         }
-        (0, Some(text))
+        (0, Some(text), bound)
     }
 
     /// Report and swallow a qualifier/`static` where an array declarator
@@ -10048,9 +10809,14 @@ impl<'a> Parser<'a> {
         let mut s = ParamArraySuffix::default();
         let consume_dimension = |p: &mut Self, s: &mut ParamArraySuffix| {
             if !p.check(TokenKind::RBracket) {
-                let (size, name) = p.parse_array_dimension();
+                let start = p.current.start;
+                let (size, name, bound) = p.parse_array_bound();
+                if bound.is_some() {
+                    s.bound_range = Some((start, p.previous.start + p.previous.length));
+                }
                 s.size = size;
                 s.size_name = name;
+                s.bound = bound.map(Box::new);
                 s.has_size = true;
             }
         };
@@ -10077,7 +10843,13 @@ impl<'a> Parser<'a> {
                 s.is_static = true;
                 self.advance();
                 consume_dimension(self, &mut s);
-            } else if self.match_token(TokenKind::Star) {
+            } else if self.check(TokenKind::Star) && {
+                let saved = self.lexer.save_pos();
+                let next = self.lexer.next_token();
+                self.lexer.restore_pos(saved);
+                next.kind == TokenKind::RBracket
+            } {
+                self.advance();
                 s.is_star = true;
             } else {
                 consume_dimension(self, &mut s);
@@ -10088,7 +10860,7 @@ impl<'a> Parser<'a> {
                 self.error_at(&tok, "'static' may not be used without an array size");
             }
         }
-        self.consume(TokenKind::RBracket, "expected ']'");
+        self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
         s
     }
 
@@ -10101,7 +10873,12 @@ impl<'a> Parser<'a> {
             let mut arr = CstType::new(TypePrim::Named);
             arr.is_array = true;
             arr.array_size = s.size;
-            arr.array_size_name = s.size_name.clone();
+            arr.array_size_name = if s.is_star {
+                Some("*".into())
+            } else {
+                s.size_name.clone()
+            };
+            arr.array_bound = s.bound.clone();
             arr.subtype = Some(Box::new(node));
             node = arr;
         }
@@ -10115,6 +10892,7 @@ impl<'a> Parser<'a> {
     /// `int *const restrict`), not the elements. Non-outermost qualifiers are
     /// rejected, as clang does.
     fn parse_proto_array_suffixes(&mut self, base: CstType) -> CstType {
+        let start = self.current.start;
         let mut suffixes = Vec::new();
         while !self.at_c23_attribute_specifier() && self.check(TokenKind::LBracket) {
             suffixes.push(self.parse_param_array_suffix());
@@ -10137,6 +10915,9 @@ impl<'a> Parser<'a> {
             }
         }
         let outer = &suffixes[0];
+        let suffix = self
+            .param_array_fragments(start, &suffixes)
+            .map(|parts| (false, parts));
         if outer.has_quals() {
             // Decay the outermost array to a pointer; the remaining suffix
             // groups describe the pointee (`int a[restrict][3]` is
@@ -10149,10 +10930,91 @@ impl<'a> Parser<'a> {
             ptr.is_restrict = outer.is_restrict;
             ptr.is_atomic = outer.is_atomic;
             ptr.subtype = Some(Box::new(element));
+            ptr.adjusted_param_array_bound = outer.bound.clone();
+            ptr.param_array_suffix = suffix;
             ptr
         } else {
-            Self::build_param_array_chain(&base, &suffixes)
+            let mut array = Self::build_param_array_chain(&base, &suffixes);
+            array.adjusted_param_array_bound = outer.bound.clone();
+            array.param_array_suffix = suffix;
+            array
         }
+    }
+
+    fn param_array_fragments(
+        &self,
+        start: usize,
+        suffixes: &[ParamArraySuffix],
+    ) -> Option<Vec<String>> {
+        let mut cursor = start;
+        let mut fragments = Vec::new();
+        for (bound_start, bound_end) in suffixes.iter().filter_map(|s| s.bound_range) {
+            fragments.push(self.source[cursor..bound_start].to_string());
+            cursor = bound_end;
+        }
+        if fragments.is_empty() {
+            None
+        } else {
+            let end = self.previous.start + self.previous.length;
+            fragments.push(self.source[cursor..end].to_string());
+            Some(fragments)
+        }
+    }
+
+    fn record_inline_type_rewrite(&mut self, spelling: &'static str) {
+        let len = self.previous_text().len();
+        if let Some(rewrites) = &mut self.inline_type_rewrites {
+            rewrites.push((self.previous.start, len, spelling));
+        }
+    }
+
+    fn parsed_tuzo_bool(&mut self) -> bool {
+        match self.previous_text() {
+            "BOOL" => {
+                self.record_inline_type_rewrite("tuzo_BOOL");
+                true
+            }
+            "tuzo_BOOL" => true,
+            _ => false,
+        }
+    }
+
+    fn parse_inline_struct_body(
+        &mut self,
+        is_union: bool,
+    ) -> Option<(Vec<CstDecl>, Vec<InlineTypeRewrite>)> {
+        let outer = self.inline_type_rewrites.replace(Vec::new());
+        let fields = self.parse_struct_body(is_union);
+        let mut rewrites = std::mem::replace(&mut self.inline_type_rewrites, outer).unwrap();
+        rewrites.sort_unstable();
+        rewrites.dedup();
+        if fields.is_some() {
+            if let Some(outer_rewrites) = &mut self.inline_type_rewrites {
+                outer_rewrites.extend_from_slice(&rewrites);
+            }
+        }
+        fields.map(|fields| (fields, rewrites))
+    }
+
+    fn inline_struct_text(
+        &self,
+        start: usize,
+        end: usize,
+        rewrites: &[InlineTypeRewrite],
+    ) -> String {
+        // Preserve the original declarators and attributes, replacing only parsed type tokens.
+        let mut body = String::new();
+        let mut cursor = start;
+        for &(offset, len, spelling) in rewrites {
+            if offset < cursor || offset + len > end {
+                continue;
+            }
+            body.push_str(&self.source[cursor..offset]);
+            body.push_str(spelling);
+            cursor = offset + len;
+        }
+        body.push_str(&self.source[cursor..end]);
+        body
     }
 
     fn parse_struct_body(&mut self, _is_union: bool) -> Option<Vec<CstDecl>> {
@@ -10224,15 +11086,12 @@ impl<'a> Parser<'a> {
                         let mut array_type = CstType::new(TypePrim::Named);
                         array_type.subtype = Some(Box::new(field_type));
                         array_type.is_array = true;
-                        // Shared dimension parser: literal / bare name / any constant
-                        // expression, the last recorded as source text. An expression
-                        // size such as `int c[A * B];` used to fail here because only
-                        // Integer and Identifier tokens were accepted.
-                        let (size, size_name) = self.parse_array_dimension();
+                        let (size, size_name, bound) = self.parse_array_bound();
                         array_type.array_size = size;
                         array_type.array_size_name = size_name;
+                        array_type.array_bound = bound.map(Box::new);
                         field_type = array_type;
-                        self.consume(TokenKind::RBracket, "expected ']'");
+                        self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                     }
                     // Bitfield: `unsigned a : 3;` — the width is REAL C17
                     // 6.7.2.1 semantics, not a downgrade: record it as a
@@ -10329,7 +11188,7 @@ impl<'a> Parser<'a> {
                                 self.advance();
                             }
                             this_type = array_type;
-                            self.consume(TokenKind::RBracket, "expected ']'");
+                            self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
                         }
                         // `struct S { _Alignas(16) int a, b; }` aligns every
                         // declarator, so each comma field repeats the specifier.
@@ -10390,7 +11249,7 @@ impl<'a> Parser<'a> {
             if self.check(TokenKind::Semicolon) {
                 self.advance();
             } else {
-                self.consume(TokenKind::Semicolon, "expected ';' after field");
+                self.consume(TokenKind::Semicolon, i18n::expected_field_semicolon());
             }
             // NOTE: do not skip qualifiers here. A `const` / `volatile` right
             // after the `;` belongs to the NEXT field (`const char *a; const
@@ -10398,7 +11257,7 @@ impl<'a> Parser<'a> {
             // and the vtable's `const char *(*)(…)` members then mismatched
             // their implementations.
         }
-        self.consume(TokenKind::RBrace, "expected '}'");
+        self.consume(TokenKind::RBrace, i18n::expected_token("'}'"));
         Some(fields)
     }
     /// Parse an optional bit-field `: width` suffix. Returns the width as
@@ -10526,7 +11385,7 @@ impl<'a> Parser<'a> {
                     underlying = Some(Box::new(t));
                 }
                 None => {
-                    self.error_at(&type_tok, "expected a type name after ':' in enum");
+                    self.error_at(&type_tok, i18n::expected_enum_underlying_type());
                     while self.current.kind != TokenKind::Semicolon
                         && self.current.kind != TokenKind::Eof
                     {
@@ -10559,7 +11418,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                 }
             }
-            self.consume(TokenKind::Semicolon, "expected ';' after enum");
+            self.consume(TokenKind::Semicolon, i18n::expected_enum_semicolon());
             return Some(CstDecl {
                 kind: CstDeclKind::Enum,
                 line: en_line,
@@ -10586,7 +11445,7 @@ impl<'a> Parser<'a> {
         // An anonymous fixed-underlying enum still needs a body.
         if underlying.is_some() && name.is_none() && !self.check(TokenKind::LBrace) {
             let tok = self.current.clone();
-            self.error_at(&tok, "expected '{' after the enum's underlying type");
+            self.error_at(&tok, i18n::expected_enum_underlying_type_brace());
             while self.current.kind != TokenKind::Semicolon && self.current.kind != TokenKind::Eof {
                 self.advance();
             }
@@ -10598,11 +11457,7 @@ impl<'a> Parser<'a> {
             self.advance();
             let mut next_val: i64 = 0;
             let mut member_std_attributes: Vec<Vec<CstAttributeGroup>> = Vec::new();
-            // Enumerators already assigned (this enum plus every earlier one in
-            // the file): an enumerator value may reference an earlier member of
-            // the SAME enum (`B = A + 1`) or a constant from another enum
-            // (`A = OTHER_ENUM_B`), because C enumerators have file scope.
-            let mut seen: std::collections::HashMap<String, Option<i64>> = self.enum_consts.clone();
+            let namespace = self.enum_namespace.clone();
             while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
                 if self.current.kind == TokenKind::Identifier
                     || (self.current.kind == TokenKind::Keyword
@@ -10620,6 +11475,7 @@ impl<'a> Parser<'a> {
                     // the same enumerator suffix position (`A [[deprecated]]`).
                     self.parse_attributes();
                     let enumerator_std_attrs = self.parse_c23_attribute_specifiers();
+                    let previous_member = members.last().cloned();
                     members.push(mname.clone());
                     member_std_attributes.push(enumerator_std_attrs);
                     // Value: folded when the parser can compute it, kept as the
@@ -10642,7 +11498,7 @@ impl<'a> Parser<'a> {
                         // to A=1, B=2, C=3 with no diagnostic at all.
                         let val_token = self.current.clone();
                         match self.parse_conditional() {
-                            Some(e) => match Self::fold_enum_const(&e, &seen) {
+                            Some(e) => match self.fold_enum_const(&e, &self.enum_consts) {
                                 Folded::Value(v) => next_val = v,
                                 Folded::Opaque => {
                                     opaque = true;
@@ -10658,10 +11514,50 @@ impl<'a> Parser<'a> {
                                 "enumerator value is not an integer constant expression",
                             ),
                         }
+                    } else if self.c23 && self.tuir_constexpr_enums {
+                        if let Some(previous) = previous_member.filter(|name| {
+                            self.lookup_enum_constant(name, &self.enum_consts) == Some(None)
+                        }) {
+                            let token = &self.previous;
+                            let expression = |kind, data| CstExpr {
+                                kind,
+                                expr_type: None,
+                                data,
+                                line: token.line,
+                                col: token.column,
+                                end_line: token.end_line,
+                                end_col: token.end_col,
+                            };
+                            value_expr = Some(expression(
+                                CstExprKind::Binary,
+                                CstExprData::Binary {
+                                    op: 4,
+                                    left: Box::new(expression(
+                                        CstExprKind::Ident,
+                                        CstExprData::Ident(previous),
+                                    )),
+                                    right: Box::new(expression(
+                                        CstExprKind::Integer,
+                                        CstExprData::Integer(1),
+                                    )),
+                                },
+                            ));
+                            opaque = true;
+                        }
                     }
-                    seen.insert(mname.clone(), if opaque { None } else { Some(next_val) });
-                    self.enum_consts
-                        .insert(mname, if opaque { None } else { Some(next_val) });
+                    let value = if opaque { None } else { Some(next_val) };
+                    if let Some(locals) = self.local_enum_consts.last_mut() {
+                        locals.insert(mname, value);
+                    } else if namespace.is_empty() {
+                        self.enum_consts.insert(mname, value);
+                    } else {
+                        if let Some(tag) = &name {
+                            self.enum_consts
+                                .insert(format!("{namespace}::{tag}::{mname}"), value);
+                        }
+                        self.enum_consts
+                            .insert(format!("{namespace}::{mname}"), value);
+                    }
                     values.push(value_expr.unwrap_or_else(|| CstExpr {
                         kind: CstExprKind::Integer,
                         expr_type: None,
@@ -10684,7 +11580,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RBrace, "expected '}'");
+            self.consume(TokenKind::RBrace, i18n::expected_token("'}'"));
             // Do NOT consume `;` here — `typedef enum {...} Alias;` flow needs
             // to read the trailing alias identifier first (handled by caller
             // `parse_typedef`). For a bare `enum Foo {...};` decl, the caller
@@ -10722,7 +11618,7 @@ impl<'a> Parser<'a> {
         self.advance(); // consume @interface
 
         if !self.match_name() {
-            self.error("expected class name after @interface");
+            self.error(i18n::expected_interface_name());
             return None;
         }
         let mut name = self.previous_text().to_string();
@@ -10732,7 +11628,7 @@ impl<'a> Parser<'a> {
             if self.match_name() {
                 name.push_str(self.previous_text());
             } else {
-                self.error("expected identifier after '::'");
+                self.error(i18n::expected_qualified_identifier());
                 return None;
             }
         }
@@ -10764,7 +11660,7 @@ impl<'a> Parser<'a> {
                 }
                 self.advance();
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             category_name = if cat.is_empty() { None } else { Some(cat) };
         }
 
@@ -10809,7 +11705,7 @@ impl<'a> Parser<'a> {
                         // `id<P>` and bare `P` are equivalent); each protocol
                         // in the conjunction becomes its own bound entry.
                         self.advance();
-                        self.consume(TokenKind::Less, "expected '<'");
+                        self.consume(TokenKind::Less, i18n::expected_token("'<'"));
                         while self.current.kind == TokenKind::Identifier {
                             let bound = self.current_text().to_string();
                             self.advance();
@@ -10820,7 +11716,7 @@ impl<'a> Parser<'a> {
                                 break;
                             }
                         }
-                        self.consume(TokenKind::Greater, "expected '>'");
+                        self.consume(TokenKind::Greater, i18n::expected_token("'>'"));
                     } else if self.current.kind == TokenKind::Identifier {
                         // Bare protocol name, or class-pointer spelling
                         // `NSObject *` — the `*` is stripped; storage is
@@ -10837,7 +11733,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::Greater, "expected '>'");
+            self.consume(TokenKind::Greater, i18n::expected_token("'>'"));
             // Protocol names come from `@protocol` (add_type_name); type-param
             // names ALSO end up in type_names once their class finishes parsing
             // (below), so `@interface B<T>` after `@interface A<T>` would see
@@ -10894,184 +11790,18 @@ impl<'a> Parser<'a> {
             }
         }
 
-        // Ivars: { ... }
-        let mut ivars = Vec::new();
-        if self.match_token(TokenKind::LBrace) {
-            while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
-                // ivar qualifiers: @public, @protected, @private, @package
-                if self.match_keyword(KeywordKind::AtPublic)
-                    || self.match_keyword(KeywordKind::AtProtected)
-                    || self.match_keyword(KeywordKind::AtPrivate)
-                    || self.match_keyword(KeywordKind::AtPackage)
-                {
-                    continue;
-                }
-                self.match_keyword(KeywordKind::Extension); // __extension__ prefix
-                                                            // ivar attribute parens: `@public (weak) DirectoryNode *_parent;`
-                                                            // Parse the qualifier list to detect `weak`.
-                let mut is_weak = false;
-                if self.match_token(TokenKind::LParen) {
-                    while !self.check(TokenKind::RParen) && !self.check(TokenKind::Eof) {
-                        if (self.current.kind == TokenKind::Identifier
-                            || self.current.kind == TokenKind::Keyword)
-                            && self.current_text() == "weak"
-                        {
-                            is_weak = true;
-                        }
-                        self.advance();
-                    }
-                    self.consume(TokenKind::RParen, "expected ')'");
-                }
-                // IBOutlet qualifier
-                let iboutlet = false;
-                // C23 attribute specifiers and alignment specifiers may lead an
-                // ivar declaration just as they lead a struct member:
-                // `[[maybe_unused]] int tagged;`, `alignas(16) int x;`.
-                // They ride on every declarator of the declaration.
-                let mut leading_attrs = Vec::new();
-                let mut leading_std_attrs = Vec::new();
-                loop {
-                    let before = self.current.start;
-                    while self.check_keyword(KeywordKind::Alignas) {
-                        self.parse_alignas_specifier();
-                    }
-                    leading_attrs.extend(self.parse_attributes());
-                    leading_std_attrs.extend(self.parse_c23_attribute_specifiers());
-                    if self.current.start == before {
-                        break;
-                    }
-                }
-                let saved_ivar = self.ivar_position;
-                self.ivar_position = true;
-                // Diagnostic anchor for THIS ivar: the type token, not the
-                // `@interface` line. Using the class header position made every
-                // ivar diagnostic'`s caret drift up to the opening `{`.
-                let (iv_line, iv_col) = (self.current.line, self.current.column);
-                let ivar_type = self.parse_type_annotated();
-                self.ivar_position = saved_ivar;
-                let pending_alignas = std::mem::take(&mut self.pending_alignas);
-                let mut ivar_attrs = leading_attrs;
-                for (a, _) in &pending_alignas {
-                    if a != "aligned(0)" {
-                        ivar_attrs.push(a.clone());
-                    }
-                }
-                if !pending_alignas.is_empty() {
-                    ivar_attrs.push("__tuzo_alignas".into());
-                }
-                if let Some(ivar_type) = ivar_type {
-                    // Block / function-pointer ivars carry their name INSIDE
-                    // the declarator — `void (^_body)(void);`,
-                    // `int (*cb)(int);` — so no separate name token follows
-                    // the type, and the `match_name` loop below registered
-                    // nothing (probe-verified: `_body` vanished from the ivar
-                    // table and every use failed "undeclared identifier").
-                    if (ivar_type.is_block || ivar_type.is_fn_ptr) && ivar_type.block_name.is_some()
-                    {
-                        let bname = ivar_type.block_name.clone().unwrap_or_default();
-                        let initializer = if self.match_token(TokenKind::Assign) {
-                            self.required_expression(|p| p.parse_assignment())
-                                .map(Box::new)
-                        } else {
-                            None
-                        };
-                        ivars.push(CstDecl {
-                            kind: CstDeclKind::Ivar,
-                            line: iv_line,
-                            column: iv_col,
-                            name: Some(bname),
-                            next: None,
-                            data: CstDeclData::Ivar {
-                                ivar_type: Some(Box::new(ivar_type.clone())),
-                                name_span: None,
-                                iboutlet,
-                                is_weak,
-                                initializer,
-                            },
-                            attributes: ivar_attrs.clone(),
-                            std_attributes: leading_std_attrs.clone(),
-
-                            end_line: self.previous.end_line,
-                            end_column: self.previous.end_col,
-                        });
-                        // No consume here: the trailing `;` is consumed by the
-                        // zero-progress guard below, exactly like every other
-                        // ivar declaration.
-                    } else {
-                        while self.match_name() {
-                            let ivar_name = self.previous_text().to_string();
-                            let ivar_name_span = self.previous_token_span();
-                            let mut final_type = ivar_type.clone();
-                            // Array suffix: name[size1][size2]... — loop + the shared
-                            // `parse_array_dimension`, exactly like struct fields and local
-                            // declarations. The hand-rolled single-dimension version that
-                            // used to live here accepted only an integer literal or a bare
-                            // identifier, so two shapes of LEGAL C failed to parse:
-                            //   `int a[10][10];`      → "expected ';' after ivar" at the 2nd `[`
-                            //   `int a[(4 * 2 + 1)];` → "expected ']'" at the first `[`
-                            // A symbolic size still keeps its name (`array_size_name`), so
-                            // codegen emits `T[MAX_CHILDREN]` rather than a flexible `T[]`.
-                            while self.match_token(TokenKind::LBracket) {
-                                let mut arr_type = CstType::new(TypePrim::Named);
-                                arr_type.subtype = Some(Box::new(final_type));
-                                arr_type.is_array = true;
-                                let (size, size_name) = self.parse_array_dimension();
-                                arr_type.array_size = size;
-                                arr_type.array_size_name = size_name;
-                                final_type = arr_type;
-                                self.consume(TokenKind::RBracket, "expected ']'");
-                            }
-                            let initializer = if self.match_token(TokenKind::Assign) {
-                                self.required_expression(|p| p.parse_assignment())
-                                    .map(Box::new)
-                            } else {
-                                None
-                            };
-                            ivars.push(CstDecl {
-                                kind: CstDeclKind::Ivar,
-                                line: iv_line,
-                                column: iv_col,
-                                name: Some(ivar_name),
-                                next: None,
-                                data: CstDeclData::Ivar {
-                                    ivar_type: Some(Box::new(final_type)),
-                                    name_span: ivar_name_span,
-                                    iboutlet,
-                                    is_weak,
-                                    initializer,
-                                },
-                                attributes: ivar_attrs.clone(),
-                                std_attributes: leading_std_attrs.clone(),
-
-                                end_line: self.previous.end_line,
-                                end_column: self.previous.end_col,
-                            });
-                            if !self.match_token(TokenKind::Comma) {
-                                break;
-                            }
-                        }
-                    }
-                }
-                // Zero-progress guard: a failed consume leaves the current
-                // token in place; without this the ivar loop spins forever on
-                // any unparseable declaration (observed with
-                // `void (^ *b)(void);` before the block-pointer fix).
-                let before = self.current.start;
-                self.consume(TokenKind::Semicolon, "expected ';' after ivar");
-                if self.current.start == before
-                    && !self.check(TokenKind::RBrace)
-                    && !self.check(TokenKind::Eof)
-                {
-                    self.advance();
-                }
-            }
-            self.consume(TokenKind::RBrace, "expected '}'");
-        }
+        let ivars = self.parse_ivar_block();
 
         // Properties and methods
         let mut properties = Vec::new();
         let mut methods = Vec::new();
-        while !self.match_keyword(KeywordKind::AtEnd) && !self.check(TokenKind::Eof) {
+        while !self.match_block_end(
+            KeywordKind::AtEnd,
+            &name,
+            category_name.as_deref(),
+            &type_params,
+        ) && !self.check(TokenKind::Eof)
+        {
             if self.current.kind == TokenKind::Keyword
                 && self.current.keyword == KeywordKind::Pragma
             {
@@ -11120,7 +11850,7 @@ impl<'a> Parser<'a> {
                                 | KeywordKind::AtPrivate
                                 | KeywordKind::AtDefs
                                 | KeywordKind::AtNamespace
-                                | KeywordKind::AtEndNamespace
+                                | KeywordKind::AtEndNs
                                 | KeywordKind::AtUsing
                                 | KeywordKind::Self_
                                 | KeywordKind::Super
@@ -11176,7 +11906,7 @@ impl<'a> Parser<'a> {
                 }
                 self.consume(
                     TokenKind::Semicolon,
-                    "expected ';' after @synthesize/@dynamic",
+                    i18n::expected_property_directive_semicolon(),
                 );
             } else if self.current.kind == TokenKind::Keyword
                 && (self.current.keyword == KeywordKind::AtPublic
@@ -11197,7 +11927,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                     continue;
                 }
-                if let Some(method) = self.parse_method() {
+                if let Some(method) = self.parse_method(false, category_name.is_none()) {
                     methods.push(method);
                 } else {
                     self.advance();
@@ -11242,6 +11972,186 @@ impl<'a> Parser<'a> {
         })
     }
 
+    fn parse_ivar_block(&mut self) -> Vec<CstDecl> {
+        let mut ivars = Vec::new();
+        if self.match_token(TokenKind::LBrace) {
+            while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
+                // ivar qualifiers: @public, @protected, @private, @package
+                if self.match_keyword(KeywordKind::AtPublic)
+                    || self.match_keyword(KeywordKind::AtProtected)
+                    || self.match_keyword(KeywordKind::AtPrivate)
+                    || self.match_keyword(KeywordKind::AtPackage)
+                {
+                    continue;
+                }
+                self.match_keyword(KeywordKind::Extension); // __extension__ prefix
+                                                            // ivar attribute parens: `@public (weak) DirectoryNode *_parent;`
+                                                            // Parse the qualifier list to detect `weak`.
+                let mut is_weak = false;
+                if self.match_token(TokenKind::LParen) {
+                    while !self.check(TokenKind::RParen) && !self.check(TokenKind::Eof) {
+                        if (self.current.kind == TokenKind::Identifier
+                            || self.current.kind == TokenKind::Keyword)
+                            && self.current_text() == "weak"
+                        {
+                            is_weak = true;
+                        }
+                        self.advance();
+                    }
+                    self.consume(TokenKind::RParen, i18n::expected_token("')'"));
+                }
+                // IBOutlet qualifier
+                let iboutlet = false;
+                // C23 attribute specifiers and alignment specifiers may lead an
+                // ivar declaration just as they lead a struct member:
+                // `[[maybe_unused]] int tagged;`, `alignas(16) int x;`.
+                // They ride on every declarator of the declaration.
+                let mut leading_attrs = Vec::new();
+                let mut leading_std_attrs = Vec::new();
+                loop {
+                    let before = self.current.start;
+                    while self.check_keyword(KeywordKind::Alignas) {
+                        self.parse_alignas_specifier();
+                    }
+                    leading_attrs.extend(self.parse_attributes());
+                    leading_std_attrs.extend(self.parse_c23_attribute_specifiers());
+                    if self.current.start == before {
+                        break;
+                    }
+                }
+                let saved_ivar = self.ivar_position;
+                self.ivar_position = true;
+                // Diagnostic anchor for THIS ivar: the type token, not the
+                // `@interface` line. Using the class header position made every
+                // ivar diagnostic'`s caret drift up to the opening `{`.
+                let (iv_line, iv_col) = (self.current.line, self.current.column);
+                let ivar_type = if !self.pure_c && self.match_keyword(KeywordKind::Auto) {
+                    let mut ty = CstType::new(TypePrim::Named);
+                    ty.name = Some("auto".into());
+                    Some(ty)
+                } else {
+                    self.parse_type_annotated()
+                };
+                self.ivar_position = saved_ivar;
+                let pending_alignas = std::mem::take(&mut self.pending_alignas);
+                let mut ivar_attrs = leading_attrs;
+                for (a, _) in &pending_alignas {
+                    if a != "aligned(0)" {
+                        ivar_attrs.push(a.clone());
+                    }
+                }
+                if !pending_alignas.is_empty() {
+                    ivar_attrs.push("__tuzo_alignas".into());
+                }
+                if let Some(ivar_type) = ivar_type {
+                    // Clang SemaType.cpp, handleObjCOwnershipTypeAttr: ownership qualifies the retainable object pointer.
+                    let is_weak = is_weak
+                        || std::iter::successors(Some(&ivar_type), |ty| {
+                            ty.is_pointer.then_some(ty.subtype.as_deref()).flatten()
+                        })
+                        .any(|ty| ty.is_weak_qual);
+                    // Block / function-pointer ivars carry their name INSIDE
+                    // the declarator — `void (^_body)(void);`,
+                    // `int (*cb)(int);` — so no separate name token follows
+                    // the type, and the `match_name` loop below registered
+                    // nothing (probe-verified: `_body` vanished from the ivar
+                    // table and every use failed "undeclared identifier").
+                    if (ivar_type.is_block || ivar_type.is_fn_ptr) && ivar_type.block_name.is_some()
+                    {
+                        let bname = ivar_type.block_name.clone().unwrap_or_default();
+                        let initializer = if self.match_token(TokenKind::Assign) {
+                            self.required_expression(|p| p.parse_assignment())
+                                .map(Box::new)
+                        } else {
+                            None
+                        };
+                        ivars.push(CstDecl {
+                            kind: CstDeclKind::Ivar,
+                            line: iv_line,
+                            column: iv_col,
+                            name: Some(bname),
+                            next: None,
+                            data: CstDeclData::Ivar {
+                                ivar_type: Some(Box::new(ivar_type.clone())),
+                                name_span: None,
+                                iboutlet,
+                                is_weak,
+                                initializer,
+                            },
+                            attributes: ivar_attrs.clone(),
+                            std_attributes: leading_std_attrs.clone(),
+
+                            end_line: self.previous.end_line,
+                            end_column: self.previous.end_col,
+                        });
+                        // No consume here: the trailing `;` is consumed by the
+                        // zero-progress guard below, exactly like every other
+                        // ivar declaration.
+                    } else {
+                        while self.match_name() {
+                            let ivar_name = self.previous_text().to_string();
+                            let ivar_name_span = self.previous_token_span();
+                            let mut final_type = ivar_type.clone();
+                            while self.match_token(TokenKind::LBracket) {
+                                let mut arr_type = CstType::new(TypePrim::Named);
+                                arr_type.subtype = Some(Box::new(final_type));
+                                arr_type.is_array = true;
+                                let (size, size_name, bound) = self.parse_array_bound();
+                                arr_type.array_size = size;
+                                arr_type.array_size_name = size_name;
+                                arr_type.array_bound = bound.map(Box::new);
+                                final_type = arr_type;
+                                self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
+                            }
+                            let initializer = if self.match_token(TokenKind::Assign) {
+                                self.required_expression(|p| p.parse_assignment())
+                                    .map(Box::new)
+                            } else {
+                                None
+                            };
+                            ivars.push(CstDecl {
+                                kind: CstDeclKind::Ivar,
+                                line: iv_line,
+                                column: iv_col,
+                                name: Some(ivar_name),
+                                next: None,
+                                data: CstDeclData::Ivar {
+                                    ivar_type: Some(Box::new(final_type)),
+                                    name_span: ivar_name_span,
+                                    iboutlet,
+                                    is_weak,
+                                    initializer,
+                                },
+                                attributes: ivar_attrs.clone(),
+                                std_attributes: leading_std_attrs.clone(),
+
+                                end_line: self.previous.end_line,
+                                end_column: self.previous.end_col,
+                            });
+                            if !self.match_token(TokenKind::Comma) {
+                                break;
+                            }
+                        }
+                    }
+                }
+                // Zero-progress guard: a failed consume leaves the current
+                // token in place; without this the ivar loop spins forever on
+                // any unparseable declaration (observed with
+                // `void (^ *b)(void);` before the block-pointer fix).
+                let before = self.current.start;
+                self.consume(TokenKind::Semicolon, i18n::expected_ivar_semicolon());
+                if self.current.start == before
+                    && !self.check(TokenKind::RBrace)
+                    && !self.check(TokenKind::Eof)
+                {
+                    self.advance();
+                }
+            }
+            self.consume(TokenKind::RBrace, i18n::expected_token("'}'"));
+        }
+        ivars
+    }
+
     fn parse_class_implementation(&mut self) -> Option<CstDecl> {
         let (cp_line, cp_col) = (self.current.line, self.current.column);
         self.advance(); // consume @implementation
@@ -11249,10 +12159,43 @@ impl<'a> Parser<'a> {
         let name = match self.parse_qualified_name_with_keywords() {
             Some(n) if !n.is_empty() => n,
             _ => {
-                self.error("expected class name after @implementation");
+                self.error(i18n::expected_implementation_name());
                 return None;
             }
         };
+
+        let mut type_params = Vec::new();
+        if self.check(TokenKind::Less) {
+            let suffix = &self.source[self.current.start + self.current.length..];
+            let mut lexer = Lexer::new(suffix);
+            loop {
+                let param = lexer.next_token();
+                if param.kind != TokenKind::Identifier {
+                    type_params.clear();
+                    break;
+                }
+                type_params.push(suffix[param.start..param.start + param.length].to_owned());
+                match lexer.next_token().kind {
+                    TokenKind::Greater => break,
+                    TokenKind::Comma => continue,
+                    _ => {
+                        type_params.clear();
+                        break;
+                    }
+                }
+            }
+        }
+
+        if !type_params.is_empty() {
+            self.advance();
+            for _ in &type_params {
+                self.advance();
+                if !self.match_token(TokenKind::Comma) {
+                    self.consume(TokenKind::Greater, i18n::expected_type_parameters_close());
+                    break;
+                }
+            }
+        }
 
         // Check for category: @implementation ClassName (CategoryName)
         let mut category_name = None;
@@ -11278,7 +12221,7 @@ impl<'a> Parser<'a> {
                 }
                 self.advance();
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             category_name = if cat.is_empty() { None } else { Some(cat) };
         }
 
@@ -11294,7 +12237,19 @@ impl<'a> Parser<'a> {
                 superclass = self.parse_qualified_name();
             }
         }
-        while !self.match_keyword(KeywordKind::AtEnd) && !self.check(TokenKind::Eof) {
+        // Clang ParseObjc.cpp, ParseObjCClassInstanceVariables: both class forms share ivar parsing.
+        let ivars = if category_name.is_none() {
+            self.parse_ivar_block()
+        } else {
+            Vec::new()
+        };
+        while !self.match_block_end(
+            KeywordKind::AtEnd,
+            &name,
+            category_name.as_deref(),
+            &type_params,
+        ) && !self.check(TokenKind::Eof)
+        {
             if self.current.kind == TokenKind::Keyword
                 && self.current.keyword == KeywordKind::Pragma
             {
@@ -11338,7 +12293,7 @@ impl<'a> Parser<'a> {
             // try parse_method first to avoid confusing method return types
             // (like int, void, BOOL) with declaration starts.
             if self.current.kind == TokenKind::Plus || self.current.kind == TokenKind::Minus {
-                if let Some(method) = self.parse_method() {
+                if let Some(method) = self.parse_method(category_name.is_none(), false) {
                     methods.push(method);
                     continue;
                 }
@@ -11348,7 +12303,7 @@ impl<'a> Parser<'a> {
                     continue;
                 }
             }
-            if let Some(method) = self.parse_method() {
+            if let Some(method) = self.parse_method(false, false) {
                 methods.push(method);
             } else {
                 // Skip to next @end or method
@@ -11377,7 +12332,7 @@ impl<'a> Parser<'a> {
                 protocols: Vec::new(),
                 type_params: Vec::new(),
                 type_bounds: Vec::new(),
-                ivars: Vec::new(),
+                ivars,
                 properties: Vec::new(),
                 methods,
                 impl_vars,
@@ -11431,13 +12386,13 @@ impl<'a> Parser<'a> {
                     attr_nulls = self.nullability_prefix();
                     self.advance();
                 } else if self.match_keyword(KeywordKind::AtGetter) {
-                    self.consume(TokenKind::Assign, "expected '='");
+                    self.consume(TokenKind::Assign, i18n::expected_assign());
                     if self.current.kind == TokenKind::Identifier {
                         getter = Some(self.current_text().to_string());
                         self.advance();
                     }
                 } else if self.match_keyword(KeywordKind::AtSetter) {
-                    self.consume(TokenKind::Assign, "expected '='");
+                    self.consume(TokenKind::Assign, i18n::expected_assign());
                     if self.current.kind == TokenKind::Identifier {
                         let s = self.current_text().to_string();
                         self.advance();
@@ -11453,7 +12408,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
         }
 
         let mut prop_type = self.parse_type_full();
@@ -11479,11 +12434,12 @@ impl<'a> Parser<'a> {
                     arr_type.subtype = Some(Box::new(pt.clone()));
                 }
                 arr_type.is_array = true;
-                let (size, size_name) = self.parse_array_dimension();
+                let (size, size_name, bound) = self.parse_array_bound();
                 arr_type.array_size = size;
                 arr_type.array_size_name = size_name;
+                arr_type.array_bound = bound.map(Box::new);
                 prop_type = Some(arr_type);
-                self.consume(TokenKind::RBracket, "expected ']'");
+                self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
             }
             // Check for comma-separated names
             if self.match_token(TokenKind::Comma) {
@@ -11546,13 +12502,13 @@ impl<'a> Parser<'a> {
                 }
                 self.consume(
                     TokenKind::Semicolon,
-                    "expected ';' at end of declaration list",
+                    i18n::expected_declaration_list_semicolon(),
                 );
                 return Some(head);
             }
             self.consume(
                 TokenKind::Semicolon,
-                "expected ';' at end of declaration list",
+                i18n::expected_declaration_list_semicolon(),
             );
             return Some(CstDecl {
                 kind: CstDeclKind::Property,
@@ -11581,12 +12537,12 @@ impl<'a> Parser<'a> {
         }
         self.consume(
             TokenKind::Semicolon,
-            "expected ';' at end of declaration list",
+            i18n::expected_declaration_list_semicolon(),
         );
         None
     }
 
-    fn parse_method(&mut self) -> Option<CstDecl> {
+    fn parse_method(&mut self, allow_direct: bool, allow_final: bool) -> Option<CstDecl> {
         let (m_line, m_col) = (self.current.line, self.current.column);
         let is_class_method = if self.match_token(TokenKind::Plus) {
             true
@@ -11600,13 +12556,42 @@ impl<'a> Parser<'a> {
         // `async` identifier followed by `NPTask` is the async return-type
         // modifier (docs/plans/async_nptask_plan.md), not part of the type.
         let mut async_modifier = false;
+        let mut is_final = false;
         let return_type = if self.match_token(TokenKind::LParen) {
-            async_modifier = self.at_async_modifier();
-            if async_modifier {
-                self.advance();
+            loop {
+                if !is_final
+                    && self.current.kind == TokenKind::Identifier
+                    && self.current_text() == "final"
+                {
+                    let saved = self.lexer.save_pos();
+                    let next = self.lexer.next_token();
+                    self.lexer.restore_pos(saved);
+                    if matches!(next.kind, TokenKind::RParen | TokenKind::Star) {
+                        break;
+                    }
+                    is_final = true;
+                    self.advance();
+                } else if !async_modifier && self.at_async_modifier() {
+                    async_modifier = true;
+                    self.advance();
+                } else {
+                    break;
+                }
             }
-            let rt = self.parse_type_annotated();
-            self.consume(TokenKind::RParen, "expected ')'");
+            let rt = if self.match_keyword(KeywordKind::Auto) {
+                if self.pure_c {
+                    self.error_at(
+                        &self.previous.clone(),
+                        "method return inference requires Tuzo mode",
+                    );
+                }
+                let mut t = CstType::new(TypePrim::Named);
+                t.name = Some("auto".into());
+                Some(t)
+            } else {
+                self.parse_type_annotated()
+            };
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
             if async_modifier {
                 match rt {
                     Some(t) => Some(t),
@@ -11688,6 +12673,7 @@ impl<'a> Parser<'a> {
                     par_type: None,
                     name: None,
                     external_name: Some(sel_part),
+                    is_register: false,
                     attributes: Vec::new(),
                     std_attributes: Vec::new(),
                     next: None,
@@ -11695,7 +12681,7 @@ impl<'a> Parser<'a> {
                 // Type name (optional)
                 if self.match_token(TokenKind::LParen) {
                     p.par_type = self.parse_type_annotated().map(Box::new);
-                    self.consume(TokenKind::RParen, "expected ')'");
+                    self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                 } else {
                     p.par_type = self.parse_type_annotated().map(Box::new);
                 }
@@ -11789,13 +12775,14 @@ impl<'a> Parser<'a> {
                                 par_type: None,
                                 name: None,
                                 external_name: Some(next_part),
+                                is_register: false,
                                 attributes: Vec::new(),
                                 std_attributes: Vec::new(),
                                 next: None,
                             };
                             if self.match_token(TokenKind::LParen) {
                                 next_p.par_type = self.parse_type_annotated().map(Box::new);
-                                self.consume(TokenKind::RParen, "expected ')'");
+                                self.consume(TokenKind::RParen, i18n::expected_token("')'"));
                             } else {
                                 next_p.par_type = self.parse_type_annotated().map(Box::new);
                             }
@@ -11839,6 +12826,7 @@ impl<'a> Parser<'a> {
                         par_type: Some(Box::new(ptype)),
                         name: if pname.is_empty() { None } else { Some(pname) },
                         external_name: None,
+                        is_register: false,
                         attributes: Vec::new(),
                         std_attributes: Vec::new(),
                         next: None,
@@ -11849,7 +12837,7 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            self.consume(TokenKind::RParen, "expected ')'");
+            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
         }
 
         // Trailing declaration annotation: bare `throws` / `throws(T *)` before
@@ -11874,13 +12862,13 @@ impl<'a> Parser<'a> {
             self.advance(); // consume the token for error recovery
             if self.match_token(TokenKind::LParen) {
                 let _ = self.parse_type_full();
-                self.consume(TokenKind::RParen, "expected ')' after throws(...)");
+                self.consume(TokenKind::RParen, i18n::expected_throws_close());
             }
         } else if self.current.kind == TokenKind::Identifier && self.current_text() == "throws" {
             self.advance(); // consume the soft keyword
             if self.match_token(TokenKind::LParen) {
                 throws = self.parse_type_full().map(Box::new);
-                self.consume(TokenKind::RParen, "expected ')' after throws(...)");
+                self.consume(TokenKind::RParen, i18n::expected_throws_close());
             } else {
                 // Bare `throws` — "declared to throw, type unstated". Encoded
                 // as a void-typed annotation so it stays distinguishable from
@@ -11889,10 +12877,26 @@ impl<'a> Parser<'a> {
                 throws = Some(Box::new(CstType::new(TypePrim::Void)));
             }
             if !self.check(TokenKind::LBrace) && !self.check(TokenKind::Semicolon) {
-                self.error("expected '('type')' or ';' after throws");
+                self.error(i18n::expected_throws_type_or_semicolon());
             }
         } else if self.match_keyword(KeywordKind::AtThrow) {
             self.error("@throw is a statement (it raises an exception inside a body); use 'throws' or 'throws(<type>)' to annotate this declaration");
+        }
+
+        let direct = self.current.kind == TokenKind::Identifier && self.current_text() == "direct";
+        if direct {
+            self.advance();
+            if !allow_direct || is_class_method || !self.check(TokenKind::LBrace) {
+                self.error("'direct' requires an instance method definition in a non-category @implementation");
+            }
+        }
+
+        if self.current.kind == TokenKind::Identifier && self.current_text() == "final" {
+            self.error("write 'final' inside the method return-type parentheses");
+            self.advance();
+        }
+        if is_final && (!allow_final || direct || !self.check(TokenKind::Semicolon)) {
+            self.error("'final' requires a method declaration in a non-category @interface");
         }
 
         // Body
@@ -11901,7 +12905,7 @@ impl<'a> Parser<'a> {
         } else {
             self.consume(
                 TokenKind::Semicolon,
-                "expected ';' after method declaration",
+                i18n::expected_method_semicolon(),
             );
             None
         };
@@ -11928,7 +12932,13 @@ impl<'a> Parser<'a> {
                 throws,
                 async_marker,
             },
-            attributes: Vec::new(),
+            attributes: if direct {
+                vec!["__tuzo_direct".into()]
+            } else if is_final {
+                vec!["__tuzo_final".into()]
+            } else {
+                Vec::new()
+            },
             std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
@@ -11940,7 +12950,7 @@ impl<'a> Parser<'a> {
         let (pr_line, pr_col) = (self.current.line, self.current.column);
         self.advance(); // consume @protocol
         if !self.match_name() {
-            self.error("expected protocol name");
+            self.error(i18n::expected_protocol_name());
             return None;
         }
         let name = self.previous_text().to_string();
@@ -11966,7 +12976,9 @@ impl<'a> Parser<'a> {
 
         let mut methods = Vec::new();
         let mut is_optional = false;
-        while !self.match_keyword(KeywordKind::AtEnd) && !self.check(TokenKind::Eof) {
+        while !self.match_block_end(KeywordKind::AtEnd, &name, None, &[])
+            && !self.check(TokenKind::Eof)
+        {
             if self.match_keyword(KeywordKind::AtOptional) {
                 is_optional = true;
                 continue;
@@ -11975,7 +12987,7 @@ impl<'a> Parser<'a> {
                 is_optional = false;
                 continue;
             }
-            if let Some(method) = self.parse_method() {
+            if let Some(method) = self.parse_method(false, false) {
                 methods.push(method);
             } else {
                 self.advance();
@@ -12008,7 +13020,7 @@ impl<'a> Parser<'a> {
         let mut names = Vec::new();
         // Names may be namespace-qualified — `@class Net::Remote;` declares
         // `Remote` in namespace `Net`, exactly like a bare `@class Remote;`
-        // written inside `@namespace Net … @endnamespace`.
+        // written inside `@namespace Net … @endns`.
         while self.current.kind == TokenKind::Identifier || self.current.kind == TokenKind::Keyword
         {
             match self.parse_qualified_name() {
@@ -12019,7 +13031,7 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
-        self.consume(TokenKind::Semicolon, "expected ';' after @class");
+        self.consume(TokenKind::Semicolon, i18n::expected_class_semicolon());
         for n in &names {
             self.add_type_name(n);
         }
@@ -12038,27 +13050,119 @@ impl<'a> Parser<'a> {
         })
     }
 
+    fn parse_module_name(&mut self, directive: &Token) -> Option<String> {
+        let mut parts = Vec::new();
+        if self.current.kind != TokenKind::Identifier {
+            self.error_at(directive, i18n::expected_module_name());
+        } else {
+            parts.push(self.current_text().to_string());
+            self.advance();
+            loop {
+                if self.match_token(TokenKind::Dot) {
+                    if self.current.kind != TokenKind::Identifier {
+                        self.error(i18n::expected_module_component());
+                        break;
+                    }
+                    parts.push(self.current_text().to_string());
+                    self.advance();
+                    continue;
+                }
+                if self.match_token(TokenKind::ColonColon) {
+                    self.error("module names use '.' separators, not '::'");
+                    while self.current.kind == TokenKind::Identifier {
+                        self.advance();
+                        if !self.match_token(TokenKind::ColonColon) {
+                            break;
+                        }
+                    }
+                }
+                break;
+            }
+        }
+        self.consume(TokenKind::Semicolon, i18n::expected_module_semicolon());
+        if parts.is_empty() {
+            None
+        } else {
+            Some(parts.join("."))
+        }
+    }
+
+    fn parse_module_directive(&mut self) {
+        let directive = self.current.clone();
+        let is_module = directive.keyword == KeywordKind::AtModule;
+        self.advance();
+        let name = self.parse_module_name(&directive);
+        if self.namespace_depth != 0 || self.block_depth != 0 || self.linkage_depth != 0 {
+            self.error_at(
+                &directive,
+                "module directives are only allowed at file scope",
+            );
+            return;
+        }
+        if is_module {
+            if !self.is_primary_file(directive.line)
+                || self
+                    .primary_filename
+                    .as_ref()
+                    .is_some_and(|file| !file.ends_with(".tuzom"))
+            {
+                self.error_at(&directive, "'@module' requires the primary .tuzom file");
+            } else if self.module_name.is_some() {
+                self.error_at(&directive, "a translation unit may declare only one module");
+            } else if !self.module_imports.is_empty() || self.saw_non_module_declaration {
+                self.error_at(
+                    &directive,
+                    "'@module' must appear before imports and other declarations",
+                );
+            } else if let Some(name) = name {
+                self.module_name = Some(name);
+            }
+        } else if let Some(name) = name {
+            self.module_imports.push(CstModuleImport {
+                name,
+                line: directive.line,
+                column: directive.column,
+            });
+        }
+    }
+
     fn parse_namespace(&mut self) -> Option<CstDecl> {
         let (ns_line, ns_col) = (self.current.line, self.current.column);
         self.advance(); // consume @namespace
-                        // Namespace name may be qualified: `@namespace Core::Swarm … @endnamespace`
+                        // Namespace name may be qualified: `@namespace Core::Swarm … @endns`
         let name = self.parse_qualified_name_with_keywords();
         let name = match name {
             Some(n) if !n.is_empty() => n,
             _ => {
-                self.error("expected namespace name");
+                self.error(i18n::expected_namespace_name());
                 return None;
             }
         };
-        // `@namespace Name` … `@endnamespace` (empty namespace allowed).
+        // `@namespace Name` … `@endns` (empty namespace allowed).
         let mut decls = Vec::new();
-        while !self.match_keyword(KeywordKind::AtEndNamespace) && !self.check(TokenKind::Eof) {
+        let outer_namespace = std::mem::take(&mut self.enum_namespace);
+        self.enum_namespace = if outer_namespace.is_empty() {
+            name.clone()
+        } else {
+            format!("{outer_namespace}::{name}")
+        };
+        self.namespace_depth += 1;
+        while !self.check_keyword(KeywordKind::AtEndNs) && !self.check(TokenKind::Eof) {
+            if self.parse_linkage_declarations(&mut decls) {
+                self.panic_mode = false;
+                continue;
+            }
             if let Some(d) = self.parse_declaration() {
                 decls.push(d);
-            } else {
+            } else if !self.check_keyword(KeywordKind::AtEndNs) && !self.check(TokenKind::Eof) {
                 self.advance();
             }
         }
+        if !self.match_block_end(KeywordKind::AtEndNs, &name, None, &[]) {
+            self.error(i18n::expected_namespace_end());
+        }
+        self.namespace_depth -= 1;
+        self.enum_namespace = outer_namespace;
         Some(CstDecl {
             kind: CstDeclKind::Namespace,
             line: ns_line,
@@ -12090,14 +13194,18 @@ impl<'a> Parser<'a> {
             // Namespace may be qualified: `@using namespace Network::Extensions;`
             if let Some(fqn) = self.parse_qualified_name_with_keywords() {
                 if !fqn.is_empty() {
-                    self.consume(TokenKind::Semicolon, "expected ';' after @using namespace");
+                    self.consume(TokenKind::Semicolon, i18n::expected_using_namespace_semicolon());
                     return Some(CstDecl {
                         kind: CstDeclKind::Using,
                         line: us_line,
                         column: us_col,
                         name: None,
                         next: None,
-                        data: CstDeclData::Using { fqn, alias: None },
+                        data: CstDeclData::Using {
+                            fqn,
+                            alias: None,
+                            target_type: None,
+                        },
                         attributes: Vec::new(),
                         std_attributes: Vec::new(),
 
@@ -12106,12 +13214,13 @@ impl<'a> Parser<'a> {
                     });
                 }
             }
-            self.consume(TokenKind::Semicolon, "expected ';' after @using namespace");
+            self.consume(TokenKind::Semicolon, i18n::expected_using_namespace_semicolon());
             return None;
         }
 
         // @using Alias = FQN; or @using FQN;
         let mut alias = None;
+        let mut target_type = None;
         let mut fqn = String::new();
 
         if self.current.kind == TokenKind::Identifier {
@@ -12127,6 +13236,7 @@ impl<'a> Parser<'a> {
                 // back to a source-level fqn string for the symbol table.
                 if let Some(t) = self.parse_type_full() {
                     fqn = Self::type_to_fqn(&t);
+                    target_type = Some(Box::new(t));
                 }
                 // Register the alias as a type name so that subsequent
                 // `Alias *var = ...` declarations are recognized as declarations
@@ -12153,14 +13263,18 @@ impl<'a> Parser<'a> {
             }
         }
 
-        self.consume(TokenKind::Semicolon, "expected ';' after @using");
+        self.consume(TokenKind::Semicolon, i18n::expected_using_semicolon());
         Some(CstDecl {
             kind: CstDeclKind::Using,
             line: us_line,
             column: us_col,
             name: None,
             next: None,
-            data: CstDeclData::Using { fqn, alias },
+            data: CstDeclData::Using {
+                fqn,
+                alias,
+                target_type,
+            },
             attributes: Vec::new(),
             std_attributes: Vec::new(),
 
@@ -12174,6 +13288,10 @@ impl<'a> Parser<'a> {
     pub fn parse_translation_unit(&mut self) -> Option<TranslationUnit> {
         let mut decls = Vec::new();
         while self.current.kind != TokenKind::Eof {
+            if self.parse_linkage_declarations(&mut decls) {
+                self.panic_mode = false;
+                continue;
+            }
             // Error recovery: skip to the next declaration boundary so one bad
             // declaration does not hide every error after it. The `start` guard
             // guarantees forward progress — without it a recovery point that is
@@ -12218,6 +13336,8 @@ impl<'a> Parser<'a> {
         Some(TranslationUnit {
             decls,
             filename: String::new(),
+            module_name: self.module_name.clone(),
+            imports: self.module_imports.clone(),
         })
     }
 
@@ -12246,7 +13366,7 @@ impl<'a> Parser<'a> {
 /// cannot drift.
 const CASE_NON_CONSTANT_MSG: &str = "case label is not a constant expression — a message send, call or assignment cannot label a C `case`; use a pattern (`case T *x`, `case > 10`, `case @\"lit\"`) or an integer constant";
 
-/// True when the expression is an ObjC object literal — a *pattern* compared
+/// True when the expression is an Tuzo object literal — a *pattern* compared
 /// with `isEqual:`, never a valid C case label: `@"..."` (AtString kind),
 /// `@(expr)` (the Boxed marker the checker rewrites by type), `@N`/`@YES`/
 /// `@'c'` (desugared by `mk_npnumber_send` into a message send on NPNumber),
@@ -12284,6 +13404,9 @@ fn expr_is_non_constant(e: &CstExpr) -> bool {
     match &e.data {
         // A message send / call is non-constant in itself — it can never be an
         // integer constant expression, whatever its operands are.
+        CstExprData::Call { callee, .. } if matches!(&callee.data, CstExprData::Ident(name) if name == "__builtin_offsetof") => {
+            false
+        }
         CstExprData::Message { .. } | CstExprData::Call { .. } => true,
         CstExprData::Assign { .. } => true,
         CstExprData::Binary { left, right, .. } => {
@@ -12523,11 +13646,47 @@ mod tests {
     // `#[test]` bodies are stripped from a non-test build, so an ungated
     // `use super::*` here warns as unused in `cargo build` while being
     // required by `cargo test` (CstDeclKind/CstDeclData reach this module only
-    // through the file-level `use tuzo_cst::*` in the parent). Gate it.
+    // through the file-level `use cst::*` in the parent). Gate it.
     #[cfg(test)]
     use super::*;
     #[cfg(test)]
     use crate::Parser;
+
+    #[test]
+    fn hexadecimal_float_rounding_at_precision_and_range_boundaries() {
+        for (spelling, bits) in [
+            ("1.000001p0", 0x3f80_0000),
+            ("1.00000100000001p0", 0x3f80_0001),
+            ("1.000003p0", 0x3f80_0002),
+            ("1p-150", 0),
+            ("1.00000000000001p-150", 1),
+            ("0.ffffffp-126", 0x0080_0000),
+            ("1.fffffep127", 0x7f7f_ffff),
+            ("1.ffffffp127", 0x7f80_0000),
+        ] {
+            assert_eq!(
+                (hex_float_value(spelling, true) as f32).to_bits(),
+                bits,
+                "{spelling}"
+            );
+        }
+        for (spelling, bits) in [
+            ("1.00000000000008p0", 0x3ff0_0000_0000_0000),
+            ("1.00000000000008001p0", 0x3ff0_0000_0000_0001),
+            ("1p-1075", 0),
+            (".800000000000001p-1074", 1),
+            ("0.fffffffffffff8p-1022", 0x0010_0000_0000_0000),
+            ("1.fffffffffffffp1023", 0x7fef_ffff_ffff_ffff),
+            ("1.fffffffffffff8p1023", 0x7ff0_0000_0000_0000),
+            ("0p99999999999999999999", 0),
+        ] {
+            assert_eq!(
+                hex_float_value(spelling, false).to_bits(),
+                bits,
+                "{spelling}"
+            );
+        }
+    }
 
     /// True iff the parsed unit contains at least one Await operator node.
     // `mod tests` itself is not cfg(test)-gated in this file (historical
@@ -13061,7 +14220,7 @@ mod tests {
         for d in &unit.decls {
             println!("kind: {:?}", d.kind);
             println!("name: {:?}", d.name);
-            if let tuzo_cst::CstDeclData::Function {
+            if let cst::CstDeclData::Function {
                 ref return_type,
                 ref params,
                 ..
@@ -13069,7 +14228,7 @@ mod tests {
             {
                 println!("return_type: {:?}", return_type);
                 if let Some(ref p) = params {
-                    let mut q: Option<&Box<tuzo_cst::CstParam>> = Some(p);
+                    let mut q: Option<&Box<cst::CstParam>> = Some(p);
                     while let Some(param) = q {
                         println!("  param name: {:?}", param.name);
                         println!("  param type: {:?}", param.par_type);

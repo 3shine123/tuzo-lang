@@ -42,16 +42,42 @@ pub struct Diagnostic {
     pub line: usize,
     /// 1-based source column (already remapped through the SourceMap).
     pub col: usize,
-    /// Exclusive end column of the annotated span on the same line, if known.
+    /// Exclusive end column, on `end_line` if present or on the primary line.
     pub end_col: Option<usize>,
+    pub end_line: Option<usize>,
+    /// Second insertion at the exclusive end of the annotated span.
+    pub end_hint: Option<String>,
     /// clang-style fix-it: a character sequence to insert at `hint.0` (1-based
     /// column on the primary line), rendered in green under the caret — e.g.
     /// `;` for "expected ';' after expression".
     pub hint: Option<(usize, String)>,
     pub message: String,
+    pub chinese_message: Option<String>,
 }
 
 impl Diagnostic {
+    pub fn new(
+        severity: Severity,
+        file: impl Into<String>,
+        line: usize,
+        col: usize,
+        message: impl Into<crate::Message>,
+    ) -> Self {
+        let message = message.into();
+        Self {
+            severity,
+            file: file.into(),
+            line,
+            col,
+            end_col: None,
+            end_line: None,
+            end_hint: None,
+            hint: None,
+            message: message.english,
+            chinese_message: message.chinese,
+        }
+    }
+
     pub fn error(
         file: impl Into<String>,
         line: usize,
@@ -64,8 +90,11 @@ impl Diagnostic {
             line,
             col,
             end_col: None,
+            end_line: None,
+            end_hint: None,
             hint: None,
             message: message.into(),
+            chinese_message: None,
         }
     }
 
@@ -81,8 +110,11 @@ impl Diagnostic {
             line,
             col,
             end_col: None,
+            end_line: None,
+            end_hint: None,
             hint: None,
             message: message.into(),
+            chinese_message: None,
         }
     }
 
@@ -98,8 +130,11 @@ impl Diagnostic {
             line,
             col,
             end_col: None,
+            end_line: None,
+            end_hint: None,
             hint: None,
             message: message.into(),
+            chinese_message: None,
         }
     }
 
@@ -142,15 +177,16 @@ impl Diagnostic {
     /// nothing invents a range for it.
     pub fn to_source_span(&self) -> crate::source_map::SourceSpan {
         use crate::source_map::{SourceSpan, SpanOrigin};
+        let end_line = self.end_line.unwrap_or(self.line);
         let end_col = match self.end_col {
-            Some(end) if end > self.col => end as u32,
+            Some(end) if (end_line, end) > (self.line, self.col) => end as u32,
             _ => self.col as u32,
         };
         SourceSpan {
             file: 0,
             start_line: self.line as u32,
             start_col: self.col as u32,
-            end_line: self.line as u32,
+            end_line: end_line as u32,
             end_col,
             start_byte: None,
             end_byte: None,
@@ -174,8 +210,8 @@ pub fn render_plain(diags: &[Diagnostic]) -> String {
 }
 
 /// Look up the full text of a source file by the name a diagnostic carries.
-/// Returns `None` when the file cannot be read (rendering then falls back to
-/// the plain one-line form for that diagnostic).
+/// Returns `None` when the file cannot be read (rendering then shows just
+/// the diagnostic header).
 pub type SourceLookup<'a> = dyn Fn(&str) -> Option<String> + 'a;
 
 /// Render diagnostics clang-style, with the location leading the header line
@@ -189,23 +225,45 @@ pub type SourceLookup<'a> = dyn Fn(&str) -> Option<String> + 'a;
 ///    |            ~~~ ^
 /// ```
 ///
-/// Diagnostics whose file is empty, or whose file the lookup cannot provide,
-/// fall back to the plain `file:line:col:` line so nothing is ever dropped.
+/// Diagnostics without a readable source line show only the header.
 pub fn render_annotated(diags: &[Diagnostic], lookup: &SourceLookup) -> String {
     render_annotated_colored(diags, lookup, false)
 }
 
 /// Same layout as [`render_annotated`], with ANSI colors when `color` is set:
-/// severity word bold red/yellow, caret annotation in the severity color.
+/// severity word bold red/magenta, caret annotation bold green.
 /// Callers gate this on stderr being a TTY.
 pub fn render_annotated_colored(
     diags: &[Diagnostic],
     lookup: &SourceLookup,
     color: bool,
 ) -> String {
+    render_annotated_with_labels(diags, lookup, color, Severity::as_str)
+}
+
+pub fn render_annotated_with_labels(
+    diags: &[Diagnostic],
+    lookup: &SourceLookup,
+    color: bool,
+    label: impl Fn(Severity) -> &'static str,
+) -> String {
     diags
         .iter()
-        .map(|d| render_one(d, lookup, color))
+        .map(|d| render_one(d, lookup, color, label(d.severity), false))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn render_annotated_localized(
+    diags: &[Diagnostic],
+    lookup: &SourceLookup,
+    color: bool,
+    label: impl Fn(Severity) -> &'static str,
+    chinese: bool,
+) -> String {
+    diags
+        .iter()
+        .map(|d| render_one(d, lookup, color, label(d.severity), chinese))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -216,32 +274,22 @@ fn severity_color(d: &Diagnostic, color: bool) -> (&'static str, &'static str) {
     } else {
         match d.severity {
             Severity::Error => ("\x1b[1;31m", "\x1b[0m"),
-            Severity::Warning => ("\x1b[1;33m", "\x1b[0m"),
+            Severity::Warning => ("\x1b[0;1;35m", "\x1b[0m"),
             Severity::Note => ("\x1b[1;36m", "\x1b[0m"),
         }
     }
 }
 
-fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
+fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool, label: &str, chinese: bool) -> String {
     let source = if d.file.is_empty() {
         None
     } else {
         lookup(&d.file)
     };
-    let Some(text) = source else {
-        return d.to_plain();
-    };
-    let Some(line_text) = text
-        .lines()
-        .nth(d.line.checked_sub(1).unwrap_or(usize::MAX))
-    else {
-        return d.to_plain();
-    };
-
     let (s_on, s_off) = severity_color(d, color);
     // clang renders the caret/tilde annotation in green regardless of severity.
     let (c_on, c_off) = if color {
-        ("\x1b[32m", "\x1b[0m")
+        ("\x1b[0;1;32m", "\x1b[0m")
     } else {
         ("", "")
     };
@@ -252,6 +300,85 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
     } else {
         ("", "")
     };
+    let location = if d.line == 0 {
+        String::new()
+    } else if d.file.is_empty() {
+        format!("{}:{}: ", d.line, d.col)
+    } else {
+        format!("{}:{}:{}: ", d.file, d.line, d.col)
+    };
+    let message = if chinese {
+        d.chinese_message.as_deref().unwrap_or(&d.message)
+    } else {
+        &d.message
+    };
+    let mut out = format!(
+        "{b_on}{location}{b_off}{s_on}{label}: {s_off}{b_on}{message}{b_off}",
+    );
+    let Some(line_text) = source
+        .as_deref()
+        .and_then(|text| text.lines().nth(d.line.checked_sub(1)?))
+    else {
+        return out;
+    };
+
+    if let (Some(end_line), Some(end_col), Some((hint_col, hint)), Some(end_hint)) =
+        (d.end_line, d.end_col, &d.hint, &d.end_hint)
+    {
+        let (fix_on, fix_off) = if color {
+            ("\x1b[0;32m", "\x1b[0m")
+        } else {
+            ("", "")
+        };
+        let gutter = end_line.to_string().len().saturating_add(1).max(5);
+        let blank = " ".repeat(gutter + 1);
+        let lines = source.as_deref().unwrap().lines().enumerate();
+        for (line, text) in lines
+            .skip(d.line - 1)
+            .take(end_line.saturating_sub(d.line) + 1)
+        {
+            let line = line + 1;
+            let start = if line == d.line {
+                d.col.saturating_sub(1).min(text.len())
+            } else {
+                text.len() - text.trim_start().len()
+            };
+            let end = if line == end_line {
+                end_col - 1
+            } else {
+                text.len()
+            };
+            let marker = if line == d.line { "^" } else { "" };
+            let fill = "~".repeat(end.saturating_sub(start + marker.len()));
+            out.push_str(&format!(
+                "\n{line:>gutter$} | {}\n{blank}| {}{c_on}{marker}{fill}{c_off}",
+                highlight_source_line(text, color),
+                " ".repeat(start)
+            ));
+            if line == d.line || line == end_line {
+                out.push_str(&format!("\n{blank}| "));
+                if line == d.line {
+                    out.push_str(&format!(
+                        "{}{fix_on}{hint}{fix_off}",
+                        " ".repeat(hint_col - 1)
+                    ));
+                }
+                if line == end_line {
+                    let offset = if line == d.line {
+                        hint_col - 1 + hint.len()
+                    } else {
+                        0
+                    };
+                    out.push_str(&format!(
+                        "{}{fix_on}{end_hint}{fix_off}",
+                        " ".repeat((end_col - 1).saturating_sub(offset))
+                    ));
+                }
+            }
+        }
+        return out;
+    }
+
     let ln = d.line.to_string();
     // clang's gutter: the line number is right-aligned in a column of width
     // max(len+1, 5) ("    3 |", " 1000 |"); the caret lines under it carry one
@@ -259,15 +386,9 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
     let gutter_pad = (ln.len() + 1).max(5);
     let gutter = " ".repeat(gutter_pad - ln.len());
     let blank = " ".repeat(gutter_pad + 1);
-    let mut out = String::new();
     out.push_str(&format!(
-        "{b_on}{f}:{l}:{c}: {b_off}{s_on}{sev}: {s_off}{b_on}{msg}{b_off}\n{gutter}{ln} | {src}\n{blank}| ",
-        f = d.file,
-        l = d.line,
-        c = d.col,
-        sev = d.severity.as_str(),
-        msg = d.message,
-        src = &highlight_source_line(line_text, color),
+        "\n{gutter}{ln} | {}\n{blank}| ",
+        highlight_source_line(line_text, color),
     ));
     // Bytes before the caret render as spaces; multi-byte source content can
     // desync byte columns from display columns, but Tuzo source is effectively
@@ -357,7 +478,7 @@ fn render_one(d: &Diagnostic, lookup: &SourceLookup, color: bool) -> String {
 
 /// Minimal clang-style syntax coloring for a single source line shown in a
 /// diagnostic: strings/chars green, comments dim, keywords and the `@`
-/// tuzo prefixes blue, numbers magenta. Not a lexer — a byte scan good enough
+/// tuzo prefixes blue, numbers green. Not a lexer — a byte scan good enough
 /// for display only; when `color` is off the line passes through untouched.
 fn highlight_source_line(line: &str, color: bool) -> String {
     if !color || line.is_empty() {
@@ -404,9 +525,8 @@ fn highlight_source_line(line: &str, color: bool) -> String {
         "NO",
     ];
     const RESET: &str = "\x1b[0m";
-    const GREEN: &str = "\x1b[32m";
-    const BLUE: &str = "\x1b[34m";
-    const MAGENTA: &str = "\x1b[35m";
+    const GREEN: &str = "\x1b[0;32m";
+    const BLUE: &str = "\x1b[0;34m";
     const DIM: &str = "\x1b[2m";
 
     let b = line.as_bytes();
@@ -457,18 +577,16 @@ fn highlight_source_line(line: &str, color: bool) -> String {
                 out.push_str(word);
                 out.push_str(RESET);
             } else if word.bytes().all(|w| w.is_ascii_digit()) {
-                out.push_str(MAGENTA);
+                out.push_str(GREEN);
                 out.push_str(word);
                 out.push_str(RESET);
             } else {
                 out.push_str(word);
             }
         } else {
-            // Single byte, no coloring — pass through as a &str slice so
-            // multi-byte UTF-8 bytes are never reinterpreted as lone chars.
-            let start = i;
-            i += 1;
-            out.push_str(&line[start..i]);
+            let ch = line[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
         }
     }
     out
@@ -523,16 +641,44 @@ mod tests {
     }
 
     #[test]
-    fn annotated_falls_back_to_plain_when_file_unreadable() {
-        let d = Diagnostic::error("missing.tuzo", 4, 7, "nope");
-        let out = render_annotated(&[d], &lookup_ok);
-        assert_eq!(out, "missing.tuzo:4:7: nope");
+    fn annotated_keeps_severity_when_source_is_unavailable() {
+        let diagnostics = [
+            Diagnostic::error("missing.tuzo", 4, 7, "nope"),
+            Diagnostic::warning("foo.tuzo", 99, 3, "beyond"),
+            Diagnostic::error("", 0, 0, "invalid module"),
+        ];
+        assert_eq!(
+            render_annotated(&diagnostics, &lookup_ok),
+            "missing.tuzo:4:7: error: nope\nfoo.tuzo:99:3: warning: beyond\nerror: invalid module"
+        );
     }
 
     #[test]
-    fn annotated_falls_back_when_line_out_of_range() {
-        let d = Diagnostic::error("foo.tuzo", 99, 3, "beyond");
-        let out = render_annotated(&[d], &lookup_ok);
-        assert_eq!(out, "foo.tuzo:99:3: beyond");
+    fn annotated_missing_braces_uses_clang_colors() {
+        let mut diag = Diagnostic::warning("foo.tuzo", 1, 16, "suggest braces")
+            .with_end_col(20)
+            .with_hint(16, "{");
+        diag.end_line = Some(1);
+        diag.end_hint = Some("}".into());
+        let out =
+            render_annotated_colored(&[diag], &|_| Some("int a[1][2] = {1, 2};".into()), true);
+        for token in [
+            "\x1b[0;1;35mwarning:",
+            "\x1b[0;1;32m^~~~",
+            "\x1b[0;32m{",
+            "\x1b[0;32m}",
+            "\x1b[0;32m2",
+            "\x1b[0;34mint",
+        ] {
+            assert!(out.contains(token), "missing {token:?} in {out:?}");
+        }
+    }
+
+    #[test]
+    fn annotated_coloring_accepts_utf8_source() {
+        let d = Diagnostic::error("foo.tuzo", 1, 5, "bad declaration");
+        let out = render_annotated_colored(&[d], &|_| Some("int caf\u{e9};".into()), true);
+        assert!(out.contains("caf\u{e9};"));
+        assert!(out.contains("\x1b[1;31merror:"));
     }
 }

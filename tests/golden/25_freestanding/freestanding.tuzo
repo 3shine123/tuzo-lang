@@ -55,7 +55,7 @@ extern BareMetal::NPIoError  *create_error(int code);
     - (int) add:(int)x     { total += x; return total; }
     - (int) value          { return total; }
     @end
-@endnamespace
+@endns
 
 int main() {
     tuzo_meta_init();

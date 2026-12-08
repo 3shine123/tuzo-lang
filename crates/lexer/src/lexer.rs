@@ -1,16 +1,17 @@
 use crate::token::{KeywordKind, Token, TokenKind, INT_SUFFIX_L, INT_SUFFIX_LL, INT_SUFFIX_U};
 
-pub fn keyword_completions(prefix: &str) -> Vec<&'static str> {
+pub fn keyword_completions(prefix: &str, c23: bool) -> Vec<&'static str> {
     let mut words: Vec<&'static str> = KW_TABLE
         .iter()
         .map(|(word, _)| *word)
-        .filter(|word| word.starts_with(prefix))
+        .filter(|word| word.starts_with(prefix) && lookup_keyword(word, c23) != KeywordKind::None)
         .collect();
-    if "alignas".starts_with(prefix) {
-        words.push("alignas");
-    }
-    if "alignof".starts_with(prefix) {
-        words.push("alignof");
+    if c23 {
+        words.extend(
+            ["alignas", "alignof", "#embed", "#elifdef", "#elifndef"]
+                .into_iter()
+                .filter(|word| word.starts_with(prefix)),
+        );
     }
     words.sort_unstable();
     words.dedup();
@@ -44,8 +45,11 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     ("@private", KeywordKind::AtPrivate),
     ("@defs", KeywordKind::AtDefs),
     ("@namespace", KeywordKind::AtNamespace),
-    ("@endnamespace", KeywordKind::AtEndNamespace),
+    ("@endns", KeywordKind::AtEndNs),
     ("@using", KeywordKind::AtUsing),
+    ("@module", KeywordKind::AtModule),
+    ("@import", KeywordKind::AtImport),
+    ("@export", KeywordKind::AtExport),
     ("@noarc", KeywordKind::AtNoArc),
     ("readwrite", KeywordKind::AtReadwrite),
     ("readonly", KeywordKind::AtReadonly),
@@ -74,6 +78,7 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     ("Class", KeywordKind::Class),
     ("SEL", KeywordKind::Sel),
     ("BOOL", KeywordKind::Bool),
+    ("tuzo_BOOL", KeywordKind::Bool),
     // C99 `_Bool` (§6.2.5) — the spelling codegen emits for `_Bool` return
     // types and `_Bool (*)(...)` function-pointer casts in vtables. Mapped to
     // the same kind as `BOOL`, so it shares TypePrim::Bool (which codegen
@@ -229,6 +234,7 @@ pub struct Lexer<'a> {
     /// starts at `false` (dialect-neutral); the driver turns it on unless
     /// `-std=c17` is given.
     pub c23: bool,
+    pub range_bounds: bool,
 }
 
 impl<'a> Lexer<'a> {
@@ -243,6 +249,7 @@ impl<'a> Lexer<'a> {
             line: 1,
             column: 1,
             c23,
+            range_bounds: false,
         }
     }
 
@@ -541,6 +548,79 @@ impl<'a> Lexer<'a> {
             .get(self.pos + 1)
             .map_or(false, |c| in_digit(*c));
         prev_is_digit && next_is_digit
+    }
+
+    fn scan_digit_sequence(&mut self, is_digit: fn(u8) -> bool) -> Option<bool> {
+        let start = self.pos;
+        while let Some(c) = self.peek() {
+            if is_digit(c) || (c == b'\'' && self.c23 && self.separator_is_legal(is_digit)) {
+                self.advance();
+            } else if c == b'\'' && self.c23 {
+                return None;
+            } else {
+                break;
+            }
+        }
+        Some(self.pos != start)
+    }
+
+    // clang/lib/Lex/LiteralSupport.cpp, ParseNumberStartingWithZero: a hex point requires a p/P exponent.
+    fn scan_hex_number(&mut self, start: usize) -> Option<Token> {
+        let mut has_digits = self.scan_digit_sequence(|c| c.is_ascii_hexdigit())?;
+        let has_point =
+            self.peek() == Some(b'.') && !(self.range_bounds && self.peek_next() == Some(b'.'));
+        if has_point {
+            self.advance();
+            has_digits |= self.scan_digit_sequence(|c| c.is_ascii_hexdigit())?;
+        }
+        if !has_digits {
+            return None;
+        }
+        if !has_point && !matches!(self.peek(), Some(b'p' | b'P')) {
+            let (suffix, bits) = self.scan_int_suffix();
+            let mut token = self.make_token(
+                TokenKind::Integer,
+                start,
+                self.pos - start - suffix,
+                KeywordKind::None,
+            );
+            token.int_suffix = bits;
+            return Some(token);
+        }
+        if !matches!(self.peek(), Some(b'p' | b'P')) {
+            return None;
+        }
+        self.advance();
+        if matches!(self.peek(), Some(b'+' | b'-')) {
+            self.advance();
+        }
+        if !self.scan_digit_sequence(|c| c.is_ascii_digit())? {
+            return None;
+        }
+        self.scan_float_suffix();
+        if self
+            .peek()
+            .is_some_and(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'\''))
+            || (self.peek() == Some(b'.') && !(self.range_bounds && self.peek_next() == Some(b'.')))
+        {
+            return None;
+        }
+        Some(self.make_token(TokenKind::Float, start, self.pos - start, KeywordKind::None))
+    }
+
+    // clang/lib/Lex/LiteralSupport.cpp, NumericLiteralParser: the precision
+    // and GNU imaginary suffixes may appear in either order.
+    fn scan_float_suffix(&mut self) {
+        let precision_first = matches!(self.peek(), Some(b'f' | b'F' | b'l' | b'L'));
+        if precision_first {
+            self.advance();
+        }
+        if matches!(self.peek(), Some(b'i' | b'I' | b'j' | b'J')) {
+            self.advance();
+            if !precision_first && matches!(self.peek(), Some(b'f' | b'F' | b'l' | b'L')) {
+                self.advance();
+            }
+        }
     }
 
     /// One character (or escape sequence) of a character constant, decoded to
@@ -961,44 +1041,16 @@ impl<'a> Lexer<'a> {
             if c == b'0' && self.peek_next().map_or(false, |n| n == b'x' || n == b'X') {
                 self.advance();
                 self.advance();
-                let mut digits_ok = false;
-                let mut bad = false;
-                loop {
-                    match self.peek() {
-                        Some(n) if n.is_ascii_hexdigit() => {
-                            digits_ok = true;
-                            self.advance();
-                        }
-                        Some(b'\'') if self.c23 => {
-                            if self.separator_is_legal(|d| d.is_ascii_hexdigit()) {
-                                self.advance();
-                            } else {
-                                bad = true;
-                                break;
-                            }
-                        }
-                        _ => break,
-                    }
+                if let Some(token) = self.scan_hex_number(start) {
+                    return token;
                 }
-                if !digits_ok || bad {
-                    self.consume_pp_number_tail();
-                    return self.make_token(
-                        TokenKind::InvalidNumber,
-                        start,
-                        self.pos - start,
-                        KeywordKind::None,
-                    );
-                }
-                let (suf, suf_bits) = self.scan_int_suffix();
-                let end = self.pos;
-                let mut tok = self.make_token(
-                    TokenKind::Integer,
+                self.consume_pp_number_tail();
+                return self.make_token(
+                    TokenKind::InvalidNumber,
                     start,
-                    end - start - suf,
+                    self.pos - start,
                     KeywordKind::None,
                 );
-                tok.int_suffix = suf_bits;
-                return tok;
             }
 
             let mut is_float = c == b'.';
@@ -1024,6 +1076,7 @@ impl<'a> Lexer<'a> {
                             break;
                         }
                     }
+                    Some(b'.') if self.range_bounds && self.peek_next() == Some(b'.') => break,
                     Some(b'.') if !is_float => {
                         is_float = true;
                         self.advance();
@@ -1035,15 +1088,31 @@ impl<'a> Lexer<'a> {
                             self.advance();
                         }
                     }
+                    Some(b'l' | b'L') if is_float => {
+                        let suffix_start = self.pos;
+                        self.scan_float_suffix();
+                        // Preserve the existing real-literal spelling, but keep
+                        // the precision suffix when an imaginary marker follows.
+                        let end = if self.pos == suffix_start + 1 {
+                            suffix_start
+                        } else {
+                            self.pos
+                        };
+                        return self.make_token(
+                            TokenKind::Float,
+                            start,
+                            end - start,
+                            KeywordKind::None,
+                        );
+                    }
                     Some(b'u') | Some(b'U') | Some(b'l') | Some(b'L') => {
                         (suf, suf_bits) = self.scan_int_suffix();
                         int_suffix = true;
                         break;
                     }
                     Some(b'f') | Some(b'F') => {
-                        // Float suffix: the token kind is already known, so the
-                        // outer `is_float` flag is irrelevant on this path.
-                        self.advance();
+                        // Float suffix: the token kind is already known.
+                        self.scan_float_suffix();
                         let end = self.pos;
                         return self.make_token(
                             TokenKind::Float,
@@ -1053,11 +1122,8 @@ impl<'a> Lexer<'a> {
                         );
                     }
                     Some(b'i') | Some(b'I') | Some(b'j') | Some(b'J') => {
-                        // C99 imaginary suffix (§6.4.4.2): `2.0i`, `1e3J`.
-                        // Consumed so the literal parses; the imaginary part is
-                        // NOT modelled — the token is emitted as a plain float
-                        // (known limitation, matches no downstream use yet).
-                        self.advance();
+                        // The parser preserves the GNU imaginary suffix.
+                        self.scan_float_suffix();
                         let end = self.pos;
                         return self.make_token(
                             TokenKind::Float,
@@ -1283,19 +1349,24 @@ impl<'a> Lexer<'a> {
             b'.' => {
                 if self.peek_next() == Some(b'.') {
                     self.advance();
-                    if self.peek() == Some(b'.') {
-                        self.advance();
-                        self.advance();
-                        TokenKind::Ellipsis
-                    } else {
-                        self.advance();
-                        TokenKind::Error
+                    self.advance();
+                    match self.peek() {
+                        Some(b'.') => {
+                            self.advance();
+                            TokenKind::Ellipsis
+                        }
+                        Some(b'<') if self.range_bounds => {
+                            self.advance();
+                            TokenKind::HalfOpenRange
+                        }
+                        _ => TokenKind::Error,
                     }
                 } else if self.peek_next().map_or(false, |d| d.is_ascii_digit()) {
                     self.advance();
                     while self.peek().map_or(false, |d| d.is_ascii_digit()) {
                         self.advance();
                     }
+                    self.scan_float_suffix();
                     return self.make_token(
                         TokenKind::Float,
                         start,
@@ -1440,6 +1511,35 @@ mod tests {
         let t = l.next_token();
         assert_eq!(t.kind, TokenKind::Float);
         assert_eq!(t.text("3.14 .5 1e10 2.5e-3"), "1e10");
+    }
+
+    #[test]
+    fn test_float_long_double_suffix() {
+        let source = "1.5L 3.5l 1e3L .5L 2.0E+2l";
+        let expected = [
+            ("1.5", 1.5),
+            ("3.5", 3.5),
+            ("1e3", 1000.0),
+            (".5", 0.5),
+            ("2.0E+2", 200.0),
+        ];
+        let mut lexer = Lexer::new(source);
+        for (text, value) in expected {
+            let token = lexer.next_token();
+            assert_eq!(token.kind, TokenKind::Float, "{text}");
+            assert_eq!(token.text(source), text);
+            assert_eq!(token.text(source).parse::<f64>().unwrap(), value);
+        }
+
+        let source = "123L 123l";
+        let mut lexer = Lexer::new(source);
+        for _ in 0..2 {
+            let token = lexer.next_token();
+            assert_eq!(token.kind, TokenKind::Integer);
+            assert_eq!(token.text(source), "123");
+            assert_ne!(token.int_suffix & INT_SUFFIX_L, 0);
+            assert_eq!(token.int_suffix & INT_SUFFIX_LL, 0);
+        }
     }
 
     #[test]
@@ -1707,6 +1807,38 @@ mod tests {
             assert_eq!(t.kind, TokenKind::InvalidNumber, "{src}");
             assert_eq!(t.text(src), expected);
         }
+    }
+
+    #[test]
+    fn hexadecimal_float_tokens_preserve_integer_and_range_boundaries() {
+        let source = "0x1fUL 0x1p0F 0X.A'Bp-1'2 0x2..<0x3p0...0x4";
+        let mut lexer = Lexer::with_dialect(source, true);
+        lexer.range_bounds = true;
+        for (kind, text) in [
+            (TokenKind::Integer, "0x1f"),
+            (TokenKind::Float, "0x1p0F"),
+            (TokenKind::Float, "0X.A'Bp-1'2"),
+            (TokenKind::Integer, "0x2"),
+        ] {
+            let token = lexer.next_token();
+            assert_eq!((token.kind, token.text(source)), (kind, text));
+        }
+        assert_eq!(lexer.next_token().kind, TokenKind::HalfOpenRange);
+        assert_eq!(lexer.next_token().text(source), "0x3p0");
+        assert_eq!(lexer.next_token().text(source), "...");
+        assert_eq!(lexer.next_token().text(source), "0x4");
+
+        for source in ["0x1.8", "0x1p+", "0x.p2", "0x1p2u", "0x1p'2", "0x1.'2p0"] {
+            let token = Lexer::with_dialect(source, true).next_token();
+            assert_eq!(
+                (token.kind, token.text(source)),
+                (TokenKind::InvalidNumber, source)
+            );
+        }
+        assert_eq!(
+            Lexer::new("0x1p1'2").next_token().kind,
+            TokenKind::InvalidNumber
+        );
     }
 
     #[test]

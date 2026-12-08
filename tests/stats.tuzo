@@ -1,0 +1,66 @@
+#import <stdio.h>
+#import <stdlib.h>
+
+#define LINE_CAP 128
+#define MAX_VALUES 256
+
+struct Stats {
+    int min;
+    int max;
+    double mean;
+    double median;
+};
+
+static int compare(const void *left, const void *right) {
+    int a = *(const int *)left;
+    int b = *(const int *)right;
+    return (a > b) - (a < b);
+}
+
+static struct Stats summarize(int *values, int count) {
+    qsort(values, count, sizeof(int), compare);
+
+    long sum = 0;
+    for (int i = 0; i < count; ++i) {
+        sum += values[i];
+    }
+
+    int middle = count / 2;
+    double median = values[middle];
+    if (count % 2 == 0) {
+        median = ((double)values[middle - 1] + values[middle]) / 2.0;
+    }
+
+    struct Stats result = {
+        values[0], values[count - 1], (double)sum / count, median
+    };
+    return result;
+}
+
+int main(void) {
+    int values[MAX_VALUES];
+    char line[LINE_CAP];
+    int count = 0;
+
+    while (fgets(line, LINE_CAP, stdin)) {
+        char *end = 0;
+        long value = strtol(line, &end, 10);
+        if (count == MAX_VALUES || end == line ||
+            (*end != '\n' && !(*end == '\0' && feof(stdin))) ||
+            value < -1000000 || value > 1000000) {
+            fprintf(stderr, "Expected up to 256 integers, one per line, in [-1000000, 1000000].\n");
+            return 1;
+        }
+        values[count++] = (int)value;
+    }
+
+    if (ferror(stdin) || count == 0) {
+        fprintf(stderr, "Input is empty or could not be read.\n");
+        return 1;
+    }
+
+    struct Stats stats = summarize(values, count);
+    printf("n=%d min=%d max=%d mean=%.2f median=%.2f\n",
+           count, stats.min, stats.max, stats.mean, stats.median);
+    return 0;
+}

@@ -8,7 +8,7 @@ fn errors(src: &str) -> Vec<String> {
     Pipeline::new()
         .analyze(src, "alignas.tuzo")
         .into_iter()
-        .filter(|d| d.severity == tuzo_cst::Severity::Error)
+        .filter(|d| d.severity == cst::Severity::Error)
         .map(|d| d.message)
         .collect()
 }
@@ -128,7 +128,7 @@ fn alignas_rejects_register_variables() {
 
 #[test]
 fn register_does_not_reject_following_aligned_declaration() {
-    assert_accepted("register int x; _Alignas(16) int y;");
+    assert_accepted("void f(void) { register int x; _Alignas(16) int y; }");
 }
 
 #[test]

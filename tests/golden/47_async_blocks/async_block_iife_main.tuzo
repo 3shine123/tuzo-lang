@@ -10,8 +10,8 @@
 #import <stdio.h>
 
 int main(void) {
-    long r = [NPTask blockOn:async ^ void {
-        int v = await (async ^ int (void) {
+    long r = [NPTask blockOn:async ^void {
+        int v = await (async ^int (void) {
             return 42;
         })();
         printf("iife=%d\n", v);
