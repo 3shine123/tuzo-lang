@@ -83,7 +83,7 @@ def check_case(case, tuzoc, clang, sdk, work):
     sources, link_flags, stdout, status = CASES[case]
     fixture = SUITE / case
     cc = [clang, "-isysroot", sdk]
-    env = {**os.environ, "SDKROOT": sdk, "TUZO_CC": clang}
+    env = {**os.environ, "SDKROOT": sdk, "TUZO_CC": os.environ.get("TUZO_CC") or clang}
     objects = []
     for stem in sources:
         source = fixture / f"{stem}.tuzo"
@@ -128,7 +128,9 @@ def main():
         return 77 if args.allow_skip else 1
     tuzoc = Path(os.environ.get("TUZOC", ROOT / "target/debug/tuzoc")).resolve()
     try:
-        sdk = run(["xcrun", "--sdk", "macosx", "--show-sdk-path"], ROOT).stdout.decode().strip()
+        sdk = os.environ.get("SDKROOT") or run(
+            ["xcrun", "--sdk", "macosx", "--show-sdk-path"], ROOT
+        ).stdout.decode().strip()
         clang = run(["xcrun", "--sdk", "macosx", "--find", "clang"], ROOT).stdout.decode().strip()
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
         print(f"SDK setup failed: {error}", file=sys.stderr)

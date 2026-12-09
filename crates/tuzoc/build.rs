@@ -66,10 +66,13 @@ fn main() {
     if !built.exists() {
         return;
     }
-    // Cargo places OUT_DIR below <profile>/build/<package-hash>/out.
-    let target_dir = out_dir.ancestors().nth(3).unwrap();
-    let _ = std::fs::create_dir_all(&target_dir);
-    let _ = std::fs::copy(&built, target_dir.join("libtuzo.a"));
+    // Cargo may insert a package directory under <profile>/build.
+    let target_dir = out_dir
+        .ancestors()
+        .find(|dir| dir.file_name().is_some_and(|name| name == "build"))
+        .and_then(Path::parent)
+        .expect("Cargo OUT_DIR must be under the profile build directory");
+    std::fs::copy(&built, target_dir.join("libtuzo.a")).expect("copy libtuzo.a beside tuzoc");
 
     // 拷贝 install.sh + install.ps1 + 头文件到构建输出目录（与 tuzoc 同层，方便本地安装）
     let install_src = if std::path::Path::new("../../install.sh").exists() {

@@ -9,6 +9,9 @@ jobs:
   sdk:
     runs-on: macos-15
     timeout-minutes: 25
+    env:
+      # SDK 15.5 enables fortified macros whose checked builtins TUIR cannot lower yet.
+      TUZO_CC: clang -D_FORTIFY_SOURCE=0
     steps:
       - uses: actions/checkout@v4
       - run: rustup show && xcrun --sdk macosx --show-sdk-path

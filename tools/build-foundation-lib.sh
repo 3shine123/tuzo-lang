@@ -320,8 +320,8 @@ done
 
 # `root` is written relative to the manifest so an installed tree stays
 # relocatable; without python3 the absolute include dir is still correct.
-include_abs="$(cd include && pwd)"
-outdir_abs="$(cd "$outdir" && pwd)"
+include_abs="$(cd include && pwd -P)"
+outdir_abs="$(cd "$outdir" && pwd -P)"
 if command -v python3 >/dev/null 2>&1; then
     root_rel="$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' "$include_abs" "$outdir_abs")"
 else
