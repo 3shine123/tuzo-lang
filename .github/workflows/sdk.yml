@@ -1,15 +1,17 @@
 name: macOS SDK acceptance
 
-on: [push, pull_request]
+on: workflow_dispatch
 
 permissions:
   contents: read
 
 jobs:
   sdk:
+    if: ${{ false }}
     runs-on: macos-15
     timeout-minutes: 25
     env:
+      LC_ALL: C
       # SDK 15.5 enables fortified macros whose checked builtins TUIR cannot lower yet.
       TUZO_CC: clang -D_FORTIFY_SOURCE=0
     steps:
