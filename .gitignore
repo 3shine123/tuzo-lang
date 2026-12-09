@@ -6,6 +6,11 @@
 *.dylib
 *.exe
 *.out
+!/tests/golden/01_basics/hello_world.out
+!/tests/golden/04_arc/retain_release.out
+!/tests/golden/05_autoreleasepool/nested_pool.out
+!/tests/golden/13_foundation/04_npstring/npstring_test.out
+!/tests/golden/15_exceptions/try_catch.out
 !/tests/golden/12_namespace/qualified_enum_case.out
 !/tests/golden/64_modules/*.out
 !/tests/golden/65_llvm_methods/*.out
