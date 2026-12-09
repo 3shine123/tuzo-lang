@@ -1,12 +1,16 @@
 [简体中文](README_CHINESE.md)
 
-# Tuzo
+<div align="center">
 
-<img src="docs/assets/logo/tuzoia_flat.svg" alt="Tuzo logo" width="120">
+<img src="docs/assets/logo/tuzoia_flat.svg" alt="Tuzo logo" width="240">
+
+# The Tuzo Programming Language
 
 Tuzo is an ahead-of-time compiled programming language built on Objective-C syntax. It keeps the familiar object and message syntax, extends it with modern language features, and interoperates with C. Tuzo also draws selectively on the syntax and semantic models of C++, Java, C#, and Swift.
 
 [Language guide](docs/language-guide.md) · [Examples](examples/) · [Roadmap](ROADMAP.md)
+
+</div>
 
 ## Hello, Tuzo!
 
@@ -29,17 +33,16 @@ This program sums the numbers 1 through 3 and prints the result. In an ordinary 
 #import <Foundation/Foundation.htu>
 
 @namespace Demo
-
 	@interface Counter : NPObject {
-	    int _total;
+		int _total;
 	}
 	- (int)add:(int)amount;
 	@end
 
 	@implementation Counter
 	- (int)add:(int)amount {
-	    _total += amount;
-	    return _total;
+		_total += amount;
+		return _total;
 	}
 	@end
 
@@ -49,10 +52,9 @@ This program sums the numbers 1 through 3 and prints the result. In an ordinary 
 
 	@implementation Reporter
 	+ (void)printTotal:(int)total {
-	    NPPrintln(@"Total: %d", total);
+		NPPrintln(@"Total: %d", total);
 	}
 	@end
-
 @endns
 
 @using Demo::Counter;

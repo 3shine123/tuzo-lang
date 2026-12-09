@@ -1,12 +1,16 @@
 [English](README.md)
 
-# Tuzo
+<div align="center">
 
-<img src="docs/assets/logo/tuzoia_flat.svg" alt="Tuzo 标志" width="120">
+<img src="docs/assets/logo/tuzoia_flat.svg" alt="Tuzo 标志" width="240">
+
+# Tuzo编程语言
 
 Tuzo 是一门以 Objective-C 语法为基础、可与 C 互操作的静态编译语言。它沿用熟悉的对象与消息写法，并在此基础上扩展了现代语言特性。Tuzo 也有选择地借鉴了 C++、Java、C# 和 Swift 的部分语法与语义模型。
 
 [语言指南](docs/language-guide-zh.md) · [示例](examples/) · [路线图](ROADMAP.md)
+
+</div>
 
 ## Hello, Tuzo!
 
