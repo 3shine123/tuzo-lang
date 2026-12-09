@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show && xcrun --sdk macosx --show-sdk-path
       - run: cargo build --locked -p tuzoc
+      - run: ./tools/build-foundation-lib.sh
       - run: ./test_all.sh -j8
       - run: ./tests/multi_tu/run_multi_tu.sh
       - run: ./tests/eh_matrix/run_eh_matrix.sh

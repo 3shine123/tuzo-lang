@@ -939,6 +939,7 @@ after:
 // 是用户错误，由 C 编译器硬错误兜底。
 
 @interface FsNetErr : NPObject @end
+@implementation FsNetErr @end
 
 @interface FsApi : NPObject
 - (async int)load:(int)uid throws(FsNetErr *);           // async + 带类型注解

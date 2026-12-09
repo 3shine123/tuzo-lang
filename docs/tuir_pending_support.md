@@ -628,9 +628,11 @@ int main(void){ int n=2,m=3; int a[n][m]; return (void*)&a!=(void*)a; }
 
 ### vla_parameter
 
+{% raw %}
 ```c
 int f(int n,int m,int a[n][m]){return a[1][2];} int main(void){int a[2][3]={{0},{0,0,7}};return f(2,3,a)!=7;}
 ```
+{% endraw %}
 
 ### vla_prototype_star
 
