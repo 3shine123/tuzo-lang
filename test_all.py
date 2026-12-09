@@ -38,6 +38,8 @@ INTERACTIVE_GAMES = frozenset({
     "interactive_game.tuzo", "micrit_rogue.tuzo", "snake_game.tuzo", "tic_tac_toe.tuzo",
 })
 
+STDIN_REQUIRED = frozenset({"stats.tuzo"})
+
 TUZO_FIXTURES = {
     "golden/11_multi_file_union/cross_file_test.tuzo": "diamond_impl-F.tuzo",
 }
@@ -268,6 +270,7 @@ def process_gm(gm_file: str, tmpdir: Path, backend: str) -> tuple[str, bool, lis
 
     stdin_file = gm_path.with_suffix(".stdin")
     input_text = stdin_file.read_text(encoding="utf-8") if stdin_file.is_file() else None
+    missing_input = rel in STDIN_REQUIRED and not input_text
     binary = tmpdir / Path(rel).with_suffix("")
     binary.parent.mkdir(parents=True, exist_ok=True)
     pipeline = ["-pipeline", "legacy"] if backend == "c" else []
@@ -305,6 +308,10 @@ def process_gm(gm_file: str, tmpdir: Path, backend: str) -> tuple[str, bool, lis
                                 *((stderr or stdout).strip().splitlines()[-12:])], "COMPILE_TIMEOUT"
         phase = "COMPILE"
         if rc == 0:
+            if missing_input:
+                return rel, True, [
+                    f"{mode} compile and link succeeded; run skipped (requires input from {stdin_file.name})."
+                ], "CANCELED"
             if compile_only:
                 stdout = f"{mode} compile and link succeeded; interactive run skipped."
             else:
