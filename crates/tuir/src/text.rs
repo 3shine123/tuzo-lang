@@ -69,7 +69,9 @@ pub fn print_text(
     writeln!(
         out,
         "tuir {}",
-        if !module.constructors.is_empty() {
+        if !module.destructors.is_empty() || module.constructors.iter().any(|&(_, p)| p != 65535) {
+            "0.31"
+        } else if !module.constructors.is_empty() {
             "0.30"
         } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
             .any(|inst| matches!(inst, Instruction::Alloca { align: Some(_), .. } | Instruction::ArrayAlloca { align: Some(_), .. })) {
@@ -261,8 +263,15 @@ pub fn print_text(
         }
         out.push('\n');
     }
-    for id in &module.constructors {
-        writeln!(out, "constructor @f{id}").unwrap();
+    for &(id, priority) in &module.constructors {
+        if priority == 65535 {
+            writeln!(out, "constructor @f{id}").unwrap();
+        } else {
+            writeln!(out, "constructor @f{id} priority {priority}").unwrap();
+        }
+    }
+    for &(id, priority) in &module.destructors {
+        writeln!(out, "destructor @f{id} priority {priority}").unwrap();
     }
     for (function_id, function) in module.functions.iter().enumerate() {
         if function.external.is_some() {
@@ -1796,6 +1805,7 @@ impl Parser {
             "0.28" => 28,
             "0.29" => 29,
             "0.30" => 30,
+            "0.31" => 31,
             "0.20" => 20,
             "0.12" => 12,
             other => return self.fail_at_previous(format!("unsupported tuir version `{other}`")),
@@ -1959,7 +1969,26 @@ impl Parser {
             }
             self.word("constructor")?;
             let id = self.func_id()?;
-            self.module_mut().constructors.push(id);
+            let priority = if self.peek_word("priority") {
+                if self.version < 31 {
+                    return self.fail("constructor priorities require TUIR 0.31");
+                }
+                self.word("priority")?;
+                self.number_u32()?
+            } else {
+                65535
+            };
+            self.module_mut().constructors.push((id, priority));
+        }
+        while self.peek_word("destructor") {
+            if self.version < 31 {
+                return self.fail("destructor metadata requires TUIR 0.31");
+            }
+            self.word("destructor")?;
+            let id = self.func_id()?;
+            self.word("priority")?;
+            let priority = self.number_u32()?;
+            self.module_mut().destructors.push((id, priority));
         }
         if self.version >= 15 && !self.declarations.is_empty() {
             // Function addresses infer their type while reading bodies, including forward references.

@@ -1,9 +1,16 @@
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+
+fn compiler_command(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
+    command.env("LC_ALL", "C");
+    command
+}
 
 fn temp_dir() -> std::path::PathBuf {
     let id = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
@@ -3778,17 +3785,63 @@ fn llvm_c_explicit_foundation_loads_strong_metadata() {
 }
 
 #[test]
+fn llvm_c_lifecycle_priorities_match_clang() {
+    let dir = temp_dir();
+    let input = dir.join("lifecycle.c");
+    fs::write(&input, r#"
+extern int puts(const char *);
+__attribute__((constructor (100 + 200), constructor(400))) static void second(void) { puts("c300"); }
+static void first(void) __attribute__((constructor(200)));
+static void first(void) { puts("c200"); }
+__attribute__((destructor(200))) static void last(void) { puts("d200"); }
+__attribute__((destructor(300))) static void cleanup(void) { puts("d300"); }
+__attribute__((constructor())) static void default_start(void) {}
+__attribute__((destructor(-1))) static void default_end(void) {}
+__attribute__((destructor(300))) static void cleanup_again(void) { puts("d300-again"); }
+int main(void) { puts("main"); return 0; }
+"#).unwrap();
+    let tuzoc = env!("CARGO_BIN_EXE_tuzoc");
+    let ir = dir.join("lifecycle.tuir");
+    let result = compiler_command(tuzoc).current_dir(&dir)
+        .args(["-std=gnu23", "-emit-tuir"]).arg(&input).arg("-o").arg(&ir)
+        .output().unwrap();
+    assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
+    let text = fs::read_to_string(ir).unwrap();
+    let parsed = tuir::parse_text(&text).unwrap();
+    assert_eq!(tuir::print_text(&parsed.module, parsed.target.as_deref()).unwrap(), text);
+    assert_eq!(parsed.module.constructors.len(), 3);
+    assert_eq!(parsed.module.destructors.len(), 4);
+    assert!(tuir::parse_text(&text.replacen("0.31", "0.30", 1)).is_err());
+    for level in ["-O0", "-O2"] {
+        let reference = dir.join("clang-lifecycle");
+        let actual = dir.join("tuzo-lifecycle");
+        for (compiler, output) in [("clang", &reference), (tuzoc, &actual)] {
+            let result = compiler_command(compiler).current_dir(&dir)
+                .args(["-std=gnu23", level]).arg(&input).arg("-o").arg(output)
+                .output().unwrap();
+            assert!(result.status.success(), "{level}: {}", String::from_utf8_lossy(&result.stderr));
+        }
+        let reference = compiler_command(&reference).output().unwrap();
+        let actual = compiler_command(&actual).output().unwrap();
+        assert!(reference.status.success() && actual.status.success());
+        assert_eq!(reference.stdout, b"c200\nc300\nmain\nd300-again\nd300\nd200\n");
+        assert_eq!(actual.stdout, reference.stdout, "{level}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn llvm_c_constructor_runs_before_main() {
     let dir = temp_dir();
     let input = dir.join("startup.c");
     let executable = dir.join("startup");
     fs::write(
         &input,
-        "static int started;\nstatic void initialize(void);\n__attribute__((constructor)) static void initialize(void) { ++started; }\nint main(void) { return started != 1; }\n",
+        "static int started;\nstatic void initialize(void) __attribute__((constructor));\nstatic void initialize(void) { ++started; }\nstatic void initialize(void) __attribute__((__constructor__));\n__attribute__((constructor)) static void second(void) { started += 10; }\nstatic void late(void) { started += 100; }\nstatic void late(void) __attribute__((constructor));\nint main(void) { return started != 11; }\n",
     )
     .unwrap();
     for optimization in ["-O0", "-O2"] {
-        let result = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
             .arg(optimization)
             .arg(&input)
             .arg("-o")
@@ -3799,7 +3852,7 @@ fn llvm_c_constructor_runs_before_main() {
         assert!(Command::new(&executable).status().unwrap().success());
     }
     let text = dir.join("startup.tuir");
-    let result = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+    let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
         .arg("-emit-tuir")
         .arg(&input)
         .arg("-o")
@@ -3809,8 +3862,43 @@ fn llvm_c_constructor_runs_before_main() {
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
     let text = fs::read_to_string(text).unwrap();
     let parsed = tuir::parse_text(&text).unwrap();
-    assert_eq!(parsed.module.constructors.len(), 1);
-    assert_eq!(parsed.module.functions[parsed.module.constructors[0]].name, "initialize");
+    let mut names: Vec<_> = parsed
+        .module
+        .constructors
+        .iter()
+        .map(|&(id, _)| parsed.module.functions[id].name.as_str())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["initialize", "second"]);
+
+    for (source, diagnostic) in [
+        (
+            "void initialize(void) __attribute__((constructor));",
+            "GNU constructor requires a non-inline",
+        ),
+        (
+            "void initialize(void) __attribute__((constructor));\n__attribute__((weak)) void initialize(void) {}",
+            "weak",
+        ),
+        (
+            "__attribute__((constructor)) void initialize(void) {}\nvoid initialize(void) __attribute__((weak));",
+            "weak",
+        ),
+        (
+            "static void initialize(void) __attribute__((constructor));\nstatic inline void initialize(void) {}",
+            "GNU constructor requires a non-inline",
+        ),
+    ] {
+        fs::write(&input, source).unwrap();
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .arg("-emit-tuir")
+            .arg(&input)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success(), "{source}");
+        assert!(stderr.contains(diagnostic), "{stderr}");
+    }
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -20991,10 +21079,14 @@ int main(void) {
     int result = ({
         int n = record(1);
         record(2);
-        n += ({ int n = record(3); n; });
+        if (n == 1) {
+            n += ({ int n = record(3); n; });
+        } else {
+            record(9);
+        }
         n + record(4);
     });
-    ({ int receiver = 1; receiver ? ((void (*)(void))mark)() : 0; });
+    ({ int receiver = 0; if (receiver) record(9); else { int n = 5; if (n == 5) mark(); } });
     ({ int receiver = 0; receiver ? ((void (*)(void))mark)() : 0; });
     (void)({ record(6); int last = record(7); });
     return !(result == 8 && n == 9 && trace == 1234567);
@@ -21003,7 +21095,7 @@ int main(void) {
     )
     .unwrap();
     for level in ["-O0", "-O2"] {
-        let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        let run = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
             .current_dir(&dir)
             .args(["run", "-pipeline", "tuir", "-tuir-backend", "llvm", level])
             .arg(&input)
@@ -21035,12 +21127,12 @@ int main(void) {
         ),
         (
             "-emit-llvm",
-            "int main(void) { ({ return 1; 2; }); return 0; }",
+            "int main(void) { ({ break; 2; }); return 0; }",
             "unsupported statement in a TUIR statement expression",
         ),
     ] {
         fs::write(&input, program).unwrap();
-        let result = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
             .current_dir(&dir)
             .env("LC_ALL", "C")
             .arg(mode)
@@ -21050,6 +21142,258 @@ int main(void) {
         let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(!result.status.success(), "{program}");
         assert!(stderr.contains(diagnostic), "{stderr}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn gnu_statement_expression_llvm_loops_match_clang() {
+    let dir = temp_dir();
+    let input = dir.join("statement_expression_loops.c");
+    fs::write(
+        &input,
+        r#"
+static int trace;
+static void record(int n) { trace = trace * 10 + n; }
+int main(void) {
+    int i = 9;
+    int result = ({
+        int j = 0;
+        for (int i = 0; i < 4; ++i) {
+            if (i == 1) continue;
+            int k = 0;
+            while (k < 3) {
+                ++k;
+                if (k == 1) continue;
+                record(i + k);
+                break;
+            }
+            if (i == 2) break;
+            ++j;
+        }
+        do {
+            ++j;
+            if (j < 3) continue;
+            record(j);
+        } while (j < 3);
+        j;
+    });
+    ({ for (;;) { record(5); break; } });
+    return !(result == 3 && i == 9 && trace == 2435);
+}
+"#,
+    )
+    .unwrap();
+    for level in ["-O0", "-O2"] {
+        let reference = dir.join("clang-loops");
+        let clang = compiler_command("clang")
+            .args(["-std=gnu23", level])
+            .arg(&input)
+            .arg("-o")
+            .arg(&reference)
+            .output()
+            .unwrap();
+        assert!(clang.status.success(), "{}", String::from_utf8_lossy(&clang.stderr));
+        assert!(compiler_command(&reference).status().unwrap().success());
+        let run = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["run", "-std=gnu23", level])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{level}: {}", String::from_utf8_lossy(&run.stderr));
+    }
+
+    for program in [
+        "int main(void) { while (1) { ({ break; }); } return 0; }",
+        "int main(void) { ({ while (1) { ({ continue; }); } }); return 0; }",
+    ] {
+        fs::write(&input, program).unwrap();
+        let output = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-std=gnu23", "-emit-llvm"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{program}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("unsupported statement in a TUIR statement expression"), "{stderr}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn gnu_statement_expression_llvm_switch_matches_clang() {
+    let dir = temp_dir();
+    let input = dir.join("statement_expression_switch.c");
+    fs::write(
+        &input,
+        r#"
+static int evaluations;
+static int control(int n) { ++evaluations; return n; }
+int main(void) {
+    int result = ({
+        int sum = 0;
+        for (int i = 0; i < 4; ++i) {
+            switch (control(i)) {
+            case 0: continue;
+            case 1: sum += 1;
+            case 2:
+                while (1) { sum += 2; break; }
+                switch (i) { case 1: sum += 4; break; default: sum += 8; }
+                break;
+            default: sum += 16;
+            }
+            sum += 32;
+        }
+        sum;
+    });
+    return !(result == 129 && evaluations == 4);
+}
+"#,
+    )
+    .unwrap();
+    for level in ["-O0", "-O2"] {
+        let reference = dir.join("clang-switch");
+        let clang = compiler_command("clang")
+            .args(["-std=gnu23", level])
+            .arg(&input)
+            .arg("-o")
+            .arg(&reference)
+            .output()
+            .unwrap();
+        assert!(clang.status.success(), "{}", String::from_utf8_lossy(&clang.stderr));
+        assert!(compiler_command(&reference).status().unwrap().success());
+        let run = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["run", "-std=gnu23", level])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(run.status.success(), "{level}: {}", String::from_utf8_lossy(&run.stderr));
+    }
+    for program in [
+        "int main(void) { switch (0) { ({ case 0: (void)0; }); } return 0; }",
+        "int main(void) { switch (0) { ({ default: (void)0; }); } return 0; }",
+        "int main(void) { while (1) { ({ switch (0) { default: continue; } }); } }",
+    ] {
+        fs::write(&input, program).unwrap();
+        let output = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-std=gnu23", "-emit-llvm"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{program}");
+        assert!(stderr.contains("unsupported statement in a TUIR statement expression"), "{stderr}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn gnu_statement_expression_llvm_jumps_match_clang() {
+    let dir = temp_dir();
+    let input = dir.join("statement_expression_jumps.c");
+    fs::write(&input, r#"
+static int choose(int n) {
+    int result = ({
+        int sum = 0;
+        goto next;
+        sum = 100;
+    next:
+        if (++sum < 3) goto next;
+        ({ if (n == 1) goto outer; if (n == 2) return 2; });
+        if (n == 3) goto done;
+        sum += 10;
+    outer:
+        sum;
+    });
+    return result;
+ done:
+    ({ return 7; });
+    return 99;
+}
+static int early(void) { return ({ return 9; 1; }); }
+int main(void) {
+    return !(choose(0) == 13 && choose(1) == 3 && choose(2) == 2 &&
+             choose(3) == 7 && early() == 9);
+}
+"#).unwrap();
+    for level in ["-O0", "-O2"] {
+        let reference = dir.join("clang-jumps");
+        let clang = compiler_command("clang")
+            .args(["-std=gnu23", level])
+            .arg(&input).arg("-o").arg(&reference).output().unwrap();
+        assert!(clang.status.success(), "{}", String::from_utf8_lossy(&clang.stderr));
+        assert!(compiler_command(&reference).status().unwrap().success());
+        let output = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir).args(["run", "-std=gnu23", level])
+            .arg(&input).output().unwrap();
+        assert!(output.status.success(), "{level}: {}", String::from_utf8_lossy(&output.stderr));
+    }
+    for program in [
+        "int main(void) { goto inner; ({ inner: (void)0; }); return 0; }",
+        "int main(void) { ({ goto inner; }); ({ inner: (void)0; }); return 0; }",
+        "int main(void) { ({ goto inner; ({ inner: (void)0; }); }); return 0; }",
+    ] {
+        fs::write(&input, program).unwrap();
+        let clang = compiler_command("clang").args(["-std=gnu23", "-fsyntax-only"])
+            .arg(&input).output().unwrap();
+        assert!(!clang.status.success(), "{program}");
+        let output = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir).args(["-std=gnu23", "-emit-llvm"])
+            .arg(&input).output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success(), "{program}");
+        assert!(stderr.contains("enters a statement expression"), "{stderr}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+fn llvm_sdk_fortified_memcpy_matches_clang() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let dir = temp_dir();
+    let input = dir.join("fortified_memcpy.c");
+    fs::write(&input, r#"
+#undef _FORTIFY_SOURCE
+#define _FORTIFY_SOURCE 2
+#include <string.h>
+int main(int argc, char **argv) {
+    char dst[8];
+    const char src[16] = "example";
+    struct Pair { char a[8]; char b[8]; } pair;
+    if (__builtin_object_size(pair.a + 2, 0) != 14 ||
+        __builtin_object_size(pair.a + 2, 1) != 6 ||
+        __builtin_object_size(&dst[2], 1 + 1) != 6 ||
+        __builtin_object_size((void *)(dst + 2), 3) != 6) return 1;
+    char *p = dst;
+    if (__builtin_object_size(p++, 0) != (unsigned long)-1 || p != dst) return 2;
+    if (memcpy(p++, src, 1) != dst || p != dst + 1) return 3;
+    unsigned long count = argc == 1 ? 6 : 7;
+    return memcpy(dst + 2, src, count) != dst + 2 || dst[2] != 'e';
+}
+"#).unwrap();
+    for level in ["-O0", "-O2"] {
+        let reference = dir.join("clang-fortify");
+        let actual = dir.join("tuzo-fortify");
+        for (compiler, output) in [("clang", &reference), (env!("CARGO_BIN_EXE_tuzoc"), &actual)] {
+            let result = compiler_command(compiler)
+                .current_dir(&dir)
+                .args(["-std=gnu23", level])
+                .arg(&input).arg("-o").arg(output).output().unwrap();
+            assert!(result.status.success(), "{level}: {}", String::from_utf8_lossy(&result.stderr));
+        }
+        for output in [&reference, &actual] {
+            assert!(compiler_command(output).current_dir(&dir).output().unwrap().status.success());
+        }
+        let signal = |output: &Path| compiler_command(output).current_dir(&dir)
+            .arg("check").output().unwrap().status.signal();
+        let expected = signal(&reference).expect("Clang SDK copy must terminate on overflow");
+        assert_eq!(signal(&actual), Some(expected), "{level}");
     }
     fs::remove_dir_all(dir).unwrap();
 }

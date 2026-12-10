@@ -445,23 +445,31 @@ pub fn emit_llvm_ir_with_debug(
     }) {
         out.push_str("declare ptr @llvm.threadlocal.address.p0(ptr)\n");
     }
-    if !module.constructors.is_empty() {
-        // CodeGenModule.cpp (EmitCtorList) registers default-priority GNU constructors with no associated data.
-        let entries = module
-            .constructors
-            .iter()
-            .map(|&id| {
-                let symbol = llvm_symbol(&module.functions[id].name)?;
-                Ok::<_, String>(format!("{{ i32, ptr, ptr }} {{ i32 65535, ptr @{symbol}, ptr null }}"))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        writeln!(
-            out,
-            "@llvm.global_ctors = appending global [{} x {{ i32, ptr, ptr }}] [{}]",
-            entries.len(),
-            entries.join(", ")
-        )
-        .unwrap();
+    let mut constructors = Vec::new();
+    let mut destructors = Vec::new();
+    for (entries, list) in [(&module.constructors, &mut constructors), (&module.destructors, &mut destructors)] {
+        for &(id, priority) in entries {
+            list.push((priority, llvm_symbol(&module.functions[id].name)?));
+        }
+    }
+    if !destructors.is_empty() && target_triple.is_some_and(is_apple_arm64) {
+        // ItaniumCXXABI.cpp:registerGlobalDtorsWithAtExit registers callbacks in constructor priority order on Darwin.
+        out.push_str("@__dso_handle = external hidden global i8\ndeclare i32 @__cxa_atexit(ptr, ptr, ptr)\n");
+        for (index, (priority, symbol)) in destructors.drain(..).enumerate() {
+            let wrapper = format!(".tuzo.dtor.{index}");
+            writeln!(out, "define internal void @{wrapper}() {{\n  call i32 @__cxa_atexit(ptr @{symbol}, ptr null, ptr @__dso_handle)\n  ret void\n}}")
+                .unwrap();
+            constructors.push((priority, wrapper));
+        }
+    }
+    for (name, entries) in [("ctors", &constructors), ("dtors", &destructors)] {
+        if entries.is_empty() {
+            continue;
+        }
+        let rendered = entries.iter().map(|(priority, symbol)| {
+            format!("{{ i32, ptr, ptr }} {{ i32 {priority}, ptr @{symbol}, ptr null }}")
+        }).collect::<Vec<_>>().join(", ");
+        writeln!(out, "@llvm.global_{name} = appending global [{} x {{ i32, ptr, ptr }}] [{rendered}]", entries.len()).unwrap();
     }
     if !module.globals.is_empty() || !module.constructors.is_empty() {
         out.push('\n');

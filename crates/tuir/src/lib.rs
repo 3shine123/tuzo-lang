@@ -1098,8 +1098,8 @@ pub struct Module {
     pub types: Vec<Type>,
     pub globals: Vec<Global>,
     pub functions: Vec<Function>,
-    /// Hosted startup functions at the default GNU constructor priority.
-    pub constructors: Vec<FunctionId>,
+    pub constructors: Vec<(FunctionId, u32)>,
+    pub destructors: Vec<(FunctionId, u32)>,
     /// Source-level names for definitions, keyed by function ID, never by ABI spelling.
     pub debug_names: std::collections::BTreeMap<FunctionId, String>,
     pub values: Vec<Value>,
@@ -1132,6 +1132,7 @@ impl Module {
             globals: Vec::new(),
             functions: Vec::new(),
             constructors: Vec::new(),
+            destructors: Vec::new(),
             debug_names: Default::default(),
             values: Vec::new(),
         }
@@ -2293,31 +2294,33 @@ impl Module {
         self.verify_types(&mut errors);
         self.verify_function_aggregate_signatures(&mut errors);
         self.verify_origins(&mut errors);
-        let mut constructors = std::collections::HashSet::new();
-        for &id in &self.constructors {
-            let message = if !constructors.insert(id) {
-                "duplicate constructor registration"
-            } else if let Some(function) = self.functions.get(id) {
-                if function.external.is_some()
-                    || function.blocks.is_empty()
-                    || function.linkage == Linkage::Weak
-                    || function.name == "main"
-                    || !function.signature.params.is_empty()
-                    || function.signature.variadic
-                    || self.types.get(function.signature.result) != Some(&Type::Void)
-                {
-                    "constructor must be a non-weak void function definition with no parameters, other than main"
+        for (kind, entries) in [("constructor", &self.constructors), ("destructor", &self.destructors)] {
+            let mut seen = std::collections::HashSet::new();
+            for &(id, _) in entries {
+                let message = if !seen.insert(id) {
+                    format!("duplicate {kind} registration")
+                } else if let Some(function) = self.functions.get(id) {
+                    if function.external.is_some()
+                        || function.blocks.is_empty()
+                        || function.linkage == Linkage::Weak
+                        || function.name == "main"
+                        || !function.signature.params.is_empty()
+                        || function.signature.variadic
+                        || self.types.get(function.signature.result) != Some(&Type::Void)
+                    {
+                        format!("{kind} must be a non-weak void function definition with no parameters, other than main")
+                    } else {
+                        continue;
+                    }
                 } else {
-                    continue;
-                }
-            } else {
-                "unknown constructor function"
-            };
-            errors.push(VerifyError {
-                function: Some(id),
-                block: None,
-                message: message.into(),
-            });
+                    format!("unknown {kind} function")
+                };
+                errors.push(VerifyError {
+                    function: Some(id),
+                    block: None,
+                    message,
+                });
+            }
         }
         if !errors.is_empty() {
             return Err(errors);

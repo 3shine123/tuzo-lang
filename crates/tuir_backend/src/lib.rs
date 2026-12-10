@@ -3,8 +3,8 @@ use tuir::{Instruction, Module, Operand, Terminator, Type, ValueKind};
 
 pub fn emit_c(module: &Module) -> Result<String, String> {
     module.verify().map_err(format_errors)?;
-    if !module.constructors.is_empty() {
-        return Err("C backend does not support GNU constructor functions".into());
+    if !module.constructors.is_empty() || !module.destructors.is_empty() {
+        return Err("C backend does not support GNU constructor and destructor functions".into());
     }
     if module
         .values

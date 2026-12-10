@@ -650,8 +650,8 @@ messages! {
         "statement expression `({{ ... }})` is outside the TUIR C adapter slice", "TUIR C 适配器暂不支持语句表达式 `({{ ... }})`"
     ];
     TUIR_STATEMENT_EXPR_BODY => tuir_statement_expr_body() = [
-        "unsupported statement in a TUIR statement expression; expected a declaration or expression statement",
-        "TUIR 语句表达式目前只支持声明语句和表达式语句"
+        "unsupported statement in a TUIR statement expression; supported control flow is if, loops, and switches with targets inside the expression",
+        "TUIR 语句表达式支持 if、循环和 switch，控制流目标须在表达式内部"
     ];
     TUIR_STATEMENT_EXPR_VOID => tuir_statement_expr_void() = [
         "void statement expression cannot be used as a TUIR value", "void 语句表达式不能用作 TUIR 值"

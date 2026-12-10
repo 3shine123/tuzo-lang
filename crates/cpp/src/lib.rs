@@ -292,6 +292,7 @@ pub fn has_operator_answer(name: &str, argument: &str) -> Option<&'static str> {
         "__has_builtin" => matches!(
             argument.trim(),
             "__builtin_add_overflow" | "__builtin_sub_overflow" | "__builtin_mul_overflow"
+                | "__builtin___memcpy_chk"
         ),
         "__has_feature" | "__has_extension" => {
             argument.trim() == "attribute_deprecated_with_message"

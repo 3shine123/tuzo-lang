@@ -8,7 +8,7 @@
 
 - [x] 外部 C 函数的 `_Bool` 参数和返回值，Darwin ABI 使用 `zeroext i1`。
 - [x] 保留字段及间接调用的返回类型、支持静态回调表和显式函数指针转换。
-- [x] LLVM 支持由声明和表达式组成的 GNU 语句表达式，以及定义上的无参数 GNU `constructor` 属性（TUIR 0.30）。启动校验在 `main` 之前执行。
+- [x] LLVM 支持 GNU 语句表达式中的声明、表达式、嵌套复合语句、`if`/`else`、`while`、`do`、`for` 及其内部的 `break`/`continue`。默认优先级的 GNU `constructor` 属性可写在函数定义上，也可写在同一翻译单元中先于定义的函数声明上（TUIR 0.30）。构造器在 `main` 之前执行，同一函数只登记一次。
 - [x] 新生成的 Snake C 通过 TUIR → LLVM 在 `-O0` 和 `-O2` 下编译运行。独立 `.c` 没有原 Tuzo 的 Foundation 导入信息，需显式链接静态库：
 
   ```sh
@@ -17,8 +17,10 @@
   printf q | /tmp/snake-regenerated
   ```
 
-- [ ] GNU 启动属性的扩展形式，包括显式优先级、声明传播及 `destructor`。
-- [ ] GNU 语句表达式内的控制流不在本次 LLVM 支持范围内；TUIR → C 适配器未扩展。
+- [x] LLVM 支持 GNU `constructor` 和 `destructor` 的显式整数常量表达式优先级。macOS arm64 已验证启动和退出顺序、同优先级析构顺序及默认优先级；TUIR 0.31 保留优先级和析构记录。
+- [x] LLVM 支持 GNU 语句表达式内的 `switch`，包括嵌套、贯穿和内部 `break`；禁止外层 `switch` 跳入表达式内的 `case` 或 `default`。
+- [x] LLVM 支持 GNU 语句表达式内的标签、局部 `goto`、跳出表达式和函数 `return`，禁止从外部或兄弟表达式跳入。TUIR → C 适配器仍不支持 GNU 语句表达式。
+- [x] macOS arm64 SDK fortified `memcpy` 使用 `__memcpy_chk` 检查目标容量。`__builtin_object_size` 支持固定数组、字符串、常量偏移和结构体成员的 whole-object/subobject 大小，未知指针使用对应模式的未知值，静态查询不求值其参数。`-O0`、`-O2` 对照 Clang 验证正常复制和越界终止。
 
 ## 2026-12-08 C23 专项审计（Darwin arm64）
 

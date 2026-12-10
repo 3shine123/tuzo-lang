@@ -230,6 +230,7 @@ pub fn build_module_and_header_report(
         goto_origins: HashMap::new(),
         goto_cleanup_edges: Vec::new(),
         label_cleanup_states: HashMap::new(),
+        statement_expression_path: Vec::new(),
         switch_labels: Vec::new(),
         objects: None,
         sel_globals: HashMap::new(),
@@ -711,16 +712,33 @@ pub fn build_module_and_header_report(
                 .insert(name.clone(), symbol);
         }
     }
+    let constructor_definitions: HashMap<_, _> = unit_function_decls
+        .iter()
+        .enumerate()
+        .filter_map(|(index, decl)| match &decl.data {
+            AstDeclData::Function {
+                body: Some(_),
+                is_inline: false,
+                ..
+            } => decl.name.as_deref().map(|name| (name, index)),
+            _ => None,
+        })
+        .collect();
     for has_body in [true, false] {
         if has_body {
             for decl in &external_header_definitions {
-                builder.with_header_definition(decl, |builder| builder.declare_function(decl));
+                builder.with_header_definition(decl, |builder| builder.declare_function(decl, None));
             }
         }
-        for &decl in &unit_function_decls {
+        for (index, &decl) in unit_function_decls.iter().enumerate() {
             if let AstDeclData::Function { body, .. } = &decl.data {
                 if body.is_some() == has_body {
-                    builder.declare_function(decl);
+                    let constructor_definition_order = decl
+                        .name
+                        .as_deref()
+                        .and_then(|name| constructor_definitions.get(name))
+                        .map(|definition| index.cmp(definition));
+                    builder.declare_function(decl, constructor_definition_order);
                 }
             }
         }
@@ -965,7 +983,8 @@ struct Builder<'a> {
     defined_labels: HashSet<String>,
     goto_origins: HashMap<String, (usize, usize)>,
     goto_cleanup_edges: Vec<GotoCleanupEdge>,
-    label_cleanup_states: HashMap<String, Vec<CleanupAction>>,
+    label_cleanup_states: HashMap<String, LabelState>,
+    statement_expression_path: Vec<usize>,
     /// Block of every `case`/`default` node of the switch being built, keyed by
     /// the node address so nested statements map back to their label block.
     switch_labels: Vec<Vec<SwitchLabel>>,
@@ -1201,10 +1220,16 @@ impl CleanupAction {
     }
 }
 
+struct LabelState {
+    active: Vec<CleanupAction>,
+    statement_expression_path: Vec<usize>,
+}
+
 struct GotoCleanupEdge {
     source: usize,
     target: String,
     active: Vec<CleanupAction>,
+    statement_expression_path: Vec<usize>,
     line: usize,
     col: usize,
 }
@@ -1294,7 +1319,8 @@ struct FunctionLoweringState {
     defined_labels: HashSet<String>,
     goto_origins: HashMap<String, (usize, usize)>,
     goto_cleanup_edges: Vec<GotoCleanupEdge>,
-    label_cleanup_states: HashMap<String, Vec<CleanupAction>>,
+    label_cleanup_states: HashMap<String, LabelState>,
+    statement_expression_path: Vec<usize>,
     switch_labels: Vec<Vec<SwitchLabel>>,
     block_context: Option<BlockContext>,
     current_method_class: Option<String>,
@@ -2773,7 +2799,25 @@ impl Builder<'_> {
         })
     }
 
-    fn declare_function(&mut self, decl: &AstDecl) {
+    fn register_lifecycle(&mut self, id: usize, priorities: [Option<u32>; 2]) {
+        for (entries, priority) in [&mut self.module.constructors, &mut self.module.destructors]
+            .into_iter().zip(priorities)
+        {
+            if let Some(priority) = priority {
+                if let Some(entry) = entries.iter_mut().find(|entry| entry.0 == id) {
+                    entry.1 = priority;
+                } else {
+                    entries.push((id, priority));
+                }
+            }
+        }
+    }
+
+    fn declare_function(
+        &mut self,
+        decl: &AstDecl,
+        constructor_definition_order: Option<std::cmp::Ordering>,
+    ) {
         let AstDeclData::Function {
             return_type,
             params,
@@ -2800,16 +2844,63 @@ impl Builder<'_> {
         }
         let source_name = decl.name.as_deref().unwrap_or("<anonymous>");
         let mut attributes = decl.attributes.clone();
-        let is_bare_constructor = |attribute: &str| {
-            matches!(attribute.trim(), "constructor" | "__constructor__")
-        };
-        let constructor = attributes.iter().any(|attribute| is_bare_constructor(attribute));
-        if constructor {
+        let mut lifecycle = [None; 2];
+        for attribute in &attributes {
+            let attribute = attribute.trim();
+            let (name, argument) = attribute
+                .split_once('(')
+                .map_or((attribute, None), |(name, rest)| (name.trim_end(), Some(rest)));
+            let slot = match name.trim_matches('_') {
+                "constructor" => 0,
+                "destructor" => 1,
+                _ => continue,
+            };
+            // SemaDeclAttr.cpp:sharedGetConstructorDestructorAttrExpr uses an unsigned priority.
+            let priority = match argument {
+                None => Some(65535),
+                Some(rest) => rest.strip_suffix(')').and_then(|argument| {
+                    if argument.trim().is_empty() {
+                        return Some(65535);
+                    }
+                    let type_names = self.typedefs.keys().cloned().collect::<Vec<_>>();
+                    let mut parser = parser::Parser::with_c_type_names(argument, &type_names, false);
+                    parser.set_c23_mode(self.c23);
+                    parser.parse_standalone_constant_expression()
+                        .and_then(|expr| elaborator::Elaborator::new(None).convert_expr(&expr))
+                        .and_then(|mut expr| {
+                            expr.line = decl.line;
+                            expr.col = decl.col;
+                            let value = self.constant_int(&expr)?;
+                            let ty = self.constant_operand_type(&expr, globals::ConstantScope {
+                                names: &HashMap::new(),
+                                locals: &HashMap::new(),
+                                initializing: None,
+                            })?;
+                            if value < 0 && matches!(self.module.types[ty], Type::CInt) {
+                                Some(value as u32)
+                            } else {
+                                u32::try_from(value).ok()
+                            }
+                        })
+                }),
+            };
+            let Some(priority) = priority else {
+                self.error(decl.line, decl.col, format!("GNU {name} priority requires a 32-bit unsigned integer constant expression"));
+                return;
+            };
+            lifecycle[slot].get_or_insert(priority);
+        }
+        let has_lifecycle = lifecycle.iter().any(Option::is_some);
+        if constructor_definition_order == Some(std::cmp::Ordering::Greater) {
+            lifecycle = [None; 2];
+        }
+        let register_lifecycle = lifecycle.iter().any(Option::is_some);
+        if has_lifecycle {
             let message = if self.freestanding {
                 Some(cst::i18n::tuir_constructor_hosted())
             } else if self.emit_c {
                 Some(cst::i18n::tuir_constructor_c_adapter())
-            } else if body.is_none()
+            } else if constructor_definition_order.is_none()
                 || !self.header_static_stack.is_empty()
                 || source_name.contains("::")
                 || source_name == "main"
@@ -2828,7 +2919,7 @@ impl Builder<'_> {
                 self.error(decl.line, decl.col, message);
                 return;
             }
-            attributes.retain(|attribute| !is_bare_constructor(attribute));
+            attributes.retain(|attribute| !matches!(attribute_name(attribute).as_str(), "constructor" | "destructor"));
         }
         if self.emit_c
             && source_name.contains("::")
@@ -2871,7 +2962,7 @@ impl Builder<'_> {
             }
             attributes.retain(|attr| result_ownership_attribute(attr).is_none());
         }
-        if *is_static && body.is_none() && self.function_index(source_name).is_none() {
+        if *is_static && body.is_none() && self.function_index(source_name).is_none() && !register_lifecycle {
             if result_ownership != ResultOwnership::Unspecified {
                 self.error(
                     decl.line,
@@ -2892,7 +2983,7 @@ impl Builder<'_> {
         // C5a: an attribute that changes layout/linkage (or an asm label) is a
         // named capability error; pure hints stay accepted (C2e semantics).
         let weak = has_weak_attribute(&attributes, &decl.std_attributes);
-        if constructor && weak {
+        if register_lifecycle && weak {
             self.error(decl.line, decl.col, cst::i18n::tuir_constructor_weak());
             return;
         }
@@ -2980,6 +3071,11 @@ impl Builder<'_> {
                 if body.is_some() {
                     existing.external = None;
                 }
+                let registered = self.module.constructors.iter().chain(&self.module.destructors).any(|&(id, _)| id == index);
+                if (register_lifecycle && existing.linkage == tuir::Linkage::Weak) || (registered && weak) {
+                    self.error(decl.line, decl.col, cst::i18n::tuir_constructor_weak());
+                    return;
+                }
                 if weak {
                     if existing.linkage == tuir::Linkage::Internal {
                         self.error(
@@ -2991,9 +3087,8 @@ impl Builder<'_> {
                     }
                     existing.linkage = tuir::Linkage::Weak;
                 }
-                if constructor {
-                    self.module.constructors.push(index);
-                }
+                // clang/lib/CodeGen/CodeGenModule.cpp, EmitGlobalFunctionDefinition: register the attributed definition once.
+                self.register_lifecycle(index, lifecycle);
                 return;
             } else {
                 cst::i18n::tuir_arc_return_conflict(&name)
@@ -3001,11 +3096,9 @@ impl Builder<'_> {
             self.error(decl.line, decl.col, message);
             return;
         }
-        if constructor {
-            self.module.constructors.push(self.module.functions.len());
-        }
+        self.register_lifecycle(self.module.functions.len(), lifecycle);
         self.module.functions.push(Function {
-            external: (!*is_static && body.is_none()).then(|| tuir::ExternalSymbol {
+            external: body.is_none().then(|| tuir::ExternalSymbol {
                 domain: "c".into(),
                 link_name: name.clone(),
                 calling_convention: "c".into(),
@@ -6531,7 +6624,13 @@ impl Builder<'_> {
                         .filter(|local| local.function == function_id)
                         .map(|local| local.action.clone())
                         .collect();
-                    self.label_cleanup_states.insert(name.clone(), active);
+                    self.label_cleanup_states.insert(
+                        name.clone(),
+                        LabelState {
+                            active,
+                            statement_expression_path: self.statement_expression_path.clone(),
+                        },
+                    );
                 }
                 self.jump(function, target, stmt);
                 self.current_block = target;
@@ -6765,6 +6864,7 @@ impl Builder<'_> {
                 source,
                 target: name.clone(),
                 active,
+                statement_expression_path: self.statement_expression_path.clone(),
                 line: stmt.line,
                 col: stmt.col,
             });
@@ -6787,7 +6887,13 @@ impl Builder<'_> {
     fn resolve_goto_cleanup_edges(&mut self, function: &mut Function) -> bool {
         let edges = std::mem::take(&mut self.goto_cleanup_edges);
         for edge in edges {
-            let target_state = &self.label_cleanup_states[&edge.target];
+            // Clang JumpDiagnostics.cpp:BuildScopeInformation permits exits but not entry.
+            let label = &self.label_cleanup_states[&edge.target];
+            if !edge.statement_expression_path.starts_with(&label.statement_expression_path) {
+                self.error(edge.line, edge.col, format!("goto to `{}` enters a statement expression", edge.target));
+                return false;
+            }
+            let target_state = &label.active;
             if let Some(action) = target_state.iter().find(|target| {
                 !matches!(
                     target,
@@ -11783,9 +11889,38 @@ impl Builder<'_> {
             );
             return None;
         }
+        // Clang JumpDiagnostics.cpp (BuildScopeInformation) forbids dispatch into a statement expression.
+        fn unsupported_statement(stmt: &AstStmt, in_loop: bool, in_switch: bool) -> Option<&AstStmt> {
+            match stmt.kind {
+                ast::AstStmtKind::Break => return (!(in_loop || in_switch)).then_some(stmt),
+                ast::AstStmtKind::Continue => return (!in_loop).then_some(stmt),
+                _ => {}
+            }
+            let check = |child| unsupported_statement(child, in_loop, in_switch);
+            match &stmt.data {
+                AstStmtData::Decl(_) | AstStmtData::Expr(_) | AstStmtData::Label(_)
+                | AstStmtData::Goto(_) | AstStmtData::Return(_) => None,
+                AstStmtData::Compound(body) => body.iter().find_map(check),
+                AstStmtData::If { then, else_, .. } => {
+                    check(then).or_else(|| else_.as_deref().and_then(check))
+                }
+                AstStmtData::Switch { body, .. } => unsupported_statement(body, in_loop, true),
+                AstStmtData::Case { body, .. } | AstStmtData::Default(body) if in_switch => {
+                    check(body)
+                }
+                AstStmtData::While { body, .. } | AstStmtData::Do { body, .. } => {
+                    unsupported_statement(body, true, in_switch)
+                }
+                AstStmtData::For { init, body, .. } => init
+                    .as_deref()
+                    .and_then(check)
+                    .or_else(|| unsupported_statement(body, true, in_switch)),
+                _ => Some(stmt),
+            }
+        }
         if let Some(stmt) = body
             .iter()
-            .find(|stmt| !matches!(stmt.data, AstStmtData::Decl(_) | AstStmtData::Expr(_)))
+            .find_map(|stmt| unsupported_statement(stmt, false, false))
         {
             self.error(
                 stmt.line,
@@ -11812,9 +11947,20 @@ impl Builder<'_> {
         let cleanup_floor = self.scope_cleanups.len();
         let mut scope_names = names.clone();
         let mut scope_locals = locals.clone();
+        let entry = function.blocks.len();
+        function.blocks.push(self.new_block("stmt.expr", expr.line, expr.col));
+        let from = &mut function.blocks[self.current_block];
+        from.terminator = Some(Terminator::Jump { target: entry, args: Vec::new() });
+        from.terminator_origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
+        self.current_block = entry;
+        self.statement_expression_path.push(entry);
         self.local_enum_scopes.push(LocalEnumScope::default());
         let result = (|| {
             for stmt in preceding {
+                if function.blocks[self.current_block].terminator.is_some() {
+                    self.current_block = function.blocks.len();
+                    function.blocks.push(self.new_block("dead", stmt.line, stmt.col));
+                }
                 if !self.build_stmt(
                     function_id,
                     function,
@@ -11825,6 +11971,12 @@ impl Builder<'_> {
                 ) {
                     return None;
                 }
+            }
+            if function.blocks[self.current_block].terminator.is_some() {
+                self.current_block = function.blocks.len();
+                function
+                    .blocks
+                    .push(self.new_block("dead", expr.line, expr.col));
             }
             let result = if let Some(tail) = tail {
                 if self.is_void_expression(tail, &scope_names, &scope_locals) {
@@ -11852,6 +12004,7 @@ impl Builder<'_> {
         })();
         self.scope_cleanups.truncate(cleanup_floor);
         self.local_enum_scopes.pop();
+        self.statement_expression_path.pop();
         result
     }
 
@@ -15417,6 +15570,89 @@ impl Builder<'_> {
         .then_some((id, vec![qualifiers]))
     }
 
+    fn static_object_bounds(
+        &mut self,
+        expr: &AstExpr,
+        scope: ConstantScope<'_>,
+        address: bool,
+    ) -> Option<(u64, u64)> {
+        let expr = without_parens(expr);
+        let size_of = |builder: &Self, ty| {
+            tuir::type_size_align(&builder.module, ty, tuir::DataModel::host())
+                .map(|(size, _)| size)
+        };
+        match &expr.data {
+            AstExprData::VarRef { .. } => {
+                let ty = self.unevaluated_operand_type(expr, scope.names, scope.locals)?;
+                if !address && !matches!(self.module.types[ty], Type::Array { length: 1.., .. }) {
+                    return None;
+                }
+                let size = size_of(self, ty)?;
+                Some((size, size))
+            }
+            AstExprData::String(text) => {
+                let size = (Self::decode_string_bytes(text).len() + 1) as u64;
+                Some((size, size))
+            }
+            AstExprData::Cast { expr, .. } if !address => {
+                self.static_object_bounds(expr, scope, false)
+            }
+            AstExprData::Unary { op: 4, operand, .. } => {
+                self.static_object_bounds(operand, scope, true)
+            }
+            AstExprData::Unary { op: 3, operand, .. } if address => {
+                self.static_object_bounds(operand, scope, false)
+            }
+            AstExprData::PropRef { obj, name, is_arrow, .. } => {
+                let mut owner = self.unevaluated_operand_type(obj, scope.names, scope.locals)?;
+                if *is_arrow {
+                    let Type::Pointer(inner) = self.module.types[owner] else { return None };
+                    owner = inner;
+                }
+                let (mut whole, _) = self.static_object_bounds(obj, scope, !is_arrow)?;
+                let path = self.find_field_path(owner, name).ok()??;
+                let mut ty = owner;
+                for (record, index) in path {
+                    let layout = tuir::aggregate_layout(&self.module, record, tuir::DataModel::host())?;
+                    let field = layout.fields[index];
+                    if field.bit_width.is_some() { return None; }
+                    whole = whole.checked_sub(field.offset)?;
+                    let Type::Struct { fields, .. } = &self.module.types[record] else { return None };
+                    ty = fields[index].ty;
+                }
+                if !address && !matches!(self.module.types[ty], Type::Array { .. }) {
+                    return None;
+                }
+                Some((whole, size_of(self, ty)?))
+            }
+            AstExprData::Subscript { object, key } if address => {
+                let ty = self.unevaluated_operand_type(object, scope.names, scope.locals)?;
+                let (Type::Array { element, .. } | Type::Pointer(element)) = self.module.types[ty] else { return None };
+                let index = u64::try_from(self.constant_int_in(key, Some(scope))?).ok()?;
+                let offset = index.checked_mul(size_of(self, element)?)?;
+                let (whole, sub) = self.static_object_bounds(object, scope, false)?;
+                Some((whole.saturating_sub(offset), sub.saturating_sub(offset)))
+            }
+            AstExprData::Binary { op: op @ (4 | 5), left, right } if !address => {
+                let (base, index, ty) = [(&**left, &**right), (&**right, &**left)]
+                    .into_iter().find_map(|(base, index)| {
+                        let ty = self.unevaluated_operand_type(base, scope.names, scope.locals)?;
+                        matches!(self.module.types[ty], Type::Array { .. } | Type::Pointer(_))
+                            .then_some((base, index, ty))
+                    })?;
+                if *op == 5 && !std::ptr::eq(base, &**left) { return None; }
+                let value = self.constant_int_in(index, Some(scope))?;
+                let value = if *op == 5 { value.checked_neg()? } else { value };
+                let index = u64::try_from(value).ok()?;
+                let (Type::Array { element, .. } | Type::Pointer(element)) = self.module.types[ty] else { return None };
+                let offset = index.checked_mul(size_of(self, element)?)?;
+                let (whole, sub) = self.static_object_bounds(base, scope, false)?;
+                Some((whole.saturating_sub(offset), sub.saturating_sub(offset)))
+            }
+            _ => None,
+        }
+    }
+
     fn build_direct_call(
         &mut self,
         function_id: usize,
@@ -15534,6 +15770,48 @@ impl Builder<'_> {
             let hint = self.build_expr(function_id, function, expected, names, locals)?;
             self.convert(function_id, function, hint, long, expected)?;
             return Some((!discard).then_some(result));
+        }
+        if name == "__builtin___memcpy_chk" && !self.emit_c && !self.freestanding {
+            let [_, _, _, _] = args else {
+                self.error(expr.line, expr.col, "checked memcpy requires four arguments");
+                return None;
+            };
+            let pointer = self.pointer_type(0);
+            let size = self.intern_type(Type::CULong);
+            let params = vec![pointer, pointer, size, size];
+            let mut operands = Vec::with_capacity(4);
+            for (argument, &ty) in args.iter().zip(&params) {
+                let value = self.build_expr(function_id, function, argument, names, locals)?;
+                operands.push(self.convert(function_id, function, value, ty, argument)?);
+            }
+            // CGBuiltin.cpp:EmitBuiltinExpr retains the checked library call when safety is not proven.
+            let callee = self.declare_external_call("__memcpy_chk", params, pointer);
+            let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
+            let value = self.emit_call(function_id, function, callee, operands, origin)?;
+            return Some((!discard).then_some(value));
+        }
+        if name == "__builtin_object_size" && !self.emit_c {
+            let [object, mode] = args else {
+                self.error(expr.line, expr.col, "__builtin_object_size requires two arguments");
+                return None;
+            };
+            let scope = ConstantScope { names, locals, initializing: None };
+            let Some(mode @ 0..=3) = self.constant_int_in(mode, Some(scope)) else {
+                self.error(expr.line, expr.col, "__builtin_object_size requires a mode from 0 to 3");
+                return None;
+            };
+            // CGBuiltin.cpp:emitBuiltinObjectSize distinguishes whole-object and nearest-subobject bounds.
+            let bound = if let Some((whole, sub)) = self.static_object_bounds(object, scope, false) {
+                let size = self.intern_type(Type::CULong);
+                let bound = if mode & 1 == 0 { whole } else { sub };
+                self.emit_int_const(function_id, function, size, bound.to_string(), expr)?
+            } else {
+                // CGBuiltin.cpp:emitBuiltinObjectSize does not evaluate the operand of a static query.
+                let size = self.intern_type(Type::CULong);
+                let unknown = Operand::I32(if mode < 2 { -1 } else { 0 });
+                self.convert(function_id, function, unknown, size, expr)?
+            };
+            return Some((!discard).then_some(bound));
         }
         if name == "__builtin_bzero" && !self.emit_c {
             let [destination, length] = args else {
@@ -15958,6 +16236,7 @@ impl Builder<'_> {
             goto_origins: std::mem::take(&mut self.goto_origins),
             goto_cleanup_edges: std::mem::take(&mut self.goto_cleanup_edges),
             label_cleanup_states: std::mem::take(&mut self.label_cleanup_states),
+            statement_expression_path: std::mem::take(&mut self.statement_expression_path),
             switch_labels: std::mem::take(&mut self.switch_labels),
             block_context: self.block_context.take(),
             current_method_class: self.current_method_class.take(),
@@ -15969,7 +16248,7 @@ impl Builder<'_> {
             name: name.to_string(),
             reference,
         });
-        self.declare_function(decl);
+        self.declare_function(decl, None);
         let index = self.function_index(name);
         if index.is_some() && self.errors.len() == errors_before {
             self.build_function(decl);
@@ -15985,6 +16264,7 @@ impl Builder<'_> {
         self.goto_origins = saved.goto_origins;
         self.goto_cleanup_edges = saved.goto_cleanup_edges;
         self.label_cleanup_states = saved.label_cleanup_states;
+        self.statement_expression_path = saved.statement_expression_path;
         self.switch_labels = saved.switch_labels;
         self.block_context = saved.block_context;
         self.current_method_class = saved.current_method_class;
@@ -18272,6 +18552,7 @@ impl Builder<'_> {
         let saved_goto_origins = std::mem::take(&mut self.goto_origins);
         let saved_goto_cleanup_edges = std::mem::take(&mut self.goto_cleanup_edges);
         let saved_label_cleanup_states = std::mem::take(&mut self.label_cleanup_states);
+        let saved_statement_expression_path = std::mem::take(&mut self.statement_expression_path);
         let saved_switch_labels = std::mem::take(&mut self.switch_labels);
         self.block_context = Some(BlockContext {
             deduce_result: return_type.is_none(),
@@ -18316,6 +18597,7 @@ impl Builder<'_> {
         self.goto_origins = saved_goto_origins;
         self.goto_cleanup_edges = saved_goto_cleanup_edges;
         self.label_cleanup_states = saved_label_cleanup_states;
+        self.statement_expression_path = saved_statement_expression_path;
         self.switch_labels = saved_switch_labels;
         if !built || !labels_ok {
             return None;

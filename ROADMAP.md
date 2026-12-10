@@ -156,10 +156,15 @@ libraries, and linker.
     the Darwin ABI extension on LLVM declarations, definitions and calls.
   - [x] Recompile regenerated Snake C with TUIR LLVM and explicit
     `-ltuzofoundation`. Member and indirect-call typing, static callback tables,
-    straight-line GNU statement expressions, and default-priority hosted GNU
-    constructor definitions support this case. See [TUIR pending support](docs/tuir_pending_support.md).
-  - [ ] Extend GNU startup attributes to explicit priorities, propagation from
-    declarations, and `destructor`. Support control flow in GNU statement expressions.
+    GNU statement expressions with nested blocks, `if`/`else`, `while`, `do`, `for`,
+    and internal `break`/`continue`, plus default-priority hosted GNU constructors
+    support this case. Constructor attributes can also appear on declarations preceding
+    the definition in the same translation unit. See [TUIR pending support](docs/tuir_pending_support.md).
+  - [x] Extend GNU startup attributes to explicit constant-expression priorities and
+    `destructor`. Support `switch`, labels, `goto`, and `return` in GNU statement
+    expressions while preserving statement-expression boundaries and scope cleanup.
+    Validate macOS SDK fortified `memcpy`, including constant-offset destinations,
+    against Clang at `-O0` and `-O2`.
 - [ ] **Source locations, debug info, and LSP foundation** — shared `SourceSpan` (CST/AST nodes carry 1-based line + byte columns + half-open end), UTF-16 conversion, `#line` emission, `-g`/`-O0` debug builds and the versioned `.tuzo.map` sidecar are in. **The LSP serves diagnostics, an outline, go-to-definition, hover, completion and signature help** (`crates/lsp`, binary `tuzo-lsp`; VS Code client wired): one `Pipeline::analyze_document` run per edit feeds `publishDiagnostics` plus a symbol index that answers `textDocument/documentSymbol`, `definition`, `hover`, `completion` and `signatureHelp` (no request re-parses the buffer), with every position projected through `SourceSpan::to_lsp_range`. Completion covers global names *and* the receiver's members (through the class chain, `[Worker ` for class methods, `obj.` too). Still open: `id<P>` protocol members and generic argument substitution in completion, caching/coalescing of analyses (projects can already state their own analysis flags through `compile_commands.json` / `compile_flags.txt`) (incremental sync and edit debounce are in, but every edit still re-runs the front end), workspace folders, ARC-only diagnostics, and variable-level debugging (Tuzo breakpoints and stack frames are delivered through `tuzoc map` + `tools/tuzo_lldb.py`). Plan: `docs/plans/source_locations_debug_lsp_plan.md`.
 - [x] **Generic class-method return instantiation (single TU)** — `[Box<NPString *> defaultValue]`
   substitutes T in the checker's result type and in the specialized vtable fn-ptr casts;
