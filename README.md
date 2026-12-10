@@ -33,28 +33,28 @@ This program sums the numbers 1 through 3 and prints the result. In an ordinary 
 #import <Foundation/Foundation.htu>
 
 @namespace Demo
-	@interface Counter : NPObject {
-		int _total;
-	}
-	- (int)add:(int)amount;
-	@end
+    @interface Counter : NPObject {
+        int _total;
+    }
+    - (int)add:(int)amount;
+    @end
 
-	@implementation Counter
-	- (int)add:(int)amount {
-		_total += amount;
-		return _total;
-	}
-	@end
+    @implementation Counter
+    - (int)add:(int)amount {
+        _total += amount;
+        return _total;
+    }
+    @end
 
-	@interface Reporter : NPObject
-	+ (void)printTotal:(int)total;
-	@end
+    @interface Reporter : NPObject
+    + (void)printTotal:(int)total;
+    @end
 
-	@implementation Reporter
-	+ (void)printTotal:(int)total {
-		NPPrintln(@"Total: %d", total);
-	}
-	@end
+    @implementation Reporter
+    + (void)printTotal:(int)total {
+        NPPrintln(@"Total: %d", total);
+    }
+    @end
 @endns
 
 @using Demo::Counter;
