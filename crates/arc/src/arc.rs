@@ -36,6 +36,7 @@ pub struct ArcResult {
     /// construct it cannot lower correctly, and the pipeline must refuse to
     /// emit code for it.
     pub errors: Vec<String>,
+    async_result: bool,
 }
 
 impl ArcResult {
@@ -46,6 +47,7 @@ impl ArcResult {
             captured: Vec::new(),
             goto_plan: Vec::new(),
             errors: Vec::new(),
+            async_result: false,
         }
     }
 }
@@ -882,7 +884,16 @@ fn collect_vars(stack: &[Scope], from: usize) -> Vec<String> {
 
 pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> ArcResult {
     let _ = ownership_for_method(method_name);
+    analyze_local_ownership(body, false)
+}
+
+pub fn arc_local_analyze_async(body: &mut AstStmt) -> ArcResult {
+    analyze_local_ownership(body, true)
+}
+
+fn analyze_local_ownership(body: &mut AstStmt, async_result: bool) -> ArcResult {
     let mut res = ArcResult::new();
+    res.async_result = async_result;
 
     // Harvest block captures and label depths first: the statement walk needs
     // both while it rewrites the body in place.
@@ -1053,11 +1064,19 @@ pub fn arc_local_analyze(body: &mut AstStmt, _cfg: &Cfg, method_name: &str) -> A
             // tests/arc_order/05_early_return).
             let is_return = matches!(stmts[i].data, AstStmtData::Return(_));
             if is_return {
+                let mut all = collect_vars(stack, 0);
+                if res.async_result {
+                    if let AstStmtData::Return(Some(expr)) = &mut stmts[i].data {
+                        let transfers_local = matches!(&expr.data, AstExprData::VarRef { name, .. } if all.contains(name));
+                        if transfers_local || ownership_for_expr(expr) == Ownership::Retained {
+                            *expr = Box::new(autorelease_return_expr(expr));
+                        }
+                    }
+                }
                 let ret_expr = match &stmts[i].data {
                     AstStmtData::Return(e) => e.clone(),
                     _ => None,
                 };
-                let mut all = collect_vars(stack, 0);
                 let _ = insert_exit_cleanup(
                     stmts,
                     i,
@@ -1572,6 +1591,23 @@ fn expr_is_owned_creation(e: &AstExpr) -> bool {
     }
 }
 
+fn autorelease_return_expr(expr: &AstExpr) -> AstExpr {
+    AstExpr {
+        kind: AstExprKind::FuncCall,
+        expr_type: None,
+        line: expr.line,
+        col: expr.col,
+        data: AstExprData::FuncCall {
+            func: None,
+            name: "tuzo_autorelease".to_string(),
+            callee: None,
+            args: vec![expr.clone()],
+        },
+        end_line: expr.end_line,
+        end_col: expr.end_col,
+    }
+}
+
 fn autorelease_returns_stmt(s: &mut AstStmt) {
     match &mut s.data {
         AstStmtData::Compound(v) => {
@@ -1581,22 +1617,7 @@ fn autorelease_returns_stmt(s: &mut AstStmt) {
         }
         AstStmtData::Return(Some(e)) => {
             if expr_is_owned_creation(e) {
-                let (line, col) = (e.line, e.col);
-                let inner = (**e).clone();
-                *e = Box::new(AstExpr {
-                    kind: AstExprKind::FuncCall,
-                    expr_type: None,
-                    line,
-                    col,
-                    data: AstExprData::FuncCall {
-                        func: None,
-                        name: "tuzo_autorelease".to_string(),
-                        callee: None,
-                        args: vec![inner],
-                    },
-                    end_line: line,
-                    end_col: col,
-                });
+                *e = Box::new(autorelease_return_expr(e));
             }
         }
         AstStmtData::If { then, else_, .. } => {

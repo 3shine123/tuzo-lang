@@ -4,29 +4,29 @@
 
 @implementation NPMutableString
 
-- (NPMutableString *)initWithUTF8String:(const char *)cstr {
+- (NPMutableString)initWithUTF8String:(const char *)cstr {
     self = [super initWithUTF8String:cstr];
     return self;
 }
 
-- (NPMutableString *)initWithString:(NPString *)str {
+- (NPMutableString)initWithString:(NPString)str {
     self = [super initWithString:str];
     return self;
 }
 
-+ (NPMutableString *)stringWithUTF8String:(const char *)cstr {
++ (NPMutableString)stringWithUTF8String:(const char *)cstr {
     @noarc {
         return [[[self alloc] initWithUTF8String:cstr] autorelease];
     }
 }
 
-+ (NPMutableString *)stringWithString:(NPString *)str {
++ (NPMutableString)stringWithString:(NPString)str {
     @noarc {
         return [[[self alloc] initWithString:str] autorelease];
     }
 }
 
-- (void)appendString:(NPString *)str {
+- (void)appendString:(NPString)str {
     if (!str) return;
     const char *src = [str UTF8String];
     if (!src) return;
@@ -45,7 +45,7 @@
     _hashIsValid = NO;
 }
 
-- (void)insertString:(NPString *)str atIndex:(size_t)idx {
+- (void)insertString:(NPString)str atIndex:(size_t)idx {
     if (!str) return;
     const char *src = [str UTF8String];
     if (!src) return;
@@ -74,7 +74,7 @@
     _hashIsValid = NO;
 }
 
-- (void)replaceCharactersInRange:(NPRange)range withString:(NPString *)str {
+- (void)replaceCharactersInRange:(NPRange)range withString:(NPString)str {
     if (!str) return;
     const char *src = [str UTF8String];
     if (!src) return;
@@ -94,7 +94,7 @@
     _hashIsValid = NO;
 }
 
-- (void)setString:(NPString *)str {
+- (void)setString:(NPString)str {
     const char *src = str ? [str UTF8String] : "";
     size_t nlen = strlen(src);
     char *nbuf = (char *)realloc(_cstr, nlen + 1);

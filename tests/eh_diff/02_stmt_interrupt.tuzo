@@ -20,7 +20,7 @@ int main() {
     @try {
         x = [T boom] + [T bar];
     }
-    @catch (NPString *e) {
+    @catch (NPString e) {
         NPLog(@"caught");
     }
     NPLog(@"x=%d", x);

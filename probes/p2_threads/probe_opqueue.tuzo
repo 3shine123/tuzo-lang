@@ -8,7 +8,7 @@ int main(void) {
     g_mu = tuzo_mutex_create();
 
     // 串行队列：10 个操作按 FIFO 各 +1，waitUntilAll 后必为 10
-    NPOperationQueue *serial = [NPOperationQueue mainQueue];
+    NPOperationQueue serial = [NPOperationQueue mainQueue];
     printf("serial_max=%d\n", [serial maxConcurrentOperationCount]);
     for (int i = 0; i < 10; i++) {
         [serial addOperationWithBlock:^{
@@ -21,7 +21,7 @@ int main(void) {
     printf("serial_sum=%d count=%d\n", g_sum, [serial operationCount]);
 
     // 并发队列：100 个操作全部完成后总数确定（不关心中间交错）
-    NPOperationQueue *conc = [[NPOperationQueue alloc] init];
+    NPOperationQueue conc = [[NPOperationQueue alloc] init];
     [conc setMaxConcurrentOperationCount:4];
     printf("conc_max=%d\n", [conc maxConcurrentOperationCount]);
     for (int i = 0; i < 100; i++) {
@@ -35,7 +35,7 @@ int main(void) {
     printf("conc_sum=%d count=%d\n", g_sum, [conc operationCount]);
 
     // 暂停/恢复：暂停时入队的操作不会被消费（count 稳定），恢复后完成
-    NPOperationQueue *q3 = [[NPOperationQueue alloc] init];
+    NPOperationQueue q3 = [[NPOperationQueue alloc] init];
     [q3 setMaxConcurrentOperationCount:1];
     [q3 setSuspended:YES];
     printf("suspended=%d\n", [q3 isSuspended]);
@@ -56,7 +56,7 @@ int main(void) {
     printf("pause: during>0=%d after_sum=%d\n", during == 3, g_sum);
 
     // 取消：清空未开始的操作，operationCount 归零
-    NPOperationQueue *q4 = [[NPOperationQueue alloc] init];
+    NPOperationQueue q4 = [[NPOperationQueue alloc] init];
     [q4 setMaxConcurrentOperationCount:1];
     [q4 setSuspended:YES];
     for (int i = 0; i < 5; i++) {

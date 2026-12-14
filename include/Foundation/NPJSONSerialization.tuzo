@@ -130,7 +130,7 @@ static char *np_json_parse_string(np_json_parser *ps) {
 
 // 数字：-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?
 // 整数（无 . e E）走 long long 精确路径；否则 double。
-static NPObject *np_json_parse_number(np_json_parser *ps) {
+static NPObject np_json_parse_number(np_json_parser *ps) {
     size_t start = ps->pos;
     int is_double = 0;
     if (ps->pos < ps->len && ps->p[ps->pos] == '-') { ps->pos++; }
@@ -158,16 +158,16 @@ static NPObject *np_json_parse_number(np_json_parser *ps) {
     return [NPNumber numberWithDouble:atof(buf)];
 }
 
-static NPObject *np_json_parse_value(np_json_parser *ps);
+static NPObject np_json_parse_value(np_json_parser *ps);
 
-static NPObject *np_json_parse_array(np_json_parser *ps) {
+static NPObject np_json_parse_array(np_json_parser *ps) {
     ps->pos++;   // '['
-    NPMutableArray *arr = [NPMutableArray array];
+    NPMutableArray arr = [NPMutableArray array];
     np_json_skip_ws(ps);
     if (np_json_peek(ps) == ']') { ps->pos++; return arr; }
     for (;;) {
         np_json_skip_ws(ps);
-        NPObject *v = np_json_parse_value(ps);
+        NPObject v = np_json_parse_value(ps);
         if (ps->failed) { return NULL; }
         [arr addObject:v];
         np_json_skip_ws(ps);
@@ -179,9 +179,9 @@ static NPObject *np_json_parse_array(np_json_parser *ps) {
     }
 }
 
-static NPObject *np_json_parse_object(np_json_parser *ps) {
+static NPObject np_json_parse_object(np_json_parser *ps) {
     ps->pos++;   // '{'
-    NPMutableDictionary *d = [NPMutableDictionary dictionary];
+    NPMutableDictionary d = [NPMutableDictionary dictionary];
     np_json_skip_ws(ps);
     if (np_json_peek(ps) == '}') { ps->pos++; return d; }
     for (;;) {
@@ -190,13 +190,13 @@ static NPObject *np_json_parse_object(np_json_parser *ps) {
         ps->pos++;   // 开引号
         char *key = np_json_parse_string(ps);
         if (ps->failed) { return NULL; }
-        NPString *k = [NPString stringWithUTF8String:key];
+        NPString k = [NPString stringWithUTF8String:key];
         free(key);
         np_json_skip_ws(ps);
         if (np_json_peek(ps) != ':') { ps->failed = 1; return NULL; }
         ps->pos++;
         np_json_skip_ws(ps);
-        NPObject *v = np_json_parse_value(ps);
+        NPObject v = np_json_parse_value(ps);
         if (ps->failed) { return NULL; }
         [d setObject:v forKey:k];
         np_json_skip_ws(ps);
@@ -208,19 +208,19 @@ static NPObject *np_json_parse_object(np_json_parser *ps) {
     }
 }
 
-static NPObject *np_json_parse_value(np_json_parser *ps) {
+static NPObject np_json_parse_value(np_json_parser *ps) {
     if (ps->depth >= NP_JSON_MAX_DEPTH) { ps->failed = 1; return NULL; }
     np_json_skip_ws(ps);
     int c = np_json_peek(ps);
     if (c == '{') {
         ps->depth++;
-        NPObject *v = np_json_parse_object(ps);
+        NPObject v = np_json_parse_object(ps);
         ps->depth--;
         return v;
     }
     if (c == '[') {
         ps->depth++;
-        NPObject *v = np_json_parse_array(ps);
+        NPObject v = np_json_parse_array(ps);
         ps->depth--;
         return v;
     }
@@ -228,7 +228,7 @@ static NPObject *np_json_parse_value(np_json_parser *ps) {
         ps->pos++;
         char *s = np_json_parse_string(ps);
         if (ps->failed) { return NULL; }
-        NPString *out = [NPString stringWithUTF8String:s];
+        NPString out = [NPString stringWithUTF8String:s];
         free(s);
         return out;
     }
@@ -267,7 +267,7 @@ static NPObject *np_json_parse_value(np_json_parser *ps) {
 
 // 字符串转义输出（RFC 8259：控制字符/引号/反斜杠；UTF-8 直通）。
 // 追加到 NPMutableString。
-static void np_json_escape_string(NPString *s, NPMutableString *out) {
+static void np_json_escape_string(NPString s, NPMutableString out) {
     const char *p = [s UTF8String];
     size_t n = [s length];
     for (size_t i = 0; i < n; i++) {
@@ -297,7 +297,7 @@ static void np_json_escape_string(NPString *s, NPMutableString *out) {
 
 @implementation NPJSONSerialization
 
-+ (id)JSONObjectWithString:(NPString *)str {
++ (id)JSONObjectWithString:(NPString)str {
     if (!str) return NULL;
     np_json_parser ps;
     ps.p = [str UTF8String];
@@ -306,39 +306,39 @@ static void np_json_escape_string(NPString *s, NPMutableString *out) {
     ps.depth = 0;
     ps.failed = 0;
     np_json_skip_ws(&ps);
-    NPObject *v = np_json_parse_value(&ps);
+    NPObject v = np_json_parse_value(&ps);
     if (ps.failed) { return NULL; }
     np_json_skip_ws(&ps);
     if (ps.pos != ps.len) { return NULL; }   // 尾部有残余 → 非法
     return v;
 }
 
-+ (id)JSONObjectWithData:(NPData *)data {
++ (id)JSONObjectWithData:(NPData)data {
     if (!data || data->_length == 0) { return NULL; }
     // NUL 保险：借用 bytes 前按长度拷一份，utf8 域严格等于数据。
     char *tmp = (char *)malloc(data->_length + 1);
     if (!tmp) { return NULL; }
     memcpy(tmp, data->_bytes, data->_length);
     tmp[data->_length] = '\0';
-    NPString *s = [NPString stringWithUTF8String:tmp];
+    NPString s = [NPString stringWithUTF8String:tmp];
     free(tmp);
     return [self JSONObjectWithString:s];
 }
 
-+ (NPString *)stringWithJSONObject:(id)obj {
++ (NPString)stringWithJSONObject:(id)obj {
     if ([obj isKindOfClass:[NPDictionary class]]) {
-        NPMutableString *out = [NPMutableString stringWithUTF8String:""];
+        NPMutableString out = [NPMutableString stringWithUTF8String:""];
         [out appendUTF8String:"{"];
-        NPArray *keys = [obj allKeys];
+        NPArray keys = [obj allKeys];
         for (size_t i = 0; i < [keys count]; i++) {
             if (i > 0) { [out appendUTF8String:","]; }
-            NPString *k = [keys objectAtIndex:i];
-            NPString *ks = [NPJSONSerialization stringWithJSONObject:k];
+            NPString k = [keys objectAtIndex:i];
+            NPString ks = [NPJSONSerialization stringWithJSONObject:k];
             if (!ks) { return NULL; }
             [out appendUTF8String:[ks UTF8String]];
             [out appendUTF8String:":"];
-            NPObject *v = [obj objectForKey:k];
-            NPString *vs = [NPJSONSerialization stringWithJSONObject:v];
+            NPObject v = [obj objectForKey:k];
+            NPString vs = [NPJSONSerialization stringWithJSONObject:v];
             if (!vs) { return NULL; }
             [out appendUTF8String:[vs UTF8String]];
         }
@@ -346,13 +346,13 @@ static void np_json_escape_string(NPString *s, NPMutableString *out) {
         return out;
     }
     if ([obj isKindOfClass:[NPArray class]]) {
-        NPArray *array = (NPArray *)obj;
-        NPMutableString *out = [NPMutableString stringWithUTF8String:""];
+        NPArray array = (NPArray)obj;
+        NPMutableString out = [NPMutableString stringWithUTF8String:""];
         [out appendUTF8String:"["];
         for (size_t i = 0; i < [array count]; i++) {
             if (i > 0) { [out appendUTF8String:","]; }
-            NPObject *v = [array objectAtIndex:i];
-            NPString *vs = [NPJSONSerialization stringWithJSONObject:v];
+            NPObject v = [array objectAtIndex:i];
+            NPString vs = [NPJSONSerialization stringWithJSONObject:v];
             if (!vs) { return NULL; }
             [out appendUTF8String:[vs UTF8String]];
         }
@@ -360,14 +360,14 @@ static void np_json_escape_string(NPString *s, NPMutableString *out) {
         return out;
     }
     if ([obj isKindOfClass:[NPString class]]) {
-        NPMutableString *out = [NPMutableString stringWithUTF8String:""];
+        NPMutableString out = [NPMutableString stringWithUTF8String:""];
         [out appendUTF8String:"\""];
         np_json_escape_string(obj, out);
         [out appendUTF8String:"\""];
         return out;
     }
     if ([obj isKindOfClass:[NPNumber class]]) {
-        NPNumber *num = obj;
+        NPNumber num = obj;
         // Bool 优先：true/false 往返保真（否则 true 会变 1，ObjC 是保真的）。
         if (num->_isBool) {
             return [NPString stringWithUTF8String:num->_intValue ? "true" : "false"];

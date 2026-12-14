@@ -10,7 +10,7 @@
 // separate, still-open ARC gap (see tests/arc_order/README.md).
 
 @interface AO02Wrap : NPObject
-- (NPString *)text;
+- (NPString)text;
 @end
 
 @implementation AO02Wrap
@@ -18,16 +18,16 @@
     NPLog(@"ao02 wrap dealloc");
     [super dealloc];
 }
-- (NPString *)text { return [NPString stringWithUTF8String:"world"]; }
+- (NPString)text { return [NPString stringWithUTF8String:"world"]; }
 @end
 
-NPString *ao02_fetch(void) {
-    AO02Wrap *w = [[AO02Wrap alloc] init];
+NPString ao02_fetch(void) {
+    AO02Wrap w = [[AO02Wrap alloc] init];
     return [w text];
 }
 
 int main() {
-    NPString *s = ao02_fetch();
+    NPString s = ao02_fetch();
     NPLog(@"ao02 len=%d", (int)[s length]);
     return [s length] == 5 ? 0 : 1;
 }

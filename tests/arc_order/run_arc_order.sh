@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # tests/arc_order/run_arc_order.sh — ARC evaluation-order regression suite.
 #
 # WHY THIS EXISTS

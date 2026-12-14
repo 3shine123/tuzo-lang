@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # tests/golden/26_baremetal_stress/build.sh
 set -euo pipefail
 cd "$(dirname "$0")"

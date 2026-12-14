@@ -240,9 +240,9 @@ impl HeaderPreprocessor<'_> {
         }
         let base = self.lines.len() as u32;
         let presumed: Vec<_> = (0..text.lines().count() as u32)
-            .map(|offset| start.wrapping_add(offset))
+            .map(|offset| cpp::PresumedLine { number: start.wrapping_add(offset), file: display, splices: &[] })
             .collect();
-        let (expanded, mapping) = cpp::expand_mapped_with_lines(text, &self.macros, &presumed)
+        let (expanded, mapping) = cpp::expand_mapped_at_sites(text, &self.macros, &presumed)
             .map_err(|e| format!("{}:{}: {}", display, start, e))?;
         self.output.push_str(&expanded);
         self.lines.extend(
@@ -264,6 +264,7 @@ impl HeaderPreprocessor<'_> {
         including: &Path,
         next_dir: usize,
         presumed_line: u32,
+        presumed_file: &str,
     ) -> Result<bool, String> {
         let substituted = self.substitute_builtin_operators(expr, including, next_dir)?;
         crate::eval_header_condition(
@@ -272,6 +273,7 @@ impl HeaderPreprocessor<'_> {
             including,
             self.dirs,
             presumed_line,
+            presumed_file,
         )
     }
 
@@ -279,7 +281,7 @@ impl HeaderPreprocessor<'_> {
     /// defined — clang predefines the `__has_*` operators, and headers test
     /// for them (see [`crate::preprocessor::BUILTIN_OPERATORS`]).
     fn is_defined(&self, name: &str) -> bool {
-        name == "__LINE__"
+        matches!(name, "__LINE__" | "__FILE__")
             || self.macros.contains_key(name)
             || crate::preprocessor::BUILTIN_OPERATORS.contains(&name)
     }
@@ -407,7 +409,7 @@ impl HeaderPreprocessor<'_> {
                     let truth = if !active {
                         false
                     } else if command == "if" {
-                        self.condition(rest, path, next_dir, effective_line)
+                        self.condition(rest, path, next_dir, effective_line, &display)
                             .map_err(|e| failure(&e))?
                     } else {
                         let name = macro_name_operand(rest).map_err(|m| failure(m))?;
@@ -428,7 +430,7 @@ impl HeaderPreprocessor<'_> {
                     let truth = frame.parent
                         && !frame.taken
                         && if command == "elif" {
-                            self.condition(rest, path, next_dir, effective_line)
+                            self.condition(rest, path, next_dir, effective_line, &display)
                                 .map_err(|e| failure(&e))?
                         } else {
                             let name = macro_name_operand(rest).map_err(|m| failure(m))?;
@@ -503,7 +505,7 @@ impl HeaderPreprocessor<'_> {
                 }
                 _ if line_control(directive).is_some() => {
                     let (operand, expand) = line_control(directive).unwrap();
-                    let marker = read_line_control(operand, expand, &self.macros, effective_line)
+                    let marker = read_line_control(operand, expand, &self.macros, effective_line, &display)
                         .map_err(|e| failure(&e))?;
                     if let Some((number, name)) = marker {
                         if let Some(name) = name {
@@ -604,10 +606,62 @@ pub(crate) fn parse_line_marker(text: &str) -> Option<(u32, Option<String>)> {
         return None;
     }
     let rest = text[digits..].trim();
-    let name = rest
-        .strip_prefix('"')
-        .and_then(|rest| rest.find('"').map(|end| rest[..end].to_string()));
+    let name = match rest.strip_prefix('"') {
+        Some(spelling) => Some(decode_line_filename(spelling)?),
+        None => None,
+    };
     Some((number, name))
+}
+
+// Clang clang/lib/Lex/PPDirectives.cpp, HandleLineDirective: interpret the filename as a narrow string literal.
+fn decode_line_filename(spelling: &str) -> Option<String> {
+    let mut input = spelling.bytes().peekable();
+    let mut bytes = Vec::new();
+    while let Some(byte) = input.next() {
+        let byte = match byte {
+            b'"' => return String::from_utf8(bytes).ok(),
+            b'\\' => match input.next()? {
+                escape @ (b'\\' | b'"' | b'\'' | b'?') => escape,
+                b'a' => 7,
+                b'b' => 8,
+                b'f' => 12,
+                b'n' => b'\n',
+                b'r' => b'\r',
+                b't' => b'\t',
+                b'v' => 11,
+                first @ b'0'..=b'7' => {
+                    let mut value = u16::from(first - b'0');
+                    for _ in 0..2 {
+                        let Some(digit @ b'0'..=b'7') = input.peek().copied() else { break };
+                        input.next();
+                        value = value * 8 + u16::from(digit - b'0');
+                    }
+                    u8::try_from(value).ok()?
+                }
+                b'x' => {
+                    let mut value = char::from(input.next()?).to_digit(16)? as u8;
+                    while let Some(digit) = input.peek().and_then(|&byte| char::from(byte).to_digit(16)) {
+                        input.next();
+                        value = value.checked_mul(16)?.checked_add(digit as u8)?;
+                    }
+                    value
+                }
+                escape @ (b'u' | b'U') => {
+                    let mut value = 0u32;
+                    for _ in 0..if escape == b'u' { 4 } else { 8 } {
+                        value = value * 16 + char::from(input.next()?).to_digit(16)?;
+                    }
+                    let mut utf8 = [0; 4];
+                    bytes.extend_from_slice(char::from_u32(value)?.encode_utf8(&mut utf8).as_bytes());
+                    continue;
+                }
+                _ => return None,
+            },
+            byte => byte,
+        };
+        bytes.push(byte);
+    }
+    None
 }
 
 pub(crate) fn normalize_header(source: &str) -> Result<String, String> {

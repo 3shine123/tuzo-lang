@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.htu>
 #import "dog.htu"
 int main(void) {
-    Dog *d = [[Dog alloc] init];
+    Dog d = [[Dog alloc] init];
     int n = [d trickCount];
     NPLog(@"tricks=%d", n);
     return 0;

@@ -15,16 +15,16 @@ static tuzo_mutex_t *g_mu = NULL;
 static tuzo_cond_t *g_cv = NULL;
 static int g_counter = 0;
 static int g_detached_done = 0;
-static NPThread *g_self = NULL;   // 供线程体反查 -isCancelled
+static NPThread g_self = NULL;   // 供线程体反查 -isCancelled
 
 int main(void) {
     g_mu = tuzo_mutex_create();
     g_cv = tuzo_cond_create();
 
     // I1：join 后计数确定
-    NPString *k1 = [NPString stringWithUTF8String:"x"];
+    NPString k1 = [NPString stringWithUTF8String:"x"];
     (void)k1;
-    NPThread *t1 = [[NPThread alloc] initWithBlock:^{
+    NPThread t1 = [[NPThread alloc] initWithBlock:^{
         for (int i = 0; i < 1000; i++) {
             tuzo_mutex_lock(g_mu);
             g_counter++;
@@ -40,7 +40,7 @@ int main(void) {
     }
 
     // I2：生命周期（新线程；join 前后状态翻转；不可二次启动）
-    NPThread *t2 = [[NPThread alloc] initWithBlock:^{
+    NPThread t2 = [[NPThread alloc] initWithBlock:^{
         tuzo_mutex_lock(g_mu);
         g_counter += 10;
         tuzo_mutex_unlock(g_mu);
@@ -75,7 +75,7 @@ int main(void) {
     }
 
     // I4：detached 线程 + 条件变量握手（阻塞等 signal，结果与调度时序无关）
-    NPThread *t4 = [[NPThread alloc] initWithBlock:^{
+    NPThread t4 = [[NPThread alloc] initWithBlock:^{
         tuzo_mutex_lock(g_mu);
         g_counter += 100;
         g_detached_done = 1;

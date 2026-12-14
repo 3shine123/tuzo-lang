@@ -289,6 +289,7 @@ struct NPTask {
                                            runtime drives tasks synchronously
                                            (M2 fallback / bare metal) */
     int owns_self;
+    int owns_result;
 };
 
 /* Create a task. `frame_size` is the size of the method's lifted-locals
@@ -308,6 +309,9 @@ void *tuzo_task_join(NPTask *task);
 
 /* Mark the task finished (called by the state machine's final state). */
 void tuzo_task_finish(NPTask *task);
+
+/* Retain an object result before its producer's local cleanup. */
+void tuzo_task_set_object_result(NPTask *task, NPObject *result);
 
 /* try-await error propagation (§9): mark the CURRENT task failed with the
  * error value. The next await/consume point re-arms the checked-EH flag from

@@ -26,24 +26,24 @@ typedef enum {
 @interface NPExpression : NPObject {
 @public
     NPExpressionType _type;
-    NPObject        *_constant;   // 常量表达式的值
-    NPString        *_keyPath;    // 键路径表达式的键
-    NPString        *_variable;   // 变量表达式的名字
+    NPObject _constant;   // 常量表达式的值
+    NPString        _keyPath;    // 键路径表达式的键
+    NPString        _variable;   // 变量表达式的名字
 }
-+ (NPExpression *)expressionForConstantValue:(id)object;
-+ (NPExpression *)expressionForEvaluatedObject;
-+ (NPExpression *)expressionForVariable:(NPString *)name;
-+ (NPExpression *)expressionForKeyPath:(NPString *)keyPath;
++ (NPExpression)expressionForConstantValue:(id)object;
++ (NPExpression)expressionForEvaluatedObject;
++ (NPExpression)expressionForVariable:(NPString)name;
++ (NPExpression)expressionForKeyPath:(NPString)keyPath;
 
 - (NPExpressionType)expressionType;
 - (id)constantValue;
-- (NPString *)keyPath;
-- (NPString *)variable;
+- (NPString)keyPath;
+- (NPString)variable;
 // 求值。`object` 是被求值对象（键路径与「被求值对象」用它），
 // `context` 是变量绑定字典（变量表达式用它，可为 nil）。
-- (id)expressionValueWithObject:(id)object context:(NPDictionary *)context;
+- (id)expressionValueWithObject:(id)object context:(NPDictionary)context;
 // 可解析的文本形式（对应 ObjC 的 predicateFormat）。
-- (NPString *)predicateFormat;
+- (NPString)predicateFormat;
 @end
 
 #endif

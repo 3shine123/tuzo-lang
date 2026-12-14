@@ -17,11 +17,11 @@
     @public
     int _stationId;
     const char* _stationName;
-    MaintenanceDrone* _activeDrone; // 强引用无人机
+    MaintenanceDrone _activeDrone; // 强引用无人机
 }
 @property int stationId;
 @property (readonly) const char* stationName;
-@property (nonatomic, retain) MaintenanceDrone* activeDrone;
+@property (nonatomic, retain) MaintenanceDrone activeDrone;
 
 - (id)initWithId:(int)sid name:(const char* )name;
 - (void)triggerDeallocManually;
@@ -36,10 +36,10 @@
     int _droneId;
     // 关键压测点 1：__weak 关键字修饰。
     // 测试转译器是否能在底层静态识别该修饰符，不生成 retain/release，且将其注册到销毁锚点
-    __weak SpaceStationCore* _parentStation; 
+    __weak SpaceStationCore _parentStation;
 }
 @property int droneId;
-@property (nonatomic, weak) SpaceStationCore* parentStation;
+@property (nonatomic, weak) SpaceStationCore parentStation;
 
 - (id)initWithDroneId:(int)did;
 - (void)performTelemetryCheck;
@@ -126,8 +126,8 @@ int main(int argc, const char* argv[])
         // 测试点 1：建立强弱引用环路，测试无 Runtime 环境下的内存拓扑
         printf("--- 1. 建立空间站与无人机的强弱错综引用 ---\n");
         
-        SpaceStationCore* tianheCore = [[SpaceStationCore alloc] initWithId:1001 name:"天和核心舱"];
-        MaintenanceDrone* hunterDrone = [[MaintenanceDrone alloc] initWithDroneId:77];
+        SpaceStationCore tianheCore = [[SpaceStationCore alloc] initWithId:1001 name:"天和核心舱"];
+        MaintenanceDrone hunterDrone = [[MaintenanceDrone alloc] initWithDroneId:77];
         
         // 强引用绑定：空间站持有无人机
         [tianheCore setActiveDrone:hunterDrone];
@@ -142,8 +142,8 @@ int main(int argc, const char* argv[])
         printf("\n--- 2. 验证多重局部变量 __weak 指针指向同一个强对象 ---\n");
         
         // 声明两个局部的弱引用指针，同时监控 tianheCore
-        __weak SpaceStationCore* weakMonitorA = tianheCore;
-        __weak SpaceStationCore* weakMonitorB = tianheCore;
+        __weak SpaceStationCore weakMonitorA = tianheCore;
+        __weak SpaceStationCore weakMonitorB = tianheCore;
 
         printf("[初始弱指针状态]：\n");
         printf("          -> weakMonitorA 指针地址有效性: %s\n", weakMonitorA ? "有效" : "nil");

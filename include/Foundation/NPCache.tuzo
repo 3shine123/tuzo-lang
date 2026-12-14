@@ -4,11 +4,11 @@
 
 @implementation NPCache
 
-+ (NPCache *)cache {
++ (NPCache)cache {
     return [[self alloc] initWithCountLimit:0];
 }
 
-- (NPCache *)initWithCountLimit:(size_t)limit {
+- (NPCache)initWithCountLimit:(size_t)limit {
     self = [super init];
     if (self) {
         _store = [NPMutableDictionary dictionary];
@@ -38,7 +38,7 @@
 }
 
 // 访问序表内按键值定位（键值语义）；未含返回 (size_t)-1。
-static size_t npcache_index_of(NPCache *self, id key) {
+static size_t npcache_index_of(NPCache self, id key) {
     size_t n = [_order count];
     for (size_t i = 0; i < n; i++) {
         id k = [_order objectAtIndex:i];
@@ -49,7 +49,7 @@ static size_t npcache_index_of(NPCache *self, id key) {
 }
 
 // 提升为最近使用：从原位移除并追加到尾。未在表中则追加。
-static void npcache_touch(NPCache *self, id key) {
+static void npcache_touch(NPCache self, id key) {
     size_t idx = npcache_index_of(self, key);
     if (idx != (size_t)-1) {
         id k = [_order objectAtIndex:idx];
@@ -63,15 +63,15 @@ static void npcache_touch(NPCache *self, id key) {
 }
 
 // 键当前记录的成本；未记录返回 0。
-static size_t npcache_cost_of(NPCache *self, id key) {
+static size_t npcache_cost_of(NPCache self, id key) {
     id v = [_costs objectForKey:key];
     if (!v) return 0;
-    long long c = [(NPNumber *)v longLongValue];
+    long long c = [(NPNumber)v longLongValue];
     return c > 0 ? (size_t)c : 0;
 }
 
 // 淘汰最旧一条，并把它占的成本从总和里扣掉。
-static void npcache_evict_oldest(NPCache *self) {
+static void npcache_evict_oldest(NPCache self) {
     id oldest = [_order firstObject];
     if (!oldest) return;
     size_t c = npcache_cost_of(self, oldest);
@@ -88,7 +88,7 @@ static void npcache_evict_oldest(NPCache *self) {
 // 淘汰最旧条目直至两个维度都不超限（各自的 0 = 不限）。
 // 成本维度下若只剩最新一条仍超限就停下：单条自身就超限时无从淘汰，
 // 而 ObjC 的 limits 本就「不精确、非强制」（见头文件注释）。
-static void npcache_evict(NPCache *self) {
+static void npcache_evict(NPCache self) {
     while (_countLimit != 0 && [_order count] > _countLimit) {
         if (![_order firstObject]) break;
         npcache_evict_oldest(self);

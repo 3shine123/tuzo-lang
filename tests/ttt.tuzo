@@ -22,7 +22,7 @@
 @end
 
 int main() {
-    Game *game = [Game alloc];
+    Game game = [Game alloc];
     [game initBoard];
     [game play:4 player:1]; // 占据中心
     return 0;

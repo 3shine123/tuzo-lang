@@ -1,0 +1,313 @@
+tuir 0.10
+module "tests/golden/65_llvm_methods/methods.tuzo"
+
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = bool
+  type %t3 = c_char
+  type %t4 = c_schar
+  type %t5 = c_uchar
+  type %t6 = c_short
+  type %t7 = c_ushort
+  type %t8 = c_int
+  type %t9 = c_uint
+  type %t10 = c_long
+  type %t11 = c_ulong
+  type %t12 = c_longlong
+  type %t13 = c_ulonglong
+  type %t14 = c_float
+  type %t15 = c_double
+  type %t16 = c_longdouble
+  type %t17 = i8
+  type %t18 = ptr<%t17>
+  type %t19 = i64
+  type %t20 = struct "NPClass" { "name": %t18, "superclass": %t18, "instance_size": %t19, "vtable": %t18, "class_vtable": %t18, "protocols": %t18, "protocol_count": %t1, "dealloc": %t18, "kvc_entries": %t18, "init_instance": %t18 }
+  type %t21 = ptr<%t3>
+  type %t22 = struct "tuzo_SEL" { "name": %t21, "hash": %t9 }
+  type %t23 = func() -> %t0
+  type %t24 = struct "tuzo_vtable" { "__sig": %t19, "__layout_sig": %t19, "__layout_text": %t18, "slot0": %t23, "slot1": %t23, "slot2": %t23, "slot3": %t23, "slot4": %t23, "slot5": %t23, "slot6": %t23, "slot7": %t23, "slot8": %t23, "slot9": %t23, "slot10": %t23, "slot11": %t23, "slot12": %t23, "slot13": %t23, "slot14": %t23, "slot15": %t23, "slot16": %t23, "slot17": %t23, "slot18": %t23, "slot19": %t23, "slot20": %t23, "slot21": %t23, "slot22": %t23, "slot23": %t23, "slot24": %t23, "slot25": %t23, "slot26": %t23, "slot27": %t23, "slot28": %t23, "slot29": %t23, "slot30": %t23, "slot31": %t23, "slot32": %t23, "slot33": %t23, "slot34": %t23, "slot35": %t23, "slot36": %t23, "slot37": %t23, "slot38": %t23, "slot39": %t23, "slot40": %t23, "slot41": %t23, "slot42": %t23, "slot43": %t23, "slot44": %t23, "slot45": %t23, "slot46": %t23, "slot47": %t23, "slot48": %t23, "slot49": %t23, "slot50": %t23, "slot51": %t23, "slot52": %t23, "slot53": %t23, "slot54": %t23, "slot55": %t23, "slot56": %t23, "slot57": %t23, "slot58": %t23, "slot59": %t23, "slot60": %t23, "slot61": %t23, "slot62": %t23, "slot63": %t23, "slot64": %t23, "slot65": %t23, "slot66": %t23, "slot67": %t23, "slot68": %t23, "slot69": %t23, "slot70": %t23, "slot71": %t23, "slot72": %t23, "slot73": %t23, "slot74": %t23, "slot75": %t23, "slot76": %t23, "slot77": %t23, "slot78": %t23, "slot79": %t23, "slot80": %t23, "slot81": %t23, "slot82": %t23, "slot83": %t23, "slot84": %t23, "slot85": %t23, "slot86": %t23, "slot87": %t23, "slot88": %t23, "slot89": %t23, "slot90": %t23, "slot91": %t23, "slot92": %t23, "slot93": %t23, "slot94": %t23, "slot95": %t23, "slot96": %t23, "slot97": %t23, "slot98": %t23, "slot99": %t23, "slot100": %t23, "slot101": %t23, "slot102": %t23, "slot103": %t23, "slot104": %t23, "slot105": %t23, "slot106": %t23, "slot107": %t23, "slot108": %t23, "slot109": %t23, "slot110": %t23, "slot111": %t23, "slot112": %t23, "slot113": %t23, "slot114": %t23, "slot115": %t23, "slot116": %t23, "slot117": %t23, "slot118": %t23, "slot119": %t23, "slot120": %t23, "slot121": %t23, "slot122": %t23, "slot123": %t23, "slot124": %t23, "slot125": %t23, "slot126": %t23, "slot127": %t23, "slot128": %t23, "slot129": %t23, "slot130": %t23, "slot131": %t23, "slot132": %t23, "slot133": %t23, "slot134": %t23, "slot135": %t23, "slot136": %t23, "slot137": %t23, "slot138": %t23, "slot139": %t23, "slot140": %t23, "slot141": %t23, "slot142": %t23, "slot143": %t23, "slot144": %t23, "slot145": %t23, "slot146": %t23, "slot147": %t23, "slot148": %t23, "slot149": %t23, "slot150": %t23, "slot151": %t23, "slot152": %t23, "slot153": %t23, "slot154": %t23, "slot155": %t23, "slot156": %t23, "slot157": %t23, "slot158": %t23, "slot159": %t23, "slot160": %t23, "slot161": %t23, "slot162": %t23, "slot163": %t23, "slot164": %t23, "slot165": %t23, "slot166": %t23, "slot167": %t23, "slot168": %t23, "slot169": %t23, "slot170": %t23, "slot171": %t23, "slot172": %t23, "slot173": %t23, "slot174": %t23, "slot175": %t23, "slot176": %t23, "slot177": %t23, "slot178": %t23, "slot179": %t23, "slot180": %t23, "slot181": %t23, "slot182": %t23, "slot183": %t23, "slot184": %t23, "slot185": %t23, "slot186": %t23, "slot187": %t23, "slot188": %t23, "slot189": %t23, "slot190": %t23, "slot191": %t23, "slot192": %t23, "slot193": %t23, "slot194": %t23, "slot195": %t23, "slot196": %t23, "slot197": %t23, "slot198": %t23, "slot199": %t23, "slot200": %t23, "slot201": %t23, "slot202": %t23, "slot203": %t23, "slot204": %t23, "slot205": %t23, "slot206": %t23, "slot207": %t23, "slot208": %t23, "slot209": %t23, "slot210": %t23, "slot211": %t23, "slot212": %t23, "slot213": %t23, "slot214": %t23, "slot215": %t23, "slot216": %t23, "slot217": %t23, "slot218": %t23, "slot219": %t23, "slot220": %t23, "slot221": %t23, "slot222": %t23, "slot223": %t23, "slot224": %t23, "slot225": %t23, "slot226": %t23, "slot227": %t23, "slot228": %t23, "slot229": %t23, "slot230": %t23, "slot231": %t23, "slot232": %t23, "slot233": %t23, "slot234": %t23, "slot235": %t23, "slot236": %t23, "slot237": %t23, "slot238": %t23, "slot239": %t23, "slot240": %t23, "slot241": %t23, "slot242": %t23, "slot243": %t23, "slot244": %t23, "slot245": %t23, "slot246": %t23, "slot247": %t23, "slot248": %t23, "slot249": %t23, "slot250": %t23, "slot251": %t23, "slot252": %t23, "slot253": %t23, "slot254": %t23, "slot255": %t23, "slot256": %t23, "slot257": %t23, "slot258": %t23, "slot259": %t23, "slot260": %t23, "slot261": %t23, "slot262": %t23, "slot263": %t23, "slot264": %t23, "slot265": %t23, "slot266": %t23, "slot267": %t23, "slot268": %t23, "slot269": %t23, "slot270": %t23, "slot271": %t23, "slot272": %t23, "slot273": %t23, "slot274": %t23, "slot275": %t23, "slot276": %t23, "slot277": %t23, "slot278": %t23, "slot279": %t23, "slot280": %t23, "slot281": %t23, "slot282": %t23, "slot283": %t23, "slot284": %t23, "slot285": %t23, "slot286": %t23, "slot287": %t23, "slot288": %t23, "slot289": %t23, "slot290": %t23, "slot291": %t23, "slot292": %t23, "slot293": %t23, "slot294": %t23, "slot295": %t23, "slot296": %t23, "slot297": %t23, "slot298": %t23, "slot299": %t23, "slot300": %t23, "slot301": %t23, "slot302": %t23, "slot303": %t23, "slot304": %t23, "slot305": %t23, "slot306": %t23, "slot307": %t23, "slot308": %t23, "slot309": %t23, "slot310": %t23, "slot311": %t23, "slot312": %t23, "slot313": %t23, "slot314": %t23, "slot315": %t23, "slot316": %t23, "slot317": %t23, "slot318": %t23, "slot319": %t23, "slot320": %t23, "slot321": %t23, "slot322": %t23, "slot323": %t23, "slot324": %t23, "slot325": %t23, "slot326": %t23 }
+  type %t25 = ptr<%t20>
+  type %t26 = struct "@class Counter" { "isa": %t25, "retain_count": %t1, "value": %t8 }
+  type %t27 = ptr<%t26>
+  type %t28 = struct "@class NPBigInteger" { "isa": %t25, "retain_count": %t1 }
+  type %t29 = ptr<%t28>
+  type %t30 = struct "@class ChildCounter" { "isa": %t25, "retain_count": %t1, "value": %t8 }
+  type %t31 = ptr<%t30>
+  type %t32 = ptr<%t31>
+  type %t33 = struct "@class NPObject" { "isa": %t25, "retain_count": %t1 }
+  type %t34 = ptr<%t33>
+  type %t35 = ptr<%t22>
+  type %t36 = ptr<%t34>
+  type %t37 = ptr<%t25>
+  type %t38 = ptr<%t18>
+  type %t39 = ptr<%t24>
+  type %t40 = ptr<%t23>
+  type %t41 = func(%t34, %t22) -> %t34
+  type %t42 = ptr<%t27>
+  type %t43 = ptr<%t8>
+  type %t44 = func(%t27, %t22) -> %t8
+  type %t45 = ptr<%t2>
+  type %t46 = struct "@class tuzo_root" { "isa": %t25, "retain_count": %t1 }
+  type %t47 = ptr<%t46>
+}
+global @g0 external %t20 "TUZO_CLASS_$_ChildCounter" { address @g15, address @g10, i64 16, address @g14, zero, zero, zero, zero, zero, zero } origin "tests/golden/65_llvm_methods/methods.tuzo":19:1
+data @g1 bytes [97, 108, 108, 111, 99, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":25:30
+global @g2 internal %t22 "__tuzo_sel_alloc" { address @g1, i32 -1162757354 } origin "tests/golden/65_llvm_methods/methods.tuzo":25:30
+data @g3 bytes [105, 110, 105, 116, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+global @g4 internal %t22 "__tuzo_sel_init" { address @g3, i32 380752755 } origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+data @g5 bytes [97, 100, 118, 97, 110, 99, 101, 66, 121, 58, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+global @g6 internal %t22 "__tuzo_sel_advanceBy_" { address @g5, i32 -25878158 } origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+data @g7 bytes [114, 101, 97, 100, 86, 97, 108, 117, 101, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+global @g8 internal %t22 "__tuzo_sel_readValue" { address @g7, i32 226462570 } origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+data @g9 bytes [115, 107, 105, 112, 112, 101, 100, 61, 37, 100, 32, 97, 100, 118, 97, 110, 99, 101, 100, 61, 37, 100, 32, 102, 105, 110, 97, 108, 61, 37, 100, 32, 99, 97, 108, 108, 115, 61, 37, 100, 10, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":31:12
+global @g10 external %t20 "TUZO_CLASS_$_Counter" { address @g12, address @g13, i64 16, address @g11, zero, zero, zero, zero, zero, zero } origin "tests/golden/65_llvm_methods/methods.tuzo":4:1
+global @g11 external %t24 "TUZO_VTABLE_$_Counter" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f7, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f8, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f9, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f10, zero, zero, address @f11, address @f12, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f13, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f14, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f1 } origin "tests/golden/65_llvm_methods/methods.tuzo":4:1
+data @g12 bytes [67, 111, 117, 110, 116, 101, 114, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":4:1
+extern @g13 %t20 "TUZO_CLASS_$_NPObject" origin "tests/golden/65_llvm_methods/methods.tuzo":4:1
+global @g14 external %t24 "TUZO_VTABLE_$_ChildCounter" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f7, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f8, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f9, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f10, zero, zero, address @f11, address @f12, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f13, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f14, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f1 } origin "tests/golden/65_llvm_methods/methods.tuzo":19:1
+data @g15 bytes [67, 104, 105, 108, 100, 67, 111, 117, 110, 116, 101, 114, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":19:1
+
+declare @f0 "T_Counter$IM_advanceBy$A_1" (%t27, %t22, %t8) -> %t8
+
+declare @f1 "T_Counter$IM_readValue$A_0" (%t27, %t22) -> %t8
+
+declare @f2 "main" () -> %t8
+
+declare @f3 "tuzo_np_bigint_compare" (%t29, %t29) -> %t8 external "c" "tuzo_np_bigint_compare" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigNumber.htu":8:1
+
+declare @f4 "tuzo_np_bigint_multiply_small" (%t29, %t9) -> %t29 external "c" "tuzo_np_bigint_multiply_small" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigInteger.htu":26:1
+
+declare @f5 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t34 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+
+declare @f6 "printf" (%t21, ...) -> %t8 external "c" "printf" "c"
+
+declare @f7 "T_NPObject$IM_dealloc$A_0" (%t34, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+
+declare @f8 "T_tuzo_root$IM_description$A_0" (%t47, %t22) -> %t34 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+
+declare @f9 "T_NPObject$IM_init$A_0" (%t34, %t22) -> %t34 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+
+declare @f10 "T_tuzo_root$IM_isEqual$A_1" (%t47, %t22, %t34) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+
+declare @f11 "T_tuzo_root$IM_isKindOfClass$A_1" (%t47, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+
+declare @f12 "T_tuzo_root$IM_isKindOf$A_1" (%t47, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+
+declare @f13 "T_NPObject$IM_release$A_0" (%t34, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+
+declare @f14 "T_NPObject$IM_retain$A_0" (%t34, %t22) -> %t34 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+
+function @f0 "T_Counter$IM_advanceBy$A_1" internal (%v0: %t27, %v1: %t22, %v2: %t8) -> %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":12:1 {
+  block ^b0 origin "tests/golden/65_llvm_methods/methods.tuzo":12:37 {
+    %v3 = field.address %v0, 2 origin "tests/golden/65_llvm_methods/methods.tuzo":13:5
+    %v4 = load %v3 origin "tests/golden/65_llvm_methods/methods.tuzo":13:5
+    %v5 = add %v4, %v2 : %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":13:5
+    store %v3, %v5 origin "tests/golden/65_llvm_methods/methods.tuzo":13:5
+    %v6 = field.address %v0, 2 origin "tests/golden/65_llvm_methods/methods.tuzo":14:12
+    %v7 = load %v6 origin "tests/golden/65_llvm_methods/methods.tuzo":14:12
+    return %v7 origin "tests/golden/65_llvm_methods/methods.tuzo":14:5
+  }
+}
+
+function @f1 "T_Counter$IM_readValue$A_0" internal (%v8: %t27, %v9: %t22) -> %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":16:1 {
+  block ^b0 origin "tests/golden/65_llvm_methods/methods.tuzo":16:18 {
+    %v10 = field.address %v8, 2 origin "tests/golden/65_llvm_methods/methods.tuzo":16:27
+    %v11 = load %v10 origin "tests/golden/65_llvm_methods/methods.tuzo":16:27
+    return %v11 origin "tests/golden/65_llvm_methods/methods.tuzo":16:20
+  }
+}
+
+function @f2 "main" () -> %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":24:1 {
+  block ^b0 origin "tests/golden/65_llvm_methods/methods.tuzo":24:16 {
+    %v12 = alloca %t31 origin "tests/golden/65_llvm_methods/methods.tuzo":25:5
+    %v13 = alloca %t34 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v14 = alloca %t27 origin "tests/golden/65_llvm_methods/methods.tuzo":26:5
+    %v15 = alloca %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":27:5
+    %v16 = alloca %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":28:5
+    %v17 = alloca %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    %v18 = alloca %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":29:5
+    %v19 = alloca %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    %v20 = alloca %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":30:5
+    %v21 = alloca %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v22 = alloca %t2 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    %v23 = alloca %t2 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    %v24 = alloca %t2 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    %v25 = global.address @g0 origin "tests/golden/65_llvm_methods/methods.tuzo":25:30
+    %v26 = global.address @g2 origin "tests/golden/65_llvm_methods/methods.tuzo":25:30
+    %v27 = load %v26 origin "tests/golden/65_llvm_methods/methods.tuzo":25:30
+    %v28 = call @f5(%v25, %v27) origin "tests/golden/65_llvm_methods/methods.tuzo":25:30
+    %v29 = null.ptr %t34 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v30 = null.ptr %t34 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v31 = cmp.eq %v28, %v30 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    branch %v31, ^b2, ^b1 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+  }
+  block ^b1 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29 synthetic {
+    %v32 = global.address @g4 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v33 = load %v32 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v34 = field.address %v28, 0 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v35 = load %v34 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v36 = field.address %v35, 3 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v37 = load %v36 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v38 = ptr.cast %v37 to %t39 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v39 = field.address %v38, 125 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v40 = load %v39 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v41 = ptr.cast %v40 to %t41 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v42 = call.indirect %v41(%v28, %v33) origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    store %v13, %v42 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    jump ^b3 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+  }
+  block ^b2 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29 synthetic {
+    store %v13, %v29 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    jump ^b3 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+  }
+  block ^b3 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29 synthetic {
+    %v43 = load %v13 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v44 = ptr.cast %v43 to %t31 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    store %v12, %v44 origin "tests/golden/65_llvm_methods/methods.tuzo":25:29
+    %v45 = int.const %t8, 0 origin "tests/golden/65_llvm_methods/methods.tuzo":26:34
+    %v46 = null.ptr %t27 origin "tests/golden/65_llvm_methods/methods.tuzo":26:23
+    store %v14, %v46 origin "tests/golden/65_llvm_methods/methods.tuzo":26:23
+    %v47 = int.const %t8, 0 origin "tests/golden/65_llvm_methods/methods.tuzo":27:17
+    store %v15, %v47 origin "tests/golden/65_llvm_methods/methods.tuzo":27:17
+    %v48 = load %v14 origin "tests/golden/65_llvm_methods/methods.tuzo":28:20
+    %v49 = int.convert 0 to %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    %v50 = null.ptr %t27 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    %v51 = cmp.eq %v48, %v50 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    branch %v51, ^b5, ^b4 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+  }
+  block ^b4 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19 synthetic {
+    %v52 = global.address @g6 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    %v53 = load %v52 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    %v54 = load %v15 origin "tests/golden/65_llvm_methods/methods.tuzo":28:37
+    %v55 = int.const %t8, 1 origin "tests/golden/65_llvm_methods/methods.tuzo":28:37
+    %v56 = add %v54, %v55 : %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":28:37
+    store %v15, %v56 origin "tests/golden/65_llvm_methods/methods.tuzo":28:37
+    %v57 = call @f0(%v48, %v53, %v56) origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    store %v17, %v57 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    jump ^b6 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+  }
+  block ^b5 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19 synthetic {
+    store %v17, %v49 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    jump ^b6 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+  }
+  block ^b6 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19 synthetic {
+    %v58 = load %v17 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    store %v16, %v58 origin "tests/golden/65_llvm_methods/methods.tuzo":28:19
+    %v59 = load %v12 origin "tests/golden/65_llvm_methods/methods.tuzo":29:21
+    %v60 = ptr.cast %v59 to %t27 origin "tests/golden/65_llvm_methods/methods.tuzo":29:21
+    %v61 = int.convert 0 to %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    %v62 = null.ptr %t27 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    %v63 = cmp.eq %v60, %v62 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    branch %v63, ^b8, ^b7 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+  }
+  block ^b7 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20 synthetic {
+    %v64 = global.address @g6 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    %v65 = load %v64 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    %v66 = load %v15 origin "tests/golden/65_llvm_methods/methods.tuzo":29:39
+    %v67 = int.const %t8, 1 origin "tests/golden/65_llvm_methods/methods.tuzo":29:39
+    %v68 = add %v66, %v67 : %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":29:39
+    store %v15, %v68 origin "tests/golden/65_llvm_methods/methods.tuzo":29:39
+    %v69 = call @f0(%v60, %v65, %v68) origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    store %v19, %v69 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    jump ^b9 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+  }
+  block ^b8 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20 synthetic {
+    store %v19, %v61 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    jump ^b9 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+  }
+  block ^b9 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20 synthetic {
+    %v70 = load %v19 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    store %v18, %v70 origin "tests/golden/65_llvm_methods/methods.tuzo":29:20
+    %v71 = load %v12 origin "tests/golden/65_llvm_methods/methods.tuzo":30:17
+    %v72 = ptr.cast %v71 to %t27 origin "tests/golden/65_llvm_methods/methods.tuzo":30:17
+    %v73 = int.convert 0 to %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v74 = null.ptr %t27 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v75 = cmp.eq %v72, %v74 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    branch %v75, ^b11, ^b10 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+  }
+  block ^b10 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16 synthetic {
+    %v76 = global.address @g8 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v77 = load %v76 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v78 = field.address %v72, 0 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v79 = load %v78 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v80 = field.address %v79, 3 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v81 = load %v80 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v82 = ptr.cast %v81 to %t39 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v83 = field.address %v82, 329 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v84 = load %v83 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v85 = ptr.cast %v84 to %t44 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v86 = fn.address @f1 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v87 = cmp.eq %v85, %v86 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    branch %v87, ^b13, ^b14 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+  }
+  block ^b11 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16 synthetic {
+    store %v21, %v73 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    jump ^b12 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+  }
+  block ^b12 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16 synthetic {
+    %v88 = load %v21 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    store %v20, %v88 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    %v89 = global.address @g9 origin "tests/golden/65_llvm_methods/methods.tuzo":31:12
+    %v90 = load %v16 origin "tests/golden/65_llvm_methods/methods.tuzo":31:58
+    %v91 = load %v18 origin "tests/golden/65_llvm_methods/methods.tuzo":31:67
+    %v92 = load %v20 origin "tests/golden/65_llvm_methods/methods.tuzo":31:77
+    %v93 = load %v15 origin "tests/golden/65_llvm_methods/methods.tuzo":31:83
+    %v94 = call @f6(%v89, %v90, %v91, %v92, %v93) origin "tests/golden/65_llvm_methods/methods.tuzo":31:5
+    %v95 = load %v16 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    %v96 = int.const %t8, 0 origin "tests/golden/65_llvm_methods/methods.tuzo":32:23
+    %v97 = cmp.eq %v95, %v96 : %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    %v98 = cmp.eq %v97, false origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    store %v22, %v98 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    branch %v98, ^b16, ^b15 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+  }
+  block ^b13 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16 synthetic {
+    %v99 = call @f1(%v72, %v77) origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    store %v21, %v99 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    jump ^b12 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+  }
+  block ^b14 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16 synthetic {
+    %v100 = call.indirect %v85(%v72, %v77) origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    store %v21, %v100 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+    jump ^b12 origin "tests/golden/65_llvm_methods/methods.tuzo":30:16
+  }
+  block ^b15 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12 synthetic {
+    %v101 = load %v18 origin "tests/golden/65_llvm_methods/methods.tuzo":32:28
+    %v102 = int.const %t8, 1 origin "tests/golden/65_llvm_methods/methods.tuzo":32:40
+    %v103 = cmp.eq %v101, %v102 : %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":32:28
+    %v104 = cmp.eq %v103, false origin "tests/golden/65_llvm_methods/methods.tuzo":32:28
+    store %v22, %v104 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    jump ^b16 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+  }
+  block ^b16 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12 synthetic {
+    %v105 = load %v22 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    store %v23, %v105 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    branch %v105, ^b18, ^b17 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+  }
+  block ^b17 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12 synthetic {
+    %v106 = load %v20 origin "tests/golden/65_llvm_methods/methods.tuzo":32:45
+    %v107 = int.const %t8, 1 origin "tests/golden/65_llvm_methods/methods.tuzo":32:53
+    %v108 = cmp.eq %v106, %v107 : %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":32:45
+    %v109 = cmp.eq %v108, false origin "tests/golden/65_llvm_methods/methods.tuzo":32:45
+    store %v23, %v109 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    jump ^b18 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+  }
+  block ^b18 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12 synthetic {
+    %v110 = load %v23 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    store %v24, %v110 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    branch %v110, ^b20, ^b19 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+  }
+  block ^b19 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12 synthetic {
+    %v111 = load %v15 origin "tests/golden/65_llvm_methods/methods.tuzo":32:58
+    %v112 = int.const %t8, 1 origin "tests/golden/65_llvm_methods/methods.tuzo":32:67
+    %v113 = cmp.eq %v111, %v112 : %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":32:58
+    %v114 = cmp.eq %v113, false origin "tests/golden/65_llvm_methods/methods.tuzo":32:58
+    store %v24, %v114 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    jump ^b20 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+  }
+  block ^b20 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12 synthetic {
+    %v115 = load %v24 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    %v116 = int.convert %v115 to %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":32:12
+    return %v116 origin "tests/golden/65_llvm_methods/methods.tuzo":32:5
+  }
+}

@@ -20,8 +20,8 @@
 
 @interface AO15Owner : NPObject {
 @public
-    AO15Child *_a;
-    AO15Child *_b;
+    AO15Child _a;
+    AO15Child _b;
 }
 @end
 
@@ -43,7 +43,7 @@
 @end
 
 int main() {
-    AO15Owner *o = [[AO15Owner alloc] init];
+    AO15Owner o = [[AO15Owner alloc] init];
     NPLog(@"ao15 done using");
     return 0;
 }

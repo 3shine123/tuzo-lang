@@ -126,6 +126,7 @@ void tuzo_eh_uncaught(void) {
 
 // ─── Weak reference side table ───────────────────────────────────────────────
 
+#include <limits.h>
 #define MAX_WEAK_ENTRIES 1024
 #define INITIAL_SLOT_CAPACITY 4
 
@@ -139,34 +140,179 @@ typedef struct {
 static WeakEntry weak_table[MAX_WEAK_ENTRIES];
 static int weak_entries = 0;
 
-static WeakEntry *find_entry(NPObject *target) {
-    for (int i = 0; i < weak_entries; i++) {
-        if (weak_table[i].object == target)
-            return &weak_table[i];
+#define WEAK_BUCKETS (2 * MAX_WEAK_ENTRIES)
+#define WEAK_BUCKET_MASK (WEAK_BUCKETS - 1)
+/* Zero marks an empty bucket; other values are dense entry indices plus one. */
+static unsigned short weak_buckets[WEAK_BUCKETS];
+
+static unsigned weak_hash(NPObject *target) {
+    uintptr_t bits = (uintptr_t)target >> 3;
+    bits ^= bits >> 11;
+    bits ^= bits >> 22;
+    return (unsigned)bits & WEAK_BUCKET_MASK;
+}
+
+static unsigned weak_bucket(NPObject *target) {
+    unsigned b = weak_hash(target);
+    while (weak_buckets[b] && weak_table[weak_buckets[b] - 1].object != target)
+        b = (b + 1) & WEAK_BUCKET_MASK;
+    return b;
+}
+
+static void weak_remove_bucket(unsigned hole) {
+    unsigned b = (hole + 1) & WEAK_BUCKET_MASK;
+    while (weak_buckets[b]) {
+        unsigned home = weak_hash(weak_table[weak_buckets[b] - 1].object);
+        /* Move entries whose probe would otherwise stop at the new hole. */
+        if (((hole - home) & WEAK_BUCKET_MASK) < ((b - home) & WEAK_BUCKET_MASK)) {
+            weak_buckets[hole] = weak_buckets[b];
+            hole = b;
+        }
+        b = (b + 1) & WEAK_BUCKET_MASK;
     }
-    return NULL;
+    weak_buckets[hole] = 0;
+}
+
+#define WEAK_REVERSE_TARGET_THRESHOLD 64
+
+typedef struct {
+    NPObject **slot;
+    int entry;
+    int position;
+} WeakSlotIndex;
+
+static WeakSlotIndex *weak_reverse;
+static size_t weak_reverse_capacity, weak_reverse_count;
+static int weak_reverse_disabled;
+
+static size_t weak_slot_hash(NPObject **slot) {
+    uintptr_t bits = (uintptr_t)slot / sizeof(*slot);
+    bits ^= bits >> 16;
+    bits *= (uintptr_t)0x9e3779b1u;
+    bits ^= bits >> 16;
+    return (size_t)bits;
+}
+
+static size_t weak_slot_bucket(NPObject **slot) {
+    size_t mask = weak_reverse_capacity - 1;
+    size_t b = weak_slot_hash(slot) & mask;
+    while (weak_reverse[b].slot && weak_reverse[b].slot != slot)
+        b = (b + 1) & mask;
+    return b;
+}
+
+static void weak_reverse_drop(void) {
+    free(weak_reverse);
+    weak_reverse = NULL;
+    weak_reverse_capacity = weak_reverse_count = 0;
+}
+
+static int weak_reverse_grow(void) {
+    size_t old_capacity = weak_reverse_capacity;
+    if (old_capacity > SIZE_MAX / sizeof(*weak_reverse) / 2) return 0;
+    size_t capacity = old_capacity ? 2 * old_capacity : 128;
+    WeakSlotIndex *old = weak_reverse;
+    WeakSlotIndex *index = calloc(capacity, sizeof(*index));
+    if (!index) return 0;
+    weak_reverse = index;
+    weak_reverse_capacity = capacity;
+    for (size_t i = 0; i < old_capacity; ++i)
+        if (old[i].slot) index[weak_slot_bucket(old[i].slot)] = old[i];
+    free(old);
+    return 1;
+}
+
+static int weak_reverse_insert(NPObject **slot, int entry, int position) {
+    if (weak_reverse_count >= weak_reverse_capacity / 2 && !weak_reverse_grow()) return 0;
+    size_t b = weak_slot_bucket(slot);
+    if (weak_reverse[b].slot) return 0;
+    weak_reverse[b] = (WeakSlotIndex){slot, entry, position};
+    ++weak_reverse_count;
+    return 1;
+}
+
+static void weak_reverse_build(void) {
+    for (int i = 0; i < weak_entries; ++i) {
+        for (int j = 0; j < weak_table[i].count; ++j) {
+            if (!weak_reverse_insert(weak_table[i].slots[j], i, j)) {
+                weak_reverse_drop();
+                return;
+            }
+        }
+    }
+}
+
+static void weak_reverse_remove(size_t hole) {
+    size_t mask = weak_reverse_capacity - 1;
+    for (size_t b = (hole + 1) & mask; weak_reverse[b].slot; b = (b + 1) & mask) {
+        size_t home = weak_slot_hash(weak_reverse[b].slot) & mask;
+        if (((hole - home) & mask) < ((b - home) & mask)) {
+            weak_reverse[hole] = weak_reverse[b];
+            hole = b;
+        }
+    }
+    weak_reverse[hole].slot = NULL;
+    --weak_reverse_count;
 }
 
 void tuzo_weakRegister(NPObject **weak_loc, NPObject *target) {
     if (!target || !weak_loc) return;
-    WeakEntry *entry = find_entry(target);
-    if (!entry) {
-        if (weak_entries >= MAX_WEAK_ENTRIES) return;
-        entry = &weak_table[weak_entries++];
+    unsigned bucket = weak_bucket(target);
+    WeakEntry *entry;
+    if (!weak_buckets[bucket]) {
+        if (weak_entries >= MAX_WEAK_ENTRIES) goto untracked;
+        entry = &weak_table[weak_entries];
+        entry->slots = malloc(INITIAL_SLOT_CAPACITY * sizeof(*entry->slots));
+        if (!entry->slots) goto untracked;
         entry->object = target;
-        entry->slots = malloc(INITIAL_SLOT_CAPACITY * sizeof(NPObject **));
         entry->count = 0;
         entry->capacity = INITIAL_SLOT_CAPACITY;
+        weak_buckets[bucket] = ++weak_entries;
+    } else {
+        entry = &weak_table[weak_buckets[bucket] - 1];
     }
     if (entry->count >= entry->capacity) {
-        entry->capacity *= 2;
-        entry->slots = realloc(entry->slots, entry->capacity * sizeof(NPObject **));
+        size_t capacity = (size_t)entry->capacity * 2;
+        if (capacity > INT_MAX || capacity > SIZE_MAX / sizeof(*entry->slots)) goto untracked;
+        NPObject ***slots = realloc(entry->slots, capacity * sizeof(*slots));
+        if (!slots) goto untracked;
+        entry->slots = slots;
+        entry->capacity = (int)capacity;
     }
-    entry->slots[entry->count++] = weak_loc;
+    int position = entry->count++;
+    entry->slots[position] = weak_loc;
+    /* The dense table remains authoritative if allocation fails or slots are duplicated. */
+    if (weak_reverse && !weak_reverse_insert(weak_loc, (int)(entry - weak_table), position)) {
+        weak_reverse_drop();
+        weak_reverse_disabled = 1;
+    }
+    return;
+
+untracked:
+    /* Stores publish the target before registration; an untracked slot must not dangle. */
+    *weak_loc = NULL;
 }
 
 void tuzo_weakUnregister(NPObject **weak_loc) {
     if (!weak_loc) return;
+    if (!weak_reverse && !weak_reverse_disabled && weak_entries >= WEAK_REVERSE_TARGET_THRESHOLD) {
+        weak_reverse_build();
+        weak_reverse_disabled = !weak_reverse;
+    }
+    if (weak_reverse) {
+        size_t bucket = weak_slot_bucket(weak_loc);
+        WeakSlotIndex record = weak_reverse[bucket];
+        if (!record.slot) return;
+        WeakEntry *entry = &weak_table[record.entry];
+        int last = --entry->count;
+        if (record.position != last) {
+            NPObject **moved = entry->slots[last];
+            entry->slots[record.position] = moved;
+            weak_reverse[weak_slot_bucket(moved)].position = record.position;
+        }
+        weak_reverse_remove(bucket);
+        return;
+    }
     for (int i = 0; i < weak_entries; i++) {
         WeakEntry *entry = &weak_table[i];
         for (int j = 0; j < entry->count; j++) {
@@ -179,17 +325,32 @@ void tuzo_weakUnregister(NPObject **weak_loc) {
 }
 
 void tuzo_weakClearAll(NPObject *target) {
-    if (!target) return;
-    for (int i = 0; i < weak_entries; i++) {
-        WeakEntry *entry = &weak_table[i];
-        if (entry->object == target) {
-            for (int j = 0; j < entry->count; j++) {
-                *entry->slots[j] = NULL;
-            }
-            free(entry->slots);
-            weak_table[i] = weak_table[--weak_entries];
-            return;
+    if (!target || !weak_entries) return;
+    unsigned bucket = weak_bucket(target);
+    if (!weak_buckets[bucket]) return;
+    unsigned index = weak_buckets[bucket] - 1;
+    WeakEntry *entry = &weak_table[index];
+    for (int j = 0; j < entry->count; j++) {
+        NPObject **slot = entry->slots[j];
+        if (weak_reverse) weak_reverse_remove(weak_slot_bucket(slot));
+        *slot = NULL;
+    }
+    free(entry->slots);
+    weak_remove_bucket(bucket);
+    --weak_entries;
+    if (index != (unsigned)weak_entries) {
+        WeakEntry *last = &weak_table[weak_entries];
+        unsigned moved = weak_bucket(last->object);
+        *entry = *last;
+        weak_buckets[moved] = index + 1;
+        if (weak_reverse) {
+            for (int j = 0; j < entry->count; ++j)
+                weak_reverse[weak_slot_bucket(entry->slots[j])].entry = (int)index;
         }
+    }
+    if (!weak_entries) {
+        if (weak_reverse) weak_reverse_drop();
+        weak_reverse_disabled = 0;
     }
 }
 
@@ -291,6 +452,12 @@ tuzo_autoreleasepool_t *tuzo_autoreleasepool_push(void) {
 void tuzo_autoreleasepool_pop(tuzo_autoreleasepool_t *pool) {
     if (!pool) return;
     for (int i = 0; i < pool->count; i++) {
+        /* Clang CGStmt.cpp::EmitAttributedStmt applies this hint only to the drain call. */
+#if defined(__APPLE__) && defined(__aarch64__) && defined(__clang__) && defined(__OPTIMIZE__) && defined(__has_c_attribute)
+#  if __has_c_attribute(clang::always_inline)
+        [[clang::always_inline]]
+#  endif
+#endif
         tuzo_release(pool->objects[i]);
     }
     free(pool->objects);
@@ -410,9 +577,11 @@ NPObject *tuzo_autorelease(NPObject *obj) {
     tuzo_autoreleasepool_t *pool = current_pool;
     if (!pool) return obj;
     if (pool->count >= pool->capacity) {
-        pool->capacity = pool->capacity ? pool->capacity * 2 : 16;
-        pool->objects = realloc(pool->objects, pool->capacity * sizeof(NPObject *));
-        if (!pool->objects) return obj;
+        int capacity = pool->capacity ? pool->capacity * 2 : 16;
+        NPObject **objects = realloc(pool->objects, capacity * sizeof(NPObject *));
+        if (!objects) return obj;
+        pool->objects = objects;
+        pool->capacity = capacity;
     }
     pool->objects[pool->count++] = obj;
     return obj;
@@ -576,9 +745,7 @@ static void coro_trampoline(void) {
  * injectable allocator (bare-metal pool included). */
 static void task_destroy(NPTask *t) {
     if (!t) return;
-    /* The failure channel owns one reference (see tuzo_task_fail); held
-     * handles that are never awaited rely on this to release it. */
-    if (t->failed && t->result) tuzo_release((NPObject *)t->result);
+    if (t->owns_result) tuzo_release((NPObject *)t->result);
     ensure_default_allocator();
 #if defined(TUZO_STACKFUL_ASYNC)
     if (t->coro) {
@@ -608,6 +775,7 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->owns_self = 0;
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
+    t->owns_result = 0;
     t->parent = NULL;
     t->qnext = NULL;
     t->coro = NULL;
@@ -673,6 +841,22 @@ void tuzo_task_finish(NPTask *task) {
     if (task) task->finished = 1;
 }
 
+void tuzo_task_set_object_result(NPTask *task, NPObject *result) {
+    tuzo_retain(result);
+    if (task->owns_result) tuzo_release((NPObject *)task->result);
+    task->result = result;
+    task->owns_result = 1;
+}
+
+static void *task_result_for_caller(NPTask *task) {
+    if (task->owns_result && task->result) {
+        NPObject *result = (NPObject *)task->result;
+        tuzo_retain(result);
+        return tuzo_autorelease(result);
+    }
+    return task->result;
+}
+
 /* try-await error propagation (§9): mark the task failed. `result` carries
  * the error object; the awaiting `try await` site re-arms __tuzo_eh_flag
  * from `failed` (checked EH), so the failure propagates outward through the
@@ -687,9 +871,8 @@ void tuzo_task_finish(NPTask *task) {
  * in tuzo_task_await keeps the object alive across the task boundary. */
 void tuzo_task_fail(NPTask *task, NPObject *err) {
     if (!task) return;
-    if (err) tuzo_retain(err);
+    tuzo_task_set_object_result(task, err);
     task->failed = 1;
-    task->result = (void *)err;
     task->finished = 1;
 }
 
@@ -714,7 +897,7 @@ void *tuzo_task_join(NPTask *task) {
         (void)tuzo_task_resume(task);
     }
 #endif
-    void *result = task->result;
+    void *result = task_result_for_caller(task);
     task_destroy(task);
     return result;
 }
@@ -877,7 +1060,7 @@ void *tuzo_task_await(NPTask *task) {
         }
         return NULL;
     }
-    return task->result;
+    return task_result_for_caller(task);
 }
 
 void *tuzo_task_await_consume(NPTask *task) {

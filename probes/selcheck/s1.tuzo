@@ -6,7 +6,7 @@
 #import <Foundation/Foundation.htu>
 
 int main(void) {
-    NPString *s = [[NPString alloc] init];
+    NPString s = [[NPString alloc] init];
     [s isEqualToString:s];   // s1a: declared — no diagnostic
     [s frobnicate];          // s1b: undeclared — must error
     return 0;

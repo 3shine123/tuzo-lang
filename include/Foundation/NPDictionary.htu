@@ -15,20 +15,20 @@
 // pairing across every key class to be correct.
 @interface NPDictionary<K, V> : NPObject {
 @public
-    NPObject **_keys;
-    NPObject **_values;
+    NPObject *_keys;
+    NPObject *_values;
     size_t _count;
     size_t _capacity;
 }
 
-+ (NPDictionary *)dictionary;
++ (NPDictionary)dictionary;
 + (instancetype)dictionaryWithObject:(V)value forKey:(K)key;
-+ (NPDictionary *)dictionaryWithObjects:(id *)values forKeys:(id *)keys count:(size_t)n;
++ (NPDictionary)dictionaryWithObjects:(id *)values forKeys:(id *)keys count:(size_t)n;
 
 - (size_t)count;
 - (V)objectForKey:(K)key;
-- (NPArray *)allKeys;
-- (NPArray *)allValues;
+- (NPArray)allKeys;
+- (NPArray)allValues;
 
 // Content equality, as in ObjC's NSDictionary: same count, and every key maps
 // to a value that is itself `isEqual:`. Non-dictionary operands fall back to
@@ -36,7 +36,7 @@
 - (BOOL)isEqual:(id)object;
 
 - (instancetype)copy;
-- (NPString *)description;
+- (NPString)description;
 
 @end
 

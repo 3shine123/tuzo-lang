@@ -61,40 +61,40 @@ static NPRange np_char_range(unsigned char from, unsigned char to) {
     return (_flags[u >> 3] >> (u & 7)) & 1;
 }
 
-+ (NPCharacterSet *)alphanumericCharacterSet {
-    NPMutableCharacterSet *s = [NPMutableCharacterSet characterSet];
++ (NPCharacterSet)alphanumericCharacterSet {
+    NPMutableCharacterSet s = [NPMutableCharacterSet characterSet];
     [s addCharactersInRange:np_char_range('0', '9')];
     [s addCharactersInRange:np_char_range('A', 'Z')];
     [s addCharactersInRange:np_char_range('a', 'z')];
     return s;
 }
 
-+ (NPCharacterSet *)letterCharacterSet {
++ (NPCharacterSet)letterCharacterSet {
     // ASCII letters — see the honest boundary in the header (NOT the Unicode
     // letter category ObjC's version covers).
-    NPMutableCharacterSet *s = [NPMutableCharacterSet characterSet];
+    NPMutableCharacterSet s = [NPMutableCharacterSet characterSet];
     [s addCharactersInRange:np_char_range('A', 'Z')];
     [s addCharactersInRange:np_char_range('a', 'z')];
     return s;
 }
 
-+ (NPCharacterSet *)decimalDigitCharacterSet {
-    NPMutableCharacterSet *s = [NPMutableCharacterSet characterSet];
++ (NPCharacterSet)decimalDigitCharacterSet {
+    NPMutableCharacterSet s = [NPMutableCharacterSet characterSet];
     [s addCharactersInRange:np_char_range('0', '9')];
     return s;
 }
 
-+ (NPCharacterSet *)whitespaceCharacterSet {
++ (NPCharacterSet)whitespaceCharacterSet {
     // ObjC's whitespace: space + tab (newline EXCLUDED — that's the
     // whitespaceAndNewline variant).
-    NPMutableCharacterSet *s = [NPMutableCharacterSet characterSet];
+    NPMutableCharacterSet s = [NPMutableCharacterSet characterSet];
     [s addCharactersInRange:np_char_range(' ', ' ')];
     [s addCharactersInRange:np_char_range('\t', '\t')];
     return s;
 }
 
-+ (NPCharacterSet *)whitespaceAndNewlineCharacterSet {
-    NPMutableCharacterSet *s = [NPMutableCharacterSet characterSet];
++ (NPCharacterSet)whitespaceAndNewlineCharacterSet {
+    NPMutableCharacterSet s = [NPMutableCharacterSet characterSet];
     [s addCharactersInRange:np_char_range(' ', ' ')];
     [s addCharactersInRange:np_char_range('\t', '\t')];
     [s addCharactersInRange:np_char_range('\n', '\n')];
@@ -102,14 +102,14 @@ static NPRange np_char_range(unsigned char from, unsigned char to) {
     return s;
 }
 
-+ (NPCharacterSet *)characterSetWithCharactersInString:(NPString *)str {
-    NPMutableCharacterSet *s = [NPMutableCharacterSet characterSet];
++ (NPCharacterSet)characterSetWithCharactersInString:(NPString)str {
+    NPMutableCharacterSet s = [NPMutableCharacterSet characterSet];
     [s addCharactersInString:str];
     return s;
 }
 
-+ (NPCharacterSet *)characterSetWithRange:(NPRange)range {
-    NPMutableCharacterSet *s = [NPMutableCharacterSet characterSet];
++ (NPCharacterSet)characterSetWithRange:(NPRange)range {
+    NPMutableCharacterSet s = [NPMutableCharacterSet characterSet];
     [s addCharactersInRange:range];
     return s;
 }
@@ -118,7 +118,7 @@ static NPRange np_char_range(unsigned char from, unsigned char to) {
 
 @implementation NPMutableCharacterSet
 
-+ (NPMutableCharacterSet *)characterSet {
++ (NPMutableCharacterSet)characterSet {
     return [[self alloc] init];
 }
 
@@ -130,7 +130,7 @@ static NPRange np_char_range(unsigned char from, unsigned char to) {
     [self np_removeRange:range];
 }
 
-- (void)addCharactersInString:(NPString *)str {
+- (void)addCharactersInString:(NPString)str {
     if (!_flags || !str) return;
     size_t n = [str length];
     for (size_t i = 0; i < n; i++) {
@@ -139,7 +139,7 @@ static NPRange np_char_range(unsigned char from, unsigned char to) {
     }
 }
 
-- (void)removeCharactersInString:(NPString *)str {
+- (void)removeCharactersInString:(NPString)str {
     if (!_flags || !str) return;
     size_t n = [str length];
     for (size_t i = 0; i < n; i++) {

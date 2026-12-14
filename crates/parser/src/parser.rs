@@ -191,6 +191,7 @@ pub struct Parser<'a> {
     namespace_depth: usize,
     enum_namespace: String,
     block_depth: usize,
+    function_name_uses: Vec<Option<(usize, usize)>>,
 }
 
 impl<'a> Parser<'a> {
@@ -328,6 +329,7 @@ impl<'a> Parser<'a> {
             namespace_depth: 0,
             enum_namespace: String::new(),
             block_depth: 0,
+            function_name_uses: Vec::new(),
         }
     }
 
@@ -723,13 +725,8 @@ impl<'a> Parser<'a> {
         }) {
             return;
         }
-        self.diagnostics.push(Diagnostic::new(
-            Severity::Note,
-            file,
-            real_line,
-            col,
-            msg,
-        ));
+        self.diagnostics
+            .push(Diagnostic::new(Severity::Note, file, real_line, col, msg));
     }
 
     fn consume_keyword(&mut self, kw: KeywordKind, msg: impl Into<Message>) {
@@ -778,14 +775,8 @@ impl<'a> Parser<'a> {
         } else {
             self.err_msg = format!("{}\n{}", self.err_msg, entry);
         }
-        let mut diagnostic = Diagnostic::new(
-            Severity::Error,
-            file,
-            real_line,
-            col,
-            msg,
-        )
-        .with_end_col(col + 1);
+        let mut diagnostic =
+            Diagnostic::new(Severity::Error, file, real_line, col, msg).with_end_col(col + 1);
         if !insert.is_empty() {
             // The insertion point is where the missing token belongs: right
             // after the previous token (clang anchors its `;` fix-it there too).
@@ -857,8 +848,9 @@ impl<'a> Parser<'a> {
         } else {
             self.err_msg = format!("{}\n{}", self.err_msg, entry);
         }
-        self.diagnostics
-            .push(Diagnostic::new(Severity::Error, file, real_line, col, msg).with_end_col(end_col));
+        self.diagnostics.push(
+            Diagnostic::new(Severity::Error, file, real_line, col, msg).with_end_col(end_col),
+        );
     }
 
     /// Source span of the token the parser is currently positioned on.
@@ -921,7 +913,12 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn consume_inlay_closer(&mut self, open: Option<SourceSpan>, kind: TokenKind, msg: impl Into<Message>) {
+    fn consume_inlay_closer(
+        &mut self,
+        open: Option<SourceSpan>,
+        kind: TokenKind,
+        msg: impl Into<Message>,
+    ) {
         if let Some(mut span) = open {
             if let Some(close) = self.inlay_opener(kind) {
                 if span.file == close.file
@@ -1575,8 +1572,10 @@ impl<'a> Parser<'a> {
             self.current.kind,
             TokenKind::Assign | TokenKind::Semicolon | TokenKind::Comma
         );
+        let known_annotated_type = !self.pure_c && self.is_type_name(self.current_text());
         // Form 2 needs one more token of lookahead: `nullable foo = 5;`.
-        let type_then_name = !decl_pos
+        let type_then_name = !known_annotated_type
+            && !decl_pos
             && matches!(
                 self.current.kind,
                 TokenKind::Identifier | TokenKind::Keyword
@@ -1974,6 +1973,17 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
+                if tag == TagKind::Enum && self.check(TokenKind::LBrace) {
+                    let saved = self.lexer.save_pos();
+                    let next = self.lexer.next_token();
+                    self.lexer.restore_pos(saved);
+                    if next.kind == TokenKind::RBrace {
+                        self.advance();
+                        let closing = self.current.clone();
+                        self.error_at(&closing, "use of empty enum");
+                        self.advance();
+                    }
+                }
             } else if self.match_keyword(KeywordKind::Typeof)
                 || self.match_keyword(KeywordKind::TypeofUnqual)
             {
@@ -2001,6 +2011,7 @@ impl<'a> Parser<'a> {
                 } else {
                     t.prim = TypePrim::Named;
                     t.name = self.parse_qualified_name();
+                    t.resolve_object_reference = !self.pure_c;
                     if t.name.is_none() {
                         return None;
                     }
@@ -2201,6 +2212,14 @@ impl<'a> Parser<'a> {
         // loop. Leaving it on the base would mark the INNER pointer level.
         let prefix_nulls = t.nulls;
         t.nulls = Nullability::Unspecified;
+        if self.annotating && t.resolve_object_reference {
+            if let Some(n) = self.nullability_prefix() {
+                if self.current_text().starts_with('_') {
+                    self.advance();
+                    t.nulls = n;
+                }
+            }
+        }
         let mut star_count = 0usize;
 
         // Pointer *
@@ -2210,8 +2229,8 @@ impl<'a> Parser<'a> {
             ptr.is_pointer = true;
             ptr.name = t.name.clone();
             ptr.is_struct = t.is_struct;
-            ptr.protocols = std::mem::take(&mut t.protocols);
-            ptr.type_args = std::mem::take(&mut t.type_args);
+            ptr.protocols = t.protocols.clone();
+            ptr.type_args = t.type_args.clone();
             ptr.subtype = Some(Box::new(t));
             t = ptr;
             // Postfix annotation directly after this star annotates THIS level:
@@ -3284,12 +3303,27 @@ impl<'a> Parser<'a> {
                     });
                 }
             }
+            if text == "__func__" {
+                if let Some(first_use) = self.function_name_uses.last_mut() {
+                    first_use.get_or_insert((line, col));
+                } else {
+                    let token = self.previous.clone();
+                    self.error_at(
+                        &token,
+                        "'__func__' is only available inside a function body",
+                    );
+                }
+            }
             return Some(CstExpr {
                 kind: CstExprKind::Ident,
                 expr_type: None,
                 line,
                 col,
-                data: CstExprData::Ident(text),
+                data: CstExprData::Ident(if text == "__func__" {
+                    "__tuzo_predefined_func".into()
+                } else {
+                    text
+                }),
 
                 end_line: self.previous.end_line,
                 end_col: self.previous.end_col,
@@ -4801,10 +4835,7 @@ impl<'a> Parser<'a> {
                 let ty = match self.parse_type_full() {
                     Some(t) => t,
                     None => {
-                        self.error_at(
-                            &assoc_tok,
-                            i18n::expected_generic_association(),
-                        );
+                        self.error_at(&assoc_tok, i18n::expected_generic_association());
                         return None;
                     }
                 };
@@ -6129,6 +6160,65 @@ impl<'a> Parser<'a> {
         })
     }
 
+    fn parse_named_body(&mut self, name: &str) -> Option<CstStmt> {
+        self.function_name_uses.push(None);
+        let mut body = self.parse_compound_statement();
+        let first_use = self.function_name_uses.pop().flatten();
+        if let (Some(body), Some((line, col))) = (&mut body, first_use) {
+            let CstStmtData::Compound(stmts) = &mut body.data else {
+                unreachable!()
+            };
+            // Clang clang/lib/Sema/SemaExpr.cpp, BuildPredefinedExpr, models this as a const char array lvalue.
+            let mut element = CstType::new(TypePrim::Char);
+            element.is_const = true;
+            let mut array = CstType::new(TypePrim::Named);
+            array.subtype = Some(Box::new(element));
+            array.is_array = true;
+            array.array_size = (name.len() + 1) as _;
+            stmts.insert(
+                0,
+                CstStmt {
+                    kind: CstStmtKind::Decl,
+                    line,
+                    column: col,
+                    end_line: 0,
+                    end_column: 0,
+                    data: CstStmtData::Decl(CstDecl {
+                        kind: CstDeclKind::Variable,
+                        line,
+                        column: col,
+                        end_line: 0,
+                        end_column: 0,
+                        name: Some("__tuzo_predefined_func".into()),
+                        next: None,
+                        attributes: Vec::new(),
+                        std_attributes: Vec::new(),
+                        data: CstDeclData::Variable {
+                            name_span: None,
+                            var_type: Some(Box::new(array)),
+                            initializer: Some(Box::new(CstExpr {
+                                kind: CstExprKind::String,
+                                expr_type: None,
+                                line,
+                                col,
+                                end_line: 0,
+                                end_col: 0,
+                                data: CstExprData::String(name.into()),
+                            })),
+                            is_static: true,
+                            is_extern: false,
+                            is_const: true,
+                            is_constexpr: false,
+                            is_block_qual: false,
+                            is_weak: false,
+                        },
+                    }),
+                },
+            );
+        }
+        body
+    }
+
     fn lower_range_loop(
         var_type: Option<CstType>,
         var: CstExpr,
@@ -6593,10 +6683,7 @@ impl<'a> Parser<'a> {
                 end_col: self.previous.end_col,
             });
             self.consume(TokenKind::RParen, i18n::expected_token("')'"));
-            self.consume(
-                TokenKind::Semicolon,
-                i18n::expected_do_while_semicolon(),
-            );
+            self.consume(TokenKind::Semicolon, i18n::expected_do_while_semicolon());
             return Some(CstStmt {
                 kind: CstStmtKind::Do,
                 line: stmt_line,
@@ -6630,8 +6717,14 @@ impl<'a> Parser<'a> {
                 let inferred_binding = var_type
                     .as_ref()
                     .is_some_and(|ty| ty.name.as_deref() == Some("auto"));
-                if inferred_binding && (self.pure_c || !self.tuir_auto_for_in) {
-                    self.error("'auto' for-in bindings require Tuzo with the LLVM backend");
+                if inferred_binding && self.pure_c {
+                    self.error("'auto' for-in bindings require Tuzo");
+                    return None;
+                }
+                if inferred_binding && !is_range && !self.tuir_auto_for_in {
+                    self.error(
+                        "'auto' collection for-in bindings require Tuzo with the LLVM backend",
+                    );
                     return None;
                 }
                 if inferred_binding
@@ -6849,7 +6942,10 @@ impl<'a> Parser<'a> {
             };
             let cond = if !self.check(TokenKind::Semicolon) {
                 let e = self.parse_expression();
-                self.consume(TokenKind::Semicolon, i18n::expected_for_condition_semicolon());
+                self.consume(
+                    TokenKind::Semicolon,
+                    i18n::expected_for_condition_semicolon(),
+                );
                 e
             } else {
                 self.advance();
@@ -7912,7 +8008,7 @@ impl<'a> Parser<'a> {
             }
         }
         let body = if self.check(TokenKind::LBrace) {
-            self.parse_compound_statement().map(Box::new)
+            self.parse_named_body(&name).map(Box::new)
         } else {
             self.consume(TokenKind::Semicolon, i18n::expected_function_semicolon());
             None
@@ -8118,10 +8214,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                 }
             }
-            self.consume(
-                TokenKind::RBrace,
-                i18n::expected_linkage_block_close(),
-            );
+            self.consume(TokenKind::RBrace, i18n::expected_linkage_block_close());
         } else if let Some(decl) = self.parse_declaration() {
             decls.push(self.mark_extern_c_decl(decl, &token));
         } else {
@@ -8166,17 +8259,11 @@ impl<'a> Parser<'a> {
                 target,
                 KeywordKind::AtModule | KeywordKind::AtImport | KeywordKind::AtExport
             ) {
-                self.error_at(
-                    &token,
-                    i18n::expected_export_declaration(),
-                );
+                self.error_at(&token, i18n::expected_export_declaration());
                 return None;
             }
             let Some(mut decl) = self.parse_declaration() else {
-                self.error_at(
-                    &token,
-                    i18n::expected_export_declaration(),
-                );
+                self.error_at(&token, i18n::expected_export_declaration());
                 return None;
             };
             let exportable = matches!(
@@ -8536,14 +8623,8 @@ impl<'a> Parser<'a> {
             }
             break;
         }
-        self.consume(
-            TokenKind::RBracket,
-            i18n::expected_attribute_list_close(),
-        );
-        self.consume(
-            TokenKind::RBracket,
-            i18n::expected_attribute_close(),
-        );
+        self.consume(TokenKind::RBracket, i18n::expected_attribute_list_close());
+        self.consume(TokenKind::RBracket, i18n::expected_attribute_close());
         let span = self.span_from_positions(
             start_line,
             start_col,
@@ -8973,6 +9054,7 @@ impl<'a> Parser<'a> {
                 // By reconstructing the type from what we've consumed
                 let struct_type = CstType {
                     prim: TypePrim::Named,
+                    resolve_object_reference: false,
                     is_pointer: false,
                     is_struct: true,
                     tag: if is_union {
@@ -9427,10 +9509,7 @@ impl<'a> Parser<'a> {
                 while self.match_token(TokenKind::Star) {}
             }
             if self.current.kind != TokenKind::Identifier {
-                self.error_at(
-                    &self.current.clone(),
-                    i18n::expected_auto_identifier(),
-                );
+                self.error_at(&self.current.clone(), i18n::expected_auto_identifier());
                 return None;
             }
         }
@@ -9447,10 +9526,7 @@ impl<'a> Parser<'a> {
             name
         } else {
             if self.pending_register {
-                self.error_at(
-                    &self.current.clone(),
-                    i18n::expected_declarator(),
-                );
+                self.error_at(&self.current.clone(), i18n::expected_declarator());
             }
             return None;
         };
@@ -9515,6 +9591,16 @@ impl<'a> Parser<'a> {
                 );
             }
             self.reject_constexpr_at("'constexpr' can only be used in variable declarations");
+            if qualifiers.2 {
+                let mut base = &mut return_type;
+                while base.is_pointer {
+                    let Some(pointee) = &mut base.subtype else {
+                        break;
+                    };
+                    base = pointee;
+                }
+                base.is_const = true;
+            }
             self.parse_function_decl_or_definition(
                 return_type,
                 name,
@@ -10170,10 +10256,7 @@ impl<'a> Parser<'a> {
                     let alias = self.current_text().to_string();
                     let alias_span = self.current_token_span();
                     self.advance();
-                    self.consume(
-                        TokenKind::Semicolon,
-                        i18n::expected_top_level_semicolon(),
-                    );
+                    self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
                     self.add_type_name(&tag);
                     self.add_type_name(&alias);
                     return Some(CstDecl {
@@ -10214,20 +10297,14 @@ impl<'a> Parser<'a> {
                 let alias = self.current_text().to_string();
                 self.advance();
                 enum_decl.attributes.extend(self.parse_attributes());
-                self.consume(
-                    TokenKind::Semicolon,
-                    i18n::expected_top_level_semicolon(),
-                );
+                self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
                 self.add_type_name(&alias);
                 if let CstDeclData::Enum { .. } = enum_decl.data {
                     enum_decl.name = Some(alias);
                 }
                 return Some(enum_decl);
             }
-            self.consume(
-                TokenKind::Semicolon,
-                i18n::expected_top_level_semicolon(),
-            );
+            self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
             return Some(enum_decl);
         }
         if self.current.kind == TokenKind::Keyword
@@ -10378,10 +10455,7 @@ impl<'a> Parser<'a> {
                         return Some(typedef_decl);
                     }
                     aggregate_attrs.extend(first_attrs);
-                    self.consume(
-                        TokenKind::Semicolon,
-                        i18n::expected_top_level_semicolon(),
-                    );
+                    self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
                     self.add_type_name(&alias);
                     return Some(CstDecl {
                         kind: CstDeclKind::Typedef,
@@ -10443,10 +10517,7 @@ impl<'a> Parser<'a> {
                 let alias = self.current_text().to_string();
                 self.advance();
                 enum_decl.attributes.extend(self.parse_attributes());
-                self.consume(
-                    TokenKind::Semicolon,
-                    i18n::expected_top_level_semicolon(),
-                );
+                self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
                 self.add_type_name(&alias);
                 // Override the enum decl's name to the trailing alias so codegen
                 // emits `typedef enum Alias Alias;` matching the source form.
@@ -10455,10 +10526,7 @@ impl<'a> Parser<'a> {
                 }
                 return Some(enum_decl);
             }
-            self.consume(
-                TokenKind::Semicolon,
-                i18n::expected_top_level_semicolon(),
-            );
+            self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
             return Some(enum_decl);
         }
 
@@ -10490,10 +10558,7 @@ impl<'a> Parser<'a> {
                 // (krb5.h) — clang accepts them after the parameter list.
                 decl_attrs.extend(self.parse_attributes());
                 let trailing_std_attrs = self.parse_c23_attribute_specifiers();
-                self.consume(
-                    TokenKind::Semicolon,
-                    i18n::expected_top_level_semicolon(),
-                );
+                self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
                 self.add_type_name(&name);
                 return Some(CstDecl {
                     kind: CstDeclKind::Typedef,
@@ -10524,10 +10589,7 @@ impl<'a> Parser<'a> {
             let base = alias_type.unwrap_or_else(|| CstType::new(TypePrim::Int));
             return self.parse_typedef_declarators(start, base, Vec::new(), decl_attrs);
         }
-        self.consume(
-            TokenKind::Semicolon,
-            i18n::expected_top_level_semicolon(),
-        );
+        self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
         None
     }
 
@@ -10597,10 +10659,7 @@ impl<'a> Parser<'a> {
                     // `Class` / `SEL` / `instancetype` / `id` are legal alias
                     // names as well (objc.h: `typedef struct objc_class *Class;`).
                     if !self.is_name_token() {
-                        self.error_at(
-                            &self.current.clone(),
-                            i18n::expected_typedef_identifier(),
-                        );
+                        self.error_at(&self.current.clone(), i18n::expected_typedef_identifier());
                         break;
                     }
                     let n = self.current_text().to_string();
@@ -10694,10 +10753,7 @@ impl<'a> Parser<'a> {
                 last.std_attributes.extend(trailing_std_attrs);
             }
         }
-        self.consume(
-            TokenKind::Semicolon,
-            i18n::expected_top_level_semicolon(),
-        );
+        self.consume(TokenKind::Semicolon, i18n::expected_top_level_semicolon());
         // A typedef's pinned extent includes its terminating `;` (see
         // `tests/cst_spans.rs`); the declarators were built before it was
         // consumed, so extend the last one.
@@ -11455,6 +11511,11 @@ impl<'a> Parser<'a> {
         // Body: `{ member = value, ... }` — tagged or anonymous
         if self.check(TokenKind::LBrace) {
             self.advance();
+            if self.check(TokenKind::RBrace) {
+                // Clang ParseDecl.cpp, Parser::ParseEnumBody: diagnose at the closing brace.
+                let closing = self.current.clone();
+                self.error_at(&closing, "use of empty enum");
+            }
             let mut next_val: i64 = 0;
             let mut member_std_attributes: Vec<Vec<CstAttributeGroup>> = Vec::new();
             let namespace = self.enum_namespace.clone();
@@ -11769,6 +11830,16 @@ impl<'a> Parser<'a> {
             }
         }
 
+        let value_receiver = if self.match_keyword(KeywordKind::For) {
+            if self.current.kind != TokenKind::Identifier {
+                self.error("expected a struct name after 'for'");
+                return None;
+            }
+            self.parse_qualified_name()
+        } else {
+            None
+        };
+
         // Protocols after superclass: `@interface X : Super <Proto1, Proto2>`
         // (merged with any protocol list parsed before the colon).
         if self.match_token(TokenKind::Less) {
@@ -11791,6 +11862,15 @@ impl<'a> Parser<'a> {
         }
 
         let ivars = self.parse_ivar_block();
+        if value_receiver.is_some()
+            && (superclass.is_some()
+                || category_name.is_some()
+                || !type_params.is_empty()
+                || !protocols.is_empty()
+                || !ivars.is_empty())
+        {
+            self.error("a value interface cannot have a superclass, category, generics, protocols or ivars");
+        }
 
         // Properties and methods
         let mut properties = Vec::new();
@@ -11811,6 +11891,9 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if self.match_keyword(KeywordKind::AtProperty) {
+                if value_receiver.is_some() {
+                    self.error("a value interface cannot declare properties");
+                }
                 if let Some(prop) = self.parse_property() {
                     properties.push(prop);
                 }
@@ -11964,7 +12047,10 @@ impl<'a> Parser<'a> {
                 methods,
                 impl_vars: Vec::new(),
             },
-            attributes: Vec::new(),
+            attributes: value_receiver
+                .map(|name| format!("__tuzo_value_receiver={name}"))
+                .into_iter()
+                .collect(),
             std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
@@ -12155,7 +12241,6 @@ impl<'a> Parser<'a> {
     fn parse_class_implementation(&mut self) -> Option<CstDecl> {
         let (cp_line, cp_col) = (self.current.line, self.current.column);
         self.advance(); // consume @implementation
-                        // Class name may be namespace-qualified: `@implementation Game::Player`.
         let name = match self.parse_qualified_name_with_keywords() {
             Some(n) if !n.is_empty() => n,
             _ => {
@@ -12237,12 +12322,33 @@ impl<'a> Parser<'a> {
                 superclass = self.parse_qualified_name();
             }
         }
+        let value_receiver = if self.match_keyword(KeywordKind::For) {
+            if self.current.kind != TokenKind::Identifier {
+                self.error("expected a struct name after 'for'");
+                return None;
+            }
+            self.parse_qualified_name()
+        } else {
+            None
+        };
         // Clang ParseObjc.cpp, ParseObjCClassInstanceVariables: both class forms share ivar parsing.
         let ivars = if category_name.is_none() {
             self.parse_ivar_block()
         } else {
             Vec::new()
         };
+        if value_receiver.is_some() {
+            if superclass.is_some()
+                || category_name.is_some()
+                || !type_params.is_empty()
+                || !ivars.is_empty()
+            {
+                self.error(
+                    "a value implementation cannot have a superclass, category, generics or ivars",
+                );
+            }
+            self.add_type_name(&name);
+        }
         while !self.match_block_end(
             KeywordKind::AtEnd,
             &name,
@@ -12337,7 +12443,10 @@ impl<'a> Parser<'a> {
                 methods,
                 impl_vars,
             },
-            attributes: Vec::new(),
+            attributes: value_receiver
+                .map(|name| format!("__tuzo_value_receiver={name}"))
+                .into_iter()
+                .collect(),
             std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
@@ -12840,6 +12949,11 @@ impl<'a> Parser<'a> {
             self.consume(TokenKind::RParen, i18n::expected_token("')'"));
         }
 
+        let receiver_const = self.match_keyword(KeywordKind::Const);
+        if receiver_const && is_class_method {
+            self.error("receiver 'const' requires a value instance method");
+        }
+
         // Trailing declaration annotation: bare `throws` / `throws(T *)` before
         // `;` or `{` — the SAME soft-keyword spelling on methods and functions
         // (2026-10-13 decision: the @-prefix was dropped from the annotation).
@@ -12901,12 +13015,15 @@ impl<'a> Parser<'a> {
 
         // Body
         let body = if self.check(TokenKind::LBrace) {
-            self.parse_compound_statement().map(Box::new)
+            let func_name = method_name
+                .split(':')
+                .next()
+                .filter(|name| !name.is_empty())
+                .unwrap_or("<anonymous>")
+                .to_string();
+            self.parse_named_body(&func_name).map(Box::new)
         } else {
-            self.consume(
-                TokenKind::Semicolon,
-                i18n::expected_method_semicolon(),
-            );
+            self.consume(TokenKind::Semicolon, i18n::expected_method_semicolon());
             None
         };
 
@@ -12932,13 +13049,15 @@ impl<'a> Parser<'a> {
                 throws,
                 async_marker,
             },
-            attributes: if direct {
-                vec!["__tuzo_direct".into()]
-            } else if is_final {
-                vec!["__tuzo_final".into()]
-            } else {
-                Vec::new()
-            },
+            attributes: [
+                direct.then_some("__tuzo_direct"),
+                is_final.then_some("__tuzo_final"),
+                receiver_const.then_some("__tuzo_receiver_const"),
+            ]
+            .into_iter()
+            .flatten()
+            .map(str::to_owned)
+            .collect(),
             std_attributes: Vec::new(),
 
             end_line: self.previous.end_line,
@@ -13194,7 +13313,10 @@ impl<'a> Parser<'a> {
             // Namespace may be qualified: `@using namespace Network::Extensions;`
             if let Some(fqn) = self.parse_qualified_name_with_keywords() {
                 if !fqn.is_empty() {
-                    self.consume(TokenKind::Semicolon, i18n::expected_using_namespace_semicolon());
+                    self.consume(
+                        TokenKind::Semicolon,
+                        i18n::expected_using_namespace_semicolon(),
+                    );
                     return Some(CstDecl {
                         kind: CstDeclKind::Using,
                         line: us_line,
@@ -13214,7 +13336,10 @@ impl<'a> Parser<'a> {
                     });
                 }
             }
-            self.consume(TokenKind::Semicolon, i18n::expected_using_namespace_semicolon());
+            self.consume(
+                TokenKind::Semicolon,
+                i18n::expected_using_namespace_semicolon(),
+            );
             return None;
         }
 
@@ -13703,6 +13828,20 @@ mod tests {
     }
 
     #[test]
+    fn implementation_rejects_struct_syntax() {
+        let source = "struct Ring { int count; };\n@implementation struct Ring\n@end\n";
+        let mut parser = Parser::new(source);
+        let _ = parser.parse_translation_unit();
+        assert!(
+            parser.diagnostics().iter().any(|diagnostic| {
+                diagnostic.message == i18n::expected_implementation_name().english()
+            }),
+            "{:?}",
+            parser.diagnostics()
+        );
+    }
+
+    #[test]
     fn message_send_accepts_call_and_other_expression_receivers() {
         // `[f(x) sel]` died with "expected ')'" before the fix: the speculative
         // type-receiver parse (for `[[VectorBuffer<T> alloc] init]`) recorded
@@ -13713,8 +13852,9 @@ mod tests {
             let unit = p.parse_translation_unit().unwrap();
             (format!("{:?}", unit), p.last_error().is_empty())
         };
-        let (text, ok) =
-            parse("NPString *f(const char *s);\nint main(void) { return [f(\"hi\") length]; }\n");
+        let (text, ok) = parse(
+            "@class NPString;\nNPString f(const char *s);\nint main(void) { return [f(\"hi\") length]; }\n",
+        );
         assert!(ok, "a call as receiver must parse: {text}");
         assert!(
             text.contains("MessageSend"),
@@ -13723,7 +13863,7 @@ mod tests {
 
         // Chained send and parenthesized receivers keep working.
         let (_, ok) = parse(
-            "NPString *f(void);\nint main(void) { return [[f() copy] length] + [(f()) length]; }\n",
+            "@class NPString;\nNPString f(void);\nint main(void) { return [[f() copy] length] + [(f()) length]; }\n",
         );
         assert!(ok, "chained/parenthesized receivers must parse");
 
@@ -13977,9 +14117,9 @@ mod tests {
         };
         let src = "@interface A : NPObject\n\
                    - (int)value;\n\
-                   - (NPTask *)box:(int)uid;\n\
+                   - (NPTask)box:(int)uid;\n\
                    @end\n\
-                   int main(void) { A *api = 0; return [(await [api box:2]) value]; }\n";
+                   int main(void) { A api = 0; return [(await [api box:2]) value]; }\n";
         let (text, ok) = parse(src);
         assert!(
             ok,
@@ -14041,7 +14181,7 @@ mod tests {
 
         // Complete forms: `async ^` Return-type? Params? Body.
         let (a, has_plain, ok) = async_block(
-            "void f(void) { async ^ void (NPString *u) { await [self fetchUser:u]; }; }",
+            "@class NPString;\nvoid f(void) { async ^ void (NPString u) { await [self fetchUser:u]; }; }",
         );
         assert!(
             a && ok && !has_plain,
@@ -14052,7 +14192,7 @@ mod tests {
         let (a, _, ok) = async_block("void f(void) { async ^ int (int x) { return x + 1; }; }");
         assert!(a && ok, "async int form");
         let (a, _, ok) = async_block(
-            "void f(void) { async ^ NPString *(NPString *k) { return await [self get:k]; }; }",
+            "@class NPString;\nvoid f(void) { async ^ NPString (NPString k) { return await [self get:k]; }; }",
         );
         assert!(a && ok, "async object-return form");
 
@@ -14067,7 +14207,7 @@ mod tests {
         let (a, _, ok) = async_block("void f(void) { async ^ void (void) { [self t]; }(); }");
         assert!(a && ok, "IIFE empty-args form");
         let (a, _, ok) = async_block(
-            "void f(void) { async ^ void (NPString *u) { await [self fetchUser:u]; }(u); }",
+            "@class NPString;\nvoid f(void) { async ^ void (NPString u) { await [self fetchUser:u]; }(u); }",
         );
         assert!(a && ok, "IIFE with-args form");
 

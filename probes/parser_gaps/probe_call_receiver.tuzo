@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 
-static NPString *make_str(const char *s) {
+static NPString make_str(const char *s) {
     return [[NPString alloc] initWithUTF8String:s];
 }
 

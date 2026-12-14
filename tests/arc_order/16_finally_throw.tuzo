@@ -19,7 +19,7 @@ int main() {
         @try {
             @throw [[AO16Err alloc] init];
         }
-        @catch (AO16Err *e) {
+        @catch (AO16Err e) {
             NPLog(@"ao16 inner catch");
         }
         @finally {
@@ -27,7 +27,7 @@ int main() {
             @throw @"from-finally";
         }
     }
-    @catch (NPString *e) {
+    @catch (NPString e) {
         NPLog(@"ao16 outer catch: %@", e);
     }
     NPLog(@"ao16 done");

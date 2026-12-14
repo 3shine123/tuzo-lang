@@ -18,7 +18,7 @@ int main() {
         goto inside;
     }
     {
-        NegGotoItem *x = [[NegGotoItem alloc] init];
+        NegGotoItem x = [[NegGotoItem alloc] init];
 inside:
         NPLog(@"at label");
     }

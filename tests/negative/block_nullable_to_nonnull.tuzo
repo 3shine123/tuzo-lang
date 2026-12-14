@@ -16,14 +16,14 @@
  */
 #import <Foundation/Foundation.htu>
 
-typedef void (^SinkBlock)(nonnull NPString *s);
+typedef void (^SinkBlock)(nonnull NPString s);
 
-static void call_it(SinkBlock sink, nullable NPString *s) {
+static void call_it(SinkBlock sink, nullable NPString s) {
     sink(s);   // ← s is nullable, the block demands nonnull, no guard
 }
 
 int main(void) {
-    SinkBlock k = ^(nonnull NPString *v) { NPLog(@"%s", [v UTF8String]); };
+    SinkBlock k = ^(nonnull NPString v) { NPLog(@"%s", [v UTF8String]); };
     call_it(k, nil);
     return 0;
 }

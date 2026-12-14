@@ -128,12 +128,16 @@ for t in "${TARGETS[@]}"; do
     echo "==> $t done"
 done
 
+# Build Foundation with the same arm64 compiler that will be packaged.
+arm64_release="target/aarch64-apple-darwin/release"
+arm64_foundation="target/aarch64-apple-darwin/foundation"
+if [[ "$(uname -sm)" == "Darwin arm64" ]]; then
+    TUZOC="$PWD/$arm64_release/tuzoc" ./tools/build-foundation-lib.sh "$arm64_foundation"
+fi
+
 # ── 为每个平台生成自包含安装包（install.sh + 头文件） ──
 for t in "${TARGETS[@]}"; do
-    case "$t" in
-        aarch64-apple-darwin) out="target/release" ;;   # 宿主目标
-        *) out="target/$t/release" ;;
-    esac
+    out="target/$t/release"
     # 全量头文件（libFire、tuzo runtime 等）打包到 release 目录
     mkdir -p "$out/include"
     cp -r include/. "$out/include/"
@@ -152,7 +156,6 @@ echo ""
 echo "========== Build artifacts =========="
 for t in "${TARGETS[@]}"; do
     case "$t" in
-        aarch64-apple-darwin)  bin="target/release/tuzoc" ;;  # 宿主目标
         x86_64-pc-windows-gnu) bin="target/$t/release/tuzoc.exe" ;;
         *) bin="target/$t/release/tuzoc" ;;
     esac
@@ -161,10 +164,7 @@ done
 
 echo "========== Install bundles (binary + install.sh + headers) =========="
 for t in "${TARGETS[@]}"; do
-    case "$t" in
-        aarch64-apple-darwin) out="target/release" ;;
-        *) out="target/$t/release" ;;
-    esac
+    out="target/$t/release"
     [ -f "$out/install.sh" ] && echo "  $out/  ($(du -sh "$out" | awk '{print $1}')) — 运行 ./install.sh 安装到 /opt/tuzo"
 done
 
@@ -187,10 +187,7 @@ echo ""
 echo "========== Packing into target/ =========="
 for t in "${TARGETS[@]}"; do
     name="$(pack_name "$t")"
-    case "$t" in
-        aarch64-apple-darwin) out="target/release" ;;
-        *) out="target/$t/release" ;;
-    esac
+    out="target/$t/release"
     is_win=0
     case "$t" in x86_64-pc-windows-gnu) is_win=1 ;; esac
     staging="target/pack/$name"
@@ -206,6 +203,9 @@ for t in "${TARGETS[@]}"; do
     chmod +x "$staging/install.sh"
     cp "$out/install.ps1" "$staging/"
     [ -f "$out/libtuzo.a" ] && cp "$out/libtuzo.a" "$staging/"
+    if [[ "$t" == "aarch64-apple-darwin" && "$(uname -sm)" == "Darwin arm64" ]]; then
+        cp "$arm64_foundation"/libtuzofoundation.{a,slots,templates} "$staging/"
+    fi
     cp -r "$out/include" "$staging/include"
     [ -d "$out/completions" ] && cp -r "$out/completions" "$staging/completions"
     find "$staging" -name ".DS_Store" -delete

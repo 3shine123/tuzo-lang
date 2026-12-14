@@ -1,0 +1,105 @@
+#define KERNEL_REFS 1
+#define KERNEL_LEGACY 1
+#define KERNEL_NO_MAIN 1
+#import "kernel_semantics.tuzo"
+
+extern unsigned kernel_ticks(void);
+
+static void serial_put(unsigned c) {
+    volatile unsigned *data = (volatile unsigned *)0x09000000UL;
+    volatile unsigned *flags = (volatile unsigned *)0x09000018UL;
+    while (*flags & (1u << 5)) {}
+    *data = c;
+}
+
+static unsigned serial_get(void) {
+    volatile unsigned *data = (volatile unsigned *)0x09000000UL;
+    volatile unsigned *flags = (volatile unsigned *)0x09000018UL;
+    while (*flags & (1u << 4)) {}
+    return *data & 255u;
+}
+
+static void say(const char *text) {
+    while (*text) serial_put((unsigned char)*text++);
+}
+
+@namespace Game
+struct Round {
+    unsigned target;
+};
+
+@implementation Round for Round
++ (Round)start:(unsigned)seed {
+    return (Round){ .target = 1u + seed % 100u };
+}
+- (int)compare:(unsigned)guess const {
+    if (guess < self-> target) return -1;
+    return guess == self->target ? 0 : 1;
+}
+@end
+@endns
+
+static int read_guess(void) {
+    static bool after_cr;
+    char line[3];
+    unsigned length = 0;
+    unsigned overflow = 0;
+    for (;;) {
+        unsigned c = serial_get();
+        if (after_cr && c == '\n') {
+            after_cr = false;
+            continue;
+        }
+        after_cr = c == '\r';
+        if (c == '\r' || c == '\n') break;
+        if (c == 8 || c == 127) {
+            if (overflow) --overflow;
+            else if (length) --length;
+            else continue;
+            say("\b \b");
+        } else if (c >= 32 && c <= 126) {
+            serial_put(c);
+            if (length < sizeof(line)) line[length++] = (char)c;
+            else ++overflow;
+        }
+    }
+    say("\r\n");
+    if (overflow || !length) return -2;
+    if (length == 1 && (line[0] == 'q' || line[0] == 'Q')) return -1;
+    unsigned guess = 0;
+    for (auto i in 0..<length) {
+        if (line[i] < '0' || line[i] > '9') return -2;
+        guess = guess * 10u + (unsigned)(line[i] - '0');
+    }
+    return guess >= 1 && guess <= 100 ? (int)guess : -2;
+}
+
+int main(void) {
+    say("Tuzo ARM64 kernel: boot OK\r\n");
+    if (kernel_probe(17)) {
+        say("Queue self-test failed.\r\n");
+        return 1;
+    }
+    say("Value and reference queue self-tests passed.\r\n");
+    say("Guess a number from 1 to 100. Type q to quit.\r\n");
+    auto round = [Game::Round start:kernel_ticks()];
+    for (;;) {
+        say("guess> ");
+        int guess = read_guess();
+        if (guess == -1) {
+            say("Bye!\r\n");
+            return 0;
+        }
+        if (guess == -2) {
+            say("Enter a number from 1 to 100, or q.\r\n");
+            continue;
+        }
+        int result = [round compare:(unsigned)guess];
+        if (result < 0) say("Too low.\r\n");
+        else if (result > 0) say("Too high.\r\n");
+        else {
+            say("Correct! New round.\r\n");
+            round = [Game::Round start:kernel_ticks()];
+        }
+    }
+}

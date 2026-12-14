@@ -1,0 +1,1959 @@
+tuir 0.24
+module "tests/flappy_bird.tuzo"
+
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = bool
+  type %t3 = c_char
+  type %t4 = c_schar
+  type %t5 = c_uchar
+  type %t6 = c_short
+  type %t7 = c_ushort
+  type %t8 = c_int
+  type %t9 = c_uint
+  type %t10 = c_long
+  type %t11 = c_ulong
+  type %t12 = c_longlong
+  type %t13 = c_ulonglong
+  type %t14 = c_float
+  type %t15 = c_double
+  type %t16 = c_longdouble
+  type %t17 = i8
+  type %t18 = ptr<%t17>
+  type %t19 = i64
+  type %t20 = struct "NPClass" { "name": %t18, "superclass": %t18, "instance_size": %t19, "vtable": %t18, "class_vtable": %t18, "protocols": %t18, "protocol_count": %t1, "dealloc": %t18, "kvc_entries": %t18, "init_instance": %t18 }
+  type %t21 = ptr<%t3>
+  type %t22 = struct "tuzo_SEL" { "name": %t21, "hash": %t9 }
+  type %t23 = func() -> %t0
+  type %t24 = struct "tuzo_vtable" { "__sig": %t19, "__layout_sig": %t19, "__layout_text": %t18, "slot0": %t23, "slot1": %t23, "slot2": %t23, "slot3": %t23, "slot4": %t23, "slot5": %t23, "slot6": %t23, "slot7": %t23, "slot8": %t23, "slot9": %t23, "slot10": %t23, "slot11": %t23, "slot12": %t23, "slot13": %t23, "slot14": %t23, "slot15": %t23, "slot16": %t23, "slot17": %t23, "slot18": %t23, "slot19": %t23, "slot20": %t23, "slot21": %t23, "slot22": %t23, "slot23": %t23, "slot24": %t23, "slot25": %t23, "slot26": %t23, "slot27": %t23, "slot28": %t23, "slot29": %t23, "slot30": %t23, "slot31": %t23, "slot32": %t23, "slot33": %t23, "slot34": %t23, "slot35": %t23, "slot36": %t23, "slot37": %t23, "slot38": %t23, "slot39": %t23, "slot40": %t23, "slot41": %t23, "slot42": %t23, "slot43": %t23, "slot44": %t23, "slot45": %t23, "slot46": %t23, "slot47": %t23, "slot48": %t23, "slot49": %t23, "slot50": %t23, "slot51": %t23, "slot52": %t23, "slot53": %t23, "slot54": %t23, "slot55": %t23, "slot56": %t23, "slot57": %t23, "slot58": %t23, "slot59": %t23, "slot60": %t23, "slot61": %t23, "slot62": %t23, "slot63": %t23, "slot64": %t23, "slot65": %t23, "slot66": %t23, "slot67": %t23, "slot68": %t23, "slot69": %t23, "slot70": %t23, "slot71": %t23, "slot72": %t23, "slot73": %t23, "slot74": %t23, "slot75": %t23, "slot76": %t23, "slot77": %t23, "slot78": %t23, "slot79": %t23, "slot80": %t23, "slot81": %t23, "slot82": %t23, "slot83": %t23, "slot84": %t23, "slot85": %t23, "slot86": %t23, "slot87": %t23, "slot88": %t23, "slot89": %t23, "slot90": %t23, "slot91": %t23, "slot92": %t23, "slot93": %t23, "slot94": %t23, "slot95": %t23, "slot96": %t23, "slot97": %t23, "slot98": %t23, "slot99": %t23, "slot100": %t23, "slot101": %t23, "slot102": %t23, "slot103": %t23, "slot104": %t23, "slot105": %t23, "slot106": %t23, "slot107": %t23, "slot108": %t23, "slot109": %t23, "slot110": %t23, "slot111": %t23, "slot112": %t23, "slot113": %t23, "slot114": %t23, "slot115": %t23, "slot116": %t23, "slot117": %t23, "slot118": %t23, "slot119": %t23, "slot120": %t23, "slot121": %t23, "slot122": %t23, "slot123": %t23, "slot124": %t23, "slot125": %t23, "slot126": %t23, "slot127": %t23, "slot128": %t23, "slot129": %t23, "slot130": %t23, "slot131": %t23, "slot132": %t23, "slot133": %t23, "slot134": %t23, "slot135": %t23, "slot136": %t23, "slot137": %t23, "slot138": %t23, "slot139": %t23, "slot140": %t23, "slot141": %t23, "slot142": %t23, "slot143": %t23, "slot144": %t23, "slot145": %t23, "slot146": %t23, "slot147": %t23, "slot148": %t23, "slot149": %t23, "slot150": %t23, "slot151": %t23, "slot152": %t23, "slot153": %t23, "slot154": %t23, "slot155": %t23, "slot156": %t23, "slot157": %t23, "slot158": %t23, "slot159": %t23, "slot160": %t23, "slot161": %t23, "slot162": %t23, "slot163": %t23, "slot164": %t23, "slot165": %t23, "slot166": %t23, "slot167": %t23, "slot168": %t23, "slot169": %t23, "slot170": %t23, "slot171": %t23, "slot172": %t23, "slot173": %t23, "slot174": %t23, "slot175": %t23, "slot176": %t23, "slot177": %t23, "slot178": %t23, "slot179": %t23, "slot180": %t23, "slot181": %t23, "slot182": %t23, "slot183": %t23, "slot184": %t23, "slot185": %t23, "slot186": %t23, "slot187": %t23, "slot188": %t23, "slot189": %t23, "slot190": %t23, "slot191": %t23, "slot192": %t23, "slot193": %t23, "slot194": %t23, "slot195": %t23, "slot196": %t23, "slot197": %t23, "slot198": %t23, "slot199": %t23, "slot200": %t23, "slot201": %t23, "slot202": %t23, "slot203": %t23, "slot204": %t23, "slot205": %t23, "slot206": %t23, "slot207": %t23, "slot208": %t23, "slot209": %t23, "slot210": %t23, "slot211": %t23, "slot212": %t23, "slot213": %t23, "slot214": %t23, "slot215": %t23, "slot216": %t23, "slot217": %t23, "slot218": %t23, "slot219": %t23, "slot220": %t23, "slot221": %t23, "slot222": %t23, "slot223": %t23, "slot224": %t23, "slot225": %t23, "slot226": %t23, "slot227": %t23, "slot228": %t23, "slot229": %t23, "slot230": %t23, "slot231": %t23, "slot232": %t23, "slot233": %t23, "slot234": %t23, "slot235": %t23, "slot236": %t23, "slot237": %t23, "slot238": %t23, "slot239": %t23, "slot240": %t23, "slot241": %t23, "slot242": %t23, "slot243": %t23, "slot244": %t23, "slot245": %t23, "slot246": %t23, "slot247": %t23, "slot248": %t23, "slot249": %t23, "slot250": %t23, "slot251": %t23, "slot252": %t23, "slot253": %t23, "slot254": %t23, "slot255": %t23, "slot256": %t23, "slot257": %t23, "slot258": %t23, "slot259": %t23, "slot260": %t23, "slot261": %t23, "slot262": %t23, "slot263": %t23, "slot264": %t23, "slot265": %t23, "slot266": %t23, "slot267": %t23, "slot268": %t23, "slot269": %t23, "slot270": %t23, "slot271": %t23, "slot272": %t23, "slot273": %t23, "slot274": %t23, "slot275": %t23, "slot276": %t23, "slot277": %t23, "slot278": %t23, "slot279": %t23, "slot280": %t23, "slot281": %t23, "slot282": %t23, "slot283": %t23, "slot284": %t23, "slot285": %t23, "slot286": %t23, "slot287": %t23, "slot288": %t23, "slot289": %t23, "slot290": %t23, "slot291": %t23, "slot292": %t23, "slot293": %t23, "slot294": %t23, "slot295": %t23, "slot296": %t23, "slot297": %t23, "slot298": %t23, "slot299": %t23, "slot300": %t23, "slot301": %t23, "slot302": %t23, "slot303": %t23, "slot304": %t23, "slot305": %t23, "slot306": %t23, "slot307": %t23, "slot308": %t23, "slot309": %t23, "slot310": %t23, "slot311": %t23, "slot312": %t23, "slot313": %t23, "slot314": %t23, "slot315": %t23, "slot316": %t23, "slot317": %t23, "slot318": %t23, "slot319": %t23, "slot320": %t23, "slot321": %t23, "slot322": %t23, "slot323": %t23, "slot324": %t23, "slot325": %t23, "slot326": %t23, "slot327": %t23, "slot328": %t23, "slot329": %t23, "slot330": %t23, "slot331": %t23, "slot332": %t23, "slot333": %t23, "slot334": %t23, "slot335": %t23, "slot336": %t23, "slot337": %t23, "slot338": %t23, "slot339": %t23, "slot340": %t23, "slot341": %t23 }
+  type %t25 = ptr<%t20>
+  type %t26 = struct "@class Bird" { "isa": %t25, "retain_count": %t1, "_y": %t8 }
+  type %t27 = ptr<%t26>
+  type %t28 = struct "@class NPObject" { "isa": %t25, "retain_count": %t1 }
+  type %t29 = ptr<%t28>
+  type %t30 = struct "@class Pipe" { "isa": %t25, "retain_count": %t1, "_x": %t8, "_gapY": %t8, "_gapHeight": %t8 }
+  type %t31 = ptr<%t30>
+  type %t32 = struct "@class FlappyEngine" { "isa": %t25, "retain_count": %t1, "_width": %t8, "_height": %t8, "_score": %t8, "_gameOver": %t2, "_bird": %t27, "_pipe": %t31 }
+  type %t33 = ptr<%t32>
+  type %t34 = block(%t8) -> %t8
+  type %t35 = struct "@class NPBigInteger" { "isa": %t25, "retain_count": %t1 }
+  type %t36 = ptr<%t35>
+  type %t37 = array<20, %t5>
+  type %t38 = struct "termios" { "c_iflag": %t11, "c_oflag": %t11, "c_cflag": %t11, "c_lflag": %t11, "c_cc": %t37, "c_ispeed": %t11, "c_ospeed": %t11 }
+  type %t39 = ptr<%t38>
+  type %t40 = ptr<%t5>
+  type %t41 = struct "__sbuf" { "_base": %t40, "_size": %t8 }
+  type %t42 = ptr<%t0>
+  type %t43 = func(%t42) -> %t8
+  type %t44 = func(%t42, %t21, %t8) -> %t8
+  type %t45 = func(%t42, %t12, %t8) -> %t12
+  type %t46 = opaque "__sFILEX"
+  type %t47 = ptr<%t46>
+  type %t48 = array<3, %t5>
+  type %t49 = array<1, %t5>
+  type %t50 = struct "__sFILE" { "_p": %t40, "_r": %t8, "_w": %t8, "_flags": %t6, "_file": %t6, "_bf": %t41, "_lbfsize": %t8, "_cookie": %t42, "_close": %t43, "_read": %t44, "_seek": %t45, "_write": %t44, "_ub": %t41, "_extra": %t47, "_ur": %t8, "_ubuf": %t48, "_nbuf": %t49, "_lb": %t41, "_blksize": %t8, "_offset": %t12 }
+  type %t51 = ptr<%t50>
+  type %t52 = ptr<%t51>
+  type %t53 = ptr<%t11>
+  type %t54 = struct "timeval" { "tv_sec": %t10, "tv_usec": %t8 }
+  type %t55 = ptr<%t54>
+  type %t56 = ptr<%t10>
+  type %t57 = ptr<%t8>
+  type %t58 = array<32, %t8>
+  type %t59 = struct "fd_set" { "fds_bits": %t58 }
+  type %t60 = ptr<%t59>
+  type %t61 = func(%t8, %t42, %t8) -> %t8
+  type %t62 = ptr<%t58>
+  type %t63 = opaque "tuzo_autoreleasepool"
+  type %t64 = ptr<%t63>
+  type %t65 = ptr<%t33>
+  type %t66 = ptr<%t22>
+  type %t67 = ptr<%t29>
+  type %t68 = ptr<%t25>
+  type %t69 = ptr<%t18>
+  type %t70 = ptr<%t24>
+  type %t71 = ptr<%t23>
+  type %t72 = func(%t33, %t22, %t8, %t8) -> %t29
+  type %t73 = ptr<%t34>
+  type %t74 = struct "__tuzo_block_descriptor" { "reserved": %t19, "size": %t19 }
+  type %t75 = struct "__tuzo_block_literal_0" { "isa": %t18, "flags": %t1, "reserved": %t1, "invoke": %t18, "descriptor": %t18, "capture0_multiplier": %t8 }
+  type %t76 = ptr<%t75>
+  type %t77 = ptr<%t1>
+  type %t78 = func(%t18, %t8) -> %t8
+  type %t79 = ptr<%t74>
+  type %t80 = func(%t33, %t22, %t34) -> %t0
+  type %t81 = func(%t33, %t22, %t3) -> %t0
+  type %t82 = func(%t33, %t22) -> %t0
+  type %t83 = ptr<%t2>
+  type %t84 = func(%t33, %t22) -> %t2
+  type %t85 = func(%t29, %t22) -> %t0
+  type %t86 = ptr<%t27>
+  type %t87 = ptr<%t31>
+  type %t88 = func(%t27, %t22) -> %t29
+  type %t89 = func(%t31, %t22) -> %t29
+  type %t90 = func(%t31, %t22, %t8, %t8) -> %t0
+  type %t91 = func(%t27, %t22) -> %t0
+  type %t92 = func(%t31, %t22) -> %t0
+  type %t93 = func(%t27, %t22) -> %t8
+  type %t94 = func(%t31, %t22) -> %t8
+  type %t95 = struct "@class tuzo_root" { "isa": %t25, "retain_count": %t1 }
+  type %t96 = ptr<%t95>
+}
+global @g0 internal %t38 "orig_termios" { zero } origin "tests/flappy_bird.tuzo":13:1
+data @g1 bytes [27, 91, 63, 50, 53, 104, 0] origin "tests/flappy_bird.tuzo":17:12
+extern @g2 %t51 "__stdoutp" origin "tests/flappy_bird.tuzo":18:12
+data @g3 bytes [27, 91, 63, 50, 53, 108, 0] origin "tests/flappy_bird.tuzo":28:12
+data @g4 bytes [27, 91, 50, 74, 27, 91, 72, 0] origin "tests/flappy_bird.tuzo":242:16
+global @g5 external %t20 "TUZO_CLASS_$_FlappyEngine" { address @g62, address @g58, i64 48, address @g61, zero, zero, zero, address @f15, zero, zero } origin "tests/flappy_bird.tuzo":115:1
+data @g6 bytes [97, 108, 108, 111, 99, 0] origin "tests/flappy_bird.tuzo":244:33
+global @g7 internal %t22 "__tuzo_sel_alloc" { address @g6, i32 -1162757354 } origin "tests/flappy_bird.tuzo":244:33
+data @g8 bytes [105, 110, 105, 116, 87, 105, 116, 104, 87, 105, 100, 116, 104, 58, 104, 101, 105, 103, 104, 116, 58, 0] origin "tests/flappy_bird.tuzo":244:32
+global @g9 internal %t22 "__tuzo_sel_initWithWidth_height_" { address @g8, i32 -471280440 } origin "tests/flappy_bird.tuzo":244:32
+global @g10 internal %t74 "__tuzo_block_descriptor_0" { i64 0, i64 36 } origin "tests/flappy_bird.tuzo":247:40
+extern @g11 %t18 "_NSConcreteStackBlock" origin "tests/flappy_bird.tuzo":247:40
+data @g12 bytes [114, 101, 110, 100, 101, 114, 87, 105, 116, 104, 83, 99, 111, 114, 101, 66, 108, 111, 99, 107, 58, 0] origin "tests/flappy_bird.tuzo":252:13
+global @g13 internal %t22 "__tuzo_sel_renderWithScoreBlock_" { address @g12, i32 -1339845924 } origin "tests/flappy_bird.tuzo":252:13
+data @g14 bytes [112, 114, 111, 99, 101, 115, 115, 73, 110, 102, 117, 116, 58, 0] origin "tests/flappy_bird.tuzo":257:21
+global @g15 internal %t22 "__tuzo_sel_processInfut_" { address @g14, i32 -2000962562 } origin "tests/flappy_bird.tuzo":257:21
+data @g16 bytes [117, 112, 100, 97, 116, 101, 0] origin "tests/flappy_bird.tuzo":261:13
+global @g17 internal %t22 "__tuzo_sel_update" { address @g16, i32 672109684 } origin "tests/flappy_bird.tuzo":261:13
+data @g18 bytes [103, 97, 109, 101, 79, 118, 101, 114, 0] origin "tests/flappy_bird.tuzo":251:17
+global @g19 internal %t22 "__tuzo_sel_gameOver" { address @g18, i32 -1870162115 } origin "tests/flappy_bird.tuzo":251:17
+data @g20 bytes [10, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 10, 0] origin "tests/flappy_bird.tuzo":266:16
+data @g21 bytes [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 71, 65, 77, 69, 32, 79, 86, 69, 82, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 10, 0] origin "tests/flappy_bird.tuzo":267:16
+data @g22 bytes [61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 10, 0] origin "tests/flappy_bird.tuzo":268:16
+data @g23 bytes [32, 240, 159, 146, 128, 32, 230, 143, 144, 231, 164, 186, 239, 188, 154, 229, 176, 143, 233, 184, 159, 229, 174, 140, 231, 190, 142, 229, 157, 160, 230, 175, 129, 239, 188, 140, 228, 189, 134, 231, 188, 150, 232, 175, 145, 229, 153, 168, 231, 177, 187, 229, 158, 139, 229, 146, 140, 32, 65, 82, 67, 32, 233, 147, 190, 232, 183, 175, 232, 191, 144, 232, 161, 140, 230, 158, 129, 229, 186, 166, 229, 174, 140, 231, 190, 142, 239, 188, 129, 10, 0] origin "tests/flappy_bird.tuzo":269:16
+data @g24 bytes [114, 101, 108, 101, 97, 115, 101, 0] origin "tests/flappy_bird.tuzo":272:21
+global @g25 internal %t22 "__tuzo_sel_release" { address @g24, i32 272019070 } origin "tests/flappy_bird.tuzo":272:21
+data @g26 bytes [105, 110, 105, 116, 0] origin "tests/flappy_bird.tuzo":54:12
+global @g27 internal %t22 "__tuzo_sel_init" { address @g26, i32 380752755 } origin "tests/flappy_bird.tuzo":54:12
+global @g28 external %t20 "TUZO_CLASS_$_Bird" { address @g57, address @g58, i64 16, address @g56, zero, zero, zero, address @f41, zero, zero } origin "tests/flappy_bird.tuzo":43:1
+global @g29 external %t20 "TUZO_CLASS_$_Pipe" { address @g60, address @g58, i64 24, address @g59, zero, zero, zero, address @f41, zero, zero } origin "tests/flappy_bird.tuzo":75:1
+data @g30 bytes [114, 101, 115, 101, 116, 87, 105, 116, 104, 87, 105, 100, 116, 104, 58, 104, 101, 105, 103, 104, 116, 58, 0] origin "tests/flappy_bird.tuzo":142:9
+global @g31 internal %t22 "__tuzo_sel_resetWithWidth_height_" { address @g30, i32 2030000841 } origin "tests/flappy_bird.tuzo":142:9
+data @g32 bytes [102, 108, 97, 112, 0] origin "tests/flappy_bird.tuzo":151:9
+global @g33 internal %t22 "__tuzo_sel_flap" { address @g32, i32 -890585778 } origin "tests/flappy_bird.tuzo":151:9
+data @g34 bytes [102, 97, 108, 108, 0] origin "tests/flappy_bird.tuzo":160:5
+global @g35 internal %t22 "__tuzo_sel_fall" { address @g34, i32 -128317600 } origin "tests/flappy_bird.tuzo":160:5
+data @g36 bytes [109, 111, 118, 101, 76, 101, 102, 116, 0] origin "tests/flappy_bird.tuzo":161:5
+global @g37 internal %t22 "__tuzo_sel_moveLeft" { address @g36, i32 -2095842379 } origin "tests/flappy_bird.tuzo":161:5
+data @g38 bytes [121, 0] origin "tests/flappy_bird.tuzo":164:17
+global @g39 internal %t22 "__tuzo_sel_y" { address @g38, i32 -66302220 } origin "tests/flappy_bird.tuzo":164:17
+data @g40 bytes [120, 0] origin "tests/flappy_bird.tuzo":173:9
+global @g41 internal %t22 "__tuzo_sel_x" { address @g40, i32 -49524601 } origin "tests/flappy_bird.tuzo":173:9
+data @g42 bytes [103, 97, 112, 89, 0] origin "tests/flappy_bird.tuzo":175:21
+global @g43 internal %t22 "__tuzo_sel_gapY" { address @g42, i32 308928290 } origin "tests/flappy_bird.tuzo":175:21
+data @g44 bytes [103, 97, 112, 72, 101, 105, 103, 104, 116, 0] origin "tests/flappy_bird.tuzo":175:62
+global @g45 internal %t22 "__tuzo_sel_gapHeight" { address @g44, i32 -1379837904 } origin "tests/flappy_bird.tuzo":175:62
+data @g46 bytes [27, 91, 72, 0] origin "tests/flappy_bird.tuzo":190:12
+data @g47 bytes [32, 32, 32, 32, 32, 32, 32, 32, 32, 240, 159, 149, 138, 239, 184, 143, 32, 32, 77, 73, 67, 82, 73, 84, 32, 231, 187, 136, 231, 171, 175, 231, 172, 168, 233, 184, 159, 229, 133, 136, 233, 163, 158, 32, 40, 70, 108, 97, 112, 112, 121, 32, 66, 105, 114, 100, 41, 32, 32, 32, 32, 32, 32, 10, 0] origin "tests/flappy_bird.tuzo":193:12
+data @g48 bytes [35, 0] origin "tests/flappy_bird.tuzo":205:24
+data @g49 bytes [62, 0] origin "tests/flappy_bird.tuzo":207:24
+data @g50 bytes [88, 0] origin "tests/flappy_bird.tuzo":210:28
+data @g51 bytes [32, 0] origin "tests/flappy_bird.tuzo":212:28
+data @g52 bytes [10, 0] origin "tests/flappy_bird.tuzo":218:16
+data @g53 bytes [32, 91, 67, 85, 82, 82, 69, 78, 84, 32, 83, 67, 79, 82, 69, 93, 58, 32, 37, 100, 32, 112, 116, 115, 32, 124, 32, 40, 83, 80, 65, 67, 69, 32, 116, 111, 32, 70, 108, 97, 112, 44, 32, 81, 32, 116, 111, 32, 81, 117, 105, 116, 41, 32, 10, 0] origin "tests/flappy_bird.tuzo":222:12
+data @g54 bytes [100, 101, 97, 108, 108, 111, 99, 0] origin "tests/flappy_bird.tuzo":229:5
+global @g55 internal %t22 "__tuzo_sel_dealloc" { address @g54, i32 -644702541 } origin "tests/flappy_bird.tuzo":229:5
+global @g56 external %t24 "TUZO_VTABLE_$_Bird" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f41, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f42, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f43, zero, zero, address @f44, address @f45, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f46, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f47, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f3, address @f2, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f1 } origin "tests/flappy_bird.tuzo":43:1
+data @g57 bytes [66, 105, 114, 100, 0] origin "tests/flappy_bird.tuzo":43:1
+extern @g58 %t20 "TUZO_CLASS_$_NPObject" origin "tests/flappy_bird.tuzo":43:1
+global @g59 external %t24 "TUZO_VTABLE_$_Pipe" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f41, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f42, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f4, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f43, zero, zero, address @f44, address @f45, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f46, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f47, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f7, address @f6, zero, address @f8, zero, zero, address @f9, zero, address @f5, zero } origin "tests/flappy_bird.tuzo":75:1
+data @g60 bytes [80, 105, 112, 101, 0] origin "tests/flappy_bird.tuzo":75:1
+global @g61 external %t24 "TUZO_VTABLE_$_FlappyEngine" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f15, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f42, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f39, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f43, zero, zero, address @f44, address @f45, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f46, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f47, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f11, zero, zero, address @f10, zero, address @f12, address @f14, zero, address @f13, zero, zero } origin "tests/flappy_bird.tuzo":115:1
+data @g62 bytes [70, 108, 97, 112, 112, 121, 69, 110, 103, 105, 110, 101, 0] origin "tests/flappy_bird.tuzo":115:1
+
+declare @f0 "T_Bird$IM_init$A_0" (%t27, %t22) -> %t29
+
+declare @f1 "T_Bird$IM_y$A_0" (%t27, %t22) -> %t8
+
+declare @f2 "T_Bird$IM_flap$A_0" (%t27, %t22) -> %t0
+
+declare @f3 "T_Bird$IM_fall$A_0" (%t27, %t22) -> %t0
+
+declare @f4 "T_Pipe$IM_init$A_0" (%t31, %t22) -> %t29
+
+declare @f5 "T_Pipe$IM_x$A_0" (%t31, %t22) -> %t8
+
+declare @f6 "T_Pipe$IM_gapY$A_0" (%t31, %t22) -> %t8
+
+declare @f7 "T_Pipe$IM_gapHeight$A_0" (%t31, %t22) -> %t8
+
+declare @f8 "T_Pipe$IM_moveLeft$A_0" (%t31, %t22) -> %t0
+
+declare @f9 "T_Pipe$IM_resetWithWidth$A_2$A_height" (%t31, %t22, %t8, %t8) -> %t0
+
+declare @f10 "T_FlappyEngine$IM_initWithWidth$A_2$A_height" (%t33, %t22, %t8, %t8) -> %t29
+
+declare @f11 "T_FlappyEngine$IM_gameOver$A_0" (%t33, %t22) -> %t2
+
+declare @f12 "T_FlappyEngine$IM_processInfut$A_1" (%t33, %t22, %t3) -> %t0
+
+declare @f13 "T_FlappyEngine$IM_update$A_0" (%t33, %t22) -> %t0
+
+declare @f14 "T_FlappyEngine$IM_renderWithScoreBlock$A_1" (%t33, %t22, %t34) -> %t0
+
+declare @f15 "T_FlappyEngine$IM_dealloc$A_0" (%t33, %t22) -> %t0
+
+declare @f16 "disableRawMode" () -> %t0
+
+declare @f17 "enableRawMode" () -> %t0
+
+declare @f18 "kbhit" () -> %t8
+
+declare @f19 "main" () -> %t8
+
+declare @f20 "tuzo_np_bigint_compare" (%t36, %t36) -> %t8 external "c" "tuzo_np_bigint_compare" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigNumber.htu":8:1
+
+declare @f21 "tuzo_np_bigint_multiply_small" (%t36, %t9) -> %t36 external "c" "tuzo_np_bigint_multiply_small" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigInteger.htu":26:1
+
+declare @f22 "tcsetattr" (%t8, %t8, %t39) -> %t8 external "c" "tcsetattr" "c"
+
+declare @f23 "printf" (%t21, ...) -> %t8 external "c" "printf" "c"
+
+declare @f24 "fflush" (%t51) -> %t8 external "c" "fflush" "c"
+
+declare @f25 "tcgetattr" (%t8, %t39) -> %t8 external "c" "tcgetattr" "c"
+
+declare @f26 "atexit" (%t23) -> %t8 external "c" "atexit" "c"
+
+declare @f27 "llvm.memset.p0.i64" (%t42, %t17, %t11, %t2) -> %t0 external "c" "llvm.memset.p0.i64" "c"
+
+declare @f28 "__tuzo_header_inline.__darwin_fd_set" (%t8, %t60) -> %t0
+
+declare @f29 "__tuzo_header_inline.__darwin_check_fd_set" (%t8, %t42) -> %t8
+
+declare @f30 "__darwin_check_fd_set_overflow" (%t8, %t42, %t8) -> %t8 external "c" "__darwin_check_fd_set_overflow" "c"
+
+declare @f31 "select" (%t8, %t60, %t60, %t60, %t55) -> %t8 external "c" "select" "c"
+
+declare @f32 "tuzo_autoreleasepool_push" () -> %t64 external "c" "tuzo_autoreleasepool_push" "c"
+
+declare @f33 "tuzo_autoreleasepool_pop" (%t64) -> %t0 external "c" "tuzo_autoreleasepool_pop" "c"
+
+declare @f34 "srand" (%t9) -> %t0 external "c" "srand" "c"
+
+declare @f35 "time" (%t56) -> %t10 external "c" "time" "c"
+
+declare @f36 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t29 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+
+declare @f37 "__tuzo_block_invoke_0" (%t18, %t8) -> %t8
+
+declare @f38 "read" (%t8, %t42, %t11) -> %t10 external "c" "read" "c"
+
+declare @f39 "T_NPObject$IM_init$A_0" (%t29, %t22) -> %t29 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+
+declare @f40 "rand" () -> %t8 external "c" "rand" "c"
+
+declare @f41 "T_NPObject$IM_dealloc$A_0" (%t29, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+
+declare @f42 "T_tuzo_root$IM_description$A_0" (%t96, %t22) -> %t29 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+
+declare @f43 "T_tuzo_root$IM_isEqual$A_1" (%t96, %t22, %t29) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+
+declare @f44 "T_tuzo_root$IM_isKindOfClass$A_1" (%t96, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+
+declare @f45 "T_tuzo_root$IM_isKindOf$A_1" (%t96, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+
+declare @f46 "T_NPObject$IM_release$A_0" (%t29, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+
+declare @f47 "T_NPObject$IM_retain$A_0" (%t29, %t22) -> %t29 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+
+function @f0 "T_Bird$IM_init$A_0" weak (%v0: %t27, %v1: %t22) -> %t29 origin "tests/flappy_bird.tuzo":53:1 debug_name "-[Bird init]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":53:22 {
+    %v2 = alloca %t27 origin "tests/flappy_bird.tuzo":53:1
+    store %v2, %v0 origin "tests/flappy_bird.tuzo":53:1
+    %v3 = load %v2 origin "tests/flappy_bird.tuzo":54:12
+    %v4 = ptr.cast %v3 to %t29 origin "tests/flappy_bird.tuzo":54:12
+    %v5 = global.address @g27 origin "tests/flappy_bird.tuzo":54:12
+    %v6 = load %v5 origin "tests/flappy_bird.tuzo":54:12
+    %v7 = call @f39(%v4, %v6) origin "tests/flappy_bird.tuzo":54:12
+    %v8 = ptr.cast %v7 to %t27 origin "tests/flappy_bird.tuzo":54:5
+    store %v2, %v8 origin "tests/flappy_bird.tuzo":54:5
+    %v9 = load %v2 origin "tests/flappy_bird.tuzo":55:9
+    %v10 = null.ptr %t27 origin "tests/flappy_bird.tuzo":55:9
+    %v11 = cmp.eq %v9, %v10 origin "tests/flappy_bird.tuzo":55:9
+    %v12 = cmp.eq %v11, false origin "tests/flappy_bird.tuzo":55:9
+    branch %v12, ^b1, ^b2 origin "tests/flappy_bird.tuzo":55:9
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":55:5 synthetic {
+    %v13 = load %v2 origin "tests/flappy_bird.tuzo":56:9
+    %v14 = field.address %v13, 2 origin "tests/flappy_bird.tuzo":56:9
+    %v15 = int.const %t8, 6 origin "tests/flappy_bird.tuzo":56:14
+    store %v14, %v15 origin "tests/flappy_bird.tuzo":56:9
+    jump ^b3 origin "tests/flappy_bird.tuzo":55:5 synthetic
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":55:5 synthetic {
+    jump ^b3 origin "tests/flappy_bird.tuzo":55:5 synthetic
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":55:5 synthetic {
+    %v16 = load %v2 origin "tests/flappy_bird.tuzo":58:12
+    %v17 = ptr.cast %v16 to %t29 origin "tests/flappy_bird.tuzo":58:12
+    return %v17 origin "tests/flappy_bird.tuzo":58:5
+  }
+}
+
+function @f1 "T_Bird$IM_y$A_0" weak (%v18: %t27, %v19: %t22) -> %t8 origin "tests/flappy_bird.tuzo":60:1 debug_name "-[Bird y]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":60:10 {
+    %v20 = alloca %t27 origin "tests/flappy_bird.tuzo":60:1
+    store %v20, %v18 origin "tests/flappy_bird.tuzo":60:1
+    %v21 = load %v20 origin "tests/flappy_bird.tuzo":60:19
+    %v22 = field.address %v21, 2 origin "tests/flappy_bird.tuzo":60:19
+    %v23 = load %v22 origin "tests/flappy_bird.tuzo":60:19
+    return %v23 origin "tests/flappy_bird.tuzo":60:12
+  }
+}
+
+function @f2 "T_Bird$IM_flap$A_0" weak (%v24: %t27, %v25: %t22) -> %t0 origin "tests/flappy_bird.tuzo":62:1 debug_name "-[Bird flap]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":62:14 {
+    %v26 = alloca %t27 origin "tests/flappy_bird.tuzo":62:1
+    store %v26, %v24 origin "tests/flappy_bird.tuzo":62:1
+    %v27 = load %v26 origin "tests/flappy_bird.tuzo":63:5
+    %v28 = field.address %v27, 2 origin "tests/flappy_bird.tuzo":63:5
+    %v29 = load %v28 origin "tests/flappy_bird.tuzo":63:5
+    %v30 = int.const %t8, 2 origin "tests/flappy_bird.tuzo":63:11
+    %v31 = sub %v29, %v30 : %t8 origin "tests/flappy_bird.tuzo":63:5
+    store %v28, %v31 origin "tests/flappy_bird.tuzo":63:5
+    %v32 = load %v26 origin "tests/flappy_bird.tuzo":64:9
+    %v33 = field.address %v32, 2 origin "tests/flappy_bird.tuzo":64:9
+    %v34 = load %v33 origin "tests/flappy_bird.tuzo":64:9
+    %v35 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":64:14
+    %v36 = cmp.slt %v34, %v35 : %t8 origin "tests/flappy_bird.tuzo":64:9
+    branch %v36, ^b1, ^b2 origin "tests/flappy_bird.tuzo":64:9
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":64:5 synthetic {
+    %v37 = load %v26 origin "tests/flappy_bird.tuzo":64:17
+    %v38 = field.address %v37, 2 origin "tests/flappy_bird.tuzo":64:17
+    %v39 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":64:22
+    store %v38, %v39 origin "tests/flappy_bird.tuzo":64:17
+    jump ^b3 origin "tests/flappy_bird.tuzo":64:5 synthetic
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":64:5 synthetic {
+    jump ^b3 origin "tests/flappy_bird.tuzo":64:5 synthetic
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":64:5 synthetic {
+    return origin "tests/flappy_bird.tuzo":62:14
+  }
+}
+
+function @f3 "T_Bird$IM_fall$A_0" weak (%v40: %t27, %v41: %t22) -> %t0 origin "tests/flappy_bird.tuzo":67:1 debug_name "-[Bird fall]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":67:14 {
+    %v42 = alloca %t27 origin "tests/flappy_bird.tuzo":67:1
+    store %v42, %v40 origin "tests/flappy_bird.tuzo":67:1
+    %v43 = load %v42 origin "tests/flappy_bird.tuzo":68:5
+    %v44 = field.address %v43, 2 origin "tests/flappy_bird.tuzo":68:5
+    %v45 = load %v44 origin "tests/flappy_bird.tuzo":68:5
+    %v46 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":68:11
+    %v47 = add %v45, %v46 : %t8 origin "tests/flappy_bird.tuzo":68:5
+    store %v44, %v47 origin "tests/flappy_bird.tuzo":68:5
+    return origin "tests/flappy_bird.tuzo":67:14
+  }
+}
+
+function @f4 "T_Pipe$IM_init$A_0" weak (%v48: %t31, %v49: %t22) -> %t29 origin "tests/flappy_bird.tuzo":89:1 debug_name "-[Pipe init]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":89:12 {
+    %v50 = alloca %t31 origin "tests/flappy_bird.tuzo":89:1
+    store %v50, %v48 origin "tests/flappy_bird.tuzo":89:1
+    %v51 = load %v50 origin "tests/flappy_bird.tuzo":90:12
+    %v52 = ptr.cast %v51 to %t29 origin "tests/flappy_bird.tuzo":90:12
+    %v53 = global.address @g27 origin "tests/flappy_bird.tuzo":90:12
+    %v54 = load %v53 origin "tests/flappy_bird.tuzo":90:12
+    %v55 = call @f39(%v52, %v54) origin "tests/flappy_bird.tuzo":90:12
+    %v56 = ptr.cast %v55 to %t31 origin "tests/flappy_bird.tuzo":90:5
+    store %v50, %v56 origin "tests/flappy_bird.tuzo":90:5
+    %v57 = load %v50 origin "tests/flappy_bird.tuzo":91:9
+    %v58 = null.ptr %t31 origin "tests/flappy_bird.tuzo":91:9
+    %v59 = cmp.eq %v57, %v58 origin "tests/flappy_bird.tuzo":91:9
+    %v60 = cmp.eq %v59, false origin "tests/flappy_bird.tuzo":91:9
+    branch %v60, ^b1, ^b2 origin "tests/flappy_bird.tuzo":91:9
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":91:5 synthetic {
+    %v61 = load %v50 origin "tests/flappy_bird.tuzo":92:9
+    %v62 = field.address %v61, 2 origin "tests/flappy_bird.tuzo":92:9
+    %v63 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":92:14
+    store %v62, %v63 origin "tests/flappy_bird.tuzo":92:9
+    %v64 = load %v50 origin "tests/flappy_bird.tuzo":93:9
+    %v65 = field.address %v64, 3 origin "tests/flappy_bird.tuzo":93:9
+    %v66 = int.const %t8, 4 origin "tests/flappy_bird.tuzo":93:17
+    store %v65, %v66 origin "tests/flappy_bird.tuzo":93:9
+    %v67 = load %v50 origin "tests/flappy_bird.tuzo":94:9
+    %v68 = field.address %v67, 4 origin "tests/flappy_bird.tuzo":94:9
+    %v69 = int.const %t8, 4 origin "tests/flappy_bird.tuzo":94:22
+    store %v68, %v69 origin "tests/flappy_bird.tuzo":94:9
+    jump ^b3 origin "tests/flappy_bird.tuzo":91:5 synthetic
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":91:5 synthetic {
+    jump ^b3 origin "tests/flappy_bird.tuzo":91:5 synthetic
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":91:5 synthetic {
+    %v70 = load %v50 origin "tests/flappy_bird.tuzo":96:12
+    %v71 = ptr.cast %v70 to %t29 origin "tests/flappy_bird.tuzo":96:12
+    return %v71 origin "tests/flappy_bird.tuzo":96:5
+  }
+}
+
+function @f5 "T_Pipe$IM_x$A_0" weak (%v72: %t31, %v73: %t22) -> %t8 origin "tests/flappy_bird.tuzo":98:1 debug_name "-[Pipe x]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":98:10 {
+    %v74 = alloca %t31 origin "tests/flappy_bird.tuzo":98:1
+    store %v74, %v72 origin "tests/flappy_bird.tuzo":98:1
+    %v75 = load %v74 origin "tests/flappy_bird.tuzo":98:19
+    %v76 = field.address %v75, 2 origin "tests/flappy_bird.tuzo":98:19
+    %v77 = load %v76 origin "tests/flappy_bird.tuzo":98:19
+    return %v77 origin "tests/flappy_bird.tuzo":98:12
+  }
+}
+
+function @f6 "T_Pipe$IM_gapY$A_0" weak (%v78: %t31, %v79: %t22) -> %t8 origin "tests/flappy_bird.tuzo":99:1 debug_name "-[Pipe gapY]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":99:13 {
+    %v80 = alloca %t31 origin "tests/flappy_bird.tuzo":99:1
+    store %v80, %v78 origin "tests/flappy_bird.tuzo":99:1
+    %v81 = load %v80 origin "tests/flappy_bird.tuzo":99:22
+    %v82 = field.address %v81, 3 origin "tests/flappy_bird.tuzo":99:22
+    %v83 = load %v82 origin "tests/flappy_bird.tuzo":99:22
+    return %v83 origin "tests/flappy_bird.tuzo":99:15
+  }
+}
+
+function @f7 "T_Pipe$IM_gapHeight$A_0" weak (%v84: %t31, %v85: %t22) -> %t8 origin "tests/flappy_bird.tuzo":100:1 debug_name "-[Pipe gapHeight]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":100:18 {
+    %v86 = alloca %t31 origin "tests/flappy_bird.tuzo":100:1
+    store %v86, %v84 origin "tests/flappy_bird.tuzo":100:1
+    %v87 = load %v86 origin "tests/flappy_bird.tuzo":100:27
+    %v88 = field.address %v87, 4 origin "tests/flappy_bird.tuzo":100:27
+    %v89 = load %v88 origin "tests/flappy_bird.tuzo":100:27
+    return %v89 origin "tests/flappy_bird.tuzo":100:20
+  }
+}
+
+function @f8 "T_Pipe$IM_moveLeft$A_0" weak (%v90: %t31, %v91: %t22) -> %t0 origin "tests/flappy_bird.tuzo":102:1 debug_name "-[Pipe moveLeft]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":102:18 {
+    %v92 = alloca %t31 origin "tests/flappy_bird.tuzo":102:1
+    store %v92, %v90 origin "tests/flappy_bird.tuzo":102:1
+    %v93 = load %v92 origin "tests/flappy_bird.tuzo":103:5
+    %v94 = field.address %v93, 2 origin "tests/flappy_bird.tuzo":103:5
+    %v95 = load %v94 origin "tests/flappy_bird.tuzo":103:5
+    %v96 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":103:5
+    %v97 = sub %v95, %v96 : %t8 origin "tests/flappy_bird.tuzo":103:5
+    store %v94, %v97 origin "tests/flappy_bird.tuzo":103:5
+    return origin "tests/flappy_bird.tuzo":102:18
+  }
+}
+
+function @f9 "T_Pipe$IM_resetWithWidth$A_2$A_height" weak (%v98: %t31, %v99: %t22, %v100: %t8, %v101: %t8) -> %t0 origin "tests/flappy_bird.tuzo":106:1 debug_name "-[Pipe resetWithWidth:height:]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":106:54 {
+    %v102 = alloca %t31 origin "tests/flappy_bird.tuzo":106:1
+    store %v102, %v98 origin "tests/flappy_bird.tuzo":106:1
+    %v103 = load %v102 origin "tests/flappy_bird.tuzo":107:5
+    %v104 = field.address %v103, 2 origin "tests/flappy_bird.tuzo":107:5
+    %v105 = int.const %t8, 2 origin "tests/flappy_bird.tuzo":107:18
+    %v106 = sub %v100, %v105 : %t8 origin "tests/flappy_bird.tuzo":107:10
+    store %v104, %v106 origin "tests/flappy_bird.tuzo":107:5
+    %v107 = load %v102 origin "tests/flappy_bird.tuzo":108:5
+    %v108 = field.address %v107, 3 origin "tests/flappy_bird.tuzo":108:5
+    %v109 = call @f40() origin "tests/flappy_bird.tuzo":108:13
+    %v110 = load %v102 origin "tests/flappy_bird.tuzo":108:32
+    %v111 = field.address %v110, 4 origin "tests/flappy_bird.tuzo":108:32
+    %v112 = load %v111 origin "tests/flappy_bird.tuzo":108:32
+    %v113 = sub %v101, %v112 : %t8 origin "tests/flappy_bird.tuzo":108:23
+    %v114 = int.const %t8, 3 origin "tests/flappy_bird.tuzo":108:45
+    %v115 = sub %v113, %v114 : %t8 origin "tests/flappy_bird.tuzo":108:23
+    %v116 = srem %v109, %v115 : %t8 origin "tests/flappy_bird.tuzo":108:13
+    %v117 = int.const %t8, 2 origin "tests/flappy_bird.tuzo":108:50
+    %v118 = add %v116, %v117 : %t8 origin "tests/flappy_bird.tuzo":108:13
+    store %v108, %v118 origin "tests/flappy_bird.tuzo":108:5
+    return origin "tests/flappy_bird.tuzo":106:54
+  }
+}
+
+function @f10 "T_FlappyEngine$IM_initWithWidth$A_2$A_height" weak (%v119: %t33, %v120: %t22, %v121: %t8, %v122: %t8) -> %t29 origin "tests/flappy_bird.tuzo":132:1 debug_name "-[FlappyEngine initWithWidth:height:]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":132:42 {
+    %v123 = alloca %t33 origin "tests/flappy_bird.tuzo":132:1
+    %v124 = alloca %t29 origin "tests/flappy_bird.tuzo":140:17
+    %v125 = alloca %t29 origin "tests/flappy_bird.tuzo":141:17
+    store %v123, %v119 origin "tests/flappy_bird.tuzo":132:1
+    %v126 = load %v123 origin "tests/flappy_bird.tuzo":133:12
+    %v127 = ptr.cast %v126 to %t29 origin "tests/flappy_bird.tuzo":133:12
+    %v128 = global.address @g27 origin "tests/flappy_bird.tuzo":133:12
+    %v129 = load %v128 origin "tests/flappy_bird.tuzo":133:12
+    %v130 = call @f39(%v127, %v129) origin "tests/flappy_bird.tuzo":133:12
+    %v131 = ptr.cast %v130 to %t33 origin "tests/flappy_bird.tuzo":133:5
+    store %v123, %v131 origin "tests/flappy_bird.tuzo":133:5
+    %v132 = load %v123 origin "tests/flappy_bird.tuzo":134:9
+    %v133 = null.ptr %t33 origin "tests/flappy_bird.tuzo":134:9
+    %v134 = cmp.eq %v132, %v133 origin "tests/flappy_bird.tuzo":134:9
+    %v135 = cmp.eq %v134, false origin "tests/flappy_bird.tuzo":134:9
+    branch %v135, ^b1, ^b2 origin "tests/flappy_bird.tuzo":134:9
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":134:5 synthetic {
+    %v136 = load %v123 origin "tests/flappy_bird.tuzo":135:9
+    %v137 = field.address %v136, 2 origin "tests/flappy_bird.tuzo":135:9
+    store %v137, %v121 origin "tests/flappy_bird.tuzo":135:9
+    %v138 = load %v123 origin "tests/flappy_bird.tuzo":136:9
+    %v139 = field.address %v138, 3 origin "tests/flappy_bird.tuzo":136:9
+    store %v139, %v122 origin "tests/flappy_bird.tuzo":136:9
+    %v140 = load %v123 origin "tests/flappy_bird.tuzo":137:9
+    %v141 = field.address %v140, 4 origin "tests/flappy_bird.tuzo":137:9
+    %v142 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":137:18
+    store %v141, %v142 origin "tests/flappy_bird.tuzo":137:9
+    %v143 = load %v123 origin "tests/flappy_bird.tuzo":138:9
+    %v144 = field.address %v143, 5 origin "tests/flappy_bird.tuzo":138:9
+    %v145 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":138:21
+    %v146 = int.convert %v145 to %t2 origin "tests/flappy_bird.tuzo":138:9
+    store %v144, %v146 origin "tests/flappy_bird.tuzo":138:9
+    %v147 = load %v123 origin "tests/flappy_bird.tuzo":140:9
+    %v148 = field.address %v147, 6 origin "tests/flappy_bird.tuzo":140:9
+    %v149 = global.address @g28 origin "tests/flappy_bird.tuzo":140:18
+    %v150 = global.address @g7 origin "tests/flappy_bird.tuzo":140:18
+    %v151 = load %v150 origin "tests/flappy_bird.tuzo":140:18
+    %v152 = call @f36(%v149, %v151) origin "tests/flappy_bird.tuzo":140:18
+    %v153 = ptr.cast %v152 to %t27 origin "tests/flappy_bird.tuzo":140:18
+    %v154 = null.ptr %t29 origin "tests/flappy_bird.tuzo":140:17
+    %v155 = null.ptr %t27 origin "tests/flappy_bird.tuzo":140:17
+    %v156 = cmp.eq %v153, %v155 origin "tests/flappy_bird.tuzo":140:17
+    branch %v156, ^b4, ^b3 origin "tests/flappy_bird.tuzo":140:17
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":134:5 synthetic {
+    jump ^b12 origin "tests/flappy_bird.tuzo":134:5 synthetic
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":140:17 synthetic {
+    %v157 = global.address @g27 origin "tests/flappy_bird.tuzo":140:17
+    %v158 = load %v157 origin "tests/flappy_bird.tuzo":140:17
+    %v159 = field.address %v153, 0 origin "tests/flappy_bird.tuzo":140:17
+    %v160 = load %v159 origin "tests/flappy_bird.tuzo":140:17
+    %v161 = field.address %v160, 3 origin "tests/flappy_bird.tuzo":140:17
+    %v162 = load %v161 origin "tests/flappy_bird.tuzo":140:17
+    %v163 = ptr.cast %v162 to %t70 origin "tests/flappy_bird.tuzo":140:17
+    %v164 = field.address %v163, 125 origin "tests/flappy_bird.tuzo":140:17
+    %v165 = load %v164 origin "tests/flappy_bird.tuzo":140:17
+    %v166 = ptr.cast %v165 to %t88 origin "tests/flappy_bird.tuzo":140:17
+    %v167 = call.indirect %v166(%v153, %v158) origin "tests/flappy_bird.tuzo":140:17
+    store %v124, %v167 origin "tests/flappy_bird.tuzo":140:17
+    jump ^b5 origin "tests/flappy_bird.tuzo":140:17
+  }
+  block ^b4 origin "tests/flappy_bird.tuzo":140:17 synthetic {
+    store %v124, %v154 origin "tests/flappy_bird.tuzo":140:17
+    jump ^b5 origin "tests/flappy_bird.tuzo":140:17
+  }
+  block ^b5 origin "tests/flappy_bird.tuzo":140:17 synthetic {
+    %v168 = load %v124 origin "tests/flappy_bird.tuzo":140:17
+    %v169 = ptr.cast %v168 to %t27 origin "tests/flappy_bird.tuzo":140:17
+    arc.acquire %v169 origin "tests/flappy_bird.tuzo":140:9
+    arc.field.replace_owned %v148, %v169 origin "tests/flappy_bird.tuzo":140:9
+    %v170 = load %v123 origin "tests/flappy_bird.tuzo":141:9
+    %v171 = field.address %v170, 7 origin "tests/flappy_bird.tuzo":141:9
+    %v172 = global.address @g29 origin "tests/flappy_bird.tuzo":141:18
+    %v173 = global.address @g7 origin "tests/flappy_bird.tuzo":141:18
+    %v174 = load %v173 origin "tests/flappy_bird.tuzo":141:18
+    %v175 = call @f36(%v172, %v174) origin "tests/flappy_bird.tuzo":141:18
+    %v176 = ptr.cast %v175 to %t31 origin "tests/flappy_bird.tuzo":141:18
+    %v177 = null.ptr %t29 origin "tests/flappy_bird.tuzo":141:17
+    %v178 = null.ptr %t31 origin "tests/flappy_bird.tuzo":141:17
+    %v179 = cmp.eq %v176, %v178 origin "tests/flappy_bird.tuzo":141:17
+    branch %v179, ^b7, ^b6 origin "tests/flappy_bird.tuzo":141:17
+  }
+  block ^b6 origin "tests/flappy_bird.tuzo":141:17 synthetic {
+    %v180 = global.address @g27 origin "tests/flappy_bird.tuzo":141:17
+    %v181 = load %v180 origin "tests/flappy_bird.tuzo":141:17
+    %v182 = field.address %v176, 0 origin "tests/flappy_bird.tuzo":141:17
+    %v183 = load %v182 origin "tests/flappy_bird.tuzo":141:17
+    %v184 = field.address %v183, 3 origin "tests/flappy_bird.tuzo":141:17
+    %v185 = load %v184 origin "tests/flappy_bird.tuzo":141:17
+    %v186 = ptr.cast %v185 to %t70 origin "tests/flappy_bird.tuzo":141:17
+    %v187 = field.address %v186, 125 origin "tests/flappy_bird.tuzo":141:17
+    %v188 = load %v187 origin "tests/flappy_bird.tuzo":141:17
+    %v189 = ptr.cast %v188 to %t89 origin "tests/flappy_bird.tuzo":141:17
+    %v190 = call.indirect %v189(%v176, %v181) origin "tests/flappy_bird.tuzo":141:17
+    store %v125, %v190 origin "tests/flappy_bird.tuzo":141:17
+    jump ^b8 origin "tests/flappy_bird.tuzo":141:17
+  }
+  block ^b7 origin "tests/flappy_bird.tuzo":141:17 synthetic {
+    store %v125, %v177 origin "tests/flappy_bird.tuzo":141:17
+    jump ^b8 origin "tests/flappy_bird.tuzo":141:17
+  }
+  block ^b8 origin "tests/flappy_bird.tuzo":141:17 synthetic {
+    %v191 = load %v125 origin "tests/flappy_bird.tuzo":141:17
+    %v192 = ptr.cast %v191 to %t31 origin "tests/flappy_bird.tuzo":141:17
+    arc.acquire %v192 origin "tests/flappy_bird.tuzo":141:9
+    arc.field.replace_owned %v171, %v192 origin "tests/flappy_bird.tuzo":141:9
+    %v193 = load %v123 origin "tests/flappy_bird.tuzo":142:10
+    %v194 = field.address %v193, 7 origin "tests/flappy_bird.tuzo":142:10
+    %v195 = load %v194 origin "tests/flappy_bird.tuzo":142:10
+    %v196 = null.ptr %t31 origin "tests/flappy_bird.tuzo":142:9
+    %v197 = cmp.eq %v195, %v196 origin "tests/flappy_bird.tuzo":142:9
+    branch %v197, ^b10, ^b9 origin "tests/flappy_bird.tuzo":142:9
+  }
+  block ^b9 origin "tests/flappy_bird.tuzo":142:9 synthetic {
+    %v198 = global.address @g31 origin "tests/flappy_bird.tuzo":142:9
+    %v199 = load %v198 origin "tests/flappy_bird.tuzo":142:9
+    %v200 = load %v123 origin "tests/flappy_bird.tuzo":142:31
+    %v201 = field.address %v200, 2 origin "tests/flappy_bird.tuzo":142:31
+    %v202 = load %v201 origin "tests/flappy_bird.tuzo":142:31
+    %v203 = load %v123 origin "tests/flappy_bird.tuzo":142:45
+    %v204 = field.address %v203, 3 origin "tests/flappy_bird.tuzo":142:45
+    %v205 = load %v204 origin "tests/flappy_bird.tuzo":142:45
+    %v206 = field.address %v195, 0 origin "tests/flappy_bird.tuzo":142:9
+    %v207 = load %v206 origin "tests/flappy_bird.tuzo":142:9
+    %v208 = field.address %v207, 3 origin "tests/flappy_bird.tuzo":142:9
+    %v209 = load %v208 origin "tests/flappy_bird.tuzo":142:9
+    %v210 = ptr.cast %v209 to %t70 origin "tests/flappy_bird.tuzo":142:9
+    %v211 = field.address %v210, 341 origin "tests/flappy_bird.tuzo":142:9
+    %v212 = load %v211 origin "tests/flappy_bird.tuzo":142:9
+    %v213 = ptr.cast %v212 to %t90 origin "tests/flappy_bird.tuzo":142:9
+    call.indirect %v213(%v195, %v199, %v202, %v205) origin "tests/flappy_bird.tuzo":142:9
+    jump ^b11 origin "tests/flappy_bird.tuzo":142:9
+  }
+  block ^b10 origin "tests/flappy_bird.tuzo":142:9 synthetic {
+    jump ^b11 origin "tests/flappy_bird.tuzo":142:9
+  }
+  block ^b11 origin "tests/flappy_bird.tuzo":142:9 synthetic {
+    jump ^b12 origin "tests/flappy_bird.tuzo":134:5 synthetic
+  }
+  block ^b12 origin "tests/flappy_bird.tuzo":134:5 synthetic {
+    %v214 = load %v123 origin "tests/flappy_bird.tuzo":144:12
+    %v215 = ptr.cast %v214 to %t29 origin "tests/flappy_bird.tuzo":144:12
+    return %v215 origin "tests/flappy_bird.tuzo":144:5
+  }
+}
+
+function @f11 "T_FlappyEngine$IM_gameOver$A_0" weak (%v216: %t33, %v217: %t22) -> %t2 origin "tests/flappy_bird.tuzo":147:1 debug_name "-[FlappyEngine gameOver]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":147:18 {
+    %v218 = alloca %t33 origin "tests/flappy_bird.tuzo":147:1
+    store %v218, %v216 origin "tests/flappy_bird.tuzo":147:1
+    %v219 = load %v218 origin "tests/flappy_bird.tuzo":147:27
+    %v220 = field.address %v219, 5 origin "tests/flappy_bird.tuzo":147:27
+    %v221 = load %v220 origin "tests/flappy_bird.tuzo":147:27
+    return %v221 origin "tests/flappy_bird.tuzo":147:20
+  }
+}
+
+function @f12 "T_FlappyEngine$IM_processInfut$A_1" weak (%v222: %t33, %v223: %t22, %v224: %t3) -> %t0 origin "tests/flappy_bird.tuzo":149:1 debug_name "-[FlappyEngine processInfut:]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":149:31 {
+    %v225 = alloca %t33 origin "tests/flappy_bird.tuzo":149:1
+    %v226 = alloca %t2 origin "tests/flappy_bird.tuzo":150:9
+    %v227 = alloca %t2 origin "tests/flappy_bird.tuzo":150:9
+    %v228 = alloca %t2 origin "tests/flappy_bird.tuzo":152:16
+    store %v225, %v222 origin "tests/flappy_bird.tuzo":149:1
+    %v229 = int.const %t3, 32 origin "tests/flappy_bird.tuzo":150:15
+    %v230 = int.convert %v224 to %t8 origin "tests/flappy_bird.tuzo":150:9
+    %v231 = int.convert %v229 to %t8 origin "tests/flappy_bird.tuzo":150:9
+    %v232 = cmp.eq %v230, %v231 : %t8 origin "tests/flappy_bird.tuzo":150:9
+    store %v226, %v232 origin "tests/flappy_bird.tuzo":150:9
+    branch %v232, ^b2, ^b1 origin "tests/flappy_bird.tuzo":150:9
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":150:9 synthetic {
+    %v233 = int.const %t3, 119 origin "tests/flappy_bird.tuzo":150:28
+    %v234 = int.convert %v224 to %t8 origin "tests/flappy_bird.tuzo":150:22
+    %v235 = int.convert %v233 to %t8 origin "tests/flappy_bird.tuzo":150:22
+    %v236 = cmp.eq %v234, %v235 : %t8 origin "tests/flappy_bird.tuzo":150:22
+    store %v226, %v236 origin "tests/flappy_bird.tuzo":150:9
+    jump ^b2 origin "tests/flappy_bird.tuzo":150:9
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":150:9 synthetic {
+    %v237 = load %v226 origin "tests/flappy_bird.tuzo":150:9
+    store %v227, %v237 origin "tests/flappy_bird.tuzo":150:9
+    branch %v237, ^b4, ^b3 origin "tests/flappy_bird.tuzo":150:9
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":150:9 synthetic {
+    %v238 = int.const %t3, 87 origin "tests/flappy_bird.tuzo":150:41
+    %v239 = int.convert %v224 to %t8 origin "tests/flappy_bird.tuzo":150:35
+    %v240 = int.convert %v238 to %t8 origin "tests/flappy_bird.tuzo":150:35
+    %v241 = cmp.eq %v239, %v240 : %t8 origin "tests/flappy_bird.tuzo":150:35
+    store %v227, %v241 origin "tests/flappy_bird.tuzo":150:9
+    jump ^b4 origin "tests/flappy_bird.tuzo":150:9
+  }
+  block ^b4 origin "tests/flappy_bird.tuzo":150:9 synthetic {
+    %v242 = load %v227 origin "tests/flappy_bird.tuzo":150:9
+    branch %v242, ^b5, ^b6 origin "tests/flappy_bird.tuzo":150:9
+  }
+  block ^b5 origin "tests/flappy_bird.tuzo":150:5 synthetic {
+    %v243 = load %v225 origin "tests/flappy_bird.tuzo":151:10
+    %v244 = field.address %v243, 6 origin "tests/flappy_bird.tuzo":151:10
+    %v245 = load %v244 origin "tests/flappy_bird.tuzo":151:10
+    %v246 = null.ptr %t27 origin "tests/flappy_bird.tuzo":151:9
+    %v247 = cmp.eq %v245, %v246 origin "tests/flappy_bird.tuzo":151:9
+    branch %v247, ^b8, ^b7 origin "tests/flappy_bird.tuzo":151:9
+  }
+  block ^b6 origin "tests/flappy_bird.tuzo":150:5 synthetic {
+    %v248 = int.const %t3, 113 origin "tests/flappy_bird.tuzo":152:22
+    %v249 = int.convert %v224 to %t8 origin "tests/flappy_bird.tuzo":152:16
+    %v250 = int.convert %v248 to %t8 origin "tests/flappy_bird.tuzo":152:16
+    %v251 = cmp.eq %v249, %v250 : %t8 origin "tests/flappy_bird.tuzo":152:16
+    store %v228, %v251 origin "tests/flappy_bird.tuzo":152:16
+    branch %v251, ^b11, ^b10 origin "tests/flappy_bird.tuzo":152:16
+  }
+  block ^b7 origin "tests/flappy_bird.tuzo":151:9 synthetic {
+    %v252 = global.address @g33 origin "tests/flappy_bird.tuzo":151:9
+    %v253 = load %v252 origin "tests/flappy_bird.tuzo":151:9
+    %v254 = field.address %v245, 0 origin "tests/flappy_bird.tuzo":151:9
+    %v255 = load %v254 origin "tests/flappy_bird.tuzo":151:9
+    %v256 = field.address %v255, 3 origin "tests/flappy_bird.tuzo":151:9
+    %v257 = load %v256 origin "tests/flappy_bird.tuzo":151:9
+    %v258 = ptr.cast %v257 to %t70 origin "tests/flappy_bird.tuzo":151:9
+    %v259 = field.address %v258, 333 origin "tests/flappy_bird.tuzo":151:9
+    %v260 = load %v259 origin "tests/flappy_bird.tuzo":151:9
+    %v261 = ptr.cast %v260 to %t91 origin "tests/flappy_bird.tuzo":151:9
+    call.indirect %v261(%v245, %v253) origin "tests/flappy_bird.tuzo":151:9
+    jump ^b9 origin "tests/flappy_bird.tuzo":151:9
+  }
+  block ^b8 origin "tests/flappy_bird.tuzo":151:9 synthetic {
+    jump ^b9 origin "tests/flappy_bird.tuzo":151:9
+  }
+  block ^b9 origin "tests/flappy_bird.tuzo":151:9 synthetic {
+    jump ^b15 origin "tests/flappy_bird.tuzo":150:5 synthetic
+  }
+  block ^b10 origin "tests/flappy_bird.tuzo":152:16 synthetic {
+    %v262 = int.const %t3, 81 origin "tests/flappy_bird.tuzo":152:35
+    %v263 = int.convert %v224 to %t8 origin "tests/flappy_bird.tuzo":152:29
+    %v264 = int.convert %v262 to %t8 origin "tests/flappy_bird.tuzo":152:29
+    %v265 = cmp.eq %v263, %v264 : %t8 origin "tests/flappy_bird.tuzo":152:29
+    store %v228, %v265 origin "tests/flappy_bird.tuzo":152:16
+    jump ^b11 origin "tests/flappy_bird.tuzo":152:16
+  }
+  block ^b11 origin "tests/flappy_bird.tuzo":152:16 synthetic {
+    %v266 = load %v228 origin "tests/flappy_bird.tuzo":152:16
+    branch %v266, ^b12, ^b13 origin "tests/flappy_bird.tuzo":152:16
+  }
+  block ^b12 origin "tests/flappy_bird.tuzo":152:12 synthetic {
+    %v267 = load %v225 origin "tests/flappy_bird.tuzo":153:9
+    %v268 = field.address %v267, 5 origin "tests/flappy_bird.tuzo":153:9
+    %v269 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":153:21
+    %v270 = int.convert %v269 to %t2 origin "tests/flappy_bird.tuzo":153:9
+    store %v268, %v270 origin "tests/flappy_bird.tuzo":153:9
+    jump ^b14 origin "tests/flappy_bird.tuzo":152:12 synthetic
+  }
+  block ^b13 origin "tests/flappy_bird.tuzo":152:12 synthetic {
+    jump ^b14 origin "tests/flappy_bird.tuzo":152:12 synthetic
+  }
+  block ^b14 origin "tests/flappy_bird.tuzo":152:12 synthetic {
+    jump ^b15 origin "tests/flappy_bird.tuzo":150:5 synthetic
+  }
+  block ^b15 origin "tests/flappy_bird.tuzo":150:5 synthetic {
+    return origin "tests/flappy_bird.tuzo":149:31
+  }
+}
+
+function @f13 "T_FlappyEngine$IM_update$A_0" weak (%v271: %t33, %v272: %t22) -> %t0 origin "tests/flappy_bird.tuzo":157:1 debug_name "-[FlappyEngine update]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":157:16 {
+    %v273 = alloca %t33 origin "tests/flappy_bird.tuzo":157:1
+    %v274 = alloca %t8 origin "tests/flappy_bird.tuzo":163:5
+    %v275 = alloca %t8 origin "tests/flappy_bird.tuzo":164:5
+    %v276 = alloca %t8 origin "tests/flappy_bird.tuzo":164:17
+    %v277 = alloca %t8 origin "tests/flappy_bird.tuzo":173:9
+    %v278 = alloca %t8 origin "tests/flappy_bird.tuzo":175:21
+    %v279 = alloca %t2 origin "tests/flappy_bird.tuzo":175:13
+    %v280 = alloca %t8 origin "tests/flappy_bird.tuzo":175:47
+    %v281 = alloca %t8 origin "tests/flappy_bird.tuzo":175:62
+    %v282 = alloca %t8 origin "tests/flappy_bird.tuzo":182:9
+    store %v273, %v271 origin "tests/flappy_bird.tuzo":157:1
+    %v283 = load %v273 origin "tests/flappy_bird.tuzo":158:9
+    %v284 = field.address %v283, 5 origin "tests/flappy_bird.tuzo":158:9
+    %v285 = load %v284 origin "tests/flappy_bird.tuzo":158:9
+    branch %v285, ^b1, ^b2 origin "tests/flappy_bird.tuzo":158:9
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":158:5 synthetic {
+    return origin "tests/flappy_bird.tuzo":158:20
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":158:5 synthetic {
+    jump ^b3 origin "tests/flappy_bird.tuzo":158:5 synthetic
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":158:5 synthetic {
+    %v286 = load %v273 origin "tests/flappy_bird.tuzo":160:6
+    %v287 = field.address %v286, 6 origin "tests/flappy_bird.tuzo":160:6
+    %v288 = load %v287 origin "tests/flappy_bird.tuzo":160:6
+    %v289 = null.ptr %t27 origin "tests/flappy_bird.tuzo":160:5
+    %v290 = cmp.eq %v288, %v289 origin "tests/flappy_bird.tuzo":160:5
+    branch %v290, ^b5, ^b4 origin "tests/flappy_bird.tuzo":160:5
+  }
+  block ^b4 origin "tests/flappy_bird.tuzo":160:5 synthetic {
+    %v291 = global.address @g35 origin "tests/flappy_bird.tuzo":160:5
+    %v292 = load %v291 origin "tests/flappy_bird.tuzo":160:5
+    %v293 = field.address %v288, 0 origin "tests/flappy_bird.tuzo":160:5
+    %v294 = load %v293 origin "tests/flappy_bird.tuzo":160:5
+    %v295 = field.address %v294, 3 origin "tests/flappy_bird.tuzo":160:5
+    %v296 = load %v295 origin "tests/flappy_bird.tuzo":160:5
+    %v297 = ptr.cast %v296 to %t70 origin "tests/flappy_bird.tuzo":160:5
+    %v298 = field.address %v297, 332 origin "tests/flappy_bird.tuzo":160:5
+    %v299 = load %v298 origin "tests/flappy_bird.tuzo":160:5
+    %v300 = ptr.cast %v299 to %t91 origin "tests/flappy_bird.tuzo":160:5
+    call.indirect %v300(%v288, %v292) origin "tests/flappy_bird.tuzo":160:5
+    jump ^b6 origin "tests/flappy_bird.tuzo":160:5
+  }
+  block ^b5 origin "tests/flappy_bird.tuzo":160:5 synthetic {
+    jump ^b6 origin "tests/flappy_bird.tuzo":160:5
+  }
+  block ^b6 origin "tests/flappy_bird.tuzo":160:5 synthetic {
+    %v301 = load %v273 origin "tests/flappy_bird.tuzo":161:6
+    %v302 = field.address %v301, 7 origin "tests/flappy_bird.tuzo":161:6
+    %v303 = load %v302 origin "tests/flappy_bird.tuzo":161:6
+    %v304 = null.ptr %t31 origin "tests/flappy_bird.tuzo":161:5
+    %v305 = cmp.eq %v303, %v304 origin "tests/flappy_bird.tuzo":161:5
+    branch %v305, ^b8, ^b7 origin "tests/flappy_bird.tuzo":161:5
+  }
+  block ^b7 origin "tests/flappy_bird.tuzo":161:5 synthetic {
+    %v306 = global.address @g37 origin "tests/flappy_bird.tuzo":161:5
+    %v307 = load %v306 origin "tests/flappy_bird.tuzo":161:5
+    %v308 = field.address %v303, 0 origin "tests/flappy_bird.tuzo":161:5
+    %v309 = load %v308 origin "tests/flappy_bird.tuzo":161:5
+    %v310 = field.address %v309, 3 origin "tests/flappy_bird.tuzo":161:5
+    %v311 = load %v310 origin "tests/flappy_bird.tuzo":161:5
+    %v312 = ptr.cast %v311 to %t70 origin "tests/flappy_bird.tuzo":161:5
+    %v313 = field.address %v312, 338 origin "tests/flappy_bird.tuzo":161:5
+    %v314 = load %v313 origin "tests/flappy_bird.tuzo":161:5
+    %v315 = ptr.cast %v314 to %t92 origin "tests/flappy_bird.tuzo":161:5
+    call.indirect %v315(%v303, %v307) origin "tests/flappy_bird.tuzo":161:5
+    jump ^b9 origin "tests/flappy_bird.tuzo":161:5
+  }
+  block ^b8 origin "tests/flappy_bird.tuzo":161:5 synthetic {
+    jump ^b9 origin "tests/flappy_bird.tuzo":161:5
+  }
+  block ^b9 origin "tests/flappy_bird.tuzo":161:5 synthetic {
+    %v316 = int.const %t8, 6 origin "tests/flappy_bird.tuzo":163:17
+    store %v274, %v316 origin "tests/flappy_bird.tuzo":163:17
+    %v317 = load %v273 origin "tests/flappy_bird.tuzo":164:18
+    %v318 = field.address %v317, 6 origin "tests/flappy_bird.tuzo":164:18
+    %v319 = load %v318 origin "tests/flappy_bird.tuzo":164:18
+    %v320 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":164:17
+    %v321 = null.ptr %t27 origin "tests/flappy_bird.tuzo":164:17
+    %v322 = cmp.eq %v319, %v321 origin "tests/flappy_bird.tuzo":164:17
+    branch %v322, ^b11, ^b10 origin "tests/flappy_bird.tuzo":164:17
+  }
+  block ^b10 origin "tests/flappy_bird.tuzo":164:17 synthetic {
+    %v323 = global.address @g39 origin "tests/flappy_bird.tuzo":164:17
+    %v324 = load %v323 origin "tests/flappy_bird.tuzo":164:17
+    %v325 = field.address %v319, 0 origin "tests/flappy_bird.tuzo":164:17
+    %v326 = load %v325 origin "tests/flappy_bird.tuzo":164:17
+    %v327 = field.address %v326, 3 origin "tests/flappy_bird.tuzo":164:17
+    %v328 = load %v327 origin "tests/flappy_bird.tuzo":164:17
+    %v329 = ptr.cast %v328 to %t70 origin "tests/flappy_bird.tuzo":164:17
+    %v330 = field.address %v329, 344 origin "tests/flappy_bird.tuzo":164:17
+    %v331 = load %v330 origin "tests/flappy_bird.tuzo":164:17
+    %v332 = ptr.cast %v331 to %t93 origin "tests/flappy_bird.tuzo":164:17
+    %v333 = call.indirect %v332(%v319, %v324) origin "tests/flappy_bird.tuzo":164:17
+    store %v276, %v333 origin "tests/flappy_bird.tuzo":164:17
+    jump ^b12 origin "tests/flappy_bird.tuzo":164:17
+  }
+  block ^b11 origin "tests/flappy_bird.tuzo":164:17 synthetic {
+    store %v276, %v320 origin "tests/flappy_bird.tuzo":164:17
+    jump ^b12 origin "tests/flappy_bird.tuzo":164:17
+  }
+  block ^b12 origin "tests/flappy_bird.tuzo":164:17 synthetic {
+    %v334 = load %v276 origin "tests/flappy_bird.tuzo":164:17
+    store %v275, %v334 origin "tests/flappy_bird.tuzo":164:17
+    %v335 = load %v275 origin "tests/flappy_bird.tuzo":167:9
+    %v336 = load %v273 origin "tests/flappy_bird.tuzo":167:18
+    %v337 = field.address %v336, 3 origin "tests/flappy_bird.tuzo":167:18
+    %v338 = load %v337 origin "tests/flappy_bird.tuzo":167:18
+    %v339 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":167:28
+    %v340 = sub %v338, %v339 : %t8 origin "tests/flappy_bird.tuzo":167:18
+    %v341 = cmp.slt %v335, %v340 : %t8 origin "tests/flappy_bird.tuzo":167:9
+    %v342 = cmp.eq %v341, false origin "tests/flappy_bird.tuzo":167:9
+    branch %v342, ^b13, ^b14 origin "tests/flappy_bird.tuzo":167:9
+  }
+  block ^b13 origin "tests/flappy_bird.tuzo":167:5 synthetic {
+    %v343 = load %v273 origin "tests/flappy_bird.tuzo":168:9
+    %v344 = field.address %v343, 5 origin "tests/flappy_bird.tuzo":168:9
+    %v345 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":168:21
+    %v346 = int.convert %v345 to %t2 origin "tests/flappy_bird.tuzo":168:9
+    store %v344, %v346 origin "tests/flappy_bird.tuzo":168:9
+    return origin "tests/flappy_bird.tuzo":169:9
+  }
+  block ^b14 origin "tests/flappy_bird.tuzo":167:5 synthetic {
+    jump ^b15 origin "tests/flappy_bird.tuzo":167:5 synthetic
+  }
+  block ^b15 origin "tests/flappy_bird.tuzo":167:5 synthetic {
+    %v347 = load %v273 origin "tests/flappy_bird.tuzo":173:10
+    %v348 = field.address %v347, 7 origin "tests/flappy_bird.tuzo":173:10
+    %v349 = load %v348 origin "tests/flappy_bird.tuzo":173:10
+    %v350 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":173:9
+    %v351 = null.ptr %t31 origin "tests/flappy_bird.tuzo":173:9
+    %v352 = cmp.eq %v349, %v351 origin "tests/flappy_bird.tuzo":173:9
+    branch %v352, ^b17, ^b16 origin "tests/flappy_bird.tuzo":173:9
+  }
+  block ^b16 origin "tests/flappy_bird.tuzo":173:9 synthetic {
+    %v353 = global.address @g41 origin "tests/flappy_bird.tuzo":173:9
+    %v354 = load %v353 origin "tests/flappy_bird.tuzo":173:9
+    %v355 = field.address %v349, 0 origin "tests/flappy_bird.tuzo":173:9
+    %v356 = load %v355 origin "tests/flappy_bird.tuzo":173:9
+    %v357 = field.address %v356, 3 origin "tests/flappy_bird.tuzo":173:9
+    %v358 = load %v357 origin "tests/flappy_bird.tuzo":173:9
+    %v359 = ptr.cast %v358 to %t70 origin "tests/flappy_bird.tuzo":173:9
+    %v360 = field.address %v359, 343 origin "tests/flappy_bird.tuzo":173:9
+    %v361 = load %v360 origin "tests/flappy_bird.tuzo":173:9
+    %v362 = ptr.cast %v361 to %t94 origin "tests/flappy_bird.tuzo":173:9
+    %v363 = call.indirect %v362(%v349, %v354) origin "tests/flappy_bird.tuzo":173:9
+    store %v277, %v363 origin "tests/flappy_bird.tuzo":173:9
+    jump ^b18 origin "tests/flappy_bird.tuzo":173:9
+  }
+  block ^b17 origin "tests/flappy_bird.tuzo":173:9 synthetic {
+    store %v277, %v350 origin "tests/flappy_bird.tuzo":173:9
+    jump ^b18 origin "tests/flappy_bird.tuzo":173:9
+  }
+  block ^b18 origin "tests/flappy_bird.tuzo":173:9 synthetic {
+    %v364 = load %v277 origin "tests/flappy_bird.tuzo":173:9
+    %v365 = load %v274 origin "tests/flappy_bird.tuzo":173:22
+    %v366 = cmp.eq %v364, %v365 : %t8 origin "tests/flappy_bird.tuzo":173:9
+    branch %v366, ^b19, ^b20 origin "tests/flappy_bird.tuzo":173:9
+  }
+  block ^b19 origin "tests/flappy_bird.tuzo":173:5 synthetic {
+    %v367 = load %v275 origin "tests/flappy_bird.tuzo":175:13
+    %v368 = load %v273 origin "tests/flappy_bird.tuzo":175:22
+    %v369 = field.address %v368, 7 origin "tests/flappy_bird.tuzo":175:22
+    %v370 = load %v369 origin "tests/flappy_bird.tuzo":175:22
+    %v371 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":175:21
+    %v372 = null.ptr %t31 origin "tests/flappy_bird.tuzo":175:21
+    %v373 = cmp.eq %v370, %v372 origin "tests/flappy_bird.tuzo":175:21
+    branch %v373, ^b22, ^b21 origin "tests/flappy_bird.tuzo":175:21
+  }
+  block ^b20 origin "tests/flappy_bird.tuzo":173:5 synthetic {
+    jump ^b35 origin "tests/flappy_bird.tuzo":173:5 synthetic
+  }
+  block ^b21 origin "tests/flappy_bird.tuzo":175:21 synthetic {
+    %v374 = global.address @g43 origin "tests/flappy_bird.tuzo":175:21
+    %v375 = load %v374 origin "tests/flappy_bird.tuzo":175:21
+    %v376 = field.address %v370, 0 origin "tests/flappy_bird.tuzo":175:21
+    %v377 = load %v376 origin "tests/flappy_bird.tuzo":175:21
+    %v378 = field.address %v377, 3 origin "tests/flappy_bird.tuzo":175:21
+    %v379 = load %v378 origin "tests/flappy_bird.tuzo":175:21
+    %v380 = ptr.cast %v379 to %t70 origin "tests/flappy_bird.tuzo":175:21
+    %v381 = field.address %v380, 336 origin "tests/flappy_bird.tuzo":175:21
+    %v382 = load %v381 origin "tests/flappy_bird.tuzo":175:21
+    %v383 = ptr.cast %v382 to %t94 origin "tests/flappy_bird.tuzo":175:21
+    %v384 = call.indirect %v383(%v370, %v375) origin "tests/flappy_bird.tuzo":175:21
+    store %v278, %v384 origin "tests/flappy_bird.tuzo":175:21
+    jump ^b23 origin "tests/flappy_bird.tuzo":175:21
+  }
+  block ^b22 origin "tests/flappy_bird.tuzo":175:21 synthetic {
+    store %v278, %v371 origin "tests/flappy_bird.tuzo":175:21
+    jump ^b23 origin "tests/flappy_bird.tuzo":175:21
+  }
+  block ^b23 origin "tests/flappy_bird.tuzo":175:21 synthetic {
+    %v385 = load %v278 origin "tests/flappy_bird.tuzo":175:21
+    %v386 = cmp.slt %v367, %v385 : %t8 origin "tests/flappy_bird.tuzo":175:13
+    store %v279, %v386 origin "tests/flappy_bird.tuzo":175:13
+    branch %v386, ^b25, ^b24 origin "tests/flappy_bird.tuzo":175:13
+  }
+  block ^b24 origin "tests/flappy_bird.tuzo":175:13 synthetic {
+    %v387 = load %v275 origin "tests/flappy_bird.tuzo":175:37
+    %v388 = load %v273 origin "tests/flappy_bird.tuzo":175:48
+    %v389 = field.address %v388, 7 origin "tests/flappy_bird.tuzo":175:48
+    %v390 = load %v389 origin "tests/flappy_bird.tuzo":175:48
+    %v391 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":175:47
+    %v392 = null.ptr %t31 origin "tests/flappy_bird.tuzo":175:47
+    %v393 = cmp.eq %v390, %v392 origin "tests/flappy_bird.tuzo":175:47
+    branch %v393, ^b27, ^b26 origin "tests/flappy_bird.tuzo":175:47
+  }
+  block ^b25 origin "tests/flappy_bird.tuzo":175:13 synthetic {
+    %v394 = load %v279 origin "tests/flappy_bird.tuzo":175:13
+    branch %v394, ^b32, ^b33 origin "tests/flappy_bird.tuzo":175:13
+  }
+  block ^b26 origin "tests/flappy_bird.tuzo":175:47 synthetic {
+    %v395 = global.address @g43 origin "tests/flappy_bird.tuzo":175:47
+    %v396 = load %v395 origin "tests/flappy_bird.tuzo":175:47
+    %v397 = field.address %v390, 0 origin "tests/flappy_bird.tuzo":175:47
+    %v398 = load %v397 origin "tests/flappy_bird.tuzo":175:47
+    %v399 = field.address %v398, 3 origin "tests/flappy_bird.tuzo":175:47
+    %v400 = load %v399 origin "tests/flappy_bird.tuzo":175:47
+    %v401 = ptr.cast %v400 to %t70 origin "tests/flappy_bird.tuzo":175:47
+    %v402 = field.address %v401, 336 origin "tests/flappy_bird.tuzo":175:47
+    %v403 = load %v402 origin "tests/flappy_bird.tuzo":175:47
+    %v404 = ptr.cast %v403 to %t94 origin "tests/flappy_bird.tuzo":175:47
+    %v405 = call.indirect %v404(%v390, %v396) origin "tests/flappy_bird.tuzo":175:47
+    store %v280, %v405 origin "tests/flappy_bird.tuzo":175:47
+    jump ^b28 origin "tests/flappy_bird.tuzo":175:47
+  }
+  block ^b27 origin "tests/flappy_bird.tuzo":175:47 synthetic {
+    store %v280, %v391 origin "tests/flappy_bird.tuzo":175:47
+    jump ^b28 origin "tests/flappy_bird.tuzo":175:47
+  }
+  block ^b28 origin "tests/flappy_bird.tuzo":175:47 synthetic {
+    %v406 = load %v280 origin "tests/flappy_bird.tuzo":175:47
+    %v407 = load %v273 origin "tests/flappy_bird.tuzo":175:63
+    %v408 = field.address %v407, 7 origin "tests/flappy_bird.tuzo":175:63
+    %v409 = load %v408 origin "tests/flappy_bird.tuzo":175:63
+    %v410 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":175:62
+    %v411 = null.ptr %t31 origin "tests/flappy_bird.tuzo":175:62
+    %v412 = cmp.eq %v409, %v411 origin "tests/flappy_bird.tuzo":175:62
+    branch %v412, ^b30, ^b29 origin "tests/flappy_bird.tuzo":175:62
+  }
+  block ^b29 origin "tests/flappy_bird.tuzo":175:62 synthetic {
+    %v413 = global.address @g45 origin "tests/flappy_bird.tuzo":175:62
+    %v414 = load %v413 origin "tests/flappy_bird.tuzo":175:62
+    %v415 = field.address %v409, 0 origin "tests/flappy_bird.tuzo":175:62
+    %v416 = load %v415 origin "tests/flappy_bird.tuzo":175:62
+    %v417 = field.address %v416, 3 origin "tests/flappy_bird.tuzo":175:62
+    %v418 = load %v417 origin "tests/flappy_bird.tuzo":175:62
+    %v419 = ptr.cast %v418 to %t70 origin "tests/flappy_bird.tuzo":175:62
+    %v420 = field.address %v419, 335 origin "tests/flappy_bird.tuzo":175:62
+    %v421 = load %v420 origin "tests/flappy_bird.tuzo":175:62
+    %v422 = ptr.cast %v421 to %t94 origin "tests/flappy_bird.tuzo":175:62
+    %v423 = call.indirect %v422(%v409, %v414) origin "tests/flappy_bird.tuzo":175:62
+    store %v281, %v423 origin "tests/flappy_bird.tuzo":175:62
+    jump ^b31 origin "tests/flappy_bird.tuzo":175:62
+  }
+  block ^b30 origin "tests/flappy_bird.tuzo":175:62 synthetic {
+    store %v281, %v410 origin "tests/flappy_bird.tuzo":175:62
+    jump ^b31 origin "tests/flappy_bird.tuzo":175:62
+  }
+  block ^b31 origin "tests/flappy_bird.tuzo":175:62 synthetic {
+    %v424 = load %v281 origin "tests/flappy_bird.tuzo":175:62
+    %v425 = add %v406, %v424 : %t8 origin "tests/flappy_bird.tuzo":175:47
+    %v426 = cmp.slt %v387, %v425 : %t8 origin "tests/flappy_bird.tuzo":175:37
+    %v427 = cmp.eq %v426, false origin "tests/flappy_bird.tuzo":175:37
+    store %v279, %v427 origin "tests/flappy_bird.tuzo":175:13
+    jump ^b25 origin "tests/flappy_bird.tuzo":175:13
+  }
+  block ^b32 origin "tests/flappy_bird.tuzo":175:9 synthetic {
+    %v428 = load %v273 origin "tests/flappy_bird.tuzo":176:13
+    %v429 = field.address %v428, 5 origin "tests/flappy_bird.tuzo":176:13
+    %v430 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":176:25
+    %v431 = int.convert %v430 to %t2 origin "tests/flappy_bird.tuzo":176:13
+    store %v429, %v431 origin "tests/flappy_bird.tuzo":176:13
+    return origin "tests/flappy_bird.tuzo":177:13
+  }
+  block ^b33 origin "tests/flappy_bird.tuzo":175:9 synthetic {
+    jump ^b34 origin "tests/flappy_bird.tuzo":175:9 synthetic
+  }
+  block ^b34 origin "tests/flappy_bird.tuzo":175:9 synthetic {
+    jump ^b35 origin "tests/flappy_bird.tuzo":173:5 synthetic
+  }
+  block ^b35 origin "tests/flappy_bird.tuzo":173:5 synthetic {
+    %v432 = load %v273 origin "tests/flappy_bird.tuzo":182:10
+    %v433 = field.address %v432, 7 origin "tests/flappy_bird.tuzo":182:10
+    %v434 = load %v433 origin "tests/flappy_bird.tuzo":182:10
+    %v435 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":182:9
+    %v436 = null.ptr %t31 origin "tests/flappy_bird.tuzo":182:9
+    %v437 = cmp.eq %v434, %v436 origin "tests/flappy_bird.tuzo":182:9
+    branch %v437, ^b37, ^b36 origin "tests/flappy_bird.tuzo":182:9
+  }
+  block ^b36 origin "tests/flappy_bird.tuzo":182:9 synthetic {
+    %v438 = global.address @g41 origin "tests/flappy_bird.tuzo":182:9
+    %v439 = load %v438 origin "tests/flappy_bird.tuzo":182:9
+    %v440 = field.address %v434, 0 origin "tests/flappy_bird.tuzo":182:9
+    %v441 = load %v440 origin "tests/flappy_bird.tuzo":182:9
+    %v442 = field.address %v441, 3 origin "tests/flappy_bird.tuzo":182:9
+    %v443 = load %v442 origin "tests/flappy_bird.tuzo":182:9
+    %v444 = ptr.cast %v443 to %t70 origin "tests/flappy_bird.tuzo":182:9
+    %v445 = field.address %v444, 343 origin "tests/flappy_bird.tuzo":182:9
+    %v446 = load %v445 origin "tests/flappy_bird.tuzo":182:9
+    %v447 = ptr.cast %v446 to %t94 origin "tests/flappy_bird.tuzo":182:9
+    %v448 = call.indirect %v447(%v434, %v439) origin "tests/flappy_bird.tuzo":182:9
+    store %v282, %v448 origin "tests/flappy_bird.tuzo":182:9
+    jump ^b38 origin "tests/flappy_bird.tuzo":182:9
+  }
+  block ^b37 origin "tests/flappy_bird.tuzo":182:9 synthetic {
+    store %v282, %v435 origin "tests/flappy_bird.tuzo":182:9
+    jump ^b38 origin "tests/flappy_bird.tuzo":182:9
+  }
+  block ^b38 origin "tests/flappy_bird.tuzo":182:9 synthetic {
+    %v449 = load %v282 origin "tests/flappy_bird.tuzo":182:9
+    %v450 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":182:22
+    %v451 = cmp.slt %v450, %v449 : %t8 origin "tests/flappy_bird.tuzo":182:9
+    %v452 = cmp.eq %v451, false origin "tests/flappy_bird.tuzo":182:9
+    branch %v452, ^b39, ^b40 origin "tests/flappy_bird.tuzo":182:9
+  }
+  block ^b39 origin "tests/flappy_bird.tuzo":182:5 synthetic {
+    %v453 = load %v273 origin "tests/flappy_bird.tuzo":183:10
+    %v454 = field.address %v453, 7 origin "tests/flappy_bird.tuzo":183:10
+    %v455 = load %v454 origin "tests/flappy_bird.tuzo":183:10
+    %v456 = null.ptr %t31 origin "tests/flappy_bird.tuzo":183:9
+    %v457 = cmp.eq %v455, %v456 origin "tests/flappy_bird.tuzo":183:9
+    branch %v457, ^b42, ^b41 origin "tests/flappy_bird.tuzo":183:9
+  }
+  block ^b40 origin "tests/flappy_bird.tuzo":182:5 synthetic {
+    jump ^b44 origin "tests/flappy_bird.tuzo":182:5 synthetic
+  }
+  block ^b41 origin "tests/flappy_bird.tuzo":183:9 synthetic {
+    %v458 = global.address @g31 origin "tests/flappy_bird.tuzo":183:9
+    %v459 = load %v458 origin "tests/flappy_bird.tuzo":183:9
+    %v460 = load %v273 origin "tests/flappy_bird.tuzo":183:31
+    %v461 = field.address %v460, 2 origin "tests/flappy_bird.tuzo":183:31
+    %v462 = load %v461 origin "tests/flappy_bird.tuzo":183:31
+    %v463 = load %v273 origin "tests/flappy_bird.tuzo":183:45
+    %v464 = field.address %v463, 3 origin "tests/flappy_bird.tuzo":183:45
+    %v465 = load %v464 origin "tests/flappy_bird.tuzo":183:45
+    %v466 = field.address %v455, 0 origin "tests/flappy_bird.tuzo":183:9
+    %v467 = load %v466 origin "tests/flappy_bird.tuzo":183:9
+    %v468 = field.address %v467, 3 origin "tests/flappy_bird.tuzo":183:9
+    %v469 = load %v468 origin "tests/flappy_bird.tuzo":183:9
+    %v470 = ptr.cast %v469 to %t70 origin "tests/flappy_bird.tuzo":183:9
+    %v471 = field.address %v470, 341 origin "tests/flappy_bird.tuzo":183:9
+    %v472 = load %v471 origin "tests/flappy_bird.tuzo":183:9
+    %v473 = ptr.cast %v472 to %t90 origin "tests/flappy_bird.tuzo":183:9
+    call.indirect %v473(%v455, %v459, %v462, %v465) origin "tests/flappy_bird.tuzo":183:9
+    jump ^b43 origin "tests/flappy_bird.tuzo":183:9
+  }
+  block ^b42 origin "tests/flappy_bird.tuzo":183:9 synthetic {
+    jump ^b43 origin "tests/flappy_bird.tuzo":183:9
+  }
+  block ^b43 origin "tests/flappy_bird.tuzo":183:9 synthetic {
+    %v474 = load %v273 origin "tests/flappy_bird.tuzo":184:9
+    %v475 = field.address %v474, 4 origin "tests/flappy_bird.tuzo":184:9
+    %v476 = load %v475 origin "tests/flappy_bird.tuzo":184:9
+    %v477 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":184:9
+    %v478 = add %v476, %v477 : %t8 origin "tests/flappy_bird.tuzo":184:9
+    store %v475, %v478 origin "tests/flappy_bird.tuzo":184:9
+    jump ^b44 origin "tests/flappy_bird.tuzo":182:5 synthetic
+  }
+  block ^b44 origin "tests/flappy_bird.tuzo":182:5 synthetic {
+    return origin "tests/flappy_bird.tuzo":157:16
+  }
+}
+
+function @f14 "T_FlappyEngine$IM_renderWithScoreBlock$A_1" weak (%v479: %t33, %v480: %t22, %v481: %t34) -> %t0 origin "tests/flappy_bird.tuzo":188:1 debug_name "-[FlappyEngine renderWithScoreBlock:]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":188:55 {
+    %v482 = alloca %t33 origin "tests/flappy_bird.tuzo":188:1
+    %v483 = alloca %t8 origin "tests/flappy_bird.tuzo":196:5
+    %v484 = alloca %t8 origin "tests/flappy_bird.tuzo":197:5
+    %v485 = alloca %t8 origin "tests/flappy_bird.tuzo":197:17
+    %v486 = alloca %t8 origin "tests/flappy_bird.tuzo":198:5
+    %v487 = alloca %t8 origin "tests/flappy_bird.tuzo":198:17
+    %v488 = alloca %t8 origin "tests/flappy_bird.tuzo":199:5
+    %v489 = alloca %t8 origin "tests/flappy_bird.tuzo":199:16
+    %v490 = alloca %t8 origin "tests/flappy_bird.tuzo":200:5
+    %v491 = alloca %t8 origin "tests/flappy_bird.tuzo":200:16
+    %v492 = alloca %t8 origin "tests/flappy_bird.tuzo":202:10
+    %v493 = alloca %t8 origin "tests/flappy_bird.tuzo":203:14
+    %v494 = alloca %t8 origin "tests/flappy_bird.tuzo":221:5
+    %v495 = alloca %t2 origin "tests/flappy_bird.tuzo":204:17
+    %v496 = alloca %t2 origin "tests/flappy_bird.tuzo":204:17
+    %v497 = alloca %t2 origin "tests/flappy_bird.tuzo":204:17
+    %v498 = alloca %t2 origin "tests/flappy_bird.tuzo":206:24
+    %v499 = alloca %t2 origin "tests/flappy_bird.tuzo":209:21
+    store %v482, %v479 origin "tests/flappy_bird.tuzo":188:1
+    %v500 = global.address @g46 origin "tests/flappy_bird.tuzo":190:12
+    %v501 = call @f23(%v500) origin "tests/flappy_bird.tuzo":190:5
+    %v502 = global.address @g22 origin "tests/flappy_bird.tuzo":192:12
+    %v503 = call @f23(%v502) origin "tests/flappy_bird.tuzo":192:5
+    %v504 = global.address @g47 origin "tests/flappy_bird.tuzo":193:12
+    %v505 = call @f23(%v504) origin "tests/flappy_bird.tuzo":193:5
+    %v506 = global.address @g22 origin "tests/flappy_bird.tuzo":194:12
+    %v507 = call @f23(%v506) origin "tests/flappy_bird.tuzo":194:5
+    %v508 = int.const %t8, 6 origin "tests/flappy_bird.tuzo":196:17
+    store %v483, %v508 origin "tests/flappy_bird.tuzo":196:17
+    %v509 = load %v482 origin "tests/flappy_bird.tuzo":197:18
+    %v510 = field.address %v509, 6 origin "tests/flappy_bird.tuzo":197:18
+    %v511 = load %v510 origin "tests/flappy_bird.tuzo":197:18
+    %v512 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":197:17
+    %v513 = null.ptr %t27 origin "tests/flappy_bird.tuzo":197:17
+    %v514 = cmp.eq %v511, %v513 origin "tests/flappy_bird.tuzo":197:17
+    branch %v514, ^b2, ^b1 origin "tests/flappy_bird.tuzo":197:17
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":197:17 synthetic {
+    %v515 = global.address @g39 origin "tests/flappy_bird.tuzo":197:17
+    %v516 = load %v515 origin "tests/flappy_bird.tuzo":197:17
+    %v517 = field.address %v511, 0 origin "tests/flappy_bird.tuzo":197:17
+    %v518 = load %v517 origin "tests/flappy_bird.tuzo":197:17
+    %v519 = field.address %v518, 3 origin "tests/flappy_bird.tuzo":197:17
+    %v520 = load %v519 origin "tests/flappy_bird.tuzo":197:17
+    %v521 = ptr.cast %v520 to %t70 origin "tests/flappy_bird.tuzo":197:17
+    %v522 = field.address %v521, 344 origin "tests/flappy_bird.tuzo":197:17
+    %v523 = load %v522 origin "tests/flappy_bird.tuzo":197:17
+    %v524 = ptr.cast %v523 to %t93 origin "tests/flappy_bird.tuzo":197:17
+    %v525 = call.indirect %v524(%v511, %v516) origin "tests/flappy_bird.tuzo":197:17
+    store %v485, %v525 origin "tests/flappy_bird.tuzo":197:17
+    jump ^b3 origin "tests/flappy_bird.tuzo":197:17
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":197:17 synthetic {
+    store %v485, %v512 origin "tests/flappy_bird.tuzo":197:17
+    jump ^b3 origin "tests/flappy_bird.tuzo":197:17
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":197:17 synthetic {
+    %v526 = load %v485 origin "tests/flappy_bird.tuzo":197:17
+    store %v484, %v526 origin "tests/flappy_bird.tuzo":197:17
+    %v527 = load %v482 origin "tests/flappy_bird.tuzo":198:18
+    %v528 = field.address %v527, 7 origin "tests/flappy_bird.tuzo":198:18
+    %v529 = load %v528 origin "tests/flappy_bird.tuzo":198:18
+    %v530 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":198:17
+    %v531 = null.ptr %t31 origin "tests/flappy_bird.tuzo":198:17
+    %v532 = cmp.eq %v529, %v531 origin "tests/flappy_bird.tuzo":198:17
+    branch %v532, ^b5, ^b4 origin "tests/flappy_bird.tuzo":198:17
+  }
+  block ^b4 origin "tests/flappy_bird.tuzo":198:17 synthetic {
+    %v533 = global.address @g41 origin "tests/flappy_bird.tuzo":198:17
+    %v534 = load %v533 origin "tests/flappy_bird.tuzo":198:17
+    %v535 = field.address %v529, 0 origin "tests/flappy_bird.tuzo":198:17
+    %v536 = load %v535 origin "tests/flappy_bird.tuzo":198:17
+    %v537 = field.address %v536, 3 origin "tests/flappy_bird.tuzo":198:17
+    %v538 = load %v537 origin "tests/flappy_bird.tuzo":198:17
+    %v539 = ptr.cast %v538 to %t70 origin "tests/flappy_bird.tuzo":198:17
+    %v540 = field.address %v539, 343 origin "tests/flappy_bird.tuzo":198:17
+    %v541 = load %v540 origin "tests/flappy_bird.tuzo":198:17
+    %v542 = ptr.cast %v541 to %t94 origin "tests/flappy_bird.tuzo":198:17
+    %v543 = call.indirect %v542(%v529, %v534) origin "tests/flappy_bird.tuzo":198:17
+    store %v487, %v543 origin "tests/flappy_bird.tuzo":198:17
+    jump ^b6 origin "tests/flappy_bird.tuzo":198:17
+  }
+  block ^b5 origin "tests/flappy_bird.tuzo":198:17 synthetic {
+    store %v487, %v530 origin "tests/flappy_bird.tuzo":198:17
+    jump ^b6 origin "tests/flappy_bird.tuzo":198:17
+  }
+  block ^b6 origin "tests/flappy_bird.tuzo":198:17 synthetic {
+    %v544 = load %v487 origin "tests/flappy_bird.tuzo":198:17
+    store %v486, %v544 origin "tests/flappy_bird.tuzo":198:17
+    %v545 = load %v482 origin "tests/flappy_bird.tuzo":199:17
+    %v546 = field.address %v545, 7 origin "tests/flappy_bird.tuzo":199:17
+    %v547 = load %v546 origin "tests/flappy_bird.tuzo":199:17
+    %v548 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":199:16
+    %v549 = null.ptr %t31 origin "tests/flappy_bird.tuzo":199:16
+    %v550 = cmp.eq %v547, %v549 origin "tests/flappy_bird.tuzo":199:16
+    branch %v550, ^b8, ^b7 origin "tests/flappy_bird.tuzo":199:16
+  }
+  block ^b7 origin "tests/flappy_bird.tuzo":199:16 synthetic {
+    %v551 = global.address @g43 origin "tests/flappy_bird.tuzo":199:16
+    %v552 = load %v551 origin "tests/flappy_bird.tuzo":199:16
+    %v553 = field.address %v547, 0 origin "tests/flappy_bird.tuzo":199:16
+    %v554 = load %v553 origin "tests/flappy_bird.tuzo":199:16
+    %v555 = field.address %v554, 3 origin "tests/flappy_bird.tuzo":199:16
+    %v556 = load %v555 origin "tests/flappy_bird.tuzo":199:16
+    %v557 = ptr.cast %v556 to %t70 origin "tests/flappy_bird.tuzo":199:16
+    %v558 = field.address %v557, 336 origin "tests/flappy_bird.tuzo":199:16
+    %v559 = load %v558 origin "tests/flappy_bird.tuzo":199:16
+    %v560 = ptr.cast %v559 to %t94 origin "tests/flappy_bird.tuzo":199:16
+    %v561 = call.indirect %v560(%v547, %v552) origin "tests/flappy_bird.tuzo":199:16
+    store %v489, %v561 origin "tests/flappy_bird.tuzo":199:16
+    jump ^b9 origin "tests/flappy_bird.tuzo":199:16
+  }
+  block ^b8 origin "tests/flappy_bird.tuzo":199:16 synthetic {
+    store %v489, %v548 origin "tests/flappy_bird.tuzo":199:16
+    jump ^b9 origin "tests/flappy_bird.tuzo":199:16
+  }
+  block ^b9 origin "tests/flappy_bird.tuzo":199:16 synthetic {
+    %v562 = load %v489 origin "tests/flappy_bird.tuzo":199:16
+    store %v488, %v562 origin "tests/flappy_bird.tuzo":199:16
+    %v563 = load %v482 origin "tests/flappy_bird.tuzo":200:17
+    %v564 = field.address %v563, 7 origin "tests/flappy_bird.tuzo":200:17
+    %v565 = load %v564 origin "tests/flappy_bird.tuzo":200:17
+    %v566 = int.convert 0 to %t8 origin "tests/flappy_bird.tuzo":200:16
+    %v567 = null.ptr %t31 origin "tests/flappy_bird.tuzo":200:16
+    %v568 = cmp.eq %v565, %v567 origin "tests/flappy_bird.tuzo":200:16
+    branch %v568, ^b11, ^b10 origin "tests/flappy_bird.tuzo":200:16
+  }
+  block ^b10 origin "tests/flappy_bird.tuzo":200:16 synthetic {
+    %v569 = global.address @g45 origin "tests/flappy_bird.tuzo":200:16
+    %v570 = load %v569 origin "tests/flappy_bird.tuzo":200:16
+    %v571 = field.address %v565, 0 origin "tests/flappy_bird.tuzo":200:16
+    %v572 = load %v571 origin "tests/flappy_bird.tuzo":200:16
+    %v573 = field.address %v572, 3 origin "tests/flappy_bird.tuzo":200:16
+    %v574 = load %v573 origin "tests/flappy_bird.tuzo":200:16
+    %v575 = ptr.cast %v574 to %t70 origin "tests/flappy_bird.tuzo":200:16
+    %v576 = field.address %v575, 335 origin "tests/flappy_bird.tuzo":200:16
+    %v577 = load %v576 origin "tests/flappy_bird.tuzo":200:16
+    %v578 = ptr.cast %v577 to %t94 origin "tests/flappy_bird.tuzo":200:16
+    %v579 = call.indirect %v578(%v565, %v570) origin "tests/flappy_bird.tuzo":200:16
+    store %v491, %v579 origin "tests/flappy_bird.tuzo":200:16
+    jump ^b12 origin "tests/flappy_bird.tuzo":200:16
+  }
+  block ^b11 origin "tests/flappy_bird.tuzo":200:16 synthetic {
+    store %v491, %v566 origin "tests/flappy_bird.tuzo":200:16
+    jump ^b12 origin "tests/flappy_bird.tuzo":200:16
+  }
+  block ^b12 origin "tests/flappy_bird.tuzo":200:16 synthetic {
+    %v580 = load %v491 origin "tests/flappy_bird.tuzo":200:16
+    store %v490, %v580 origin "tests/flappy_bird.tuzo":200:16
+    %v581 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":202:18
+    store %v492, %v581 origin "tests/flappy_bird.tuzo":202:18
+    jump ^b13 origin "tests/flappy_bird.tuzo":202:5
+  }
+  block ^b13 origin "tests/flappy_bird.tuzo":202:5 synthetic {
+    %v582 = load %v492 origin "tests/flappy_bird.tuzo":202:21
+    %v583 = load %v482 origin "tests/flappy_bird.tuzo":202:25
+    %v584 = field.address %v583, 3 origin "tests/flappy_bird.tuzo":202:25
+    %v585 = load %v584 origin "tests/flappy_bird.tuzo":202:25
+    %v586 = cmp.slt %v582, %v585 : %t8 origin "tests/flappy_bird.tuzo":202:21
+    branch %v586, ^b14, ^b16 origin "tests/flappy_bird.tuzo":202:5
+  }
+  block ^b14 origin "tests/flappy_bird.tuzo":202:5 synthetic {
+    %v587 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":203:22
+    store %v493, %v587 origin "tests/flappy_bird.tuzo":203:22
+    jump ^b17 origin "tests/flappy_bird.tuzo":203:9
+  }
+  block ^b15 origin "tests/flappy_bird.tuzo":202:5 synthetic {
+    %v588 = load %v492 origin "tests/flappy_bird.tuzo":202:34
+    %v589 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":202:34
+    %v590 = add %v588, %v589 : %t8 origin "tests/flappy_bird.tuzo":202:34
+    store %v492, %v590 origin "tests/flappy_bird.tuzo":202:34
+    jump ^b13 origin "tests/flappy_bird.tuzo":202:5
+  }
+  block ^b16 origin "tests/flappy_bird.tuzo":202:5 synthetic {
+    %v591 = load %v482 origin "tests/flappy_bird.tuzo":221:37
+    %v592 = field.address %v591, 4 origin "tests/flappy_bird.tuzo":221:37
+    %v593 = load %v592 origin "tests/flappy_bird.tuzo":221:37
+    %v594 = call.block %v481(%v593) origin "tests/flappy_bird.tuzo":221:26
+    store %v494, %v594 origin "tests/flappy_bird.tuzo":221:26
+    %v595 = global.address @g53 origin "tests/flappy_bird.tuzo":222:12
+    %v596 = load %v494 origin "tests/flappy_bird.tuzo":222:72
+    %v597 = call @f23(%v595, %v596) origin "tests/flappy_bird.tuzo":222:5
+    %v598 = global.address @g22 origin "tests/flappy_bird.tuzo":223:12
+    %v599 = call @f23(%v598) origin "tests/flappy_bird.tuzo":223:5
+    return origin "tests/flappy_bird.tuzo":188:55
+  }
+  block ^b17 origin "tests/flappy_bird.tuzo":203:9 synthetic {
+    %v600 = load %v493 origin "tests/flappy_bird.tuzo":203:25
+    %v601 = load %v482 origin "tests/flappy_bird.tuzo":203:29
+    %v602 = field.address %v601, 2 origin "tests/flappy_bird.tuzo":203:29
+    %v603 = load %v602 origin "tests/flappy_bird.tuzo":203:29
+    %v604 = cmp.slt %v600, %v603 : %t8 origin "tests/flappy_bird.tuzo":203:25
+    branch %v604, ^b18, ^b20 origin "tests/flappy_bird.tuzo":203:9
+  }
+  block ^b18 origin "tests/flappy_bird.tuzo":203:9 synthetic {
+    %v605 = load %v492 origin "tests/flappy_bird.tuzo":204:17
+    %v606 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":204:22
+    %v607 = cmp.eq %v605, %v606 : %t8 origin "tests/flappy_bird.tuzo":204:17
+    store %v495, %v607 origin "tests/flappy_bird.tuzo":204:17
+    branch %v607, ^b22, ^b21 origin "tests/flappy_bird.tuzo":204:17
+  }
+  block ^b19 origin "tests/flappy_bird.tuzo":203:9 synthetic {
+    %v608 = load %v493 origin "tests/flappy_bird.tuzo":203:37
+    %v609 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":203:37
+    %v610 = add %v608, %v609 : %t8 origin "tests/flappy_bird.tuzo":203:37
+    store %v493, %v610 origin "tests/flappy_bird.tuzo":203:37
+    jump ^b17 origin "tests/flappy_bird.tuzo":203:9
+  }
+  block ^b20 origin "tests/flappy_bird.tuzo":203:9 synthetic {
+    %v611 = global.address @g52 origin "tests/flappy_bird.tuzo":218:16
+    %v612 = call @f23(%v611) origin "tests/flappy_bird.tuzo":218:9
+    jump ^b15 origin "tests/flappy_bird.tuzo":202:5
+  }
+  block ^b21 origin "tests/flappy_bird.tuzo":204:17 synthetic {
+    %v613 = load %v492 origin "tests/flappy_bird.tuzo":204:27
+    %v614 = load %v482 origin "tests/flappy_bird.tuzo":204:32
+    %v615 = field.address %v614, 3 origin "tests/flappy_bird.tuzo":204:32
+    %v616 = load %v615 origin "tests/flappy_bird.tuzo":204:32
+    %v617 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":204:42
+    %v618 = sub %v616, %v617 : %t8 origin "tests/flappy_bird.tuzo":204:32
+    %v619 = cmp.eq %v613, %v618 : %t8 origin "tests/flappy_bird.tuzo":204:27
+    store %v495, %v619 origin "tests/flappy_bird.tuzo":204:17
+    jump ^b22 origin "tests/flappy_bird.tuzo":204:17
+  }
+  block ^b22 origin "tests/flappy_bird.tuzo":204:17 synthetic {
+    %v620 = load %v495 origin "tests/flappy_bird.tuzo":204:17
+    store %v496, %v620 origin "tests/flappy_bird.tuzo":204:17
+    branch %v620, ^b24, ^b23 origin "tests/flappy_bird.tuzo":204:17
+  }
+  block ^b23 origin "tests/flappy_bird.tuzo":204:17 synthetic {
+    %v621 = load %v493 origin "tests/flappy_bird.tuzo":204:47
+    %v622 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":204:52
+    %v623 = cmp.eq %v621, %v622 : %t8 origin "tests/flappy_bird.tuzo":204:47
+    store %v496, %v623 origin "tests/flappy_bird.tuzo":204:17
+    jump ^b24 origin "tests/flappy_bird.tuzo":204:17
+  }
+  block ^b24 origin "tests/flappy_bird.tuzo":204:17 synthetic {
+    %v624 = load %v496 origin "tests/flappy_bird.tuzo":204:17
+    store %v497, %v624 origin "tests/flappy_bird.tuzo":204:17
+    branch %v624, ^b26, ^b25 origin "tests/flappy_bird.tuzo":204:17
+  }
+  block ^b25 origin "tests/flappy_bird.tuzo":204:17 synthetic {
+    %v625 = load %v493 origin "tests/flappy_bird.tuzo":204:57
+    %v626 = load %v482 origin "tests/flappy_bird.tuzo":204:62
+    %v627 = field.address %v626, 2 origin "tests/flappy_bird.tuzo":204:62
+    %v628 = load %v627 origin "tests/flappy_bird.tuzo":204:62
+    %v629 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":204:71
+    %v630 = sub %v628, %v629 : %t8 origin "tests/flappy_bird.tuzo":204:62
+    %v631 = cmp.eq %v625, %v630 : %t8 origin "tests/flappy_bird.tuzo":204:57
+    store %v497, %v631 origin "tests/flappy_bird.tuzo":204:17
+    jump ^b26 origin "tests/flappy_bird.tuzo":204:17
+  }
+  block ^b26 origin "tests/flappy_bird.tuzo":204:17 synthetic {
+    %v632 = load %v497 origin "tests/flappy_bird.tuzo":204:17
+    branch %v632, ^b27, ^b28 origin "tests/flappy_bird.tuzo":204:17
+  }
+  block ^b27 origin "tests/flappy_bird.tuzo":204:13 synthetic {
+    %v633 = global.address @g48 origin "tests/flappy_bird.tuzo":205:24
+    %v634 = call @f23(%v633) origin "tests/flappy_bird.tuzo":205:17
+    jump ^b42 origin "tests/flappy_bird.tuzo":204:13 synthetic
+  }
+  block ^b28 origin "tests/flappy_bird.tuzo":204:13 synthetic {
+    %v635 = load %v492 origin "tests/flappy_bird.tuzo":206:24
+    %v636 = load %v484 origin "tests/flappy_bird.tuzo":206:29
+    %v637 = cmp.eq %v635, %v636 : %t8 origin "tests/flappy_bird.tuzo":206:24
+    store %v498, %v637 origin "tests/flappy_bird.tuzo":206:24
+    branch %v637, ^b29, ^b30 origin "tests/flappy_bird.tuzo":206:24
+  }
+  block ^b29 origin "tests/flappy_bird.tuzo":206:24 synthetic {
+    %v638 = load %v493 origin "tests/flappy_bird.tuzo":206:38
+    %v639 = load %v483 origin "tests/flappy_bird.tuzo":206:43
+    %v640 = cmp.eq %v638, %v639 : %t8 origin "tests/flappy_bird.tuzo":206:38
+    store %v498, %v640 origin "tests/flappy_bird.tuzo":206:24
+    jump ^b30 origin "tests/flappy_bird.tuzo":206:24
+  }
+  block ^b30 origin "tests/flappy_bird.tuzo":206:24 synthetic {
+    %v641 = load %v498 origin "tests/flappy_bird.tuzo":206:24
+    branch %v641, ^b31, ^b32 origin "tests/flappy_bird.tuzo":206:24
+  }
+  block ^b31 origin "tests/flappy_bird.tuzo":206:20 synthetic {
+    %v642 = global.address @g49 origin "tests/flappy_bird.tuzo":207:24
+    %v643 = call @f23(%v642) origin "tests/flappy_bird.tuzo":207:17
+    jump ^b41 origin "tests/flappy_bird.tuzo":206:20 synthetic
+  }
+  block ^b32 origin "tests/flappy_bird.tuzo":206:20 synthetic {
+    %v644 = load %v493 origin "tests/flappy_bird.tuzo":208:24
+    %v645 = load %v486 origin "tests/flappy_bird.tuzo":208:29
+    %v646 = cmp.eq %v644, %v645 : %t8 origin "tests/flappy_bird.tuzo":208:24
+    branch %v646, ^b33, ^b34 origin "tests/flappy_bird.tuzo":208:24
+  }
+  block ^b33 origin "tests/flappy_bird.tuzo":208:20 synthetic {
+    %v647 = load %v492 origin "tests/flappy_bird.tuzo":209:21
+    %v648 = load %v488 origin "tests/flappy_bird.tuzo":209:25
+    %v649 = cmp.slt %v647, %v648 : %t8 origin "tests/flappy_bird.tuzo":209:21
+    store %v499, %v649 origin "tests/flappy_bird.tuzo":209:21
+    branch %v649, ^b36, ^b35 origin "tests/flappy_bird.tuzo":209:21
+  }
+  block ^b34 origin "tests/flappy_bird.tuzo":208:20 synthetic {
+    %v650 = global.address @g51 origin "tests/flappy_bird.tuzo":215:24
+    %v651 = call @f23(%v650) origin "tests/flappy_bird.tuzo":215:17
+    jump ^b40 origin "tests/flappy_bird.tuzo":208:20 synthetic
+  }
+  block ^b35 origin "tests/flappy_bird.tuzo":209:21 synthetic {
+    %v652 = load %v492 origin "tests/flappy_bird.tuzo":209:33
+    %v653 = load %v488 origin "tests/flappy_bird.tuzo":209:39
+    %v654 = load %v490 origin "tests/flappy_bird.tuzo":209:46
+    %v655 = add %v653, %v654 : %t8 origin "tests/flappy_bird.tuzo":209:39
+    %v656 = cmp.slt %v652, %v655 : %t8 origin "tests/flappy_bird.tuzo":209:33
+    %v657 = cmp.eq %v656, false origin "tests/flappy_bird.tuzo":209:33
+    store %v499, %v657 origin "tests/flappy_bird.tuzo":209:21
+    jump ^b36 origin "tests/flappy_bird.tuzo":209:21
+  }
+  block ^b36 origin "tests/flappy_bird.tuzo":209:21 synthetic {
+    %v658 = load %v499 origin "tests/flappy_bird.tuzo":209:21
+    branch %v658, ^b37, ^b38 origin "tests/flappy_bird.tuzo":209:21
+  }
+  block ^b37 origin "tests/flappy_bird.tuzo":209:17 synthetic {
+    %v659 = global.address @g50 origin "tests/flappy_bird.tuzo":210:28
+    %v660 = call @f23(%v659) origin "tests/flappy_bird.tuzo":210:21
+    jump ^b39 origin "tests/flappy_bird.tuzo":209:17 synthetic
+  }
+  block ^b38 origin "tests/flappy_bird.tuzo":209:17 synthetic {
+    %v661 = global.address @g51 origin "tests/flappy_bird.tuzo":212:28
+    %v662 = call @f23(%v661) origin "tests/flappy_bird.tuzo":212:21
+    jump ^b39 origin "tests/flappy_bird.tuzo":209:17 synthetic
+  }
+  block ^b39 origin "tests/flappy_bird.tuzo":209:17 synthetic {
+    jump ^b40 origin "tests/flappy_bird.tuzo":208:20 synthetic
+  }
+  block ^b40 origin "tests/flappy_bird.tuzo":208:20 synthetic {
+    jump ^b41 origin "tests/flappy_bird.tuzo":206:20 synthetic
+  }
+  block ^b41 origin "tests/flappy_bird.tuzo":206:20 synthetic {
+    jump ^b42 origin "tests/flappy_bird.tuzo":204:13 synthetic
+  }
+  block ^b42 origin "tests/flappy_bird.tuzo":204:13 synthetic {
+    jump ^b19 origin "tests/flappy_bird.tuzo":203:9
+  }
+}
+
+function @f15 "T_FlappyEngine$IM_dealloc$A_0" weak (%v663: %t33, %v664: %t22) -> %t0 origin "tests/flappy_bird.tuzo":226:1 debug_name "-[FlappyEngine dealloc]" {
+  block ^b0 origin "tests/flappy_bird.tuzo":226:17 {
+    %v665 = alloca %t33 origin "tests/flappy_bird.tuzo":226:1
+    store %v665, %v663 origin "tests/flappy_bird.tuzo":226:1
+    %v666 = load %v665 origin "tests/flappy_bird.tuzo":227:9
+    %v667 = field.address %v666, 6 origin "tests/flappy_bird.tuzo":227:9
+    %v668 = load %v667 origin "tests/flappy_bird.tuzo":227:9
+    %v669 = null.ptr %t27 origin "tests/flappy_bird.tuzo":227:9
+    %v670 = cmp.eq %v668, %v669 origin "tests/flappy_bird.tuzo":227:9
+    %v671 = cmp.eq %v670, false origin "tests/flappy_bird.tuzo":227:9
+    branch %v671, ^b1, ^b2 origin "tests/flappy_bird.tuzo":227:9
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":227:5 synthetic {
+    %v672 = load %v665 origin "tests/flappy_bird.tuzo":227:33
+    %v673 = field.address %v672, 6 origin "tests/flappy_bird.tuzo":227:33
+    %v674 = load %v673 origin "tests/flappy_bird.tuzo":227:33
+    %v675 = ptr.cast %v674 to %t29 origin "tests/flappy_bird.tuzo":227:33
+    %v676 = null.ptr %t29 origin "tests/flappy_bird.tuzo":227:16
+    %v677 = cmp.eq %v675, %v676 origin "tests/flappy_bird.tuzo":227:16
+    branch %v677, ^b4, ^b3 origin "tests/flappy_bird.tuzo":227:16
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":227:5 synthetic {
+    jump ^b6 origin "tests/flappy_bird.tuzo":227:5 synthetic
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":227:16 synthetic {
+    %v678 = global.address @g25 origin "tests/flappy_bird.tuzo":227:16
+    %v679 = load %v678 origin "tests/flappy_bird.tuzo":227:16
+    %v680 = field.address %v675, 0 origin "tests/flappy_bird.tuzo":227:16
+    %v681 = load %v680 origin "tests/flappy_bird.tuzo":227:16
+    %v682 = field.address %v681, 3 origin "tests/flappy_bird.tuzo":227:16
+    %v683 = load %v682 origin "tests/flappy_bird.tuzo":227:16
+    %v684 = ptr.cast %v683 to %t70 origin "tests/flappy_bird.tuzo":227:16
+    %v685 = field.address %v684, 232 origin "tests/flappy_bird.tuzo":227:16
+    %v686 = load %v685 origin "tests/flappy_bird.tuzo":227:16
+    %v687 = ptr.cast %v686 to %t85 origin "tests/flappy_bird.tuzo":227:16
+    call.indirect %v687(%v675, %v679) origin "tests/flappy_bird.tuzo":227:16
+    jump ^b5 origin "tests/flappy_bird.tuzo":227:16
+  }
+  block ^b4 origin "tests/flappy_bird.tuzo":227:16 synthetic {
+    jump ^b5 origin "tests/flappy_bird.tuzo":227:16
+  }
+  block ^b5 origin "tests/flappy_bird.tuzo":227:16 synthetic {
+    jump ^b6 origin "tests/flappy_bird.tuzo":227:5 synthetic
+  }
+  block ^b6 origin "tests/flappy_bird.tuzo":227:5 synthetic {
+    %v688 = load %v665 origin "tests/flappy_bird.tuzo":228:9
+    %v689 = field.address %v688, 7 origin "tests/flappy_bird.tuzo":228:9
+    %v690 = load %v689 origin "tests/flappy_bird.tuzo":228:9
+    %v691 = null.ptr %t31 origin "tests/flappy_bird.tuzo":228:9
+    %v692 = cmp.eq %v690, %v691 origin "tests/flappy_bird.tuzo":228:9
+    %v693 = cmp.eq %v692, false origin "tests/flappy_bird.tuzo":228:9
+    branch %v693, ^b7, ^b8 origin "tests/flappy_bird.tuzo":228:9
+  }
+  block ^b7 origin "tests/flappy_bird.tuzo":228:5 synthetic {
+    %v694 = load %v665 origin "tests/flappy_bird.tuzo":228:33
+    %v695 = field.address %v694, 7 origin "tests/flappy_bird.tuzo":228:33
+    %v696 = load %v695 origin "tests/flappy_bird.tuzo":228:33
+    %v697 = ptr.cast %v696 to %t29 origin "tests/flappy_bird.tuzo":228:33
+    %v698 = null.ptr %t29 origin "tests/flappy_bird.tuzo":228:16
+    %v699 = cmp.eq %v697, %v698 origin "tests/flappy_bird.tuzo":228:16
+    branch %v699, ^b10, ^b9 origin "tests/flappy_bird.tuzo":228:16
+  }
+  block ^b8 origin "tests/flappy_bird.tuzo":228:5 synthetic {
+    jump ^b12 origin "tests/flappy_bird.tuzo":228:5 synthetic
+  }
+  block ^b9 origin "tests/flappy_bird.tuzo":228:16 synthetic {
+    %v700 = global.address @g25 origin "tests/flappy_bird.tuzo":228:16
+    %v701 = load %v700 origin "tests/flappy_bird.tuzo":228:16
+    %v702 = field.address %v697, 0 origin "tests/flappy_bird.tuzo":228:16
+    %v703 = load %v702 origin "tests/flappy_bird.tuzo":228:16
+    %v704 = field.address %v703, 3 origin "tests/flappy_bird.tuzo":228:16
+    %v705 = load %v704 origin "tests/flappy_bird.tuzo":228:16
+    %v706 = ptr.cast %v705 to %t70 origin "tests/flappy_bird.tuzo":228:16
+    %v707 = field.address %v706, 232 origin "tests/flappy_bird.tuzo":228:16
+    %v708 = load %v707 origin "tests/flappy_bird.tuzo":228:16
+    %v709 = ptr.cast %v708 to %t85 origin "tests/flappy_bird.tuzo":228:16
+    call.indirect %v709(%v697, %v701) origin "tests/flappy_bird.tuzo":228:16
+    jump ^b11 origin "tests/flappy_bird.tuzo":228:16
+  }
+  block ^b10 origin "tests/flappy_bird.tuzo":228:16 synthetic {
+    jump ^b11 origin "tests/flappy_bird.tuzo":228:16
+  }
+  block ^b11 origin "tests/flappy_bird.tuzo":228:16 synthetic {
+    jump ^b12 origin "tests/flappy_bird.tuzo":228:5 synthetic
+  }
+  block ^b12 origin "tests/flappy_bird.tuzo":228:5 synthetic {
+    %v710 = load %v665 origin "tests/flappy_bird.tuzo":229:5
+    %v711 = ptr.cast %v710 to %t29 origin "tests/flappy_bird.tuzo":229:5
+    %v712 = global.address @g55 origin "tests/flappy_bird.tuzo":229:5
+    %v713 = load %v712 origin "tests/flappy_bird.tuzo":229:5
+    call @f41(%v711, %v713) origin "tests/flappy_bird.tuzo":229:5
+    return origin "tests/flappy_bird.tuzo":226:17
+  }
+}
+
+function @f16 "disableRawMode" internal () -> %t0 origin "tests/flappy_bird.tuzo":15:1 {
+  block ^b0 origin "tests/flappy_bird.tuzo":15:30 {
+    %v714 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":16:15
+    %v715 = int.const %t8, 2 origin "tests/flappy_bird.tuzo":16:29
+    %v716 = global.address @g0 origin "tests/flappy_bird.tuzo":16:41
+    %v717 = call @f22(%v714, %v715, %v716) origin "tests/flappy_bird.tuzo":16:5
+    %v718 = global.address @g1 origin "tests/flappy_bird.tuzo":17:12
+    %v719 = call @f23(%v718) origin "tests/flappy_bird.tuzo":17:5
+    %v720 = global.address @g2 origin "tests/flappy_bird.tuzo":18:12
+    %v721 = load %v720 origin "tests/flappy_bird.tuzo":18:12
+    %v722 = call @f24(%v721) origin "tests/flappy_bird.tuzo":18:5
+    return origin "tests/flappy_bird.tuzo":15:30 synthetic
+  }
+}
+
+function @f17 "enableRawMode" internal () -> %t0 origin "tests/flappy_bird.tuzo":21:1 {
+  block ^b0 origin "tests/flappy_bird.tuzo":21:29 {
+    %v723 = alloca %t38 origin "tests/flappy_bird.tuzo":25:5
+    %v724 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":22:15
+    %v725 = global.address @g0 origin "tests/flappy_bird.tuzo":22:30
+    %v726 = call @f25(%v724, %v725) origin "tests/flappy_bird.tuzo":22:5
+    %v727 = fn.address @f16 origin "tests/flappy_bird.tuzo":23:12
+    %v728 = call @f26(%v727) origin "tests/flappy_bird.tuzo":23:5
+    %v729 = global.address @g0 origin "tests/flappy_bird.tuzo":25:26
+    %v730 = load %v729 origin "tests/flappy_bird.tuzo":25:26
+    store %v723, %v730 origin "tests/flappy_bird.tuzo":25:26
+    %v731 = field.address %v723, 3 origin "tests/flappy_bird.tuzo":26:5
+    %v732 = load %v731 origin "tests/flappy_bird.tuzo":26:5
+    %v733 = int.const %t8, 8 origin "tests/flappy_bird.tuzo":26:22
+    %v734 = int.const %t8, 256 origin "tests/flappy_bird.tuzo":26:29
+    %v735 = or %v733, %v734 : %t8 origin "tests/flappy_bird.tuzo":26:22
+    %v736 = not %v735 : %t8 origin "tests/flappy_bird.tuzo":26:20
+    %v737 = int.convert %v736 to %t11 origin "tests/flappy_bird.tuzo":26:5
+    %v738 = and %v732, %v737 : %t11 origin "tests/flappy_bird.tuzo":26:5
+    store %v731, %v738 origin "tests/flappy_bird.tuzo":26:5
+    %v739 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":27:15
+    %v740 = int.const %t8, 2 origin "tests/flappy_bird.tuzo":27:29
+    %v741 = call @f22(%v739, %v740, %v723) origin "tests/flappy_bird.tuzo":27:5
+    %v742 = global.address @g3 origin "tests/flappy_bird.tuzo":28:12
+    %v743 = call @f23(%v742) origin "tests/flappy_bird.tuzo":28:5
+    %v744 = global.address @g2 origin "tests/flappy_bird.tuzo":29:12
+    %v745 = load %v744 origin "tests/flappy_bird.tuzo":29:12
+    %v746 = call @f24(%v745) origin "tests/flappy_bird.tuzo":29:5
+    return origin "tests/flappy_bird.tuzo":21:29 synthetic
+  }
+}
+
+function @f18 "kbhit" internal () -> %t8 origin "tests/flappy_bird.tuzo":32:1 {
+  block ^b0 origin "tests/flappy_bird.tuzo":32:20 {
+    %v747 = alloca %t54 origin "tests/flappy_bird.tuzo":33:5
+    %v748 = alloca %t59 origin "tests/flappy_bird.tuzo":34:5
+    %v749 = field.address %v747, 0 origin "tests/flappy_bird.tuzo":33:25
+    %v750 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":33:26
+    %v751 = int.convert %v750 to %t10 origin "tests/flappy_bird.tuzo":33:26
+    store %v749, %v751 origin "tests/flappy_bird.tuzo":33:25
+    %v752 = field.address %v747, 1 origin "tests/flappy_bird.tuzo":33:25
+    %v753 = int.const %t8, 150000 origin "tests/flappy_bird.tuzo":33:29
+    store %v752, %v753 origin "tests/flappy_bird.tuzo":33:25
+    %v754 = ptr.cast %v748 to %t42 origin "tests/flappy_bird.tuzo":35:5
+    %v755 = size.of %t59 to %t11 origin "tests/flappy_bird.tuzo":35:5
+    %v756 = int.convert 0 to %t17 origin "tests/flappy_bird.tuzo":35:5
+    call @f27(%v754, %v756, %v755, false) origin "tests/flappy_bird.tuzo":35:5
+    %v757 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":36:5
+    call @f28(%v757, %v748) origin "tests/flappy_bird.tuzo":36:5
+    %v758 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":37:19
+    %v759 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":37:34
+    %v760 = add %v758, %v759 : %t8 origin "tests/flappy_bird.tuzo":37:19
+    %v761 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":37:43
+    %v762 = null.ptr %t42 origin "tests/flappy_bird.tuzo":37:43
+    %v763 = ptr.cast %v762 to %t60 origin "tests/flappy_bird.tuzo":37:43
+    %v764 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":37:49
+    %v765 = null.ptr %t42 origin "tests/flappy_bird.tuzo":37:49
+    %v766 = ptr.cast %v765 to %t60 origin "tests/flappy_bird.tuzo":37:49
+    %v767 = call @f31(%v760, %v748, %v763, %v766, %v747) origin "tests/flappy_bird.tuzo":37:12
+    return %v767 origin "tests/flappy_bird.tuzo":37:5
+  }
+}
+
+function @f19 "main" () -> %t8 origin "tests/flappy_bird.tuzo":236:1 {
+  block ^b0 origin "tests/flappy_bird.tuzo":236:12 {
+    %v768 = alloca %t33 origin "tests/flappy_bird.tuzo":244:9
+    %v769 = alloca %t29 origin "tests/flappy_bird.tuzo":244:32
+    %v770 = alloca %t8 origin "tests/flappy_bird.tuzo":246:9
+    %v771 = alloca %t34 origin "tests/flappy_bird.tuzo":247:9
+    %v772 = alloca %t75 origin "tests/flappy_bird.tuzo":247:40
+    %v773 = alloca %t2 origin "tests/flappy_bird.tuzo":251:17
+    %v774 = alloca %t3 origin "tests/flappy_bird.tuzo":255:17
+    %v775 = call @f32() origin "tests/flappy_bird.tuzo":237:5 synthetic
+    %v776 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":238:20
+    %v777 = null.ptr %t42 origin "tests/flappy_bird.tuzo":238:20
+    %v778 = ptr.cast %v777 to %t56 origin "tests/flappy_bird.tuzo":238:20
+    %v779 = call @f35(%v778) origin "tests/flappy_bird.tuzo":238:15
+    %v780 = int.convert %v779 to %t9 origin "tests/flappy_bird.tuzo":238:15
+    call @f34(%v780) origin "tests/flappy_bird.tuzo":238:9
+    call @f17() origin "tests/flappy_bird.tuzo":239:9
+    %v781 = global.address @g4 origin "tests/flappy_bird.tuzo":242:16
+    %v782 = call @f23(%v781) origin "tests/flappy_bird.tuzo":242:9
+    %v783 = global.address @g5 origin "tests/flappy_bird.tuzo":244:33
+    %v784 = global.address @g7 origin "tests/flappy_bird.tuzo":244:33
+    %v785 = load %v784 origin "tests/flappy_bird.tuzo":244:33
+    %v786 = call @f36(%v783, %v785) origin "tests/flappy_bird.tuzo":244:33
+    %v787 = ptr.cast %v786 to %t33 origin "tests/flappy_bird.tuzo":244:33
+    %v788 = null.ptr %t29 origin "tests/flappy_bird.tuzo":244:32
+    %v789 = null.ptr %t33 origin "tests/flappy_bird.tuzo":244:32
+    %v790 = cmp.eq %v787, %v789 origin "tests/flappy_bird.tuzo":244:32
+    branch %v790, ^b2, ^b1 origin "tests/flappy_bird.tuzo":244:32
+  }
+  block ^b1 origin "tests/flappy_bird.tuzo":244:32 synthetic {
+    %v791 = global.address @g9 origin "tests/flappy_bird.tuzo":244:32
+    %v792 = load %v791 origin "tests/flappy_bird.tuzo":244:32
+    %v793 = int.const %t8, 32 origin "tests/flappy_bird.tuzo":244:68
+    %v794 = int.const %t8, 16 origin "tests/flappy_bird.tuzo":244:78
+    %v795 = field.address %v787, 0 origin "tests/flappy_bird.tuzo":244:32
+    %v796 = load %v795 origin "tests/flappy_bird.tuzo":244:32
+    %v797 = field.address %v796, 3 origin "tests/flappy_bird.tuzo":244:32
+    %v798 = load %v797 origin "tests/flappy_bird.tuzo":244:32
+    %v799 = ptr.cast %v798 to %t70 origin "tests/flappy_bird.tuzo":244:32
+    %v800 = field.address %v799, 337 origin "tests/flappy_bird.tuzo":244:32
+    %v801 = load %v800 origin "tests/flappy_bird.tuzo":244:32
+    %v802 = ptr.cast %v801 to %t72 origin "tests/flappy_bird.tuzo":244:32
+    %v803 = call.indirect %v802(%v787, %v792, %v793, %v794) origin "tests/flappy_bird.tuzo":244:32
+    store %v769, %v803 origin "tests/flappy_bird.tuzo":244:32
+    jump ^b3 origin "tests/flappy_bird.tuzo":244:32
+  }
+  block ^b2 origin "tests/flappy_bird.tuzo":244:32 synthetic {
+    store %v769, %v788 origin "tests/flappy_bird.tuzo":244:32
+    jump ^b3 origin "tests/flappy_bird.tuzo":244:32
+  }
+  block ^b3 origin "tests/flappy_bird.tuzo":244:32 synthetic {
+    %v804 = load %v769 origin "tests/flappy_bird.tuzo":244:32
+    %v805 = ptr.cast %v804 to %t33 origin "tests/flappy_bird.tuzo":244:32
+    arc.acquire %v805 origin "tests/flappy_bird.tuzo":244:9 synthetic
+    arc.slot.init %v768, %v805 origin "tests/flappy_bird.tuzo":244:9 synthetic
+    %v806 = int.const %t8, 100 origin "tests/flappy_bird.tuzo":246:26
+    store %v770, %v806 origin "tests/flappy_bird.tuzo":246:26
+    %v807 = load %v770 origin "tests/flappy_bird.tuzo":247:40
+    %v808 = global.address @g11 origin "tests/flappy_bird.tuzo":247:40
+    %v809 = ptr.cast %v808 to %t18 origin "tests/flappy_bird.tuzo":247:40
+    %v810 = field.address %v772, 0 origin "tests/flappy_bird.tuzo":247:40
+    store %v810, %v809 origin "tests/flappy_bird.tuzo":247:40
+    %v811 = field.address %v772, 1 origin "tests/flappy_bird.tuzo":247:40
+    store %v811, 0 origin "tests/flappy_bird.tuzo":247:40
+    %v812 = field.address %v772, 2 origin "tests/flappy_bird.tuzo":247:40
+    store %v812, 0 origin "tests/flappy_bird.tuzo":247:40
+    %v813 = fn.address @f37 origin "tests/flappy_bird.tuzo":247:40
+    %v814 = ptr.cast %v813 to %t18 origin "tests/flappy_bird.tuzo":247:40
+    %v815 = field.address %v772, 3 origin "tests/flappy_bird.tuzo":247:40
+    store %v815, %v814 origin "tests/flappy_bird.tuzo":247:40
+    %v816 = global.address @g10 origin "tests/flappy_bird.tuzo":247:40
+    %v817 = ptr.cast %v816 to %t18 origin "tests/flappy_bird.tuzo":247:40
+    %v818 = field.address %v772, 4 origin "tests/flappy_bird.tuzo":247:40
+    store %v818, %v817 origin "tests/flappy_bird.tuzo":247:40
+    %v819 = field.address %v772, 5 origin "tests/flappy_bird.tuzo":247:40
+    store %v819, %v807 origin "tests/flappy_bird.tuzo":247:40
+    %v820 = ptr.cast %v772 to %t34 origin "tests/flappy_bird.tuzo":247:40
+    store %v771, %v820 origin "tests/flappy_bird.tuzo":247:40
+    jump ^b4 origin "tests/flappy_bird.tuzo":251:9
+  }
+  block ^b4 origin "tests/flappy_bird.tuzo":251:9 synthetic {
+    %v821 = load %v768 origin "tests/flappy_bird.tuzo":251:18
+    %v822 = null.ptr %t33 origin "tests/flappy_bird.tuzo":251:17
+    %v823 = cmp.eq %v821, %v822 origin "tests/flappy_bird.tuzo":251:17
+    branch %v823, ^b24, ^b23 origin "tests/flappy_bird.tuzo":251:17
+  }
+  block ^b5 origin "tests/flappy_bird.tuzo":251:9 synthetic {
+    %v824 = load %v768 origin "tests/flappy_bird.tuzo":252:14
+    %v825 = null.ptr %t33 origin "tests/flappy_bird.tuzo":252:13
+    %v826 = cmp.eq %v824, %v825 origin "tests/flappy_bird.tuzo":252:13
+    branch %v826, ^b9, ^b8 origin "tests/flappy_bird.tuzo":252:13
+  }
+  block ^b6 origin "tests/flappy_bird.tuzo":251:9 synthetic {
+    unreachable origin "tests/flappy_bird.tuzo":251:9 synthetic
+  }
+  block ^b7 origin "tests/flappy_bird.tuzo":251:9 synthetic {
+    call @f16() origin "tests/flappy_bird.tuzo":264:9
+    %v827 = global.address @g20 origin "tests/flappy_bird.tuzo":266:16
+    %v828 = call @f23(%v827) origin "tests/flappy_bird.tuzo":266:9
+    %v829 = global.address @g21 origin "tests/flappy_bird.tuzo":267:16
+    %v830 = call @f23(%v829) origin "tests/flappy_bird.tuzo":267:9
+    %v831 = global.address @g22 origin "tests/flappy_bird.tuzo":268:16
+    %v832 = call @f23(%v831) origin "tests/flappy_bird.tuzo":268:9
+    %v833 = global.address @g23 origin "tests/flappy_bird.tuzo":269:16
+    %v834 = call @f23(%v833) origin "tests/flappy_bird.tuzo":269:9
+    %v835 = global.address @g22 origin "tests/flappy_bird.tuzo":270:16
+    %v836 = call @f23(%v835) origin "tests/flappy_bird.tuzo":270:9
+    %v837 = load %v768 origin "tests/flappy_bird.tuzo":272:13
+    %v838 = null.ptr %t33 origin "tests/flappy_bird.tuzo":272:13
+    %v839 = cmp.eq %v837, %v838 origin "tests/flappy_bird.tuzo":272:13
+    %v840 = cmp.eq %v839, false origin "tests/flappy_bird.tuzo":272:13
+    branch %v840, ^b26, ^b27 origin "tests/flappy_bird.tuzo":272:13
+  }
+  block ^b8 origin "tests/flappy_bird.tuzo":252:13 synthetic {
+    %v841 = global.address @g13 origin "tests/flappy_bird.tuzo":252:13
+    %v842 = load %v841 origin "tests/flappy_bird.tuzo":252:13
+    %v843 = load %v771 origin "tests/flappy_bird.tuzo":252:42
+    %v844 = field.address %v824, 0 origin "tests/flappy_bird.tuzo":252:13
+    %v845 = load %v844 origin "tests/flappy_bird.tuzo":252:13
+    %v846 = field.address %v845, 3 origin "tests/flappy_bird.tuzo":252:13
+    %v847 = load %v846 origin "tests/flappy_bird.tuzo":252:13
+    %v848 = ptr.cast %v847 to %t70 origin "tests/flappy_bird.tuzo":252:13
+    %v849 = field.address %v848, 340 origin "tests/flappy_bird.tuzo":252:13
+    %v850 = load %v849 origin "tests/flappy_bird.tuzo":252:13
+    %v851 = ptr.cast %v850 to %t80 origin "tests/flappy_bird.tuzo":252:13
+    call.indirect %v851(%v824, %v842, %v843) origin "tests/flappy_bird.tuzo":252:13
+    jump ^b10 origin "tests/flappy_bird.tuzo":252:13
+  }
+  block ^b9 origin "tests/flappy_bird.tuzo":252:13 synthetic {
+    jump ^b10 origin "tests/flappy_bird.tuzo":252:13
+  }
+  block ^b10 origin "tests/flappy_bird.tuzo":252:13 synthetic {
+    %v852 = call @f18() origin "tests/flappy_bird.tuzo":254:17
+    %v853 = int.convert %v852 to %t2 origin "tests/flappy_bird.tuzo":254:17
+    branch %v853, ^b11, ^b12 origin "tests/flappy_bird.tuzo":254:17
+  }
+  block ^b11 origin "tests/flappy_bird.tuzo":254:13 synthetic {
+    %v854 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":256:26
+    %v855 = ptr.cast %v774 to %t42 origin "tests/flappy_bird.tuzo":256:40
+    %v856 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":256:45
+    %v857 = int.convert %v856 to %t11 origin "tests/flappy_bird.tuzo":256:45
+    %v858 = call @f38(%v854, %v855, %v857) origin "tests/flappy_bird.tuzo":256:21
+    %v859 = int.const %t8, 1 origin "tests/flappy_bird.tuzo":256:51
+    %v860 = int.convert %v859 to %t10 origin "tests/flappy_bird.tuzo":256:21
+    %v861 = cmp.eq %v858, %v860 : %t10 origin "tests/flappy_bird.tuzo":256:21
+    branch %v861, ^b13, ^b14 origin "tests/flappy_bird.tuzo":256:21
+  }
+  block ^b12 origin "tests/flappy_bird.tuzo":254:13 synthetic {
+    jump ^b19 origin "tests/flappy_bird.tuzo":254:13 synthetic
+  }
+  block ^b13 origin "tests/flappy_bird.tuzo":256:17 synthetic {
+    %v862 = load %v768 origin "tests/flappy_bird.tuzo":257:22
+    %v863 = null.ptr %t33 origin "tests/flappy_bird.tuzo":257:21
+    %v864 = cmp.eq %v862, %v863 origin "tests/flappy_bird.tuzo":257:21
+    branch %v864, ^b16, ^b15 origin "tests/flappy_bird.tuzo":257:21
+  }
+  block ^b14 origin "tests/flappy_bird.tuzo":256:17 synthetic {
+    jump ^b18 origin "tests/flappy_bird.tuzo":256:17 synthetic
+  }
+  block ^b15 origin "tests/flappy_bird.tuzo":257:21 synthetic {
+    %v865 = global.address @g15 origin "tests/flappy_bird.tuzo":257:21
+    %v866 = load %v865 origin "tests/flappy_bird.tuzo":257:21
+    %v867 = load %v774 origin "tests/flappy_bird.tuzo":257:42
+    %v868 = field.address %v862, 0 origin "tests/flappy_bird.tuzo":257:21
+    %v869 = load %v868 origin "tests/flappy_bird.tuzo":257:21
+    %v870 = field.address %v869, 3 origin "tests/flappy_bird.tuzo":257:21
+    %v871 = load %v870 origin "tests/flappy_bird.tuzo":257:21
+    %v872 = ptr.cast %v871 to %t70 origin "tests/flappy_bird.tuzo":257:21
+    %v873 = field.address %v872, 339 origin "tests/flappy_bird.tuzo":257:21
+    %v874 = load %v873 origin "tests/flappy_bird.tuzo":257:21
+    %v875 = ptr.cast %v874 to %t81 origin "tests/flappy_bird.tuzo":257:21
+    call.indirect %v875(%v862, %v866, %v867) origin "tests/flappy_bird.tuzo":257:21
+    jump ^b17 origin "tests/flappy_bird.tuzo":257:21
+  }
+  block ^b16 origin "tests/flappy_bird.tuzo":257:21 synthetic {
+    jump ^b17 origin "tests/flappy_bird.tuzo":257:21
+  }
+  block ^b17 origin "tests/flappy_bird.tuzo":257:21 synthetic {
+    jump ^b18 origin "tests/flappy_bird.tuzo":256:17 synthetic
+  }
+  block ^b18 origin "tests/flappy_bird.tuzo":256:17 synthetic {
+    jump ^b19 origin "tests/flappy_bird.tuzo":254:13 synthetic
+  }
+  block ^b19 origin "tests/flappy_bird.tuzo":254:13 synthetic {
+    %v876 = load %v768 origin "tests/flappy_bird.tuzo":261:14
+    %v877 = null.ptr %t33 origin "tests/flappy_bird.tuzo":261:13
+    %v878 = cmp.eq %v876, %v877 origin "tests/flappy_bird.tuzo":261:13
+    branch %v878, ^b21, ^b20 origin "tests/flappy_bird.tuzo":261:13
+  }
+  block ^b20 origin "tests/flappy_bird.tuzo":261:13 synthetic {
+    %v879 = global.address @g17 origin "tests/flappy_bird.tuzo":261:13
+    %v880 = load %v879 origin "tests/flappy_bird.tuzo":261:13
+    %v881 = field.address %v876, 0 origin "tests/flappy_bird.tuzo":261:13
+    %v882 = load %v881 origin "tests/flappy_bird.tuzo":261:13
+    %v883 = field.address %v882, 3 origin "tests/flappy_bird.tuzo":261:13
+    %v884 = load %v883 origin "tests/flappy_bird.tuzo":261:13
+    %v885 = ptr.cast %v884 to %t70 origin "tests/flappy_bird.tuzo":261:13
+    %v886 = field.address %v885, 342 origin "tests/flappy_bird.tuzo":261:13
+    %v887 = load %v886 origin "tests/flappy_bird.tuzo":261:13
+    %v888 = ptr.cast %v887 to %t82 origin "tests/flappy_bird.tuzo":261:13
+    call.indirect %v888(%v876, %v880) origin "tests/flappy_bird.tuzo":261:13
+    jump ^b22 origin "tests/flappy_bird.tuzo":261:13
+  }
+  block ^b21 origin "tests/flappy_bird.tuzo":261:13 synthetic {
+    jump ^b22 origin "tests/flappy_bird.tuzo":261:13
+  }
+  block ^b22 origin "tests/flappy_bird.tuzo":261:13 synthetic {
+    jump ^b4 origin "tests/flappy_bird.tuzo":251:9
+  }
+  block ^b23 origin "tests/flappy_bird.tuzo":251:17 synthetic {
+    %v889 = global.address @g19 origin "tests/flappy_bird.tuzo":251:17
+    %v890 = load %v889 origin "tests/flappy_bird.tuzo":251:17
+    %v891 = field.address %v821, 0 origin "tests/flappy_bird.tuzo":251:17
+    %v892 = load %v891 origin "tests/flappy_bird.tuzo":251:17
+    %v893 = field.address %v892, 3 origin "tests/flappy_bird.tuzo":251:17
+    %v894 = load %v893 origin "tests/flappy_bird.tuzo":251:17
+    %v895 = ptr.cast %v894 to %t70 origin "tests/flappy_bird.tuzo":251:17
+    %v896 = field.address %v895, 334 origin "tests/flappy_bird.tuzo":251:17
+    %v897 = load %v896 origin "tests/flappy_bird.tuzo":251:17
+    %v898 = ptr.cast %v897 to %t84 origin "tests/flappy_bird.tuzo":251:17
+    %v899 = call.indirect %v898(%v821, %v890) origin "tests/flappy_bird.tuzo":251:17
+    store %v773, %v899 origin "tests/flappy_bird.tuzo":251:17
+    jump ^b25 origin "tests/flappy_bird.tuzo":251:17
+  }
+  block ^b24 origin "tests/flappy_bird.tuzo":251:17 synthetic {
+    store %v773, false origin "tests/flappy_bird.tuzo":251:17
+    jump ^b25 origin "tests/flappy_bird.tuzo":251:17
+  }
+  block ^b25 origin "tests/flappy_bird.tuzo":251:17 synthetic {
+    %v900 = load %v773 origin "tests/flappy_bird.tuzo":251:17
+    %v901 = cmp.eq %v900, false origin "tests/flappy_bird.tuzo":251:16
+    branch %v901, ^b5, ^b7 origin "tests/flappy_bird.tuzo":251:9
+  }
+  block ^b26 origin "tests/flappy_bird.tuzo":272:9 synthetic {
+    %v902 = load %v768 origin "tests/flappy_bird.tuzo":272:38
+    %v903 = ptr.cast %v902 to %t29 origin "tests/flappy_bird.tuzo":272:38
+    %v904 = null.ptr %t29 origin "tests/flappy_bird.tuzo":272:21
+    %v905 = cmp.eq %v903, %v904 origin "tests/flappy_bird.tuzo":272:21
+    branch %v905, ^b29, ^b28 origin "tests/flappy_bird.tuzo":272:21
+  }
+  block ^b27 origin "tests/flappy_bird.tuzo":272:9 synthetic {
+    jump ^b31 origin "tests/flappy_bird.tuzo":272:9 synthetic
+  }
+  block ^b28 origin "tests/flappy_bird.tuzo":272:21 synthetic {
+    %v906 = global.address @g25 origin "tests/flappy_bird.tuzo":272:21
+    %v907 = load %v906 origin "tests/flappy_bird.tuzo":272:21
+    %v908 = field.address %v903, 0 origin "tests/flappy_bird.tuzo":272:21
+    %v909 = load %v908 origin "tests/flappy_bird.tuzo":272:21
+    %v910 = field.address %v909, 3 origin "tests/flappy_bird.tuzo":272:21
+    %v911 = load %v910 origin "tests/flappy_bird.tuzo":272:21
+    %v912 = ptr.cast %v911 to %t70 origin "tests/flappy_bird.tuzo":272:21
+    %v913 = field.address %v912, 232 origin "tests/flappy_bird.tuzo":272:21
+    %v914 = load %v913 origin "tests/flappy_bird.tuzo":272:21
+    %v915 = ptr.cast %v914 to %t85 origin "tests/flappy_bird.tuzo":272:21
+    call.indirect %v915(%v903, %v907) origin "tests/flappy_bird.tuzo":272:21
+    jump ^b30 origin "tests/flappy_bird.tuzo":272:21
+  }
+  block ^b29 origin "tests/flappy_bird.tuzo":272:21 synthetic {
+    jump ^b30 origin "tests/flappy_bird.tuzo":272:21
+  }
+  block ^b30 origin "tests/flappy_bird.tuzo":272:21 synthetic {
+    jump ^b31 origin "tests/flappy_bird.tuzo":272:9 synthetic
+  }
+  block ^b31 origin "tests/flappy_bird.tuzo":272:9 synthetic {
+    arc.slot.drop %v768 origin "tests/flappy_bird.tuzo":237:22 synthetic
+    call @f33(%v775) origin "tests/flappy_bird.tuzo":237:5 synthetic
+    %v916 = int.const %t8, 0 origin "tests/flappy_bird.tuzo":274:12
+    return %v916 origin "tests/flappy_bird.tuzo":274:5
+  }
+}
+
+function @f28 "__tuzo_header_inline.__darwin_fd_set" internal (%v917: %t8, %v918: %t60) -> %t0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":89:1 {
+  block ^b0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":91:1 {
+    %v919 = ptr.cast %v918 to %t42 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:33
+    %v920 = call @f29(%v917, %v919) origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:6
+    %v921 = int.convert %v920 to %t2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:6
+    branch %v921, ^b1, ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:6
+  }
+  block ^b1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic {
+    %v922 = field.address %v918, 0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v923 = array.decay %v922 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v924 = int.convert %v917 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:17
+    %v925 = size.of %t8 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v926 = int.const %t8, 8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v927 = int.convert %v926 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v928 = mul %v925, %v927 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v929 = udiv %v924, %v928 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:17
+    %v930 = int.convert %v929 to %t1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v931 = ptr.offset %v923, %v930 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v932 = load %v931 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v933 = int.const %t8, 1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:88
+    %v934 = int.convert %v933 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:73
+    %v935 = int.convert %v917 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:95
+    %v936 = size.of %t8 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v937 = int.const %t8, 8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v938 = int.convert %v937 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v939 = mul %v936, %v938 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v940 = urem %v935, %v939 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:95
+    %v941 = shl %v934, %v940 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:72
+    %v942 = int.convert %v941 to %t8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:60
+    %v943 = or %v932, %v942 : %t8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    store %v931, %v943 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    jump ^b3 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic
+  }
+  block ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic {
+    jump ^b3 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic
+  }
+  block ^b3 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic {
+    return origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":91:1 synthetic
+  }
+}
+
+function @f29 "__tuzo_header_inline.__darwin_check_fd_set" internal (%v944: %t8, %v945: %t42) -> %t8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":57:1 {
+  block ^b0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":59:1 {
+    %v946 = fn.address @f30 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:17
+    %v947 = ptr.int.cast %v946 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+    %v948 = int.const %t8, 0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:64
+    %v949 = int.convert %v948 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:52
+    %v950 = cmp.eq %v947, %v949 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+    %v951 = cmp.eq %v950, false origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+    branch %v951, ^b1, ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+  }
+  block ^b1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:2 synthetic {
+    %v952 = int.const %t8, 0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":68:49
+    %v953 = call @f30(%v944, %v945, %v952) origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":68:10
+    return %v953 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":68:3
+  }
+  block ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:2 synthetic {
+    %v954 = int.const %t8, 1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":71:10
+    return %v954 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":71:3
+  }
+}
+
+function @f37 "__tuzo_block_invoke_0" internal (%v955: %t18, %v956: %t8) -> %t8 origin "tests/flappy_bird.tuzo":247:40 {
+  block ^b0 origin "tests/flappy_bird.tuzo":247:40 {
+    %v957 = ptr.offset %v955, 32 origin "tests/flappy_bird.tuzo":248:31
+    %v958 = ptr.cast %v957 to %t57 origin "tests/flappy_bird.tuzo":248:31
+    %v959 = load %v958 origin "tests/flappy_bird.tuzo":248:31
+    %v960 = mul %v956, %v959 : %t8 origin "tests/flappy_bird.tuzo":248:20
+    return %v960 origin "tests/flappy_bird.tuzo":248:13
+  }
+}

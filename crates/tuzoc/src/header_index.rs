@@ -70,6 +70,7 @@ pub fn parse_included_headers_with_prelude(
         }
     };
     let mut parser = Parser::with_c_type_names(&pre.resolved_tuzo, type_names, false);
+    parser.set_pure_c(true);
     parser.set_c23_mode(c23);
     parser.set_source_map(pre.source_map.clone());
     let mut unit = parser.parse_translation_unit();

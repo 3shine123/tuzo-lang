@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # tests/eh_matrix/gen_quality.sh — generated-C quality stats per EH mode.
 #
 # The `-eh checked` lowering must not cost what it replaced:

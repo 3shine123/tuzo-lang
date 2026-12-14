@@ -12,10 +12,10 @@
 
 int main() {
     {
-        Item *a = [Item new];
+        Item a = [Item new];
         printf("a created\n");
         {
-            Item *b = [Item new];
+            Item b = [Item new];
             printf("b created\n");
         }
         printf("b scope ended\n");

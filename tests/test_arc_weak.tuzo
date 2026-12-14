@@ -21,7 +21,7 @@
 int main() {
     @autoreleasepool {
         id obj = [[MyObject alloc] init];
-        Watcher *w = [[Watcher alloc] init];
+        Watcher w = [[Watcher alloc] init];
         w->_target = obj;  // weak assign, no retain
         [obj release];
         [w release];

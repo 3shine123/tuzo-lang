@@ -3,10 +3,10 @@
 
 @implementation Pump : NPObject
 - (void)onTick:(Ticker)handler {
-    self->_handler = _Block_copy((const void *)handler);
+    self-> _handler = _Block_copy((const void *)handler);
 }
 - (void)fire:(int)n {
-    if (self->_handler) self->_handler(n);
+    if (self-> _handler) self->_handler(n);
 }
 @end
 

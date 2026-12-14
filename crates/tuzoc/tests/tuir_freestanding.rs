@@ -29,14 +29,7 @@ fn tuzoc(dir: &Path, args: &[&str]) -> std::process::Output {
 fn object_and_assembly_output_have_no_implicit_libc_calls() {
     let dir = temp_dir();
     fs::write(dir.join("probe.tuzo"), "int main(void) { return 42; }\n").unwrap();
-    let flags = [
-        "-pipeline",
-        "tuir",
-        "-tuir-backend",
-        "llvm",
-        "-ffreestanding",
-        "-O2",
-    ];
+    let flags = ["-tuir-backend", "llvm", "-ffreestanding", "-O2"];
 
     let object = tuzoc(
         &dir,
@@ -73,6 +66,63 @@ fn object_and_assembly_output_have_no_implicit_libc_calls() {
 }
 
 #[test]
+fn fixed_queue_is_freestanding_and_preserves_value_semantics() {
+    let dir = temp_dir();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let include = root.join("include");
+    fs::copy(
+        root.join("tests/golden/67_value_methods/fixed_queue.tuzo"),
+        dir.join("probe.tuzo"),
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        let object = tuzoc(
+            &dir,
+            &[
+                "-tuir-backend",
+                "llvm",
+                "-ffreestanding",
+                opt,
+                "-I",
+                include.to_str().unwrap(),
+                "-c",
+                "probe.tuzo",
+                "-o",
+                "probe.o",
+            ],
+        );
+        assert!(
+            object.status.success(),
+            "{opt}: {}",
+            String::from_utf8_lossy(&object.stderr)
+        );
+        let undefined = Command::new("nm")
+            .current_dir(&dir)
+            .args(["-u", "probe.o"])
+            .output()
+            .unwrap();
+        assert!(undefined.status.success(), "{undefined:?}");
+        assert!(
+            String::from_utf8_lossy(&undefined.stdout).trim().is_empty(),
+            "{opt}: {}",
+            String::from_utf8_lossy(&undefined.stdout)
+        );
+        let link = Command::new("clang")
+            .current_dir(&dir)
+            .args(["probe.o", "-o", "probe"])
+            .output()
+            .unwrap();
+        assert!(
+            link.status.success(),
+            "{}",
+            String::from_utf8_lossy(&link.stderr)
+        );
+        let run = Command::new(dir.join("probe")).output().unwrap();
+        assert_eq!(run.status.code(), Some(0), "{opt}: {run:?}");
+    }
+}
+
+#[test]
 fn nostdlib_is_link_only_and_auto_link_is_skipped() {
     let dir = temp_dir();
     fs::write(dir.join("probe.tuzo"), "int main(void) { return 0; }\n").unwrap();
@@ -90,6 +140,7 @@ fn nostdlib_is_link_only_and_auto_link_is_skipped() {
     let run = |args: &[&str]| {
         fs::write(&log, "").unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .env("LC_ALL", "C")
             .current_dir(&dir)
             .env("TUZO_CC", &wrapper)
             .args(args)
@@ -99,11 +150,10 @@ fn nostdlib_is_link_only_and_auto_link_is_skipped() {
     };
 
     let (object, object_log) = run(&[
-        "-pipeline",
-        "tuir",
         "-tuir-backend",
         "llvm",
         "-ffreestanding",
+        "-v",
         "-c",
         "probe.tuzo",
         "-o",
@@ -114,14 +164,29 @@ fn nostdlib_is_link_only_and_auto_link_is_skipped() {
         "{}",
         String::from_utf8_lossy(&object.stderr)
     );
-    assert!(object_log.contains("-ffreestanding"), "{object_log}");
+    assert!(dir.join("probe.o").is_file());
     assert!(!object_log.contains("-nostdlib"), "{object_log}");
+    let object_invocation = object_log
+        .lines()
+        .find(|line| line.split_whitespace().any(|arg| arg == "-c"));
+    // The compiler at CARGO_BIN_EXE_tuzoc can be rebuilt with different features.
+    let object_stderr = String::from_utf8_lossy(&object.stderr);
+    let in_process = object_stderr
+        .lines()
+        .any(|line| line.starts_with("[tuzoc] TUIR llvm (in-process) target "));
+    if in_process {
+        assert!(object_invocation.is_none(), "{object_log}");
+    } else {
+        assert!(
+            object_invocation
+                .is_some_and(|line| line.split_whitespace().any(|arg| arg == "-ffreestanding")),
+            "{object_stderr}\n{object_log}"
+        );
+    }
 
     // Darwin refuses an executable that does not link libSystem, so the link
     // itself may fail here; the flags it was invoked with are the contract.
-    let (_, link_log) = run(&[
-        "-pipeline",
-        "tuir",
+    let (link, link_log) = run(&[
         "-tuir-backend",
         "llvm",
         "-ffreestanding",
@@ -130,10 +195,23 @@ fn nostdlib_is_link_only_and_auto_link_is_skipped() {
         "-o",
         "probe",
     ]);
-    assert!(link_log.contains("-ffreestanding"), "{link_log}");
-    assert!(link_log.contains("-nostdlib"), "{link_log}");
-    assert!(!link_log.contains("-ltuzo"), "{link_log}");
-    assert!(!link_log.contains("-ltuzofoundation"), "{link_log}");
+    let link_invocation = link_log
+        .lines()
+        .find(|line| line.split_whitespace().any(|arg| arg == "-nostdlib"))
+        .unwrap_or_else(|| {
+            panic!(
+                "missing -nostdlib link invocation\n{link_log}\n{}",
+                String::from_utf8_lossy(&link.stderr)
+            )
+        });
+    let link_args: Vec<_> = link_invocation.split_whitespace().collect();
+    assert!(link_args.contains(&"-ffreestanding"), "{link_invocation}");
+    assert!(!link_args.contains(&"-c"), "{link_invocation}");
+    assert!(!link_args.contains(&"-ltuzo"), "{link_invocation}");
+    assert!(
+        !link_args.contains(&"-ltuzofoundation"),
+        "{link_invocation}"
+    );
 }
 
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
@@ -148,8 +226,6 @@ fn build_freestanding_entry_objects() -> PathBuf {
     let object = tuzoc(
         &dir,
         &[
-            "-pipeline",
-            "tuir",
             "-tuir-backend",
             "llvm",
             "-ffreestanding",
@@ -248,6 +324,98 @@ fn generated_object_runs_when_dynamically_linked_with_libsystem() {
     assert_eq!(run.status.code(), Some(42), "{run:?}");
 }
 
+#[cfg(all(
+    feature = "in-process-llvm",
+    target_os = "macos",
+    target_arch = "aarch64"
+))]
+#[test]
+fn native_freestanding_link_uses_only_explicit_libraries() {
+    let compiler_deps = Command::new("otool")
+        .args(["-L", env!("CARGO_BIN_EXE_tuzoc")])
+        .output()
+        .unwrap();
+    assert!(compiler_deps.status.success(), "{compiler_deps:?}");
+    let listing = String::from_utf8_lossy(&compiler_deps.stdout);
+    assert!(
+        listing
+            .lines()
+            .skip(1)
+            .all(|line| line.trim_start().starts_with("/usr/lib/")),
+        "unexpected non-system tuzoc dependency:\n{listing}"
+    );
+
+    let dir = temp_dir();
+    fs::write(
+        dir.join("probe.tuzo"),
+        "#if !defined(__STDC_HOSTED__) || __STDC_HOSTED__\n#error expected a freestanding environment\n#endif\nint main(void) { return 42; }\n",
+    )
+    .unwrap();
+    let wrapper = dir.join("unexpected-cc.sh");
+    fs::write(&wrapper, "#!/bin/sh\ntouch cc-invoked\nexit 99\n").unwrap();
+    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    for name in ["libtuzo.a", "libtuzofoundation.a"] {
+        fs::write(dir.join(name), "unexpected implicit library").unwrap();
+    }
+    for opt in ["-O0", "-O2"] {
+        let link = |flags: &[&str], output: &str| {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_tuzoc"));
+            command.current_dir(&dir).env("LC_ALL", "C");
+            if opt == "-O0" {
+                command.env("TUZO_CC", &wrapper).arg("-native-link");
+            } else {
+                command.env_remove("TUZO_CC").env("PATH", &dir);
+            }
+            let result = command
+                .args(["-ffreestanding", opt, "-L", "."])
+                .args(flags)
+                .args(["probe.tuzo", "-o", output])
+                .output()
+                .unwrap();
+            assert!(!dir.join("cc-invoked").exists(), "C driver was called");
+            result
+        };
+        let missing = link(&[], "missing-system");
+        let stderr = String::from_utf8_lossy(&missing.stderr);
+        assert!(
+            !missing.status.success() && stderr.contains("must link with libSystem"),
+            "{stderr}"
+        );
+        assert!(!dir.join("missing-system").exists());
+
+        for (flags, output, expected) in [
+            (&["-static", "-e", "_main"][..], "static-probe", &[][..]),
+            (
+                &["-lSystem"][..],
+                "dynamic-probe",
+                &["/usr/lib/libSystem.B.dylib"][..],
+            ),
+        ] {
+            let result = link(flags, output);
+            assert!(
+                result.status.success(),
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let deps = Command::new("otool")
+                .current_dir(&dir)
+                .args(["-L", output])
+                .output()
+                .unwrap();
+            assert!(deps.status.success(), "{deps:?}");
+            let listing = String::from_utf8_lossy(&deps.stdout);
+            let libraries: Vec<_> = listing
+                .lines()
+                .skip(1)
+                .filter_map(|line| line.split_whitespace().next())
+                .collect();
+            assert_eq!(libraries, expected, "{listing}");
+        }
+        let run = Command::new(dir.join("dynamic-probe")).output().unwrap();
+        assert_eq!(run.status.code(), Some(42), "{run:?}");
+    }
+}
+
 #[test]
 fn non_host_target_is_rejected_before_ir_emission() {
     // TUIR emits for the toolchain's host target only (Darwin LP64 today).
@@ -258,8 +426,6 @@ fn non_host_target_is_rejected_before_ir_emission() {
     let output = tuzoc(
         &dir,
         &[
-            "-pipeline",
-            "tuir",
             "-tuir-backend",
             "llvm",
             "-ffreestanding",
@@ -295,8 +461,6 @@ fn freestanding_rejects_async_main_for_tuir() {
     let output = tuzoc(
         &dir,
         &[
-            "-pipeline",
-            "tuir",
             "-tuir-backend",
             "llvm",
             "-ffreestanding",
@@ -321,8 +485,6 @@ fn freestanding_rejects_the_tuir_c_adapter() {
     for args in [
         &["-emit-c", "-ffreestanding", "probe.tuzo", "-o", "probe.c"][..],
         &[
-            "-pipeline",
-            "tuir",
             "-tuir-backend",
             "c",
             "-ffreestanding",
@@ -338,9 +500,6 @@ fn freestanding_rejects_the_tuir_c_adapter() {
             stderr.contains("-ffreestanding requires the TUIR LLVM backend"),
             "{stderr}"
         );
-        assert!(
-            stderr.contains("`-pipeline tuir -tuir-backend llvm`"),
-            "{stderr}"
-        );
+        assert!(stderr.contains("`-tuir-backend llvm`"), "{stderr}");
     }
 }

@@ -1,18 +1,9 @@
 #!/bin/bash
-# tests/eh_diff/run_eh_diff.sh — tuzo vs 真 ObjC 异常语义差分测试
-#
-# 每个用例是一对 X.tuzo(tuzo)+ X.m(等价 ObjC)。ObjC 侧用系统 clang 编译运行,
-# 作为**语义基准**;tuzo 侧用 tuzoc -eh checked 编译运行;两侧 stderr 逐行 diff,
-# 不一致即 FAIL。异常语义的 ObjC 兼容性由此套件守护,而非口头保证。
-#
-# 用法: ./run_eh_diff.sh            # 跑全部(含 KNOWN-FAIL,单列统计)
-#       TUZOC=/path/to/tuzoc ./run_eh_diff.sh
-#
-# KNOWN-FAIL 标记(写在 .tuzo 头部注释)的用例:当前预期 diff,单独计数 KFAIL,
-# 对应功能落地后应删除标记使其转为真用例。
+export LC_ALL=C
+# Compare Tuzo exception behavior with Objective-C. KNOWN-FAIL cases are counted separately.
 set -u
 cd "$(dirname "$0")"
-ROOT="$(cd ../.. && pwd)"                      # 仓库根
+ROOT="$(cd ../.. && pwd)"
 TUZOC="${TUZOC:-$ROOT/target/debug/tuzoc}"
 EH_FLAG="${EH_FLAG:--eh checked}"
 OBJCC="${OBJCC:-clang}"
@@ -22,13 +13,11 @@ mkdir -p "$WORK"
 PASS=0; FAIL=0; KFAIL=0; SKIP=0
 FAILED_CASES=""
 
-# ObjC 二进制按内容缓存:改 .m 才重编
+# Cache Objective-C binaries until their source changes.
 objc_bin() {
     local stem="$1" bin="$WORK/$stem.objc"
     if [ ! -x "$bin" ] || [ "$m" -nt "$bin" ]; then
-        # -fobjc-arc-exceptions = 异常安全 ARC: unwind 经过的每一帧照常结算其
-        # ARC owned 局部(tuzo 的 ARC 天生如此)。默认的 -fobjc-arc 在 unwind 时
-        # 会漏掉中间帧的 release —— 那是缺陷参照,不是语义基准。
+        # Enable ARC cleanup during Objective-C exception unwinding.
         $OBJCC -fobjc-arc -fobjc-arc-exceptions -framework Foundation -o "$bin" "$m" 2>"$WORK/$stem.objc.cc" || {
             echo "OBJC-CC-FAIL $stem"; cat "$WORK/$stem.objc.cc"; return 1; }
     fi
@@ -42,22 +31,20 @@ for np in *.tuzo; do
         echo "SKIP   $stem (no .m pair)"; SKIP=$((SKIP+1)); continue
     fi
 
-    # ObjC 基准:编译 + 运行(stderr 与退出码)
+    # Compile and run the Objective-C reference.
     bin="$(objc_bin "$stem")" || { FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES $stem"; continue; }
     "$bin" 2>"$WORK/$stem.objc.out"; objc_rc=$?
 
-    # tuzo 侧:run 模式(与用户路径一致),捕获合并输出
-    "$TUZOC" -pipeline legacy run "$np" $EH_FLAG >"$WORK/$stem.tuzo.all" 2>&1; tuzo_rc=$?
-    # 只取程序 stderr(NPLog 走 stderr;tuzoc 自身的 stdout/警告已在 all 里,按需剔除)
-    # tuzoc 自身的诊断一律带 ANSI 前缀(`\x1b[1;31merror:` / `\x1b[1;33mwarning:`,见各
-    # crate 的 eprintln 配色),且 tuzoc 不做 isatty/NO_COLOR 判断,重定向下照发;而程序
-    # 输出经 NPLog 是裸写 stderr、不带转义。所以按 ESC 前缀剔除就能精确去掉 tuzoc 的行
-    # —— 包括 `run` 遇到子进程被信号杀死时新报的 "terminated by signal N" —— 又不会
-    # 误伤程序自己打印的 "error: ..." 文本。
-    grep -v $'^\033' "$WORK/$stem.tuzo.all" > "$WORK/$stem.tuzo.out" || true
+    tuzo_bin="$WORK/$stem.tuzo"
+    if ! "$TUZOC" -pipeline legacy "$np" $EH_FLAG -o "$tuzo_bin" >"$WORK/$stem.tuzo.cc" 2>&1; then
+        echo "FAIL   $stem (Tuzo build failed)"
+        cat "$WORK/$stem.tuzo.cc"
+        FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES $stem"
+        continue
+    fi
+    "$tuzo_bin" 2>"$WORK/$stem.tuzo.out"; tuzo_rc=$?
 
-    # 07_uncaught:全栈回溯与 Foundation 内部类名(如 '__NSCFConstantString' vs
-    # 'NPString')不可复现,只比措辞前缀 "*** Terminating app due to uncaught exception of class '"
+    # Compare the uncaught-exception prefix, ignoring platform-specific class names and backtraces.
     cmp_from="$WORK/$stem.tuzo.out"; cmp_to="$WORK/$stem.objc.out"
     if [ "$stem" = "07_uncaught" ]; then
         grep '^\*\*\* Terminating' "$WORK/$stem.tuzo.out" | sed "s/class '[^']*'/class 'X'/" > "$WORK/$stem.tuzo.f" 2>/dev/null

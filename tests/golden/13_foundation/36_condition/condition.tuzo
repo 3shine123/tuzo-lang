@@ -13,13 +13,13 @@
 #import <Foundation/Foundation.htu>
 #include <stdio.h>
 
-static NPCondition *g_c = NULL;
+static NPCondition g_c = NULL;
 static int g_state = 0;
 static int g_w1 = 0;
 static int g_w2 = 0;
 
 int main(void) {
-    NPCondition *c = [[NPCondition alloc] init];
+    NPCondition c = [[NPCondition alloc] init];
     g_c = c;
 
     // J1：tryLock 两态
@@ -30,7 +30,7 @@ int main(void) {
     printf("%s\n", j1 ? "J1 ok" : "J1 FAIL");
 
     // J2：signal 握手
-    NPThread *t = [[NPThread alloc] initWithBlock:^{
+    NPThread t = [[NPThread alloc] initWithBlock:^{
         [g_c lock];
         g_state = 1;
         [g_c signal];
@@ -47,13 +47,13 @@ int main(void) {
 
     // J3：broadcast 双方放行（两种到达时序同收敛）
     g_state = 0;
-    NPThread *a = [[NPThread alloc] initWithBlock:^{
+    NPThread a = [[NPThread alloc] initWithBlock:^{
         [g_c lock];
         while (g_state == 0) { [g_c wait]; }
         g_w1 = 1;
         [g_c unlock];
     }];
-    NPThread *b = [[NPThread alloc] initWithBlock:^{
+    NPThread b = [[NPThread alloc] initWithBlock:^{
         [g_c lock];
         while (g_state == 0) { [g_c wait]; }
         g_w2 = 1;

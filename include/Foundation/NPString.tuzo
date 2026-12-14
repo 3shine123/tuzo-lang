@@ -290,17 +290,17 @@ static uint32_t *np_str_bytes_to_cps(const unsigned char *b, size_t len,
 }
 
 #ifdef __TUZO_LLVM__
-static NPString *np_string_literals[256];
+static NPString np_string_literals[256];
 static size_t np_string_literal_count;
 
-__attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
+__attribute__((weak)) NPObject tuzo_stringFromCstr(const char *text) {
     @noarc {
         if (!text) text = "";
         for (size_t i = 0; i < np_string_literal_count; ++i) {
-            NPString *literal = np_string_literals[i];
+            NPString literal = np_string_literals[i];
             if (strcmp([literal UTF8String], text) == 0) return literal;
         }
-        NPString *literal = [[NPString alloc] initWithUTF8String:text];
+        NPString literal = [[NPString alloc] initWithUTF8String:text];
         if (!literal) return NULL;
         if (np_string_literal_count == 256) return tuzo_autorelease(literal);
         np_string_literals[np_string_literal_count++] = literal;
@@ -311,7 +311,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
 
 @implementation NPString
 
-- (NPString *)initWithUTF8String:(const char *)cstr {
+- (NPString)initWithUTF8String:(const char *)cstr {
     self = [super init];
     if (self && cstr) {
         _length = strlen(cstr);
@@ -325,7 +325,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return self;
 }
 
-- (NPString *)initWithString:(NPString *)str {
+- (NPString)initWithString:(NPString)str {
     self = [super init];
     if (self && str) {
         const char *src = [str UTF8String];
@@ -351,13 +351,13 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     [super dealloc];
 }
 
-+ (NPString *)stringWithUTF8String:(const char *)cstr {
++ (NPString)stringWithUTF8String:(const char *)cstr {
     @noarc {
         return [[[self alloc] initWithUTF8String:cstr] autorelease];
     }
 }
 
-+ (NPString *)stringWithString:(NPString *)str {
++ (NPString)stringWithString:(NPString)str {
     @noarc {
         return [[[self alloc] initWithString:str] autorelease];
     }
@@ -379,16 +379,16 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
 }
 
 - (BOOL)isEqual:(id)object {
-    if (self == (NPObject *)object) return YES;
+    if (self == (NPObject)object) return YES;
     if (!object) return NO;
     if ([object isKindOfClass:[NPString class]]) {
-        return [self isEqualToString:(NPString *)object];
+        return [self isEqualToString:(NPString)object];
     }
     return [super isEqual:object];
 }
 
-- (int)isEqualToString:(NPString *)other {
-    if (self == (NPObject *)other) return YES;
+- (int)isEqualToString:(NPString)other {
+    if (self == (NPObject)other) return YES;
     if (!self || !other) return NO;
     const char *s1 = [self UTF8String];
     const char *s2 = [other UTF8String];
@@ -396,7 +396,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return strcmp(s1, s2) == 0;
 }
 
-- (int)compare:(NPString *)other {
+- (int)compare:(NPString)other {
     if (!other) return 1;
     const char *s1 = [self UTF8String];
     const char *s2 = [other UTF8String];
@@ -405,7 +405,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return strcmp(s1, s2);
 }
 
-- (int)hasPrefix:(NPString *)prefix {
+- (int)hasPrefix:(NPString)prefix {
     if (!self || !prefix) return NO;
     const char *pre = [prefix UTF8String];
     const char *str = [self UTF8String];
@@ -414,7 +414,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return strncmp(str, pre, preLen) == 0;
 }
 
-- (int)hasSuffix:(NPString *)suffix {
+- (int)hasSuffix:(NPString)suffix {
     if (!self || !suffix) return NO;
     const char *suf = [suffix UTF8String];
     const char *str = [self UTF8String];
@@ -425,7 +425,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return strcmp(str + strLen - sufLen, suf) == 0;
 }
 
-- (NPRange)rangeOfString:(NPString *)substring {
+- (NPRange)rangeOfString:(NPString)substring {
     NPRange range = {0, 0};
     if (!substring || !_cstr) return range;
     const char *sub = [substring UTF8String];
@@ -441,24 +441,24 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return range;
 }
 
-- (NPString *)substringFromIndex:(size_t)from {
+- (NPString)substringFromIndex:(size_t)from {
     if (!_cstr || from > _length) return NULL;
     return [NPString stringWithUTF8String:_cstr + from];
 }
 
-- (NPString *)substringToIndex:(size_t)to {
+- (NPString)substringToIndex:(size_t)to {
     if (!_cstr) return NULL;
     if (to > _length) to = _length;
     char *buf = (char *)malloc(to + 1);
     if (!buf) return NULL;
     strncpy(buf, _cstr, to);
     buf[to] = '\0';
-    NPString *result = [NPString stringWithUTF8String:buf];
+    NPString result = [NPString stringWithUTF8String:buf];
     free(buf);
     return result;
 }
 
-- (NPString *)substringWithRange:(NPRange)range {
+- (NPString)substringWithRange:(NPRange)range {
     if (!_cstr) return NULL;
     if (range.location > _length || range.location + range.length > _length) {
         return NULL;
@@ -467,12 +467,12 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     if (!buf) return NULL;
     strncpy(buf, _cstr + range.location, range.length);
     buf[range.length] = '\0';
-    NPString *result = [NPString stringWithUTF8String:buf];
+    NPString result = [NPString stringWithUTF8String:buf];
     free(buf);
     return result;
 }
 
-- (NPString *)stringByAppendingString:(NPString *)other {
+- (NPString)stringByAppendingString:(NPString)other {
     if (!self) return [NPString stringWithString:other];
     if (!other) return [NPString stringWithString:self];
     const char *s1 = [self UTF8String];
@@ -483,12 +483,12 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     char *buf = (char *)malloc(len1 + len2 + 1);
     strcpy(buf, s1);
     strcat(buf, s2);
-    NPString *result = [NPString stringWithUTF8String:buf];
+    NPString result = [NPString stringWithUTF8String:buf];
     free(buf);
     return result;
 }
 
-- (NPString *)stringByAppendingUTF8String:(const char *)cstr {
+- (NPString)stringByAppendingUTF8String:(const char *)cstr {
     if (!self || !cstr) return [NPString stringWithString:self];
     const char *s1 = [self UTF8String];
     if (!s1) return [NPString stringWithString:self];
@@ -497,29 +497,29 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     char *buf = (char *)malloc(len1 + len2 + 1);
     strcpy(buf, s1);
     strcat(buf, cstr);
-    NPString *result = [NPString stringWithUTF8String:buf];
+    NPString result = [NPString stringWithUTF8String:buf];
     free(buf);
     return result;
 }
 
-- (NPString *)uppercaseString {
+- (NPString)uppercaseString {
     if (!_cstr) return NULL;
     char *buf = (char *)malloc(_length + 1);
     for (unsigned long i = 0; i <= _length; i++) {
         buf[i] = (char)toupper((unsigned char)_cstr[i]);
     }
-    NPString *result = [NPString stringWithUTF8String:buf];
+    NPString result = [NPString stringWithUTF8String:buf];
     free(buf);
     return result;
 }
 
-- (NPString *)lowercaseString {
+- (NPString)lowercaseString {
     if (!_cstr) return NULL;
     char *buf = (char *)malloc(_length + 1);
     for (unsigned long i = 0; i <= _length; i++) {
         buf[i] = (char)tolower((unsigned char)_cstr[i]);
     }
-    NPString *result = [NPString stringWithUTF8String:buf];
+    NPString result = [NPString stringWithUTF8String:buf];
     free(buf);
     return result;
 }
@@ -538,12 +538,12 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return h;
 }
 
-- (NPString *)description {
+- (NPString)description {
     return [NPString stringWithString:self];
 }
 
 // `-copy` honors the ObjC convention: the caller owns the result (+1).
-- (NPString *)copy {
+- (NPString)copy {
     return [[NPString alloc] initWithString:self];
 }
 
@@ -551,7 +551,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
 // 与 ObjC 一致：转换不了返回 nil（dataUsingEncoding:）/ NULL（init 族），
 // 绝不静默降级或产出替换字符。
 
-- (NPData *)dataUsingEncoding:(NPStringEncoding)encoding {
+- (NPData)dataUsingEncoding:(NPStringEncoding)encoding {
     size_t n = 0;
     uint32_t *cps = np_str_utf8_to_cps(_cstr ? _cstr : "", _length, &n);
     if (!cps) return NULL;
@@ -560,7 +560,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     free(cps);
     if (!bytes) return NULL;
     // 与 NPData 自家工厂同一持有约定（NPFileManager 也是这么构造的）。
-    NPData *data = [NPData dataWithBytes:bytes length:len];
+    NPData data = [NPData dataWithBytes:bytes length:len];
     free(bytes);
     return data;
 }
@@ -591,7 +591,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return YES;
 }
 
-- (NPString *)initWithBytes:(const void *)bytes length:(size_t)len encoding:(NPStringEncoding)encoding {
+- (NPString)initWithBytes:(const void *)bytes length:(size_t)len encoding:(NPStringEncoding)encoding {
     self = [super init];
     if (!self) return NULL;
     size_t n = 0;
@@ -613,7 +613,7 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *text) {
     return self;
 }
 
-- (NPString *)initWithData:(NPData *)data encoding:(NPStringEncoding)encoding {
+- (NPString)initWithData:(NPData)data encoding:(NPStringEncoding)encoding {
     if (!data) return NULL;
     return [self initWithBytes:[data bytes] length:[data length] encoding:encoding];
 }

@@ -1,9 +1,9 @@
 /* ─────────────────────────────────────────────────────────────────────────
  * libui_demo.tuzo — a libui-ng GUI written the way it should be written.
  *
- * Every widget is a class, every callback is a block, every piece of state
- * is an object. No structs, no casts, no callback-context pointers — the
- * wrapper (include/LibUI.tuzo) keeps the C in C.
+ * Every widget is a class, every callback is a block, and the loader
+ * accumulates its results in a local value. The LibUI wrapper handles
+ * the C callback context.
  *
  * This demo also shows off the newer language surface:
  *   • async/await   — async methods, `[NPTask blockOn:async ^… ]` bridge
@@ -43,14 +43,19 @@
 - (void)reset { _value = 0; }
 @end
 
-/* ── Loader: an async model. `async int` means "suspends, produces an int";
- * the body returns the business type directly and every call site must
- * `await` it. The only sync→async bridge is [NPTask blockOn:<async block>],
- * so the button handler enters through that. ── */
+struct LoadStats {
+    int units;
+};
 
+@implementation LoadStats for LoadStats
+- (void)addUnits:(int)units { self->units += units; }
+- (int)total const { return self-> units; }
+@end
+
+/* The button enters the async loader through [NPTask blockOn:async ^...]. */
 @interface Loader : NPObject
 - (async int)fetchChunk:(int)n;
-- (async NPString *)loadReport;
+- (async NPString)loadReport;
 - (void)saveReport:(const char *)text;
 @end
 
@@ -60,20 +65,20 @@
     return raw * 2;                       /* body returns T, not a task */
 }
 
-- (async NPString *)loadReport {
+- (async NPString)loadReport {
     /* Boxing literals: each @n is a real NPNumber. All-same-type array
      * literals infer their element type, so no annotation is needed. */
-    NPArray<NPNumber *> *chunks = @[ @8, @16, @32, @64 ];
+    NPArray<NPNumber> chunks = @[ @8, @16, @32, @64];
 
-    int total = 0;
-    for (NPNumber *c in chunks) {         /* for-in: evaluated once, nil safe */
+    LoadStats stats =  {0};
+    for (NPNumber c in chunks) {         /* for-in: evaluated once, nil safe */
         int got = await [self fetchChunk:[c intValue]];
-        total += got;
+        [stats addUnits:got];
     }
 
-    char buf[64];
-    snprintf(buf, sizeof(buf), "loaded %d units (async/await)", total);
-    return [NPString stringWithUTF8String:buf];
+    char report[64];
+    snprintf(report, sizeof(report), "loaded %d units (async/await)", [stats total]);
+    return [NPString stringWithUTF8String:report];
 }
 
 - (void)saveReport:(const char *)text {
@@ -88,11 +93,11 @@
  * async block may only capture parameters + self (phase-3 limitation), so
  * widget references the async block touches live in file scope. ── */
 
-static Label *g_countLabel = 0;
-static Slider *g_countSlider = 0;
-static Label *g_moodLabel = 0;
-static Label *g_statusLabel = 0;
-static Progress *g_progress = 0;
+static Label g_countLabel = 0;
+static Slider g_countSlider = 0;
+static Label g_moodLabel = 0;
+static Label g_statusLabel = 0;
+static Progress g_progress = 0;
 
 /* Widget references the async block touches live in file scope: an async
  * block may only capture parameters + self (phase-3 limitation), so statics
@@ -102,10 +107,11 @@ static void run_load_demo(void) {
     [g_statusLabel setText:"loading…"];
     [g_progress setValue:0];
     [NPTask blockOn:async ^void {
-        Loader *loader = [[Loader alloc] init];
-        NPString *report = await [loader loadReport];
-        [loader saveReport:[report UTF8String]];
-        [g_statusLabel setText:[report UTF8String]];
+        Loader loader = [[Loader alloc] init];
+        NPString result = await [loader loadReport];
+        const char *report = [result UTF8String];
+        [loader saveReport:report];
+        [g_statusLabel setText:report];
         [g_progress setValue:100];
     }];
 }
@@ -138,7 +144,7 @@ int main() {
     @autoreleasepool {
         [App start];
 
-        Window *win = [Window windowWithTitle:"Tuzo + libui-ng" width:600 height:440];
+        Window win = [Window windowWithTitle:"Tuzo + libui-ng" width:600 height:440];
         [win onClosing:^int {
             [App quit];
             return 1;
@@ -146,19 +152,19 @@ int main() {
         [win bringToFront];
 
         /* ── Tab 1: Controls — an entry greets you back ── */
-        Box *controls = [Box verticalBox];
+        Box controls = [Box verticalBox];
         [controls setPadded:1];
 
         [controls append:[Label labelWithText:"Your name:"] stretch:0];
-        Entry *name = [Entry entry];
+        Entry name = [Entry entry];
         [controls append:name stretch:0];
 
-        Label *greeting = [Label labelWithText:""];
+        Label greeting = [Label labelWithText:""];
         [controls append:greeting stretch:0];
 
-        Button *greet = [Button buttonWithTitle:"Say Hello"];
+        Button greet = [Button buttonWithTitle:"Say Hello"];
         [greet onClicked:^{
-            NPString *msg = [NPString stringWithUTF8String:"Hello, "];
+            NPString msg = [NPString stringWithUTF8String:"Hello, "];
             const char *who = [name text];
             if (who && who[0])
                 msg = [msg stringByAppendingString:[NPString stringWithUTF8String:who]];
@@ -174,27 +180,27 @@ int main() {
         g_countLabel = [Label labelWithText:"Counter: 0"];
         [controls append:g_countLabel stretch:0];
 
-        Counter *counter = [[Counter alloc] init];
+        Counter counter = [[Counter alloc] init];
 
-        Box *row = [Box horizontalBox];
+        Box row = [Box horizontalBox];
         [row setPadded:1];
         [controls append:row stretch:0];
 
-        Button *inc = [Button buttonWithTitle:"+1"];
+        Button inc = [Button buttonWithTitle:"+1"];
         [inc onClicked:^{
             [counter increment];
             counter_show([counter value]);
         }];
         [row append:inc stretch:1];
 
-        Button *dec = [Button buttonWithTitle:"-1"];
+        Button dec = [Button buttonWithTitle:"-1"];
         [dec onClicked:^{
             [counter decrement];
             counter_show([counter value]);
         }];
         [row append:dec stretch:1];
 
-        Button *reset = [Button buttonWithTitle:"Reset"];
+        Button reset = [Button buttonWithTitle:"Reset"];
         [reset onClicked:^{
             [counter reset];
             counter_show(0);
@@ -215,14 +221,14 @@ int main() {
 
         /* ── Tab 1 ends: the async loader. The handler is a plain sync
          * block; it enters async land through the one sanctioned bridge. ── */
-        Box *loadRow = [Box horizontalBox];
+        Box loadRow = [Box horizontalBox];
         [loadRow setPadded:1];
         [controls append:loadRow stretch:0];
 
         g_statusLabel = [Label labelWithText:"idle"];
         g_progress = [Progress progressBar];
 
-        Button *load = [Button buttonWithTitle:"Simulate load"];
+        Button load = [Button buttonWithTitle:"Simulate load"];
         [load onClicked:^{
             run_load_demo();              /* enter async land via the helper */
         }];
@@ -232,14 +238,14 @@ int main() {
         [controls append:g_progress stretch:0];
 
         /* ── Tab 2: About — editable log, checkbox ── */
-        Box *about = [Box verticalBox];
+        Box about = [Box verticalBox];
         [about setPadded:1];
 
-        MultilineEntry *log = [MultilineEntry multilineEntry];
+        MultilineEntry log = [MultilineEntry multilineEntry];
         [log setText:"Tuzo + libui-ng\n\n- Every widget is a class.\n- Every callback is a block.\n- async/await drives the loader.\n- switch patterns, @defer, for-in, boxing everywhere."];
         [about append:log stretch:1];
 
-        Checkbox *like = [Checkbox checkboxWithTitle:"I like Tuzo"];
+        Checkbox like = [Checkbox checkboxWithTitle:"I like Tuzo"];
         [like onToggled:^{
             /* Object-literal + when-guard patterns would also work here;
              * the checkbox state is a plain BOOL, so a ternary is honest. */
@@ -250,7 +256,7 @@ int main() {
         [about append:[Label labelWithText:"(the log mirrors this file — every construct compiles)"] stretch:0];
 
         /* ── Assemble ── */
-        Tab *tabs = [Tab tab];
+        Tab tabs = [Tab tab];
         [tabs append:"Controls" child:controls];
         [tabs append:"About" child:about];
 

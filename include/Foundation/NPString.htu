@@ -51,11 +51,11 @@ enum {
     int         _hashIsValid;
 }
 
-+ (NPString *)stringWithUTF8String:(const char *)cstr;
-+ (NPString *)stringWithString:(NPString *)str;
++ (NPString)stringWithUTF8String:(const char *)cstr;
++ (NPString)stringWithString:(NPString)str;
 
-- (NPString *)initWithUTF8String:(const char *)cstr;
-- (NPString *)initWithString:(NPString *)str;
+- (NPString)initWithUTF8String:(const char *)cstr;
+- (NPString)initWithString:(NPString)str;
 
 - (size_t)length;
 - (const char *)UTF8String;
@@ -66,26 +66,26 @@ enum {
 // `@"key"` literal, a dictionary key looked up again) compares equal.
 // Non-string operands fall back to NSObject's identity comparison.
 - (BOOL)isEqual:(id)object;
-- (int)isEqualToString:(NPString *)other;
-- (int)compare:(NPString *)other;
-- (int)hasPrefix:(NPString *)prefix;
-- (int)hasSuffix:(NPString *)suffix;
+- (int)isEqualToString:(NPString)other;
+- (int)compare:(NPString)other;
+- (int)hasPrefix:(NPString)prefix;
+- (int)hasSuffix:(NPString)suffix;
 
-- (NPRange)rangeOfString:(NPString *)substring;
+- (NPRange)rangeOfString:(NPString)substring;
 
-- (NPString *)substringFromIndex:(size_t)from;
-- (NPString *)substringToIndex:(size_t)to;
-- (NPString *)substringWithRange:(NPRange)range;
+- (NPString)substringFromIndex:(size_t)from;
+- (NPString)substringToIndex:(size_t)to;
+- (NPString)substringWithRange:(NPRange)range;
 
-- (NPString *)stringByAppendingString:(NPString *)other;
-- (NPString *)stringByAppendingUTF8String:(const char *)cstr;
+- (NPString)stringByAppendingString:(NPString)other;
+- (NPString)stringByAppendingUTF8String:(const char *)cstr;
 
-- (NPString *)uppercaseString;
-- (NPString *)lowercaseString;
+- (NPString)uppercaseString;
+- (NPString)lowercaseString;
 
 - (uint32_t)hash;
-- (NPString *)description;
-- (NPString *)copy;
+- (NPString)description;
+- (NPString)copy;
 
 // ── 编码转换（对应 ObjC NSString 的同名方法）──────────────────────────────
 // 语义逐条对齐 ObjC（clang 探针实测）：
@@ -97,11 +97,11 @@ enum {
 //     U+FEFF 字符）；主机端序变体剥 BOM 并用它定序，**无 BOM 时按大端解**。
 //   - 非法字节序列（截断的 UTF-8、孤立的代理项、越界码点）一律 nil。
 
-- (NPData *)dataUsingEncoding:(NPStringEncoding)encoding;
+- (NPData)dataUsingEncoding:(NPStringEncoding)encoding;
 - (size_t)lengthOfBytesUsingEncoding:(NPStringEncoding)encoding;
 - (BOOL)canBeConvertedToEncoding:(NPStringEncoding)encoding;
-- (NPString *)initWithData:(NPData *)data encoding:(NPStringEncoding)encoding;
-- (NPString *)initWithBytes:(const void *)bytes length:(size_t)len encoding:(NPStringEncoding)encoding;
+- (NPString)initWithData:(NPData)data encoding:(NPStringEncoding)encoding;
+- (NPString)initWithBytes:(const void *)bytes length:(size_t)len encoding:(NPStringEncoding)encoding;
 
 @end
 

@@ -16,16 +16,16 @@
     // ivars inherited from NPDictionary
 }
 
-+ (NPMutableDictionary *)dictionary;
-+ (NPMutableDictionary *)dictionaryWithCapacity:(size_t)capacity;
-+ (NPMutableDictionary *)dictionaryWithObject:(V)value forKey:(K)key;
++ (NPMutableDictionary)dictionary;
++ (NPMutableDictionary)dictionaryWithCapacity:(size_t)capacity;
++ (NPMutableDictionary)dictionaryWithObject:(V)value forKey:(K)key;
 
-- (NPMutableDictionary *)init;
-- (NPMutableDictionary *)initWithCapacity:(size_t)capacity;
-- (NPMutableDictionary *)initWithDictionary:(NPDictionary *)other;
+- (NPMutableDictionary)init;
+- (NPMutableDictionary)initWithCapacity:(size_t)capacity;
+- (NPMutableDictionary)initWithDictionary:(NPDictionary)other;
 
 - (void)setObject:(V)value forKey:(K)key;
-- (void)addEntriesFromDictionary:(NPDictionary *)other;
+- (void)addEntriesFromDictionary:(NPDictionary)other;
 - (void)removeObjectForKey:(K)key;
 - (void)removeAllObjects;
 

@@ -7,21 +7,21 @@
 
 int main() {
     @autoreleasepool {
-        Terminal::Ncurses::Screen *scr = [Terminal::Ncurses::Screen screen];
-        Terminal::Ncurses::Window *win = [[Terminal::Ncurses::Window alloc]
+        Terminal::Ncurses::Screen scr = [Terminal::Ncurses::Screen screen];
+        Terminal::Ncurses::Window win = [[Terminal::Ncurses::Window alloc]
             initWithRect:2 y:2 w:[scr cols]-4 h:[scr rows]-4];
 
         [win drawBox];
         [win print:1 x:2 text:@"Tuzo + Ncurses Demo"];
 
-        Terminal::Ncurses::Button *b1 = [[Terminal::Ncurses::Button alloc]
+        Terminal::Ncurses::Button b1 = [[Terminal::Ncurses::Button alloc]
             initWithWindow:win x:4 y:4 w:20 text:@"Quit"];
-        Terminal::Ncurses::Button *b2 = [[Terminal::Ncurses::Button alloc]
+        Terminal::Ncurses::Button b2 = [[Terminal::Ncurses::Button alloc]
             initWithWindow:win x:4 y:6 w:20 text:@"Click me"];
 
-        Terminal::Ncurses::Label *lbl = [[Terminal::Ncurses::Label alloc]
+        Terminal::Ncurses::Label lbl = [[Terminal::Ncurses::Label alloc]
             initWithWindow:win x:4 y:8 text:@"Press Tab to switch, Enter to select"];
-        Terminal::Ncurses::TextBox *tb = [[Terminal::Ncurses::TextBox alloc]
+        Terminal::Ncurses::TextBox tb = [[Terminal::Ncurses::TextBox alloc]
             initWithWindow:win x:4 y:10 w:30];
 
         int sel = 0;
@@ -45,8 +45,8 @@ int main() {
                 case '\t': case KEY_DOWN: sel = (sel + 1) % 2; break;
                 case KEY_UP: sel = (sel + 1) % 2; break;
                 case '\n': case KEY_ENTER:
-                    if (sel == 0) { running = 0; }
-                    else if (sel == 1) {
+                    if (sel== 0) { running = 0; }
+                    else if (sel== 1) {
                         const char *input = [tb edit];
                         [lbl setText:[NPString stringWithUTF8String:input]];
                     }

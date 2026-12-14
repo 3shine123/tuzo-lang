@@ -34,7 +34,7 @@ typedef void (^NPEventBlock)(id data);
 - (instancetype)init {
     self = [super init];
     if (self) {
-        self->_listenerCount = 0;
+        self-> _listenerCount = 0;
         for (int i = 0; i < 10; i++) {
             self->_listeners[i] = NULL;
             self->_eventIds[i] = 0;
@@ -57,7 +57,7 @@ typedef void (^NPEventBlock)(id data);
         return;
     }
     
-    int index = self->_listenerCount;
+    int index = self-> _listenerCount;
     self->_eventIds[index] = selectorId;
     self->_listeners[index] = block; // 静态赋值/持有 Block
     self->_listenerCount++;
@@ -68,7 +68,7 @@ typedef void (^NPEventBlock)(id data);
     printf("[Emitter] Dispatching event ID: %u ...\n", selectorId);
     BOOL handled = NO;
     
-    for (int i = 0; i < self->_listenerCount; i++) {
+    for (int i = 0; i < self-> _listenerCount; i++) {
         if (self->_eventIds[i] == selectorId) {
             NPEventBlock action = self->_listeners[i];
             if (action) {
@@ -92,7 +92,7 @@ int main() {
     printf("=== Micrit Tooling Test: Event Emitter with Blocks ===\n\n");
 
     // 1. 初始化事件中心工具
-    NPEventEmitter *emitter = [[NPEventEmitter alloc] init];
+    NPEventEmitter emitter = [[NPEventEmitter alloc] init];
 
     // 2. 模拟局部上下文中需要被 Block 捕获的变量
     int __block_captured_counter = 100; 

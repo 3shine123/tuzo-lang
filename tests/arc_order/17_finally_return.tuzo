@@ -14,7 +14,7 @@
 @end
 
 int ao17_probe(void) {
-    AO17Item *x = [[AO17Item alloc] init];
+    AO17Item x = [[AO17Item alloc] init];
     @try {
         return 1;
     }

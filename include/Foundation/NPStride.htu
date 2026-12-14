@@ -10,12 +10,12 @@
     BOOL _empty;
 }
 
-+ (NPStride *)from:(long long)start to:(long long)end by:(long long)step;
-+ (NPStride *)from:(long long)start through:(long long)end by:(long long)step;
-+ (NPStride *)strideFrom:(long long)start end:(long long)end by:(long long)step inclusive:(BOOL)inclusive;
++ (NPStride)from:(long long)start to:(long long)end by:(long long)step;
++ (NPStride)from:(long long)start through:(long long)end by:(long long)step;
++ (NPStride)strideFrom:(long long)start end:(long long)end by:(long long)step inclusive:(BOOL)inclusive;
 - (BOOL)strideHasIndex:(unsigned long long)index;
 - (long long)longLongAtIndex:(unsigned long long)index;
-- (NPNumber *)strideObjectAtIndex:(unsigned long long)index;
+- (NPNumber)strideObjectAtIndex:(unsigned long long)index;
 
 @end
 

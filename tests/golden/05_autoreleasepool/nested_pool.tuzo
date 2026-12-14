@@ -15,7 +15,7 @@ int main() {
         printf("first pool\n");
     }
     @autoreleasepool {
-        Item *a = [Item new];
+        Item a = [Item new];
         printf("second pool\n");
     }
     printf("end\n");

@@ -17,11 +17,11 @@
     [super dealloc];
 }
 
-+ (NPData *)data {
++ (NPData)data {
     return [[self alloc] initWithBytes:NULL length:0];
 }
 
-+ (NPData *)dataWithBytes:(const void *)bytes length:(size_t)length {
++ (NPData)dataWithBytes:(const void *)bytes length:(size_t)length {
     return [[self alloc] initWithBytes:bytes length:length];
 }
 
@@ -29,7 +29,7 @@
 // 纯 C 累积缓冲 —— Foundation 实现内部避免 `[[NPMutableData alloc] init]`
 // 嵌套消息：自包含伞内类方法链的接收者解析不可靠（ROADMAP 已知项，
 // 探针实证降成非法 C）。
-static NPData *npdata_read_file(const char *path, NPString **out_msg) {
+static NPData npdata_read_file(const char *path, NPString *out_msg) {
     FILE *f = fopen(path, "rb");
     if (!f) {
         if (out_msg) { *out_msg = [NPString stringWithUTF8String:"cannot open file"]; }
@@ -67,23 +67,23 @@ static NPData *npdata_read_file(const char *path, NPString **out_msg) {
         if (out_msg) { *out_msg = [NPString stringWithUTF8String:"read error"]; }
         return nil;
     }
-    NPData *d = [NPData dataWithBytes:acc length:len];
+    NPData d = [NPData dataWithBytes:acc length:len];
     free(acc);
     return d;
 }
 
-+ (NPData *)dataWithContentsOfFile:(NPString *)path {
++ (NPData)dataWithContentsOfFile:(NPString)path {
     if (!path) return nil;
     return npdata_read_file([path UTF8String], NULL);
 }
 
-+ (NPData *)dataWithContentsOfFile:(NPString *)path error:(NPError **)outError {
++ (NPData)dataWithContentsOfFile:(NPString)path error:(NPError *)outError {
     if (!path) {
         if (outError) { *outError = [NPError fileIOErrorWithMessage:[NPString stringWithUTF8String:"nil path"]]; }
         return nil;
     }
-    NPString *msg = NULL;
-    NPData *d = npdata_read_file([path UTF8String], &msg);
+    NPString msg = NULL;
+    NPData d = npdata_read_file([path UTF8String], &msg);
     if (!d && outError) {
         *outError = [NPError fileIOErrorWithMessage:
             [[NPString stringWithUTF8String:[path UTF8String]] stringByAppendingString:msg]];
@@ -91,7 +91,7 @@ static NPData *npdata_read_file(const char *path, NPString **out_msg) {
     return d;
 }
 
-- (BOOL)writeToFile:(NPString *)path atomically:(BOOL)atomically {
+- (BOOL)writeToFile:(NPString)path atomically:(BOOL)atomically {
     if (!path) return NO;
     const char *p = [path UTF8String];
     if (!atomically) {
@@ -122,7 +122,7 @@ static NPData *npdata_read_file(const char *path, NPString **out_msg) {
     return YES;
 }
 
-- (NPData *)initWithBytes:(const void *)bytes length:(size_t)length {
+- (NPData)initWithBytes:(const void *)bytes length:(size_t)length {
     self = [super init];
     if (self) {
         _bytes = NULL;
@@ -149,7 +149,7 @@ static NPData *npdata_read_file(const char *path, NPString **out_msg) {
     return 0;
 }
 
-- (NPData *)subdataWithRange:(NPRange)range {
+- (NPData)subdataWithRange:(NPRange)range {
     if (range.location > _length || range.location + range.length > _length) {
         return nil;
     }
@@ -159,18 +159,18 @@ static NPData *npdata_read_file(const char *path, NPString **out_msg) {
 // 按字节内容判等（与 ObjC NSData 的 isEqual: 一致；也使 NPData 可作
 // 字典键）。空与 NULL 视为相等。
 - (BOOL)isEqual:(id)object {
-    if (self == (NPObject *)object) return YES;
+    if (self == (NPObject)object) return YES;
     if (!object) return NO;
     if (![object isKindOfClass:[NPData class]]) {
         return [super isEqual:object];
     }
-    NPData *o = (NPData *)object;
+    NPData o = (NPData)object;
     if (_length != o->_length) return NO;
     if (_length == 0) return YES;
     return memcmp(_bytes, o->_bytes, _length) == 0;
 }
 
-- (NPString *)description {
+- (NPString)description {
     char buf[64];
     size_t show = _length < 8 ? _length : 8;
     size_t off = (size_t)snprintf(buf, sizeof(buf), "<%zu bytes>", _length);

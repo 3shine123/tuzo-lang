@@ -26,11 +26,11 @@
 
 int main() {
     @autoreleasepool {
-        Holder<Item*> *holder = [[Holder alloc] init];
-        Item *r = [[Item alloc] init];
+        Holder<Item> holder = [[Holder alloc] init];
+        Item r = [[Item alloc] init];
         [holder put:r];
-        Item *r2 = [holder get];
-        printf("Holder<Item*> works: %p\n", (void*)r2);
+        Item r2 = [holder get];
+        printf("Holder<Item> works: %p\n", (void*)r2);
     }
     return 0;
 }

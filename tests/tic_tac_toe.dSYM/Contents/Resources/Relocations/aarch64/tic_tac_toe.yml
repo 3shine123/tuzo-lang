@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     'tests/.tuzoc-tuir-62487-0.link/output/tic_tac_toe'
+relocations:     []
+...

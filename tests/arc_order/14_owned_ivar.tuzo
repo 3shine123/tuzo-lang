@@ -18,9 +18,9 @@
 
 @interface AO14Owner : NPObject {
 @public
-    AO14Child *_first;
-    AO14Child *_second;
-    AO14Child *_neverSet;
+    AO14Child _first;
+    AO14Child _second;
+    AO14Child _neverSet;
 }
 @end
 
@@ -39,7 +39,7 @@
 @end
 
 int main() {
-    AO14Owner *o = [[AO14Owner alloc] init];
+    AO14Owner o = [[AO14Owner alloc] init];
     NPLog(@"ao14 done using");
     return 0;
 }

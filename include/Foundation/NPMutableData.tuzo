@@ -5,11 +5,11 @@
 
 @implementation NPMutableData
 
-+ (NPMutableData *)dataWithCapacity:(size_t)capacity {
++ (NPMutableData)dataWithCapacity:(size_t)capacity {
     return [[self alloc] initWithCapacity:capacity];
 }
 
-- (NPMutableData *)initWithCapacity:(size_t)capacity {
+- (NPMutableData)initWithCapacity:(size_t)capacity {
     self = [super init];
     if (self) {
         _bytes = NULL;
@@ -28,7 +28,7 @@
 - (unsigned char *)mutableBytes { return _bytes; }
 
 // 确保至少能容纳 want 字节；容量按倍增策略增长。
-static int npdata_reserve(NPData *self, size_t want) {
+static int npdata_reserve(NPData self, size_t want) {
     if (want <= self->_capacity) return 1;
     size_t next = self->_capacity ? self->_capacity : 16;
     while (next < want) next *= 2;
@@ -46,7 +46,7 @@ static int npdata_reserve(NPData *self, size_t want) {
     _length += length;
 }
 
-- (void)appendData:(NPData *)other {
+- (void)appendData:(NPData)other {
     if (!other) return;
     [self appendBytes:other->_bytes length:other->_length];
 }
@@ -78,7 +78,7 @@ static int npdata_reserve(NPData *self, size_t want) {
     _length -= range.length;
 }
 
-- (void)setData:(NPData *)other {
+- (void)setData:(NPData)other {
     _length = 0;
     if (other) {
         [self appendBytes:other->_bytes length:other->_length];

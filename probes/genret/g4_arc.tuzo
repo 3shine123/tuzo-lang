@@ -17,9 +17,9 @@
 @end
 
 int main() {
-    NPString *s = [Box<NPString *> defaultValue];
-    Box<NPString *> *b = [[Box<NPString *> alloc] init];
-    NPString *v = [b value];
+    NPString s = [Box<NPString> defaultValue];
+    Box<NPString> b = [[Box<NPString> alloc] init];
+    NPString v = [b value];
     printf("g4-ok\n");
     return (s != 0) && (v != 0) ? 0 : 1;
 }

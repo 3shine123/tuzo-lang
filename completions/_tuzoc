@@ -32,10 +32,11 @@ _tuzoc() {
 '*-asm=[link a real assembly file (repeatable)]:FILE:_default' \
 '-arch=[target arch (e.g. -arch x86_64)]:TARGET:_default' \
 '--gen-completions=[generate shell completion script (bash|zsh|fish|powershell|elvish)]:SHELL:_default' \
-'-pipeline=[]:LEGACY|TUIR:(legacy tuir)' \
+'-x=[]:LANGUAGE:(c tuzo tuir llvm-ir)' \
+'-pipeline=[]:LEGACY:(legacy)' \
 '-tuir-backend=[]:C|LLVM:(c llvm)' \
 '-rewrite-tuzo[transpile to C only (no link)]' \
-'-emit-tuir[emit typed TUIR text (.tuir)]' \
+'-emit-tuir[emit typed TUIR text (.tuir; requires -S)]' \
 '-header-report[report parsed C header declaration coverage as JSON]' \
 '-emit-c[]' \
 '-emit-llvm[]' \

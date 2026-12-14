@@ -560,8 +560,8 @@ static long long dec_to_ll(np_dec a, int *ovf) {
 
 // —— 对象与 np_dec 的互转 ——
 
-static NPDecimalNumber *np_dec_wrap(np_dec d) {
-    NPDecimalNumber *n = [[NPDecimalNumber alloc] init];
+static NPDecimalNumber np_dec_wrap(np_dec d) {
+    NPDecimalNumber n = [[NPDecimalNumber alloc] init];
     if (!n) { return NULL; }
     n->_hi = d.sig.hi;
     n->_lo = d.sig.lo;
@@ -570,7 +570,7 @@ static NPDecimalNumber *np_dec_wrap(np_dec d) {
     return n;
 }
 
-static np_dec np_dec_unwrap(NPDecimalNumber *n) {
+static np_dec np_dec_unwrap(NPDecimalNumber n) {
     np_dec d;
     d.sig.hi = n->_hi;
     d.sig.lo = n->_lo;
@@ -581,30 +581,30 @@ static np_dec np_dec_unwrap(NPDecimalNumber *n) {
 
 @implementation NPDecimalNumber
 
-+ (NPDecimalNumber *)zero {
++ (NPDecimalNumber)zero {
     return np_dec_wrap(dec_make(u128_make(0, 0), 0, 0));
 }
 
-+ (NPDecimalNumber *)one {
++ (NPDecimalNumber)one {
     return np_dec_wrap(dec_make(u128_make(0, 1), 0, 0));
 }
 
-+ (NPDecimalNumber *)notANumber {
++ (NPDecimalNumber)notANumber {
     return np_dec_wrap(dec_nan());
 }
 
-+ (NPDecimalNumber *)decimalNumberWithString:(NPString *)str {
++ (NPDecimalNumber)decimalNumberWithString:(NPString)str {
     if (!str) { return [NPDecimalNumber notANumber]; }
     np_dec d;
     if (!dec_parse([str UTF8String], &d)) { return [NPDecimalNumber notANumber]; }
     return np_dec_wrap(d);
 }
 
-+ (NPDecimalNumber *)decimalNumberWithInt:(int)value {
++ (NPDecimalNumber)decimalNumberWithInt:(int)value {
     return [NPDecimalNumber decimalNumberWithLongLong:(long long)value];
 }
 
-+ (NPDecimalNumber *)decimalNumberWithLongLong:(long long)value {
++ (NPDecimalNumber)decimalNumberWithLongLong:(long long)value {
     char buf[32];
     snprintf(buf, sizeof buf, "%lld", value);
     np_dec d;
@@ -612,7 +612,7 @@ static np_dec np_dec_unwrap(NPDecimalNumber *n) {
     return np_dec_wrap(d);
 }
 
-+ (NPDecimalNumber *)decimalNumberWithDouble:(double)value {
++ (NPDecimalNumber)decimalNumberWithDouble:(double)value {
     // 十进制最短往返拼写（对齐 ObjC：0.1 进来就是 0.1，不是 0.10000000000000001）。
     char buf[64];
     snprintf(buf, sizeof buf, "%.15g", value);
@@ -631,38 +631,38 @@ static np_dec np_dec_unwrap(NPDecimalNumber *n) {
     return (BOOL)((_flags & NP_DEC_NAN) != 0);
 }
 
-- (BOOL)isEqualToNumber:(NPDecimalNumber *)other {
+- (BOOL)isEqualToNumber:(NPDecimalNumber)other {
     if (!other) { return 0; }
     if ([self isNotANumber] || [other isNotANumber]) { return 0; }   // NaN 不与任何值相等
     return (BOOL)(dec_cmp(np_dec_unwrap(self), np_dec_unwrap(other)) == 0);
 }
 
-- (int)compare:(NPDecimalNumber *)other {
+- (int)compare:(NPDecimalNumber)other {
     if (!other) { return 0; }
     return dec_cmp(np_dec_unwrap(self), np_dec_unwrap(other));
 }
 
-- (NPDecimalNumber *)decimalNumberByAdding:(NPDecimalNumber *)other {
+- (NPDecimalNumber)decimalNumberByAdding:(NPDecimalNumber)other {
     if (!other) { return [NPDecimalNumber notANumber]; }
     return np_dec_wrap(dec_add(np_dec_unwrap(self), np_dec_unwrap(other), 0));
 }
 
-- (NPDecimalNumber *)decimalNumberBySubtracting:(NPDecimalNumber *)other {
+- (NPDecimalNumber)decimalNumberBySubtracting:(NPDecimalNumber)other {
     if (!other) { return [NPDecimalNumber notANumber]; }
     return np_dec_wrap(dec_add(np_dec_unwrap(self), np_dec_unwrap(other), 1));
 }
 
-- (NPDecimalNumber *)decimalNumberByMultiplyingBy:(NPDecimalNumber *)other {
+- (NPDecimalNumber)decimalNumberByMultiplyingBy:(NPDecimalNumber)other {
     if (!other) { return [NPDecimalNumber notANumber]; }
     return np_dec_wrap(dec_mul(np_dec_unwrap(self), np_dec_unwrap(other)));
 }
 
-- (NPDecimalNumber *)decimalNumberByDividingBy:(NPDecimalNumber *)other {
+- (NPDecimalNumber)decimalNumberByDividingBy:(NPDecimalNumber)other {
     if (!other) { return [NPDecimalNumber notANumber]; }
     return np_dec_wrap(dec_div(np_dec_unwrap(self), np_dec_unwrap(other)));
 }
 
-- (NPDecimalNumber *)decimalNumberByNegating {
+- (NPDecimalNumber)decimalNumberByNegating {
     np_dec d = np_dec_unwrap(self);
     if (dec_is_nan(d)) { return np_dec_wrap(d); }
     if (u128_is_zero(d.sig)) { return np_dec_wrap(d); }
@@ -670,7 +670,7 @@ static np_dec np_dec_unwrap(NPDecimalNumber *n) {
     return np_dec_wrap(d);
 }
 
-- (NPDecimalNumber *)decimalNumberByRaisingToPower:(size_t)power {
+- (NPDecimalNumber)decimalNumberByRaisingToPower:(size_t)power {
     return np_dec_wrap(dec_pow(np_dec_unwrap(self), power));
 }
 
@@ -686,13 +686,13 @@ static np_dec np_dec_unwrap(NPDecimalNumber *n) {
     return dec_to_ll(np_dec_unwrap(self), NULL);
 }
 
-- (NPString *)stringValue {
+- (NPString)stringValue {
     char buf[128];
     dec_to_string(np_dec_unwrap(self), buf, (int)sizeof buf);
     return [NPString stringWithUTF8String:buf];
 }
 
-- (NPString *)description {
+- (NPString)description {
     return [self stringValue];
 }
 

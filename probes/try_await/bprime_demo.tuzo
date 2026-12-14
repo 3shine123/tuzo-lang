@@ -20,19 +20,19 @@
 @end
 
 // ── 同步函数:既有约定(tests/golden/15 原样),throws 带错误类型 ──
-static int divide(int a, int b) throws(MathError *) {
+static int divide(int a, int b) throws(MathError) {
     if (b == 0) { @throw [[MathError alloc] init]; }
     return a / b;
 }
 
 // ── 异步方法:同一个标记(B′ 统一后的形态)──
 @interface Svc : NPObject
-- (async int)fetchScore:(int)uid throws(ApiError *);
+- (async int)fetchScore:(int)uid throws(ApiError);
 - (async void)run;
 @end
 
 @implementation Svc
-- (async int)fetchScore:(int)uid throws(ApiError *) {
+- (async int)fetchScore:(int)uid throws(ApiError) {
     if (uid < 0) { @throw [[ApiError alloc] init]; }
     return await uid;
 }
@@ -46,7 +46,7 @@ static int divide(int a, int b) throws(MathError *) {
     @try {
         int b = await [self fetchScore:-1];
         printf("b=%d\n", b);
-    } @catch (ApiError *e) {
+    } @catch (ApiError e) {
         printf("api error caught\n");
     }
 
@@ -54,14 +54,14 @@ static int divide(int a, int b) throws(MathError *) {
     @try {
         int r = divide(1, 0);
         printf("r=%d\n", r);
-    } @catch (MathError *e) {
+    } @catch (MathError e) {
         printf("math error caught\n");
     }
 }
 @end
 
 int main(void) {
-    Svc *s = [[Svc alloc] init];
+    Svc s = [[Svc alloc] init];
     [s run];
     printf("main done\n");
     return 0;

@@ -46,17 +46,18 @@ messages! {
     MANIFEST_PATH => manifest_path(flag) = ["{flag} expects a manifest file path", "{flag} 需要清单文件路径"];
     FILE_PATH => file_path(flag) = ["{flag} expects a file path", "{flag} 需要文件路径"];
     GENERIC_INSTANTIATION => generic_instantiation() = ["--generic-instantiation expects Class<Args>", "--generic-instantiation 需要 Class<Args> 格式的类型"];
-    MISSING_BACKEND => missing_backend() = ["-backend requires a mode (clang, ptuzoble, or gcc)", "-backend 需要后端名称（clang、ptuzoble 或 gcc）"];
-    UNKNOWN_BACKEND => unknown_backend(backend) = ["unknown backend '{backend}' (try clang, ptuzoble, or gcc)", "未知后端 '{backend}'（可选 clang、ptuzoble、gcc）"];
+    MISSING_BACKEND => missing_backend() = ["-backend requires a mode (clang, portable, or gcc)", "-backend 需要后端名称（clang、portable 或 gcc）"];
+    UNKNOWN_BACKEND => unknown_backend(backend) = ["unknown backend '{backend}' (try clang, portable, or gcc)", "未知后端 '{backend}'（可选 clang、portable、gcc）"];
     UNSUPPORTED_OPTION => unsupported_option(option) = ["unsupported TUIR CLI option {option}", "TUIR 不支持命令行选项 {option}"];
     MISSING_VALUE => missing_value(flag) = ["-{flag} requires a value", "-{flag} 需要指定参数值"];
-    MISSING_SOURCE_LANGUAGE => missing_source_language() = ["-x requires c or tuzo", "-x 需要指定 c 或 tuzo"];
-    SOURCE_LANGUAGE => source_language(language) = ["unsupported source language '{language}'; expected c or tuzo", "不支持的源语言 '{language}'，应为 c 或 tuzo"];
+    MISSING_SOURCE_LANGUAGE => missing_source_language() = ["-x requires c, tuzo, tuir or llvm-ir", "-x 需要指定 c、tuzo、tuir 或 llvm-ir"];
+    SOURCE_LANGUAGE => source_language(language) = ["unsupported source language '{language}'; expected c, tuzo, tuir or llvm-ir", "不支持的源语言 '{language}'，应为 c、tuzo、tuir 或 llvm-ir"];
     HEADER_REPORT_ONCE => header_report_once() = ["--header-report takes no value and may appear once", "--header-report 不接受参数值，且只能指定一次"];
     EXCLUSIVE_OUTPUTS => exclusive_outputs() = ["TUIR output actions are mutually exclusive and take no value", "TUIR 输出模式互斥，且不接受参数值"];
-    PIPELINE => pipeline() = ["-pipeline expects legacy or tuir", "-pipeline 仅接受 legacy 或 tuir"];
-    LLVM_PIPELINE => llvm_pipeline() = ["-emit-llvm requires -pipeline tuir", "-emit-llvm 需要 -pipeline tuir"];
-    TUIR_PIPELINE => tuir_pipeline() = ["TUIR backend, target and output options require -pipeline tuir", "TUIR 的后端、目标和输出选项需要 -pipeline tuir"];
+    IR_OUTPUT_REQUIRES_S => ir_output_requires_s(flag) = ["{flag} requires -S", "{flag} \u{9700}\u{8981}\u{914d}\u{5408} -S \u{4f7f}\u{7528}"];
+    PIPELINE => pipeline() = ["-pipeline accepts only legacy; TUIR is the default", "-pipeline 仅接受 legacy，默认使用 TUIR"];
+    LLVM_PIPELINE => llvm_pipeline() = ["-emit-llvm requires the default TUIR pipeline", "-emit-llvm 需要默认的 TUIR 管线"];
+    TUIR_PIPELINE => tuir_pipeline() = ["TUIR backend, target and output options require the default TUIR pipeline", "TUIR 的后端、目标和输出选项需要默认的 TUIR 管线"];
     TUIR_BACKEND => tuir_backend() = ["-tuir-backend expects c or llvm", "-tuir-backend 仅接受 c 或 llvm"];
     OUTPUT_BACKEND => output_backend() = ["output action does not match -tuir-backend", "输出模式与 -tuir-backend 不匹配"];
     ASSEMBLY_INPUT => assembly_input() = ["-asm requires an assembly or object file", "-asm 需要汇编文件或目标文件"];
@@ -85,13 +86,13 @@ messages! {
     INVALID_SELECTION => invalid_selection(value) = ["Invalid selection: {value}", "选择无效：{value}"];
     MULTIPLE_REWRITE_INPUTS => multiple_rewrite_inputs() = ["multiple inputs are supported in compile mode only — run one -rewrite-tuzo per file", "只有编译模式支持多个输入，请对每个文件分别运行 -rewrite-tuzo"];
     UNKNOWN_ARGUMENT => unknown_argument(arg) = ["Unknown argument: {arg}", "未知参数：{arg}"];
-    HEADER_REPORT_INPUT => header_report_input() = ["--header-report requires -emit-tuir with a single source input", "--header-report 需要 -emit-tuir 和单个源文件"];
+    HEADER_REPORT_INPUT => header_report_input() = ["--header-report requires -S -emit-tuir with a single source input", "--header-report 需要 -S -emit-tuir 和单个源文件"];
     ASSEMBLY_MODE => assembly_mode() = ["-S requires ordinary compilation, without other output modes", "-S 需要普通编译模式，且不能与其他输出模式同时使用"];
     ASSEMBLY_SINGLE_SOURCE => assembly_single_source() = ["-S requires one source input and no link inputs", "-S 只接受一个源文件，且不能指定链接输入"];
     SCALAR_CODEGEN_OPTION => scalar_codegen_option() = ["unsupported code generation option for the TUIR scalar CLI slice", "当前 TUIR 命令行模式不支持此代码生成选项"];
     LLVM_RUN => llvm_run() = ["TUIR run requires -tuir-backend llvm", "TUIR 的 run 命令需要 -tuir-backend llvm"];
     USE_LEGACY_PIPELINE => use_legacy_pipeline() = ["unsupported option for the TUIR CLI; use -pipeline legacy for the generated-C pipeline", "TUIR 不支持此选项，可使用 -pipeline legacy 走生成 C 的管线"];
-    FREESTANDING_BACKEND => freestanding_backend() = ["-ffreestanding requires the TUIR LLVM backend — the TUIR C adapter does not support freestanding output; use `-pipeline tuir -tuir-backend llvm`", "-ffreestanding 需要 TUIR LLVM 后端，TUIR C 后端不支持裸机输出，请使用 `-pipeline tuir -tuir-backend llvm`"];
+    FREESTANDING_BACKEND => freestanding_backend() = ["-ffreestanding requires the TUIR LLVM backend — the TUIR C adapter does not support freestanding output; use `-tuir-backend llvm`", "-ffreestanding 需要 TUIR LLVM 后端，TUIR C 后端不支持裸机输出，请使用 `-tuir-backend llvm`"];
     CONFLICTING_ACTIONS => conflicting_actions() = ["TUIR output actions are mutually exclusive", "TUIR 的输出模式互斥"];
     OBJECT_LINK_MODE => object_link_mode() = ["object inputs require TUIR link mode", "TUIR 只有在链接模式下才接受目标文件"];
     MULTIPLE_LLVM_INPUTS => multiple_llvm_inputs() = ["multiple source inputs require TUIR LLVM executable output", "多个源文件需要使用 TUIR LLVM 生成可执行文件"];
@@ -122,6 +123,8 @@ messages! {
     MISSING_LLVM_TARGET => missing_llvm_target() = ["missing target triple in toolchain LLVM output", "工具链的 LLVM 输出缺少目标三元组"];
     LINK_INPUTS_REQUIRE_EXECUTABLE => link_inputs_require_executable() = ["link inputs require TUIR executable output", "链接输入需要 TUIR 可执行文件输出模式"];
     TUIR_TOOLCHAIN_FAILED => tuir_toolchain_failed() = ["TUIR toolchain compilation failed", "TUIR 工具链编译失败"];
+    LINK_FAILED => link_failed() = ["linking failed", "链接失败"];
+    LINK_INPUT_SOURCE => link_input_source(object, source) = ["{object} was generated from {source}", "{object} 由 {source} 生成"];
     DSYMUTIL_FAILED => dsymutil_failed() = ["dsymutil failed", "dsymutil 执行失败"];
     INVALID_DSYM_BUNDLE => invalid_dsym_bundle() = ["existing debug output is not a dSYM bundle", "现有调试输出不是 dSYM 包"];
     TARGET_QUERY_FAILED => target_query_failed(error) = ["target query failed: {error}", "目标查询失败：{error}"];
@@ -210,6 +213,8 @@ messages! {
     VERBOSE_FORCE_FOUNDATION => verbose_force_foundation(path) = ["  force-linking explicit Foundation archive {path}", "  强制链接指定的 Foundation 归档 {path}"];
     VERBOSE_TEMPLATE_PASS => verbose_template_pass(demand, path) = ["template pass: {demand} → {path}", "模板实例化：{demand} → {path}"];
     VERBOSE_TUIR_TARGET => verbose_tuir_target(backend, target) = ["TUIR {backend} target {target}", "TUIR {backend} 目标 {target}"];
+    NATIVE_LINK_OPTIONS_REQUIRE_EXECUTABLE => native_link_options_require_executable() = ["-static and -e require native executable linking", "-static 和 -e 需要原生可执行文件链接模式"];
+    NATIVE_STATIC_REQUIRES_FREESTANDING => native_static_requires_freestanding() = ["-static requires -ffreestanding on macOS", "macOS 上的 -static 需要 -ffreestanding"];
 }
 
 messages! {
@@ -251,7 +256,7 @@ const SINGLE_DASH_FLAGS: [(&str, Translations); 24] = [
     ("-trace-refcount", ["print a static reference-count trace (no codegen)", "输出静态引用计数跟踪，不生成代码"]),
     ("-trace-max-iters", ["loop iterations in the refcount trace (default 2)", "引用计数跟踪的循环迭代次数（默认 2）"]),
     ("-trace-no-color", ["disable colors in the refcount trace", "关闭引用计数跟踪的颜色"]),
-    ("-backend", ["C compiler backend (clang, ptuzoble, gcc)", "C 编译器后端（clang、ptuzoble、gcc）"]),
+    ("-backend", ["C compiler backend (clang, portable, gcc)", "C 编译器后端（clang、portable、gcc）"]),
     ("-v", ["verbose transpilation", "显示详细转译信息"]),
     ("-o", ["output path (binary or .c)", "设置输出路径（可执行文件或 .c）"]),
     ("-I", ["add include dir", "添加头文件搜索目录"]),
@@ -380,17 +385,26 @@ Commands:
 
 Modes (default: compile to binary):
   -rewrite-tuzo       Transpile to C only (no link; single input)
-  -emit-tuir          Emit typed TUIR text to .tuir (single input)
-  -header-report      Report parsed C header declarations as JSON
-  -pipeline tuir      Compile through TUIR (default)
-  -pipeline legacy    Use the source-to-C pipeline
+  -S -emit-tuir       Emit typed TUIR text (.tuir)
+  -S -emit-llvm       Emit LLVM IR text (.ll)
+  -header-report      Report parsed C header declarations as JSON; requires -S -emit-tuir
+  -x c|tuzo|tuir|llvm-ir  Select the input language or IR format
+                      IR input requires in-process LLVM on macOS arm64.
+                      Use -S for assembly, -c for an object, or neither to link.
+                      Example: tuzoc -x llvm-ir main.ll -c -o main.o
+  -pipeline legacy    Use the source-to-C pipeline (default: TUIR to LLVM)
   -tuir-backend c|llvm Select TUIR adapter (default: llvm)
   -emit-c             Emit C from the TUIR C adapter
-  -emit-llvm          Emit LLVM IR
   -c                  Emit an object without linking (TUIR)
-  -S                  Emit assembly for one source (default: source.s)
+  -S                  Emit assembly unless paired with -emit-tuir or -emit-llvm
   -target TRIPLE      Require the native toolchain target (TUIR only)
-  -std=<dialect>     Select C source dialect (default: c23)
+  -std=<dialect>      Select C source dialect (default: c23)
+
+Native Linking (in-process LLVM on macOS arm64, host executable output):
+  -native-link        Invoke Apple ld directly (default for host LLVM builds
+                      with no toolchain override, and for standalone IR)
+  -static             Request static linking (requires native linking and -ffreestanding)
+  -e <symbol>         Set the linker entry symbol (requires native linking)
 
 Multi-TU (compile mode): extra positional .tuzo files become additional
 translation units compiled and linked into the same binary; .o/.a files
@@ -439,9 +453,9 @@ Runtime Options:
   -no-comments                         Omit the readability comments in the
                                      generated C code (comments are on by
                                      default).
-  -backend <mode>                      C compiler backend (clang, ptuzoble, gcc)
+  -backend <mode>                      C compiler backend (clang, portable, gcc)
                                      Default: clang
-                                     ptuzoble: only gcc+clang common attributes
+                                     portable: only gcc+clang common attributes
                                      gcc:   allow gcc-specific __attribute__
   -eh <mode>                           Exception backend:
                                      checked (default): flag + guard lowering,
@@ -451,6 +465,8 @@ Runtime Options:
                                        backend, kept as a full rollback
 
 Type Checking Options:
+  -Wall                                Enable additional compiler warnings
+  -Werror                              Treat warnings as errors
   -fno-checker                         Skip type checking
 
 Refcount Trace (debug aid):
@@ -476,15 +492,19 @@ const HELP_ZH: &str = r#"用法：tuzoc [命令] [选项] <源文件.tuzo> [其�
   --gen-completions <shell>   生成 bash、zsh、fish、powershell 或 elvish 补全脚本
 
 编译与输出：
-  -pipeline tuir|legacy       选择 TUIR（默认）或源码到 C 的管线
+  -pipeline legacy            选择源码到 C 的管线（默认使用 TUIR → LLVM）
+  -x c|tuzo|tuir|llvm-ir       选择输入语言或 IR 格式
+                              IR 输入需要启用进程内 LLVM 的 macOS arm64 构建。
+                              -S 生成汇编，-c 生成目标文件，两者都省略时链接。
+                              示例：tuzoc -x llvm-ir main.ll -c -o main.o
   -tuir-backend c|llvm         选择 TUIR 后端（默认 llvm）
   -rewrite-tuzo               仅转译为 C，接受单个源文件
-  -emit-tuir                  输出类型化 TUIR，接受单个源文件
-  -header-report              配合 -emit-tuir 输出 C 头文件声明覆盖情况（JSON）
+  -S -emit-tuir               输出类型化 TUIR 文本（.tuir）
+  -S -emit-llvm               输出 LLVM IR 文本（.ll）
+  -header-report              输出 C 头文件声明覆盖情况（JSON），须配合 -S -emit-tuir
   -emit-c                     由 TUIR C 后端输出 C
-  -emit-llvm                  输出 LLVM IR
-  -c                          生成对象文件，不链接（TUIR）
-  -S                          输出单个源文件的汇编（默认 source.s）
+  -c                          生成目标文件，不链接（TUIR）
+  -S                          默认输出汇编，也可与 -emit-tuir 或 -emit-llvm 组合
   -target <triple>             指定本机工具链目标（TUIR）
   -std=<标准>                  选择 C 方言（默认 c23，例如 c17、c99 或 c89）
   -o <路径>                    设置输出路径
@@ -493,13 +513,21 @@ const HELP_ZH: &str = r#"用法：tuzoc [命令] [选项] <源文件.tuzo> [其�
   -l <库>                      链接指定的库（例如 -lgmp）
   -asm <文件.s>                链接汇编文件，可重复指定
   -arch <架构>                 指定目标架构（例如 x86_64）
-  -backend clang|ptuzoble|gcc  选择 C 编译器后端（默认 clang）
+  -backend clang|portable|gcc  选择 C 编译器后端（默认 clang）
+
+原生链接（macOS arm64，需启用进程内 LLVM，用于生成本机可执行文件）：
+  -native-link                直接调用 Apple ld。本机 LLVM 编译使用默认工具链时，
+                              以及从独立 IR 生成可执行文件时，默认启用
+  -static                     请求静态链接，需要原生链接和 -ffreestanding
+  -e <符号>                   设置链接入口符号，需要原生链接
 
 编译模式下可传入多个 Tuzo 源文件，每个单独编译后一起链接。.o 和 .a 直接参与链接。
 示例：tuzoc main.tuzo lib.tuzo -I include -o app
 
 运行时与调试：
   -ftuzo-arc / -fno-tuzo-arc   启用（默认）或关闭 ARC
+  -Wall                       启用额外的编译警告
+  -Werror                     将警告视为错误
   -fno-checker                跳过类型检查
   -eh checked|legacy          选择异常后端。默认 checked；sjlj 是 legacy 的别名
   -ffreestanding              生成裸机程序，由调用方提供运行时

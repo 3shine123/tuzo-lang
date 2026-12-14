@@ -1,6 +1,6 @@
 # Print an optspec for argparse to handle cmd's options that are independent of any subcommand.
 function __fish_tuzoc_global_optspecs
-    string join \n target= eh= std= trace-max-iters= backend= o= I= L= asm= arch= gen-completions= rewrite-tuzo emit-tuir header-report emit-c emit-llvm c S v/verbose version ftuzo-arc fno-tuzo-arc fno-checker ffreestanding nostdinc no-comments trace-refcount trace-no-color pipeline= tuir-backend=
+    string join \n target= eh= std= trace-max-iters= backend= o= I= L= asm= arch= gen-completions= rewrite-tuzo emit-tuir header-report emit-c emit-llvm c S v/verbose version ftuzo-arc fno-tuzo-arc fno-checker ffreestanding nostdinc no-comments trace-refcount trace-no-color pipeline= tuir-backend= x=
 end
 
 function __fish_tuzoc_needs_command
@@ -35,12 +35,11 @@ complete -c tuzoc -n "__fish_tuzoc_needs_command" -s L -d 'add lib dir' -r
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l asm -d 'link a real assembly file (repeatable)' -r
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l arch -d 'target arch (e.g. -arch x86_64)' -r
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l gen-completions -d 'generate shell completion script (bash|zsh|fish|powershell|elvish)' -r
-complete -c tuzoc -n "__fish_tuzoc_needs_command" -l pipeline -r -f -a "legacy\t''
-tuir\t''"
+complete -c tuzoc -n "__fish_tuzoc_needs_command" -l pipeline -r -f -a legacy
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l tuir-backend -r -f -a "c\t''
 llvm\t''"
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l rewrite-tuzo -d 'transpile to C only (no link)'
-complete -c tuzoc -n "__fish_tuzoc_needs_command" -l emit-tuir -d 'emit typed TUIR text (.tuir)'
+complete -c tuzoc -n "__fish_tuzoc_needs_command" -l emit-tuir -d 'emit typed TUIR text (.tuir; requires -S)'
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l header-report -d 'report parsed C header declaration coverage as JSON'
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l emit-c
 complete -c tuzoc -n "__fish_tuzoc_needs_command" -l emit-llvm
@@ -61,3 +60,5 @@ complete -c tuzoc -n "__fish_tuzoc_needs_command" -a "map" -d 'translate between
 complete -c tuzoc -n "__fish_tuzoc_using_subcommand map" -l generated -d 'generated C to verify against (default: the map\'s own path)' -r
 complete -c tuzoc -n "__fish_tuzoc_using_subcommand map" -l json -d 'machine-readable output'
 complete -c tuzoc -n "__fish_tuzoc_using_subcommand map" -l ignore-stale -d 'use the map even when it does not match the generated C'
+
+complete -c tuzoc -n "__fish_tuzoc_needs_command" -s x -r -f -a "c tuzo tuir llvm-ir"

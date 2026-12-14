@@ -2,7 +2,7 @@
   "name": "tuzo-lang",
   "displayName": "Tuzo Language",
   "description": "Syntax highlighting and language support for Tuzo — a statically-dispatched Objective-C dialect",
-  "version": "0.0.9",
+  "version": "0.0.10",
   "publisher": "tuzo-lang",
   "engines": {
     "vscode": "^1.80.0"

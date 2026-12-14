@@ -1,10 +1,11 @@
 [package]
 name = "tuzoc"
-version = "0.0.9"
+version = "0.0.10"
 edition = "2021"
 license = "Apache-2.0"
 
 [features]
+default = ["in-process-llvm"]
 in-process-llvm = ["llvm-backend/in-process-llvm"]
 
 [dependencies]

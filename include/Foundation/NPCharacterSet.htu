@@ -23,13 +23,13 @@
     unsigned char *_flags;   // 256 位图：1 = 成员
 }
 // 内置集（ObjC 对齐的拼写；范围见上面的诚实边界）。
-+ (NPCharacterSet *)alphanumericCharacterSet;
-+ (NPCharacterSet *)letterCharacterSet;
-+ (NPCharacterSet *)decimalDigitCharacterSet;
-+ (NPCharacterSet *)whitespaceCharacterSet;
-+ (NPCharacterSet *)whitespaceAndNewlineCharacterSet;
-+ (NPCharacterSet *)characterSetWithCharactersInString:(NPString *)str;
-+ (NPCharacterSet *)characterSetWithRange:(NPRange)range;
++ (NPCharacterSet)alphanumericCharacterSet;
++ (NPCharacterSet)letterCharacterSet;
++ (NPCharacterSet)decimalDigitCharacterSet;
++ (NPCharacterSet)whitespaceCharacterSet;
++ (NPCharacterSet)whitespaceAndNewlineCharacterSet;
++ (NPCharacterSet)characterSetWithCharactersInString:(NPString)str;
++ (NPCharacterSet)characterSetWithRange:(NPRange)range;
 
 - (instancetype)init;
 - (BOOL)characterIsMember:(char)c;
@@ -42,11 +42,11 @@
 // NPMutableCharacterSet —— 可变版（对应 NSMutableCharacterSet）。
 @interface NPMutableCharacterSet : NPCharacterSet {
 }
-+ (NPMutableCharacterSet *)characterSet;
++ (NPMutableCharacterSet)characterSet;
 - (void)addCharactersInRange:(NPRange)range;
 - (void)removeCharactersInRange:(NPRange)range;
-- (void)addCharactersInString:(NPString *)str;
-- (void)removeCharactersInString:(NPString *)str;
+- (void)addCharactersInString:(NPString)str;
+- (void)removeCharactersInString:(NPString)str;
 // 全 256 位取反。
 - (void)invert;
 @end

@@ -22,8 +22,8 @@
 
 int main() {
     @autoreleasepool {
-        Dog *d = [[Dog alloc] init];
-        NPObject *o = d;
+        Dog d = [[Dog alloc] init];
+        NPObject o = d;
 
         // isKindOfClass: walks the isa chain; nil receiver is safe (and warns)
         printf("kind Dog=%d kind NPObject=%d kind Cat=%d kind nil=%d\n",
@@ -40,16 +40,16 @@ int main() {
 
         // isEqual: on NPString is VALUE equality (as in ObjC's NSString), so two
         // distinct @"abc" objects compare equal; isEqualToString: agrees.
-        NPString *a = @"abc";
-        NPString *b = @"abc";
+        NPString a = @"abc";
+        NPString b = @"abc";
         printf("eq same=%d eq other=%d eq str-content=%d\n",
                [a isEqual:a], [a isEqual:b], [a isEqualToString:b]);
 
         // the guarded idiom this trio enables. The send itself must name the
-        // declaring class — `NPObject *` does not promise `speak` (ObjC makes
+        // declaring class — `NPObject ` does not promise `speak` (ObjC makes
         // the same demand: "no visible @interface"), so cast after the guard.
         if ([o respondsToSelector:@selector(speak)]) {
-            [(Dog *)o speak];
+            [(Dog)o speak];
         }
         if ([o isKindOfClass:[Dog class]]) {
             printf("dispatch via isKindOfClass OK\n");

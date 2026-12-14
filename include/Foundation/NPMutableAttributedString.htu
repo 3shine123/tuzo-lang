@@ -20,19 +20,19 @@
 // - 不做 `-appendAttributedString:` / `-insertAttributedString:atIndex:`
 //   （跨对象拼接会牵扯属性合并策略，待需求出现）。
 @interface NPMutableAttributedString : NPAttributedString
-+ (NPMutableAttributedString *)attributedStringWithString:(NPString *)str;
-+ (NPMutableAttributedString *)attributedStringWithString:(NPString *)str attributes:(NPDictionary *)attrs;
-- (NPMutableAttributedString *)initWithString:(NPString *)str;
-- (NPMutableAttributedString *)initWithString:(NPString *)str attributes:(NPDictionary *)attrs;
++ (NPMutableAttributedString)attributedStringWithString:(NPString)str;
++ (NPMutableAttributedString)attributedStringWithString:(NPString)str attributes:(NPDictionary)attrs;
+- (NPMutableAttributedString)initWithString:(NPString)str;
+- (NPMutableAttributedString)initWithString:(NPString)str attributes:(NPDictionary)attrs;
 // 给区间整段写属性（覆盖该区间原有的全部属性）。
-- (void)setAttributes:(NPDictionary *)attrs range:(NPRange)range;
+- (void)setAttributes:(NPDictionary)attrs range:(NPRange)range;
 // 在区间内追加/覆盖单个属性（保留该区间其他属性）。
-- (void)addAttribute:(NPString *)name value:(id)value range:(NPRange)range;
+- (void)addAttribute:(NPString)name value:(id)value range:(NPRange)range;
 // 删除区间内的单个属性（保留其他属性）；属性不存在是 no-op。
-- (void)removeAttribute:(NPString *)name range:(NPRange)range;
+- (void)removeAttribute:(NPString)name range:(NPRange)range;
 // 替换文本区间：被覆盖区间内的 run 边界删除，尾部边界随长度差平移，
 // 插入文本继承插入点所在 run 的属性（ObjC 对齐）。
-- (void)replaceCharactersInRange:(NPRange)range withString:(NPString *)str;
+- (void)replaceCharactersInRange:(NPRange)range withString:(NPString)str;
 @end
 
 #endif

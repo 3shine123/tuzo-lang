@@ -24,7 +24,7 @@
 @end
 
 int main() {
-    Bumper *b = [[Bumper alloc] init];
+    Bumper b = [[Bumper alloc] init];
 
     int v1 = 1 ? 7 : [b bump];
     printf("ternary_then v=%d side=%d\n", v1, [b side]);

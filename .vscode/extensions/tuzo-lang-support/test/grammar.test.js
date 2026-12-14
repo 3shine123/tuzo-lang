@@ -84,10 +84,27 @@ for (const text of ['?', 'ready?', 'what?']) {
 assert.strictEqual(placeholderToken('%%?'), '%%', 'only the escaped percent is a placeholder');
 
 const [tryRule] = rules('objc-at-exception');
-for (const [repository, keyword] of [['tuzo-at-defer', '@defer'], ['tuzo-noarc', '@noarc']]) {
+for (const [repository, keyword] of [
+  ['tuzo-at-defer', '@defer'],
+  ['tuzo-noarc', '@noarc'],
+  ['objc-at-autoreleasepool', '@autoreleasepool'],
+]) {
   const [rule] = rules(repository);
   assert.strictEqual(new RegExp(rule.match).exec(`${keyword} {`)[0], keyword);
   assert.strictEqual(rule.name, tryRule.name, `${keyword} should share the @try scope`);
+}
+
+for (const patterns of [grammar.patterns, rules('objc-at-implementation')[0].patterns]) {
+  assert(patterns.some((rule) => rule.include === '#objc-at-autoreleasepool'));
+}
+
+const conditional = rules('preprocessor').find((rule) => rule.name === 'keyword.control.directive');
+for (const context of ['objc-at-interface', 'objc-at-implementation']) {
+  const patterns = rules(context)[0].patterns;
+  assert(patterns.some((rule) => rule.include === '#preprocessor'), `${context} must highlight preprocessor directives`);
+}
+for (const directive of ['#ifdef KERNEL_LEGACY', '  #ifndef KERNEL_LEGACY', '#else', '#endif']) {
+  assert(new RegExp(conditional.match).test(directive), `${directive} must use the directive scope`);
 }
 
 const [moduleDirective, moduleExport] = rules('module-directives');
@@ -109,7 +126,7 @@ const forInBegin = new RegExp(forInPattern.begin);
 const rangeOperator = new RegExp(forInPattern.patterns.find((rule) => rule.name === 'keyword.operator.range.tuzo').match);
 const embedPattern = rules('preprocessor').find((rule) => rule.name === 'meta.preprocessor.embed.tuzo');
 assert(forInBegin.test('for (auto row in rows)'));
-assert(forInBegin.test('for (NPString *row in rows)'));
+assert(forInBegin.test('for (NPString row in rows)'));
 assert(forInBegin.test('for (auto row in 0..<count)'));
 assert.strictEqual(rangeOperator.exec('..<')?.[0], '..<');
 assert.strictEqual(rangeOperator.exec('...')?.[0], '...');
@@ -117,6 +134,31 @@ assert(new RegExp(embedPattern.begin).test('#embed "resource.bin" limit(4) prefi
 assert(ownershipAttribute.test('__attribute__((np_returns_retained))'));
 assert(ownershipAttribute.test('__attribute((np_returns_not_retained))'));
 assert(!ownershipAttribute.test('__attribute__((aligned(16)))'));
+
+const methodSignature = rules('method-signature')[0];
+const receiverConst = methodSignature.patterns.find(
+  (rule) => rule.name === 'storage.modifier.tuzo' && new RegExp(rule.match).test('const'),
+);
+assert(receiverConst, 'receiver const must use the Tuzo modifier scope');
+const receiverConstPattern = new RegExp(receiverConst.match);
+for (const signature of [
+  '- (unsigned)size const {',
+  '- (bool)tryPeek:(int *)out const {',
+  '- (unsigned)size const;',
+  'const throws {',
+]) {
+  assert.strictEqual(receiverConstPattern.exec(signature)?.[0], 'const');
+}
+assert.strictEqual(receiverConstPattern.test('const:'), false);
+assert.strictEqual(receiverConstPattern.test('constant'), false);
+const argumentType = methodSignature.patterns.find(
+  (rule) => rule.name === 'meta.argument-type.objc',
+);
+const argumentEnd = new RegExp(argumentType.end);
+assert.strictEqual(argumentEnd.exec(')out const {')[2], 'out');
+for (const qualifier of ['const', 'throws', 'when']) {
+  assert.strictEqual(argumentEnd.exec(`) ${qualifier} {`)[2], undefined);
+}
 
 const numbers = compiled('numbers');
 const character = compiled('character');
@@ -128,8 +170,8 @@ const unarySelector = new RegExp(messageRules[2].match);
 const keywordSelector = new RegExp(messageRules[3].match);
 
 assert.strictEqual(messageType.test('[NPError alloc]'), true);
-assert.strictEqual(messageType.test('[Box<NPString *> alloc]'), true);
-assert.strictEqual(genericType.test('<NPString *>'), true);
+assert.strictEqual(messageType.test('[Box<NPString> alloc]'), true);
+assert.strictEqual(genericType.test('<NPString>'), true);
 assert.strictEqual(unarySelector.test(' alloc]'), true);
 assert.strictEqual(unarySelector.test(' score]'), true);
 assert.strictEqual(keywordSelector.test(' initWithItem:'), true);
@@ -137,7 +179,7 @@ assert.strictEqual(unarySelector.test(' item]'), true);
 assert.strictEqual(attributeBegin.test('[[deprecated]]'), true);
 assert.strictEqual(attributeBegin.test('[[gnu::packed]]'), true);
 assert.strictEqual(attributeBegin.test('[[Counter alloc] initWithValue:9]'), false);
-assert.strictEqual(attributeBegin.test('[[Box<NPString *> alloc] initWithItem:@"mixed"]'), false);
+assert.strictEqual(attributeBegin.test('[[Box<NPString> alloc] initWithItem:@"mixed"]'), false);
 
 /** First number rule that matches `text` from its beginning, longest span. */
 function numberToken(text) {

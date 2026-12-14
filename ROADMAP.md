@@ -68,16 +68,14 @@ produce objects and linked executables without invoking Clang, GCC, or external
 LLVM tools. Hosted builds will still use the target platform's SDK, system
 libraries, and linker.
 
-- [x] **Compile to objects in process on macOS arm64.** The opt-in
+- [x] **Compile to objects in process on macOS arm64.** The default
   `in-process-llvm` feature uses LLVM 23 to parse IR in memory, run optimization
-  passes, and emit Mach-O objects with `TargetMachine`. The header-free `-c`
-  regression runs with an empty tool search path and the C type probe disabled.
-  Executable output still uses the current Clang driver.
-- [ ] **Extend native object emission to other supported targets.**
-- [ ] **Own the link step.** Have `tuzoc` drive the platform linker or LLD
-  directly, supplying the target SDK, deployment target, startup files where
-  needed, system libraries, and Tuzo runtime and Foundation libraries. Verify
-  multi-TU linking with separately compiled C23 and Tuzo objects.
+  passes, and emit Mach-O objects with `TargetMachine`.
+- [x] **Drive the macOS arm64 system linker directly.** Default host LLVM
+  executable builds use Apple `ld` with the SDK, deployment target, and applicable
+  system, runtime, and Foundation libraries. The explicit `-native-link` option
+  also selects this path.
+- [ ] **Extend native object emission and direct linking to other supported targets.**
 - [ ] **Validate language coverage and make native compilation the default.**
   Run C23 conformance tests and the existing Tuzo regressions through the native
   pipeline, including ARC, Blocks, exceptions, `defer`, `async/await`, and
@@ -86,6 +84,9 @@ libraries, and linker.
   platform SDK and linker available and no Clang, GCC, or external LLVM tools.
 
 ## Language / compiler gaps
+
+- [ ] **值语义消息语法** — 新方向及 `Person` 示例见[架构文档 §2.1](docs/plans/architecture.md#21-值语义-struct-与-objective-c-风格消息设计中尚未实现)。支持 `[Type factorySelector]` 按值创建聚合，以及 `[value selector]` 复制更新或原地操作；保留 C 布局和既有 Objective-C 对象语义。旧的 C++ 式 struct 成员方法提案已废弃。
+
 
 - [ ] **C23 frontend** — semantic and implementation contract frozen in
   `docs/plans/c23_frontend_contract.md`; observed support is tracked in
@@ -144,7 +145,7 @@ libraries, and linker.
   pass their Darwin arm64 Clang differential tests at `-O0` and `-O2`.
   C6 SDK acceptance tooling is implemented: `tests/sdk/run_sdk.py` runs the Darwin
   arm64 L0 SDK probe, L1 filesystem/time probe, and an L2 two-TU SQLite/zlib client
-  through `-pipeline tuir -tuir-backend llvm`. It checks JSON declaration
+  through the default TUIR-to-LLVM pipeline. It checks JSON declaration
   reports against expected modeled declarations for each fixture and compares
   runtime output and exit status with independent Clang C oracles. A fourth
   case links TUIR objects with a Clang caller built at `-O0` and `-O2` to check

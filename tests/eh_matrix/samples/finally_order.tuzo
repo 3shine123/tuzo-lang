@@ -7,7 +7,44 @@
 // A nested @try whose exception is NOT caught locally must run its own
 // @finally before the exception reaches the enclosing @catch.
 
+static int check_local_jumps(void) {
+    int steps =  0;
+    int finalized = 0;
+    @try {
+        for (int i = 0; i < 3; ++i) {
+            switch (i) {
+                case 0: { break; }
+                case 1: { continue; }
+                default: { break; }
+            }
+            ++steps;
+            if (i == 2) { break; }
+        }
+        if (steps != 2 || finalized != 0) { return 1; }
+    } @finally {
+        ++finalized;
+    }
+    return finalized != 1;
+}
+
+static int check_nested_targets(void) {
+    int order = 0;
+    for (int i = 0; i < 2; ++i) {
+        @try {
+            switch (i) {
+                case 0: { break; }
+                default: { continue; }
+            }
+            order = order * 10 + 1;
+        } @finally {
+            order = order * 10 + 2;
+        }
+    }
+    return order != 122;
+}
+
 int main() {
+    if (check_local_jumps() || check_nested_targets()) { return 1; }
     @try {
         @try {
             NPLog(@"inner-try");
@@ -17,7 +54,7 @@ int main() {
             NPLog(@"inner-finally");
         }
     }
-    @catch (NPString *e) {
+    @catch (NPString e) {
         NPLog(@"outer-catch: %@", e);
     }
     @finally {

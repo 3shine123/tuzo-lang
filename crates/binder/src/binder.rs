@@ -32,6 +32,7 @@ pub struct Binder {
     diagnostics: Vec<Diagnostic>,
     pub ns_prefix: String,
     statement_decl_depth: usize,
+    reference_classes: std::collections::HashSet<String>,
 }
 
 impl Binder {
@@ -45,6 +46,7 @@ impl Binder {
             diagnostics: Vec::new(),
             ns_prefix: String::new(),
             statement_decl_depth: 0,
+            reference_classes: Default::default(),
         };
         // Register built-in implicit root class tuzo_root
         binder
@@ -137,7 +139,95 @@ impl Binder {
         d.name.clone().unwrap_or_default()
     }
 
+    fn collect_reference_classes(&mut self, decls: &[CstDecl], prefix: &str) {
+        let qualify = |name: &str| {
+            if name.contains("::") {
+                name.to_owned()
+            } else {
+                format!("{prefix}{name}")
+            }
+        };
+        for decl in decls {
+            match (&decl.kind, &decl.data) {
+                (CstDeclKind::Namespace, CstDeclData::Namespace(inner)) => {
+                    if let Some(name) = &decl.name {
+                        self.collect_reference_classes(inner, &format!("{}::", qualify(name)));
+                    }
+                }
+                (CstDeclKind::ForwardClass, CstDeclData::Forward(names)) => {
+                    self.reference_classes
+                        .extend(names.iter().map(|name| qualify(name)));
+                }
+                (
+                    CstDeclKind::ClassInterface,
+                    CstDeclData::Class {
+                        category_name: None,
+                        ..
+                    },
+                ) if !decl
+                    .attributes
+                    .iter()
+                    .any(|attr| attr.starts_with("__tuzo_value_receiver=")) =>
+                {
+                    if let Some(name) = &decl.name {
+                        self.reference_classes.insert(qualify(name));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     fn bind_type(&mut self, ct: &mut CstType) {
+        for child in [
+            &mut ct.subtype,
+            &mut ct.next,
+            &mut ct.block_params,
+            &mut ct.typeof_type,
+        ] {
+            if let Some(child) = child {
+                self.bind_type(child);
+            }
+        }
+        for arg in &mut ct.type_args {
+            self.bind_type(arg);
+        }
+        if let Some(expr) = &mut ct.typeof_expr {
+            self.bind_expr(expr);
+        }
+        for field in &mut ct.anon_struct_fields {
+            self.bind_decl(field);
+        }
+        if std::mem::take(&mut ct.resolve_object_reference) && ct.subtype.is_none() {
+            if let Some(name) = &ct.name {
+                let scoped = self.decl_name(name);
+                let imported = self.ns_fqn(name);
+                let alias = self
+                    .symtab
+                    .find_using(name)
+                    .filter(|entry| entry.target_type.is_none())
+                    .map(|entry| entry.fqn.as_str());
+                let class = [
+                    Some(scoped.as_str()),
+                    alias,
+                    Some(imported.as_str()),
+                    Some(name.as_str()),
+                ]
+                .into_iter()
+                .flatten()
+                .find(|candidate| self.reference_classes.contains(*candidate))
+                .map(str::to_owned);
+                if let Some(class) = class {
+                    // Clang ASTContext.cpp, getObjCObjectPointerType: an object reference wraps the named object type.
+                    ct.name = Some(class);
+                    ct.is_pointer = true;
+                    let mut base = CstType::new(TypePrim::Named);
+                    base.name = ct.name.clone();
+                    base.type_args = ct.type_args.clone();
+                    ct.subtype = Some(Box::new(base));
+                }
+            }
+        }
         if let Some(bound) = &mut ct.array_bound {
             self.bind_expr(bound);
         }
@@ -177,18 +267,6 @@ impl Binder {
                 }
             }
         }
-        if let Some(ref mut sub) = ct.subtype {
-            self.bind_type(sub);
-        }
-        if let Some(ref mut n) = ct.next {
-            self.bind_type(n);
-        }
-        for arg in &mut ct.type_args {
-            self.bind_type(arg);
-        }
-        if let Some(ref mut bp) = ct.block_params {
-            self.bind_type(bp);
-        }
     }
 
     fn bind_type_opt(&mut self, ct: &mut Option<Box<CstType>>) {
@@ -205,7 +283,18 @@ impl Binder {
     }
 
     fn bind_expr(&mut self, e: &mut CstExpr) {
+        self.bind_type_opt(&mut e.expr_type);
         match &mut e.data {
+            CstExprData::Await { inner } | CstExprData::Boxed(inner) => self.bind_expr(inner),
+            CstExprData::Generic { control, assocs } => {
+                self.bind_expr(control);
+                for assoc in assocs {
+                    if let Some(ty) = &mut assoc.type_name {
+                        self.bind_type(ty);
+                    }
+                    self.bind_expr(&mut assoc.expr);
+                }
+            }
             // Bare identifier *mentions* used to auto-declare an (untyped)
             // Variable symbol. That poisons every consumer that treats a
             // symtab hit as "declared": the checker's use-of-undeclared
@@ -282,10 +371,11 @@ impl Binder {
             }
             CstExprData::Block {
                 ref mut params,
-                return_type: _,
+                ref mut return_type,
                 ref mut body,
                 ..
             } => {
+                self.bind_type_opt(return_type);
                 let mut cur = params.as_mut().map(|p| p.as_mut());
                 while let Some(param) = cur {
                     self.bind_type_opt(&mut param.par_type);
@@ -520,6 +610,14 @@ impl Binder {
     }
 
     fn bind_decl(&mut self, d: &mut CstDecl) {
+        let mut current = Some(d);
+        while let Some(decl) = current {
+            self.bind_one_decl(decl);
+            current = decl.next.as_deref_mut();
+        }
+    }
+
+    fn bind_one_decl(&mut self, d: &mut CstDecl) {
         let kind = d.kind;
         match kind {
             CstDeclKind::ClassInterface => {
@@ -609,14 +707,14 @@ impl Binder {
                             if let Some(ref n) = prop.name {
                                 prop_names.push(n.clone());
                             }
-                            self.bind_decl(prop);
+                            self.bind_one_decl(prop);
                             // Follow the next chain (comma-separated properties)
                             let mut cur = prop.next.as_mut().map(|n| n.as_mut());
                             while let Some(next_prop) = cur {
                                 if let Some(ref n) = next_prop.name {
                                     prop_names.push(n.clone());
                                 }
-                                self.bind_decl(next_prop);
+                                self.bind_one_decl(next_prop);
                                 cur = next_prop.next.as_mut().map(|n| n.as_mut());
                             }
                         }
@@ -687,7 +785,7 @@ impl Binder {
                 self.current_class = old_class;
             }
 
-            CstDeclKind::ClassImplementation => {
+            CstDeclKind::ClassImplementation | CstDeclKind::CategoryImplementation => {
                 // An `@implementation` (like a category) names a class that must
                 // already exist, so it resolves like a use of that name — the
                 // block it sits in first, so the class the surrounding
@@ -696,18 +794,23 @@ impl Binder {
                 // Mirrors the elaborator's rule for the same declaration.
                 let written = d.name.as_deref().unwrap_or("");
                 let scoped = self.decl_name(written);
-                let cls_name = if self.symtab.find_class(&scoped).is_some() {
+                let value_implementation = d
+                    .attributes
+                    .iter()
+                    .any(|attr| attr.starts_with("__tuzo_value_receiver="));
+                let cls_name = if value_implementation || self.symtab.find_class(&scoped).is_some()
+                {
                     scoped
                 } else {
                     self.ns_fqn(written)
                 };
+                if value_implementation && self.symtab.find_class(&cls_name).is_none() {
+                    self.symtab
+                        .declare(Symbol::new(SymbolKind::Class, &cls_name));
+                }
                 let old_class = self.current_class.clone();
                 if self.symtab.find_class(&cls_name).is_none() {
-                    self.error(
-                        d.line,
-                        d.column,
-                        i18n::cannot_find_class(cls_name),
-                    );
+                    self.error(d.line, d.column, i18n::cannot_find_class(cls_name));
                     return;
                 }
                 if let CstDeclData::Class { ivars, .. } = &d.data {
@@ -837,10 +940,15 @@ impl Binder {
 
             CstDeclKind::Typedef => {
                 if let CstDeclData::Typedef {
-                    ref mut alias_type, ..
+                    ref mut alias_type,
+                    ref mut struct_fields,
+                    ..
                 } = d.data
                 {
                     self.bind_type_opt(alias_type);
+                    for field in struct_fields {
+                        self.bind_decl(field);
+                    }
                 }
                 if let Some(ref name) = d.name {
                     if self.symtab.lookup(name).is_none() {
@@ -1125,9 +1233,10 @@ impl Binder {
                 if let CstDeclData::Using {
                     ref fqn,
                     ref alias,
-                    ref target_type,
+                    ref mut target_type,
                 } = d.data
                 {
+                    self.bind_type_opt(target_type);
                     let line = d.line;
                     let col = d.column;
                     // Determine the short name that will become visible.
@@ -1153,11 +1262,7 @@ impl Binder {
                             || self.symtab.find_protocol(sname).is_some()
                             || self.symtab.find_type(sname).is_some()
                         {
-                            self.error(
-                                line,
-                                col,
-                                i18n::name_conflict(sname),
-                            );
+                            self.error(line, col, i18n::name_conflict(sname));
                             return;
                         }
                     }
@@ -1296,6 +1401,8 @@ impl Binder {
     }
 
     pub fn bind(&mut self, unit: &mut TranslationUnit) -> i32 {
+        self.reference_classes.insert("NPTask".into());
+        self.collect_reference_classes(&unit.decls, "");
         for decl in unit.decls.iter_mut() {
             self.bind_decl(decl);
         }

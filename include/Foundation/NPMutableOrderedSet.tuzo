@@ -3,7 +3,7 @@
 
 @implementation NPMutableOrderedSet
 
-- (NPMutableOrderedSet *)init {
+- (NPMutableOrderedSet)init {
     self = [super init];
     if (self) {
         _items = NULL;
@@ -13,16 +13,16 @@
     return self;
 }
 
-- (NPMutableOrderedSet *)initWithCapacity:(size_t)capacity {
+- (NPMutableOrderedSet)initWithCapacity:(size_t)capacity {
     self = [self init];
     if (self && capacity > 0) {
-        _items = (NPObject **)calloc(capacity, sizeof(NPObject *));
+        _items = (NPObject *)calloc(capacity, sizeof(NPObject));
         _capacity = _items ? capacity : 0;
     }
     return self;
 }
 
-- (NPMutableOrderedSet *)initWithArray:(NPArray *)other {
+- (NPMutableOrderedSet)initWithArray:(NPArray)other {
     self = [self init];
     if (self && other) {
         // addObject: (NPSet) skips duplicates without touching the existing
@@ -32,17 +32,17 @@
     return self;
 }
 
-+ (NPMutableOrderedSet *)orderedSet {
++ (NPMutableOrderedSet)orderedSet {
     return [[self alloc] init];
 }
 
-+ (NPMutableOrderedSet *)orderedSetWithObject:(id)object {
-    NPMutableOrderedSet *s = [[self alloc] init];
++ (NPMutableOrderedSet)orderedSetWithObject:(id)object {
+    NPMutableOrderedSet s = [[self alloc] init];
     [s addObject:object];
     return s;
 }
 
-+ (NPMutableOrderedSet *)orderedSetWithArray:(NPArray *)array {
++ (NPMutableOrderedSet)orderedSetWithArray:(NPArray)array {
     return [[self alloc] initWithArray:array];
 }
 
@@ -92,7 +92,7 @@
     // Grow first (NPSet's _grow is private to its add path; grow here).
     if (_count == _capacity) {
         size_t ncap = _capacity ? _capacity * 2 : 8;
-        NPObject **ni = (NPObject **)realloc(_items, ncap * sizeof(NPObject *));
+        NPObject *ni = (NPObject *)realloc(_items, ncap * sizeof(NPObject));
         if (!ni) return;
         _items = ni;
         _capacity = ncap;
@@ -107,7 +107,7 @@
 
 - (void)exchangeObjectsAtIndexes:(size_t)i1 and:(size_t)i2 {
     if (i1 >= _count || i2 >= _count || i1 == i2) return;
-    NPObject *tmp = _items[i1];
+    NPObject tmp = _items[i1];
     _items[i1] = _items[i2];
     _items[i2] = tmp;
 }

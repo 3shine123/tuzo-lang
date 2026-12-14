@@ -2,7 +2,7 @@
 #include <stdio.h>
 
 int main() {
-    Calc *c = [[Calc alloc] init];
+    Calc c = [[Calc alloc] init];
     int r = [c add:3 to:4];
     if (r != 7) { return 1; }
     printf("add ok: %d\n", r);

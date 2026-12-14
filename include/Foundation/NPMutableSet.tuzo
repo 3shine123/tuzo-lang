@@ -4,7 +4,7 @@
 
 @implementation NPMutableSet
 
-- (NPMutableSet *)init {
+- (NPMutableSet)init {
     self = [super init];
     if (self) {
         _items = NULL;
@@ -14,21 +14,21 @@
     return self;
 }
 
-- (NPMutableSet *)initWithCapacity:(size_t)capacity {
+- (NPMutableSet)initWithCapacity:(size_t)capacity {
     self = [self init];
     if (self && capacity > 0) {
-        _items = (NPObject **)calloc(capacity, sizeof(NPObject *));
+        _items = (NPObject *)calloc(capacity, sizeof(NPObject));
         _capacity = _items ? capacity : 0;
     }
     return self;
 }
 
-- (NPMutableSet *)initWithSet:(NPSet *)other {
+- (NPMutableSet)initWithSet:(NPSet)other {
     self = [self init];
     if (self && other) {
         size_t n = [other count];
         if (n > 0) {
-            _items = (NPObject **)calloc(n, sizeof(NPObject *));
+            _items = (NPObject *)calloc(n, sizeof(NPObject));
             if (_items) {
                 _capacity = n;
                 // addObjectsFromArray reuses the uniqueness + retain path.
@@ -39,7 +39,7 @@
     return self;
 }
 
-- (NPMutableSet *)initWithArray:(NPArray *)other {
+- (NPMutableSet)initWithArray:(NPArray)other {
     self = [self init];
     if (self && other) {
         [self addObjectsFromArray:other];
@@ -47,16 +47,16 @@
     return self;
 }
 
-+ (NPMutableSet *)set {
++ (NPMutableSet)set {
     return [[self alloc] init];
 }
 
-+ (NPMutableSet *)setWithCapacity:(size_t)capacity {
++ (NPMutableSet)setWithCapacity:(size_t)capacity {
     return [[self alloc] initWithCapacity:capacity];
 }
 
-+ (NPMutableSet *)setWithObject:(id)object {
-    NPMutableSet *s = [[self alloc] init];
++ (NPMutableSet)setWithObject:(id)object {
+    NPMutableSet s = [[self alloc] init];
     [s addObject:object];
     return s;
 }

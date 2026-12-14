@@ -12,7 +12,7 @@
 @end
 
 int main() {
-    Calculator *c = [[Calculator alloc] init];
+    Calculator c = [[Calculator alloc] init];
     int result = [c add:3 to:4];
     printf("Result: %d\n", result);
     return 0;

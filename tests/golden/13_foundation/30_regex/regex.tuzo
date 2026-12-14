@@ -14,11 +14,11 @@
 #include <stdio.h>
 #include <string.h>
 
-static NPString *S(const char *s) { return [NPString stringWithUTF8String:s]; }
+static NPString S(const char *s) { return [NPString stringWithUTF8String:s]; }
 
 // 匹配位置/长度/个数三元组是否与期望一致。
 static int m_is(const char *pat, const char *txt, int loc, int len, int count) {
-    NPRegularExpression *re = [NPRegularExpression regularExpressionWithPattern:S(pat)];
+    NPRegularExpression re = [NPRegularExpression regularExpressionWithPattern:S(pat)];
     if (!re) { return 0; }
     return [re firstMatchLocationInString:S(txt)] == loc
         && [re firstMatchLengthInString:S(txt)] == len
@@ -43,7 +43,7 @@ int main(void) {
     // D2：转义类
     if (m_is("\\d+", "ab123cd", 2, 3, 1)
         && m_is("\\w+", "  hi_1  ", 2, 4, 1)
-        && m_is("\\s", "a b", 1, 1, 1)) {
+        && m_is("\\s", "ab", 1, 1, 1)) {
         printf("D2 ok\n");
     } else {
         printf("D2 FAIL\n");
@@ -71,9 +71,9 @@ int main(void) {
     }
 
     // D5：选择 / 分组 / 捕获组计数
-    NPRegularExpression *g1 = [NPRegularExpression regularExpressionWithPattern:S("(ab)+")];
-    NPRegularExpression *g2 = [NPRegularExpression regularExpressionWithPattern:S("(?:ab)+")];
-    NPRegularExpression *g3 = [NPRegularExpression regularExpressionWithPattern:S("(a|b)+c")];
+    NPRegularExpression g1 = [NPRegularExpression regularExpressionWithPattern:S("(ab)+")];
+    NPRegularExpression g2 = [NPRegularExpression regularExpressionWithPattern:S("(?:ab)+")];
+    NPRegularExpression g3 = [NPRegularExpression regularExpressionWithPattern:S("(a|b)+c")];
     if (m_is("cat|dog", "a dog", 2, 3, 1)
         && m_is("(ab)+", "ababab", 0, 6, 1)
         && m_is("(?:ab)+", "abab", 0, 4, 1)

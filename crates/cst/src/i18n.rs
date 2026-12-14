@@ -24,13 +24,19 @@ impl Message {
 
 impl From<String> for Message {
     fn from(english: String) -> Self {
-        Self { english, chinese: None }
+        Self {
+            english,
+            chinese: None,
+        }
     }
 }
 
 impl From<&str> for Message {
     fn from(text: &str) -> Self {
-        Self { english: text.into(), chinese: None }
+        Self {
+            english: text.into(),
+            chinese: None,
+        }
     }
 }
 
@@ -166,6 +172,14 @@ macro_rules! messages {
 }
 
 messages! {
+    VALUE_METHOD_POINTER_RECEIVER => value_method_pointer_receiver(selector, tag, pointer_type) = [
+        "'{selector}' is a value method on '{tag}', but the receiver has type '{pointer_type}'; explicitly dereference the receiver as in '[*ptr selector]'",
+        "'{selector}' 是 '{tag}' 上的值方法，但接收者的类型为 '{pointer_type}'；请像 '[*ptr selector]' 这样显式解引用接收者"
+    ];
+    DISTINCT_POINTER_COMPARISON => distinct_pointer_comparison(lhs, rhs) = [
+        "comparison of distinct pointer types ('{lhs}' and '{rhs}') [-Wcompare-distinct-pointer-types]",
+        "\u{6bd4}\u{8f83}\u{4e0d}\u{540c}\u{7684}\u{6307}\u{9488}\u{7c7b}\u{578b} ('{lhs}' \u{548c} '{rhs}') [-Wcompare-distinct-pointer-types]"
+    ];
     TUIR_UNKNOWN_CLASS => tuir_unknown_class(name) = [
         "unknown class `{name}`", "未知的类 `{name}`"
     ];
@@ -675,7 +689,10 @@ mod tests {
     #[test]
     fn template_placeholders_match_declared_arguments() {
         let arguments = ["name", "count"];
-        assert!(template_matches_arguments("{count}: {name}, {name}", arguments));
+        assert!(template_matches_arguments(
+            "{count}: {name}, {name}",
+            arguments
+        ));
         assert!(template_matches_arguments("{{name}}", []));
 
         for template in [
@@ -687,7 +704,10 @@ mod tests {
             "{name} {count} {}",
             "{name} {count} {name{count}",
         ] {
-            assert!(!template_matches_arguments(template, arguments), "{template}");
+            assert!(
+                !template_matches_arguments(template, arguments),
+                "{template}"
+            );
         }
     }
 

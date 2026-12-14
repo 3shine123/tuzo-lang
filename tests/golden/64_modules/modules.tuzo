@@ -3,8 +3,8 @@
 @import GameEngine.Gameplay;
 
 int main(void) {
-    Game::Player *player = [[Game::Player alloc] init];
-    player->health = Game::startingHealth();
+    Game::Player player = [[Game::Player alloc] init];
+    player-> health = Game::startingHealth();
     int health = [player healthValue];
     int bonus = Game::Scoring::bonus();
     int score = Game::calculateScore(health);

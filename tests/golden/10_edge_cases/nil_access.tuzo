@@ -12,7 +12,7 @@
 @end
 
 int main() {
-    Obj *o = nil;
+    Obj o = nil;
     if (o == nil) {
         printf("is nil\n");
     }

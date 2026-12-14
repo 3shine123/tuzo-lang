@@ -168,18 +168,18 @@ int main(int argc, const char* argv[]) {
 
         // --- 1. 隐式根类基本功能 ---
         printf("--- 1. 隐式根类 LightNode 基本功能 ---\n");
-        LightNode* light = [[LightNode alloc] initLightWithValue:42 tag:"answer"];
+        LightNode light = [[LightNode alloc] initLightWithValue:42 tag:"answer"];
         printf("  value=%d, double=%d, tag=%s\n",
                [light value], [light valueDouble], [light tag]);
 
         // --- 2. NPObject 对比 ---
         printf("\n--- 2. NPObject 继承对比 ---\n");
-        HeavyNode* heavy = [[HeavyNode alloc] initHeavyWithValue:99 tag:"heavy"];
+        HeavyNode heavy = [[HeavyNode alloc] initHeavyWithValue:99 tag:"heavy"];
         printf("  HeavyNode value=%d\n", [heavy value]);
 
         // --- 3. 多层继承链 ---
         printf("\n--- 3. 多层继承链验证 ---\n");
-        GrandChildNode* gc = [[GrandChildNode alloc] initWithBaseId:7 name:"deep" extra:3.14];
+        GrandChildNode gc = [[GrandChildNode alloc] initWithBaseId:7 name:"deep" extra:3.14];
         [gc printAll];
 
         // --- 4. id 多态 ---
@@ -189,8 +189,8 @@ int main(int argc, const char* argv[]) {
 
         // --- 5. 继承链方法调用 ---
         printf("\n--- 5. 继承链方法调用 ---\n");
-        BaseNode* base = gc;
-        printf("  baseId from GrandChild via BaseNode*: %d\n", [base baseId]);
+        BaseNode base = gc;
+        printf("  baseId from GrandChild via BaseNode: %d\n", [base baseId]);
 
         // --- 6. 内存释放 ---
         printf("\n--- 6. 内存释放 ---\n");

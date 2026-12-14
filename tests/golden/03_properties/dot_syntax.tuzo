@@ -10,7 +10,7 @@
 @end
 
 int main() {
-    Person *p = [[Person alloc] init];
+    Person p = [[Person alloc] init];
     p.name = "Alice";
     p.age = 30;
     printf("%s is %d years old\n", p.name, p.age);

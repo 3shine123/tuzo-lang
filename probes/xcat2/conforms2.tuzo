@@ -13,7 +13,7 @@
 @end
 int main(void) {
     printf("step1-alloc\n"); fflush(stdout);
-    Dog *d = [[Dog alloc] init];
+    Dog d = [[Dog alloc] init];
     printf("step2-call\n"); fflush(stdout);
     int r1 = [d conformsToProtocol:@protocol(Loud)];
     printf("step3-r1=%d\n", r1); fflush(stdout);

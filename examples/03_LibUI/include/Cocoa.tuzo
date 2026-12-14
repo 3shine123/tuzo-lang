@@ -19,7 +19,7 @@
 #include <dlfcn.h>
 
     /* ── libobjc (declared only — symbols live in libobjc.A.dylib) ── */
-    extern void *objc_getClass(const char *name);
+    extern "C" void *objc_getClass(const char *name);
 
     /* objc_msgSend, one typed pointer per calling shape. (Note: 'self' is
      * a keyword in tuzo — never use it as a parameter name anywhere.) */

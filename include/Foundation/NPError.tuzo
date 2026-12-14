@@ -5,8 +5,8 @@
 
 @implementation NPError
 
-- (NPError *)initWithCode:(int)code domain:(NPString *)domain
-                 userInfo:(nullable NPDictionary *)userInfo {
+- (NPError)initWithCode:(int)code domain:(NPString)domain
+                 userInfo:(nullable NPDictionary)userInfo {
     self = [super init];
     if (self) {
         _code = code;
@@ -20,34 +20,34 @@
     return self;
 }
 
-+ (NPError *)errorWithCode:(int)code domain:(NPString *)domain {
++ (NPError)errorWithCode:(int)code domain:(NPString)domain {
     return [self errorWithCode:code domain:domain userInfo:nil];
 }
 
-+ (NPError *)errorWithCode:(int)code domain:(NPString *)domain
-                  userInfo:(nullable NPDictionary *)userInfo {
++ (NPError)errorWithCode:(int)code domain:(NPString)domain
+                  userInfo:(nullable NPDictionary)userInfo {
     return [[self alloc] initWithCode:code domain:domain userInfo:userInfo];
 }
 
-+ (NPError *)parseErrorWithMessage:(NPString *)message {
-    NPDictionary *info = @{ NPLocalizedDescriptionKey: message };
++ (NPError)parseErrorWithMessage:(NPString)message {
+    NPDictionary info = @{ NPLocalizedDescriptionKey: message };
     return [self errorWithCode:1 domain:NPErrorParse userInfo:info];
 }
 
-+ (NPError *)fileIOErrorWithMessage:(NPString *)message {
-    NPDictionary *info = @{ NPLocalizedDescriptionKey: message };
++ (NPError)fileIOErrorWithMessage:(NPString)message {
+    NPDictionary info = @{ NPLocalizedDescriptionKey: message };
     return [self errorWithCode:2 domain:NPErrorFileIO userInfo:info];
 }
 
 - (int)code { return _code; }
 
-- (NPString *)domain { return _domain ? _domain : @""; }
+- (NPString)domain { return _domain ? _domain : @""; }
 
-- (nullable NPDictionary *)userInfo { return _userInfo; }
+- (nullable NPDictionary)userInfo { return _userInfo; }
 
-- (NPString *)localizedDescription {
+- (NPString)localizedDescription {
     if (_userInfo) {
-        NPString *msg = [_userInfo objectForKey:NPLocalizedDescriptionKey];
+        NPString msg = [_userInfo objectForKey:NPLocalizedDescriptionKey];
         if (msg) return msg;
     }
     char buf[128];
@@ -55,7 +55,7 @@
     return [NPString stringWithUTF8String:buf];
 }
 
-- (NPString *)description {
+- (NPString)description {
     char buf[160];
     snprintf(buf, sizeof(buf), "Error %d in %s: %s", _code,
              [[self domain] UTF8String], [[self localizedDescription] UTF8String]);

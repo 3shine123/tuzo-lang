@@ -62,7 +62,7 @@ int main(void) {
 @using Demo::Counter;
 
 int main(void) {
-    Counter *counter = [[Counter alloc] init];
+    Counter counter = [[Counter alloc] init];
     auto total = 0;
     for (int n in 1...3) {
         total = [counter add:n];
@@ -81,8 +81,8 @@ target/debug/tuzoc run counter.tuzo
 
 ## 语言亮点
 
-- **对象与协议。** 用 `@interface` 和 `@implementation` 定义类，用 `@protocol` 描述接口契约；类别可以为现有类添加方法，属性可以声明访问器。不允许覆写的方法可标记为 `final`。[对象指南](docs/language/objects/README.zh.md)
-- **静态类型推导与泛型。** 用 `auto` 从初始化表达式推导类型，用 `NPArray<NPString *>` 这样的容器保留元素类型，也可以定义在编译期特化的泛型。[对象与泛型指南](docs/language/objects/README.zh.md)
+- **对象与协议。** 用 `@interface` 和 `@implementation` 定义类，用 `@protocol` 描述接口契约；类别可以为现有类添加方法，属性可以声明访问器。类名如 `Counter` 表示对象引用，`Counter *` 表示指向该引用的指针。不允许覆写的方法可标记为 `final`。[对象指南](docs/language/objects/README.zh.md)
+- **静态类型推导与泛型。** 用 `auto` 从初始化表达式推导类型，用 `NPArray<NPString>` 这样的容器保留元素类型，也可以定义在编译期特化的泛型。[对象与泛型指南](docs/language/objects/README.zh.md)
 - **区间循环与清理。** 用 `for … in` 遍历集合或区间：`1...3` 包含 `3`，`1..<3` 则不包含。用 `@defer` 在离开作用域时执行清理。[控制流指南](docs/language/control-flow/README.zh.md)
 - **ARC、Blocks 与异步。** 对象引用有强弱之分，Blocks 可以捕获外部值；函数和方法都能使用 `async`、`await`，托管环境还支持异步 `main`。Tuzo 也支持 checked 异常处理。[运行时指南](docs/language/runtime/README.zh.md)
 - **C 互操作与模块。** 可导入 C 头文件，把 C 和 Tuzo 代码链接到同一个程序。用命名空间、命名模块和显式导出组织 Tuzo API，需要 C 链接的接口可声明为 `extern "C"`。[互操作指南](docs/language/interop/README.zh.md)
@@ -93,7 +93,7 @@ target/debug/tuzoc run counter.tuzo
 **构建依赖**
 
 - **稳定版 Rust 和 Cargo**：从源码构建 `tuzoc` 编译器。
-- **Clang 和系统 C 工具链**：需要 C 标准库头文件、链接器和归档工具 `ar`。Cargo 会一并编译 Tuzo 的 C 运行时 `libtuzo.a`。Tuzo 默认后端生成 LLVM IR，再调用 Clang 生成机器码并链接可执行文件。macOS 上可用 `xcode-select --install` 安装系统 SDK 和命令行工具；Linux 上安装 Clang 及发行版提供的 C 开发工具和 libc 头文件。
+- **Clang 和系统 C 工具链**：需要 C 标准库头文件、链接器和归档工具 `ar`。Cargo 会一并编译 Tuzo 的 C 运行时 `libtuzo.a`。Apple Silicon 上默认由内嵌 LLVM 生成机器码，由系统链接器生成可执行文件。macOS 上可用 `xcode-select --install` 安装系统 SDK 和命令行工具；Linux 上安装 Clang 及发行版提供的 C 开发工具和 libc 头文件。
 - **Bash**：用于运行 Foundation 构建脚本。`hello.tuzo` 不需要 Foundation；`counter.tuzo` 则需要先用 `./tools/build-foundation-lib.sh` 单独构建 Foundation 静态库。
 
 确认 `rustc`、`cargo` 和 `clang` 已加入 `PATH`。将上面的 Hello 示例保存为仓库根目录下的 `hello.tuzo`，再从该目录运行：
@@ -105,7 +105,7 @@ target/debug/tuzoc run hello.tuzo
 
 `cargo build` 会生成 `target/debug/tuzoc`。`run` 会编译并运行示例，输出 `Hello, Tuzo!`。要生成独立的可执行文件，可以运行 `target/debug/tuzoc hello.tuzo -o hello`，再执行 `./hello`。
 
-默认构建不需要 `llvm-config` 或单独的 LLVM 开发库。可选的进程内后端（`cargo build -p tuzoc --features in-process-llvm`）仅适用于 Apple Silicon macOS 原生构建，需要 LLVM 23 共享库。如果 `PATH` 中没有对应版本的 `llvm-config`，请用 `LLVM_CONFIG` 指定其路径。发布版构建和安装方法见[构建与安装指南](docs/language/getting-started/README.zh.md)。
+在 Apple Silicon macOS 上，`cargo build` 默认把 LLVM 23 静态链接进 `tuzoc`。从源码构建需要 LLVM 23 开发文件和 `llvm-config`。构建脚本会查找 Homebrew 的 `llvm@23` 或 `PATH` 中的 `llvm-config`，也可以通过 `LLVM_CONFIG` 指定路径。Homebrew 构建通过 `pkg-config` 查找 zstd 静态库。生成的 `tuzoc` 无需单独安装 LLVM。默认的本机编译和 `run` 由内嵌 LLVM 处理，无需链接或调用 Clang。显式选择旧版生成 C 路径时仍使用外部 C 编译器。普通本机程序仍需要 macOS SDK、Apple 工具链头文件和系统链接器，调试包由 `dsymutil` 生成。可用 `cargo build -p tuzoc --no-default-features` 构建外部驱动版本。发布版构建和安装方法见[构建与安装指南](docs/language/getting-started/README.zh.md)。
 
 ### 从仓库一键安装
 
@@ -126,6 +126,10 @@ tuzoc run hello.tuzo
 - [用 LLDB 调试](tools/tuzo_lldb.py)：用 `tuzoc -pipeline legacy -g -np-map app.tuzo -o app` 构建，从仓库根目录在 LLDB 中打开可执行文件。运行 `command script import tools/tuzo_lldb.py` 和 `tuzo-load app.tuzo.map` 后，用 `tuzo-breakpoint app.tuzo:12` 设置源码断点。
 - [更新 C 属性表](tools/scrape_clang_gcc_attrs.py)：`python3 tools/scrape_clang_gcc_attrs.py` 获取 Clang 和 GCC 文档并重新生成编译器属性表。`--offline` 使用缓存。这是维护工具，普通构建不需要运行。
 
+## 对象引用与 C 指针
+
+Tuzo 现在统一用普通的 `类型名 变量名` 声明值和对象引用。旧写法下，接手陌生类型时容易遇到两个问题：读代码时要弄清它是值语义还是引用语义，写声明时还得据此决定要不要加 `*`。现在用 `Counter counter` 声明对象引用，显式的 `*` 统一表示多一层指针，例如 `Counter *slot`。结构体值和 C 指针的含义不变。详见语言手册的[对象引用与值类型](docs/language/objects/README.zh.md#对象引用与值类型)，其中包含迁移示例。
+
 ## Objective-C 语法与消息派发
 
 Tuzo 兼容 Objective-C 的类声明、协议声明和方括号消息发送等语法形式，并有自己的运行时和对象模型。
@@ -135,7 +139,7 @@ Tuzo 兼容 Objective-C 的类声明、协议声明和方括号消息发送等�
 ## 探索项目
 
 - [JSON 编辑器](examples/01_JSONEditor/)和 [LibUI 示例](examples/03_LibUI/)展示了如何调用 C 图形界面库，[ncurses 示例](examples/02_ncurses/)展示了如何使用 C 终端库。
-- 编译器默认使用 LLVM。可以用 `tuzoc -rewrite-tuzo` 查看生成的 C，也可以用 `tuzoc -emit-llvm` 查看 LLVM IR。[编译指南](docs/language/getting-started/README.zh.md)
+- 编译器默认使用 LLVM。可以用 `tuzoc -rewrite-tuzo` 查看生成的 C，也可以用 `tuzoc -S -emit-llvm` 查看 LLVM IR。[编译指南](docs/language/getting-started/README.zh.md)
 - Tuzo 仍在开发中，目前支持部分 C23 特性，各编译路径的功能覆盖也有差异。[TUIR 待支持清单](docs/tuir_pending_support.md) · [路线图](ROADMAP.md)
 
 ## 项目如何开发

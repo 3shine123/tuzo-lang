@@ -1,0 +1,119 @@
+enum : unsigned { Capacity = 8 };
+static_assert((Capacity & (Capacity - 1)) == 0);
+
+@namespace Kernel
+struct RunQueue {
+    unsigned slots[Capacity];
+    unsigned head;
+    unsigned count;
+};
+
+@implementation RunQueue for RunQueue
++ (RunQueue)empty { return (RunQueue){0}; }
+- (unsigned)size const { return self-> count; }
+- (bool)push:(unsigned)tid {
+    if (self-> count == Capacity) return false;
+    self->slots[(self->head + self->count++) & (Capacity - 1)] = tid;
+    return true;
+}
+- (unsigned)pop {
+    if (!self-> count) return 0;
+    unsigned tid = self->slots[self->head];
+    self-> head = (self->head + 1) & (Capacity - 1);
+    --self-> count;
+    return tid;
+}
+@end
+
+#ifdef KERNEL_REFS
+@interface SharedQueue : tuzo_root {
+    RunQueue queue;
+}
+#ifdef KERNEL_LEGACY
++ (id)alloc;
+#endif
+- (bool)push:(unsigned)tid;
+- (unsigned)pop;
+- (unsigned)size;
+- (RunQueue)snapshot;
+@end
+
+@implementation SharedQueue
+#ifdef KERNEL_LEGACY
++ (id)alloc { return tuzo_alloc(self); }
+#endif
+- (bool)push:(unsigned)tid {
+    RunQueue slot =  &self-> queue;
+    return [*slot push:tid];
+}
+- (unsigned)pop {
+    RunQueue slot =  &self-> queue;
+    return [*slot pop];
+}
+- (unsigned)size {
+    const RunQueue slot =  &self-> queue;
+    return [*slot size];
+}
+- (RunQueue)snapshot {
+    const RunQueue slot =  &self-> queue;
+    return *slot;
+}
+@end
+#endif
+@endns
+
+static int run_value(unsigned seed, unsigned *completed) {
+    @defer { ++*completed; }
+    auto queue = [Kernel::RunQueue empty];
+    for (auto i in 0..<Capacity) {
+        if (![queue push:seed + (unsigned)i]) return 1;
+    }
+    Kernel::RunQueue saved =  queue;
+    Kernel::RunQueue borrowed =  &queue;
+    if ([*borrowed push:99] || [*borrowed pop] != seed) return 2;
+    if (![queue push:seed + Capacity] || [saved pop] != seed) return 3;
+    for (auto i in 1...Capacity) {
+        if ([queue pop] != seed + (unsigned)i) return 4;
+    }
+    return [queue size] != 0 || [queue pop] != 0 || [saved size] != Capacity - 1 ? 5 : 0;
+}
+
+#ifdef KERNEL_REFS
+static int run_reference(unsigned seed) {
+    @autoreleasepool {
+        Kernel::SharedQueue queue =  [Kernel::SharedQueue alloc];
+        if (!queue) return 7;
+        Kernel::SharedQueue alias =  queue;
+        for (auto i in 0..<Capacity) {
+            if (![alias push:seed + (unsigned)i]) return 8;
+        }
+        Kernel::RunQueue saved =  [queue snapshot];
+        if ([alias push:99] || [alias pop] != seed) return 9;
+        if (![queue push:seed + Capacity] || [saved pop] != seed) return 10;
+        for (auto i in 1...Capacity) {
+            if ([queue pop] != seed + (unsigned)i) return 11;
+        }
+        if ([alias size] != 0 || [alias pop] != 0 || [saved size] != Capacity - 1) return 12;
+    }
+    return 0;
+}
+#endif
+
+int kernel_probe(unsigned seed) {
+    unsigned completed = 0;
+    int result = run_value(seed, &completed);
+    if (result) return result;
+    if (completed != 1) return 6;
+#ifdef KERNEL_REFS
+    return run_reference(seed);
+#else
+    return 0;
+#endif
+}
+
+#ifndef KERNEL_NO_MAIN
+int main(void) {
+    volatile unsigned seed =  17;
+    return kernel_probe(seed);
+}
+#endif

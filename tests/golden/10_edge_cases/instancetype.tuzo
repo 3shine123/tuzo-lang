@@ -12,7 +12,7 @@
 @end
 
 int main() {
-    Factory *f = [Factory makeOne];
+    Factory f = [Factory makeOne];
     printf("created\n");
     return 0;
 }

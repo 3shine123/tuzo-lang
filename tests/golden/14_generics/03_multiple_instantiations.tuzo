@@ -34,8 +34,8 @@
 
 int main() {
     @autoreleasepool {
-        Buffer<A*> *aBuf = [[Buffer alloc] init];
-        Buffer<B*> *bBuf = [[Buffer alloc] init];
+        Buffer<A> aBuf = [[Buffer alloc] init];
+        Buffer<B> bBuf = [[Buffer alloc] init];
         printf("Two instantiations of Buffer exist\n");
     }
     return 0;

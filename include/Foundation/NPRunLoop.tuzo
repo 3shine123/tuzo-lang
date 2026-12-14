@@ -9,12 +9,12 @@
 
 // 进程级单例：`+mainRunLoop` 的返回值。惰性创建，永不释放（与 NSRunLoop 的
 // 主 run loop 同寿命）。
-static NPRunLoop *g_mainRunLoop = NULL;
+static NPRunLoop g_mainRunLoop = NULL;
 
 // 排空待执行块：FIFO 逐个取出执行。执行期间新入队的块留到下一拍
 // （不在同一次排空里追新），避免无界递归。
 #ifndef __TUZO_FREESTANDING
-static void np_rl_drain(NPRunLoop *self) {
+static void np_rl_drain(NPRunLoop self) {
     for (;;) {
         void *item = NULL;
         if (self->_mu) { tuzo_mutex_lock((tuzo_mutex_t *)self->_mu); }
@@ -37,7 +37,7 @@ static void np_rl_drain(NPRunLoop *self) {
 
 @implementation NPRunLoop
 
-+ (NPRunLoop *)mainRunLoop {
++ (NPRunLoop)mainRunLoop {
     if (!g_mainRunLoop) {
         g_mainRunLoop = [[NPRunLoop alloc] init];
     }

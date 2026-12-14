@@ -82,13 +82,13 @@ static int g_failed = 0;
 @end
 
 @interface Thing : NPObject <Describable> { int _w; }
-- (Thing *)initWithWeight:(int)w;
+- (Thing)initWithWeight:(int)w;
 - (const char *)name;
 - (int)describe;
 - (int)weight;
 @end
 @implementation Thing
-- (Thing *)initWithWeight:(int)w { _w = w; return self; }
+- (Thing)initWithWeight:(int)w { _w = w; return self; }
 - (const char *)name { return "thing"; }
 - (int)describe { return 1; }
 - (int)weight { return _w; }
@@ -121,12 +121,12 @@ static int g_failed = 0;
     int _i;
     double _d;
     const char *_s;
-    NPObject *_o;
+    NPObject _o;
 }
 @property int i;
 @property double d;
 @property const char *s;
-@property NPObject *o;
+@property NPObject o;
 @end
 @implementation Props
 @synthesize i = _i;
@@ -146,11 +146,11 @@ static int g_failed = 0;
 @end
 
 @interface Square : Shape { int _side; }
-- (Square *)initWithSide:(int)s;
+- (Square)initWithSide:(int)s;
 - (int)area;
 @end
 @implementation Square
-- (Square *)initWithSide:(int)s { _side = s; return self; }
+- (Square)initWithSide:(int)s { _side = s; return self; }
 - (int)area { return _side * _side; }
 @end
 
@@ -176,7 +176,7 @@ static int g_failed = 0;
 - (int)wrapped:(int)x {
     @try {
         return [self boom:x];
-    } @catch (NPError *e) {
+    } @catch (NPError e) {
         return -1000 + [e code];
     }
 }
@@ -184,12 +184,12 @@ static int g_failed = 0;
 
 // ═══ 8. 深调用链（消息发送，非函数） ═══════════════════════════════════════
 @interface Chain : NPObject { int _n; }
-- (Chain *)initWith:(int)n;
+- (Chain)initWith:(int)n;
 - (int)next;
 - (int)run:(int)depth;
 @end
 @implementation Chain
-- (Chain *)initWith:(int)n { _n = n; return self; }
+- (Chain)initWith:(int)n { _n = n; return self; }
 - (int)next { return _n + 1; }
 - (int)run:(int)depth {
     if (depth == 0) { return _n; }
@@ -202,7 +202,7 @@ int main(void) {
         printf("=== batch C: class-system extremes ===\n");
 
         // 五层继承 + 跨级 [super] 累加
-        L5 *five = [[L5 alloc] init];
+        L5 five = [[L5 alloc] init];
         [five set2:2];
         [five set3:3];
         [five set4:4];
@@ -212,7 +212,7 @@ int main(void) {
         CHECK("inherit.override.chain", [five value], 0);
         // 基类指针多态
         // NOTE: 子类指针赋给父类指针时，生成 C 没有插入隐式向上转型（clang 警告）
-        L1 *asL1 = five;
+        L1 asL1 = five;
         CHECK("poly.depth.via_base", [asL1 depth], 5);
         CHECK("poly.sum.via_base", [asL1 sum], 14);
 
@@ -221,7 +221,7 @@ int main(void) {
         CHECK("category.depth2", [five depthSquared], 25);
 
         // 协议 + 协议继承
-        Thing *t = [[Thing alloc] initWithWeight:9];
+        Thing t = [[Thing alloc] initWithWeight:9];
         CHECK("protocol.weight", [t weight], 9);
         CHECK("protocol.describe", [t describe], 1);
         CHECK("protocol.inherited", (int)strcmp([t name], "thing"), 0);
@@ -229,21 +229,21 @@ int main(void) {
         CHECK("protocol.conforms.named", [t conformsToProtocol:@protocol(Named)], 1);
 
         // 泛型
-        Box<int> *bi = [[Box<int> alloc] init];
+        Box<int> bi = [[Box<int> alloc] init];
         [bi put:77];
         CHECK("generic.int", [bi get], 77);
         CHECK("generic.int.has", [bi hasValue], 1);
-        Box<NPString *> *bs = [[Box<NPString *> alloc] init];
+        Box<NPString> bs = [[Box<NPString> alloc] init];
         [bs put:@"held"];
         CHECK("generic.ptr", (int)strlen([[bs get] UTF8String]), 4);
         CHECK("generic.ptr.has", [bs hasValue], 1);
 
         // 属性各类型
-        Props *pr = [[Props alloc] init];
+        Props pr = [[Props alloc] init];
         pr.i = 12;
         pr.d = 2.5;
         pr.s = "propstr";
-        // NOTE: 同上，对象赋给 NPObject* ivar 也没有隐式向上转型（clang 警告）
+        // NOTE: 同上，对象赋给 NPObject ivar 也没有隐式向上转型（clang 警告）
         pr.o = t;
         CHECK("prop.int", pr.i, 12);
         CHECK("prop.double", (int)(pr.d * 10), 25);
@@ -251,22 +251,22 @@ int main(void) {
         CHECK("prop.object", [pr.o weight], 9);
 
         // 多态：基类方法调用子类覆写
-        Shape *sh = [[Square alloc] initWithSide:6];
+        Shape sh = [[Square alloc] initWithSide:6];
         CHECK("poly.area", [sh area], 36);
         CHECK("poly.areaTimes", [sh areaTimes:3], 108);       // 基类方法 -> 子类 area
 
         // 消息递归
-        Fib *fib = [[Fib alloc] init];
+        Fib fib = [[Fib alloc] init];
         CHECK("recursion.fib10", [fib fib:10], 55);
         CHECK("recursion.fib15", [fib fib:15], 610);
 
         // 异常跨方法
-        Thrower *th = [[Thrower alloc] init];
+        Thrower th = [[Thrower alloc] init];
         CHECK("exc.ok", [th wrapped:21], 42);
         CHECK("exc.caught", [th wrapped:-5], -1005);
 
         // 深消息调用链
-        Chain *c0 = [[Chain alloc] initWith:0];
+        Chain c0 = [[Chain alloc] initWith:0];
         CHECK("chain.run20", [c0 run:20], 20);
 
         // blocks 捕获 self / 捕获对象
@@ -277,7 +277,7 @@ int main(void) {
         CHECK("block.capture_self", acc, 7);
 
         // nil 接收者（不应崩溃）
-        Shape *nilShape = nil;
+        Shape nilShape = nil;
         CHECK("nil.receiver", [nilShape area], 0);
 
         printf("checks=%d failed=%d\n", g_checks, g_failed);

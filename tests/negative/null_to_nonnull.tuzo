@@ -21,19 +21,19 @@
 #import <Foundation/Foundation.htu>
 
 @interface Sink : NPObject
-- (void)need:(nonnull NPString *)v;
+- (void)need:(nonnull NPString)v;
 @end
 
 @implementation Sink
-- (void)need:(nonnull NPString *)v { NPLog(@"%s", [v UTF8String]); }
+- (void)need:(nonnull NPString)v { NPLog(@"%s", [v UTF8String]); }
 @end
 
-static void unguarded(nonnull Sink *sink, nullable NPString *s) {
+static void unguarded(nonnull Sink sink, nullable NPString s) {
     [sink need:s];
 }
 
 int main(void) {
-    Sink *k = [Sink new];
+    Sink k = [Sink new];
     unguarded(k, nil);
     return 0;
 }

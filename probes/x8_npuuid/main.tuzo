@@ -29,27 +29,27 @@ static int shape_ok(const char *s) {
 
 int main(void) {
     /* A1 形状 */
-    NPUUID *u = [NPUUID UUID];
-    NPString *ustr = [u UUIDString];
+    NPUUID u = [NPUUID UUID];
+    NPString ustr = [u UUIDString];
     const char *s = [ustr UTF8String];
     if (shape_ok(s)) { printf("A1 ok\n"); } else { printf("A1 FAIL str=%s\n", s); }
 
     /* A2 唯一性 */
-    NPUUID *u2 = [NPUUID UUID];
-    NPString *u2str = [u2 UUIDString];
+    NPUUID u2 = [NPUUID UUID];
+    NPString u2str = [u2 UUIDString];
     if (strcmp(s, [u2str UTF8String]) != 0) { printf("A2 ok\n"); } else { printf("A2 FAIL same\n"); }
 
     /* A3 往返 + 小写输入 */
-    NPUUID *rt = [[NPUUID alloc] initWithUUIDString:ustr];
+    NPUUID rt = [[NPUUID alloc] initWithUUIDString:ustr];
     char lowered[64];
     for (size_t i = 0; i <= strlen(s) && i < 40; i++) {
         char c = s[i];
         lowered[i] = (c >= 'A' && c <= 'F') ? (char)(c + 32) : c;
     }
-    NPMutableString *lower = [NPMutableString stringWithUTF8String:lowered];
-    NPUUID *rt2 = [[NPUUID alloc] initWithUUIDString:lower];
-    NPString *rtstr = [rt UUIDString];
-    NPString *rt2str = [rt2 UUIDString];
+    NPMutableString lower = [NPMutableString stringWithUTF8String:lowered];
+    NPUUID rt2 = [[NPUUID alloc] initWithUUIDString:lower];
+    NPString rtstr = [rt UUIDString];
+    NPString rt2str = [rt2 UUIDString];
     if (rt && strcmp([rtstr UTF8String], s) == 0) { printf("A3a ok\n"); } else { printf("A3a FAIL roundtrip\n"); }
     if (rt2 && strcmp([rt2str UTF8String], s) == 0) { printf("A3b ok (lowercase accepted)\n"); } else { printf("A3b FAIL lowercase\n"); }
 
@@ -61,7 +61,7 @@ int main(void) {
     const char *bads[5] = { "", "12345678", "1234567-1234-1234-1234-123456789012",
                             "12345678-1234-1234-1234-12345678901G", "12345678-1234-1234-1234-1234567890123" };
     for (int i = 0; i < 5; i++) {
-        NPUUID *bad = [[NPUUID alloc] initWithUUIDString:[NPString stringWithUTF8String:bads[i]]];
+        NPUUID bad = [[NPUUID alloc] initWithUUIDString:[NPString stringWithUTF8String:bads[i]]];
         if (bad) { bad_ok = 0; printf("A5 FAIL accepted: '%s'\n", bads[i]); }
     }
     if (bad_ok) { printf("A5 ok\n"); }

@@ -7,15 +7,15 @@
 
 @implementation NPDate
 
-+ (NPDate *)date {
++ (NPDate)date {
     return [self dateWithTimeIntervalSince1970:(double)time(NULL)];
 }
 
-+ (NPDate *)dateWithTimeIntervalSince1970:(double)seconds {
++ (NPDate)dateWithTimeIntervalSince1970:(double)seconds {
     return [[self alloc] initWithTimeIntervalSince1970:seconds];
 }
 
-- (NPDate *)initWithTimeIntervalSince1970:(double)seconds {
+- (NPDate)initWithTimeIntervalSince1970:(double)seconds {
     self = [super init];
     if (self) {
         _seconds = seconds;
@@ -27,12 +27,12 @@
     return _seconds;
 }
 
-- (double)timeIntervalSinceDate:(NPDate *)other {
+- (double)timeIntervalSinceDate:(NPDate)other {
     if (!other) return 0.0;
     return _seconds - other->_seconds;
 }
 
-- (int)compare:(NPDate *)other {
+- (int)compare:(NPDate)other {
     if (!other) return 1;
     if (_seconds < other->_seconds) return -1;
     if (_seconds > other->_seconds) return 1;
@@ -40,20 +40,20 @@
 }
 
 - (BOOL)isEqual:(id)object {
-    if (self == (NPObject *)object) return YES;
+    if (self == (NPObject)object) return YES;
     if (!object) return NO;
     if ([object isKindOfClass:[NPDate class]]) {
-        return [self isEqualToDate:(NPDate *)object];
+        return [self isEqualToDate:(NPDate)object];
     }
     return [super isEqual:object];
 }
 
-- (int)isEqualToDate:(NPDate *)other {
+- (int)isEqualToDate:(NPDate)other {
     if (!other) return 0;
     return _seconds == other->_seconds;
 }
 
-- (NPString *)description {
+- (NPString)description {
     char buf[64];
     if (_seconds == floor(_seconds)) {
         snprintf(buf, sizeof(buf), "%lld", (long long)_seconds);

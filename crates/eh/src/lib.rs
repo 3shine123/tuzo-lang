@@ -2258,11 +2258,11 @@ fn rewrite_stmt(s: &mut AstStmt, zero_ret: &AstStmt, fx: &EffectTable) {
 ///
 /// The flag is provably clear on try entry (propagation returns immediately;
 /// a catch takes the flag), so the try body needs no entry check.
-/// Wrap a catch parameter declaration: `T name = (T)__tuzo_eh_val;` or bare.
+/// Wrap a catch parameter declaration: `T name = (T)__tuzo_eh_val;`.
 fn catch_param_decl(
     param_type: &str,
     param_name: &str,
-    init: Option<AstExpr>,
+    init: AstExpr,
     line: usize,
     col: usize,
 ) -> AstStmt {
@@ -2279,7 +2279,7 @@ fn catch_param_decl(
             data: AstDeclData::Variable {
                 name_span: None,
                 var_type: Some(Box::new(vt)),
-                init: init.map(Box::new),
+                init: Some(Box::new(init)),
                 is_static: false,
                 is_extern: false,
                 is_const: false,
@@ -2426,32 +2426,19 @@ fn rewrite_try(
                 assign_stmt(&done, int_expr(1)),
                 assign_stmt("__tuzo_eh_flag", int_expr(0)),
             ];
-            // Declare the catch param only if the body uses it (dead-store
-            // precedent from codegen's sjlj path).
-            let param_used = stmt_refs_name(body, &param_name);
-            if param_used {
-                let cast = AstExpr {
-                    kind: ast::AstExprKind::Cast,
-                    expr_type: None,
-                    line,
-                    col,
-                    data: AstExprData::Cast {
-                        target_type: type_from_c_spelling(&param_type),
-                        expr: Box::new(varref("__tuzo_eh_val")),
-                    },
-                    end_line: 0,
-                    end_col: 0,
-                };
-                arm.push(catch_param_decl(
-                    &param_type,
-                    &param_name,
-                    Some(cast),
-                    line,
-                    col,
-                ));
-            } else {
-                arm.push(catch_param_decl(&param_type, &param_name, None, line, col));
-            }
+            let cast = AstExpr {
+                kind: ast::AstExprKind::Cast,
+                expr_type: None,
+                line,
+                col,
+                data: AstExprData::Cast {
+                    target_type: type_from_c_spelling(&param_type),
+                    expr: Box::new(varref("__tuzo_eh_val")),
+                },
+                end_line: 0,
+                end_col: 0,
+            };
+            arm.push(catch_param_decl(&param_type, &param_name, cast, line, col));
             rewrite_stmt(body, zero_ret, fx);
             arm.push((**body).clone());
 
@@ -2745,56 +2732,66 @@ fn splice_catch_check_before_returns(
 /// splice in turn the innermost finally stays closest to the `return` and the
 /// order is inner → outer, which is what ObjC specifies.
 fn splice_finally_before_exits(s: &mut AstStmt, fin: &AstStmt) {
+    splice_finally(s, fin, false, false);
+}
+
+fn splice_finally(s: &mut AstStmt, fin: &AstStmt, local_break: bool, local_continue: bool) {
+    use ast::AstStmtKind;
+
     match &mut s.data {
         AstStmtData::Compound(v) => {
             let mut rewritten: Vec<AstStmt> = Vec::with_capacity(v.len() + 1);
             for mut st in std::mem::take(v) {
-                if matches!(st.data, AstStmtData::Return(_)) {
+                // Clang CGCleanup.cpp::EmitBranchThroughCleanup skips cleanup when the destination stays inside its scope.
+                let exits = match st.kind {
+                    AstStmtKind::Return => true,
+                    AstStmtKind::Break => !local_break,
+                    AstStmtKind::Continue => !local_continue,
+                    _ => false,
+                };
+                if exits {
                     rewritten.push(fin.clone());
-                    rewritten.push(st);
                 } else {
-                    splice_finally_before_exits(&mut st, fin);
-                    rewritten.push(st);
+                    splice_finally(&mut st, fin, local_break, local_continue);
                 }
+                rewritten.push(st);
             }
             *v = rewritten;
         }
         AstStmtData::If { then, else_, .. } => {
-            splice_finally_before_exits(then, fin);
+            splice_finally(then, fin, local_break, local_continue);
             if let Some(e) = else_ {
-                splice_finally_before_exits(e, fin);
+                splice_finally(e, fin, local_break, local_continue);
             }
         }
         AstStmtData::While { body, .. }
         | AstStmtData::Do { body, .. }
         | AstStmtData::For { body, .. }
-        | AstStmtData::ForIn { body, .. } => {
-            splice_finally_before_exits(body, fin);
-        }
-        AstStmtData::Switch { body, .. }
-        | AstStmtData::Case { body, .. }
-        | AstStmtData::Default(body) => splice_finally_before_exits(body, fin),
-        AstStmtData::Synchronized { body, .. }
+        | AstStmtData::ForIn { body, .. } => splice_finally(body, fin, true, true),
+        AstStmtData::Switch { body, .. } => splice_finally(body, fin, true, local_continue),
+        AstStmtData::Case { body, .. }
+        | AstStmtData::Default(body)
+        | AstStmtData::Synchronized { body, .. }
         | AstStmtData::Autoreleasepool(body)
-        | AstStmtData::NoArc(body) => splice_finally_before_exits(body, fin),
+        | AstStmtData::NoArc(body)
+        | AstStmtData::Catch { body, .. }
+        | AstStmtData::Finally(body) => splice_finally(body, fin, local_break, local_continue),
         AstStmtData::Try {
             try_block,
             catches,
             finally_block,
         } => {
-            splice_finally_before_exits(try_block, fin);
+            splice_finally(try_block, fin, local_break, local_continue);
             for c in catches {
-                splice_finally_before_exits(c, fin);
+                splice_finally(c, fin, local_break, local_continue);
             }
             if let Some(f) = finally_block {
-                splice_finally_before_exits(f, fin);
+                splice_finally(f, fin, local_break, local_continue);
             }
         }
-        AstStmtData::Catch { body, .. } => splice_finally_before_exits(body, fin),
-        AstStmtData::Finally(b) => splice_finally_before_exits(b, fin),
         AstStmtData::Attributed { statement, .. } => {
             if let Some(inner) = statement {
-                splice_finally_before_exits(inner, fin);
+                splice_finally(inner, fin, local_break, local_continue);
             }
         }
         _ => {}
@@ -3015,106 +3012,6 @@ fn cst_type_to_c_str(t: &cst::CstType) -> String {
 
 /// Does this statement subtree reference `name` as a VarRef? (dead-store
 /// guard precedent: codegen's sjlj catch emission)
-fn stmt_refs_name(s: &AstStmt, name: &str) -> bool {
-    match &s.data {
-        AstStmtData::Expr(e) => expr_refs_name(e, name),
-        AstStmtData::Compound(inner) => inner.iter().any(|x| stmt_refs_name(x, name)),
-        AstStmtData::If { cond, then, else_ } => {
-            expr_refs_name(cond, name)
-                || stmt_refs_name(then, name)
-                || else_.as_ref().map_or(false, |el| stmt_refs_name(el, name))
-        }
-        AstStmtData::While { cond, body } | AstStmtData::Do { body, cond } => {
-            expr_refs_name(cond, name) || stmt_refs_name(body, name)
-        }
-        AstStmtData::For {
-            init,
-            cond,
-            incr,
-            body,
-        } => {
-            init.as_ref().map_or(false, |x| stmt_refs_name(x, name))
-                || cond.as_ref().map_or(false, |x| expr_refs_name(x, name))
-                || incr.as_ref().map_or(false, |x| expr_refs_name(x, name))
-                || stmt_refs_name(body, name)
-        }
-        AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => expr_refs_name(e, name),
-        AstStmtData::Decl(d) => decl_refs_name(d, name),
-        AstStmtData::Try {
-            try_block,
-            catches,
-            finally_block,
-        } => {
-            stmt_refs_name(try_block, name)
-                || catches.iter().any(|c| match &c.data {
-                    AstStmtData::Catch { body, .. } => stmt_refs_name(body, name),
-                    _ => false,
-                })
-                || finally_block
-                    .as_ref()
-                    .map_or(false, |f| stmt_refs_name(f, name))
-        }
-        AstStmtData::Synchronized { lock, body } | AstStmtData::Switch { expr: lock, body } => {
-            expr_refs_name(lock, name) || stmt_refs_name(body, name)
-        }
-        AstStmtData::Case { value, body } => {
-            expr_refs_name(value, name) || stmt_refs_name(body, name)
-        }
-        AstStmtData::Default(body) => stmt_refs_name(body, name),
-        AstStmtData::Autoreleasepool(body) | AstStmtData::NoArc(body) => stmt_refs_name(body, name),
-        AstStmtData::Attributed { statement, .. } => statement
-            .as_deref()
-            .map_or(false, |inner| stmt_refs_name(inner, name)),
-        _ => false,
-    }
-}
-
-fn expr_refs_name(e: &AstExpr, name: &str) -> bool {
-    match &e.data {
-        AstExprData::VarRef { name: n, .. } => n == name,
-        AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
-            expr_refs_name(obj, name)
-        }
-        AstExprData::MsgSend { receiver, args, .. } => {
-            expr_refs_name(receiver, name) || args.iter().any(|a| expr_refs_name(a, name))
-        }
-        AstExprData::FuncCall { callee, args, .. } => {
-            callee.as_ref().map_or(false, |c| expr_refs_name(c, name))
-                || args.iter().any(|a| expr_refs_name(a, name))
-        }
-        AstExprData::Unary { operand, .. } | AstExprData::Cast { expr: operand, .. } => {
-            expr_refs_name(operand, name)
-        }
-        AstExprData::Binary { left, right, .. }
-        | AstExprData::Assign {
-            target: left,
-            value: right,
-        } => expr_refs_name(left, name) || expr_refs_name(right, name),
-        AstExprData::Ternary { cond, then, else_ } => {
-            expr_refs_name(cond, name) || expr_refs_name(then, name) || expr_refs_name(else_, name)
-        }
-        AstExprData::Subscript { object, key } => {
-            expr_refs_name(object, name) || expr_refs_name(key, name)
-        }
-        AstExprData::Comma(exprs) => exprs.iter().any(|x| expr_refs_name(x, name)),
-        AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
-            items.iter().any(|x| expr_refs_name(x, name))
-        }
-        AstExprData::Await { inner, .. } => expr_refs_name(inner, name),
-        _ => false,
-    }
-}
-
-fn decl_refs_name(d: &AstDecl, name: &str) -> bool {
-    match &d.data {
-        AstDeclData::Variable { init, next, .. } => {
-            init.as_ref().map_or(false, |e| expr_refs_name(e, name))
-                || next.as_ref().map_or(false, |n| decl_refs_name(n, name))
-        }
-        _ => false,
-    }
-}
-
 // ─── Regression tests (referendum #3 prerequisites) ──────────────────────────
 
 #[cfg(test)]

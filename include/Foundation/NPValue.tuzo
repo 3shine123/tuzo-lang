@@ -4,8 +4,8 @@
 
 @implementation NPValue
 
-+ (NPValue *)valueWithLongLong:(long long)value {
-    NPValue *v = [[self alloc] init];
++ (NPValue)valueWithLongLong:(long long)value {
+    NPValue v = [[self alloc] init];
     if (v) {
         v->_kind = 0;
         v->_int64 = value;
@@ -14,8 +14,8 @@
     return v;
 }
 
-+ (NPValue *)valueWithDouble:(double)value {
-    NPValue *v = [[self alloc] init];
++ (NPValue)valueWithDouble:(double)value {
+    NPValue v = [[self alloc] init];
     if (v) {
         v->_kind = 1;
         v->_double = value;
@@ -24,8 +24,8 @@
     return v;
 }
 
-+ (NPValue *)valueWithPointer:(void *)pointer {
-    NPValue *v = [[self alloc] init];
++ (NPValue)valueWithPointer:(void *)pointer {
+    NPValue v = [[self alloc] init];
     if (v) {
         v->_kind = 2;
         v->_pointer = pointer;
@@ -34,8 +34,8 @@
     return v;
 }
 
-+ (NPValue *)valueWithRange:(NPValueRange)range {
-    NPValue *v = [[self alloc] init];
++ (NPValue)valueWithRange:(NPValueRange)range {
+    NPValue v = [[self alloc] init];
     if (v) {
         v->_kind = 3;
         v->_range_location = range.location;
@@ -55,12 +55,12 @@
 // 判等：类型标签 + 载荷。装箱标量没有对象身份 —— 两个都装 7 的
 // NPValue 相等（与 NPNumber 的值语义一致），不同 kind 永不相等。
 - (BOOL)isEqual:(id)object {
-    if (self == (NPObject *)object) return YES;
+    if (self == (NPObject)object) return YES;
     if (!object) return NO;
     if (![object isKindOfClass:[NPValue class]]) {
         return [super isEqual:object];
     }
-    NPValue *o = (NPValue *)object;
+    NPValue o = (NPValue)object;
     if (_kind != o->_kind) return NO;
     switch (_kind) {
         case 0: return _int64 == o->_int64;
@@ -72,7 +72,7 @@
     return NO;
 }
 
-- (NPString *)description {
+- (NPString)description {
     char buf[96];
     switch (_kind) {
         case 0: snprintf(buf, sizeof(buf), "%lld", _int64); break;

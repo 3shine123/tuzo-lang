@@ -16,8 +16,8 @@
 @implementation Cat
 @end
 int main(void) {
-    Dog *d = [[Dog alloc] init];
-    Cat *c = [[Cat alloc] init];
+    Dog d = [[Dog alloc] init];
+    Cat c = [[Cat alloc] init];
     printf("dog-loud=%d dog-greet=%d cat-loud=%d\n",
         [d conformsToProtocol:@protocol(Loud)],
         [d conformsToProtocol:@protocol(Greetable)],

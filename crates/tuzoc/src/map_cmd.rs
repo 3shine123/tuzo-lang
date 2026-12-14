@@ -335,7 +335,11 @@ fn cmd_column(args: &Args) -> i32 {
             0
         }
         None => {
-            i18n::error(i18n::map_no_expression(c_col, map.source_path(src_id).unwrap_or(path), line));
+            i18n::error(i18n::map_no_expression(
+                c_col,
+                map.source_path(src_id).unwrap_or(path),
+                line,
+            ));
             EXIT_NO_ANSWER
         }
     }
@@ -414,11 +418,17 @@ fn cmd_info(args: &Args) -> i32 {
         println!("{}", i18n::map_info_primary_source(map.primary_source));
         println!("{}", i18n::map_info_generated(map.generated.path));
         println!("{}", i18n::map_info_sources(map.sources.len()));
-        println!("{}", i18n::map_info_mappings(map.mappings.len() - synthetic, synthetic));
+        println!(
+            "{}",
+            i18n::map_info_mappings(map.mappings.len() - synthetic, synthetic)
+        );
         println!("{}", i18n::map_info_expr_points(map.expr_points.len()));
         if !map.async_states.is_empty() {
             println!("{}", i18n::map_info_async_states(map.async_states.len()));
-            println!("{}", i18n::map_info_async_functions(async_functions.join(", ")));
+            println!(
+                "{}",
+                i18n::map_info_async_functions(async_functions.join(", "))
+            );
         }
         if stale {
             println!("{}", i18n::map_info_stale());

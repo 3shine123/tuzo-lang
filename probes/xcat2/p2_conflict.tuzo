@@ -11,4 +11,4 @@
 @implementation Dog (Tricks)
 - (int)trickCount { return 2; }
 @end
-int main(void) { Dog *d = [[Dog alloc] init]; printf("%d\n", [d trickCount]); return 0; }
+int main(void) { Dog d = [[Dog alloc] init]; printf("%d\n", [d trickCount]); return 0; }

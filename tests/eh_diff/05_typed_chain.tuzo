@@ -14,11 +14,11 @@ int main() {
         @try {
             @throw [[B alloc] init];
         }
-        @catch (A *a) {
+        @catch (A a) {
             NPLog(@"caught A (wrong)");
         }
     }
-    @catch (B *b) {
+    @catch (B b) {
         NPLog(@"caught B");
     }
     NPLog(@"end");

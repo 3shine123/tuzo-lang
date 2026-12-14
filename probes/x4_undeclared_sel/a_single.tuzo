@@ -11,7 +11,7 @@
 @end
 
 int main() {
-    Widget *w = [[Widget alloc] init];
+    Widget w = [[Widget alloc] init];
     printf("size=%d\n", [w size]);
     // `shrink` is declared on no class in this TU — should be rejected.
     printf("shrink=%d\n", [w shrink]);

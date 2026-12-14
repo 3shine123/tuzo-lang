@@ -35,12 +35,12 @@
 @interface NPJSONSerialization : NPObject
 
 // 解析。非法 JSON 返回 nil；深度超上限（64）返回 nil。
-+ (id)JSONObjectWithData:(NPData *)data;
-+ (id)JSONObjectWithString:(NPString *)str;
++ (id)JSONObjectWithData:(NPData)data;
++ (id)JSONObjectWithString:(NPString)str;
 
 // 序列化（紧凑形态）。顶层为 NPDictionary/NPArray；对象图含不支持的类型
 // 返回 nil（ObjC 对齐：invalid type 抛异常，Tuzo 返回 nil——诚实边界）。
-+ (NPString *)stringWithJSONObject:(id)obj;
++ (NPString)stringWithJSONObject:(id)obj;
 
 @end
 

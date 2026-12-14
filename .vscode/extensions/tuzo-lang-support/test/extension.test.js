@@ -20,6 +20,8 @@ const os = require('os');
 const path = require('path');
 const { pathToFileURL } = require('url');
 
+process.env.LC_ALL = 'C';
+
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const SERVER = process.env.TUZO_LSP || path.join(REPO_ROOT, 'target', 'debug', 'tuzo-lsp');
 
@@ -481,17 +483,17 @@ async function main() {
       '#import <Foundation/Foundation.htu>',
       '',
       '@interface Greeter : NPObject',
-      '- (void)greet:(NPString *)name from:(NPString *)where;',
+      '- (void)greet:(NPString)name from:(NPString)where;',
       '@end',
       '',
       '@implementation Greeter',
-      '- (void)greet:(NPString *)name from:(NPString *)where {',
+      '- (void)greet:(NPString)name from:(NPString)where {',
       '    [self greet:name from:name];',
       '}',
       '@end',
       '',
       'int main(void) {',
-      '    NPString *s = @"hi";',
+      '    NPString s = @"hi";',
       '    [s UTF8String];',
       '    return 0;',
       '}',
@@ -521,9 +523,9 @@ async function main() {
     const local = await definitionProvider.provideDefinition(programDocument, positionOf(program, 'greet:name from'));
     assert.strictEqual(local.length, 2, JSON.stringify(local));
     assert.strictEqual(local[0].uri.toString(), uri);
-    assert.strictEqual(local[0].range.start.line, positionOf(program, '- (void)greet:(NPString *)name from:(NPString *)where;').line);
+    assert.strictEqual(local[0].range.start.line, positionOf(program, '- (void)greet:(NPString)name from:(NPString)where;').line);
 
-    const imported = await definitionProvider.provideDefinition(programDocument, positionOf(program, 'NPString *s'));
+    const imported = await definitionProvider.provideDefinition(programDocument, positionOf(program, 'NPString s'));
     assert.strictEqual(imported.length, 1);
     assert.ok(
       imported[0].uri.toString().endsWith('include/Foundation/NPString.htu'),
@@ -538,7 +540,7 @@ async function main() {
     // server knows nothing about yields no hover at all.
     const hoverProvider = providers.get('hover');
     assert.ok(hoverProvider, 'expected a hover provider');
-    const hover = await hoverProvider.provideHover(programDocument, positionOf(program, 'NPString *s'));
+    const hover = await hoverProvider.provideHover(programDocument, positionOf(program, 'NPString s'));
     assert.ok(hover instanceof vscode.Hover);
     assert.ok(hover.contents.value.startsWith('**class** `NPString`'), hover.contents.value);
     assert.ok(hover.contents.value.includes('NPString.htu'), hover.contents.value);
@@ -549,7 +551,7 @@ async function main() {
     // Completion carries the completion kind (Class = 7) and the detail line.
     const completionProvider = providers.get('completion');
     assert.ok(completionProvider, 'expected a completion provider');
-    const prefixPosition = positionOf(program, 'NPString *s');
+    const prefixPosition = positionOf(program, 'NPString s');
     prefixPosition.character += 3; // `NPS` typed
     const completions = await completionProvider.provideCompletionItems(programDocument, prefixPosition);
     assert.ok(completions.length > 0, 'expected completion items');
@@ -613,10 +615,10 @@ async function main() {
     assert.ok(help instanceof vscode.SignatureHelp, 'expected a SignatureHelp');
     assert.strictEqual(help.activeParameter, 1);
     assert.strictEqual(help.signatures.length, 1);
-    assert.strictEqual(help.signatures[0].label, '- (void)greet:(NPString *)name from:(NPString *)where');
+    assert.strictEqual(help.signatures[0].label, '- (void)greet:(NPString)name from:(NPString)where');
     assert.deepStrictEqual(help.signatures[0].parameters.map((p) => p.label), [
-      '(NPString *)name',
-      '(NPString *)where',
+      '(NPString)name',
+      '(NPString)where',
     ]);
     const noHelp = await signatureProvider.provideSignatureHelp(programDocument, new vscode.Position(1, 0));
     assert.strictEqual(noHelp, undefined, 'outside a call there is no signature');
@@ -653,7 +655,7 @@ async function main() {
       '@interface Token : NPObject',
       '@end',
       'int main(void) {',
-      '    Token *t = 0;',
+      '    Token t = 0;',
       '    return 0;',
       '}',
       '',

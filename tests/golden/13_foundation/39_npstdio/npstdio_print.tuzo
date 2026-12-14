@@ -7,16 +7,16 @@
 enum Color { Red, Green };
 
 @interface Player : NPObject
-- (NPString *)description;
+- (NPString)description;
 @end
 @implementation Player
-- (NPString *)description { return [NPString stringWithUTF8String:"Player(Ada)"]; }
+- (NPString)description { return [NPString stringWithUTF8String:"Player(Ada)"]; }
 @end
 
 int main(void) {
     @autoreleasepool {
-        Player *p = [[Player alloc] init];
-        Player *none = 0;
+        Player p = [[Player alloc] init];
+        Player none = 0;
         bool ok = true;
         enum Color c = Green;
 

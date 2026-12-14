@@ -12,7 +12,7 @@
 
 int main() {
     {
-        Item *a = [Item new];
+        Item a = [Item new];
         if (a) {
             printf("if branch\n");
         } else {

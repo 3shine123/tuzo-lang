@@ -20,16 +20,16 @@
 #include <stdio.h>
 #include <string.h>
 
-static void stamp(NPCalendar *cal, double secs, char *out, int cap) {
-    NPDate *d = [NPDate dateWithTimeIntervalSince1970:secs];
-    NPDateComponents *c = [cal componentsFromDate:d];
+static void stamp(NPCalendar cal, double secs, char *out, int cap) {
+    NPDate d = [NPDate dateWithTimeIntervalSince1970:secs];
+    NPDateComponents c = [cal componentsFromDate:d];
     if (!c) { snprintf(out, (size_t)cap, "nil"); return; }
     snprintf(out, (size_t)cap, "%04d-%02d-%02d %02d:%02d:%02d wd=%d",
              [c year], [c month], [c day], [c hour], [c minute], [c second], [c weekday]);
 }
 
 int main(void) {
-    NPCalendar *cal = [NPCalendar currentCalendar];
+    NPCalendar cal = [NPCalendar currentCalendar];
     char buf[64];
 
     // C1：负 epoch 与零点
@@ -44,10 +44,10 @@ int main(void) {
     if (strcmp(buf, "2026-10-25 12:34:56 wd=1") == 0) { printf("C2 ok\n"); } else { printf("C2 FAIL %s\n", buf); }
 
     // C3：构造往返
-    NPDateComponents *c3 = [NPDateComponents components];
+    NPDateComponents c3 = [NPDateComponents components];
     [c3 setYear:2026]; [c3 setMonth:10]; [c3 setDay:25];
     [c3 setHour:12]; [c3 setMinute:34]; [c3 setSecond:56];
-    NPDate *d3 = [cal dateFromComponents:c3];
+    NPDate d3 = [cal dateFromComponents:c3];
     if (d3 && (long long)[d3 timeIntervalSince1970] == 1792931696) {
         printf("C3 ok\n");
     } else {
@@ -65,8 +65,8 @@ int main(void) {
     }
 
     // C5：星期几
-    NPDate *e0 = [NPDate dateWithTimeIntervalSince1970:0];
-    NPDate *e1 = [NPDate dateWithTimeIntervalSince1970:1792886400];
+    NPDate e0 = [NPDate dateWithTimeIntervalSince1970:0];
+    NPDate e1 = [NPDate dateWithTimeIntervalSince1970:1792886400];
     if ([cal dayOfWeekFromDate:e0] == 5 && [cal dayOfWeekFromDate:e1] == 1) {
         printf("C5 ok\n");
     } else {
@@ -74,8 +74,8 @@ int main(void) {
     }
 
     // C6：加减天数
-    NPDate *plus = [cal dateByAddingDays:7 toDate:e1];
-    NPDate *minus = [cal dateByAddingDays:-1 toDate:e1];
+    NPDate plus = [cal dateByAddingDays:7 toDate:e1];
+    NPDate minus = [cal dateByAddingDays:-1 toDate:e1];
     char pb[64];
     char mb[64];
     stamp(cal, [plus timeIntervalSince1970], pb, (int)sizeof pb);
@@ -87,7 +87,7 @@ int main(void) {
     }
 
     // C7：固定偏移
-    NPCalendar *off = [NPCalendar calendarWithUTCOffsetMinutes:480];
+    NPCalendar off = [NPCalendar calendarWithUTCOffsetMinutes:480];
     stamp(off, 0, buf, (int)sizeof buf);
     if ([off utcOffsetMinutes] == 480 && strcmp(buf, "1970-01-01 08:00:00 wd=5") == 0) {
         printf("C7 ok\n");
@@ -96,11 +96,11 @@ int main(void) {
     }
 
     // C8：非法分量 → nil
-    NPDateComponents *b1 = [NPDateComponents components];
+    NPDateComponents b1 = [NPDateComponents components];
     [b1 setYear:2026]; [b1 setMonth:13]; [b1 setDay:1];
-    NPDateComponents *b2 = [NPDateComponents components];
+    NPDateComponents b2 = [NPDateComponents components];
     [b2 setYear:2025]; [b2 setMonth:2]; [b2 setDay:29];
-    NPDateComponents *b3 = [NPDateComponents components];
+    NPDateComponents b3 = [NPDateComponents components];
     [b3 setMonth:10];
     if (![cal dateFromComponents:b1] && ![cal dateFromComponents:b2] && ![cal dateFromComponents:b3]) {
         printf("C8 ok\n");
@@ -109,7 +109,7 @@ int main(void) {
     }
 
     // C9：has 位掩码
-    NPDateComponents *c9 = [NPDateComponents components];
+    NPDateComponents c9 = [NPDateComponents components];
     int before = ![c9 hasYear] && ![c9 hasDay];
     [c9 setYear:2026];
     int after = [c9 hasYear] && ![c9 hasDay] && [c9 year] == 2026;

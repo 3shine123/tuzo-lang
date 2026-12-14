@@ -1,7 +1,7 @@
 #import "model.htu"
 
 @implementation Factory : NPObject
-+ (Factory *)make {
++ (Factory)make {
     /* ARC forbids a bare autorelease; the convention here is to hand the
        object back and let the caller's ARC deal with it. `+make` is named
        like an alloc-family method would be, so we return +1 and the caller
@@ -13,7 +13,7 @@
 @end
 
 @implementation Widget : NPObject
-+ (Widget *)create { return [[Widget alloc] init]; }
++ (Widget)create { return [[Widget alloc] init]; }
 - (int)widgetId { return 7; }
 @end
 

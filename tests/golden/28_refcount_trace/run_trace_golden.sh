@@ -1,4 +1,5 @@
 #!/bin/bash
+export LC_ALL=C
 # run_trace_golden.sh — run the refcount tracer (-trace-refcount) over
 # tests/golden/28_refcount_trace/*.tuzo and diff the output against *.out.
 # Usage: ./run_trace_golden.sh

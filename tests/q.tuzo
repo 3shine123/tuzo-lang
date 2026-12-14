@@ -12,7 +12,7 @@
 @end
 
 int main(int argc, const char * argv[]) {
-    MyClass *myObject = [[MyClass alloc] init];
+    MyClass myObject = [[MyClass alloc] init];
     [myObject printMessage];
     return 0;
 }

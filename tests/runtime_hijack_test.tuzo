@@ -80,9 +80,9 @@
 {
     // 【压测点 2】跨对象强转与成员变量越权修改
     // 将万能 id 指针强转为具体类型，并利用 -> 运算符直接跨类篡改内部值
-    NPAlienTech* rawTech = (NPAlienTech*)alienObj;
-    rawTech->_alienEnergyCells = 404; // 暴力清空外星核心的能量
-    printf("[劫持黑客] 成功利用指针越权强行修改外星内存！当前能量已被篡改为: %d\n", rawTech->_alienEnergyCells);
+    NPAlienTech rawTech = (NPAlienTech)alienObj;
+    rawTech-> _alienEnergyCells = 404; // 暴力清空外星核心的能量
+    printf("[劫持黑客] 成功利用指针越权强行修改外星内存！当前能量已被篡改为: %d\n", rawTech-> _alienEnergyCells);
 }
 @end
 
@@ -96,12 +96,12 @@ int main(int argc, const char* argv[])
         printf("==================================================\n\n");
 
         // 1. 创建两个毫无关联的实例
-        NPShipKernel* earthShip = [[NPShipKernel alloc] init];
-        NPAlienTech* alienTech = [[NPAlienTech alloc] init];
+        NPShipKernel earthShip = [[NPShipKernel alloc] init];
+        NPAlienTech alienTech = [[NPAlienTech alloc] init];
 
         // 2. 将它们伪装成 id 扔进劫持器中
-        NPRuntimetHijacker* hijacker1 = [[NPRuntimetHijacker alloc] initWithTarget:earthShip];
-        NPRuntimetHijacker* hijacker2 = [[NPRuntimetHijacker alloc] initWithTarget:alienTech];
+        NPRuntimetHijacker hijacker1 = [[NPRuntimetHijacker alloc] initWithTarget:earthShip];
+        NPRuntimetHijacker hijacker2 = [[NPRuntimetHijacker alloc] initWithTarget:alienTech];
 
         printf("--- 测试点 1: 验证不透明指针的动态多态派发 ---\n");
         [hijacker1 forceExecute:15]; // 应该跑进 NPShipKernel

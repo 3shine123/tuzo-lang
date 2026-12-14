@@ -21,8 +21,8 @@
         @property (readonly) const char* blockHash;
 
         // + 号静态工厂方法：测试短名称激活后的静态符号类方法派发
-        + (Ledger::Core::TransactionBlock*)createGenesisBlock;
-        + (Ledger::Core::TransactionBlock*)createStandardBlock;
+        + (Ledger::Core::TransactionBlock)createGenesisBlock;
+        + (Ledger::Core::TransactionBlock)createStandardBlock;
 
         - (id)initWithHash:(const char*)hash count:(int)c;
         @end
@@ -31,10 +31,10 @@
         @synthesize txCount = _txCount;
         @synthesize blockHash = _blockHash;
 
-        + (Ledger::Core::TransactionBlock*)createGenesisBlock {
+        + (Ledger::Core::TransactionBlock)createGenesisBlock {
             return [[Ledger::Core::TransactionBlock alloc] initWithHash:"0000000000abc123" count:1];
         }
-        + (Ledger::Core::TransactionBlock*)createStandardBlock {
+        + (Ledger::Core::TransactionBlock)createStandardBlock {
             return [[Ledger::Core::TransactionBlock alloc] initWithHash:"00000000ff987d6a" count:500];
         }
 
@@ -68,7 +68,7 @@
 
         - (id)initWithIdentity:(const char*)idInfo stake:(int)s;
         // 传递区块参数，定义处仍用全称，确保符号解析严密
-        - (int)validateBlock:(Ledger::Core::TransactionBlock*)block withVerifier:(SignatureVerifyBlock)verifier;
+        - (int)validateBlock:(Ledger::Core::TransactionBlock)block withVerifier:(SignatureVerifyBlock)verifier;
         @end
 
         @implementation ValidatorEngine
@@ -84,7 +84,7 @@
             return self;
         }
 
-        - (int)validateBlock:(Ledger::Core::TransactionBlock*)block withVerifier:(SignatureVerifyBlock)verifier {
+        - (int)validateBlock:(Ledger::Core::TransactionBlock)block withVerifier:(SignatureVerifyBlock)verifier {
             if (!block) return 0;
             printf("[%s] 节点启动共识校验，正在处理区块哈希: %s, 包含交易: %d 笔\n", 
                    _nodeIdentity, [block blockHash], [block txCount]);
@@ -117,7 +117,7 @@
         @property (readonly) const char* pluginName;
 
         - (id)initWithName:(const char*)name multiplier:(int)m;
-        - (void)attachToValidator:(Network::Engine::ValidatorEngine*)validator;
+        - (void)attachToValidator:(Network::Engine::ValidatorEngine)validator;
         @end
 
         @implementation RouterPlugin
@@ -133,7 +133,7 @@
             return self;
         }
 
-        - (void)attachToValidator:(Network::Engine::ValidatorEngine*)validator {
+        - (void)attachToValidator:(Network::Engine::ValidatorEngine)validator {
             if (validator) {
                 int originalStake = [validator stakeAmount];
                 // 模拟插件对节点的加权影响
@@ -172,7 +172,7 @@ int main(int argc, const char* argv[])
         // 回归校验点 1：Form 1 短名称 + 类方法消息派发
         printf("--- 1. 测试 Form 1 短名称类消息传递及静态工厂 (+ Method) ---\n");
         
-        TransactionBlock* genesis = [TransactionBlock createGenesisBlock];
+        TransactionBlock genesis = [TransactionBlock createGenesisBlock];
         printf("[区块生成] 成功利用短名称调用 + 方法: 哈希=%s | 交易=%d\n", 
                [genesis blockHash], [genesis txCount]);
 
@@ -180,7 +180,7 @@ int main(int argc, const char* argv[])
         // 回归校验点 2：Form 2 别名「ConsensusNode」实例化与属性控制
         printf("\n--- 2. 测试 Form 2 别名类的实例化与 Property 读写 ---\n");
         
-        ConsensusNode* mainNode = [[ConsensusNode alloc] initWithIdentity:"东京-主网验证节点-01" stake:2000];
+        ConsensusNode mainNode = [[ConsensusNode alloc] initWithIdentity:"东京-主网验证节点-01" stake:2000];
         printf("[节点报告] 别名实例化完成: %s | 初始权重: %d\n", 
                [mainNode nodeIdentity], [mainNode stakeAmount]);
 
@@ -188,7 +188,7 @@ int main(int argc, const char* argv[])
         // 回归校验点 3：Form 3 空间导入与多态联调
         printf("\n--- 3. 测试 Form 3 命名空间批量导入及插件挂载 ---\n");
         
-        RouterPlugin* lightningModule = [[RouterPlugin alloc] initWithName:"闪电网络共识加速器" multiplier:2];
+        RouterPlugin lightningModule = [[RouterPlugin alloc] initWithName:"闪电网络共识加速器" multiplier:2];
         printf("[网络报告] 抓取到 Form 3 空间内的插件: %s\n", [lightningModule pluginName]);
 
         // 跨命名空间修改属性
@@ -211,7 +211,7 @@ int main(int argc, const char* argv[])
         // 进行区块共识验证
         int scoreGenesis = [mainNode validateBlock:genesis withVerifier:cryptographicVerifier];
         
-        TransactionBlock* standardBlock = [TransactionBlock createStandardBlock];
+        TransactionBlock standardBlock = [TransactionBlock createStandardBlock];
         int scoreStandard = [mainNode validateBlock:standardBlock withVerifier:cryptographicVerifier];
 
         printf("\n[共识记账最终账本报告]：\n");

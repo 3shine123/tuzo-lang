@@ -73,7 +73,7 @@ static int thrower(void) {
         @defer { printf("  defer-before-throw\n"); }
         printf("  before throw\n");
         @throw @"boom";
-    } @catch (NPString *e) {
+    } @catch (NPString e) {
         printf("  caught\n");
     }
     return 0;
@@ -82,7 +82,7 @@ static int thrower(void) {
 // 6. ARC order: the injected scope-end release lands AFTER the defer splice,
 // so the deferred code runs while the object is still alive.
 static int arc_order(void) {
-    Tracker *t = [[Tracker alloc] init];
+    Tracker t = [[Tracker alloc] init];
     @defer { printf("  defer sees tracker alive\n"); }
     printf("  arc body end\n");
     return 0;

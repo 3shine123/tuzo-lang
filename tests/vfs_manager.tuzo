@@ -27,10 +27,10 @@
     
     // 💥 弱引用父目录：防止父子节点相互持有产生 Retain Cycle 内存泄漏！
     // 同时也测试父节点销毁后，此弱指针自动抹零为 nil
-    @public (weak) DirectoryNode *_parent;
+    @public (weak) DirectoryNode _parent;
 }
 @property char *name;
-@property (weak) DirectoryNode *parent;
+@property (weak) DirectoryNode parent;
 
 - (instancetype)initWithName:(char *)name;
 
@@ -61,16 +61,16 @@
 @interface DirectoryNode : FSNode {
 @public
     // 💥 存储子节点的对象指针数组
-    FSNode *_children[MAX_CHILDREN];
+    FSNode _children[MAX_CHILDREN];
     int _childCount;
 }
 @property int childCount;
 
 - (instancetype)initWithName:(char *)name;
-- (BOOL)addChildNode:(FSNode *)child;
+- (BOOL)addChildNode:(FSNode)child;
 
 // 💥 高阶特性：利用 Block 闭包遍历子目录，并支持通过 C 语言原生二级指针 (*stop) 提前终止遍历
-- (void)enumerateChildrenUsingBlock:(void (^)(FSNode *node, BOOL *stop))block;
+- (void)enumerateChildrenUsingBlock:(void (^)(FSNode node, BOOL *stop))block;
 
 @end
 
@@ -174,7 +174,7 @@
     return self;
 }
 
-- (BOOL)addChildNode:(FSNode *)child {
+- (BOOL)addChildNode:(FSNode)child {
     if (child == nil || _childCount >= MAX_CHILDREN) {
         return NO;
     }
@@ -209,7 +209,7 @@
 }
 
 // 💥 核心高阶 Block 遍历器：带退出标记（*stop）
-- (void)enumerateChildrenUsingBlock:(void (^)(FSNode *node, BOOL *stop))block {
+- (void)enumerateChildrenUsingBlock:(void (^)(FSNode node, BOOL *stop))block {
     if (block == nil) return;
     
     BOOL stopExecution = NO;
@@ -247,11 +247,11 @@
     char *parts[32];
     int partCount = 0;
     
-    FSNode *current = self;
+    FSNode current = self;
     while (current != nil) {
         parts[partCount++] = [current name];
         // 💥 弱属性读取拦截：如果 parent 已被析构，此处读取将自动自愈返回 nil
-        current = (FSNode *)[current parent]; 
+        current = (FSNode)[current parent];
         if (partCount >= 32) break;
     }
     
@@ -291,25 +291,25 @@ int main(int argc, const char * argv[]) {
         printf("======================================================\n\n");
 
         // 1. 初始化根节点 (Root)
-        DirectoryNode *root = [[DirectoryNode alloc] initWithName:"root"];
+        DirectoryNode root = [[DirectoryNode alloc] initWithName:"root"];
 
         // 2. 建立目录结构
-        DirectoryNode *usr = [[DirectoryNode alloc] initWithName:"usr"];
-        DirectoryNode *bin = [[DirectoryNode alloc] initWithName:"bin"];
-        [root addChildNode:(FSNode *)usr];
-        [root addChildNode:(FSNode *)bin];
+        DirectoryNode usr = [[DirectoryNode alloc] initWithName:"usr"];
+        DirectoryNode bin = [[DirectoryNode alloc] initWithName:"bin"];
+        [root addChildNode:(FSNode)usr];
+        [root addChildNode:(FSNode)bin];
 
         // usr 下建立 local 和 data
-        DirectoryNode *local = [[DirectoryNode alloc] initWithName:"local"];
-        FileNode *dbFile = [[FileNode alloc] initWithName:"database.db" size:240 mime:"application/sql"];
-        [usr addChildNode:(FSNode *)local];
-        [local addChildNode:(FSNode *)dbFile];
+        DirectoryNode local = [[DirectoryNode alloc] initWithName:"local"];
+        FileNode dbFile = [[FileNode alloc] initWithName:"database.db" size:240 mime:"application/sql"];
+        [usr addChildNode:(FSNode)local];
+        [local addChildNode:(FSNode)dbFile];
 
         // bin 下添加可执行脚本
-        FileNode *shFile = [[FileNode alloc] initWithName:"init.sh" size:4 mime:"text/x-shellscript"];
-        FileNode *execFile = [[FileNode alloc] initWithName:"compiler" size:1024 mime:"application/octet-stream"];
-        [bin addChildNode:(FSNode *)shFile];
-        [bin addChildNode:(FSNode *)execFile];
+        FileNode shFile = [[FileNode alloc] initWithName:"init.sh" size:4 mime:"text/x-shellscript"];
+        FileNode execFile = [[FileNode alloc] initWithName:"compiler" size:1024 mime:"application/octet-stream"];
+        [bin addChildNode:(FSNode)shFile];
+        [bin addChildNode:(FSNode)execFile];
 
         printf(" --- 📊 VFS 目录层级结构展示 ---\n");
         [root dumpMetadataWithIndent:0];
@@ -337,7 +337,7 @@ int main(int argc, const char * argv[]) {
         int sizeLimit = 500;
         // 💥 定义过滤器闭包，捕获 sizeLimit。
         // 并通过 C 语言二级指针形式修改 stop 指针以提前终止外层大循环
-        void (^spaceScanner)(FSNode *, BOOL *) = ^void(FSNode *item, BOOL *stop) {
+        void (^spaceScanner)(FSNode, BOOL *) = ^void(FSNode item, BOOL *stop) {
             int size = [item calculateSize];
             char *path = [item absolutePath];
             printf("   [扫描中...] 检查项: %s | 大小: %d KB\n", path, size);

@@ -120,7 +120,7 @@ int main(int argc, const char* argv[])
         @noarc {
         // 测试点 1：实例化基础类，调用原生方法
         printf("--- 1. 验证基础类原生成员变量与方法的编译期决议 ---\n");
-        BioGeneSequencer* mySequencer = [[BioGeneSequencer alloc] initWithId:8899 source:"Homo-Sapiens-Decoded"];
+        BioGeneSequencer mySequencer = [[BioGeneSequencer alloc] initWithId:8899 source:"Homo-Sapiens-Decoded"];
         [mySequencer printSequencerInfo];
 
         // ----------------------------------------------------

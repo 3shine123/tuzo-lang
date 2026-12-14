@@ -10,6 +10,8 @@
 
 普通编译和 `run` 默认使用 TUIR → LLVM；构建失败不会自动回退。`-pipeline legacy` 显式选择生成 C 路径，`-rewrite-tuzo` 仍直接输出该路径的 C。`-tuir-backend c` 和 `-emit-c` 使用的是另一个能力较窄的 TUIR → C 适配器。两条主路径尚未达到功能和目标平台对等。`./test_all.sh -j8` 默认测 LLVM，`./test_all.sh -j8 --backend c` 测生成 C 的集成用例。
 
+macOS arm64 上，启用进程内 LLVM 的 `tuzoc` 默认直接调用 Apple `ld` 生成本机可执行文件。源码使用默认目标和工具链时走这条路径。显式 `TUZO_CC` 或 `-backend` 保留 C 驱动选择，`-native-link` 可强制使用原生链接。独立 `-x tuir` 与 `-x llvm-ir` 的可执行文件也直接由 Apple `ld` 链接。原生链接接受 `-e <symbol>`，并在 `-ffreestanding` 下接受 `-static`。
+
 生成 C 路径的流水线（Rust，`crates/`）：
 
 ```text
@@ -42,7 +44,7 @@
 
 ### 1.2 TUIR 的 `-ffreestanding`
 
-`-pipeline tuir -tuir-backend llvm -ffreestanding` 是受支持的编译模式（`Pipeline::no_libc`），与 `legacy` 裸机路径同一契约：
+`-ffreestanding` 是受支持的编译模式（`Pipeline::no_libc`），与 `legacy` 裸机路径同一契约：
 
 - 编译与链接参数对齐 legacy：`-ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables`；x86_64 目标追加 `-mno-sse -mno-mmx -mno-red-zone`。`-nostdlib` **只在链接可执行文件时**加入，`-c`/`-S` 对象/汇编输出不加。
 - 跳过 Foundation 与 `libtuzo` 的自动链接（用户自备运行时），显式 `-L`/`-l` 仍原样传递。
@@ -60,6 +62,23 @@
 `#import` 支持 Tuzo 与 C 头文件：`.htu`/`.tuzo` 在主源预处理中递归内联；C 头文件的 `#include`/`#import` 指令保留给生成的 C，同时由 Rust header 预处理器递归读取，交给 Tuzo parser 建立部分声明索引——typedef 名进入 parser 的类型名表，外部函数原型、非 static 对象与枚举常量进入 checker 的已声明集合（替代对 `-I` 头文件逐个维护白名单）。header 预处理器中的 `#import` 按规范化路径只导入一次，并支持与 `#include` 混用；从 `.htu` 收集的本地引号 C 头文件保留其实际查找路径。宏展开产生的输出保留行/列来源映射，`#line`/`# <n> "file"` 行标记会重编号后续行。当前尚未覆盖所有系统头文件扩展，也未把完整声明类型（参数表、结构布局）注入 checker，索引不标记为完整。tuzoc 总是定义 `__TUZO__` 宏，供需要同时被纯 C 编译器使用的头文件做 `#ifdef` 分支。
 
 `.htu` 头文件在 multi-TU 模式下**必须保留完整 struct 布局**（ivar 区）——因为 Tuzo 面向 C 互操作，`@public` ivar 直访、struct 字段访问、成员函数指针调用都是受支持的用户代码，客户端 TU 需要完整布局，不能把 opaque struct 当默认规则。
+
+### 2.1 值语义 struct 与 Objective-C 风格消息
+
+单文件值类型可用 `@implementation EventRing for EventRing` 直接定义方法，不需要单独的 `@interface`。`for` 绑定已声明的结构体标签，方法定义同时提供当前编译单元可见的签名。`+` 方法通过类型名发送，例如 `[EventRing emptyRing]`；`-` 方法绑定到结构体值，例如 `[ring size]`。普通结构体保留 C 布局、聚合初始化和按值复制。内嵌数组随聚合复制，指针字段复制地址。
+
+- Elaborator 将值实例方法降低为函数，保留方法源位置和结构体标签、选择子元数据。Checker 按接收者的静态类型和选择子解析消息，将接收者地址作为首个参数。值消息使用直接函数调用，省去对象派发、装箱和接收者的 ARC 操作。
+- 值实例方法需要可取地址的接收者，`register` 和 `volatile` 接收者会被拒绝。尾随 `const` 使隐式 `self` 为指向只读结构体的指针；可变方法要求可写接收者。同一值方法的声明与定义须使用一致的签名和接收者限定。
+- LSP 从同一次编译器分析读取值方法和源码位置，显示原选择子、所属结构体与接收者 `const`。源码签名只显示显式参数。
+
+#### 同名值接口契约
+
+- `struct EventRing` 定义数据布局。`@interface EventRing for EventRing` 声明行为，`@implementation EventRing` 按限定接口名绑定实现。`for` 仍显式绑定已声明的结构体标签。保留 `@interface EventRingValue for EventRing` 的既有写法与链接行为。
+- 同名形式中，`EventRing` 和 `struct EventRing` 在类型位置表示同一个结构体，`EventRing *` 是普通结构体指针。`[EventRing emptyRing]` 通过同名接口查找 `+` 方法；`[ring size]` 仍按值接收者的静态类型查找 `-` 方法。消息接收者位置的同名局部变量或参数按值表达式解析。结构体布局、按值复制和接收者限定沿用既有规则。
+- 同一个限定名只能声明一个消息接口。结构体标签可以与绑定到它的值接口同名；同一限定名上的普通对象接口（包括 `@class` 前置声明）与值接口冲突。每个结构体标签仍只绑定一个值接口。多个模块向同一个结构体添加独立接口留待后续设计。
+- 声明和实现沿用现有选择子、签名和 `const` 一致性规则。同名接口的 `+` 方法沿用现有类方法机制，编译器为其内部类使用独立名称，以免和结构体的 C 标签或 LLVM 类型混用。接口和实现分离时，两边按相同限定名生成链接符号。
+
+参见[值语义指南](../language/objects/README.zh.md#值语义与值类方法)和 [EventRing 示例](../../tests/golden/67_value_methods/value_receiver.tuzo)。
 
 ## 3. self-contained 与 multi-TU 的区别
 
@@ -124,7 +143,7 @@ tuzoc app.tuzo -I include -L target/foundation -ltuzofoundation -o app
 - **R5**（预编译库如何满足新特化：随包模板清单）：归档里只有它构建时自己 TU 要求的特化。库把模板源码随包分发 —— `tools/build-foundation-lib.sh` 在 `.a` 旁写 `libtuzofoundation.templates`（`root` / `surface` / `template <Class> <Params> <源>.tuzo` / `defined <flat>`）—— 驱动在链接前读 `lib<name>.templates`，对"库已 `defined` 之外"的 demand 以 `--instantiate-only` 只编译该特化（**裸类弱、特化强**，避免客户端空弱桩赢得弱合并），再把生成的 C 一起链接。
   - 没有清单就等于回到旧行为（只能用库里烘焙好的特化），不会新增失败模式。
   - 模板 TU 用与库相同的 `surface`（声明伞头）编译，公共段与 `__sig` 因此与归档一致；这也解释为什么"客户端自己加类方法 + 只 import `.htu`"会撞 R3：那是段差异，与 R5 无关。
-  - 验收：`tests/multi_tu/18_lib_template/`（预编译 `.a` + `Bin<NPString *>` 跨 TU 自动实例化，抽掉清单即段错误）与 `probes/x6_lib_template/`。
+  - 验收：`tests/multi_tu/18_lib_template/`（预编译 `.a` + `Bin<NPString>` 跨 TU 自动实例化，抽掉清单即段错误）与 `probes/x6_lib_template/`。
 - **R6**（预编译库冻结槽位：随包 `.slots`）：`struct tuzo_vtable` 是**每个 TU 一份统一布局**，所以归档的 selector→槽位分配必须能被客户端复现；否则客户端自己的类一加 selector 就可能移动库类的槽位。这是"静态派发 + 统一布局"的固有代价（C++ 每类独立 vtable 没有这个放大效应，ObjC 靠运行期按名查表绕开），不是实现缺陷。
   - 库构建（`tools/build-foundation-lib.sh`）用 `--slots` 编译每个 TU，并在 `.a` 旁产出 `libtuzofoundation.slots`；驱动在 `-L` 目录发现 `lib<name>.slots` 后，以**只读种子**（`--slots-seed` → `Pipeline::slots_seed`）注入主 TU 与所有子 TU（兄弟 TU、模板实例子进程）。用户不传任何旗标。
   - 语义：种子是**冻结前缀**，客户端新增 selector 一律追加其后；回写只发生在用户自己传 `--slots` 的路径，安装位文件永不被改写（`Pipeline` 只在 `slots_manifest` 上写回，`slots_seed` 只读）。
@@ -256,8 +275,8 @@ tuzoc app.tuzo -o app                  # 纯声明客户端：auto-link
 tuzoc -trace-refcount app.tuzo         # 引用计数静态追踪
 tuzoc app.tuzo -emit-bridge-header app.h -o app.c   # C 桥接头
 tuzoc -ffreestanding kernel.tuzo       # 裸机（自备运行时）
-tuzoc -pipeline tuir -tuir-backend llvm -ffreestanding -c kernel.tuzo -o kernel.o  # TUIR 裸机对象
-tuzoc -pipeline tuir -tuir-backend llvm -ffreestanding kernel.tuzo -o kernel          # 链接（-nostdlib）
+tuzoc -ffreestanding -c kernel.tuzo -o kernel.o  # TUIR 裸机对象
+tuzoc -ffreestanding kernel.tuzo -o kernel          # 链接（-nostdlib）
 ```
 
 ## 12. KVC 与 NPPredicate（谓词 / 过滤）

@@ -1,5 +1,5 @@
 // Probe D: cross-class exemption. `speak` is declared on Talker only;
-// sending it to a `Mute *` is allowed today because SOME class in the TU
+// sending it to a `Mute ` is allowed today because SOME class in the TU
 // declares the selector (uniform vtable name exists). ObjC rejects it:
 // "no visible @interface for 'Mute' declares the selector 'speak'".
 #include <stdio.h>
@@ -22,7 +22,7 @@
 @end
 
 int main() {
-    Mute *m = [[Mute alloc] init];
+    Mute m = [[Mute alloc] init];
     printf("silence=%d\n", [m silence]);
     // Not guarded by respondsToSelector: — dispatch hits Mute's NULL slot.
     printf("speak=%d\n", [m speak]);

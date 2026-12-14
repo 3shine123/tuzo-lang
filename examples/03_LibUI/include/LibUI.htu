@@ -2,14 +2,14 @@
  * LibUI.htu — ObjC-style declarations for the libui-ng wrapper.
  *
  * Pure Tuzo: no `struct uiXxx` ever leaks out of LibUI.tuzo. Every widget
- * inherits from `Control`, so `append:`/`setContent:` take a `Control *`
+ * inherits from `Control`, so `append:`/`setContent:` take a `Control `
  * and you never touch a handle yourself. Callbacks take Tuzo blocks.
  * ───────────────────────────────────────────────────────────────────────── */
 
 #ifndef LIBUI_NH
 #define LIBUI_NH
 
-#import <Foundation/Foundation.tuzo>
+#import <Foundation/Foundation.htu>
 
 @namespace LibUI
 
@@ -26,38 +26,38 @@
     @end
 
     @interface Window : Control
-        + (Window *)windowWithTitle:(const char *)title width:(int)w height:(int)h;
+        + (Window)windowWithTitle:(const char *)title width:(int)w height:(int)h;
         - (void)setTitle:(const char *)title;
-        - (void)setContent:(Control *)view;
+        - (void)setContent:(Control)view;
         - (void)setMargined:(int)margined;
         - (void)onClosing:(int (^)(void))handler;
         - (void)bringToFront;  /* macOS: give the window keyboard focus */
     @end
 
     @interface Box : Control
-        + (Box *)verticalBox;
-        + (Box *)horizontalBox;
-        - (void)append:(Control *)child stretch:(int)stretch;
+        + (Box)verticalBox;
+        + (Box)horizontalBox;
+        - (void)append:(Control)child stretch:(int)stretch;
         - (void)setPadded:(int)padded;
     @end
 
     @interface Button : Control
-        + (Button *)buttonWithTitle:(const char *)title;
+        + (Button)buttonWithTitle:(const char *)title;
         - (void)setText:(const char *)text;
         - (const char *)text;
         - (void)onClicked:(void (^)(void))handler;
     @end
 
     @interface Label : Control
-        + (Label *)labelWithText:(const char *)text;
+        + (Label)labelWithText:(const char *)text;
         - (void)setText:(const char *)text;
         - (const char *)text;
     @end
 
     @interface Entry : Control
-        + (Entry *)entry;
-        + (Entry *)passwordEntry;
-        + (Entry *)searchEntry;
+        + (Entry)entry;
+        + (Entry)passwordEntry;
+        + (Entry)searchEntry;
         - (const char *)text;
         - (void)setText:(const char *)text;
         - (void)onChanged:(void (^)(void))handler;
@@ -65,8 +65,8 @@
     @end
 
     @interface MultilineEntry : Control
-        + (MultilineEntry *)multilineEntry;
-        + (MultilineEntry *)nonWrappingMultilineEntry;
+        + (MultilineEntry)multilineEntry;
+        + (MultilineEntry)nonWrappingMultilineEntry;
         - (const char *)text;
         - (void)setText:(const char *)text;
         - (void)appendText:(const char *)text;
@@ -75,7 +75,7 @@
     @end
 
     @interface Checkbox : Control
-        + (Checkbox *)checkboxWithTitle:(const char *)title;
+        + (Checkbox)checkboxWithTitle:(const char *)title;
         - (const char *)text;
         - (void)setText:(const char *)text;
         - (int)state;
@@ -84,32 +84,32 @@
     @end
 
     @interface Slider : Control
-        + (Slider *)sliderWithMin:(int)min max:(int)max;
+        + (Slider)sliderWithMin:(int)min max:(int)max;
         - (int)value;
         - (void)setValue:(int)value;
         - (void)onChanged:(void (^)(void))handler;
     @end
 
     @interface Progress : Control
-        + (Progress *)progressBar;
+        + (Progress)progressBar;
         - (int)value;
         - (void)setValue:(int)value;
     @end
 
     @interface Separator : Control
-        + (Separator *)horizontalSeparator;
-        + (Separator *)verticalSeparator;
+        + (Separator)horizontalSeparator;
+        + (Separator)verticalSeparator;
     @end
 
     @interface Group : Control
-        + (Group *)groupWithTitle:(const char *)title;
-        - (void)setChild:(Control *)child;
+        + (Group)groupWithTitle:(const char *)title;
+        - (void)setChild:(Control)child;
         - (void)setMargined:(int)margined;
     @end
 
     @interface Tab : Control
-        + (Tab *)tab;
-        - (void)append:(const char *)title child:(Control *)child;
+        + (Tab)tab;
+        - (void)append:(const char *)title child:(Control)child;
         - (void)setMargined:(int)index margined:(int)margined;
     @end
 

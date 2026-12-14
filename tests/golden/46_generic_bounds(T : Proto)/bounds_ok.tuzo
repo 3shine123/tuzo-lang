@@ -6,7 +6,7 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @protocol Comparable
@@ -14,11 +14,11 @@
 @end
 
 @interface Dog : NPObject <Greetable>
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @implementation Dog
-- (NPString *)greeting { return @"woof"; }
+- (NPString)greeting { return @"woof"; }
 @end
 
 @interface Num : NPObject <Comparable>
@@ -74,17 +74,17 @@
 @end
 
 int main() {
-    Box<Dog *> *b = [[Box<Dog *> alloc] initWithValue:[[Dog alloc] init]];
+    Box<Dog> b = [[Box<Dog> alloc] initWithValue:[[Dog alloc] init]];
     // NOTE: no UTF8String print here — printing a generic-boxed value in the
     // same TU as further specializations trips a pre-existing codegen bug
     // (reproduces without bounds too; see ROADMAP known-limits).
     (void)[b value];
-    Box<id> *e = [[Box<id> alloc] initWithValue:[[Dog alloc] init]];
+    Box<id> e = [[Box<id> alloc] initWithValue:[[Dog alloc] init]];
     (void)e;
-    Box *bare = [[Box alloc] initWithValue:[[Dog alloc] init]];
+    Box bare = [[Box alloc] initWithValue:[[Dog alloc] init]];
     (void)bare;
     printf("escapes-ok\n");
-    Pair<Dog *, Num *> *p = [[Pair<Dog *, Num *> alloc] initWithValue:[[Dog alloc] init] value:[[Num alloc] init]];
+    Pair<Dog, Num> p = [[Pair<Dog, Num> alloc] initWithValue:[[Dog alloc] init] value:[[Num alloc] init]];
     (void)p;
     printf("pair-ok\n");
     return 0;

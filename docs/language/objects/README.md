@@ -23,7 +23,7 @@ Declare a class with `@interface` and define its methods with `@implementation`.
 @end
 
 int main(void) {
-    Counter *counter = [[Counter alloc] init];
+    Counter counter = [[Counter alloc] init];
     NPPrintln(@"%d", [counter add:2]);
     return 0;
 }
@@ -39,6 +39,199 @@ Save this as `counter.tuzo` and run `tuzoc run counter.tuzo` after building Foun
 
 Browse the [golden examples](../../../tests/golden) for inheritance, protocol conformance, categories, properties, and blocks.
 
+## Object references and value types
+
+Older Tuzo declared a struct value as `Point p` and an object reference as `Counter *counter`. When reading unfamiliar code, a `*` could indicate either an object reference or a C pointer to a value, so the star alone did not tell readers whether they were looking at a class or a value type. When writing an ordinary declaration for an unfamiliar type, developers had to know its category before deciding whether to add the star.
+
+Tuzo now uses `Type name` for both ordinary declarations, as Swift and C# do. Each explicit `*` adds one pointer level. The compiler uses the type definition to determine whether an assignment copies a struct value or copies a reference to the same object. Readers can consult that same definition when they need to know whether two variables share object state.
+
+```tuzo
+struct Point { int x; int y; };
+struct Point p = {10, 20};
+struct Point q = p;
+q.x = 99;                     // p.x is still 10
+struct Point *pointPtr = &p;
+
+Counter counter = [[Counter alloc] init];
+Counter alias = counter;
+[alias add:2];
+[counter add:1];              // Returns 3. Both references share one counter.
+```
+
+A struct copy also copies any pointer or reference fields, so those fields still point to the same data or objects. If a struct name is available without the `struct` keyword, `Point p` still declares a value. An explicit `struct Point` names a C tag. A class reference declaration reserves storage for the reference. In the example, `[Counter alloc]` allocates the object and `init` initializes it. ARC continues to apply its strong and weak ownership rules to the references.
+
+### Pointers to reference slots
+
+Each written `*` adds one pointer level. `struct Point *` points to a struct value. `Counter *` points to storage holding a `Counter` reference. Dereference the slot before sending a message to the object:
+
+```tuzo
+int addThroughSlot(Counter counter) {
+    @noarc {
+        Counter *slot = &counter;
+        return [*slot add:1];
+    }
+}
+```
+
+This example takes the address of a parameter inside `@noarc`. The current TUIR → LLVM pipeline rejects taking the address of an ARC-managed strong local. A write through an ordinary pointer could bypass ARC's retain and release operations.
+
+### Migrating older Tuzo code
+
+| Older Tuzo spelling | Current spelling | Meaning |
+| --- | --- | --- |
+| `Counter *counter` | `Counter counter` | A reference to a `Counter` object |
+| `Counter **slot` | `Counter *slot` | A pointer to storage holding a reference |
+| `(Counter *)value` | `(Counter)value` | A cast to a `Counter` reference |
+| `struct Point *p` | `struct Point *p` | A C pointer to a struct value |
+
+Apply the same rule to class references in fields, parameters, return types, and typedef declarations. An old one-star class spelling now means a slot pointer, so update it even if the declaration has no initializer. Ordinary sends use `[counter add:1]`, including after migration. For an actual slot pointer, use `[*slot add:1]`. Keep the pointer spellings required by native C headers and C ABI declarations.
+
+## Value semantics and class methods for values
+
+A `struct` defines data that copies by value. In a single file, use `@implementation Type for Type` to define its `-` value methods and its `+` factories. For cross-TU calls, declare the public methods in the shared `.htu` with `@interface Type for Type` and define them with `@implementation Type`.
+
+### Value methods: in-place updates and read-only snapshots
+
+```tuzo
+#include <stdio.h>
+
+struct EventRing {
+    unsigned slots[4];
+    unsigned head;
+    unsigned count;
+};
+
+@implementation EventRing for EventRing
++ (EventRing)emptyRing {
+    EventRing ring = {0};
+    return ring;
+}
+
+- (unsigned)size const {
+    return self->count;
+}
+
+- (bool)pushEvent:(unsigned)event {
+    if (self->count == 4) return false;
+    unsigned tail = (self->head + self->count) % 4;
+    self->slots[tail] = event;
+    ++self->count;
+    return true;
+}
+@end
+
+int main(void) {
+    EventRing ring = [EventRing emptyRing];
+    if (![ring pushEvent:42]) return 1;
+    const EventRing snapshot = ring;
+    if (![ring pushEvent:99]) return 1;
+    printf("ring: %u, snapshot: %u\n", [ring size], [snapshot size]);
+    return 0;
+}
+```
+
+Save this as `ring.tuzo` and run `tuzoc run ring.tuzo`. It prints `ring: 2, snapshot: 1`. The snapshot copies `count`, `head`, and the entire embedded array. Later changes to `ring` leave the snapshot intact. See the [EventRing golden test](../../../tests/golden/67_value_methods/value_receiver.tuzo) for an example with both push and pop.
+
+- `[EventRing emptyRing]` calls an ordinary `+` class method and returns an `EventRing` value.
+- `[ring pushEvent:99]` updates `ring` in place. Inside the method, `self` is an `EventRing *` pointing to the receiver's storage, so fields are accessed through `self->count`.
+- The trailing `const` on `size` qualifies the receiver. Here `self` is a `const EventRing *`, so `[snapshot size]` is valid and `[snapshot pushEvent:99]` is rejected. Both kinds of value method require an addressable receiver. Store a factory result in a local before sending it a value message.
+
+If `p` points to a valid `EventRing`, use `[*p size]` to read it or `[*p pushEvent:99]` to update it in place. The `*p` explicitly dereferences the pointer under C pointer rules. If you write `[p size]`, the compiler suggests dereferencing the receiver.
+
+### Read a message through its receiver type
+
+| Declaration of `ring` | Meaning of `[ring size]` | Meaning of `auto copy = ring` |
+|---|---|---|
+| `EventRing ring` | Calls the value method bound to `EventRing` | Copies the struct |
+| `RingObject ring` | Calls the `RingObject` instance method | Both references point to the same object |
+
+Both calls use brackets. Tuzo LSP hover shows `value-method` with the associated struct or `instance-method` with the associated class. Value method signatures show receiver `const`, and completion filters out mutating methods for a `const` receiver.
+
+### Construct a value and return a modified copy
+
+```tuzo
+#include <stdio.h>
+
+struct Person {
+    const char *name;
+    int age;
+};
+
+@implementation Person for Person
++ (Person)personWithName:(const char *)name age:(int)age {
+    Person result;
+    result.name = name;
+    result.age = age;
+    return result;
+}
+
++ (Person)person:(Person)person settingAge:(int)age {
+    Person result;
+    result.name = person.name;
+    result.age = age;
+    return result;
+}
+@end
+
+int main(void) {
+    Person alice = [Person personWithName:"Alice" age:20];
+    Person olderAlice = [Person person:alice settingAge:30];
+    printf("%s %d\n%s %d\n", alice.name, alice.age, olderAlice.name, olderAlice.age);
+    return 0;
+}
+```
+
+Save this as `person.tuzo` and run `tuzoc run person.tuzo` on the default TUIR → LLVM path. There is no need to build Foundation; `printf` only displays the result:
+
+```text
+Alice 20
+Alice 30
+```
+
+- `struct Person { ... };` defines a struct. The example uses the shorthand type name `Person`, without a separate `typedef`. `Person alice` holds a struct value; `Person *p` is a pointer to a struct. `Counter counter` above is an object reference, distinct from both.
+- `@implementation Person for Person` binds the methods to `struct Person` without a separate interface. The `+` methods are called on the type name `Person`; they do not create an object instance.
+- In `[Person person:alice settingAge:30]`, `Person` is the type receiver and `person:settingAge:` is the full selector. `alice` is passed by value as an explicit argument, and `+ (Person)` returns a `Person` by value. To send a message to the value itself (`[alice ...]`), define a corresponding `-` method.
+- Struct assignment, passing by value, and returning by value all copy the value of the struct. `settingAge:` constructs a new result, so `alice.age` remains `20`. The language does not make the struct immutable; `alice.age = 25;` is still possible. Copying a pointer field copies only the address, not the data at that address.
+- The `*` in `const char *name` belongs to the field type, not to `Person alice`. `"Alice"` is a C string literal with static storage duration, not a `@"Alice"` string object. Likewise, `20` is an ordinary integer, not a boxed `@(20)`. If you borrow a different buffer, it must remain valid whenever any copy uses it. Copying the struct neither extends the buffer's lifetime nor isolates changes to shared data.
+
+### An example with no `*` at all
+
+```tuzo
+struct Point {
+    int x;
+    int y;
+};
+
+@implementation Point for Point
++ (Point)pointWithX:(int)x y:(int)y {
+    Point result;
+    result.x = x;
+    result.y = y;
+    return result;
+}
+@end
+
+int main(void) {
+    Point original = [Point pointWithX:2 y:3];
+    Point copy;
+    copy = original;
+    copy.x = 9;
+    return (original.x == 2 && copy.x == 9 && copy.y == 3) ? 0 : 1;
+}
+```
+
+Save this as `value_point.tuzo` and run `tuzoc run value_point.tuzo`. The program prints nothing. Exit status `0` confirms that changing `copy.x` after assignment did not change `original.x`.
+
+### When to use values or objects
+
+Use a value for small state, coordinates, or fixed-capacity buffers. Use an object when callers need shared mutable state, identity, or weak references. Copies of a struct with pointer fields can still refer to the same data. If a struct owns an external resource, define who releases it and whether an explicit copy shares or clones it. Public fields also let callers bypass `pushEvent:` and change `count` directly, which matters when designing the API.
+
+The compiler resolves a value message to a direct function call that receives the receiver's address and the explicit arguments. For the plain C fields shown here, copying and calling value methods require no boxing, object allocation, or ARC. An ordinary `+` factory still uses a class receiver and a selector. Either method body can allocate objects itself.
+
+Small aggregates can stay in registers, and the optimizer can inline methods. Passing larger aggregates by value can involve memory copies, depending on layout, the target ABI, and optimization. Measure the hot path that matters to you. The [counting-bucket benchmark](../../../benchmarks/cross_language/value.tuzo) shows one such workload: each batch advances an independent, small `Scorer` value. The repository also includes an [Objective-C object implementation](../../../benchmarks/cross_language/value.m) of the same algorithm and a [benchmark runner](../../../benchmarks/cross_language/run.py).
+
+**Compiler path:** These examples were verified with the default TUIR → LLVM pipeline and use Tuzo's shorthand for struct type names. For declarations shared with C, use the standard C `struct Tag` spelling or an explicit `typedef`.
+
 ## Static type deduction and generics
 
 `auto` deduces a static type. Common uses include initialized locals, `for` declarations, initialized instance fields, and function, instance-method, and class-method results. An eligible method needs a body with consistent return types. Recursive, virtual, protocol methods, and declarations without an implementation, have additional restrictions. See the [deduction rules](../../plans/autotype_design.md).
@@ -46,7 +239,7 @@ Browse the [golden examples](../../../tests/golden) for inheritance, protocol co
 ```tuzo
 auto total = 42;
 auto greeting = @"Hello";
-NPArray<NPString *> *names = @[@"Ada", @"Tuzo"];
+NPArray<NPString> names = @[@"Ada", @"Tuzo"];
 ```
 
-Parameterized types such as `NPArray<NPString *>` carry the element type through checking. User-defined generics specialize at compile time, and `T : Protocol` adds a protocol bound. Bare container types remain available with erased types. Libraries that supply new specializations to clients ship template sources and a `.templates` manifest alongside the archive. Keep the matching `.slots` file with a library that pins selector slots. See the [multi-TU and generics rules](../../plans/architecture.md).
+Parameterized types such as `NPArray<NPString>` carry the element type through checking. User-defined generics specialize at compile time, and `T : Protocol` adds a protocol bound. Bare container types remain available with erased types. Libraries that supply new specializations to clients ship template sources and a `.templates` manifest alongside the archive. Keep the matching `.slots` file with a library that pins selector slots. See the [multi-TU and generics rules](../../plans/architecture.md).

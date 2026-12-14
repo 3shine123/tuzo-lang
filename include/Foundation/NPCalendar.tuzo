@@ -56,12 +56,12 @@ static void np_cal_split(long long total, long long *y, int *mo, int *d,
 
 @implementation NPCalendar
 
-+ (NPCalendar *)currentCalendar {
++ (NPCalendar)currentCalendar {
     return [[NPCalendar alloc] init];   // 无 tzdata：UTC（见诚实边界）
 }
 
-+ (NPCalendar *)calendarWithUTCOffsetMinutes:(int)minutes {
-    NPCalendar *c = [[NPCalendar alloc] init];
++ (NPCalendar)calendarWithUTCOffsetMinutes:(int)minutes {
+    NPCalendar c = [[NPCalendar alloc] init];
     if (c) { c->_utcOffsetMinutes = minutes; }
     return c;
 }
@@ -74,7 +74,7 @@ static void np_cal_split(long long total, long long *y, int *mo, int *d,
     return _utcOffsetMinutes;
 }
 
-- (NPDateComponents *)componentsFromDate:(NPDate *)date {
+- (NPDateComponents)componentsFromDate:(NPDate)date {
     if (!date) { return NULL; }
     long long total = (long long)[date timeIntervalSince1970] + (long long)_utcOffsetMinutes * 60;
     long long days = total / 86400;
@@ -83,7 +83,7 @@ static void np_cal_split(long long total, long long *y, int *mo, int *d,
     long long y = 0;
     int mo = 0, d = 0, hh = 0, mi = 0, ss = 0;
     np_cal_split(total, &y, &mo, &d, &hh, &mi, &ss);
-    NPDateComponents *c = [[NPDateComponents alloc] init];
+    NPDateComponents c = [[NPDateComponents alloc] init];
     if (!c) { return NULL; }
     [c setYear:(int)y];
     [c setMonth:mo];
@@ -95,7 +95,7 @@ static void np_cal_split(long long total, long long *y, int *mo, int *d,
     return c;
 }
 
-- (NPDate *)dateFromComponents:(NPDateComponents *)c {
+- (NPDate)dateFromComponents:(NPDateComponents)c {
     if (!c) { return NULL; }
     if (![c hasYear]) { return NULL; }        // 年份是必需分量（见诚实边界）
     long long y = (long long)[c year];
@@ -113,7 +113,7 @@ static void np_cal_split(long long total, long long *y, int *mo, int *d,
     return [NPDate dateWithTimeIntervalSince1970:(double)secs];
 }
 
-- (int)dayOfWeekFromDate:(NPDate *)date {
+- (int)dayOfWeekFromDate:(NPDate)date {
     if (!date) { return 0; }
     long long total = (long long)[date timeIntervalSince1970] + (long long)_utcOffsetMinutes * 60;
     long long days = total / 86400;
@@ -129,7 +129,7 @@ static void np_cal_split(long long total, long long *y, int *mo, int *d,
     return 31;
 }
 
-- (NPDate *)dateByAddingDays:(long long)days toDate:(NPDate *)date {
+- (NPDate)dateByAddingDays:(long long)days toDate:(NPDate)date {
     if (!date) { return NULL; }
     double base = [date timeIntervalSince1970];
     return [NPDate dateWithTimeIntervalSince1970:base + (double)days * 86400.0];

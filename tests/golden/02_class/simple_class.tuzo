@@ -12,7 +12,7 @@
 @end
 
 int main() {
-    Dog *d = [[Dog alloc] init];
+    Dog d = [[Dog alloc] init];
     [d bark];
     return 0;
 }

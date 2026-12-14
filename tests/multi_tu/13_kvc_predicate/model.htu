@@ -11,12 +11,12 @@
 @interface Widget : NPObject {
 @public
     int _size;
-    NPString *_label;
+    NPString _label;
 }
-- (Widget *)initWithSize:(int)size label:(const char *)label;
+- (Widget)initWithSize:(int)size label:(const char *)label;
 - (int)size;
-- (NPString *)label;
+- (NPString)label;
 @end
 
 /* Owner-TU entry point: keeps the @implementation out of the client TU. */
-Widget *MakeWidget(int size, const char *label);
+Widget MakeWidget(int size, const char *label);

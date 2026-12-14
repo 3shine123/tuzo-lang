@@ -7,7 +7,7 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 // Non-conforming class (declares no protocol). Has a method so it is not
@@ -38,7 +38,7 @@
 
 int main() {
     // violation: Cat does not conform to Greetable
-    Box<Cat *> *bad = [[Box<Cat *> alloc] initWithValue:[[Cat alloc] init]];
+    Box<Cat> bad = [[Box<Cat> alloc] initWithValue:[[Cat alloc] init]];
     (void)bad;
     return 0;
 }

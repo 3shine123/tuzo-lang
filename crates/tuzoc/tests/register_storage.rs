@@ -294,6 +294,7 @@ int main(void) {
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(["-rewrite-tuzo", tuzo.to_str().unwrap(), "-o"])
         .arg(&c)
         .output()
@@ -332,11 +333,9 @@ int main(void) {
 ",
     )
     .unwrap();
-    for flags in [
-        &["-pipeline", "legacy"][..],
-        &["-pipeline", "tuir", "-tuir-backend", "llvm"][..],
-    ] {
+    for flags in [&["-pipeline", "legacy"][..], &["-tuir-backend", "llvm"][..]] {
         let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .env("LC_ALL", "C")
             .args(["run"])
             .args(flags)
             .arg(&tuzo)

@@ -19,7 +19,7 @@
 int main() {
     int cond = 1;
     @noarc {
-        Item *branch = [Item new];
+        Item branch = [Item new];
         if (cond) {
             [branch retain];
             [branch release];

@@ -6,7 +6,7 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @protocol Comparable
@@ -14,11 +14,11 @@
 @end
 
 @interface Dog : NPObject <Greetable>
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @implementation Dog
-- (NPString *)greeting { return @"woof"; }
+- (NPString)greeting { return @"woof"; }
 @end
 
 @interface Num : NPObject <Comparable>
@@ -74,7 +74,7 @@
 @end
 
 int main() {
-    MutableBox<Dog *> *m = [[MutableBox<Dog *> alloc] initWithValue:[[Dog alloc] init]];
+    MutableBox<Dog> m = [[MutableBox<Dog> alloc] initWithValue:[[Dog alloc] init]];
     [m noop];
     printf("mutable-ok\n");
     return 0;

@@ -1,4 +1,5 @@
 #!/bin/bash
+export LC_ALL=C
 # Test that class metadata (+class getter, vtable, class var) is correctly generated
 set -euo pipefail
 

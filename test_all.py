@@ -349,11 +349,13 @@ def process_gm(gm_file: str, tmpdir: Path, backend: str) -> tuple[str, bool, lis
 # ── main ─────────────────────────────────────────────────────────
 
 def main():
+    os.environ["LC_ALL"] = "C"
     parser = argparse.ArgumentParser(description="tuzo test runner")
     parser.add_argument("-j", type=int, default=0, help="parallel jobs (default: CPU count)")
     parser.add_argument("--backend", choices=("llvm", "c"), default="llvm",
                         help="backend for tests and examples (default: llvm)")
     parser.add_argument("-with-workspace", action="store_true", help="also run Rust workspace tests")
+    parser.add_argument("--show-output", action="store_true", help="show output from passing programs")
     args = parser.parse_args()
     JOBS = args.j if args.j else (os.cpu_count() or 4)
 
@@ -408,6 +410,8 @@ def main():
                         gm_pass += 1
                     else:
                         gm_fail += 1
+                    if ok and tag in ("PASS", "PASS_MRC") and not args.show_output:
+                        lines = lines[-1:] if tag == "PASS_MRC" else []
                     console.print(panel(rel, lines, tag))
             canceled_str = f", [yellow]{gm_canceled} canceled[/]" if gm_canceled else ""
             expected_str = f", [cyan]{gm_expected} expected-fail[/]" if gm_expected else ""
@@ -454,6 +458,8 @@ def main():
                         ex_pass += 1
                     else:
                         ex_fail += 1
+                    if ok and tag in ("PASS", "PASS_MRC") and not args.show_output:
+                        lines = lines[-1:] if tag == "PASS_MRC" else []
                     console.print(panel(rel, lines, tag))
             canceled_str = f", [yellow]{ex_canceled} canceled[/]" if ex_canceled else ""
             expected_str = f", [cyan]{ex_expected} expected-fail[/]" if ex_expected else ""

@@ -12,7 +12,7 @@
 //   * an `async ^` block that reads an enclosing local (the lifted thunk takes
 //     it as a parameter and carries it in the task frame),
 //   * `conformsToProtocol:` answered by the freestanding runtime itself.
-// Expected (host bridge): checks=5 failed=0
+// Expected (host bridge): checks = 5 failed = 0
 extern void ard_serial_println(const char *s);
 extern void ard_serial_printInt(int v);
 extern unsigned ard_millis(void);
@@ -36,7 +36,7 @@ extern void oled_flush(void);
     @property int rows;
     @property int refreshes;
     + (id)alloc;
-    - (Screen *)initWithRows:(int)r;
+    - (Screen)initWithRows:(int)r;
     - (void)render;
     @end
 
@@ -44,7 +44,7 @@ extern void oled_flush(void);
     @synthesize rows = _rows;
     @synthesize refreshes = _refreshes;
     + (id)alloc { return tuzo_alloc(self); }
-    - (Screen *)initWithRows:(int)r { _rows = r; _refreshes = 0; return self; }
+    - (Screen)initWithRows:(int)r { _rows = r; _refreshes = 0; return self; }
     - (void)render {
         _refreshes = _refreshes + 1;
         oled_clear();
@@ -78,7 +78,7 @@ extern void oled_flush(void);
 static int g_checks;
 static int g_failed;
 static int g_reported;
-static Ui::StatusScreen *g_screen;
+static Ui::StatusScreen g_screen;
 
 static void check(const char *what, int got, int want) {
     g_checks = g_checks + 1;
@@ -105,7 +105,7 @@ void loop(void) {
     if (g_reported) { return; }
     g_reported = 1;
 
-    Ui::StatusScreen *scr = g_screen;
+    Ui::StatusScreen scr = g_screen;
 
     // 1. Inherited @property through a SUBCLASS receiver: both sides of the
     //    assignment go through the ancestor's accessors.

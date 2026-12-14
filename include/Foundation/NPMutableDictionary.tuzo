@@ -5,7 +5,7 @@
 
 @implementation NPMutableDictionary
 
-- (NPMutableDictionary *)initWithCapacity:(size_t)capacity {
+- (NPMutableDictionary)initWithCapacity:(size_t)capacity {
     self = [super init];
     if (self) {
         _keys = NULL;
@@ -13,8 +13,8 @@
         _count = 0;
         _capacity = 0;
         if (capacity > 0) {
-            NPObject **ks = (NPObject **)calloc(capacity, sizeof(NPObject *));
-            NPObject **vs = (NPObject **)calloc(capacity, sizeof(NPObject *));
+            NPObject *ks = (NPObject *)calloc(capacity, sizeof(NPObject));
+            NPObject *vs = (NPObject *)calloc(capacity, sizeof(NPObject));
             if (ks && vs) {
                 _keys = ks;
                 _values = vs;
@@ -28,11 +28,11 @@
     return self;
 }
 
-- (NPMutableDictionary *)init {
+- (NPMutableDictionary)init {
     return [self initWithCapacity:0];
 }
 
-- (NPMutableDictionary *)initWithDictionary:(NPDictionary *)other {
+- (NPMutableDictionary)initWithDictionary:(NPDictionary)other {
     self = [self init];
     if (self && other) {
         [self addEntriesFromDictionary:other];
@@ -40,21 +40,21 @@
     return self;
 }
 
-+ (NPMutableDictionary *)dictionaryWithCapacity:(size_t)capacity {
++ (NPMutableDictionary)dictionaryWithCapacity:(size_t)capacity {
     @noarc {
         return [[[self alloc] initWithCapacity:capacity] autorelease];
     }
 }
 
-+ (NPMutableDictionary *)dictionary {
++ (NPMutableDictionary)dictionary {
     @noarc {
         return [[[self alloc] init] autorelease];
     }
 }
 
-+ (NPMutableDictionary *)dictionaryWithObject:(V)value forKey:(K)key {
++ (NPMutableDictionary)dictionaryWithObject:(V)value forKey:(K)key {
     @noarc {
-        NPMutableDictionary *dict = [self dictionaryWithCapacity:1];
+        NPMutableDictionary dict = [self dictionaryWithCapacity:1];
         if (dict && key && value) {
             [dict setObject:value forKey:key];
         }
@@ -69,7 +69,7 @@
     for (size_t i = 0; i < _count; i++) {
         if (_keys[i] && [_keys[i] isEqual:key]) {
             if (_values[i] != value) {
-                NPObject *old = _values[i];
+                NPObject old = _values[i];
                 _values[i] = tuzo_retain(value);
                 if (old) {
                     tuzo_release(old);
@@ -80,10 +80,10 @@
     }
     if (_count >= _capacity) {
         size_t newcap = _capacity == 0 ? 4 : _capacity * 2;
-        NPObject **ks = (NPObject **)realloc(_keys, newcap * sizeof(NPObject *));
+        NPObject *ks = (NPObject *)realloc(_keys, newcap * sizeof(NPObject));
         if (!ks) return;
         _keys = ks;
-        NPObject **vs = (NPObject **)realloc(_values, newcap * sizeof(NPObject *));
+        NPObject *vs = (NPObject *)realloc(_values, newcap * sizeof(NPObject));
         if (!vs) return;
         _values = vs;
         _capacity = newcap;
@@ -93,9 +93,9 @@
     _count++;
 }
 
-- (void)addEntriesFromDictionary:(NPDictionary *)other {
+- (void)addEntriesFromDictionary:(NPDictionary)other {
     if (!other) return;
-    NPArray *ks = [other allKeys];
+    NPArray ks = [other allKeys];
     size_t n = [ks count];
     for (size_t i = 0; i < n; i++) {
         id k = [ks objectAtIndex:i];
@@ -107,10 +107,10 @@
     if (!key) return;
     for (size_t i = 0; i < _count; i++) {
         if (_keys[i] && [_keys[i] isEqual:key]) {
-            NPObject *k = _keys[i];
-            NPObject *v = _values[i];
-            memmove(_keys + i, _keys + i + 1, (_count - i - 1) * sizeof(NPObject *));
-            memmove(_values + i, _values + i + 1, (_count - i - 1) * sizeof(NPObject *));
+            NPObject k = _keys[i];
+            NPObject v = _values[i];
+            memmove(_keys + i, _keys + i + 1, (_count - i - 1) * sizeof(NPObject));
+            memmove(_values + i, _values + i + 1, (_count - i - 1) * sizeof(NPObject));
             _count--;
             if (k) {
                 tuzo_release(k);

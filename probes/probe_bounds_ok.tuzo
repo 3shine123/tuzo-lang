@@ -1,6 +1,6 @@
 // Probe: generic protocol bounds — POSITIVE cases (checker stage).
 // Expected: compiles clean, exit 0. Covers:
-//   - conforming instantiation (Box<Dog *>, Dog declares <Greetable>)
+//   - conforming instantiation (Box<Dog>, Dog declares <Greetable>)
 //   - escape channels: Box<id>, bare `Box`
 //   - multi-param bounds: Pair<K, V : Comparable> constrains only V
 //   - subclass re-declares the bound; instantiation checks along the chain
@@ -8,7 +8,7 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @protocol Comparable
@@ -16,11 +16,11 @@
 @end
 
 @interface Dog : NPObject <Greetable>
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @implementation Dog
-- (NPString *)greeting { return @"woof"; }
+- (NPString)greeting { return @"woof"; }
 @end
 
 @interface Num : NPObject <Comparable>
@@ -79,22 +79,22 @@
 
 int main() {
     // conforming instantiation
-    Box<Dog *> *b = [[Box<Dog *> alloc] initWithValue:[[Dog alloc] init]];
+    Box<Dog> b = [[Box<Dog> alloc] initWithValue:[[Dog alloc] init]];
     [b value];
     // escape channel: id
-    Box<id> *e = [[Box<id> alloc] initWithValue:[[Dog alloc] init]];
+    Box<id> e = [[Box<id> alloc] initWithValue:[[Dog alloc] init]];
     (void)e;
     // escape channel: bare spelling (no type_args — never triggers)
-    Box *bare = [[Box alloc] initWithValue:[[Dog alloc] init]];
+    Box bare = [[Box alloc] initWithValue:[[Dog alloc] init]];
     (void)bare;
     // multi-param: K gets Dog (unconstrained), V gets Num (conforming)
-    Pair<Dog *, Num *> *p =
-        [[Pair<Dog *, Num *> alloc] initWithValue:[[Dog alloc] init]
+    Pair<Dog, Num> p =
+        [[Pair<Dog, Num> alloc] initWithValue:[[Dog alloc] init]
                                             value:[[Num alloc] init]];
     (void)p;
-    // subclass chain: bound from Box applies to MutableBox<Dog *> too
-    MutableBox<Dog *> *m =
-        [[MutableBox<Dog *> alloc] initWithValue:[[Dog alloc] init]];
+    // subclass chain: bound from Box applies to MutableBox<Dog> too
+    MutableBox<Dog> m =
+        [[MutableBox<Dog> alloc] initWithValue:[[Dog alloc] init]];
     [m noop];
     return 0;
 }

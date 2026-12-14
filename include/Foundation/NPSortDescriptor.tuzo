@@ -7,7 +7,7 @@ extern void _Block_release(const void *src);
 
 @implementation NPSortDescriptor
 
-- (id)initWithKey:(NPString *)key ascending:(int)ascending comparator:(int (^)(id, id))cmp {
+- (id)initWithKey:(NPString)key ascending:(int)ascending comparator:(int (^)(id, id))cmp {
     self = [super init];
     if (self) {
         if (key) _sdKey = [[NPString alloc] initWithString:key];
@@ -27,18 +27,18 @@ extern void _Block_release(const void *src);
     [super dealloc];
 }
 
-+ (NPSortDescriptor *)sortDescriptorWithKey:(NPString *)key ascending:(int)ascending {
++ (NPSortDescriptor)sortDescriptorWithKey:(NPString)key ascending:(int)ascending {
     // No comparator: compareObject:toObject: falls back to pointer-identity
     // ordering (same object → 0, else address order) — enough for
     // order-preserving placements, never a value comparison.
     return [[self alloc] initWithKey:key ascending:ascending comparator:NULL];
 }
 
-+ (NPSortDescriptor *)sortDescriptorWithKey:(NPString *)key ascending:(int)ascending comparator:(int (^)(id, id))cmp {
++ (NPSortDescriptor)sortDescriptorWithKey:(NPString)key ascending:(int)ascending comparator:(int (^)(id, id))cmp {
     return [[self alloc] initWithKey:key ascending:ascending comparator:cmp];
 }
 
-- (NPString *)key {
+- (NPString)key {
     return _sdKey;
 }
 
@@ -60,7 +60,7 @@ extern void _Block_release(const void *src);
     return _ascending ? r : -r;
 }
 
-- (NPSortDescriptor *)reversedSortDescriptor {
+- (NPSortDescriptor)reversedSortDescriptor {
     return [NPSortDescriptor sortDescriptorWithKey:_sdKey ascending:!_ascending comparator:(int (^)(id, id))_comparator];
 }
 

@@ -18,20 +18,20 @@
     [super dealloc];
 }
 
-+ (NPSet *)set {
++ (NPSet)set {
     return [self setWithObjects:NULL count:0];
 }
 
-+ (NPSet *)setWithObject:(id)object {
++ (NPSet)setWithObject:(id)object {
     return [self setWithObjects:&object count:1];
 }
 
-+ (NPSet *)setWithObjects:(id *)objects count:(size_t)n {
++ (NPSet)setWithObjects:(id *)objects count:(size_t)n {
     @noarc {
-        NPSet *set = [[self alloc] init];
+        NPSet set = [[self alloc] init];
         if (!set) return nil;
         if (n > 0 && objects) {
-            NPObject **items = (NPObject **)calloc(n, sizeof(NPObject *));
+            NPObject *items = (NPObject *)calloc(n, sizeof(NPObject));
             if (items) {
                 size_t stored = 0;
                 for (size_t i = 0; i < n; i++) {
@@ -64,7 +64,7 @@
     }
 }
 
-+ (NPSet *)setWithArray:(NPArray *)array {
++ (NPSet)setWithArray:(NPArray)array {
     size_t n = [array count];
     if (n == 0) {
         return [self setWithObjects:NULL count:0];
@@ -78,7 +78,7 @@
     for (size_t i = 0; i < n; i++) {
         objects[i] = [array objectAtIndex:i];
     }
-    NPSet *result = [self setWithObjects:objects count:n];
+    NPSet result = [self setWithObjects:objects count:n];
     free(objects);
     return result;
 }
@@ -112,9 +112,9 @@
 - (void)_grow {
     if (_count < _capacity) return;
     size_t ncap = _capacity == 0 ? 8 : _capacity * 2;
-    NPObject **grown = (NPObject **)realloc(_items, ncap * sizeof(NPObject *));
+    NPObject *grown = (NPObject *)realloc(_items, ncap * sizeof(NPObject));
     if (!grown) return;
-    memset(grown + _capacity, 0, (ncap - _capacity) * sizeof(NPObject *));
+    memset(grown + _capacity, 0, (ncap - _capacity) * sizeof(NPObject));
     _items = grown;
     _capacity = ncap;
 }
@@ -131,7 +131,7 @@
     _count++;
 }
 
-- (void)addObjectsFromArray:(NPArray *)other {
+- (void)addObjectsFromArray:(NPArray)other {
     if (!other) return;
     size_t n = [other count];
     for (size_t i = 0; i < n; i++) {
@@ -139,20 +139,20 @@
     }
 }
 
-- (NPArray *)allObjects {
+- (NPArray)allObjects {
     return [NPArray arrayWithObjects:_items count:_count];
 }
 
 // Predicate filtering over the set's storage order; same borrowed-pointer
 // hand-off as NPArray's implementation (the result array owns the +1).
-- (NPArray *)filteredArrayUsingPredicate:(NPPredicate *)pred {
+- (NPArray)filteredArrayUsingPredicate:(NPPredicate)pred {
     if (!pred) {
         return [NPArray arrayWithObjects:_items count:_count];
     }
     if (_count == 0) {
         return [NPArray arrayWithObjects:NULL count:0];
     }
-    NPObject **hits = (NPObject **)malloc(_count * sizeof(NPObject *));
+    NPObject *hits = (NPObject *)malloc(_count * sizeof(NPObject));
     if (!hits) {
         return [NPArray arrayWithObjects:NULL count:0];
     }
@@ -163,18 +163,18 @@
             hit_count++;
         }
     }
-    NPArray *result = [NPArray arrayWithObjects:hits count:hit_count];
+    NPArray result = [NPArray arrayWithObjects:hits count:hit_count];
     free(hits);
     return result;
 }
 
 - (BOOL)isEqual:(id)object {
-    if (self == (NPObject *)object) return YES;
+    if (self == (NPObject)object) return YES;
     if (!object) return NO;
     if (![object isKindOfClass:[NPSet class]]) {
         return [super isEqual:object];
     }
-    NPSet *other = (NPSet *)object;
+    NPSet other = (NPSet)object;
     if ([other count] != _count) return NO;
     // Same count + every element of self contained in other ⇒ equal sets.
     for (size_t i = 0; i < _count; i++) {
@@ -191,8 +191,8 @@
     return tuzo_retain([NPSet setWithObjects:_items count:_count]);
 }
 
-- (NPString *)description {
-    NPString *result = [NPString stringWithUTF8String:"{("];
+- (NPString)description {
+    NPString result = [NPString stringWithUTF8String:"{("];
     for (size_t i = 0; i < _count; i++) {
         if (i > 0) {
             result = [result stringByAppendingUTF8String:", "];

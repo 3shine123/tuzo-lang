@@ -12,9 +12,9 @@
 
 @interface AO01Holder : NPObject {
 @public
-    NPString *_s;
+    NPString _s;
 }
-- (NPString *)text;
+- (NPString)text;
 @end
 
 @implementation AO01Holder
@@ -28,10 +28,10 @@
     NPLog(@"ao01 dealloc");
     [super dealloc];
 }
-- (NPString *)text { return _s; }
+- (NPString)text { return _s; }
 @end
 
 int main() {
-    AO01Holder *h = [[AO01Holder alloc] init];
+    AO01Holder h = [[AO01Holder alloc] init];
     return [[h text] length] - 5;
 }

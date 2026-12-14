@@ -6,6 +6,6 @@
 @end
 
 int makeWidget(void) {
-    Widget *w = [[Widget alloc] init];
+    Widget w = [[Widget alloc] init];
     return [w tag];
 }

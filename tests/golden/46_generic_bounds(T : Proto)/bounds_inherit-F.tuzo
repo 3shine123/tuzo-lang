@@ -7,11 +7,11 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @protocol Loud
-- (NPString *)shout;
+- (NPString)shout;
 @end
 
 @interface Box<T : Greetable> : NPObject {

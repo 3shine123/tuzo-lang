@@ -403,6 +403,7 @@ pub fn analyze_for_editor(
     pipeline.ordered_c_macros = backend.is_some();
     pipeline.llvm_constexpr_enums = backend == Some("llvm");
     pipeline.llvm_auto_for_in = backend == Some("llvm");
+    pipeline.llvm_pointer_equality = backend == Some("llvm");
     pipeline.llvm_strong_ivar_arc = backend == Some("llvm");
     if pipeline.ordered_c_macros {
         pipeline.c_cc = vec!["clang".into()];
@@ -1179,7 +1180,7 @@ impl Server {
                                 index::StringLiteral::C { bytes } => string_literal_markdown(bytes),
                                 index::StringLiteral::Object { bytes } => {
                                     let mut card = format!(
-                                        "**string-literal**\n\nType: NPString *\n\nLiteral content: {bytes} bytes (excluding the terminating NUL)\n"
+                                        "**string-literal**\n\nType: NPString\n\nLiteral content: {bytes} bytes (excluding the terminating NUL)\n"
                                     );
                                     if index.is_static_c_format(range) {
                                         card.push_str("\nThe C backend passes a NUL-terminated static C format string (1 byte for the terminator) without constructing an NPString.\n");
@@ -1329,7 +1330,15 @@ impl Server {
                                 entries.push((local.label, local.kind, local.detail));
                             }
                         }
-                        let receiver = index.send_receiver(position).or_else(|| {
+                        let send = index.send_receiver(position)
+                            .or_else(|| index.incomplete_value_receiver(&text, position));
+                        if let Some(receiver) = send.as_ref().filter(|receiver| receiver.is_value()) {
+                            let items: Vec<Value> = index.receiver_completion(receiver, &prefix)
+                                .into_iter().map(|member| completion_item(member.label, member.kind, &member.detail, replace))
+                                .collect();
+                            return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
+                        }
+                        let receiver = send.or_else(|| {
                             access_receiver_at(&text, position)
                                 .and_then(|name| index.receiver_class(&name, position))
                         });
@@ -2498,7 +2507,7 @@ fn tuzo_keyword_markdown(word: &str) -> Option<String> {
         "@protected" => ("@protected", "ivar visibility: this class and subclasses"),
         "auto" => ("auto", "With an explicit type, `auto` is a storage-class specifier. In an inferred declaration, the initializer determines the object's type; in Tuzo, return expressions can also determine a function or method's result type."),
         "NPTask" => ("NPTask", "task-handle type — the value `[NPTask spawn:…]` returns and `[NPTask blockOn:…]` waits on"),
-        "spawn" => ("+[NPTask spawn:]", "creates a task from an `async` block; the handle is an `NPTask<…> *`"),
+        "spawn" => ("+[NPTask spawn:]", "creates a task from an `async` block; the handle is an `NPTask<…>`"),
         "blockOn" => ("+[NPTask blockOn:]", "runs an `async` block to completion and returns its value — the sync bridge"),
         _ => return None,
     };
@@ -2802,6 +2811,9 @@ fn kind_name(kind: u8) -> &'static str {
 fn kind_name_for(location: &Location) -> &'static str {
     if location.kind != index::kind::METHOD {
         return kind_name(location.kind);
+    }
+    if location.detail.starts_with("struct value method") {
+        return "value-method";
     }
     match location.detail.chars().next() {
         Some('+') => "class-method",
@@ -3477,8 +3489,8 @@ int use(void) { return add(1, 2); }
     /// An `auto` declarator whose deduced type is a pointer gets the `*`
     /// the author would otherwise write, drawn as a type inlay right before
     /// the declared name — clangd's `auto *p` rendering, for a marker that
-    /// `resolve_autotype` erases from the AST. Scalars get none, and a block's
-    /// declarator marker is `^`, never `*`.
+    /// `resolve_autotype` erases from the AST. Scalars, blocks, and bare
+    /// class references have no source-level star.
     #[test]
     fn autotype_pointer_declarations_get_a_star_type_inlay() {
         let mut server = Server::new(AnalysisOptions::default());
@@ -3486,7 +3498,7 @@ int use(void) { return add(1, 2); }
         let uri = path_to_uri("/tmp/tuzo_lsp_unit/autotype_star.tuzo");
         let text = "@interface Probe : NPObject {\n\
                     \x20   auto _seed = 0;\n\
-                    \x20   auto _ref = (Probe *)0;\n\
+                    \x20   auto _ref = (int *)0;\n\
                     }\n\
                     + (instancetype)alloc;\n\
                     - (instancetype)init;\n\
@@ -3518,10 +3530,7 @@ int use(void) { return add(1, 2); }
                 .iter()
                 .map(|hint| hint["position"].clone())
                 .collect::<Vec<_>>(),
-            vec![
-                json!({"line": 2, "character": 9}),
-                json!({"line": 11, "character": 9}),
-            ],
+            vec![json!({"line": 2, "character": 9})],
             "{hints:?}"
         );
         assert!(stars.iter().all(|hint| hint["kind"] == 1), "{stars:?}");
@@ -4222,7 +4231,7 @@ int use(void) { return add(1, 2); }
         // and stop reporting what the build accepts.
         let mrc = "\
 @interface Node : tuzo_root {
-    NPObject *_next;
+    NPObject _next;
 }
 @end
 
@@ -4478,7 +4487,7 @@ int helper(int value) { return value; }
 
     #[test]
     fn pattern_guard_reads_its_binding() {
-        let analyzed = analyze("@interface Sprite : tuzo_root { @public int _id; } @end\nint main(void) { id value = 0; switch (value) { case Sprite *sprite when sprite->_id == 4: break; case Sprite *sprite when sprite->_id == 5: break; default: break; } return 0; }\n");
+        let analyzed = analyze("@interface Sprite : tuzo_root { @public int _id; } @end\nint main(void) { id value = 0; switch (value) { case Sprite sprite when sprite->_id == 4: break; case Sprite sprite when sprite->_id == 5: break; default: break; } return 0; }\n");
         assert!(
             !analyzed.diagnostics.iter().any(|d| d["message"]
                 .as_str()
@@ -4626,9 +4635,9 @@ int helper(int value) { return value; }
         let analyzed = analyze(
             "@interface A : NPObject\n\
              - (int)value;\n\
-             - (NPTask *)box:(int)uid;\n\
+             - (NPTask)box:(int)uid;\n\
              @end\n\
-             int main(void) { A *api = 0; return [(await [api box:2]) value]; }\n",
+             int main(void) { A api = 0; return [(await [api box:2]) value]; }\n",
         );
         let messages: Vec<&str> = analyzed
             .diagnostics
@@ -4724,7 +4733,7 @@ int helper(int value) { return value; }
 @endns
 
 int main(void) {
-    Core::Player *p;
+    Core::Player p;
     return 0;
 }
 ";
@@ -4762,9 +4771,9 @@ int main(void) {
 @endns
 
 int main() {
-    A::Player *p;
-    B::Player *q;
-    A::Inner::Player *r;
+    A::Player p;
+    B::Player q;
+    A::Inner::Player r;
     return 0;
 }
 ";
@@ -4845,7 +4854,7 @@ int main() {
         // A qualified name the index does not have is a miss: answering with
         // another namespace's class that happens to share the short name would
         // be a guess.
-        let unknown = "    C::Player *p;";
+        let unknown = "    C::Player p;";
         assert_eq!(
             analyzed
                 .index
@@ -4924,7 +4933,7 @@ int main() {
 
 int main() {
     // Thing does not count
-    Thing *note;
+    Thing note;
     char *s = \"Thing\";
     return 0;
 }
@@ -4958,7 +4967,7 @@ int main() {
         );
 
         // Cursor on the `Player` segment of `A::Player` in main
-        // (`    A::Player *p;`: the segment is characters 7..13).
+        // (`    A::Player p;`: the segment is characters 7..13).
         let on_player = position(NAMESPACES, "A::Player", 5);
         let range = analyzed
             .index
@@ -5018,13 +5027,13 @@ int main() {
 @end
 
 int useInner(void) {
-    Player *p;
+    Player p;
     return 0;
 }
 @endns
 
 int useOuter(void) {
-    Player *q;
+    Player q;
     return 0;
 }
 @endns
@@ -5036,7 +5045,7 @@ int useOuter(void) {
 @endns
 
 int useTop(void) {
-    Player *r;
+    Player r;
     return 0;
 }
 ";
@@ -5055,13 +5064,13 @@ int useTop(void) {
         };
 
         // The innermost block the cursor is in decides first.
-        let inner = on("Player *p;");
+        let inner = on("Player p;");
         assert_eq!(inner.len(), 1, "{inner:?}");
         assert_eq!(inner[0].name, "A::Inner::Player");
         assert_eq!(inner[0].range.start.line, 6);
 
         // Outside the inner block the walk goes outward, to `A`.
-        let outer = on("Player *q;");
+        let outer = on("Player q;");
         assert_eq!(outer.len(), 1, "{outer:?}");
         assert_eq!(outer[0].name, "A::Player");
         assert_eq!(outer[0].range.start.line, 1);
@@ -5069,7 +5078,7 @@ int useTop(void) {
         // At the top level no block holds it, so nothing is narrowed: all three
         // declarations are the honest answer, in source order — the short form
         // is indexed for exactly this case.
-        let top = on("Player *r;");
+        let top = on("Player r;");
         let names: Vec<&str> = top.iter().map(|location| location.name.as_str()).collect();
         assert_eq!(
             names,
@@ -5104,8 +5113,8 @@ int useTop(void) {
 @using A;
 
 void runUse(void) {
-    Player *p;
-    Alias *q;
+    Player p;
+    Alias q;
 }
 ";
 
@@ -5118,11 +5127,11 @@ void runUse(void) {
         let analyzed = analyze(USINGS);
         let at = |needle: &str| position(USINGS, needle, 0);
 
-        let alias = analyzed.index.definitions_at(USINGS, at("Alias *q;"));
+        let alias = analyzed.index.definitions_at(USINGS, at("Alias q;"));
         assert_eq!(alias.len(), 1, "{alias:?}");
         assert_eq!(alias[0].name, "B::Hero");
 
-        let imported = analyzed.index.definitions_at(USINGS, at("Player *p;"));
+        let imported = analyzed.index.definitions_at(USINGS, at("Player p;"));
         assert_eq!(imported.len(), 1, "{imported:?}");
         assert_eq!(imported[0].name, "A::Player");
 
@@ -5158,7 +5167,7 @@ void runUse(void) {
 
 @implementation Runner
 - (void)run {
-    Runner *sp = self;
+    Runner sp = self;
     sp.label = 1;
     int ticks = 0;
     printf(\"%d\\n\", ticks + errno);
@@ -5672,6 +5681,34 @@ int main(void) { return 0; }
     }
 
     #[test]
+    fn semantic_tokens_resolve_namespaced_value_struct() {
+        let src = "\
+@namespace People
+struct Person { int age; };
+@implementation Person for Person
+@end
+@namespace Inner
+Person inside;
+@endns
+@endns
+People :: Person outside;
+";
+        let analyzed = analyze(src);
+        let tokens = semantic_token_triples(&analyzed.index.semantic_tokens(src));
+        for line in ["struct Person", "Person inside", "Person outside"] {
+            assert_eq!(
+                token_for(src, &tokens, line, "Person"),
+                Some((1, 0)),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            token_for(src, &tokens, "Person outside", "People"),
+            Some((0, 0))
+        );
+    }
+
+    #[test]
     fn semantic_tokens_classify_c23_keywords_and_tuzo_spellings() {
         let src = "\
 @interface Foo
@@ -5682,7 +5719,7 @@ int main(void) { return 0; }
 - (void)bar:(int)x other:(id)y {
     constexpr int n = 1;
     auto m = 2;
-    NPTask<int> *t = [NPTask spawn:async ^ int (void) { return n + m; }];
+    NPTask<int> t = [NPTask spawn:async ^ int (void) { return n + m; }];
     x = x + 1;
     (void)y;
     (void)t;
@@ -5705,7 +5742,7 @@ int main(void) { return 0; }
         // Tuzo's type spellings read as types, like any other type name.
         assert_eq!(token_for(src, &tokens, "auto m", "auto"), Some((2, 0)));
         assert_eq!(
-            token_for(src, &tokens, "NPTask<int> *t", "NPTask"),
+            token_for(src, &tokens, "NPTask<int> t", "NPTask"),
             Some((2, 0))
         );
         // The task selectors are builtin class methods.
@@ -6001,7 +6038,7 @@ int main(void) { return 0; }
     #[test]
     fn for_in_editor_modes_and_collection_types() {
         let path = "/tmp/tuzo_lsp_unit/for_in.tuzo";
-        let source = "#import <Foundation/Foundation.htu>\nvoid probe(NPArray<NPNumber *> *numbers, NPStride *stride) {\n    int in = 0;\n    for (auto item in numbers) (void)[item intValue];\n    for (auto count in stride) in += count;\n    for (in in 0..<2) in += 1;\n}\n";
+        let source = "#import <Foundation/Foundation.htu>\nvoid probe(NPArray<NPNumber> numbers, NPStride stride) {\n    int in = 0;\n    for (auto item in numbers) (void)[item intValue];\n    for (auto count in stride) in += count;\n    for (in in 0..<2) in += 1;\n}\n";
         let options = AnalysisOptions {
             search_dirs: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../include")
@@ -6019,7 +6056,7 @@ int main(void) { return 0; }
         );
         let index = analyzed.index;
         for (name, reference, detail) in [
-            ("item", "item intValue", "NPNumber *"),
+            ("item", "item intValue", "NPNumber"),
             ("count", "count;", "long long"),
         ] {
             let pos = position(source, reference, 0);
@@ -6045,7 +6082,7 @@ int main(void) { return 0; }
         for standard in ["-std=c89", "-std=c90"] {
             let mut options = options.clone();
             apply_flags(&["tuzoc".into(), standard.into()], None, None, &mut options);
-            let source = "#import <Foundation/Foundation.htu>\nvoid probe(NPStride *stride) {\n    int x;\n    for (x in 0..<3) (void)x;\n    for (x in stride) (void)x;\n    for (int x in stride) (void)x;\n}\n";
+            let source = "#import <Foundation/Foundation.htu>\nvoid probe(NPStride stride) {\n    int x;\n    for (x in 0..<3) (void)x;\n    for (x in stride) (void)x;\n    for (int x in stride) (void)x;\n}\n";
             let doc = analyze_for_editor(path, source, &options, &|_| None);
             let errors: Vec<_> = doc
                 .diagnostics
@@ -6070,8 +6107,8 @@ int main(void) { return 0; }
             (&["-std=c99"][..], true),
             (&["-std=c23", "-x=tuzo"][..], true),
             (&["-std=c23", "-x=c"][..], false),
-            (&["-pipeline=legacy"][..], false),
-            (&["-tuir-backend=c"][..], false),
+            (&["-pipeline=legacy"][..], true),
+            (&["-tuir-backend=c"][..], true),
         ] {
             let mut options = AnalysisOptions::default();
             let args = std::iter::once("tuzoc")
@@ -6091,7 +6128,7 @@ int main(void) { return 0; }
 
     #[test]
     fn llvm_syntax_hover_and_backend_diagnostics() {
-        let source = "#import <Foundation/Foundation.htu>\n@interface Probe : NPObject\n- (final int)value;\n@end\n@implementation Probe\n- (int)value { return 1; }\n- (int)helper direct { return 2; }\n@end\n__attribute__((np_returns_retained)) Probe *make(void);\n__attribute__((np_returns_not_retained)) Probe *borrow(Probe *p);\nint final = 1;\n";
+        let source = "#import <Foundation/Foundation.htu>\n@interface Probe : NPObject\n- (final int)value;\n@end\n@implementation Probe\n- (int)value { return 1; }\n- (int)helper direct { return 2; }\n@end\n__attribute__((np_returns_retained)) Probe make(void);\n__attribute__((np_returns_not_retained)) Probe borrow(Probe p);\nint final = 1;\n";
         for (needle, expected) in [
             ("final int", "cannot override"),
             ("direct {", "direct dispatch"),
@@ -6195,7 +6232,7 @@ constexpr int limit = 3;
 _BitInt(12) small = 1;
 int main(void) {
     auto n = limit;
-    NPTask<int> *t = [NPTask spawn:async ^ int (void) { return n + (int)small; }];
+    NPTask<int> t = [NPTask spawn:async ^ int (void) { return n + (int)small; }];
     (void)t;
     return 0;
 }
@@ -6328,8 +6365,8 @@ int main(void) { return 0; }
         // member match for `copy` comes from the `- (id)copy;` below).
         let src = "\
 @interface FsAnnotated : NPObject
-@property (nonatomic, copy, nullable) NPString *label;
-@property (nonatomic, nonnull) NPString *tag;
+@property (nonatomic, copy, nullable) NPString label;
+@property (nonatomic, nonnull) NPString tag;
 - (id)copy;
 @end
 ";
@@ -6469,8 +6506,8 @@ int main(void) { return 0; }
         let src = r#"int main(void) {
     printf("2.6 typed %s %s %zu\n", 1, 2, 3);
     printf("中a");
-    NPString *s = @"tuzo";
-    NPString *escaped = @"\u4e2d\n\1234";
+    NPString s = @"tuzo";
+    NPString escaped = @"\u4e2d\n\1234";
     int n = 0;
     NPPrint(@"prompt");
     NPPrintln((@"value=%?"), n);
@@ -6551,7 +6588,7 @@ int main(void) { return 0; }
             for offset in [0, 2, literal.len() - 1] {
                 let result = hover(position(src, literal, offset));
                 let card = value_of(&result).expect("object literal has a card");
-                assert!(card.contains("Type: NPString *"), "{card}");
+                assert!(card.contains("Type: NPString"), "{card}");
                 assert!(
                     card.contains(&format!("Literal content: {bytes} bytes")),
                     "{card}"
@@ -6572,23 +6609,214 @@ int main(void) { return 0; }
     }
 
     #[test]
+    fn value_method_editor_requests_use_the_source_receiver_and_signature() {
+        let src = "\
+struct Ring { int count; };
+struct Other { int count; };
+@interface RingValue for Ring
+- (int)size const;
+- (void)put:(int)value at:(int)index;
+@end
+@implementation RingValue
+- (int)size const { return self->count; }
+- (void)put:(int)value at:(int)index { self->count = value + index; }
+@end
+@interface OtherValue for Other
+- (int)size const;
+@end
+@implementation OtherValue
+- (int)size const { return self->count; }
+@end
+@interface Widget : tuzo_root
+- (int)size;
+- (int)objectOnly;
+@end
+@implementation Widget
+- (int)size { return 0; }
+- (int)objectOnly { return 0; }
+@end
+typedef struct Ring RingAlias;
+int example(RingAlias ring, const RingAlias readonly, Widget object) {
+    [ring put:1 at:2];
+    return [ring size] + [readonly size] + [object size];
+}
+";
+        let analyzed = analyze(src);
+        assert!(
+            analyzed.diagnostics.is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let index = &analyzed.index;
+        let put = position(src, "[ring put:1 at:2]", 15);
+        let help = index.signature_help(put).expect("value method signature");
+        assert_eq!(help.active_parameter, 1);
+        assert_eq!(help.signatures[0].parameters.len(), 2);
+        assert_eq!(
+            help.signatures[0].label,
+            "- (void)put:(int)value at:(int)index [struct Ring]"
+        );
+
+        let size = position(src, "[ring size]", 7);
+        let defs = index.definitions_at(src, size);
+        assert_eq!(defs.len(), 2, "{defs:?}");
+        assert!(defs.iter().all(|d| d.name == "size"), "{defs:?}");
+        assert!(
+            defs.iter()
+                .any(|d| d.container.as_deref() == Some("struct Ring")),
+            "{defs:?}"
+        );
+        let at = position(src, "[ring put:1 at:2]", 12);
+        assert_eq!(index.definitions_at(src, at)[0].name, "put:at:");
+        let declaration = position(src, "at:(int)index;", 1);
+        assert_eq!(index.definitions_at(src, declaration)[0].name, "put:at:");
+        let tokens = semantic_token_triples(&index.semantic_tokens(src));
+        assert_eq!(token_for(src, &tokens, "[ring put:1", "put"), Some((4, 0)));
+        assert_eq!(
+            token_for(src, &tokens, "put:(int)value at:(int)index;", "at"),
+            Some((4, 0))
+        );
+
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/value_methods.tuzo");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
+            }},
+        }));
+        let mut request = |method: &str, pos: LspPosition| {
+            server.handle(&json!({
+                "jsonrpc": "2.0", "id": 46, "method": method,
+                "params": { "textDocument": { "uri": uri }, "position": position_json(pos) },
+            }))[0]["result"]
+                .clone()
+        };
+        let hover = request("textDocument/hover", size);
+        let card = hover["contents"]["value"].as_str().expect("value hover");
+        assert!(card.starts_with("**value-method** `size`"), "{card}");
+        assert!(
+            card.contains("struct Ring") && card.contains("const"),
+            "{card}"
+        );
+        let hover = request("textDocument/hover", position(src, "[object size]", 9));
+        let card = hover["contents"]["value"].as_str().expect("object hover");
+        assert!(card.starts_with("**instance-method** `size`"), "{card}");
+        let readonly = request(
+            "textDocument/completion",
+            position(src, "[readonly size]", 10),
+        );
+        let items = readonly["items"].as_array().expect("readonly completions");
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert_eq!(items[0]["label"], "size");
+        let mutable = request("textDocument/completion", position(src, "[ring size]", 6));
+        let items = mutable["items"].as_array().expect("mutable completions");
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| item["label"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["put:at:", "size"]
+        );
+        let outline = request("textDocument/documentSymbol", size).to_string();
+        assert!(
+            outline.contains("put:at:") && !outline.contains("__tuzo_value_"),
+            "{outline}"
+        );
+
+        let unfinished = src.replace("[ring put:1 at:2]", "[ring put:1 a]");
+        let partial = analyze(&unfinished);
+        let (edit, items) = partial
+            .index
+            .send_keyword_completion(&unfinished, position(&unfinished, "[ring put:1 a]", 13));
+        assert_eq!(edit.start, position(&unfinished, "[ring put:1 a]", 12));
+        assert_eq!(items.len(), 1, "{items:?}");
+        assert_eq!(items[0].label, "at:");
+    }
+
+    #[test]
+    fn same_name_value_interface_editor_requests_use_source_spelling() {
+        let src = "\
+struct Ring { int count; };
+@implementation Ring for Ring
++ (Ring)empty { Ring ring = {0}; return ring; }
+- (int)size const { return self->count; }
+@end
+int example(void) {
+    Ring ring = [Ring empty];
+    return [ring size];
+}
+";
+        let analyzed = analyze(src);
+        assert!(
+            analyzed.diagnostics.is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let factory = position(src, "[Ring empty]", 8);
+        let defs = analyzed.index.definitions_at(src, factory);
+        assert!(!defs.is_empty(), "missing factory definition");
+        assert!(
+            defs.iter()
+                .all(|def| def.name == "empty" && def.container.as_deref() == Some("Ring")),
+            "{defs:?}"
+        );
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/same_name_value_interface.tuzo");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": src,
+            }},
+        }));
+        let mut request = |method: &str, pos: LspPosition| {
+            server.handle(&json!({
+                "jsonrpc": "2.0", "id": 46, "method": method,
+                "params": { "textDocument": { "uri": uri }, "position": position_json(pos) },
+            }))[0]["result"]
+                .clone()
+        };
+        let hover = request("textDocument/hover", factory);
+        let card = hover["contents"]["value"].as_str().expect("factory hover");
+        assert!(
+            card.contains("+ (Ring)empty") && !card.contains("__tuzo_value_"),
+            "{card}"
+        );
+        let completions = request("textDocument/completion", position(src, "[Ring empty]", 6));
+        let items = completions["items"]
+            .as_array()
+            .expect("factory completions");
+        assert!(
+            items.iter().any(|item| item["label"] == "empty"),
+            "{items:?}"
+        );
+        let outline = request("textDocument/documentSymbol", factory).to_string();
+        assert!(
+            outline.contains("empty")
+                && outline.contains("size")
+                && !outline.contains("__tuzo_value_"),
+            "{outline}"
+        );
+    }
+
+    #[test]
     fn hover_separates_class_and_instance_methods() {
         // The two spellings differ only by the `+`/`-` the declaration is
         // written with; a card that just says `method` leaves the reader
         // guessing which one dispatch will use.
         let src = "\
 @interface Widget : tuzo_root
-+ (Widget *)makeNew;
++ (Widget)makeNew;
 - (int)computeSize;
 @end
 
 @implementation Widget
-+ (Widget *)makeNew { return 0; }
++ (Widget)makeNew { return 0; }
 - (int)computeSize { return 0; }
 @end
 
 int main(void) {
-    Widget *w = [Widget makeNew];
+    Widget w = [Widget makeNew];
     [w computeSize];
     return 0;
 }
@@ -6612,8 +6840,8 @@ int main(void) {
                 .unwrap_or_default()
                 .to_string()
         };
-        // Declaration sites: the selector sits after `+ (Widget *)`.
-        let card = hover(position(src, "+ (Widget *)makeNew", 13));
+        // Declaration sites: the selector sits after `+ (Widget)`.
+        let card = hover(position(src, "+ (Widget)makeNew", "+ (Widget)".len()));
         assert!(card.starts_with("**class-method** `makeNew`"), "{card}");
         // The `+`/`-` moved into the title, so the detail no longer repeats it.
         assert!(!card.contains("+ makeNew"), "{card}");
@@ -6625,7 +6853,11 @@ int main(void) {
         assert!(!card.contains("- computeSize"), "{card}");
         // Use sites answer the same way: a class receiver dispatches a class
         // method, an object receiver an instance one.
-        let card = hover(position(src, "Widget *w = [Widget makeNew]", 20));
+        let card = hover(position(
+            src,
+            "Widget w = [Widget makeNew]",
+            "Widget w = [Widget ".len(),
+        ));
         assert!(card.starts_with("**class-method** `makeNew`"), "{card}");
         let card = hover(position(src, "    [w computeSize];", 7));
         assert!(
@@ -6768,7 +7000,7 @@ int main(void) {
 @end
 
 int main(void) {
-    Adder *a = 0;
+    Adder a = 0;
     int r = [a add:-1 to:-2];
     return r;
 }
@@ -6922,7 +7154,7 @@ int main(void) {
 @endns
 
 int main() {
-    Game::Entities::Player *p;
+    Game::Entities::Player p;
     return 0;
 }
 ";
@@ -6942,7 +7174,7 @@ int main() {
         for (inside, line) in [(0, 0), (7, 1), (16, 2)] {
             let definitions = analyzed
                 .index
-                .definitions_at(text, position(text, "Game::Entities::Player *p", inside));
+                .definitions_at(text, position(text, "Game::Entities::Player p", inside));
             assert_eq!(definitions.len(), 1, "byte {inside}: {definitions:?}");
             assert_eq!(definitions[0].range.start.line, line, "byte {inside}");
         }
@@ -6973,7 +7205,7 @@ int main() {
         // are read.
         let hover = analyzed
             .index
-            .resolve_at(text, position(text, "Game::Entities::Player *p", 7));
+            .resolve_at(text, position(text, "Game::Entities::Player p", 7));
         assert_eq!(
             hover,
             Some(index::Resolved::Symbol("Game::Entities".to_string()))
@@ -7000,8 +7232,8 @@ int main() {
 @endns
 
 int main() {
-    Reopened::One *a;
-    Reopened::Two *b;
+    Reopened::One a;
+    Reopened::Two b;
     return 0;
 }
 ";
@@ -7066,7 +7298,7 @@ int main() {
         )
         .expect("write header");
         let source =
-            "#import \"shapes.htu\"\n\nint main() {\n    Shapes::Circle *c;\n    return 0;\n}\n";
+            "#import \"shapes.htu\"\n\nint main() {\n    Shapes::Circle c;\n    return 0;\n}\n";
         let path = dir.join("main.tuzo");
         let analyzed = analyze_for_editor(
             path.to_str().unwrap(),
@@ -7333,13 +7565,13 @@ int main() {
 
 @interface Widget : Base
 - (void)widgetMethod:(int)n;
-+ (Widget *)make;
++ (Widget)make;
 @property int count;
 @end
 
 @implementation Widget
 - (void)widgetMethod:(int)n {
-    Widget *w;
+    Widget w;
     int scalar;
     [self widgetMethod:0];
     [w widgetMethod:1];
@@ -7407,6 +7639,7 @@ int main() {
         assert_eq!(
             receiver,
             Some(ReceiverInfo {
+                value_receiver: None,
                 class: None,
                 protocols: vec!["Task".to_string()],
                 is_class_receiver: false,
@@ -7433,6 +7666,47 @@ int main() {
         assert_eq!(receiver, None);
     }
 
+    #[test]
+    fn editor_types_keep_explicit_class_and_c_pointers() {
+        let source = "\
+@class Later;
+struct Record { int key; };
+Later select(Later object, Later **slot, struct Record *record, const char **text) {
+    (void)slot;
+    (void)record;
+    (void)text;
+    return object;
+}
+void probe(Later object, Later **slot, struct Record *record, const char **text) {
+    select(object, slot, record, text);
+}
+";
+        let analyzed = analyze(source);
+        assert!(
+            non_unused_diagnostics(&analyzed.diagnostics).is_empty(),
+            "{:?}",
+            analyzed.diagnostics
+        );
+        let help = analyzed
+            .index
+            .signature_help(position(source, "select(object", 7))
+            .unwrap();
+        assert_eq!(
+            help.signatures[0].label,
+            "Later select(Later object, Later ** slot, struct Record * record, const char ** text)"
+        );
+        for (needle, name, spelling) in [
+            ("object, slot", "object", "Later"),
+            ("slot, record", "slot", "Later **"),
+            ("record, text", "record", "struct Record *"),
+            ("text);", "text", "const char **"),
+        ] {
+            let pos = position(source, needle, 0);
+            let (local, _) = analyzed.index.local_hover_at(pos, name).unwrap();
+            assert_eq!(local.type_spelling, spelling);
+        }
+    }
+
     /// A concrete receiver instantiates its class: the signature it is
     /// filling in shows the receiver's arguments where the class declares
     /// its parameters — in the return type and in the parameter labels.
@@ -7443,16 +7717,16 @@ int main() {
 @end
 
 @interface NPBox<T> : tuzo_root
-- (T *)value;
-- (void)store:(T *)thing;
+- (T)value;
+- (void)store:(T)thing;
 @end
 
 @implementation NPBox
 @end
 
 int main() {
-    Thing *thing;
-    NPBox<Thing> *box;
+    Thing thing;
+    NPBox<Thing> box;
     [box value];
     [box store:thing];
     return 0;
@@ -7465,15 +7739,14 @@ int main() {
             analyzed.diagnostics
         );
 
-        // Inside `[box value]`: the declared `T *` return is the receiver's
+        // Inside `[box value]`: the declared `T` return is the receiver's
         // argument.
         let help = analyzed
             .index
             .signature_help(position(SRC, "[box value]", 6))
             .expect("a signature under the cursor");
         assert_eq!(help.signatures.len(), 1, "{help:?}");
-        assert!(help.signatures[0].label.contains("Thing"), "{help:?}");
-        assert!(!help.signatures[0].label.contains("T *"), "{help:?}");
+        assert_eq!(help.signatures[0].label, "- (Thing)value", "{help:?}");
 
         // And the parameter labels carry it too (LSP matches them as
         // substrings of the label).
@@ -7483,11 +7756,11 @@ int main() {
             .expect("a signature under the cursor");
         assert_eq!(
             help.signatures[0].parameters,
-            vec!["(Thing *)thing".to_string()],
+            vec!["(Thing)thing".to_string()],
             "{help:?}"
         );
         assert!(
-            help.signatures[0].label.contains("(Thing *)thing"),
+            help.signatures[0].label.contains("(Thing)thing"),
             "{help:?}"
         );
     }
@@ -7545,6 +7818,7 @@ int main() {
         assert_eq!(
             receiver,
             Some(ReceiverInfo {
+                value_receiver: None,
                 class: Some("Widget".to_string()),
                 protocols: Vec::new(),
                 is_class_receiver: false,
@@ -7559,6 +7833,7 @@ int main() {
         assert_eq!(
             receiver,
             Some(ReceiverInfo {
+                value_receiver: None,
                 class: Some("Widget".to_string()),
                 protocols: Vec::new(),
                 is_class_receiver: false,
@@ -7573,6 +7848,7 @@ int main() {
         assert_eq!(
             receiver,
             Some(ReceiverInfo {
+                value_receiver: None,
                 class: Some("Widget".to_string()),
                 protocols: Vec::new(),
                 is_class_receiver: true,
@@ -7663,12 +7939,12 @@ int main() {
 @end
 
 @interface Widget : Base
-- (void)place:(Widget *)w at:(int)index;
-+ (Widget *)makeWith:(int)n;
+- (void)place:(Widget)w at:(int)index;
++ (Widget)makeWith:(int)n;
 @end
 
 @implementation Widget
-- (void)place:(Widget *)w at:(int)index {
+- (void)place:(Widget)w at:(int)index {
     [self place:w at:index];
     [self baseMethod];
     [Widget makeWith:3];
@@ -7693,11 +7969,11 @@ int helper(int value, int other) {
         assert_eq!(help.active_signature, 0);
         assert_eq!(
             help.signatures[0].label,
-            "- (void)place:(Widget *)w at:(int)index"
+            "- (void)place:(Widget)w at:(int)index"
         );
         assert_eq!(
             help.signatures[0].parameters,
-            vec!["(Widget *)w", "(int)index"]
+            vec!["(Widget)w", "(int)index"]
         );
 
         // Inside the second argument.
@@ -7712,14 +7988,14 @@ int helper(int value, int other) {
             .index
             .signature_help(position(SIGNATURES, "[Widget makeWith:3", 16))
             .expect("a signature");
-        assert_eq!(help.signatures[0].label, "+ (Widget *)makeWith:(int)n");
+        assert_eq!(help.signatures[0].label, "+ (Widget)makeWith:(int)n");
         let help = analyzed
             .index
             .signature_help(position(SIGNATURES, "[self place:", 0))
             .expect("a signature");
         assert_eq!(
             help.signatures[0].label,
-            "- (void)place:(Widget *)w at:(int)index"
+            "- (void)place:(Widget)w at:(int)index"
         );
 
         // A free call, with the argument index following the commas.
@@ -7778,7 +8054,7 @@ int helper(int value, int other) {
         assert_eq!(help["activeSignature"], 0);
         assert_eq!(
             help["signatures"][0]["label"],
-            "- (void)place:(Widget *)w at:(int)index"
+            "- (void)place:(Widget)w at:(int)index"
         );
         assert_eq!(
             help["signatures"][0]["parameters"][1]["label"],
@@ -8205,9 +8481,9 @@ int main(void) {
 
 @implementation Foo
 -(void) m {
-    Foo *f = 0;
-    Sub *s = 0;
-    Other *o = 0;
+    Foo f = 0;
+    Sub s = 0;
+    Other o = 0;
     f = s;   // child → parent: silent (probe_objc ①)
     s = f;   // parent → child: warning
     f = o;   // unrelated: warning

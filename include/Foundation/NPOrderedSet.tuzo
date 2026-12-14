@@ -4,7 +4,7 @@
 
 @implementation NPOrderedSet
 
-- (NPOrderedSet *)initWithArray:(NPArray *)other {
+- (NPOrderedSet)initWithArray:(NPArray)other {
     self = [super init];
     if (self && other) {
         // addObject: from NPSet already skips duplicates WITHOUT touching the
@@ -14,7 +14,7 @@
     return self;
 }
 
-- (NPOrderedSet *)initWithSet:(NPSet *)other {
+- (NPOrderedSet)initWithSet:(NPSet)other {
     self = [super init];
     if (self && other) {
         [self addObjectsFromArray:[other allObjects]];
@@ -22,21 +22,21 @@
     return self;
 }
 
-+ (NPOrderedSet *)orderedSet {
++ (NPOrderedSet)orderedSet {
     return [[self alloc] init];
 }
 
-+ (NPOrderedSet *)orderedSetWithObject:(id)object {
-    NPOrderedSet *s = [[self alloc] init];
++ (NPOrderedSet)orderedSetWithObject:(id)object {
+    NPOrderedSet s = [[self alloc] init];
     [s addObject:object];
     return s;
 }
 
-+ (NPOrderedSet *)orderedSetWithArray:(NPArray *)array {
++ (NPOrderedSet)orderedSetWithArray:(NPArray)array {
     return [[self alloc] initWithArray:array];
 }
 
-+ (NPOrderedSet *)orderedSetWithOrderedSet:(NPOrderedSet *)other {
++ (NPOrderedSet)orderedSetWithOrderedSet:(NPOrderedSet)other {
     if (!other) return [self orderedSet];
     return [self orderedSetWithArray:[other allObjects]];
 }

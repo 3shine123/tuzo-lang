@@ -8,5 +8,5 @@
 #import <Foundation/Foundation.htu>
 
 @interface Svc : NPObject
-- (int)fetch:(int)x @throws(NPString *);
+- (int)fetch:(int)x @throws(NPString);
 @end

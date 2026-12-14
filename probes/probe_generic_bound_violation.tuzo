@@ -6,7 +6,7 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @interface Box<T : Greetable> : NPObject
@@ -20,8 +20,8 @@
 @end
 
 // VIOLATION: NPNumber does not declare <Greetable>. A real bound must reject
-// `Box<NPNumber *>` at the instantiation site below.
+// `Box<NPNumber>` at the instantiation site below.
 int main() {
-    Box<NPNumber *> *bad = nil;   // should error: NPNumber is not Greetable
+    Box<NPNumber> bad = nil;   // should error: NPNumber is not Greetable
     return 0;
 }

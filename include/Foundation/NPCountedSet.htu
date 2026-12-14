@@ -13,13 +13,13 @@
 // set 语义使重复 addObject: 同一（值相等）对象计数累加。
 @interface NPCountedSet : NPSet {
 @public
-    NPMutableDictionary *_counts;   // 成员对象 → NPNumber(次数)
+    NPMutableDictionary _counts;   // 成员对象 → NPNumber(次数)
 }
-+ (NPCountedSet *)countedSet;
-+ (NPCountedSet *)countedSetWithArray:(NPArray *)array;
-- (NPCountedSet *)initWithArray:(NPArray *)array;
++ (NPCountedSet)countedSet;
++ (NPCountedSet)countedSetWithArray:(NPArray)array;
+- (NPCountedSet)initWithArray:(NPArray)array;
 - (size_t)countForObject:(id)object;
-- (NPArray *)allObjects;   // 覆盖：每成员一份（计数不展开）
+- (NPArray)allObjects;   // 覆盖：每成员一份（计数不展开）
 // NPSet 基类不声明移除变长操作（removeObject:/removeAllObjects 在
 // NPMutableSet）—— 计数集自含实现，不派发到空槽。
 - (void)removeObject:(id)object;

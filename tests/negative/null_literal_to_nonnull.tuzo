@@ -15,15 +15,15 @@
 #import <Foundation/Foundation.htu>
 
 @interface Greeter : NPObject
-- (void)greet:(nonnull NPString *)name;
+- (void)greet:(nonnull NPString)name;
 @end
 
 @implementation Greeter
-- (void)greet:(nonnull NPString *)name { NPLog(@"hi %s", [name UTF8String]); }
+- (void)greet:(nonnull NPString)name { NPLog(@"hi %s", [name UTF8String]); }
 @end
 
 int main(void) {
-    Greeter *g = [Greeter new];
+    Greeter g = [Greeter new];
     [g greet:nil];
     return 0;
 }

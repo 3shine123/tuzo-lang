@@ -25,6 +25,7 @@ fn llvm_auto_language_modes() {
     let probe = |language, standard, source: &str, error: Option<&str>| {
         std::fs::write(&input, source).unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .env("LC_ALL", "C")
             .args(["run", "-x", language, standard])
             .arg(&input)
             .output()
@@ -161,6 +162,7 @@ fn rewrite_with(src: &str, flags: &[&str]) -> String {
     let c = dir.join(format!("case{n}.c"));
     std::fs::write(&tuzo, src).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(flags)
         .args(["-rewrite-tuzo", tuzo.to_str().unwrap(), "-o"])
         .arg(&c)
@@ -318,7 +320,7 @@ fn object_initializers_deduce_their_static_type() {
          @end\n\
          int main(void) {\n\
              auto c = [[Counter alloc] initWithValue:9];\n\
-             auto gb = [[Box<NPString *> alloc] initWithItem:@\"x\"];\n\
+             auto gb = [[Box<NPString> alloc] initWithItem:@\"x\"];\n\
              auto s = @\"hi\";\n\
              auto ps = &s;\n\
              return [c value] + (int)[s length] + ([gb item] != 0) + (ps != 0);\n\
@@ -327,10 +329,11 @@ fn object_initializers_deduce_their_static_type() {
     // `instancetype` resolves against the known receiver class, so the
     // deduced variable keeps typed dispatch; a string literal deduces the
     // model's erased object type (`id`), never a guessed concrete class.
-    assert!(c.contains("Counter * c = "), "{c}");
+    assert!(c.contains("Counter c = "), "{c}");
     assert!(c.contains("Box_NPString_ptr * gb = "), "{c}");
     assert!(c.contains("NPObject * s = "), "{c}");
-    // `&` on an erased object variable adds a real pointer level.
+    // The deduced `s` is a class value; taking its address preserves a real
+    // pointer level in the generated C representation.
     assert!(c.contains("NPObject * * ps = "), "{c}");
     assert!(
         !c.split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
@@ -662,6 +665,7 @@ fn no_checker_still_resolves_and_rejects() {
     let c_path = dir.join(format!("case{n}_nil.c"));
     std::fs::write(&tuzo, "int main(void) { auto x = nil; return 0; }").unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args([
             "-fno-checker",
             "-rewrite-tuzo",

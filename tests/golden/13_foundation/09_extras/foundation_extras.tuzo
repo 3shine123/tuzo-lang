@@ -14,19 +14,19 @@
 
 int main(void) {
     // Keyed subscript read + write.
-    NPMutableDictionary *md = [[NPMutableDictionary alloc] init];
+    NPMutableDictionary md = [[NPMutableDictionary alloc] init];
     md[@"greet"] = @"hello";
     md[@"n"] = @42;
-    NPString *v = md[@"greet"];
-    NPNumber *n = md[@"n"];
+    NPString v = md[@"greet"];
+    NPNumber n = md[@"n"];
     printf("greet=%s n=%lld size=%zu\n", [v UTF8String], [n longLongValue], [md count]);
 
     // Indexed subscript unchanged.
-    NPMutableArray *ma = [[NPMutableArray alloc] init];
+    NPMutableArray ma = [[NPMutableArray alloc] init];
     [ma addObject:@10];
     [ma addObject:@0];
     ma[1] = @20;
-    NPNumber *x = ma[1];
+    NPNumber x = ma[1];
     printf("arr=%lld\n", [x longLongValue]);
 
     // NPAssert pass path and throw path.
@@ -35,7 +35,7 @@ int main(void) {
     printf("ok ");
     @try {
         NPAssert(a > 10, "a too small");
-    } @catch (NPError *e) {
+    } @catch (NPError e) {
         printf("caught(%s)", [[e domain] UTF8String]);
     }
     printf("\n");

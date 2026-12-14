@@ -43,8 +43,8 @@
 
 int main() {
     @autoreleasepool {
-        A::Player *a = [[A::Player alloc] initWithLevel:1];
-        B::Player *b = [[B::Player alloc] initWithLevel:2];
+        A::Player a = [[A::Player alloc] initWithLevel:1];
+        B::Player b = [[B::Player alloc] initWithLevel:2];
         // Distinct implementations prove the two classes stayed separate.
         printf("[using-no-rename] a=%d b=%d\n", a->level, b->level);
         // ARC manages both instances; no explicit release (ARC forbids it).

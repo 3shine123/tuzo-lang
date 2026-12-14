@@ -2,7 +2,7 @@
 #include <stdio.h>
 
 int main(void) {
-    NPLock *l = [[NPLock alloc] init];
+    NPLock l = [[NPLock alloc] init];
     printf("init_locked=%d\n", [l isLocked]);
     printf("try_idle=%d\n", [l tryLock]);
     printf("after_try=%d\n", [l isLocked]);
@@ -13,7 +13,7 @@ int main(void) {
     printf("relock=%d\n", [l isLocked]);
     [l unlock];
 
-    NPRecursiveLock *r = [[NPRecursiveLock alloc] init];
+    NPRecursiveLock r = [[NPRecursiveLock alloc] init];
     [r lock];
     [r lock];
     [r lock];

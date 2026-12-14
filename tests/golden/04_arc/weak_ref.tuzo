@@ -3,7 +3,7 @@
 
 @interface Node : NPObject
 @property int value;
-@property (nonatomic, weak) Node *next;
+@property (nonatomic, weak) Node next;
 @end
 
 @implementation Node
@@ -13,10 +13,10 @@
 @end
 
 int main() {
-    Node *n1 = [Node new];
+    Node n1 = [Node new];
     n1.value = 1;
     {
-        Node *n2 = [Node new];
+        Node n2 = [Node new];
         n2.value = 2;
         n1.next = n2;
         printf("n2 created\n");

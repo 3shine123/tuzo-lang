@@ -20,7 +20,7 @@
 @end
 
 @interface WPHolder : NPObject
-@property (weak) WPThing *thing;
+@property (weak) WPThing thing;
 @end
 
 @implementation WPHolder
@@ -28,9 +28,9 @@
 @end
 
 int main() {
-    WPHolder *h = [[WPHolder alloc] init];
+    WPHolder h = [[WPHolder alloc] init];
     {
-        WPThing *t = [[WPThing alloc] init];
+        WPThing t = [[WPThing alloc] init];
         h.thing = t;              // dot write: must weak-register, not raw-store
         if (h.thing == nil) return 2;   // sanity: it must be non-nil while alive
     }

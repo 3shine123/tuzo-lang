@@ -42,10 +42,10 @@
 - (instancetype)init {
     self = [super init];
     if (self) {
-        self->_capacity = 16;
-        self->_buffer = (char *)malloc(self->_capacity);
+        self-> _capacity = 16;
+        self-> _buffer = (char *)malloc(self-> _capacity);
         self->_buffer[0] = '\0';
-        self->_length = 0;
+        self-> _length = 0;
     }
     return self;
 }
@@ -54,25 +54,25 @@
     self = [super init];
     if (self) {
         int initLen = strlen(initialStr);
-        self->_capacity = initLen > 16 ? initLen * 2 : 32;
-        self->_buffer = (char *)malloc(self->_capacity);
-        strcpy(self->_buffer, initialStr);
-        self->_length = initLen;
+        self-> _capacity = initLen > 16 ? initLen * 2 : 32;
+        self-> _buffer = (char *)malloc(self-> _capacity);
+        strcpy(self-> _buffer, initialStr);
+        self-> _length = initLen;
     }
     return self;
 }
 
 // 静态 ARC 会在变量生命周期结束时自动调用这个 dealloc
 - (void)dealloc {
-    if (self->_buffer) {
-        free(self->_buffer);
-        self->_buffer = NULL;
+    if (self-> _buffer) {
+        free(self-> _buffer);
+        self-> _buffer = NULL;
     }
     printf("[Tool Log] NPStringBuilder deallocated, dynamic memory freed.\n");
 }
 
 - (int)length {
-    return self->_length;
+    return self-> _length;
 }
 
 - (void)appendStr:(char *)str {
@@ -81,14 +81,14 @@
     int needed = self->_length + appendLen + 1;
     
     // 动态扩容机制
-    if (needed > self->_capacity) {
+    if (needed > self-> _capacity) {
         while (self->_capacity < needed) {
             self->_capacity *= 2;
         }
-        self->_buffer = (char *)realloc(self->_buffer, self->_capacity);
+        self-> _buffer = (char *)realloc(self-> _buffer, self-> _capacity);
     }
     
-    strcat(self->_buffer, str);
+    strcat(self-> _buffer, str);
     self->_length += appendLen;
 }
 
@@ -99,14 +99,14 @@
 }
 
 - (void)clear {
-    if (self->_buffer) {
+    if (self-> _buffer) {
         self->_buffer[0] = '\0';
-        self->_length = 0;
+        self-> _length = 0;
     }
 }
 
 - (char *)toString {
-    return self->_buffer;
+    return self-> _buffer;
 }
 
 @end
@@ -126,7 +126,7 @@ int main() {
     printf("=== Micrit Tooling Test: String Builder ===\n\n");
 
     // 1. 初始化工具对象
-NPStringBuilder *sb = [[NPStringBuilder alloc] initWithString:"BaseURL: https://api.micrit.org"];
+NPStringBuilder sb = [[NPStringBuilder alloc] initWithString:"BaseURL: https://api.micrit.org"];
 
     // 2. 链式/连续调用工具方法拼装数据
     [sb appendStr:"/v1/user/"];

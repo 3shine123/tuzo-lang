@@ -17,9 +17,9 @@
 
 int main() {
     {
-        AO10Item *outer = [[AO10Item alloc] init];
+        AO10Item outer = [[AO10Item alloc] init];
         {
-            AO10Item *inner = [[AO10Item alloc] init];
+            AO10Item inner = [[AO10Item alloc] init];
             goto out;
         }
     }

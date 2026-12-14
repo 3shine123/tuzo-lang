@@ -8,7 +8,7 @@
 // 见 golden 14_uuid 的命名注记）——
 
 // 区间表扩容到至少 want 个区间。
-static int np_indexset_reserve(NPIndexSet *self, size_t want) {
+static int np_indexset_reserve(NPIndexSet self, size_t want) {
     if (want <= self->_rcap) { return 1; }
     size_t ncap = self->_rcap ? self->_rcap * 2 : 8;
     while (ncap < want) { ncap *= 2; }
@@ -23,7 +23,7 @@ static int np_indexset_reserve(NPIndexSet *self, size_t want) {
 }
 
 // 在 pos 位置插入一个区间（调用方保证排序不变性）。
-static int np_indexset_insert_range(NPIndexSet *self, size_t pos, size_t start, size_t len) {
+static int np_indexset_insert_range(NPIndexSet self, size_t pos, size_t start, size_t len) {
     if (!np_indexset_reserve(self, self->_rcount + 1)) { return 0; }
     memmove(&self->_starts[pos + 1], &self->_starts[pos], (self->_rcount - pos) * sizeof(size_t));
     memmove(&self->_lens[pos + 1], &self->_lens[pos], (self->_rcount - pos) * sizeof(size_t));
@@ -34,14 +34,14 @@ static int np_indexset_insert_range(NPIndexSet *self, size_t pos, size_t start, 
 }
 
 // 删除 [pos, pos+n) 区间。
-static void np_indexset_erase_ranges(NPIndexSet *self, size_t pos, size_t n) {
+static void np_indexset_erase_ranges(NPIndexSet self, size_t pos, size_t n) {
     memmove(&self->_starts[pos], &self->_starts[pos + n], (self->_rcount - pos - n) * sizeof(size_t));
     memmove(&self->_lens[pos], &self->_lens[pos + n], (self->_rcount - pos - n) * sizeof(size_t));
     self->_rcount -= n;
 }
 
 // 二分找第一个 start > index 的区间下标。
-static size_t np_indexset_upper(NPIndexSet *self, size_t index) {
+static size_t np_indexset_upper(NPIndexSet self, size_t index) {
     size_t lo = 0, hi = self->_rcount;
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
@@ -54,19 +54,19 @@ static size_t np_indexset_upper(NPIndexSet *self, size_t index) {
 
 @implementation NPIndexSet
 
-+ (NPIndexSet *)indexSet {
++ (NPIndexSet)indexSet {
     return [[NPIndexSet alloc] init];
 }
 
-+ (NPIndexSet *)indexSetWithIndex:(size_t)index {
-    NPMutableIndexSet *s = [[NPMutableIndexSet alloc] init];
++ (NPIndexSet)indexSetWithIndex:(size_t)index {
+    NPMutableIndexSet s = [[NPMutableIndexSet alloc] init];
     if (!s) { return NULL; }
     [s addIndex:index];
     return s;
 }
 
-+ (NPIndexSet *)indexSetWithIndexesInRange:(NPRange)range {
-    NPMutableIndexSet *s = [[NPMutableIndexSet alloc] init];
++ (NPIndexSet)indexSetWithIndexesInRange:(NPRange)range {
+    NPMutableIndexSet s = [[NPMutableIndexSet alloc] init];
     if (!s) { return NULL; }
     if (range.length > 0) { [s addIndexesInRange:range]; }
     return s;
@@ -139,7 +139,7 @@ static size_t np_indexset_upper(NPIndexSet *self, size_t index) {
 - (BOOL)isEqual:(id)object {
     if (self == object) { return 1; }
     if (![object isKindOfClass:[NPIndexSet class]]) { return 0; }
-    NPIndexSet *o = object;
+    NPIndexSet o = object;
     if (_rcount != o->_rcount) { return 0; }
     for (size_t i = 0; i < _rcount; i++) {
         if (_starts[i] != o->_starts[i] || _lens[i] != o->_lens[i]) { return 0; }

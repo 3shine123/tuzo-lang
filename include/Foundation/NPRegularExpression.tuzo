@@ -325,16 +325,16 @@ static int re_validate(const char *p, int len, int *ngroups) {
 
 @implementation NPRegularExpression
 
-+ (NPRegularExpression *)regularExpressionWithPattern:(NPString *)pattern {
++ (NPRegularExpression)regularExpressionWithPattern:(NPString)pattern {
     if (!pattern) { return NULL; }
     const char *p = [pattern UTF8String];
     if (!p) { return NULL; }
     int len = (int)strlen(p);
-    int cap = (int)sizeof(((NPRegularExpression *)0)->_pattern);
+    int cap = (int)sizeof(((NPRegularExpression)0)->_pattern);
     if (len >= cap) { return NULL; }   // 超长模式拒绝，不截断
     int groups = 0;
     if (!re_validate(p, len, &groups)) { return NULL; }
-    NPRegularExpression *re = [[NPRegularExpression alloc] init];
+    NPRegularExpression re = [[NPRegularExpression alloc] init];
     if (!re) { return NULL; }
     strcpy(re->_pattern, p);
     re->_ngroups = groups;
@@ -364,7 +364,7 @@ static int re_validate(const char *p, int len, int *ngroups) {
     return -1;
 }
 
-- (BOOL)isMatchInString:(NPString *)str {
+- (BOOL)isMatchInString:(NPString)str {
     if (!str) { return 0; }
     const char *txt = [str UTF8String];
     if (!txt) { return 0; }
@@ -373,7 +373,7 @@ static int re_validate(const char *p, int len, int *ngroups) {
     return (BOOL)([self re_searchFrom:txt len:len pos:0 length:&out] >= 0);
 }
 
-- (int)firstMatchLocationInString:(NPString *)str {
+- (int)firstMatchLocationInString:(NPString)str {
     if (!str) { return -1; }
     const char *txt = [str UTF8String];
     if (!txt) { return -1; }
@@ -382,7 +382,7 @@ static int re_validate(const char *p, int len, int *ngroups) {
     return [self re_searchFrom:txt len:len pos:0 length:&out];
 }
 
-- (int)firstMatchLengthInString:(NPString *)str {
+- (int)firstMatchLengthInString:(NPString)str {
     if (!str) { return -1; }
     const char *txt = [str UTF8String];
     if (!txt) { return -1; }
@@ -392,7 +392,7 @@ static int re_validate(const char *p, int len, int *ngroups) {
     return loc < 0 ? -1 : out;
 }
 
-- (int)numberOfMatchesInString:(NPString *)str {
+- (int)numberOfMatchesInString:(NPString)str {
     if (!str) { return 0; }
     const char *txt = [str UTF8String];
     if (!txt) { return 0; }

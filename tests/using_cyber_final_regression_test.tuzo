@@ -21,8 +21,8 @@
         @property (readonly) const char* exploitName;
 
         // + 号类方法：测试短名称激活后的静态符号类方法派发
-        + (Cyber::Security::IntrusionPayload*)createBufferOverflow;
-        + (Cyber::Security::IntrusionPayload*)createZeroDay;
+        + (Cyber::Security::IntrusionPayload)createBufferOverflow;
+        + (Cyber::Security::IntrusionPayload)createZeroDay;
 
         - (id)initWithName:(const char*)name threat:(int)t;
         @end
@@ -31,10 +31,10 @@
         @synthesize threatLevel = _threatLevel;
         @synthesize exploitName = _exploitName;
 
-        + (Cyber::Security::IntrusionPayload*)createBufferOverflow {
+        + (Cyber::Security::IntrusionPayload)createBufferOverflow {
             return [[Cyber::Security::IntrusionPayload alloc] initWithName:"缓冲区溢出漏洞注入" threat:65];
         }
-        + (Cyber::Security::IntrusionPayload*)createZeroDay {
+        + (Cyber::Security::IntrusionPayload)createZeroDay {
             return [[Cyber::Security::IntrusionPayload alloc] initWithName:"高级0-Day木马攻击" threat:99];
         }
 
@@ -68,7 +68,7 @@
 
         - (id)initWithDomain:(const char*)domain rating:(int)r;
         // 传递攻击载荷参数，此处定义仍采用全称类型，确保符号隔离解析严密
-        - (int)analyzeAndBlockPayload:(Cyber::Security::IntrusionPayload*)payload withFormula:(MitigationFormulaBlock)formula;
+        - (int)analyzeAndBlockPayload:(Cyber::Security::IntrusionPayload)payload withFormula:(MitigationFormulaBlock)formula;
         @end
 
         @implementation MainframeFirewall
@@ -84,7 +84,7 @@
             return self;
         }
 
-        - (int)analyzeAndBlockPayload:(Cyber::Security::IntrusionPayload*)payload withFormula:(MitigationFormulaBlock)formula {
+        - (int)analyzeAndBlockPayload:(Cyber::Security::IntrusionPayload)payload withFormula:(MitigationFormulaBlock)formula {
             if (!payload) return 0;
             printf("[%s] 防火墙拦截器启动，正检测攻击特征: %s, 初始威胁系数: %d\n", 
                    _hostDomain, [payload exploitName], [payload threatLevel]);
@@ -117,7 +117,7 @@
         @property (readonly) const char* proxyName;
 
         - (id)initWithName:(const char*)name factor:(int)f;
-        - (void)infectFirewall:(Cyber::Infrastructure::MainframeFirewall*)fw;
+        - (void)infectFirewall:(Cyber::Infrastructure::MainframeFirewall)fw;
         @end
 
         @implementation ProxyBypass
@@ -133,7 +133,7 @@
             return self;
         }
 
-        - (void)infectFirewall:(Cyber::Infrastructure::MainframeFirewall*)fw {
+        - (void)infectFirewall:(Cyber::Infrastructure::MainframeFirewall)fw {
             if (fw) {
                 int originalRating = [fw defenseRating];
                 // 干扰防火墙，降低其防御系数
@@ -172,7 +172,7 @@ int main(int argc, const char* argv[])
         // 回归校验点 1：Form 1 短名称 + 类方法消息派发
         printf("--- 1. 测试 Form 1 短名称类消息传递及静态工厂 (+ Method) ---\n");
         
-        IntrusionPayload* overflow = [IntrusionPayload createBufferOverflow];
+        IntrusionPayload overflow = [IntrusionPayload createBufferOverflow];
         printf("[数据生成] 成功利用短名称激活 + 类方法: 载荷=%s | 威胁值=%d\n", 
                [overflow exploitName], [overflow threatLevel]);
 
@@ -180,7 +180,7 @@ int main(int argc, const char* argv[])
         // 回归校验点 2：Form 2 别名「DefenseGrid」实例化与属性读写
         printf("\n--- 2. 测试 Form 2 别名类的实例化与 Property 读写控制 ---\n");
         
-        DefenseGrid* myGrid = [[DefenseGrid alloc] initWithDomain:"mainframe.pentagon.gov" rating:1000];
+        DefenseGrid myGrid = [[DefenseGrid alloc] initWithDomain:"mainframe.pentagon.gov" rating:1000];
         printf("[安全报告] 别名实例化完成: 目标主机=%s | 初始防御系数=%d\n", 
                [myGrid hostDomain], [myGrid defenseRating]);
 
@@ -188,7 +188,7 @@ int main(int argc, const char* argv[])
         // 回归校验点 3：Form 3 空间批量导入与跨模块联调
         printf("\n--- 3. 测试 Form 3 命名空间批量导入及旁路攻击挂载 ---\n");
         
-        ProxyBypass* rootkit = [[ProxyBypass alloc] initWithName:"暗影透传Rootkit" factor:2];
+        ProxyBypass rootkit = [[ProxyBypass alloc] initWithName:"暗影透传Rootkit" factor:2];
         printf("[黑客资产] 成功抓取 Form 3 空间内的扩展插件: %s\n", [rootkit proxyName]);
 
         // 执行跨空间注入，降低其防御值
@@ -212,7 +212,7 @@ int main(int argc, const char* argv[])
         // 进行第一波溢出注入校验
         int breachProbA = [myGrid analyzeAndBlockPayload:overflow withFormula:sandboxMitigator];
         
-        IntrusionPayload* zeroDayAttack = [IntrusionPayload createZeroDay];
+        IntrusionPayload zeroDayAttack = [IntrusionPayload createZeroDay];
         int breachProbB = [myGrid analyzeAndBlockPayload:zeroDayAttack withFormula:sandboxMitigator];
 
         printf("\n[多维渗透测试最终状态报告]：\n");

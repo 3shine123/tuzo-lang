@@ -12,8 +12,8 @@
 
 int main() {
     {
-        Item *a = [Item new];
-        Item *b = a;
+        Item a = [Item new];
+        Item b = a;
         printf("assigned\n");
     }
     printf("done\n");

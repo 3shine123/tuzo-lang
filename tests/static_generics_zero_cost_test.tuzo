@@ -120,7 +120,7 @@
 // 3. 顶级作用域：将泛型特化指针与 @using 别名特性进行交叉大融合
 // ============================================================================
 // 【全新收敛挑战】：给特化后的泛型类指针起一个别名，测试推导器在解包别名时的多维展开能力
-@using PointPipeline = VectorBuffer<RenderPoint2D*>*;
+@using PointPipeline = VectorBuffer<RenderPoint2D>;
 
 
 // ============================================================================
@@ -135,13 +135,13 @@ int main(int argc, const char* argv[])
 
         // ----------------------------------------------------
         // 测试点 1：实例化第一套泛型特化对象
-        printf("--- 1. 实例化单态化泛型类 VectorBuffer<RenderPoint2D*> ---\n");
+        printf("--- 1. 实例化单态化泛型类 VectorBuffer<RenderPoint2D> ---\n");
         
         // 编译器必须在底层生成专属的 C 结构体符号，例如 struct tuzo_VectorBuffer_RenderPoint2D_ptr
-        VectorBuffer<RenderPoint2D*>* pointBuffer = [[VectorBuffer<RenderPoint2D*> alloc] init];
+        VectorBuffer<RenderPoint2D> pointBuffer = [[VectorBuffer<RenderPoint2D> alloc] init];
         
-        RenderPoint2D* p1 = [[RenderPoint2D alloc] initWithX:10.5f Y:20.8f];
-        RenderPoint2D* p2 = [[RenderPoint2D alloc] initWithX:100.0f Y:400.5f];
+        RenderPoint2D p1 = [[RenderPoint2D alloc] initWithX:10.5f Y:20.8f];
+        RenderPoint2D p2 = [[RenderPoint2D alloc] initWithX:100.0f Y:400.5f];
         
         [pointBuffer enqueueElement:p1];
         [pointBuffer enqueueElement:p2];
@@ -151,12 +151,12 @@ int main(int argc, const char* argv[])
 
         // ----------------------------------------------------
         // 测试点 2：实例化第二套泛型特化对象，高压测试符号隔离度
-        printf("\n--- 2. 实例化第二套独立特化 VectorBuffer<RenderColorRGB*> ---\n");
+        printf("\n--- 2. 实例化第二套独立特化 VectorBuffer<RenderColorRGB> ---\n");
         
         // 验证两套特化互不污染
-        VectorBuffer<RenderColorRGB*>* colorBuffer = [[VectorBuffer<RenderColorRGB*> alloc] init];
+        VectorBuffer<RenderColorRGB> colorBuffer = [[VectorBuffer<RenderColorRGB> alloc] init];
         
-        RenderColorRGB* redColor = [[RenderColorRGB alloc] initWithR:255 G:0 B:0];
+        RenderColorRGB redColor = [[RenderColorRGB alloc] initWithR:255 G:0 B:0];
         [colorBuffer enqueueElement:redColor];
         [redColor release];
 
@@ -172,8 +172,8 @@ int main(int argc, const char* argv[])
         // 使用别名承接
         PointPipeline pipelineController = pointBuffer;
         
-        // 编译器必须知晓 pipelineController 出队的方法返回的就是原汁原味的 RenderPoint2D*
-        RenderPoint2D* poppedPoint = [pipelineController dequeueElement];
+        // 编译器必须知晓 pipelineController 出队的方法返回的就是原汁原味的 RenderPoint2D
+        RenderPoint2D poppedPoint = [pipelineController dequeueElement];
         printf("[类型别名还原断言] 成功取出特化图元顶点: 坐标 = (%.1f, %.1f)\n", 
                [poppedPoint x], [poppedPoint y]);
 
@@ -183,9 +183,9 @@ int main(int argc, const char* argv[])
 
         __block int renderCycleCount = 0;
 
-        void (^gpuRenderEngineBlock)(VectorBuffer<RenderColorRGB*>*) = ^void(VectorBuffer<RenderColorRGB*>* cb) {
+        void (^gpuRenderEngineBlock)(VectorBuffer<RenderColorRGB>) = ^void(VectorBuffer<RenderColorRGB> cb) {
             renderCycleCount++;
-            RenderColorRGB* colorToken = [cb dequeueElement];
+            RenderColorRGB colorToken = [cb dequeueElement];
             printf("[GPU渲染核心] 抓取到渲染颜色 -> [R:%d, G:%d] | 循环计数: %d\n", 
                    colorToken ? [colorToken r] : 0, colorToken ? [colorToken g] : 0, renderCycleCount);
         };
@@ -203,7 +203,7 @@ int main(int argc, const char* argv[])
 
         // 强迫转译器在此处解包高难度 AST 节点：
         // 真分支内带括号自增副作用，右侧是通过【泛型特化别名指针】调用【特化泛型返回值方法】！
-        RenderPoint2D* finalRenderPoint = (isGpuPipelineReady > 0) ? 
+        RenderPoint2D finalRenderPoint = (isGpuPipelineReady> 0) ?
             [((genericRenderStep++, pipelineController)) dequeueElement] : nil;
 
         printf("[收敛性总断言] 零开销单态化泛型在复杂边界拓扑下表现完美！\n");

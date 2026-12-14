@@ -268,8 +268,7 @@ size_t tuzo_task_live_count(void) { return task_live; }
  * parity), so the live counter can never drift from the injected allocator. */
 static void task_destroy(NPTask *t) {
     if (!t) return;
-    /* The failure channel owns one reference (see tuzo_task_fail). */
-    if (t->failed && t->result) tuzo_release((NPObject *)t->result);
+    if (t->owns_result) tuzo_release((NPObject *)t->result);
     ensure_default_allocator();
     if (t->owns_self) tuzo_release(t->self_obj);
     if (t->frame) task_free_fn(t->frame);
@@ -291,6 +290,7 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->owns_self = 0;
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
+    t->owns_result = 0;
     t->parent = NULL;
     t->qnext = NULL;
     t->coro = NULL;  /* stackful scheduler is hosted-only; M2 drives here */
@@ -323,15 +323,30 @@ void tuzo_task_finish(NPTask *task) {
     if (task) task->finished = 1;
 }
 
+void tuzo_task_set_object_result(NPTask *task, NPObject *result) {
+    tuzo_retain(result);
+    if (task->owns_result) tuzo_release((NPObject *)task->result);
+    task->result = result;
+    task->owns_result = 1;
+}
+
+static void *task_result_for_caller(NPTask *task) {
+    if (task->owns_result && task->result) {
+        NPObject *result = (NPObject *)task->result;
+        tuzo_retain(result);
+        return tuzo_autorelease(result);
+    }
+    return task->result;
+}
+
 /* Failure channel (same contract as runtime.c): the error value rides
  * `result`, `failed` re-arms the awaiting side's checked-EH flag, and the
  * task owns one reference until task_destroy (the throw's in-flight
  * autorelease dies with the throwing task's pool). */
 void tuzo_task_fail(NPTask *task, NPObject *err) {
     if (!task) return;
-    if (err) tuzo_retain(err);
+    tuzo_task_set_object_result(task, err);
     task->failed = 1;
-    task->result = (void *)err;
     task->finished = 1;
 }
 
@@ -340,7 +355,7 @@ void *tuzo_task_join(NPTask *task) {
     while (!task->finished) {
         (void)tuzo_task_resume(task);
     }
-    void *result = task->result;
+    void *result = task_result_for_caller(task);
     task_destroy(task);
     return result;
 }
@@ -520,7 +535,7 @@ void *tuzo_task_await(NPTask *task) {
         }
         return NULL;
     }
-    return task->result;
+    return task_result_for_caller(task);
 }
 
 void *tuzo_task_await_consume(NPTask *task) {

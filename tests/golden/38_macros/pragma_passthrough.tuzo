@@ -4,13 +4,12 @@
  * parks the whole source line in a RawLine node and re-emits it verbatim at the
  * same position, exactly like `#pragma mark`. Position is the entire point of a
  * pragma, so the program below makes position observable at run time:
- * `pack(push, 1)` must still be in effect while `struct Packed` is laid out
- * (5 bytes, not 8), and the matching `pack(pop)` must restore the default
+ * `pack(push, 1)` must still be in effect while `struct Packed` is laid out (5 bytes, not 8), and the matching `pack(pop)` must restore the default
  * layout for `struct Unfacked`.
  *
  * Expected stdout: Packed=5 Unfacked=8
  *
- * (`_Pragma` hidden inside a macro *body* is a different matter — the operator
+ * (`_Pragma` hidden inside a macro *body is a different matter — the operator
  * would take effect at the invocation site, which a source-level expander has
  * no way to place. That case is a clear error; see
  * tests/negative/pragma_in_macro_body.tuzo.)

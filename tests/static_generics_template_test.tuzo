@@ -126,13 +126,13 @@ int main(int argc, const char* argv[])
 
         // ----------------------------------------------------
         // 测试点 1：实例化具体特化的泛型类
-        printf("--- 1. 实例化特化泛型容器 DataPack<QuantumToken*> ---\n");
+        printf("--- 1. 实例化特化泛型容器 DataPack<QuantumToken> ---\n");
         
         // 编译器必须能通过静态类型推导，把这一句特化为专有符号
-        DataPack<QuantumToken*>* tokenPack = [[DataPack<QuantumToken*> alloc] init];
+        DataPack<QuantumToken> tokenPack = [[DataPack<QuantumToken> alloc] init];
         
-        QuantumToken* t1 = [[QuantumToken alloc] initWithString:"Q-SECURE-ALPHA"];
-        QuantumToken* t2 = [[QuantumToken alloc] initWithString:"Q-SECURE-BRAVO"];
+        QuantumToken t1 = [[QuantumToken alloc] initWithString:"Q-SECURE-ALPHA"];
+        QuantumToken t2 = [[QuantumToken alloc] initWithString:"Q-SECURE-BRAVO"];
         
         [tokenPack pushItem:t1];
         [tokenPack pushItem:t2];
@@ -143,11 +143,11 @@ int main(int argc, const char* argv[])
 
         // ----------------------------------------------------
         // 测试点 2：测试另外一个类型的泛型特化，验证符号表的隔离性
-        printf("\n--- 2. 实例化第二套特化泛型 DataPack<EncryptedMetric*> ---\n");
+        printf("\n--- 2. 实例化第二套特化泛型 DataPack<EncryptedMetric> ---\n");
         
-        DataPack<EncryptedMetric*>* metricPack = [[DataPack<EncryptedMetric*> alloc] init];
+        DataPack<EncryptedMetric> metricPack = [[DataPack<EncryptedMetric> alloc] init];
         
-        EncryptedMetric* m1 = [[EncryptedMetric alloc] initWithCode:9999];
+        EncryptedMetric m1 = [[EncryptedMetric alloc] initWithCode:9999];
         [metricPack pushItem:m1];
         [m1 release];
 
@@ -159,8 +159,8 @@ int main(int argc, const char* argv[])
         // 测试点 3：泛型出队时的静态类型还原与自动内存管理
         printf("\n--- 3. 验证泛型 PopItem 方法出队后的类型推导与 ARC 介入 ---\n");
         
-        // 编译器必须知道这里返回的直接就是 QuantumToken*，不需要手动强转
-        QuantumToken* poppedToken = [tokenPack popItem];
+        // 编译器必须知道这里返回的直接就是 QuantumToken，不需要手动强转
+        QuantumToken poppedToken = [tokenPack popItem];
         printf("[类型解包断言] 成功取出特化类型数据: Token = %s\n", [poppedToken tokenString]);
 
         // ----------------------------------------------------
@@ -170,9 +170,9 @@ int main(int argc, const char* argv[])
         __block int genericCallbackCount = 0;
 
         // 严格限定 Block 的参数为特化泛型类型
-        void (^processPackBlock)(DataPack<QuantumToken*>*) = ^void(DataPack<QuantumToken*>* pack) {
+        void (^processPackBlock)(DataPack<QuantumToken>) = ^void(DataPack<QuantumToken> pack) {
             genericCallbackCount++;
-            QuantumToken* innerToken = [pack popItem];
+            QuantumToken innerToken = [pack popItem];
             printf("[泛型闭包内] 成功读取回调泛型包: 内含数据 = %s | 触发计数 = %d\n", 
                    innerToken ? [innerToken tokenString] : "NULL", genericCallbackCount);
         };
@@ -190,7 +190,7 @@ int main(int argc, const char* argv[])
 
         // 强迫转译器在极其复杂的特化 AST 树节点上解包：
         // 真分支内带括号自增副作用，右侧是通过【特化泛型对象】调用【泛型返回值方法】！
-        EncryptedMetric* finalMetric = (isQuantumChannelReady > 0) ? 
+        EncryptedMetric finalMetric = (isQuantumChannelReady> 0) ?
             [((genericStepCounter++, metricPack)) popItem] : nil;
 
         printf("[终极泛型边界断言] 编译期泛型决议与自增优先级完美融合！\n");

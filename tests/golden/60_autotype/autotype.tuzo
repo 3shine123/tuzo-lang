@@ -106,7 +106,7 @@ int main(void) {
     auto c = [[Counter alloc] initWithValue:9];
     if ([c value] != 9 || [c rawValue] != 10) fails |= 512;
 
-    auto box = [[Box<NPString *> alloc] initWithItem:@"mixed"];
+    auto box = [[Box<NPString> alloc] initWithItem:@"mixed"];
     auto item = [box item];
     if (strcmp([item UTF8String], "mixed") != 0) fails |= 16384;
 

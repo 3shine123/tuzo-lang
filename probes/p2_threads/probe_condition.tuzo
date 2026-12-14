@@ -4,12 +4,12 @@
 // NPCondition 探针：全部握手式（等待方阻塞到被 signal 才继续），无时序依赖。
 // 结果均在 join 后读取。
 
-static NPCondition *g_cond = NULL;
+static NPCondition g_cond = NULL;
 static int g_state = 0;        // 受 g_cond 内置锁保护
 
 int main(void) {
     // tryLock 两态
-    NPCondition *c = [[NPCondition alloc] init];
+    NPCondition c = [[NPCondition alloc] init];
     printf("create=%d\n", c != NULL);
     printf("try_idle=%d\n", [c tryLock]);
     printf("try_busy=%d\n", [c tryLock]);
@@ -17,7 +17,7 @@ int main(void) {
 
     // signal 握手：主线程 wait，工作线程置状态后 signal → 主线程醒来读到
     g_cond = c;
-    NPThread *t1 = [[NPThread alloc] initWithBlock:^{
+    NPThread t1 = [[NPThread alloc] initWithBlock:^{
         [g_cond lock];
         g_state = 1;
         [g_cond signal];
@@ -36,13 +36,13 @@ int main(void) {
     g_state = 0;
     static int w1 = 0;
     static int w2 = 0;
-    NPThread *a = [[NPThread alloc] initWithBlock:^{
+    NPThread a = [[NPThread alloc] initWithBlock:^{
         [g_cond lock];
         while (g_state == 0) { [g_cond wait]; }
         w1 = 1;
         [g_cond unlock];
     }];
-    NPThread *b = [[NPThread alloc] initWithBlock:^{
+    NPThread b = [[NPThread alloc] initWithBlock:^{
         [g_cond lock];
         while (g_state == 0) { [g_cond wait]; }
         w2 = 1;

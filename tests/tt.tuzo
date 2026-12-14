@@ -30,13 +30,13 @@
     id _value;
     
     @protected
-    NPDataNode* _nextNode;
+    NPDataNode _nextNode;
 }
 
 // 测试 @property 关键字及其属性修饰符（nonatomic, retain, copy, assign 等）
 @property (nonatomic, copy) const char* key;
 @property (nonatomic, retain) id value;
-@property (nonatomic, retain) NPDataNode* nextNode;
+@property (nonatomic, retain) NPDataNode nextNode;
 
 - (id)initWithKey:(const char *)k value:(id)v;
 @end
@@ -73,7 +73,7 @@
 @interface NPDataContainer : NPObject
 {
     @private
-    NPDataNode* _headNode;
+    NPDataNode _headNode;
     int _count;
     int _maxCapacity;
     
@@ -121,7 +121,7 @@
         return NO;
     }
 
-    NPDataNode* newNode = [[NPDataNode alloc] initWithKey:key value:obj];
+    NPDataNode newNode = [[NPDataNode alloc] initWithKey:key value:obj];
     if (_headNode != nil) {
         [newNode setNextNode:_headNode];
     }
@@ -138,7 +138,7 @@
 
 - (id)objectForKey:(const char*)key
 {
-    NPDataNode* current = _headNode;
+    NPDataNode current = _headNode;
     while (current != nil) {
         if (strcmp([current key], key) == 0) {
             return [current value];
@@ -189,7 +189,7 @@
 // 实现 @required 协议方法
 - (void)collectionDidReachCapacity:(id)collection
 {
-    NPDataContainer* container = (NPDataContainer*)collection;
+    NPDataContainer container = (NPDataContainer)collection;
     printf("[%s 报告] 警告：容器已满！当前数量: %d, 最大容量: %d\n", 
            _inspectorName, [container count], [container maxCapacity]);
 }
@@ -210,16 +210,16 @@ int main(int argc, const char* argv[])
         printf(">>> 开始 NPFoundation 关键字密集型压力测试 <<<\n\n");
 
         // 1. 初始化监听器与容器
-        NPCollectionInspector* inspector = [[NPCollectionInspector alloc] initWithName:"核心审计器"];
-        NPDataContainer* container = [[NPDataContainer alloc] initWithCapacity:2];
+        NPCollectionInspector inspector = [[NPCollectionInspector alloc] initWithName:"核心审计器"];
+        NPDataContainer container = [[NPDataContainer alloc] initWithCapacity:2];
         
         // 设置代理
         [container setDelegate:inspector];
 
         // 2. 准备一些模拟测试数据对象
-        NPObject* dummyData1 = [[NPObject alloc] init];
-        NPObject* dummyData2 = [[NPObject alloc] init];
-        NPObject* dummyData3 = [[NPObject alloc] init];
+        NPObject dummyData1 = [[NPObject alloc] init];
+        NPObject dummyData2 = [[NPObject alloc] init];
+        NPObject dummyData3 = [[NPObject alloc] init];
 
         // 3. 压入数据（前两次应该成功并触发 didAddItem，第三次应该失败并触发 didReachCapacity）
         printf("--- 尝试插入元素 1 ---\n");

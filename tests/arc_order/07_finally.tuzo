@@ -6,9 +6,9 @@
 
 @interface AO07Holder : NPObject {
 @public
-    NPString *_s;
+    NPString _s;
 }
-- (NPString *)text;
+- (NPString)text;
 @end
 
 @implementation AO07Holder
@@ -22,11 +22,11 @@
     NPLog(@"ao07 dealloc");
     [super dealloc];
 }
-- (NPString *)text { return _s; }
+- (NPString)text { return _s; }
 @end
 
 int ao07_probe(void) {
-    AO07Holder *h = [[AO07Holder alloc] init];
+    AO07Holder h = [[AO07Holder alloc] init];
     @try {
         return [[h text] length] - 5;
     }

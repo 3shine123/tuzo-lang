@@ -42,12 +42,12 @@ static const char *mode_name(int m) {
 
 static int c_add(int a, int b) { return a + b; }
 
-// struct == discovery order: Point's eq must exist before Ops's eq
+// struct== discovery order: Point's eq must exist before Ops's eq
 // (eq functions emit in discovery order; Ops's nested field calls Point's).
 static void check_struct_eq(void) {
     struct Point p1; p1.x = 1; p1.y = 2;
     struct Point p2; p2.x = 1; p2.y = 2;
-    struct Point *pp = &p1;
+    struct Point pp = &p1;
     printf("[C1] Point ==: %d  !=: %d  ptr==&obj: %d\n",
            p1 == p2, p1 != p2, pp == &p1);
 
@@ -134,7 +134,7 @@ static void check_struct_eq(void) {
     - (void) speak { printf("woof"); }
     - (int) serialize { return 1; }
     - (void) draw { printf("[DOG draw]\n"); }
-    - (BOOL) isEqual:(id)other { return self == other; }
+    - (BOOL) isEqual:(id)other { return self== other; }
     @end
 
     @interface Cat : Animal
@@ -176,15 +176,15 @@ static void check_struct_eq(void) {
 
     // weak-ref holder
     @interface Holder : NPObject {
-        __weak Animal *_weakRef;
+        __weak Animal _weakRef;
     }
     - (id) init;
-    - (void) hold:(Animal *)a;
+    - (void) hold:(Animal)a;
     - (int) weakAlive;
     @end
     @implementation Holder
     - (id) init  { self = [super init]; return self; }
-    - (void) hold:(Animal *)a { _weakRef = a; }
+    - (void) hold:(Animal)a { _weakRef = a; }
     - (int) weakAlive { return _weakRef != nil ? 1 : 0; }
     @end
 
@@ -207,12 +207,12 @@ static int poke_speak(id<Stress::Speaker> s) { [s speak]; return 1; }
 
 // ── throws 声明标注：typed / bare / 本地 @try 豁免（编译期对账） ──
 @interface Thrower : NPObject
-- (int) risky:(int)n throws(NPString *);   // typed
+- (int) risky:(int)n throws(NPString);   // typed
 - (int) bare:(int)n throws;                // bare
 @end
 
 @implementation Thrower
-- (int) risky:(int)n throws(NPString *) {
+- (int) risky:(int)n throws(NPString) {
     if (n < 0) {
         @throw @"risky-fail";
     }
@@ -233,7 +233,7 @@ static int local_throw_catch(int n) {
             @throw @"local-fail";
         }
         return n * 3;
-    } @catch (NPString *e) {
+    } @catch (NPString e) {
         return -1;
     }
 }
@@ -247,20 +247,20 @@ int main() {
            mode_name(MODE_TURBO), c_add(2, 3), (int)sizeof(struct Ops));
 
     // ── 2. Foundation: strings, arrays, boxing, variadic ctor ──
-    NPString *s1 = @"hello";
-    NPString *s2 = [s1 stringByAppendingString:@" world"];
+    NPString s1 = @"hello";
+    NPString s2 = [s1 stringByAppendingString:@" world"];
     printf("[F1] string: %s (len %zu)\n", [s2 UTF8String], [s2 length]);
 
-    // BUG NOTE: `NPString *a = @"one", *b = @"two";` (pointer declarators in a
+    // BUG NOTE: `NPString a = @"one", *b = @"two";` (pointer declarators in a
     // comma list with initializers) fails to parse — split declarations.
-    NPString *a = @"one";
-    NPString *b = @"two";
-    NPString *c = @"three";
-    NPArray *arr = [NPArray arrayWithObjects:a, b, c, nil];   // variadic
+    NPString a = @"one";
+    NPString b = @"two";
+    NPString c = @"three";
+    NPArray arr = [NPArray arrayWithObjects:a, b, c, nil];   // variadic
     printf("[F2] array count=%zu first=%s\n", [arr count],
            [[arr objectAtIndex:0] UTF8String]);
 
-    NPMutableArray *marr = [NPMutableArray arrayWithCapacity:4];
+    NPMutableArray marr = [NPMutableArray arrayWithCapacity:4];
     [marr addObject:@"x"];
     [marr addObject:@"y"];
     [marr insertObject:@"w" atIndex:0];
@@ -269,7 +269,7 @@ int main() {
            [[marr objectAtIndex:1] UTF8String],
            [[marr objectAtIndex:2] UTF8String]);
 
-    NPNumber *n = @42;                       // boxed literal
+    NPNumber n = @42;                       // boxed literal
     printf("[F4] @42 → %d  double @1.5 → %.1f\n", [n intValue], [@1.5 doubleValue]);
 
     printf("[F5] NPLog: ");
@@ -277,33 +277,33 @@ int main() {
 
     // ── 3. for-in over NPArray + nested ──
     printf("[L1] for-in:");
-    for (NPString *item in arr) {
+    for (NPString item in arr) {
         printf(" %s", [item UTF8String]);
     }
     printf("\n");
 
-    NPArray *rows = @[ @[ @"a", @"b" ], @[ @"c" ] ];
+    NPArray rows = @[ @[ @"a", @"b"], @[ @"c"]];
     printf("[L2] nested:");
-    for (NPObject *row in rows) {
-        for (NPString *cell in (NPArray *)row) {
+    for (NPObject row in rows) {
+        for (NPString cell in (NPArray)row) {
             printf(" %s", [cell UTF8String]);
         }
     }
     printf("\n");
 
     // ── 4. dispatch trio over mixed array ──
-    Stress::Dog *dog = [[Stress::Dog alloc] init];
-    Stress::Cat *cat = [[Stress::Cat alloc] init];
-    Stress::Robot *robot = [[Stress::Robot alloc] init];
-    NPArray *zoo = [NPArray arrayWithObjects:dog, cat, robot, nil];
+    Stress::Dog dog = [[Stress::Dog alloc] init];
+    Stress::Cat cat = [[Stress::Cat alloc] init];
+    Stress::Robot robot = [[Stress::Robot alloc] init];
+    NPArray zoo = [NPArray arrayWithObjects:dog, cat, robot, nil];
     printf("[D1] dispatch:");
     for (id item in zoo) {
         if ([item isKindOfClass:[Stress::Dog class]]) {
-            printf(" dog(w:%d)", ((Stress::Animal *)item)->legs);
-            [(Stress::Dog *)item draw];
+            printf(" dog(w:%d)", ((Stress::Animal)item)->legs);
+            [(Stress::Dog)item draw];
         } else if ([item isKindOfClass:[Stress::Cat class]]) {
             printf(" cat");
-            [(Stress::Cat *)item draw];
+            [(Stress::Cat)item draw];
         } else if ([item respondsToSelector:@selector(serialize)]) {
             printf(" robot(%x)", [(id<Stress::Serializable>)item serialize]);
         }
@@ -320,11 +320,11 @@ int main() {
            [(id<Stress::Renderable>)robot serialize]);
 
     // ── 6. generics: two specializations ──
-    Box<NPString *> *sb = [[Box alloc] init];
+    Box<NPString> sb = [[Box alloc] init];
     [sb set:s1];
-    printf("[G1] box<NPString*> = %s\n", [[sb value] UTF8String]);
+    printf("[G1] box<NPString> = %s\n", [[sb value] UTF8String]);
 
-    Box<int *> *ib = [[Box alloc] init];
+    Box<int *> ib = [[Box alloc] init];
     int stored = 555;
     [ib set:&stored];
     printf("[G2] box<int*> = %d\n", *(int *)[ib value]);
@@ -348,14 +348,14 @@ int main() {
     // BUG NOTE (found by this stress test): `@throw e;` inside a @catch of
     // the SAME @try re-enters that same catch — infinite loop (the jmp_buf
     // is not disarmed when the handler runs). Rethrow avoided here.
-    Stress::ErrBoom *err = [[Stress::ErrBoom alloc] init];
+    Stress::ErrBoom err = [[Stress::ErrBoom alloc] init];
     [err setCode:42];
     @try {
         @try {
             bump();
             @throw err;
         }
-        @catch (Stress::ErrBoom *inner) {
+        @catch (Stress::ErrBoom inner) {
             printf("[E1] inner caught %d (no rethrow: re-enters same catch)\n",
                    [inner errorCode]);
         }
@@ -365,7 +365,7 @@ int main() {
         printf("[E1] after inner try (finally order correct)\n");
         @throw err;                 // now propagates straight to the outer catch
     }
-    @catch (Stress::ErrBoom *e2) {
+    @catch (Stress::ErrBoom e2) {
         printf("[E2] outer caught %d\n", [e2 errorCode]);
     }
     @catch (id generic) {
@@ -376,35 +376,35 @@ int main() {
     }
 
     // ── 8b. throws 声明标注：typed / bare / 本地 @try 豁免 ──
-    Thrower *t8 = [[Thrower alloc] init];
+    Thrower t8 = [[Thrower alloc] init];
     printf("[E3] throws ok=%d/%d local=%d\n",
            [t8 risky:21], [t8 bare:41], local_throw_catch(7));
     @try {
         [t8 risky:-1];                     // 抛出路径
-    } @catch (NPString *e3) {
+    } @catch (NPString e3) {
         printf("[E3] throws caught %s\n", [e3 UTF8String]);
     }
 
     // ── 9. @synchronized + @noarc + @autoreleasepool + __weak ──
-    Stress::Animal *pet = [[Stress::Animal alloc] init];
+    Stress::Animal pet = [[Stress::Animal alloc] init];
     [pet setLegs:4];
     @synchronized (pet) {
         [pet setLegs:[pet legs] + 1];
     }
     printf("[M1] synchronized legs=%d\n", [pet legs]);
 
-    Stress::Holder *h = [[Stress::Holder alloc] init];
+    Stress::Holder h = [[Stress::Holder alloc] init];
     [h hold:pet];
     printf("[M2] weak alive=%d\n", [h weakAlive]);
 
     @autoreleasepool {
-        Stress::Animal *tmp = [[Stress::Animal alloc] init];
+        Stress::Animal tmp = [[Stress::Animal alloc] init];
         printf("[M3] pool: tmp legs=%d\n", [tmp legs]);
     }
     printf("[M3] pool popped\n");
 
     @noarc {
-        Stress::Animal *raw = [[Stress::Animal alloc] init];
+        Stress::Animal raw = [[Stress::Animal alloc] init];
         [raw retain];
         printf("[M4] noarc rc=2 alive\n");
         [raw release];
@@ -424,11 +424,11 @@ int main() {
     printf("[A1] inline mul(21)=%u\n", out1);
 
     // ── 12. async/await ──
-    Fetcher *f2 = [[Fetcher alloc] init];
+    Fetcher f2 = [[Fetcher alloc] init];
     [f2 runAll];                     // async void entry — blocks to completion
 
     // ── 13. misc: nil messaging, static fn, chained sends ──
-    Stress::Animal *gone = nil;
+    Stress::Animal gone = nil;
     printf("[X1] msg to nil → %d\n", [gone legs]);
     printf("[X2] bump()=%d chained=%s\n", bump(),
            [[[s1 stringByAppendingString:@"-"] stringByAppendingString:@"chain"] UTF8String]);

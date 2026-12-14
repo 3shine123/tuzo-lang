@@ -4,7 +4,7 @@
 @class ForwardDeclared;
 
 @interface Container : NPObject
-@property ForwardDeclared *item;
+@property ForwardDeclared item;
 @end
 
 @interface ForwardDeclared : NPObject
@@ -18,11 +18,11 @@
 @end
 
 int main() {
-    Container *c = [[Container alloc] init];
-    ForwardDeclared *f = [[ForwardDeclared alloc] init];
+    Container c = [[Container alloc] init];
+    ForwardDeclared f = [[ForwardDeclared alloc] init];
     f.value = 42;
     c.item = f;
-    ForwardDeclared *tmp = c.item;
+    ForwardDeclared tmp = c.item;
     printf("value=%d\n", tmp.value);
     return 0;
 }

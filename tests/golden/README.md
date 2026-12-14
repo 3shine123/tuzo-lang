@@ -32,7 +32,7 @@
 26_baremetal_stress/裸机压力测试（同上，需 build.sh）
 28_refcount_trace/  引用计数追踪器（-trace-refcount）输出快照
 29_block_array/     Block + 数组组合
-30_for_in/          for (T x in coll) 遍历
+30_for_in/          for-in 遍历（显式类型、已有变量、auto 推导；集合、范围和步进）
 31_proto_conformance/ 协议一致性检查 + 协议组合 P & Q
 33_struct_eq/       struct == / != 值比较
 34_async/           await 状态机（async 调用唯一形态 await；sync main 经 blockOn 桥进入）
@@ -62,7 +62,25 @@
 58_c23_enum_underlying/ C23 `enum E : T` 固定底层类型（宽度/对齐/枚举常量类型）
 59_c23_conditional_directives/ C23 `#elifdef` / `#elifndef`（完整标识符匹配、单标识符操作数、不做宏展开）
 60_autotype/        `autotype` 局部类型推导（标量/指针/数组退化/函数指示符/block 捕获/字符串/instancetype，无回退）
+61_async_spawn/     async block 与任务启动
+62_c23_constexpr/   C23 constexpr 常量
+63_tuzo_c23_interop/ Tuzo 与 C23 共享声明
+64_modules/         模块声明、点分导入、命名空间导出与 C 互操作
+65_llvm_methods/    对象方法 direct 派发和返回值所有权
+66_final_methods/   final 类方法与实例方法
+67_value_methods/   按值传递的类方法、实验性 struct 接收者方法
 ```
+
+### 新语法示例
+
+| 分类 | 示例 | 演示内容 |
+| --- | --- | --- |
+| 普通限定名函数 | [event_ring.tuzo](01_basics/event_ring.tuzo) | 定义 `EventRing::size` 等函数，显式传入 `&ring` |
+| 值类型工厂 | [value_factory.tuzo](67_value_methods/value_factory.tuzo) | 用 `+` 类方法构造和更新 `Person` 值，原值保持独立 |
+| struct 接收者（实验） | [value_receiver.tuzo](67_value_methods/value_receiver.tuzo) | `@implementation EventRing for EventRing`、只读 `const` 方法、修改消息和快照复制 |
+| `for-in` 遍历 | [for_in_test.tuzo](30_for_in/for_in_test.tuzo)、[inferred_bindings.tuzo](30_for_in/inferred_bindings.tuzo) | 显式类型、已有变量和 `auto` 绑定，覆盖 `...`、`..<`、`NPStride` 和集合 |
+| 模块 | [modules.tuzo](64_modules/modules.tuzo)、[Gameplay.tuzom](64_modules/GameEngine/Gameplay.tuzom) | `@module`、`@export`、点分 `@import`、命名空间访问及 C 互操作 |
+| 对象方法修饰符 | [methods.tuzo](65_llvm_methods/methods.tuzo)、[final_class.tuzo](66_final_methods/final_class.tuzo) | `direct` 方法、`final` 类方法与实例方法 |
 
 > 需要其它 tuzoc 选项的目录放一个 `tuzoc.flags`（空白分隔，例如 `-eh checked`）；
 > `test_all.py` 在 `run` 时附加这些选项。C23 自 2026-11-14 起是默认方言，

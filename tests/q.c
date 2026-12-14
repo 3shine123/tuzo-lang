@@ -5,95 +5,521 @@
    ============================================================ */
 
 /* -------------- Section 1 · Requires & defines --------------- */
+#include <string.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stddef.h>
 #include "tuzo/runtime.h"
-#define NPOBJECT_NH
-#define NPSTRING_NH
 #ifndef YES
 #define YES 1
 #endif
 #ifndef NO
 #define NO 0
 #endif
-#include <string.h>
-#include <ctype.h>
-#include <stdlib.h>
-#define NPMUTABLESTRING_NH
-#define NPARRAY_NH
-#define NPMUTABLEARRAY_NH
+#ifndef TUZO_FOUNDATION_NPTASK_NH
+#define TUZO_FOUNDATION_NPTASK_NH
+#endif
+#ifndef NP_RL_CAP
+#define NP_RL_CAP 64
+#endif
+#define NPNotFound ((size_t)-1)
+#ifndef NP_OQ_CAP
+#define NP_OQ_CAP 256
+#endif
+#ifndef NP_OQ_MAX_THREADS
+#define NP_OQ_MAX_THREADS 16
+#endif
 /* ------------- Section 2 · Forward declarations -------------- */
 struct tuzo_vtable;
 struct TUZO_META_VTABLE_$_NPObject;
+struct TUZO_META_VTABLE_$_NPAttributedString;
+struct TUZO_META_VTABLE_$_NPBigNumber;
+struct TUZO_META_VTABLE_$_NPCache;
+struct TUZO_META_VTABLE_$_NPCalendar;
+struct TUZO_META_VTABLE_$_NPCharacterSet;
+struct TUZO_META_VTABLE_$_NPCondition;
+struct TUZO_META_VTABLE_$_NPData;
+struct TUZO_META_VTABLE_$_NPDate;
+struct TUZO_META_VTABLE_$_NPDateComponents;
+struct TUZO_META_VTABLE_$_NPDateFormatter;
+struct TUZO_META_VTABLE_$_NPDecimalNumber;
+struct TUZO_META_VTABLE_$_NPDictionary;
+struct TUZO_META_VTABLE_$_NPEnumerator;
+struct TUZO_META_VTABLE_$_NPError;
+struct TUZO_META_VTABLE_$_NPExpression;
+struct TUZO_META_VTABLE_$_NPFileManager;
+struct TUZO_META_VTABLE_$_NPIndexSet;
+struct TUZO_META_VTABLE_$_NPJSONSerialization;
+struct TUZO_META_VTABLE_$_NPKeyedArchiver;
+struct TUZO_META_VTABLE_$_NPKeyedUnarchiver;
+struct TUZO_META_VTABLE_$_NPLock;
+struct TUZO_META_VTABLE_$_NPNotification;
+struct TUZO_META_VTABLE_$_NPNotificationCenter;
+struct TUZO_META_VTABLE_$_NPNull;
+struct TUZO_META_VTABLE_$_NPNumber;
+struct TUZO_META_VTABLE_$_MyClass;
+struct TUZO_META_VTABLE_$_NPOperationQueue;
+struct TUZO_META_VTABLE_$_NPPredicate;
+struct TUZO_META_VTABLE_$_NPProcessInfo;
+struct TUZO_META_VTABLE_$_NPRecursiveLock;
+struct TUZO_META_VTABLE_$_NPRegularExpression;
+struct TUZO_META_VTABLE_$_NPRunLoop;
+struct TUZO_META_VTABLE_$_NPScanner;
+struct TUZO_META_VTABLE_$_NPSet;
+struct TUZO_META_VTABLE_$_NPSortDescriptor;
 struct TUZO_META_VTABLE_$_NPString;
-struct TUZO_META_VTABLE_$_Student__Person;
+struct TUZO_META_VTABLE_$_NPThread;
+struct TUZO_META_VTABLE_$_NPTimer;
+struct TUZO_META_VTABLE_$_NPURL;
+struct TUZO_META_VTABLE_$_NPURLSession;
+struct TUZO_META_VTABLE_$_NPUUID;
+struct TUZO_META_VTABLE_$_NPValue;
 struct TUZO_META_VTABLE_$_NPArray;
+struct TUZO_META_VTABLE_$_NPBigInteger;
 struct TUZO_META_VTABLE_$_NPMutableArray;
-struct TUZO_META_VTABLE_$_Student__Student;
+struct TUZO_META_VTABLE_$_NPMutableAttributedString;
+struct TUZO_META_VTABLE_$_NPMutableCharacterSet;
+struct TUZO_META_VTABLE_$_NPMutableData;
+struct TUZO_META_VTABLE_$_NPOrderedSet;
+struct TUZO_META_VTABLE_$_NPMutableDictionary;
+struct TUZO_META_VTABLE_$_NPMutableIndexSet;
+struct TUZO_META_VTABLE_$_NPMutableSet;
 struct TUZO_META_VTABLE_$_NPMutableString;
+struct TUZO_META_VTABLE_$_NPCountedSet;
+struct TUZO_META_VTABLE_$_NPMutableOrderedSet;
 
-/* ----------------- Section 3 · SEL constants ----------------- */
-static const SEL __tuzo_sel_init = {.name = "init", .hash = 0x16B1D373};
-static const SEL __tuzo_sel_dealloc = {.name = "dealloc", .hash = 0xD9929EB3};
-static const SEL __tuzo_sel_release = {.name = "release", .hash = 0x1036AE7E};
-static const SEL __tuzo_sel_retain = {.name = "retain", .hash = 0x88BCC57C};
-static const SEL __tuzo_sel_isKindOf_ = {.name = "isKindOf:", .hash = 0x6E8A60C4};
-static const SEL __tuzo_sel_description = {.name = "description", .hash = 0x346F3B69};
-static const SEL __tuzo_sel_alloc = {.name = "alloc", .hash = 0xBAB1BB16};
-static const SEL __tuzo_sel_new = {.name = "new", .hash = 0x28999611};
-static const SEL __tuzo_sel_stringWithUTF8String_ = {.name = "stringWithUTF8String:", .hash = 0x3E782AA8};
-static const SEL __tuzo_sel_stringWithString_ = {.name = "stringWithString:", .hash = 0x2CFB20D9};
-static const SEL __tuzo_sel_initWithUTF8String_ = {.name = "initWithUTF8String:", .hash = 0x05E6D56D};
-static const SEL __tuzo_sel_initWithString_ = {.name = "initWithString:", .hash = 0xB81658EC};
-static const SEL __tuzo_sel_length = {.name = "length", .hash = 0x83D03615};
-static const SEL __tuzo_sel_UTF8String = {.name = "UTF8String", .hash = 0xE0A62C4B};
-static const SEL __tuzo_sel_characterAtIndex_ = {.name = "characterAtIndex:", .hash = 0xC331E633};
-static const SEL __tuzo_sel_isEqualToString_ = {.name = "isEqualToString:", .hash = 0x9E7D4A8B};
-static const SEL __tuzo_sel_compare_ = {.name = "compare:", .hash = 0xD70D388A};
-static const SEL __tuzo_sel_hasPrefix_ = {.name = "hasPrefix:", .hash = 0x3CE00E17};
-static const SEL __tuzo_sel_hasSuffix_ = {.name = "hasSuffix:", .hash = 0x4B5261C4};
-static const SEL __tuzo_sel_rangeOfString_ = {.name = "rangeOfString:", .hash = 0x92871CC4};
-static const SEL __tuzo_sel_substringFromIndex_ = {.name = "substringFromIndex:", .hash = 0xBEB53D4A};
-static const SEL __tuzo_sel_substringToIndex_ = {.name = "substringToIndex:", .hash = 0x562D1E57};
-static const SEL __tuzo_sel_substringWithRange_ = {.name = "substringWithRange:", .hash = 0x11ADC8DD};
-static const SEL __tuzo_sel_stringByAppendingString_ = {.name = "stringByAppendingString:", .hash = 0x7B77D840};
-static const SEL __tuzo_sel_stringByAppendingUTF8String_ = {.name = "stringByAppendingUTF8String:", .hash = 0x2217CF89};
-static const SEL __tuzo_sel_uppercaseString = {.name = "uppercaseString", .hash = 0x49EBFBAE};
-static const SEL __tuzo_sel_lowercaseString = {.name = "lowercaseString", .hash = 0x7ADD0937};
-static const SEL __tuzo_sel_hash = {.name = "hash", .hash = 0xCEC577D1};
-static const SEL __tuzo_sel_copy = {.name = "copy", .hash = 0xE562EA44};
-static const SEL __tuzo_sel_appendString_ = {.name = "appendString:", .hash = 0xF7714072};
-static const SEL __tuzo_sel_appendUTF8String_ = {.name = "appendUTF8String:", .hash = 0x1A8AE697};
-static const SEL __tuzo_sel_insertString_atIndex_ = {.name = "insertString:atIndex:", .hash = 0xFC0B7816};
-static const SEL __tuzo_sel_deleteCharactersInRange_ = {.name = "deleteCharactersInRange:", .hash = 0x0B1E97E8};
-static const SEL __tuzo_sel_replaceCharactersInRange_withString_ = {.name = "replaceCharactersInRange:withString:", .hash = 0x49D550C2};
-static const SEL __tuzo_sel_setString_ = {.name = "setString:", .hash = 0xE769F254};
-static const SEL __tuzo_sel_arrayWithObjects_count_ = {.name = "arrayWithObjects:count:", .hash = 0x4B2798CB};
-static const SEL __tuzo_sel_arrayWithObject_ = {.name = "arrayWithObject:", .hash = 0xB9E33459};
-static const SEL __tuzo_sel_array = {.name = "array", .hash = 0x8A58AD26};
-static const SEL __tuzo_sel_count = {.name = "count", .hash = 0x39B1DDF4};
-static const SEL __tuzo_sel_objectAtIndex_ = {.name = "objectAtIndex:", .hash = 0x51CC541D};
-static const SEL __tuzo_sel_firstObject = {.name = "firstObject", .hash = 0x75109B1E};
-static const SEL __tuzo_sel_lastObject = {.name = "lastObject", .hash = 0x28C75F16};
-static const SEL __tuzo_sel_containsObject_ = {.name = "containsObject:", .hash = 0x31B8B8AF};
-static const SEL __tuzo_sel_indexOfObject_ = {.name = "indexOfObject:", .hash = 0xBCCFAB85};
-static const SEL __tuzo_sel_arrayWithCapacity_ = {.name = "arrayWithCapacity:", .hash = 0x4FF1670C};
-static const SEL __tuzo_sel_initWithCapacity_ = {.name = "initWithCapacity:", .hash = 0x33F42A2F};
-static const SEL __tuzo_sel_initWithArray_ = {.name = "initWithArray:", .hash = 0x08B26EDE};
-static const SEL __tuzo_sel_initWithObjects_count_ = {.name = "initWithObjects:count:", .hash = 0x3864062E};
-static const SEL __tuzo_sel_addObject_ = {.name = "addObject:", .hash = 0xAFEAD2DB};
-static const SEL __tuzo_sel_addObjectsFromArray_ = {.name = "addObjectsFromArray:", .hash = 0xD8C6D125};
-static const SEL __tuzo_sel_insertObject_atIndex_ = {.name = "insertObject:atIndex:", .hash = 0xB3E7E2EC};
-static const SEL __tuzo_sel_removeObjectAtIndex_ = {.name = "removeObjectAtIndex:", .hash = 0x44DD8E95};
-static const SEL __tuzo_sel_removeLastObject = {.name = "removeLastObject", .hash = 0x9EF97A3E};
-static const SEL __tuzo_sel_removeObject_ = {.name = "removeObject:", .hash = 0xC7B167F8};
-static const SEL __tuzo_sel_removeAllObjects = {.name = "removeAllObjects", .hash = 0x7BF64FB8};
-static const SEL __tuzo_sel_replaceObjectAtIndex_withObject_ = {.name = "replaceObjectAtIndex:withObject:", .hash = 0x2DC179E6};
-static const SEL __tuzo_sel_exchangeObjectAtIndex_withObjectAtIndex_ = {.name = "exchangeObjectAtIndex:withObjectAtIndex:", .hash = 0xDC87C2E8};
-static const SEL __tuzo_sel_setObject_atIndex_ = {.name = "setObject:atIndex:", .hash = 0x4E0B11B9};
-static const SEL __tuzo_sel_speak = {.name = "speak", .hash = 0xA2780A89};
-static const SEL __tuzo_sel_talk = {.name = "talk", .hash = 0x142CE44F};
+/* -------------- Section 3 · tuzo_SEL constants --------------- */
+static const tuzo_SEL __tuzo_sel_init = {.name = "init", .hash = 0x16B1D373};
+static const tuzo_SEL __tuzo_sel_dealloc = {.name = "dealloc", .hash = 0xD9929EB3};
+static const tuzo_SEL __tuzo_sel_release = {.name = "release", .hash = 0x1036AE7E};
+static const tuzo_SEL __tuzo_sel_retain = {.name = "retain", .hash = 0x88BCC57C};
+static const tuzo_SEL __tuzo_sel_isKindOf_ = {.name = "isKindOf:", .hash = 0x6E8A60C4};
+static const tuzo_SEL __tuzo_sel_isKindOfClass_ = {.name = "isKindOfClass:", .hash = 0x033DB2A4};
+static const tuzo_SEL __tuzo_sel_isEqual_ = {.name = "isEqual:", .hash = 0x9CF77B9F};
+static const tuzo_SEL __tuzo_sel_description = {.name = "description", .hash = 0x346F3B69};
+static const tuzo_SEL __tuzo_sel_alloc = {.name = "alloc", .hash = 0xBAB1BB16};
+static const tuzo_SEL __tuzo_sel_new = {.name = "new", .hash = 0x28999611};
+static const tuzo_SEL __tuzo_sel_stringWithUTF8String_ = {.name = "stringWithUTF8String:", .hash = 0x3E782AA8};
+static const tuzo_SEL __tuzo_sel_stringWithString_ = {.name = "stringWithString:", .hash = 0x2CFB20D9};
+static const tuzo_SEL __tuzo_sel_initWithUTF8String_ = {.name = "initWithUTF8String:", .hash = 0x05E6D56D};
+static const tuzo_SEL __tuzo_sel_initWithString_ = {.name = "initWithString:", .hash = 0xB81658EC};
+static const tuzo_SEL __tuzo_sel_length = {.name = "length", .hash = 0x83D03615};
+static const tuzo_SEL __tuzo_sel_UTF8String = {.name = "UTF8String", .hash = 0xE0A62C4B};
+static const tuzo_SEL __tuzo_sel_characterAtIndex_ = {.name = "characterAtIndex:", .hash = 0xC331E633};
+static const tuzo_SEL __tuzo_sel_isEqualToString_ = {.name = "isEqualToString:", .hash = 0x9E7D4A8B};
+static const tuzo_SEL __tuzo_sel_compare_ = {.name = "compare:", .hash = 0xD70D388A};
+static const tuzo_SEL __tuzo_sel_hasPrefix_ = {.name = "hasPrefix:", .hash = 0x3CE00E17};
+static const tuzo_SEL __tuzo_sel_hasSuffix_ = {.name = "hasSuffix:", .hash = 0x4B5261C4};
+static const tuzo_SEL __tuzo_sel_rangeOfString_ = {.name = "rangeOfString:", .hash = 0x92871CC4};
+static const tuzo_SEL __tuzo_sel_substringFromIndex_ = {.name = "substringFromIndex:", .hash = 0xBEB53D4A};
+static const tuzo_SEL __tuzo_sel_substringToIndex_ = {.name = "substringToIndex:", .hash = 0x562D1E57};
+static const tuzo_SEL __tuzo_sel_substringWithRange_ = {.name = "substringWithRange:", .hash = 0x11ADC8DD};
+static const tuzo_SEL __tuzo_sel_stringByAppendingString_ = {.name = "stringByAppendingString:", .hash = 0x7B77D840};
+static const tuzo_SEL __tuzo_sel_stringByAppendingUTF8String_ = {.name = "stringByAppendingUTF8String:", .hash = 0x2217CF89};
+static const tuzo_SEL __tuzo_sel_uppercaseString = {.name = "uppercaseString", .hash = 0x49EBFBAE};
+static const tuzo_SEL __tuzo_sel_lowercaseString = {.name = "lowercaseString", .hash = 0x7ADD0937};
+static const tuzo_SEL __tuzo_sel_hash = {.name = "hash", .hash = 0xCEC577D1};
+static const tuzo_SEL __tuzo_sel_copy = {.name = "copy", .hash = 0xE562EA44};
+static const tuzo_SEL __tuzo_sel_dataUsingEncoding_ = {.name = "dataUsingEncoding:", .hash = 0x6CEDBD44};
+static const tuzo_SEL __tuzo_sel_lengthOfBytesUsingEncoding_ = {.name = "lengthOfBytesUsingEncoding:", .hash = 0xE5EF4C8E};
+static const tuzo_SEL __tuzo_sel_canBeConvertedToEncoding_ = {.name = "canBeConvertedToEncoding:", .hash = 0x703ACF68};
+static const tuzo_SEL __tuzo_sel_initWithData_encoding_ = {.name = "initWithData:encoding:", .hash = 0x9BE41370};
+static const tuzo_SEL __tuzo_sel_initWithBytes_length_encoding_ = {.name = "initWithBytes:length:encoding:", .hash = 0x1D3D67EF};
+static const tuzo_SEL __tuzo_sel_numberWithString_ = {.name = "numberWithString:", .hash = 0xCB80C001};
+static const tuzo_SEL __tuzo_sel_numberByAdding_ = {.name = "numberByAdding:", .hash = 0x3C7E10A2};
+static const tuzo_SEL __tuzo_sel_numberBySubtracting_ = {.name = "numberBySubtracting:", .hash = 0x415BAEF7};
+static const tuzo_SEL __tuzo_sel_numberByMultiplying_ = {.name = "numberByMultiplying:", .hash = 0xAE23B17B};
+static const tuzo_SEL __tuzo_sel_stringValue = {.name = "stringValue", .hash = 0xD807ACA9};
+static const tuzo_SEL __tuzo_sel_integerWithString_ = {.name = "integerWithString:", .hash = 0x826818DA};
+static const tuzo_SEL __tuzo_sel_integerWithLongLong_ = {.name = "integerWithLongLong:", .hash = 0xAE906681};
+static const tuzo_SEL __tuzo_sel_integerByAdding_ = {.name = "integerByAdding:", .hash = 0xDF3DDD89};
+static const tuzo_SEL __tuzo_sel_integerBySubtracting_ = {.name = "integerBySubtracting:", .hash = 0x0AC887CE};
+static const tuzo_SEL __tuzo_sel_integerByMultiplying_ = {.name = "integerByMultiplying:", .hash = 0xE131D6A2};
+static const tuzo_SEL __tuzo_sel_integerByMultiplyingUInt32_ = {.name = "integerByMultiplyingUInt32:", .hash = 0x520BF97D};
+static const tuzo_SEL __tuzo_sel_multiplyInPlaceByUInt32_ = {.name = "multiplyInPlaceByUInt32:", .hash = 0x2FE665A1};
+static const tuzo_SEL __tuzo_sel_appendString_ = {.name = "appendString:", .hash = 0xF7714072};
+static const tuzo_SEL __tuzo_sel_appendUTF8String_ = {.name = "appendUTF8String:", .hash = 0x1A8AE697};
+static const tuzo_SEL __tuzo_sel_insertString_atIndex_ = {.name = "insertString:atIndex:", .hash = 0xFC0B7816};
+static const tuzo_SEL __tuzo_sel_deleteCharactersInRange_ = {.name = "deleteCharactersInRange:", .hash = 0x0B1E97E8};
+static const tuzo_SEL __tuzo_sel_replaceCharactersInRange_withString_ = {.name = "replaceCharactersInRange:withString:", .hash = 0x49D550C2};
+static const tuzo_SEL __tuzo_sel_setString_ = {.name = "setString:", .hash = 0xE769F254};
+static const tuzo_SEL __tuzo_sel_predicateWithFormat_ = {.name = "predicateWithFormat:", .hash = 0x2B3D4759};
+static const tuzo_SEL __tuzo_sel_predicateWithFormat_object_ = {.name = "predicateWithFormat:object:", .hash = 0xF8B8C6E4};
+static const tuzo_SEL __tuzo_sel_initWithFormat_args_count_ = {.name = "initWithFormat:args:count:", .hash = 0xF8882198};
+static const tuzo_SEL __tuzo_sel_evaluateWithObject_ = {.name = "evaluateWithObject:", .hash = 0x6135C8BD};
+static const tuzo_SEL __tuzo_sel_predicateFormat = {.name = "predicateFormat", .hash = 0xBCDD82ED};
+static const tuzo_SEL __tuzo_sel_arrayWithObjects_count_ = {.name = "arrayWithObjects:count:", .hash = 0x4B2798CB};
+static const tuzo_SEL __tuzo_sel_arrayWithObject_ = {.name = "arrayWithObject:", .hash = 0xB9E33459};
+static const tuzo_SEL __tuzo_sel_array = {.name = "array", .hash = 0x8A58AD26};
+static const tuzo_SEL __tuzo_sel_count = {.name = "count", .hash = 0x39B1DDF4};
+static const tuzo_SEL __tuzo_sel_objectAtIndex_ = {.name = "objectAtIndex:", .hash = 0x51CC541D};
+static const tuzo_SEL __tuzo_sel_firstObject = {.name = "firstObject", .hash = 0x75109B1E};
+static const tuzo_SEL __tuzo_sel_lastObject = {.name = "lastObject", .hash = 0x28C75F16};
+static const tuzo_SEL __tuzo_sel_containsObject_ = {.name = "containsObject:", .hash = 0x31B8B8AF};
+static const tuzo_SEL __tuzo_sel_indexOfObject_ = {.name = "indexOfObject:", .hash = 0xBCCFAB85};
+static const tuzo_SEL __tuzo_sel_filteredArrayUsingPredicate_ = {.name = "filteredArrayUsingPredicate:", .hash = 0xF8DEE768};
+static const tuzo_SEL __tuzo_sel_indexOfObjectMatchingPredicate_ = {.name = "indexOfObjectMatchingPredicate:", .hash = 0x6C18A1BF};
+static const tuzo_SEL __tuzo_sel_sortedArrayUsingComparator_ = {.name = "sortedArrayUsingComparator:", .hash = 0xDAD6701F};
+static const tuzo_SEL __tuzo_sel_sortedArrayUsingDescriptors_ = {.name = "sortedArrayUsingDescriptors:", .hash = 0x885AA0BF};
+static const tuzo_SEL __tuzo_sel_arrayWithCapacity_ = {.name = "arrayWithCapacity:", .hash = 0x4FF1670C};
+static const tuzo_SEL __tuzo_sel_initWithCapacity_ = {.name = "initWithCapacity:", .hash = 0x33F42A2F};
+static const tuzo_SEL __tuzo_sel_initWithArray_ = {.name = "initWithArray:", .hash = 0x08B26EDE};
+static const tuzo_SEL __tuzo_sel_initWithObjects_count_ = {.name = "initWithObjects:count:", .hash = 0x3864062E};
+static const tuzo_SEL __tuzo_sel_addObject_ = {.name = "addObject:", .hash = 0xAFEAD2DB};
+static const tuzo_SEL __tuzo_sel_addObjectsFromArray_ = {.name = "addObjectsFromArray:", .hash = 0xD8C6D125};
+static const tuzo_SEL __tuzo_sel_insertObject_atIndex_ = {.name = "insertObject:atIndex:", .hash = 0xB3E7E2EC};
+static const tuzo_SEL __tuzo_sel_removeObjectAtIndex_ = {.name = "removeObjectAtIndex:", .hash = 0x44DD8E95};
+static const tuzo_SEL __tuzo_sel_removeLastObject = {.name = "removeLastObject", .hash = 0x9EF97A3E};
+static const tuzo_SEL __tuzo_sel_removeObject_ = {.name = "removeObject:", .hash = 0xC7B167F8};
+static const tuzo_SEL __tuzo_sel_removeAllObjects = {.name = "removeAllObjects", .hash = 0x7BF64FB8};
+static const tuzo_SEL __tuzo_sel_replaceObjectAtIndex_withObject_ = {.name = "replaceObjectAtIndex:withObject:", .hash = 0x2DC179E6};
+static const tuzo_SEL __tuzo_sel_exchangeObjectAtIndex_withObjectAtIndex_ = {.name = "exchangeObjectAtIndex:withObjectAtIndex:", .hash = 0xDC87C2E8};
+static const tuzo_SEL __tuzo_sel_setObject_atIndex_ = {.name = "setObject:atIndex:", .hash = 0x4E0B11B9};
+static const tuzo_SEL __tuzo_sel_filterUsingPredicate_ = {.name = "filterUsingPredicate:", .hash = 0x87788090};
+static const tuzo_SEL __tuzo_sel_sortUsingComparator_ = {.name = "sortUsingComparator:", .hash = 0xD71326E3};
+static const tuzo_SEL __tuzo_sel_sortUsingDescriptors_ = {.name = "sortUsingDescriptors:", .hash = 0x7609BE8B};
+static const tuzo_SEL __tuzo_sel_dictionary = {.name = "dictionary", .hash = 0xB7BA8535};
+static const tuzo_SEL __tuzo_sel_dictionaryWithObject_forKey_ = {.name = "dictionaryWithObject:forKey:", .hash = 0xB1C7C528};
+static const tuzo_SEL __tuzo_sel_dictionaryWithObjects_forKeys_count_ = {.name = "dictionaryWithObjects:forKeys:count:", .hash = 0x38286513};
+static const tuzo_SEL __tuzo_sel_objectForKey_ = {.name = "objectForKey:", .hash = 0x912976CE};
+static const tuzo_SEL __tuzo_sel_allKeys = {.name = "allKeys", .hash = 0x7DD03990};
+static const tuzo_SEL __tuzo_sel_allValues = {.name = "allValues", .hash = 0x7571604A};
+static const tuzo_SEL __tuzo_sel_dictionaryWithCapacity_ = {.name = "dictionaryWithCapacity:", .hash = 0x3CF6A8FD};
+static const tuzo_SEL __tuzo_sel_initWithDictionary_ = {.name = "initWithDictionary:", .hash = 0x72F8F4EB};
+static const tuzo_SEL __tuzo_sel_setObject_forKey_ = {.name = "setObject:forKey:", .hash = 0x5F7A0A0A};
+static const tuzo_SEL __tuzo_sel_addEntriesFromDictionary_ = {.name = "addEntriesFromDictionary:", .hash = 0x5E3F1446};
+static const tuzo_SEL __tuzo_sel_removeObjectForKey_ = {.name = "removeObjectForKey:", .hash = 0xFDD20156};
+static const tuzo_SEL __tuzo_sel_set = {.name = "set", .hash = 0xC6270703};
+static const tuzo_SEL __tuzo_sel_setWithObject_ = {.name = "setWithObject:", .hash = 0xBBC6E80E};
+static const tuzo_SEL __tuzo_sel_setWithObjects_count_ = {.name = "setWithObjects:count:", .hash = 0x95BBB3BE};
+static const tuzo_SEL __tuzo_sel_setWithArray_ = {.name = "setWithArray:", .hash = 0xF9B3EAAE};
+static const tuzo_SEL __tuzo_sel_anyObject = {.name = "anyObject", .hash = 0x35E79542};
+static const tuzo_SEL __tuzo_sel_allObjects = {.name = "allObjects", .hash = 0x1D7E37A0};
+static const tuzo_SEL __tuzo_sel__grow = {.name = "_grow", .hash = 0x65D422F1};
+static const tuzo_SEL __tuzo_sel_setWithCapacity_ = {.name = "setWithCapacity:", .hash = 0x151BD9DF};
+static const tuzo_SEL __tuzo_sel_initWithSet_ = {.name = "initWithSet:", .hash = 0xBFC09709};
+static const tuzo_SEL __tuzo_sel_orderedSet = {.name = "orderedSet", .hash = 0x627ED84E};
+static const tuzo_SEL __tuzo_sel_orderedSetWithObject_ = {.name = "orderedSetWithObject:", .hash = 0x1725E641};
+static const tuzo_SEL __tuzo_sel_orderedSetWithArray_ = {.name = "orderedSetWithArray:", .hash = 0xFA6AB643};
+static const tuzo_SEL __tuzo_sel_orderedSetWithOrderedSet_ = {.name = "orderedSetWithOrderedSet:", .hash = 0xA298F131};
+static const tuzo_SEL __tuzo_sel_exchangeObjectsAtIndexes_and_ = {.name = "exchangeObjectsAtIndexes:and:", .hash = 0x87E2A74E};
+static const tuzo_SEL __tuzo_sel_alphanumericCharacterSet = {.name = "alphanumericCharacterSet", .hash = 0x7D11BAA7};
+static const tuzo_SEL __tuzo_sel_letterCharacterSet = {.name = "letterCharacterSet", .hash = 0x0C514768};
+static const tuzo_SEL __tuzo_sel_decimalDigitCharacterSet = {.name = "decimalDigitCharacterSet", .hash = 0x1F5AEC0C};
+static const tuzo_SEL __tuzo_sel_whitespaceCharacterSet = {.name = "whitespaceCharacterSet", .hash = 0xB72D78A5};
+static const tuzo_SEL __tuzo_sel_whitespaceAndNewlineCharacterSet = {.name = "whitespaceAndNewlineCharacterSet", .hash = 0x147F0A36};
+static const tuzo_SEL __tuzo_sel_characterSetWithCharactersInString_ = {.name = "characterSetWithCharactersInString:", .hash = 0xE7D1D3F4};
+static const tuzo_SEL __tuzo_sel_characterSetWithRange_ = {.name = "characterSetWithRange:", .hash = 0xCD9DE715};
+static const tuzo_SEL __tuzo_sel_characterIsMember_ = {.name = "characterIsMember:", .hash = 0xD52AE770};
+static const tuzo_SEL __tuzo_sel_np_addRange_ = {.name = "np_addRange:", .hash = 0x7063FC6A};
+static const tuzo_SEL __tuzo_sel_np_removeRange_ = {.name = "np_removeRange:", .hash = 0xD9E9F4D9};
+static const tuzo_SEL __tuzo_sel_characterSet = {.name = "characterSet", .hash = 0xCA6ED920};
+static const tuzo_SEL __tuzo_sel_addCharactersInRange_ = {.name = "addCharactersInRange:", .hash = 0xE234C822};
+static const tuzo_SEL __tuzo_sel_removeCharactersInRange_ = {.name = "removeCharactersInRange:", .hash = 0xEABDE0AF};
+static const tuzo_SEL __tuzo_sel_addCharactersInString_ = {.name = "addCharactersInString:", .hash = 0x5BDE0B28};
+static const tuzo_SEL __tuzo_sel_removeCharactersInString_ = {.name = "removeCharactersInString:", .hash = 0x90E6CD13};
+static const tuzo_SEL __tuzo_sel_invert = {.name = "invert", .hash = 0x316C9FA1};
+static const tuzo_SEL __tuzo_sel_scannerWithString_ = {.name = "scannerWithString:", .hash = 0x2F96CADA};
+static const tuzo_SEL __tuzo_sel_np_skip = {.name = "np_skip", .hash = 0x7D1DA3DB};
+static const tuzo_SEL __tuzo_sel_np_scanNumber_dbl_ = {.name = "np_scanNumber:dbl:", .hash = 0x5BDB6106};
+static const tuzo_SEL __tuzo_sel_string = {.name = "string", .hash = 0x17C16538};
+static const tuzo_SEL __tuzo_sel_scanLocation = {.name = "scanLocation", .hash = 0xDFEDF9BF};
+static const tuzo_SEL __tuzo_sel_setScanLocation_ = {.name = "setScanLocation:", .hash = 0x2FA216A1};
+static const tuzo_SEL __tuzo_sel_setCharactersToBeSkipped_ = {.name = "setCharactersToBeSkipped:", .hash = 0x957D0889};
+static const tuzo_SEL __tuzo_sel_isAtEnd = {.name = "isAtEnd", .hash = 0xAFDCCC9D};
+static const tuzo_SEL __tuzo_sel_scanInt_ = {.name = "scanInt:", .hash = 0x3DF40DE9};
+static const tuzo_SEL __tuzo_sel_scanLongLong_ = {.name = "scanLongLong:", .hash = 0x8E98A96E};
+static const tuzo_SEL __tuzo_sel_scanDouble_ = {.name = "scanDouble:", .hash = 0x01B5B2DD};
+static const tuzo_SEL __tuzo_sel_scanCharactersFromSet_intoString_ = {.name = "scanCharactersFromSet:intoString:", .hash = 0x4EBCC085};
+static const tuzo_SEL __tuzo_sel_scanUpToCharactersFromSet_intoString_ = {.name = "scanUpToCharactersFromSet:intoString:", .hash = 0x7CEEF791};
+static const tuzo_SEL __tuzo_sel_scanUpToString_intoString_ = {.name = "scanUpToString:intoString:", .hash = 0x8F04115C};
+static const tuzo_SEL __tuzo_sel_scanString_intoString_ = {.name = "scanString:intoString:", .hash = 0xE7F037F8};
+static const tuzo_SEL __tuzo_sel_numberWithInt_ = {.name = "numberWithInt:", .hash = 0x3D0BF1B9};
+static const tuzo_SEL __tuzo_sel_numberWithLongLong_ = {.name = "numberWithLongLong:", .hash = 0x2F03903E};
+static const tuzo_SEL __tuzo_sel_numberWithDouble_ = {.name = "numberWithDouble:", .hash = 0x3078850D};
+static const tuzo_SEL __tuzo_sel_numberWithBool_ = {.name = "numberWithBool:", .hash = 0x95A0EF56};
+static const tuzo_SEL __tuzo_sel_numberWithChar_ = {.name = "numberWithChar:", .hash = 0xC8E5273A};
+static const tuzo_SEL __tuzo_sel_initWithLongLong_ = {.name = "initWithLongLong:", .hash = 0x2876E1CB};
+static const tuzo_SEL __tuzo_sel_initWithDouble_ = {.name = "initWithDouble:", .hash = 0xF2F662D4};
+static const tuzo_SEL __tuzo_sel_initWithBool_ = {.name = "initWithBool:", .hash = 0xC668AD5F};
+static const tuzo_SEL __tuzo_sel_intValue = {.name = "intValue", .hash = 0xAFC82C3F};
+static const tuzo_SEL __tuzo_sel_longLongValue = {.name = "longLongValue", .hash = 0x561578D2};
+static const tuzo_SEL __tuzo_sel_doubleValue = {.name = "doubleValue", .hash = 0x4743A899};
+static const tuzo_SEL __tuzo_sel_boolValue = {.name = "boolValue", .hash = 0x38CF73A2};
+static const tuzo_SEL __tuzo_sel_charValue = {.name = "charValue", .hash = 0x15065342};
+static const tuzo_SEL __tuzo_sel_isEqualToNumber_ = {.name = "isEqualToNumber:", .hash = 0xD5DDB9A7};
+static const tuzo_SEL __tuzo_sel_URLWithString_ = {.name = "URLWithString:", .hash = 0xF5BD234B};
+static const tuzo_SEL __tuzo_sel_scheme = {.name = "scheme", .hash = 0x567D0982};
+static const tuzo_SEL __tuzo_sel_host = {.name = "host", .hash = 0xAFFEA56F};
+static const tuzo_SEL __tuzo_sel_port = {.name = "port", .hash = 0x7BE412A6};
+static const tuzo_SEL __tuzo_sel_path = {.name = "path", .hash = 0x84874D36};
+static const tuzo_SEL __tuzo_sel_query = {.name = "query", .hash = 0xF8CE75E3};
+static const tuzo_SEL __tuzo_sel_fragment = {.name = "fragment", .hash = 0xFC8185DD};
+static const tuzo_SEL __tuzo_sel_absoluteString = {.name = "absoluteString", .hash = 0x924F003D};
+static const tuzo_SEL __tuzo_sel_null = {.name = "null", .hash = 0x77074BA4};
+static const tuzo_SEL __tuzo_sel_JSONObjectWithData_ = {.name = "JSONObjectWithData:", .hash = 0xE9FD9046};
+static const tuzo_SEL __tuzo_sel_JSONObjectWithString_ = {.name = "JSONObjectWithString:", .hash = 0xBE2C0299};
+static const tuzo_SEL __tuzo_sel_stringWithJSONObject_ = {.name = "stringWithJSONObject:", .hash = 0xCB01F019};
+static const tuzo_SEL __tuzo_sel_sortDescriptorWithKey_ascending_ = {.name = "sortDescriptorWithKey:ascending:", .hash = 0x7F38FB2F};
+static const tuzo_SEL __tuzo_sel_sortDescriptorWithKey_ascending_comparator_ = {.name = "sortDescriptorWithKey:ascending:comparator:", .hash = 0xEF761177};
+static const tuzo_SEL __tuzo_sel_initWithKey_ascending_comparator_ = {.name = "initWithKey:ascending:comparator:", .hash = 0xBC47A7EA};
+static const tuzo_SEL __tuzo_sel_key = {.name = "key", .hash = 0x6815C86C};
+static const tuzo_SEL __tuzo_sel_ascending = {.name = "ascending", .hash = 0xA0BF18A1};
+static const tuzo_SEL __tuzo_sel_compareObject_toObject_ = {.name = "compareObject:toObject:", .hash = 0xCC941DDD};
+static const tuzo_SEL __tuzo_sel_reversedSortDescriptor = {.name = "reversedSortDescriptor", .hash = 0x4F9CF66A};
+static const tuzo_SEL __tuzo_sel_expressionForConstantValue_ = {.name = "expressionForConstantValue:", .hash = 0xD4010357};
+static const tuzo_SEL __tuzo_sel_expressionForEvaluatedObject = {.name = "expressionForEvaluatedObject", .hash = 0x16F30340};
+static const tuzo_SEL __tuzo_sel_expressionForVariable_ = {.name = "expressionForVariable:", .hash = 0xCFC43260};
+static const tuzo_SEL __tuzo_sel_expressionForKeyPath_ = {.name = "expressionForKeyPath:", .hash = 0x71D71374};
+static const tuzo_SEL __tuzo_sel_expressionType = {.name = "expressionType", .hash = 0x0DD1D153};
+static const tuzo_SEL __tuzo_sel_constantValue = {.name = "constantValue", .hash = 0x0EF7230A};
+static const tuzo_SEL __tuzo_sel_keyPath = {.name = "keyPath", .hash = 0x49786A6B};
+static const tuzo_SEL __tuzo_sel_variable = {.name = "variable", .hash = 0x19385305};
+static const tuzo_SEL __tuzo_sel_expressionValueWithObject_context_ = {.name = "expressionValueWithObject:context:", .hash = 0x8892536C};
+static const tuzo_SEL __tuzo_sel_errorWithCode_domain_ = {.name = "errorWithCode:domain:", .hash = 0x4FF09B7C};
+static const tuzo_SEL __tuzo_sel_errorWithCode_domain_userInfo_ = {.name = "errorWithCode:domain:userInfo:", .hash = 0x083BB923};
+static const tuzo_SEL __tuzo_sel_initWithCode_domain_userInfo_ = {.name = "initWithCode:domain:userInfo:", .hash = 0x372FE305};
+static const tuzo_SEL __tuzo_sel_parseErrorWithMessage_ = {.name = "parseErrorWithMessage:", .hash = 0x9732AB2D};
+static const tuzo_SEL __tuzo_sel_fileIOErrorWithMessage_ = {.name = "fileIOErrorWithMessage:", .hash = 0x417F1FC0};
+static const tuzo_SEL __tuzo_sel_code = {.name = "code", .hash = 0xF9316CF4};
+static const tuzo_SEL __tuzo_sel_domain = {.name = "domain", .hash = 0xE79397F1};
+static const tuzo_SEL __tuzo_sel_userInfo = {.name = "userInfo", .hash = 0xBB761ACA};
+static const tuzo_SEL __tuzo_sel_localizedDescription = {.name = "localizedDescription", .hash = 0xDCC8AA8C};
+static const tuzo_SEL __tuzo_sel_valueWithLongLong_ = {.name = "valueWithLongLong:", .hash = 0x9E04EA0C};
+static const tuzo_SEL __tuzo_sel_valueWithDouble_ = {.name = "valueWithDouble:", .hash = 0xCCF36413};
+static const tuzo_SEL __tuzo_sel_valueWithPointer_ = {.name = "valueWithPointer:", .hash = 0x8AE5817F};
+static const tuzo_SEL __tuzo_sel_valueWithRange_ = {.name = "valueWithRange:", .hash = 0x6C0EFFBB};
+static const tuzo_SEL __tuzo_sel_pointerValue = {.name = "pointerValue", .hash = 0x4A2A8033};
+static const tuzo_SEL __tuzo_sel_rangeValue = {.name = "rangeValue", .hash = 0xF6DB77DB};
+static const tuzo_SEL __tuzo_sel_date = {.name = "date", .hash = 0xD472DC59};
+static const tuzo_SEL __tuzo_sel_dateWithTimeIntervalSince1970_ = {.name = "dateWithTimeIntervalSince1970:", .hash = 0xE220DBA6};
+static const tuzo_SEL __tuzo_sel_initWithTimeIntervalSince1970_ = {.name = "initWithTimeIntervalSince1970:", .hash = 0x699836EC};
+static const tuzo_SEL __tuzo_sel_timeIntervalSince1970 = {.name = "timeIntervalSince1970", .hash = 0xE007CA20};
+static const tuzo_SEL __tuzo_sel_timeIntervalSinceDate_ = {.name = "timeIntervalSinceDate:", .hash = 0xDD5BAC91};
+static const tuzo_SEL __tuzo_sel_isEqualToDate_ = {.name = "isEqualToDate:", .hash = 0x2F49A32C};
+static const tuzo_SEL __tuzo_sel_data = {.name = "data", .hash = 0xD872E2A5};
+static const tuzo_SEL __tuzo_sel_dataWithBytes_length_ = {.name = "dataWithBytes:length:", .hash = 0x10FF2110};
+static const tuzo_SEL __tuzo_sel_dataWithContentsOfFile_ = {.name = "dataWithContentsOfFile:", .hash = 0xEA1184F2};
+static const tuzo_SEL __tuzo_sel_dataWithContentsOfFile_error_ = {.name = "dataWithContentsOfFile:error:", .hash = 0xD1875A8A};
+static const tuzo_SEL __tuzo_sel_writeToFile_atomically_ = {.name = "writeToFile:atomically:", .hash = 0xF0EFF9E2};
+static const tuzo_SEL __tuzo_sel_initWithBytes_length_ = {.name = "initWithBytes:length:", .hash = 0x7C7FAA1E};
+static const tuzo_SEL __tuzo_sel_bytes = {.name = "bytes", .hash = 0x65B1D004};
+static const tuzo_SEL __tuzo_sel_byteAtIndex_ = {.name = "byteAtIndex:", .hash = 0xA0190D6C};
+static const tuzo_SEL __tuzo_sel_subdataWithRange_ = {.name = "subdataWithRange:", .hash = 0xFD130234};
+static const tuzo_SEL __tuzo_sel_dataWithCapacity_ = {.name = "dataWithCapacity:", .hash = 0x6255C90D};
+static const tuzo_SEL __tuzo_sel_mutableBytes = {.name = "mutableBytes", .hash = 0x94973C40};
+static const tuzo_SEL __tuzo_sel_appendBytes_length_ = {.name = "appendBytes:length:", .hash = 0x92FBC698};
+static const tuzo_SEL __tuzo_sel_appendData_ = {.name = "appendData:", .hash = 0x5EC56C11};
+static const tuzo_SEL __tuzo_sel_replaceBytesInRange_withBytes_length_ = {.name = "replaceBytesInRange:withBytes:length:", .hash = 0xE95E3A7F};
+static const tuzo_SEL __tuzo_sel_deleteBytesInRange_ = {.name = "deleteBytesInRange:", .hash = 0x7CAEEB57};
+static const tuzo_SEL __tuzo_sel_setData_ = {.name = "setData:", .hash = 0xF2F38963};
+static const tuzo_SEL __tuzo_sel_setLength_ = {.name = "setLength:", .hash = 0x787980C3};
+static const tuzo_SEL __tuzo_sel_enumeratorWithArray_ = {.name = "enumeratorWithArray:", .hash = 0x13AB491A};
+static const tuzo_SEL __tuzo_sel_keyEnumeratorWithDictionary_ = {.name = "keyEnumeratorWithDictionary:", .hash = 0x4AEE96FC};
+static const tuzo_SEL __tuzo_sel_objectEnumeratorWithDictionary_ = {.name = "objectEnumeratorWithDictionary:", .hash = 0x795EC346};
+static const tuzo_SEL __tuzo_sel_objectEnumeratorWithSet_ = {.name = "objectEnumeratorWithSet:", .hash = 0x9CA756D2};
+static const tuzo_SEL __tuzo_sel_nextObject = {.name = "nextObject", .hash = 0xE6DE415F};
+static const tuzo_SEL __tuzo_sel_processInfo = {.name = "processInfo", .hash = 0x3FAB2EE2};
+static const tuzo_SEL __tuzo_sel_processIdentifier = {.name = "processIdentifier", .hash = 0x942F51B9};
+static const tuzo_SEL __tuzo_sel_arguments = {.name = "arguments", .hash = 0x2951C89F};
+static const tuzo_SEL __tuzo_sel_environment = {.name = "environment", .hash = 0x3FEE2BFA};
+static const tuzo_SEL __tuzo_sel_environmentVariable_ = {.name = "environmentVariable:", .hash = 0x2A9E71CC};
+static const tuzo_SEL __tuzo_sel_setEnvironmentVariable_value_ = {.name = "setEnvironmentVariable:value:", .hash = 0x7530B28B};
+static const tuzo_SEL __tuzo_sel_unsetEnvironmentVariable_ = {.name = "unsetEnvironmentVariable:", .hash = 0xB4D51F13};
+static const tuzo_SEL __tuzo_sel_hostName = {.name = "hostName", .hash = 0xD78AAB4C};
+static const tuzo_SEL __tuzo_sel_userName = {.name = "userName", .hash = 0xE7CF7E99};
+static const tuzo_SEL __tuzo_sel_operatingSystem = {.name = "operatingSystem", .hash = 0x9ED92409};
+static const tuzo_SEL __tuzo_sel_machine = {.name = "machine", .hash = 0xE103566E};
+static const tuzo_SEL __tuzo_sel_globallyUniqueString = {.name = "globallyUniqueString", .hash = 0x04A058DF};
+static const tuzo_SEL __tuzo_sel_operatingSystemVersion = {.name = "operatingSystemVersion", .hash = 0x645C7373};
+static const tuzo_SEL __tuzo_sel_isOperatingSystemAtLeastVersion_ = {.name = "isOperatingSystemAtLeastVersion:", .hash = 0x44FD7E27};
+static const tuzo_SEL __tuzo_sel_operatingSystemVersionString = {.name = "operatingSystemVersionString", .hash = 0x4CD41876};
+static const tuzo_SEL __tuzo_sel_fileManager = {.name = "fileManager", .hash = 0xD93490B2};
+static const tuzo_SEL __tuzo_sel_fileExistsAtPath_ = {.name = "fileExistsAtPath:", .hash = 0x8D434ED5};
+static const tuzo_SEL __tuzo_sel_isDirectoryAtPath_ = {.name = "isDirectoryAtPath:", .hash = 0x87A9F2AC};
+static const tuzo_SEL __tuzo_sel_isReadableAtPath_ = {.name = "isReadableAtPath:", .hash = 0x685F43BF};
+static const tuzo_SEL __tuzo_sel_isWritableAtPath_ = {.name = "isWritableAtPath:", .hash = 0xD9AA3053};
+static const tuzo_SEL __tuzo_sel_createDirectoryAtPath_ = {.name = "createDirectoryAtPath:", .hash = 0x04862404};
+static const tuzo_SEL __tuzo_sel_createDirectoryAtPath_withIntermediateDirectories_ = {.name = "createDirectoryAtPath:withIntermediateDirectories:", .hash = 0x2980E0BE};
+static const tuzo_SEL __tuzo_sel_removeItemAtPath_ = {.name = "removeItemAtPath:", .hash = 0x30C62E82};
+static const tuzo_SEL __tuzo_sel_copyItemAtPath_toPath_ = {.name = "copyItemAtPath:toPath:", .hash = 0x5A06D473};
+static const tuzo_SEL __tuzo_sel_moveItemAtPath_toPath_ = {.name = "moveItemAtPath:toPath:", .hash = 0xB9548FA3};
+static const tuzo_SEL __tuzo_sel_currentDirectoryPath = {.name = "currentDirectoryPath", .hash = 0xB106F9C2};
+static const tuzo_SEL __tuzo_sel_changeCurrentDirectoryAtPath_ = {.name = "changeCurrentDirectoryAtPath:", .hash = 0x86C859A3};
+static const tuzo_SEL __tuzo_sel_contentsOfDirectoryAtPath_ = {.name = "contentsOfDirectoryAtPath:", .hash = 0x53E0B857};
+static const tuzo_SEL __tuzo_sel_contentsAtPath_ = {.name = "contentsAtPath:", .hash = 0x6B003445};
+static const tuzo_SEL __tuzo_sel_createFileAtPath_contents_ = {.name = "createFileAtPath:contents:", .hash = 0xF57B55D3};
+static const tuzo_SEL __tuzo_sel_notificationWithName_object_ = {.name = "notificationWithName:object:", .hash = 0x5C3396D4};
+static const tuzo_SEL __tuzo_sel_notificationWithName_object_userInfo_ = {.name = "notificationWithName:object:userInfo:", .hash = 0x5EB2B62B};
+static const tuzo_SEL __tuzo_sel_initWithName_object_userInfo_ = {.name = "initWithName:object:userInfo:", .hash = 0xCD6FE260};
+static const tuzo_SEL __tuzo_sel_name = {.name = "name", .hash = 0x8D39BDE6};
+static const tuzo_SEL __tuzo_sel_object = {.name = "object", .hash = 0xB8C60CBA};
+static const tuzo_SEL __tuzo_sel_defaultCenter = {.name = "defaultCenter", .hash = 0xF54062D3};
+static const tuzo_SEL __tuzo_sel_addObserver_forName_object_usingBlock_ = {.name = "addObserver:forName:object:usingBlock:", .hash = 0xD82B754E};
+static const tuzo_SEL __tuzo_sel_removeObserver_ = {.name = "removeObserver:", .hash = 0x8306579F};
+static const tuzo_SEL __tuzo_sel_removeObserver_forName_ = {.name = "removeObserver:forName:", .hash = 0xEC4E8211};
+static const tuzo_SEL __tuzo_sel_postNotificationName_object_ = {.name = "postNotificationName:object:", .hash = 0x9DD477B6};
+static const tuzo_SEL __tuzo_sel_postNotificationName_object_userInfo_ = {.name = "postNotificationName:object:userInfo:", .hash = 0x2C6BE931};
+static const tuzo_SEL __tuzo_sel_postNotification_ = {.name = "postNotification:", .hash = 0x99ABFDE6};
+static const tuzo_SEL __tuzo_sel_observerCount = {.name = "observerCount", .hash = 0x97CBED8E};
+static const tuzo_SEL __tuzo_sel_countedSet = {.name = "countedSet", .hash = 0x504EBC83};
+static const tuzo_SEL __tuzo_sel_countedSetWithArray_ = {.name = "countedSetWithArray:", .hash = 0x18290C2E};
+static const tuzo_SEL __tuzo_sel_countForObject_ = {.name = "countForObject:", .hash = 0x362B676E};
+static const tuzo_SEL __tuzo_sel_cache = {.name = "cache", .hash = 0x265DAFE5};
+static const tuzo_SEL __tuzo_sel_initWithCountLimit_ = {.name = "initWithCountLimit:", .hash = 0xC0377C99};
+static const tuzo_SEL __tuzo_sel_setCountLimit_ = {.name = "setCountLimit:", .hash = 0x9AC7A8A1};
+static const tuzo_SEL __tuzo_sel_countLimit = {.name = "countLimit", .hash = 0x9044A3C7};
+static const tuzo_SEL __tuzo_sel_setTotalCostLimit_ = {.name = "setTotalCostLimit:", .hash = 0xAC766809};
+static const tuzo_SEL __tuzo_sel_totalCostLimit = {.name = "totalCostLimit", .hash = 0x1A29DCC3};
+static const tuzo_SEL __tuzo_sel_setObject_forKey_cost_ = {.name = "setObject:forKey:cost:", .hash = 0x339B7253};
+static const tuzo_SEL __tuzo_sel_timerWithTimeInterval_repeats_block_ = {.name = "timerWithTimeInterval:repeats:block:", .hash = 0xDA40F99B};
+static const tuzo_SEL __tuzo_sel_scheduledTimerWithTimeInterval_repeats_block_ = {.name = "scheduledTimerWithTimeInterval:repeats:block:", .hash = 0x11E29CE2};
+static const tuzo_SEL __tuzo_sel_fire = {.name = "fire", .hash = 0x8EAB16D9};
+static const tuzo_SEL __tuzo_sel_invalidate = {.name = "invalidate", .hash = 0x9DEFBF10};
+static const tuzo_SEL __tuzo_sel_isValid = {.name = "isValid", .hash = 0xE48F1E21};
+static const tuzo_SEL __tuzo_sel_timeInterval = {.name = "timeInterval", .hash = 0xF41943E5};
+static const tuzo_SEL __tuzo_sel_setTolerance_ = {.name = "setTolerance:", .hash = 0x440CE040};
+static const tuzo_SEL __tuzo_sel_tolerance = {.name = "tolerance", .hash = 0xAB12F528};
+static const tuzo_SEL __tuzo_sel_mainRunLoop = {.name = "mainRunLoop", .hash = 0x40D2F333};
+static const tuzo_SEL __tuzo_sel_run = {.name = "run", .hash = 0x2ACD4ECA};
+static const tuzo_SEL __tuzo_sel_poll = {.name = "poll", .hash = 0x6FD68838};
+static const tuzo_SEL __tuzo_sel_performBlock_ = {.name = "performBlock:", .hash = 0x64B77587};
+static const tuzo_SEL __tuzo_sel_pendingCount = {.name = "pendingCount", .hash = 0x0B6CB7A3};
+static const tuzo_SEL __tuzo_sel_UUID = {.name = "UUID", .hash = 0x257B8832};
+static const tuzo_SEL __tuzo_sel_initWithUUIDString_ = {.name = "initWithUUIDString:", .hash = 0x1D7FC661};
+static const tuzo_SEL __tuzo_sel_UUIDString = {.name = "UUIDString", .hash = 0x9AC8DEEB};
+static const tuzo_SEL __tuzo_sel_indexSet = {.name = "indexSet", .hash = 0xE8E5F9B9};
+static const tuzo_SEL __tuzo_sel_indexSetWithIndex_ = {.name = "indexSetWithIndex:", .hash = 0xFDDAFA2B};
+static const tuzo_SEL __tuzo_sel_indexSetWithIndexesInRange_ = {.name = "indexSetWithIndexesInRange:", .hash = 0xA8391E0D};
+static const tuzo_SEL __tuzo_sel_containsIndex_ = {.name = "containsIndex:", .hash = 0x88E1B8EA};
+static const tuzo_SEL __tuzo_sel_firstIndex = {.name = "firstIndex", .hash = 0x3FCAF397};
+static const tuzo_SEL __tuzo_sel_lastIndex = {.name = "lastIndex", .hash = 0x43994EEF};
+static const tuzo_SEL __tuzo_sel_intersectsIndexesInRange_ = {.name = "intersectsIndexesInRange:", .hash = 0xC324B3E7};
+static const tuzo_SEL __tuzo_sel_enumerateUsingBlock_ = {.name = "enumerateUsingBlock:", .hash = 0xC08B5A26};
+static const tuzo_SEL __tuzo_sel_addIndex_ = {.name = "addIndex:", .hash = 0xC54F1D9E};
+static const tuzo_SEL __tuzo_sel_addIndexesInRange_ = {.name = "addIndexesInRange:", .hash = 0xFECB81CE};
+static const tuzo_SEL __tuzo_sel_removeIndex_ = {.name = "removeIndex:", .hash = 0x5701B51B};
+static const tuzo_SEL __tuzo_sel_removeIndexesInRange_ = {.name = "removeIndexesInRange:", .hash = 0xF38D635D};
+static const tuzo_SEL __tuzo_sel_removeAllIndexes = {.name = "removeAllIndexes", .hash = 0x502EB04C};
+static const tuzo_SEL __tuzo_sel_zero = {.name = "zero", .hash = 0x8B6FE763};
+static const tuzo_SEL __tuzo_sel_one = {.name = "one", .hash = 0xBA2719EF};
+static const tuzo_SEL __tuzo_sel_notANumber = {.name = "notANumber", .hash = 0x80226EDC};
+static const tuzo_SEL __tuzo_sel_decimalNumberWithString_ = {.name = "decimalNumberWithString:", .hash = 0xFF789452};
+static const tuzo_SEL __tuzo_sel_decimalNumberWithInt_ = {.name = "decimalNumberWithInt:", .hash = 0x03204368};
+static const tuzo_SEL __tuzo_sel_decimalNumberWithLongLong_ = {.name = "decimalNumberWithLongLong:", .hash = 0x442B21D9};
+static const tuzo_SEL __tuzo_sel_decimalNumberWithDouble_ = {.name = "decimalNumberWithDouble:", .hash = 0xB1680C92};
+static const tuzo_SEL __tuzo_sel_isNotANumber = {.name = "isNotANumber", .hash = 0x800F14AC};
+static const tuzo_SEL __tuzo_sel_decimalNumberByAdding_ = {.name = "decimalNumberByAdding:", .hash = 0x2F6C0ED1};
+static const tuzo_SEL __tuzo_sel_decimalNumberBySubtracting_ = {.name = "decimalNumberBySubtracting:", .hash = 0x76F7EBE6};
+static const tuzo_SEL __tuzo_sel_decimalNumberByMultiplyingBy_ = {.name = "decimalNumberByMultiplyingBy:", .hash = 0x7DF487C1};
+static const tuzo_SEL __tuzo_sel_decimalNumberByDividingBy_ = {.name = "decimalNumberByDividingBy:", .hash = 0x067F5107};
+static const tuzo_SEL __tuzo_sel_decimalNumberByNegating = {.name = "decimalNumberByNegating", .hash = 0xE3A4E6D9};
+static const tuzo_SEL __tuzo_sel_decimalNumberByRaisingToPower_ = {.name = "decimalNumberByRaisingToPower:", .hash = 0xF24D0A03};
+static const tuzo_SEL __tuzo_sel_hasOverflowed = {.name = "hasOverflowed", .hash = 0x8603A3B8};
+static const tuzo_SEL __tuzo_sel_iso8601Formatter = {.name = "iso8601Formatter", .hash = 0x7D8E89D3};
+static const tuzo_SEL __tuzo_sel_dateOnlyFormatter = {.name = "dateOnlyFormatter", .hash = 0x7763EE2F};
+static const tuzo_SEL __tuzo_sel_timeOnlyFormatter = {.name = "timeOnlyFormatter", .hash = 0x416ABC58};
+static const tuzo_SEL __tuzo_sel_formatterWithPattern_ = {.name = "formatterWithPattern:", .hash = 0x148D8ABD};
+static const tuzo_SEL __tuzo_sel_setUTCOffsetMinutes_ = {.name = "setUTCOffsetMinutes:", .hash = 0xFB443991};
+static const tuzo_SEL __tuzo_sel_utcOffsetMinutes = {.name = "utcOffsetMinutes", .hash = 0xAD442D6F};
+static const tuzo_SEL __tuzo_sel_stringFromDate_ = {.name = "stringFromDate:", .hash = 0x923F8C32};
+static const tuzo_SEL __tuzo_sel_dateFromString_ = {.name = "dateFromString:", .hash = 0x2BA80C82};
+static const tuzo_SEL __tuzo_sel_components = {.name = "components", .hash = 0x1BF51169};
+static const tuzo_SEL __tuzo_sel_setYear_ = {.name = "setYear:", .hash = 0xF8A89374};
+static const tuzo_SEL __tuzo_sel_setMonth_ = {.name = "setMonth:", .hash = 0x2C258607};
+static const tuzo_SEL __tuzo_sel_setDay_ = {.name = "setDay:", .hash = 0x543EAEAF};
+static const tuzo_SEL __tuzo_sel_setHour_ = {.name = "setHour:", .hash = 0x4DB38E65};
+static const tuzo_SEL __tuzo_sel_setMinute_ = {.name = "setMinute:", .hash = 0x21822E33};
+static const tuzo_SEL __tuzo_sel_setSecond_ = {.name = "setSecond:", .hash = 0xDE39CEA3};
+static const tuzo_SEL __tuzo_sel_setWeekday_ = {.name = "setWeekday:", .hash = 0xEA95A5AF};
+static const tuzo_SEL __tuzo_sel_year = {.name = "year", .hash = 0xAE7F4D1C};
+static const tuzo_SEL __tuzo_sel_month = {.name = "month", .hash = 0xD67A0605};
+static const tuzo_SEL __tuzo_sel_day = {.name = "day", .hash = 0xE44F21FD};
+static const tuzo_SEL __tuzo_sel_hour = {.name = "hour", .hash = 0xB6032C0F};
+static const tuzo_SEL __tuzo_sel_minute = {.name = "minute", .hash = 0x38E70F69};
+static const tuzo_SEL __tuzo_sel_second = {.name = "second", .hash = 0xABF8D4DD};
+static const tuzo_SEL __tuzo_sel_weekday = {.name = "weekday", .hash = 0x04BAF0F5};
+static const tuzo_SEL __tuzo_sel_hasYear = {.name = "hasYear", .hash = 0x354873A6};
+static const tuzo_SEL __tuzo_sel_hasMonth = {.name = "hasMonth", .hash = 0x55FB6D27};
+static const tuzo_SEL __tuzo_sel_hasDay = {.name = "hasDay", .hash = 0x4304D4EF};
+static const tuzo_SEL __tuzo_sel_hasHour = {.name = "hasHour", .hash = 0x6D73FABD};
+static const tuzo_SEL __tuzo_sel_hasMinute = {.name = "hasMinute", .hash = 0xE24EBF7B};
+static const tuzo_SEL __tuzo_sel_hasSecond = {.name = "hasSecond", .hash = 0x87A0D32B};
+static const tuzo_SEL __tuzo_sel_hasWeekday = {.name = "hasWeekday", .hash = 0x7288FDEF};
+static const tuzo_SEL __tuzo_sel_currentCalendar = {.name = "currentCalendar", .hash = 0xB9C961BC};
+static const tuzo_SEL __tuzo_sel_calendarWithUTCOffsetMinutes_ = {.name = "calendarWithUTCOffsetMinutes:", .hash = 0xDCAD416D};
+static const tuzo_SEL __tuzo_sel_componentsFromDate_ = {.name = "componentsFromDate:", .hash = 0x04FE9BE5};
+static const tuzo_SEL __tuzo_sel_dateFromComponents_ = {.name = "dateFromComponents:", .hash = 0x56E5FB15};
+static const tuzo_SEL __tuzo_sel_dayOfWeekFromDate_ = {.name = "dayOfWeekFromDate:", .hash = 0x9332056E};
+static const tuzo_SEL __tuzo_sel_daysInMonth_year_ = {.name = "daysInMonth:year:", .hash = 0x74DB5ADA};
+static const tuzo_SEL __tuzo_sel_dateByAddingDays_toDate_ = {.name = "dateByAddingDays:toDate:", .hash = 0x2598C875};
+static const tuzo_SEL __tuzo_sel_regularExpressionWithPattern_ = {.name = "regularExpressionWithPattern:", .hash = 0xBCEAD471};
+static const tuzo_SEL __tuzo_sel_numberOfCaptureGroups = {.name = "numberOfCaptureGroups", .hash = 0x515AE7F5};
+static const tuzo_SEL __tuzo_sel_isMatchInString_ = {.name = "isMatchInString:", .hash = 0x2EE08F1A};
+static const tuzo_SEL __tuzo_sel_firstMatchLocationInString_ = {.name = "firstMatchLocationInString:", .hash = 0xCF651D7B};
+static const tuzo_SEL __tuzo_sel_firstMatchLengthInString_ = {.name = "firstMatchLengthInString:", .hash = 0x938262B2};
+static const tuzo_SEL __tuzo_sel_numberOfMatchesInString_ = {.name = "numberOfMatchesInString:", .hash = 0x4E1F55A6};
+static const tuzo_SEL __tuzo_sel_lock = {.name = "lock", .hash = 0xEF0D7842};
+static const tuzo_SEL __tuzo_sel_unlock = {.name = "unlock", .hash = 0x56661F55};
+static const tuzo_SEL __tuzo_sel_tryLock = {.name = "tryLock", .hash = 0xF72973C9};
+static const tuzo_SEL __tuzo_sel_isLocked = {.name = "isLocked", .hash = 0xB7702883};
+static const tuzo_SEL __tuzo_sel_initWithBlock_ = {.name = "initWithBlock:", .hash = 0xA7E14A0A};
+static const tuzo_SEL __tuzo_sel_start = {.name = "start", .hash = 0x652B04DF};
+static const tuzo_SEL __tuzo_sel_join = {.name = "join", .hash = 0xC922BC79};
+static const tuzo_SEL __tuzo_sel_startDetached = {.name = "startDetached", .hash = 0xD05AC971};
+static const tuzo_SEL __tuzo_sel_cancel = {.name = "cancel", .hash = 0x066E9C1B};
+static const tuzo_SEL __tuzo_sel_isCancelled = {.name = "isCancelled", .hash = 0xDAD9C6AC};
+static const tuzo_SEL __tuzo_sel_isStarted = {.name = "isStarted", .hash = 0x74510BAE};
+static const tuzo_SEL __tuzo_sel_isFinished = {.name = "isFinished", .hash = 0x2FD22473};
+static const tuzo_SEL __tuzo_sel_isExecuting = {.name = "isExecuting", .hash = 0x7FE7AA63};
+static const tuzo_SEL __tuzo_sel_detachNewThreadWithBlock_ = {.name = "detachNewThreadWithBlock:", .hash = 0xB5D4197D};
+static const tuzo_SEL __tuzo_sel_wait = {.name = "wait", .hash = 0x892E4CA0};
+static const tuzo_SEL __tuzo_sel_signal = {.name = "signal", .hash = 0xBD7BBA09};
+static const tuzo_SEL __tuzo_sel_broadcast = {.name = "broadcast", .hash = 0xE2D789D4};
+static const tuzo_SEL __tuzo_sel_mainQueue = {.name = "mainQueue", .hash = 0xB55E8E27};
+static const tuzo_SEL __tuzo_sel_queue = {.name = "queue", .hash = 0xF4DFB8B8};
+static const tuzo_SEL __tuzo_sel_setMaxConcurrentOperationCount_ = {.name = "setMaxConcurrentOperationCount:", .hash = 0x88B91CB8};
+static const tuzo_SEL __tuzo_sel_maxConcurrentOperationCount = {.name = "maxConcurrentOperationCount", .hash = 0xC486FDB8};
+static const tuzo_SEL __tuzo_sel_addOperationWithBlock_ = {.name = "addOperationWithBlock:", .hash = 0xB669AF54};
+static const tuzo_SEL __tuzo_sel_operationCount = {.name = "operationCount", .hash = 0xDDE6C355};
+static const tuzo_SEL __tuzo_sel_waitUntilAllOperationsAreFinished = {.name = "waitUntilAllOperationsAreFinished", .hash = 0x2B87F877};
+static const tuzo_SEL __tuzo_sel_cancelAllOperations = {.name = "cancelAllOperations", .hash = 0x755C3B80};
+static const tuzo_SEL __tuzo_sel_setSuspended_ = {.name = "setSuspended:", .hash = 0xE72F8E36};
+static const tuzo_SEL __tuzo_sel_isSuspended = {.name = "isSuspended", .hash = 0x680B0CF2};
+static const tuzo_SEL __tuzo_sel_isPaused = {.name = "isPaused", .hash = 0xBABFB09B};
+static const tuzo_SEL __tuzo_sel_attributedStringWithString_ = {.name = "attributedStringWithString:", .hash = 0xA9D9EAAD};
+static const tuzo_SEL __tuzo_sel_attributedStringWithString_attributes_ = {.name = "attributedStringWithString:attributes:", .hash = 0x018A3002};
+static const tuzo_SEL __tuzo_sel_initWithString_attributes_ = {.name = "initWithString:attributes:", .hash = 0x22A170F5};
+static const tuzo_SEL __tuzo_sel_runCount = {.name = "runCount", .hash = 0x201A3521};
+static const tuzo_SEL __tuzo_sel_attributes = {.name = "attributes", .hash = 0xE1FFDB94};
+static const tuzo_SEL __tuzo_sel_attributesAtIndex_ = {.name = "attributesAtIndex:", .hash = 0x31FA3A37};
+static const tuzo_SEL __tuzo_sel_effectiveRangeAtIndex_ = {.name = "effectiveRangeAtIndex:", .hash = 0x6088A92C};
+static const tuzo_SEL __tuzo_sel_effectiveRangeLengthAtIndex_ = {.name = "effectiveRangeLengthAtIndex:", .hash = 0xB1DE563C};
+static const tuzo_SEL __tuzo_sel_attribute_atIndex_ = {.name = "attribute:atIndex:", .hash = 0x9E4815DC};
+static const tuzo_SEL __tuzo_sel_isValidIndex_ = {.name = "isValidIndex:", .hash = 0x600025F7};
+static const tuzo_SEL __tuzo_sel_setAttributes_range_ = {.name = "setAttributes:range:", .hash = 0x721D8521};
+static const tuzo_SEL __tuzo_sel_addAttribute_value_range_ = {.name = "addAttribute:value:range:", .hash = 0x6BF2DD8E};
+static const tuzo_SEL __tuzo_sel_removeAttribute_range_ = {.name = "removeAttribute:range:", .hash = 0x3C7064B2};
+static const tuzo_SEL __tuzo_sel_archivedDataWithRootObject_ = {.name = "archivedDataWithRootObject:", .hash = 0xA19A4932};
+static const tuzo_SEL __tuzo_sel_encodeObject_forKey_ = {.name = "encodeObject:forKey:", .hash = 0x0D5C5B4E};
+static const tuzo_SEL __tuzo_sel_encodeInt_forKey_ = {.name = "encodeInt:forKey:", .hash = 0xDA7B61DA};
+static const tuzo_SEL __tuzo_sel_encodeDouble_forKey_ = {.name = "encodeDouble:forKey:", .hash = 0xA4A7D364};
+static const tuzo_SEL __tuzo_sel_encodeBool_forKey_ = {.name = "encodeBool:forKey:", .hash = 0x15B9231D};
+static const tuzo_SEL __tuzo_sel_finishEncoding = {.name = "finishEncoding", .hash = 0xFE8ECF63};
+static const tuzo_SEL __tuzo_sel_unarchiveObjectWithData_ = {.name = "unarchiveObjectWithData:", .hash = 0x419F5207};
+static const tuzo_SEL __tuzo_sel_initForReadingWithData_ = {.name = "initForReadingWithData:", .hash = 0x172CF19C};
+static const tuzo_SEL __tuzo_sel_decodeObjectForKey_ = {.name = "decodeObjectForKey:", .hash = 0x78DF2A80};
+static const tuzo_SEL __tuzo_sel_decodeIntForKey_ = {.name = "decodeIntForKey:", .hash = 0xAADF9204};
+static const tuzo_SEL __tuzo_sel_decodeDoubleForKey_ = {.name = "decodeDoubleForKey:", .hash = 0x31C6D966};
+static const tuzo_SEL __tuzo_sel_decodeBoolForKey_ = {.name = "decodeBoolForKey:", .hash = 0x507F0B5D};
+static const tuzo_SEL __tuzo_sel_containsValueForKey_ = {.name = "containsValueForKey:", .hash = 0x175A3753};
+static const tuzo_SEL __tuzo_sel_sharedSession = {.name = "sharedSession", .hash = 0xB77E5250};
+static const tuzo_SEL __tuzo_sel_setTimeoutSeconds_ = {.name = "setTimeoutSeconds:", .hash = 0x4DA61863};
+static const tuzo_SEL __tuzo_sel_timeoutSeconds = {.name = "timeoutSeconds", .hash = 0x1C1C7255};
+static const tuzo_SEL __tuzo_sel_dataWithContentsOfURL_ = {.name = "dataWithContentsOfURL:", .hash = 0xDA1D37FB};
+static const tuzo_SEL __tuzo_sel_stringWithContentsOfURL_ = {.name = "stringWithContentsOfURL:", .hash = 0xA3814FFA};
+static const tuzo_SEL __tuzo_sel_printMessage = {.name = "printMessage", .hash = 0xF578829F};
 
 /* --------- Section 4 · Type declarations & typedefs ---------- */
 #ifndef TUZO_ROOT_DEFINED
@@ -112,217 +538,1931 @@ struct NPObject {
 };
 typedef struct NPObject NPObject;
 #endif
+struct NPAttributedString;
+typedef struct NPAttributedString NPAttributedString;
+struct NPBigNumber;
+typedef struct NPBigNumber NPBigNumber;
+struct NPCache;
+typedef struct NPCache NPCache;
+struct NPCalendar;
+typedef struct NPCalendar NPCalendar;
+struct NPCharacterSet;
+typedef struct NPCharacterSet NPCharacterSet;
+struct NPCondition;
+typedef struct NPCondition NPCondition;
+struct NPData;
+typedef struct NPData NPData;
+struct NPDate;
+typedef struct NPDate NPDate;
+struct NPDateComponents;
+typedef struct NPDateComponents NPDateComponents;
+struct NPDateFormatter;
+typedef struct NPDateFormatter NPDateFormatter;
+struct NPDecimalNumber;
+typedef struct NPDecimalNumber NPDecimalNumber;
+struct NPDictionary;
+typedef struct NPDictionary NPDictionary;
+struct NPEnumerator;
+typedef struct NPEnumerator NPEnumerator;
+struct NPError;
+typedef struct NPError NPError;
+struct NPExpression;
+typedef struct NPExpression NPExpression;
+struct NPFileManager;
+typedef struct NPFileManager NPFileManager;
+struct NPIndexSet;
+typedef struct NPIndexSet NPIndexSet;
+struct NPJSONSerialization;
+typedef struct NPJSONSerialization NPJSONSerialization;
+struct NPKeyedArchiver;
+typedef struct NPKeyedArchiver NPKeyedArchiver;
+struct NPKeyedUnarchiver;
+typedef struct NPKeyedUnarchiver NPKeyedUnarchiver;
+struct NPLock;
+typedef struct NPLock NPLock;
+struct NPNotification;
+typedef struct NPNotification NPNotification;
+struct NPNotificationCenter;
+typedef struct NPNotificationCenter NPNotificationCenter;
+struct NPNull;
+typedef struct NPNull NPNull;
+struct NPNumber;
+typedef struct NPNumber NPNumber;
+struct MyClass;
+typedef struct MyClass MyClass;
+struct NPOperationQueue;
+typedef struct NPOperationQueue NPOperationQueue;
+struct NPPredicate;
+typedef struct NPPredicate NPPredicate;
+struct NPProcessInfo;
+typedef struct NPProcessInfo NPProcessInfo;
+struct NPRecursiveLock;
+typedef struct NPRecursiveLock NPRecursiveLock;
+struct NPRegularExpression;
+typedef struct NPRegularExpression NPRegularExpression;
+struct NPRunLoop;
+typedef struct NPRunLoop NPRunLoop;
+struct NPScanner;
+typedef struct NPScanner NPScanner;
+struct NPSet;
+typedef struct NPSet NPSet;
+struct NPSortDescriptor;
+typedef struct NPSortDescriptor NPSortDescriptor;
 struct NPString;
 typedef struct NPString NPString;
-struct Student__Person;
-typedef struct Student__Person Student__Person;
+struct NPThread;
+typedef struct NPThread NPThread;
+struct NPTimer;
+typedef struct NPTimer NPTimer;
+struct NPURL;
+typedef struct NPURL NPURL;
+struct NPURLSession;
+typedef struct NPURLSession NPURLSession;
+struct NPUUID;
+typedef struct NPUUID NPUUID;
+struct NPValue;
+typedef struct NPValue NPValue;
 struct NPArray;
 typedef struct NPArray NPArray;
+struct NPBigInteger;
+typedef struct NPBigInteger NPBigInteger;
 struct NPMutableArray;
 typedef struct NPMutableArray NPMutableArray;
-struct Student__Student;
-typedef struct Student__Student Student__Student;
+struct NPMutableAttributedString;
+typedef struct NPMutableAttributedString NPMutableAttributedString;
+struct NPMutableCharacterSet;
+typedef struct NPMutableCharacterSet NPMutableCharacterSet;
+struct NPMutableData;
+typedef struct NPMutableData NPMutableData;
+struct NPOrderedSet;
+typedef struct NPOrderedSet NPOrderedSet;
+struct NPMutableDictionary;
+typedef struct NPMutableDictionary NPMutableDictionary;
+struct NPMutableIndexSet;
+typedef struct NPMutableIndexSet NPMutableIndexSet;
+struct NPMutableSet;
+typedef struct NPMutableSet NPMutableSet;
 struct NPMutableString;
 typedef struct NPMutableString NPMutableString;
+struct NPCountedSet;
+typedef struct NPCountedSet NPCountedSet;
+struct NPMutableOrderedSet;
+typedef struct NPMutableOrderedSet NPMutableOrderedSet;
 
+enum  {
+    NPStringEncodingASCII = 1,
+    NPStringEncodingUTF8 = 4,
+    NPStringEncodingISOLatin1 = 5,
+    NPStringEncodingUnicode = 10,
+    NPStringEncodingUTF16 = 10,
+    NPStringEncodingUTF16BigEndian = 2415919360,
+    NPStringEncodingUTF16LittleEndian = 2483028224,
+    NPStringEncodingUTF32 = 2348810496,
+    NPStringEncodingUTF32BigEndian = 2550137088,
+    NPStringEncodingUTF32LittleEndian = 2617245952
+};
+enum NPExpressionType {
+    NPConstantValueExpressionType = 0,
+    NPEvaluatedObjectExpressionType = 1,
+    NPVariableExpressionType = 2,
+    NPKeyPathExpressionType = 3
+};
+typedef enum NPExpressionType NPExpressionType;
+
+typedef intptr_t NPInteger;
+typedef uint32_t NPStringEncoding;
 
 /* -------------- Section 5 · Struct definitions --------------- */
 typedef struct NPRange {
     size_t location;
     size_t length;
 } NPRange;
+typedef struct NPValueRange {
+    size_t location;
+    size_t length;
+} NPValueRange;
+typedef struct NPROperatingSystemVersion {
+    long majorVersion;
+    long minorVersion;
+    long patchVersion;
+} NPROperatingSystemVersion;
 /* -------------- Section 6 · Function prototypes -------------- */
-NPObject * tuzo_root_init(NPObject * self, SEL _cmd);
-void tuzo_root_dealloc(NPObject * self, SEL _cmd);
-void tuzo_root_release(NPObject * self, SEL _cmd);
-NPObject * tuzo_root_retain(NPObject * self, SEL _cmd);
-_Bool tuzo_root_isKindOf_(NPObject * self, SEL _cmd, NPClass * cls);
-NPObject * tuzo_root_description(NPObject * self, SEL _cmd);
-NPObject * NPObject_alloc(NPClass * self, SEL _cmd);
-NPObject * NPObject_new(NPClass * self, SEL _cmd);
-NPObject * NPObject_init(NPObject * self, SEL _cmd);
-void NPObject_dealloc(NPObject * self, SEL _cmd);
-void NPObject_release(NPObject * self, SEL _cmd);
-NPObject * NPObject_retain(NPObject * self, SEL _cmd);
-NPObject * NPObject_description(NPObject * self, SEL _cmd);
-NPString * NPString_stringWithUTF8String_(NPClass * self, SEL _cmd, const char * cstr);
-NPString * NPString_stringWithString_(NPClass * self, SEL _cmd, NPString * str);
-NPString * NPString_initWithUTF8String_(NPObject * self, SEL _cmd, const char * cstr);
-NPString * NPString_initWithString_(NPObject * self, SEL _cmd, NPString * str);
-size_t NPString_length(NPObject * self, SEL _cmd);
-const char * NPString_UTF8String(NPObject * self, SEL _cmd);
-char NPString_characterAtIndex_(NPObject * self, SEL _cmd, size_t index);
-int NPString_isEqualToString_(NPObject * self, SEL _cmd, NPString * other);
-int NPString_compare_(NPObject * self, SEL _cmd, NPString * other);
-int NPString_hasPrefix_(NPObject * self, SEL _cmd, NPString * prefix);
-int NPString_hasSuffix_(NPObject * self, SEL _cmd, NPString * suffix);
-NPRange NPString_rangeOfString_(NPObject * self, SEL _cmd, NPString * substring);
-NPString * NPString_substringFromIndex_(NPObject * self, SEL _cmd, size_t from);
-NPString * NPString_substringToIndex_(NPObject * self, SEL _cmd, size_t to);
-NPString * NPString_substringWithRange_(NPObject * self, SEL _cmd, NPRange range);
-NPString * NPString_stringByAppendingString_(NPObject * self, SEL _cmd, NPString * other);
-NPString * NPString_stringByAppendingUTF8String_(NPObject * self, SEL _cmd, const char * cstr);
-NPString * NPString_uppercaseString(NPObject * self, SEL _cmd);
-NPString * NPString_lowercaseString(NPObject * self, SEL _cmd);
-uint32_t NPString_hash(NPObject * self, SEL _cmd);
-NPString * NPString_description(NPObject * self, SEL _cmd);
-NPString * NPString_copy(NPObject * self, SEL _cmd);
-void NPString_dealloc(NPObject * self, SEL _cmd);
-NPMutableString * NPMutableString_stringWithUTF8String_(NPClass * self, SEL _cmd, const char * cstr);
-NPMutableString * NPMutableString_stringWithString_(NPClass * self, SEL _cmd, NPString * str);
-NPMutableString * NPMutableString_initWithUTF8String_(NPObject * self, SEL _cmd, const char * cstr);
-NPMutableString * NPMutableString_initWithString_(NPObject * self, SEL _cmd, NPString * str);
-void NPMutableString_appendString_(NPObject * self, SEL _cmd, NPString * str);
-void NPMutableString_appendUTF8String_(NPObject * self, SEL _cmd, const char * cstr);
-void NPMutableString_insertString_atIndex_(NPObject * self, SEL _cmd, NPString * str, size_t idx);
-void NPMutableString_deleteCharactersInRange_(NPObject * self, SEL _cmd, NPRange range);
-void NPMutableString_replaceCharactersInRange_withString_(NPObject * self, SEL _cmd, NPRange range, NPString * str);
-void NPMutableString_setString_(NPObject * self, SEL _cmd, NPString * str);
-NPObject * NPArray_arrayWithObjects_count_(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
-NPObject * NPArray_arrayWithObject_(NPClass * self, SEL _cmd, NPObject * obj);
-NPObject * NPArray_array(NPClass * self, SEL _cmd);
-size_t NPArray_count(NPObject * self, SEL _cmd);
-NPObject * NPArray_objectAtIndex_(NPObject * self, SEL _cmd, size_t index);
-NPObject * NPArray_firstObject(NPObject * self, SEL _cmd);
-NPObject * NPArray_lastObject(NPObject * self, SEL _cmd);
-_Bool NPArray_containsObject_(NPObject * self, SEL _cmd, NPObject * obj);
-size_t NPArray_indexOfObject_(NPObject * self, SEL _cmd, NPObject * obj);
-NPObject * NPArray_copy(NPObject * self, SEL _cmd);
-NPString * NPArray_description(NPObject * self, SEL _cmd);
-void NPArray_dealloc(NPObject * self, SEL _cmd);
-NPMutableArray * NPMutableArray_arrayWithCapacity_(NPClass * self, SEL _cmd, size_t capacity);
-NPMutableArray * NPMutableArray_array(NPClass * self, SEL _cmd);
-NPMutableArray * NPMutableArray_arrayWithObject_(NPClass * self, SEL _cmd, NPObject * obj);
-NPMutableArray * NPMutableArray_arrayWithObjects_count_(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
-NPMutableArray * NPMutableArray_init(NPObject * self, SEL _cmd);
-NPMutableArray * NPMutableArray_initWithCapacity_(NPObject * self, SEL _cmd, size_t capacity);
-NPMutableArray * NPMutableArray_initWithArray_(NPObject * self, SEL _cmd, NPArray * other);
-NPMutableArray * NPMutableArray_initWithObjects_count_(NPObject * self, SEL _cmd, NPObject * * objs, size_t n);
-void NPMutableArray_addObject_(NPObject * self, SEL _cmd, NPObject * obj);
-void NPMutableArray_addObjectsFromArray_(NPObject * self, SEL _cmd, NPArray * other);
-void NPMutableArray_insertObject_atIndex_(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
-void NPMutableArray_removeObjectAtIndex_(NPObject * self, SEL _cmd, size_t index);
-void NPMutableArray_removeLastObject(NPObject * self, SEL _cmd);
-void NPMutableArray_removeObject_(NPObject * self, SEL _cmd, NPObject * obj);
-void NPMutableArray_removeAllObjects(NPObject * self, SEL _cmd);
-void NPMutableArray_replaceObjectAtIndex_withObject_(NPObject * self, SEL _cmd, size_t index, NPObject * obj);
-void NPMutableArray_exchangeObjectAtIndex_withObjectAtIndex_(NPObject * self, SEL _cmd, size_t a, size_t b);
-void NPMutableArray_setObject_atIndex_(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
-void Student__Person_speak(NPObject * self, SEL _cmd);
-void Student__Student_talk(NPObject * self, SEL _cmd);
+NPObject * T_tuzo_root$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_tuzo_root$IM_dealloc$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_tuzo_root$IM_release$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_tuzo_root$IM_retain$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_tuzo_root$IM_isKindOf$A_1(NPObject * self, tuzo_SEL _cmd, NPClass * cls);
+tuzo_BOOL T_tuzo_root$IM_isKindOfClass$A_1(NPObject * self, tuzo_SEL _cmd, NPClass * cls);
+tuzo_BOOL T_tuzo_root$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPObject * T_tuzo_root$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPObject$CM_alloc$A_0(NPClass * self, tuzo_SEL _cmd);
+NPObject * T_NPObject$CM_new$A_0(NPClass * self, tuzo_SEL _cmd);
+NPObject * T_NPObject$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPObject$IM_dealloc$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPObject$IM_release$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPObject$IM_retain$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPString$CM_stringWithUTF8String$A_1(NPClass * self, tuzo_SEL _cmd, const char * cstr);
+NPString * T_NPString$CM_stringWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPString * T_NPString$IM_initWithUTF8String$A_1(NPObject * self, tuzo_SEL _cmd, const char * cstr);
+NPString * T_NPString$IM_initWithString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+size_t T_NPString$IM_length$A_0(NPObject * self, tuzo_SEL _cmd);
+const char * T_NPString$IM_UTF8String$A_0(NPObject * self, tuzo_SEL _cmd);
+char T_NPString$IM_characterAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+tuzo_BOOL T_NPString$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+int T_NPString$IM_isEqualToString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * other);
+int T_NPString$IM_compare$A_1(NPObject * self, tuzo_SEL _cmd, NPString * other);
+int T_NPString$IM_hasPrefix$A_1(NPObject * self, tuzo_SEL _cmd, NPString * prefix);
+int T_NPString$IM_hasSuffix$A_1(NPObject * self, tuzo_SEL _cmd, NPString * suffix);
+NPRange T_NPString$IM_rangeOfString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * substring);
+NPString * T_NPString$IM_substringFromIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t from);
+NPString * T_NPString$IM_substringToIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t to);
+NPString * T_NPString$IM_substringWithRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+NPString * T_NPString$IM_stringByAppendingString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * other);
+NPString * T_NPString$IM_stringByAppendingUTF8String$A_1(NPObject * self, tuzo_SEL _cmd, const char * cstr);
+NPString * T_NPString$IM_uppercaseString$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPString$IM_lowercaseString$A_0(NPObject * self, tuzo_SEL _cmd);
+uint32_t T_NPString$IM_hash$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPString$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPString$IM_copy$A_0(NPObject * self, tuzo_SEL _cmd);
+NPData * T_NPString$IM_dataUsingEncoding$A_1(NPObject * self, tuzo_SEL _cmd, NPStringEncoding encoding);
+size_t T_NPString$IM_lengthOfBytesUsingEncoding$A_1(NPObject * self, tuzo_SEL _cmd, NPStringEncoding encoding);
+tuzo_BOOL T_NPString$IM_canBeConvertedToEncoding$A_1(NPObject * self, tuzo_SEL _cmd, NPStringEncoding encoding);
+NPString * T_NPString$IM_initWithData$A_2$A_encoding(NPObject * self, tuzo_SEL _cmd, NPData * data, NPStringEncoding encoding);
+NPString * T_NPString$IM_initWithBytes$A_3$A_length$A_encoding(NPObject * self, tuzo_SEL _cmd, const void * bytes, size_t len, NPStringEncoding encoding);
+NPBigNumber * T_NPBigNumber$CM_numberWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * string);
+NPBigNumber * T_NPBigNumber$IM_numberByAdding$A_1(NPObject * self, tuzo_SEL _cmd, NPBigNumber * other);
+NPBigNumber * T_NPBigNumber$IM_numberBySubtracting$A_1(NPObject * self, tuzo_SEL _cmd, NPBigNumber * other);
+NPBigNumber * T_NPBigNumber$IM_numberByMultiplying$A_1(NPObject * self, tuzo_SEL _cmd, NPBigNumber * other);
+int T_NPBigNumber$IM_compare$A_1(NPObject * self, tuzo_SEL _cmd, NPBigNumber * other);
+NPString * T_NPBigNumber$IM_stringValue$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPBigNumber$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPBigInteger * T_NPBigInteger$CM_integerWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * string);
+NPBigInteger * T_NPBigInteger$CM_integerWithLongLong$A_1(NPClass * self, tuzo_SEL _cmd, long long value);
+NPBigInteger * T_NPBigInteger$IM_initWithString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * string);
+NPBigInteger * T_NPBigInteger$IM_integerByAdding$A_1(NPObject * self, tuzo_SEL _cmd, NPBigInteger * other);
+NPBigInteger * T_NPBigInteger$IM_integerBySubtracting$A_1(NPObject * self, tuzo_SEL _cmd, NPBigInteger * other);
+NPBigInteger * T_NPBigInteger$IM_integerByMultiplying$A_1(NPObject * self, tuzo_SEL _cmd, NPBigInteger * other);
+NPBigInteger * T_NPBigInteger$IM_integerByMultiplyingUInt32$A_1(NPObject * self, tuzo_SEL _cmd, uint32_t factor);
+int T_NPBigInteger$IM_multiplyInPlaceByUInt32$A_1(NPObject * self, tuzo_SEL _cmd, uint32_t factor);
+NPString * T_NPBigInteger$IM_stringValue$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPBigInteger$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableString * T_NPMutableString$CM_stringWithUTF8String$A_1(NPClass * self, tuzo_SEL _cmd, const char * cstr);
+NPMutableString * T_NPMutableString$CM_stringWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPMutableString * T_NPMutableString$IM_initWithUTF8String$A_1(NPObject * self, tuzo_SEL _cmd, const char * cstr);
+NPMutableString * T_NPMutableString$IM_initWithString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+void T_NPMutableString$IM_appendString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+void T_NPMutableString$IM_appendUTF8String$A_1(NPObject * self, tuzo_SEL _cmd, const char * cstr);
+void T_NPMutableString$IM_insertString$A_2$A_atIndex(NPObject * self, tuzo_SEL _cmd, NPString * str, size_t idx);
+void T_NPMutableString$IM_deleteCharactersInRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPMutableString$IM_replaceCharactersInRange$A_2$A_withString(NPObject * self, tuzo_SEL _cmd, NPRange range, NPString * str);
+void T_NPMutableString$IM_setString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+NPPredicate * T_NPPredicate$CM_predicateWithFormat$A_1(NPClass * self, tuzo_SEL _cmd, NPString * format);
+NPPredicate * T_NPPredicate$CM_predicateWithFormat$A_2$A_object(NPClass * self, tuzo_SEL _cmd, NPString * format, NPObject * arg);
+NPPredicate * T_NPPredicate$IM_initWithFormat$A_3$A_args$A_count(NPObject * self, tuzo_SEL _cmd, NPString * format, NPObject * * args, size_t n);
+tuzo_BOOL T_NPPredicate$IM_evaluateWithObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPString * T_NPPredicate$IM_predicateFormat$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPArray$CM_arrayWithObjects$A_2$A_count(NPClass * self, tuzo_SEL _cmd, NPObject * * objs, size_t n);
+NPObject * T_NPArray$CM_arrayWithObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * obj);
+NPObject * T_NPArray$CM_array$A_0(NPClass * self, tuzo_SEL _cmd);
+size_t T_NPArray$IM_count$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPArray$IM_objectAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+NPObject * T_NPArray$IM_firstObject$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPArray$IM_lastObject$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPArray$IM_containsObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * obj);
+size_t T_NPArray$IM_indexOfObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * obj);
+NPArray * T_NPArray$IM_filteredArrayUsingPredicate$A_1(NPObject * self, tuzo_SEL _cmd, NPPredicate * pred);
+size_t T_NPArray$IM_indexOfObjectMatchingPredicate$A_1(NPObject * self, tuzo_SEL _cmd, NPPredicate * pred);
+NPArray * T_NPArray$IM_sortedArrayUsingComparator$A_1(NPObject * self, tuzo_SEL _cmd, int (^cmp)(NPObject *, NPObject *));
+NPArray * T_NPArray$IM_sortedArrayUsingDescriptors$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * descriptors);
+NPObject * T_NPArray$IM_copy$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPArray$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableArray * T_NPMutableArray$CM_arrayWithCapacity$A_1(NPClass * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableArray * T_NPMutableArray$CM_array$A_0(NPClass * self, tuzo_SEL _cmd);
+NPMutableArray * T_NPMutableArray$CM_arrayWithObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * obj);
+NPMutableArray * T_NPMutableArray$CM_arrayWithObjects$A_2$A_count(NPClass * self, tuzo_SEL _cmd, NPObject * * objs, size_t n);
+NPMutableArray * T_NPMutableArray$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableArray * T_NPMutableArray$IM_initWithCapacity$A_1(NPObject * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableArray * T_NPMutableArray$IM_initWithArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * other);
+NPMutableArray * T_NPMutableArray$IM_initWithObjects$A_2$A_count(NPObject * self, tuzo_SEL _cmd, NPObject * * objs, size_t n);
+void T_NPMutableArray$IM_addObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * obj);
+void T_NPMutableArray$IM_addObjectsFromArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * other);
+void T_NPMutableArray$IM_insertObject$A_2$A_atIndex(NPObject * self, tuzo_SEL _cmd, NPObject * obj, size_t index);
+void T_NPMutableArray$IM_removeObjectAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+void T_NPMutableArray$IM_removeLastObject$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPMutableArray$IM_removeObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * obj);
+void T_NPMutableArray$IM_removeAllObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPMutableArray$IM_replaceObjectAtIndex$A_2$A_withObject(NPObject * self, tuzo_SEL _cmd, size_t index, NPObject * obj);
+void T_NPMutableArray$IM_exchangeObjectAtIndex$A_2$A_withObjectAtIndex(NPObject * self, tuzo_SEL _cmd, size_t a, size_t b);
+void T_NPMutableArray$IM_setObject$A_2$A_atIndex(NPObject * self, tuzo_SEL _cmd, NPObject * obj, size_t index);
+void T_NPMutableArray$IM_filterUsingPredicate$A_1(NPObject * self, tuzo_SEL _cmd, NPPredicate * pred);
+void T_NPMutableArray$IM_sortUsingComparator$A_1(NPObject * self, tuzo_SEL _cmd, int (^cmp)(NPObject *, NPObject *));
+void T_NPMutableArray$IM_sortUsingDescriptors$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * descriptors);
+NPDictionary * T_NPDictionary$CM_dictionary$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDictionary * T_NPDictionary$CM_dictionaryWithObject$A_2$A_forKey(NPClass * self, tuzo_SEL _cmd, NPObject * value, NPObject * key);
+NPDictionary * T_NPDictionary$CM_dictionaryWithObjects$A_3$A_forKeys$A_count(NPClass * self, tuzo_SEL _cmd, NPObject * * values, NPObject * * keys, size_t n);
+size_t T_NPDictionary$IM_count$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPDictionary$IM_objectForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * key);
+NPArray * T_NPDictionary$IM_allKeys$A_0(NPObject * self, tuzo_SEL _cmd);
+NPArray * T_NPDictionary$IM_allValues$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDictionary$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPObject * T_NPDictionary$IM_copy$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPDictionary$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableDictionary * T_NPMutableDictionary$CM_dictionary$A_0(NPClass * self, tuzo_SEL _cmd);
+NPMutableDictionary * T_NPMutableDictionary$CM_dictionaryWithCapacity$A_1(NPClass * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableDictionary * T_NPMutableDictionary$CM_dictionaryWithObject$A_2$A_forKey(NPClass * self, tuzo_SEL _cmd, NPObject * value, NPObject * key);
+NPMutableDictionary * T_NPMutableDictionary$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableDictionary * T_NPMutableDictionary$IM_initWithCapacity$A_1(NPObject * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableDictionary * T_NPMutableDictionary$IM_initWithDictionary$A_1(NPObject * self, tuzo_SEL _cmd, NPDictionary * other);
+void T_NPMutableDictionary$IM_setObject$A_2$A_forKey(NPObject * self, tuzo_SEL _cmd, NPObject * value, NPObject * key);
+void T_NPMutableDictionary$IM_addEntriesFromDictionary$A_1(NPObject * self, tuzo_SEL _cmd, NPDictionary * other);
+void T_NPMutableDictionary$IM_removeObjectForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * key);
+void T_NPMutableDictionary$IM_removeAllObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+NPSet * T_NPSet$CM_set$A_0(NPClass * self, tuzo_SEL _cmd);
+NPSet * T_NPSet$CM_setWithObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * object);
+NPSet * T_NPSet$CM_setWithObjects$A_2$A_count(NPClass * self, tuzo_SEL _cmd, NPObject * * objects, size_t n);
+NPSet * T_NPSet$CM_setWithArray$A_1(NPClass * self, tuzo_SEL _cmd, NPArray * array);
+size_t T_NPSet$IM_count$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPSet$IM_containsObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPObject * T_NPSet$IM_anyObject$A_0(NPObject * self, tuzo_SEL _cmd);
+NPArray * T_NPSet$IM_allObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+NPArray * T_NPSet$IM_filteredArrayUsingPredicate$A_1(NPObject * self, tuzo_SEL _cmd, NPPredicate * pred);
+void T_NPSet$IM_addObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+void T_NPSet$IM_addObjectsFromArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * other);
+void T_NPSet$IM__grow$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPSet$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPObject * T_NPSet$IM_copy$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPSet$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableSet * T_NPMutableSet$CM_set$A_0(NPClass * self, tuzo_SEL _cmd);
+NPMutableSet * T_NPMutableSet$CM_setWithCapacity$A_1(NPClass * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableSet * T_NPMutableSet$CM_setWithObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * object);
+NPMutableSet * T_NPMutableSet$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableSet * T_NPMutableSet$IM_initWithCapacity$A_1(NPObject * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableSet * T_NPMutableSet$IM_initWithSet$A_1(NPObject * self, tuzo_SEL _cmd, NPSet * other);
+NPMutableSet * T_NPMutableSet$IM_initWithArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * other);
+void T_NPMutableSet$IM_removeObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * obj);
+void T_NPMutableSet$IM_removeAllObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+NPOrderedSet * T_NPOrderedSet$CM_orderedSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPOrderedSet * T_NPOrderedSet$CM_orderedSetWithObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * object);
+NPOrderedSet * T_NPOrderedSet$CM_orderedSetWithArray$A_1(NPClass * self, tuzo_SEL _cmd, NPArray * array);
+NPOrderedSet * T_NPOrderedSet$CM_orderedSetWithOrderedSet$A_1(NPClass * self, tuzo_SEL _cmd, NPOrderedSet * other);
+NPOrderedSet * T_NPOrderedSet$IM_initWithArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * other);
+NPOrderedSet * T_NPOrderedSet$IM_initWithSet$A_1(NPObject * self, tuzo_SEL _cmd, NPSet * other);
+NPObject * T_NPOrderedSet$IM_objectAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+NPObject * T_NPOrderedSet$IM_firstObject$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPOrderedSet$IM_lastObject$A_0(NPObject * self, tuzo_SEL _cmd);
+size_t T_NPOrderedSet$IM_indexOfObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPMutableOrderedSet * T_NPMutableOrderedSet$CM_orderedSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPMutableOrderedSet * T_NPMutableOrderedSet$CM_orderedSetWithObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * object);
+NPMutableOrderedSet * T_NPMutableOrderedSet$CM_orderedSetWithArray$A_1(NPClass * self, tuzo_SEL _cmd, NPArray * array);
+NPMutableOrderedSet * T_NPMutableOrderedSet$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableOrderedSet * T_NPMutableOrderedSet$IM_initWithCapacity$A_1(NPObject * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableOrderedSet * T_NPMutableOrderedSet$IM_initWithArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * other);
+void T_NPMutableOrderedSet$IM_removeObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * obj);
+void T_NPMutableOrderedSet$IM_removeObjectAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+void T_NPMutableOrderedSet$IM_removeAllObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPMutableOrderedSet$IM_insertObject$A_2$A_atIndex(NPObject * self, tuzo_SEL _cmd, NPObject * obj, size_t index);
+void T_NPMutableOrderedSet$IM_exchangeObjectsAtIndexes$A_2$A_and(NPObject * self, tuzo_SEL _cmd, size_t i1, size_t i2);
+NPCharacterSet * T_NPCharacterSet$CM_alphanumericCharacterSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCharacterSet * T_NPCharacterSet$CM_letterCharacterSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCharacterSet * T_NPCharacterSet$CM_decimalDigitCharacterSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCharacterSet * T_NPCharacterSet$CM_whitespaceCharacterSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCharacterSet * T_NPCharacterSet$CM_whitespaceAndNewlineCharacterSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCharacterSet * T_NPCharacterSet$CM_characterSetWithCharactersInString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPCharacterSet * T_NPCharacterSet$CM_characterSetWithRange$A_1(NPClass * self, tuzo_SEL _cmd, NPRange range);
+NPObject * T_NPCharacterSet$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPCharacterSet$IM_characterIsMember$A_1(NPObject * self, tuzo_SEL _cmd, char c);
+void T_NPCharacterSet$IM_np_addRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPCharacterSet$IM_np_removeRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+NPMutableCharacterSet * T_NPMutableCharacterSet$CM_characterSet$A_0(NPClass * self, tuzo_SEL _cmd);
+void T_NPMutableCharacterSet$IM_addCharactersInRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPMutableCharacterSet$IM_removeCharactersInRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPMutableCharacterSet$IM_addCharactersInString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+void T_NPMutableCharacterSet$IM_removeCharactersInString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+void T_NPMutableCharacterSet$IM_invert$A_0(NPObject * self, tuzo_SEL _cmd);
+NPScanner * T_NPScanner$CM_scannerWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPObject * T_NPScanner$IM_initWithString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+void T_NPScanner$IM_np_skip$A_0(NPObject * self, tuzo_SEL _cmd);
+size_t T_NPScanner$IM_np_scanNumber$A_2$A_dbl(NPObject * self, tuzo_SEL _cmd, long long * outInt, double * outDouble);
+NPString * T_NPScanner$IM_string$A_0(NPObject * self, tuzo_SEL _cmd);
+size_t T_NPScanner$IM_scanLocation$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPScanner$IM_setScanLocation$A_1(NPObject * self, tuzo_SEL _cmd, size_t loc);
+void T_NPScanner$IM_setCharactersToBeSkipped$A_1(NPObject * self, tuzo_SEL _cmd, NPCharacterSet * set);
+tuzo_BOOL T_NPScanner$IM_isAtEnd$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPScanner$IM_scanInt$A_1(NPObject * self, tuzo_SEL _cmd, int * out);
+tuzo_BOOL T_NPScanner$IM_scanLongLong$A_1(NPObject * self, tuzo_SEL _cmd, long long * out);
+tuzo_BOOL T_NPScanner$IM_scanDouble$A_1(NPObject * self, tuzo_SEL _cmd, double * out);
+tuzo_BOOL T_NPScanner$IM_scanCharactersFromSet$A_2$A_intoString(NPObject * self, tuzo_SEL _cmd, NPCharacterSet * set, NPString * * out);
+tuzo_BOOL T_NPScanner$IM_scanUpToCharactersFromSet$A_2$A_intoString(NPObject * self, tuzo_SEL _cmd, NPCharacterSet * set, NPString * * out);
+tuzo_BOOL T_NPScanner$IM_scanUpToString$A_2$A_intoString(NPObject * self, tuzo_SEL _cmd, NPString * stop, NPString * * out);
+tuzo_BOOL T_NPScanner$IM_scanString$A_2$A_intoString(NPObject * self, tuzo_SEL _cmd, NPString * literal, NPString * * out);
+NPNumber * T_NPNumber$CM_numberWithInt$A_1(NPClass * self, tuzo_SEL _cmd, int value);
+NPNumber * T_NPNumber$CM_numberWithLongLong$A_1(NPClass * self, tuzo_SEL _cmd, long long value);
+NPNumber * T_NPNumber$CM_numberWithDouble$A_1(NPClass * self, tuzo_SEL _cmd, double value);
+NPNumber * T_NPNumber$CM_numberWithBool$A_1(NPClass * self, tuzo_SEL _cmd, int value);
+NPNumber * T_NPNumber$CM_numberWithChar$A_1(NPClass * self, tuzo_SEL _cmd, char value);
+NPNumber * T_NPNumber$IM_initWithLongLong$A_1(NPObject * self, tuzo_SEL _cmd, long long value);
+NPNumber * T_NPNumber$IM_initWithDouble$A_1(NPObject * self, tuzo_SEL _cmd, double value);
+NPNumber * T_NPNumber$IM_initWithBool$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+int T_NPNumber$IM_intValue$A_0(NPObject * self, tuzo_SEL _cmd);
+long long T_NPNumber$IM_longLongValue$A_0(NPObject * self, tuzo_SEL _cmd);
+double T_NPNumber$IM_doubleValue$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPNumber$IM_boolValue$A_0(NPObject * self, tuzo_SEL _cmd);
+char T_NPNumber$IM_charValue$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPNumber$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPNumber$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+int T_NPNumber$IM_isEqualToNumber$A_1(NPObject * self, tuzo_SEL _cmd, NPNumber * other);
+int T_NPNumber$IM_compare$A_1(NPObject * self, tuzo_SEL _cmd, NPNumber * other);
+NPURL * T_NPURL$CM_URLWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPObject * T_NPURL$IM_initWithString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+NPString * T_NPURL$IM_scheme$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPURL$IM_host$A_0(NPObject * self, tuzo_SEL _cmd);
+NPNumber * T_NPURL$IM_port$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPURL$IM_path$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPURL$IM_query$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPURL$IM_fragment$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPURL$IM_absoluteString$A_0(NPObject * self, tuzo_SEL _cmd);
+NPNull * T_NPNull$CM_null$A_0(NPClass * self, tuzo_SEL _cmd);
+NPObject * T_NPJSONSerialization$CM_JSONObjectWithData$A_1(NPClass * self, tuzo_SEL _cmd, NPData * data);
+NPObject * T_NPJSONSerialization$CM_JSONObjectWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPString * T_NPJSONSerialization$CM_stringWithJSONObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * obj);
+NPSortDescriptor * T_NPSortDescriptor$CM_sortDescriptorWithKey$A_2$A_ascending(NPClass * self, tuzo_SEL _cmd, NPString * key, int ascending);
+NPSortDescriptor * T_NPSortDescriptor$CM_sortDescriptorWithKey$A_3$A_ascending$A_comparator(NPClass * self, tuzo_SEL _cmd, NPString * key, int ascending, int (^cmp)(NPObject *, NPObject *));
+NPObject * T_NPSortDescriptor$IM_initWithKey$A_3$A_ascending$A_comparator(NPObject * self, tuzo_SEL _cmd, NPString * key, int ascending, int (^cmp)(NPObject *, NPObject *));
+NPString * T_NPSortDescriptor$IM_key$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPSortDescriptor$IM_ascending$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPSortDescriptor$IM_compareObject$A_2$A_toObject(NPObject * self, tuzo_SEL _cmd, NPObject * obj1, NPObject * obj2);
+NPSortDescriptor * T_NPSortDescriptor$IM_reversedSortDescriptor$A_0(NPObject * self, tuzo_SEL _cmd);
+NPExpression * T_NPExpression$CM_expressionForConstantValue$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * object);
+NPExpression * T_NPExpression$CM_expressionForEvaluatedObject$A_0(NPClass * self, tuzo_SEL _cmd);
+NPExpression * T_NPExpression$CM_expressionForVariable$A_1(NPClass * self, tuzo_SEL _cmd, NPString * name);
+NPExpression * T_NPExpression$CM_expressionForKeyPath$A_1(NPClass * self, tuzo_SEL _cmd, NPString * keyPath);
+NPExpressionType T_NPExpression$IM_expressionType$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPExpression$IM_constantValue$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPExpression$IM_keyPath$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPExpression$IM_variable$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPExpression$IM_expressionValueWithObject$A_2$A_context(NPObject * self, tuzo_SEL _cmd, NPObject * object, NPDictionary * context);
+NPString * T_NPExpression$IM_predicateFormat$A_0(NPObject * self, tuzo_SEL _cmd);
+NPError * T_NPError$CM_errorWithCode$A_2$A_domain(NPClass * self, tuzo_SEL _cmd, int code, NPString * domain);
+NPError * T_NPError$CM_errorWithCode$A_3$A_domain$A_userInfo(NPClass * self, tuzo_SEL _cmd, int code, NPString * domain, NPDictionary * userInfo);
+NPError * T_NPError$IM_initWithCode$A_3$A_domain$A_userInfo(NPObject * self, tuzo_SEL _cmd, int code, NPString * domain, NPDictionary * userInfo);
+NPError * T_NPError$CM_parseErrorWithMessage$A_1(NPClass * self, tuzo_SEL _cmd, NPString * message);
+NPError * T_NPError$CM_fileIOErrorWithMessage$A_1(NPClass * self, tuzo_SEL _cmd, NPString * message);
+int T_NPError$IM_code$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPError$IM_domain$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDictionary * T_NPError$IM_userInfo$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPError$IM_localizedDescription$A_0(NPObject * self, tuzo_SEL _cmd);
+NPValue * T_NPValue$CM_valueWithLongLong$A_1(NPClass * self, tuzo_SEL _cmd, long long value);
+NPValue * T_NPValue$CM_valueWithDouble$A_1(NPClass * self, tuzo_SEL _cmd, double value);
+NPValue * T_NPValue$CM_valueWithPointer$A_1(NPClass * self, tuzo_SEL _cmd, void * pointer);
+NPValue * T_NPValue$CM_valueWithRange$A_1(NPClass * self, tuzo_SEL _cmd, NPValueRange range);
+long long T_NPValue$IM_longLongValue$A_0(NPObject * self, tuzo_SEL _cmd);
+double T_NPValue$IM_doubleValue$A_0(NPObject * self, tuzo_SEL _cmd);
+void * T_NPValue$IM_pointerValue$A_0(NPObject * self, tuzo_SEL _cmd);
+NPValueRange T_NPValue$IM_rangeValue$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPValue$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPString * T_NPValue$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDate * T_NPDate$CM_date$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDate * T_NPDate$CM_dateWithTimeIntervalSince1970$A_1(NPClass * self, tuzo_SEL _cmd, double seconds);
+NPDate * T_NPDate$IM_initWithTimeIntervalSince1970$A_1(NPObject * self, tuzo_SEL _cmd, double seconds);
+double T_NPDate$IM_timeIntervalSince1970$A_0(NPObject * self, tuzo_SEL _cmd);
+double T_NPDate$IM_timeIntervalSinceDate$A_1(NPObject * self, tuzo_SEL _cmd, NPDate * other);
+int T_NPDate$IM_compare$A_1(NPObject * self, tuzo_SEL _cmd, NPDate * other);
+tuzo_BOOL T_NPDate$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+int T_NPDate$IM_isEqualToDate$A_1(NPObject * self, tuzo_SEL _cmd, NPDate * other);
+NPString * T_NPDate$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPData * T_NPData$CM_data$A_0(NPClass * self, tuzo_SEL _cmd);
+NPData * T_NPData$CM_dataWithBytes$A_2$A_length(NPClass * self, tuzo_SEL _cmd, const void * bytes, size_t length);
+NPData * T_NPData$CM_dataWithContentsOfFile$A_1(NPClass * self, tuzo_SEL _cmd, NPString * path);
+NPData * T_NPData$CM_dataWithContentsOfFile$A_2$A_error(NPClass * self, tuzo_SEL _cmd, NPString * path, NPError * * outError);
+tuzo_BOOL T_NPData$IM_writeToFile$A_2$A_atomically(NPObject * self, tuzo_SEL _cmd, NPString * path, tuzo_BOOL atomically);
+NPData * T_NPData$IM_initWithBytes$A_2$A_length(NPObject * self, tuzo_SEL _cmd, const void * bytes, size_t length);
+size_t T_NPData$IM_length$A_0(NPObject * self, tuzo_SEL _cmd);
+const unsigned char * T_NPData$IM_bytes$A_0(NPObject * self, tuzo_SEL _cmd);
+unsigned char T_NPData$IM_byteAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+NPData * T_NPData$IM_subdataWithRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+tuzo_BOOL T_NPData$IM_isEqual$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPString * T_NPData$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPMutableData * T_NPMutableData$CM_dataWithCapacity$A_1(NPClass * self, tuzo_SEL _cmd, size_t capacity);
+NPMutableData * T_NPMutableData$IM_initWithCapacity$A_1(NPObject * self, tuzo_SEL _cmd, size_t capacity);
+unsigned char * T_NPMutableData$IM_mutableBytes$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPMutableData$IM_appendBytes$A_2$A_length(NPObject * self, tuzo_SEL _cmd, const void * bytes, size_t length);
+void T_NPMutableData$IM_appendData$A_1(NPObject * self, tuzo_SEL _cmd, NPData * other);
+void T_NPMutableData$IM_replaceBytesInRange$A_3$A_withBytes$A_length(NPObject * self, tuzo_SEL _cmd, NPRange range, const void * bytes, size_t length);
+void T_NPMutableData$IM_deleteBytesInRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPMutableData$IM_setData$A_1(NPObject * self, tuzo_SEL _cmd, NPData * other);
+void T_NPMutableData$IM_setLength$A_1(NPObject * self, tuzo_SEL _cmd, size_t length);
+NPEnumerator * T_NPEnumerator$CM_enumeratorWithArray$A_1(NPClass * self, tuzo_SEL _cmd, NPArray * array);
+NPEnumerator * T_NPEnumerator$CM_keyEnumeratorWithDictionary$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * dictionary);
+NPEnumerator * T_NPEnumerator$CM_objectEnumeratorWithDictionary$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * dictionary);
+NPEnumerator * T_NPEnumerator$CM_objectEnumeratorWithSet$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * set);
+NPEnumerator * T_NPEnumerator$IM_initWithArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * array);
+NPObject * T_NPEnumerator$IM_nextObject$A_0(NPObject * self, tuzo_SEL _cmd);
+NPArray * T_NPEnumerator$IM_allObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+NPProcessInfo * T_NPProcessInfo$CM_processInfo$A_0(NPClass * self, tuzo_SEL _cmd);
+int T_NPProcessInfo$IM_processIdentifier$A_0(NPObject * self, tuzo_SEL _cmd);
+NPArray * T_NPProcessInfo$IM_arguments$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDictionary * T_NPProcessInfo$IM_environment$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPProcessInfo$IM_environmentVariable$A_1(NPObject * self, tuzo_SEL _cmd, NPString * name);
+int T_NPProcessInfo$IM_setEnvironmentVariable$A_2$A_value(NPObject * self, tuzo_SEL _cmd, NPString * name, NPString * value);
+int T_NPProcessInfo$IM_unsetEnvironmentVariable$A_1(NPObject * self, tuzo_SEL _cmd, NPString * name);
+NPString * T_NPProcessInfo$IM_hostName$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPProcessInfo$IM_userName$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPProcessInfo$IM_operatingSystem$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPProcessInfo$IM_machine$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPProcessInfo$IM_globallyUniqueString$A_0(NPObject * self, tuzo_SEL _cmd);
+NPROperatingSystemVersion T_NPProcessInfo$IM_operatingSystemVersion$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPProcessInfo$IM_isOperatingSystemAtLeastVersion$A_1(NPObject * self, tuzo_SEL _cmd, NPROperatingSystemVersion version);
+NPString * T_NPProcessInfo$IM_operatingSystemVersionString$A_0(NPObject * self, tuzo_SEL _cmd);
+NPFileManager * T_NPFileManager$CM_fileManager$A_0(NPClass * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPFileManager$IM_fileExistsAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+tuzo_BOOL T_NPFileManager$IM_isDirectoryAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+tuzo_BOOL T_NPFileManager$IM_isReadableAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+tuzo_BOOL T_NPFileManager$IM_isWritableAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+tuzo_BOOL T_NPFileManager$IM_createDirectoryAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+tuzo_BOOL T_NPFileManager$IM_createDirectoryAtPath$A_2$A_withIntermediateDirectories(NPObject * self, tuzo_SEL _cmd, NPString * path, tuzo_BOOL intermediates);
+tuzo_BOOL T_NPFileManager$IM_removeItemAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+tuzo_BOOL T_NPFileManager$IM_copyItemAtPath$A_2$A_toPath(NPObject * self, tuzo_SEL _cmd, NPString * src, NPString * dst);
+tuzo_BOOL T_NPFileManager$IM_moveItemAtPath$A_2$A_toPath(NPObject * self, tuzo_SEL _cmd, NPString * src, NPString * dst);
+NPString * T_NPFileManager$IM_currentDirectoryPath$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPFileManager$IM_changeCurrentDirectoryAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+NPArray * T_NPFileManager$IM_contentsOfDirectoryAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+NPData * T_NPFileManager$IM_contentsAtPath$A_1(NPObject * self, tuzo_SEL _cmd, NPString * path);
+tuzo_BOOL T_NPFileManager$IM_createFileAtPath$A_2$A_contents(NPObject * self, tuzo_SEL _cmd, NPString * path, NPData * data);
+NPNotification * T_NPNotification$CM_notificationWithName$A_2$A_object(NPClass * self, tuzo_SEL _cmd, NPString * name, NPObject * object);
+NPNotification * T_NPNotification$CM_notificationWithName$A_3$A_object$A_userInfo(NPClass * self, tuzo_SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
+NPNotification * T_NPNotification$IM_initWithName$A_3$A_object$A_userInfo(NPObject * self, tuzo_SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
+NPString * T_NPNotification$IM_name$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPNotification$IM_object$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDictionary * T_NPNotification$IM_userInfo$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPNotification$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPNotificationCenter * T_NPNotificationCenter$CM_defaultCenter$A_0(NPClass * self, tuzo_SEL _cmd);
+void T_NPNotificationCenter$IM_addObserver$A_4$A_forName$A_object$A_usingBlock(NPObject * self, tuzo_SEL _cmd, NPObject * observer, NPString * name, NPObject * object, void (^block)(NPNotification *));
+void T_NPNotificationCenter$IM_removeObserver$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * observer);
+void T_NPNotificationCenter$IM_removeObserver$A_2$A_forName(NPObject * self, tuzo_SEL _cmd, NPObject * observer, NPString * name);
+void T_NPNotificationCenter$IM_postNotificationName$A_2$A_object(NPObject * self, tuzo_SEL _cmd, NPString * name, NPObject * object);
+void T_NPNotificationCenter$IM_postNotificationName$A_3$A_object$A_userInfo(NPObject * self, tuzo_SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
+void T_NPNotificationCenter$IM_postNotification$A_1(NPObject * self, tuzo_SEL _cmd, NPNotification * notification);
+size_t T_NPNotificationCenter$IM_observerCount$A_0(NPObject * self, tuzo_SEL _cmd);
+NPCountedSet * T_NPCountedSet$CM_countedSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCountedSet * T_NPCountedSet$CM_countedSetWithArray$A_1(NPClass * self, tuzo_SEL _cmd, NPArray * array);
+NPCountedSet * T_NPCountedSet$IM_initWithArray$A_1(NPObject * self, tuzo_SEL _cmd, NPArray * array);
+size_t T_NPCountedSet$IM_countForObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+NPArray * T_NPCountedSet$IM_allObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCountedSet$IM_removeObject$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * object);
+void T_NPCountedSet$IM_removeAllObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+NPCache * T_NPCache$CM_cache$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCache * T_NPCache$IM_initWithCountLimit$A_1(NPObject * self, tuzo_SEL _cmd, size_t limit);
+void T_NPCache$IM_setCountLimit$A_1(NPObject * self, tuzo_SEL _cmd, size_t limit);
+size_t T_NPCache$IM_countLimit$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCache$IM_setTotalCostLimit$A_1(NPObject * self, tuzo_SEL _cmd, size_t limit);
+size_t T_NPCache$IM_totalCostLimit$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPCache$IM_objectForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * key);
+void T_NPCache$IM_setObject$A_2$A_forKey(NPObject * self, tuzo_SEL _cmd, NPObject * object, NPObject * key);
+void T_NPCache$IM_setObject$A_3$A_forKey$A_cost(NPObject * self, tuzo_SEL _cmd, NPObject * object, NPObject * key, size_t cost);
+void T_NPCache$IM_removeObjectForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPObject * key);
+void T_NPCache$IM_removeAllObjects$A_0(NPObject * self, tuzo_SEL _cmd);
+size_t T_NPCache$IM_count$A_0(NPObject * self, tuzo_SEL _cmd);
+NPTimer * T_NPTimer$CM_timerWithTimeInterval$A_3$A_repeats$A_block(NPClass * self, tuzo_SEL _cmd, double seconds, int repeats, void (^block)(NPTimer *));
+NPTimer * T_NPTimer$CM_scheduledTimerWithTimeInterval$A_3$A_repeats$A_block(NPClass * self, tuzo_SEL _cmd, double seconds, int repeats, void (^block)(NPTimer *));
+void T_NPTimer$IM_fire$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPTimer$IM_invalidate$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPTimer$IM_isValid$A_0(NPObject * self, tuzo_SEL _cmd);
+double T_NPTimer$IM_timeInterval$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPTimer$IM_setTolerance$A_1(NPObject * self, tuzo_SEL _cmd, double seconds);
+double T_NPTimer$IM_tolerance$A_0(NPObject * self, tuzo_SEL _cmd);
+NPRunLoop * T_NPRunLoop$CM_mainRunLoop$A_0(NPClass * self, tuzo_SEL _cmd);
+void T_NPRunLoop$IM_run$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPRunLoop$IM_poll$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPRunLoop$IM_performBlock$A_1(NPObject * self, tuzo_SEL _cmd, void (^block)(void));
+int T_NPRunLoop$IM_pendingCount$A_0(NPObject * self, tuzo_SEL _cmd);
+NPUUID * T_NPUUID$CM_UUID$A_0(NPClass * self, tuzo_SEL _cmd);
+NPObject * T_NPUUID$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPUUID$IM_initWithUUIDString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+NPString * T_NPUUID$IM_UUIDString$A_0(NPObject * self, tuzo_SEL _cmd);
+NPIndexSet * T_NPIndexSet$CM_indexSet$A_0(NPClass * self, tuzo_SEL _cmd);
+NPIndexSet * T_NPIndexSet$CM_indexSetWithIndex$A_1(NPClass * self, tuzo_SEL _cmd, size_t index);
+NPIndexSet * T_NPIndexSet$CM_indexSetWithIndexesInRange$A_1(NPClass * self, tuzo_SEL _cmd, NPRange range);
+size_t T_NPIndexSet$IM_count$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPIndexSet$IM_containsIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+size_t T_NPIndexSet$IM_firstIndex$A_0(NPObject * self, tuzo_SEL _cmd);
+size_t T_NPIndexSet$IM_lastIndex$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPIndexSet$IM_intersectsIndexesInRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPIndexSet$IM_enumerateUsingBlock$A_1(NPObject * self, tuzo_SEL _cmd, void (^block)(size_t));
+void T_NPMutableIndexSet$IM_addIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+void T_NPMutableIndexSet$IM_addIndexesInRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPMutableIndexSet$IM_removeIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+void T_NPMutableIndexSet$IM_removeIndexesInRange$A_1(NPObject * self, tuzo_SEL _cmd, NPRange range);
+void T_NPMutableIndexSet$IM_removeAllIndexes$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDecimalNumber * T_NPDecimalNumber$CM_zero$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDecimalNumber * T_NPDecimalNumber$CM_one$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDecimalNumber * T_NPDecimalNumber$CM_notANumber$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithInt$A_1(NPClass * self, tuzo_SEL _cmd, int value);
+NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithLongLong$A_1(NPClass * self, tuzo_SEL _cmd, long long value);
+NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithDouble$A_1(NPClass * self, tuzo_SEL _cmd, double value);
+tuzo_BOOL T_NPDecimalNumber$IM_isNotANumber$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDecimalNumber$IM_isEqualToNumber$A_1(NPObject * self, tuzo_SEL _cmd, NPDecimalNumber * other);
+int T_NPDecimalNumber$IM_compare$A_1(NPObject * self, tuzo_SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByAdding$A_1(NPObject * self, tuzo_SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberBySubtracting$A_1(NPObject * self, tuzo_SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByMultiplyingBy$A_1(NPObject * self, tuzo_SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByDividingBy$A_1(NPObject * self, tuzo_SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByNegating$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByRaisingToPower$A_1(NPObject * self, tuzo_SEL _cmd, size_t power);
+tuzo_BOOL T_NPDecimalNumber$IM_hasOverflowed$A_0(NPObject * self, tuzo_SEL _cmd);
+double T_NPDecimalNumber$IM_doubleValue$A_0(NPObject * self, tuzo_SEL _cmd);
+long long T_NPDecimalNumber$IM_longLongValue$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPDecimalNumber$IM_stringValue$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPDecimalNumber$IM_description$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDateFormatter * T_NPDateFormatter$CM_iso8601Formatter$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDateFormatter * T_NPDateFormatter$CM_dateOnlyFormatter$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDateFormatter * T_NPDateFormatter$CM_timeOnlyFormatter$A_0(NPClass * self, tuzo_SEL _cmd);
+NPDateFormatter * T_NPDateFormatter$CM_formatterWithPattern$A_1(NPClass * self, tuzo_SEL _cmd, NPString * pattern);
+void T_NPDateFormatter$IM_setUTCOffsetMinutes$A_1(NPObject * self, tuzo_SEL _cmd, int minutes);
+int T_NPDateFormatter$IM_utcOffsetMinutes$A_0(NPObject * self, tuzo_SEL _cmd);
+NPString * T_NPDateFormatter$IM_stringFromDate$A_1(NPObject * self, tuzo_SEL _cmd, NPDate * date);
+NPDate * T_NPDateFormatter$IM_dateFromString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+NPDateComponents * T_NPDateComponents$CM_components$A_0(NPClass * self, tuzo_SEL _cmd);
+void T_NPDateComponents$IM_setYear$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+void T_NPDateComponents$IM_setMonth$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+void T_NPDateComponents$IM_setDay$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+void T_NPDateComponents$IM_setHour$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+void T_NPDateComponents$IM_setMinute$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+void T_NPDateComponents$IM_setSecond$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+void T_NPDateComponents$IM_setWeekday$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+int T_NPDateComponents$IM_year$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPDateComponents$IM_month$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPDateComponents$IM_day$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPDateComponents$IM_hour$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPDateComponents$IM_minute$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPDateComponents$IM_second$A_0(NPObject * self, tuzo_SEL _cmd);
+int T_NPDateComponents$IM_weekday$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDateComponents$IM_hasYear$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDateComponents$IM_hasMonth$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDateComponents$IM_hasDay$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDateComponents$IM_hasHour$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDateComponents$IM_hasMinute$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDateComponents$IM_hasSecond$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPDateComponents$IM_hasWeekday$A_0(NPObject * self, tuzo_SEL _cmd);
+NPCalendar * T_NPCalendar$CM_currentCalendar$A_0(NPClass * self, tuzo_SEL _cmd);
+NPCalendar * T_NPCalendar$CM_calendarWithUTCOffsetMinutes$A_1(NPClass * self, tuzo_SEL _cmd, int minutes);
+void T_NPCalendar$IM_setUTCOffsetMinutes$A_1(NPObject * self, tuzo_SEL _cmd, int minutes);
+int T_NPCalendar$IM_utcOffsetMinutes$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDateComponents * T_NPCalendar$IM_componentsFromDate$A_1(NPObject * self, tuzo_SEL _cmd, NPDate * date);
+NPDate * T_NPCalendar$IM_dateFromComponents$A_1(NPObject * self, tuzo_SEL _cmd, NPDateComponents * c);
+int T_NPCalendar$IM_dayOfWeekFromDate$A_1(NPObject * self, tuzo_SEL _cmd, NPDate * date);
+int T_NPCalendar$IM_daysInMonth$A_2$A_year(NPObject * self, tuzo_SEL _cmd, int month, int year);
+NPDate * T_NPCalendar$IM_dateByAddingDays$A_2$A_toDate(NPObject * self, tuzo_SEL _cmd, long long days, NPDate * date);
+NPRegularExpression * T_NPRegularExpression$CM_regularExpressionWithPattern$A_1(NPClass * self, tuzo_SEL _cmd, NPString * pattern);
+int T_NPRegularExpression$IM_numberOfCaptureGroups$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPRegularExpression$IM_isMatchInString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+int T_NPRegularExpression$IM_firstMatchLocationInString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+int T_NPRegularExpression$IM_firstMatchLengthInString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+int T_NPRegularExpression$IM_numberOfMatchesInString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+void T_NPLock$IM_lock$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPLock$IM_unlock$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPLock$IM_tryLock$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPLock$IM_isLocked$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPRecursiveLock$IM_lock$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPRecursiveLock$IM_unlock$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPRecursiveLock$IM_tryLock$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPRecursiveLock$IM_isLocked$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPThread$IM_initWithBlock$A_1(NPObject * self, tuzo_SEL _cmd, void (^block)(void));
+tuzo_BOOL T_NPThread$IM_start$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPThread$IM_join$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPThread$IM_startDetached$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPThread$IM_cancel$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPThread$IM_isCancelled$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPThread$IM_isStarted$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPThread$IM_isFinished$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPThread$IM_isExecuting$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPThread$CM_detachNewThreadWithBlock$A_1(NPClass * self, tuzo_SEL _cmd, void (^block)(void));
+NPObject * T_NPCondition$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCondition$IM_dealloc$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCondition$IM_lock$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCondition$IM_unlock$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPCondition$IM_tryLock$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCondition$IM_wait$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCondition$IM_signal$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPCondition$IM_broadcast$A_0(NPObject * self, tuzo_SEL _cmd);
+NPOperationQueue * T_NPOperationQueue$CM_mainQueue$A_0(NPClass * self, tuzo_SEL _cmd);
+NPOperationQueue * T_NPOperationQueue$CM_queue$A_0(NPClass * self, tuzo_SEL _cmd);
+NPObject * T_NPOperationQueue$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPOperationQueue$IM_dealloc$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPOperationQueue$IM_setMaxConcurrentOperationCount$A_1(NPObject * self, tuzo_SEL _cmd, int count);
+int T_NPOperationQueue$IM_maxConcurrentOperationCount$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPOperationQueue$IM_addOperationWithBlock$A_1(NPObject * self, tuzo_SEL _cmd, void (^block)(void));
+int T_NPOperationQueue$IM_operationCount$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPOperationQueue$IM_waitUntilAllOperationsAreFinished$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPOperationQueue$IM_cancelAllOperations$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPOperationQueue$IM_setSuspended$A_1(NPObject * self, tuzo_SEL _cmd, tuzo_BOOL flag);
+tuzo_BOOL T_NPOperationQueue$IM_isSuspended$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPOperationQueue$IM_isCancelled$A_0(NPObject * self, tuzo_SEL _cmd);
+tuzo_BOOL T_NPOperationQueue$IM_isPaused$A_0(NPObject * self, tuzo_SEL _cmd);
+NPAttributedString * T_NPAttributedString$CM_attributedStringWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPAttributedString * T_NPAttributedString$CM_attributedStringWithString$A_2$A_attributes(NPClass * self, tuzo_SEL _cmd, NPString * str, NPDictionary * attrs);
+NPAttributedString * T_NPAttributedString$IM_initWithString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+NPAttributedString * T_NPAttributedString$IM_initWithString$A_2$A_attributes(NPObject * self, tuzo_SEL _cmd, NPString * str, NPDictionary * attrs);
+NPString * T_NPAttributedString$IM_string$A_0(NPObject * self, tuzo_SEL _cmd);
+size_t T_NPAttributedString$IM_length$A_0(NPObject * self, tuzo_SEL _cmd);
+size_t T_NPAttributedString$IM_runCount$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDictionary * T_NPAttributedString$IM_attributes$A_0(NPObject * self, tuzo_SEL _cmd);
+NPDictionary * T_NPAttributedString$IM_attributesAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+NPRange T_NPAttributedString$IM_effectiveRangeAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+size_t T_NPAttributedString$IM_effectiveRangeLengthAtIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+NPObject * T_NPAttributedString$IM_attribute$A_2$A_atIndex(NPObject * self, tuzo_SEL _cmd, NPString * name, size_t index);
+tuzo_BOOL T_NPAttributedString$IM_isValidIndex$A_1(NPObject * self, tuzo_SEL _cmd, size_t index);
+NPMutableAttributedString * T_NPMutableAttributedString$CM_attributedStringWithString$A_1(NPClass * self, tuzo_SEL _cmd, NPString * str);
+NPMutableAttributedString * T_NPMutableAttributedString$CM_attributedStringWithString$A_2$A_attributes(NPClass * self, tuzo_SEL _cmd, NPString * str, NPDictionary * attrs);
+NPMutableAttributedString * T_NPMutableAttributedString$IM_initWithString$A_1(NPObject * self, tuzo_SEL _cmd, NPString * str);
+NPMutableAttributedString * T_NPMutableAttributedString$IM_initWithString$A_2$A_attributes(NPObject * self, tuzo_SEL _cmd, NPString * str, NPDictionary * attrs);
+void T_NPMutableAttributedString$IM_setAttributes$A_2$A_range(NPObject * self, tuzo_SEL _cmd, NPDictionary * attrs, NPRange range);
+void T_NPMutableAttributedString$IM_addAttribute$A_3$A_value$A_range(NPObject * self, tuzo_SEL _cmd, NPString * name, NPObject * value, NPRange range);
+void T_NPMutableAttributedString$IM_removeAttribute$A_2$A_range(NPObject * self, tuzo_SEL _cmd, NPString * name, NPRange range);
+void T_NPMutableAttributedString$IM_replaceCharactersInRange$A_2$A_withString(NPObject * self, tuzo_SEL _cmd, NPRange range, NPString * str);
+NPData * T_NPKeyedArchiver$CM_archivedDataWithRootObject$A_1(NPClass * self, tuzo_SEL _cmd, NPObject * root);
+NPKeyedArchiver * T_NPKeyedArchiver$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+void T_NPKeyedArchiver$IM_encodeObject$A_2$A_forKey(NPObject * self, tuzo_SEL _cmd, NPObject * value, NPString * key);
+void T_NPKeyedArchiver$IM_encodeInt$A_2$A_forKey(NPObject * self, tuzo_SEL _cmd, int value, NPString * key);
+void T_NPKeyedArchiver$IM_encodeDouble$A_2$A_forKey(NPObject * self, tuzo_SEL _cmd, double value, NPString * key);
+void T_NPKeyedArchiver$IM_encodeBool$A_2$A_forKey(NPObject * self, tuzo_SEL _cmd, tuzo_BOOL value, NPString * key);
+NPData * T_NPKeyedArchiver$IM_finishEncoding$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * T_NPKeyedUnarchiver$CM_unarchiveObjectWithData$A_1(NPClass * self, tuzo_SEL _cmd, NPData * data);
+NPKeyedUnarchiver * T_NPKeyedUnarchiver$IM_initForReadingWithData$A_1(NPObject * self, tuzo_SEL _cmd, NPData * data);
+NPObject * T_NPKeyedUnarchiver$IM_decodeObjectForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPString * key);
+int T_NPKeyedUnarchiver$IM_decodeIntForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPString * key);
+double T_NPKeyedUnarchiver$IM_decodeDoubleForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPString * key);
+tuzo_BOOL T_NPKeyedUnarchiver$IM_decodeBoolForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPString * key);
+tuzo_BOOL T_NPKeyedUnarchiver$IM_containsValueForKey$A_1(NPObject * self, tuzo_SEL _cmd, NPString * key);
+NPURLSession * T_NPURLSession$CM_sharedSession$A_0(NPClass * self, tuzo_SEL _cmd);
+void T_NPURLSession$IM_setTimeoutSeconds$A_1(NPObject * self, tuzo_SEL _cmd, int seconds);
+int T_NPURLSession$IM_timeoutSeconds$A_0(NPObject * self, tuzo_SEL _cmd);
+NPData * T_NPURLSession$IM_dataWithContentsOfURL$A_1(NPObject * self, tuzo_SEL _cmd, NPURL * url);
+NPString * T_NPURLSession$IM_stringWithContentsOfURL$A_1(NPObject * self, tuzo_SEL _cmd, NPURL * url);
+void T_MyClass$IM_printMessage$A_0(NPObject * self, tuzo_SEL _cmd);
+int tuzo_np_bigint_compare(NPBigInteger * a, NPBigInteger * b);
+NPBigInteger * tuzo_np_bigint_multiply_small(NPBigInteger * a, uint32_t factor);
 int main(int argc, const char * argv[]);
 
 /* ------------- Section 7 · File-level variables -------------- */
 /* ------------ Section 8 · VTable & class layouts ------------- */
-NPClass * TUZO_GETCLASS_$_NPObject(NPClass * self, SEL _cmd);
-NPClass * TUZO_GETCLASS_$_NPString(NPClass * self, SEL _cmd);
-NPClass * TUZO_GETCLASS_$_Student__Person(NPClass * self, SEL _cmd);
-NPClass * TUZO_GETCLASS_$_NPArray(NPClass * self, SEL _cmd);
-NPClass * TUZO_GETCLASS_$_NPMutableArray(NPClass * self, SEL _cmd);
-NPClass * TUZO_GETCLASS_$_Student__Student(NPClass * self, SEL _cmd);
-NPClass * TUZO_GETCLASS_$_NPMutableString(NPClass * self, SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPObject(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPAttributedString(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPBigNumber(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPCache(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPCalendar(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPCharacterSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPCondition(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPData(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPDate(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPDateComponents(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPDateFormatter(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPDecimalNumber(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPDictionary(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPEnumerator(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPError(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPExpression(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPFileManager(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPIndexSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPJSONSerialization(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPKeyedArchiver(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPKeyedUnarchiver(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPLock(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPNotification(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPNotificationCenter(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPNull(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPNumber(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_MyClass(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPOperationQueue(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPPredicate(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPProcessInfo(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPRecursiveLock(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPRegularExpression(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPRunLoop(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPScanner(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPSortDescriptor(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPString(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPThread(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPTimer(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPURL(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPURLSession(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPUUID(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPValue(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPArray(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPBigInteger(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableArray(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableAttributedString(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableCharacterSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableData(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPOrderedSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableDictionary(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableIndexSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableString(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPCountedSet(NPClass * self, tuzo_SEL _cmd);
+NPClass * TUZO_GETCLASS_$_NPMutableOrderedSet(NPClass * self, tuzo_SEL _cmd);
+
+/* vtable layout signature: b67054faaef988e6 (shared methods: 320) */
+__attribute__((weak)) void tuzo_verify_vtable_layout(unsigned long long winner, unsigned long long mine, const char *method_list, const char *class_name, const char *tu_name) {
+    if (winner != mine) {
+        fprintf(stderr,
+            "tuzo: fatal: vtable layout mismatch across translation units.\n"
+            "  linked vtable sig %016llx, this translation unit sig %016llx\n"
+            "\n"
+            "Tuzo builds one uniform 'struct tuzo_vtable' per translation unit over the\n"
+            "public method segment: the selectors declared in the @interfaces the TUs\n"
+            "import (or the shared --slots manifest). R1 keeps that segment at\n"
+            "identical slot indices in every TU, so two TUs whose public segments\n"
+            "disagree dispatch through different layouts, while the linker\n"
+            "weak-merges the vtable instances into one allocation.\n"
+            "\n"
+            "Re-running tuzoc does NOT help: the shared method sets really do differ.\n"
+            "The usual cause is the two TUs importing different or differently\n"
+            "versioned headers. Make the shared declarations identical, or build the\n"
+            "affected classes as a single TU. TU-local private methods do not\n"
+            "participate in this check.\n"
+            "See tests/multi_tu/ for worked examples of what does and does not link.\n"
+            "\nMethods known to this TU:\n  %s | class %s | tu %s\n",
+            (unsigned long long)winner, (unsigned long long)mine, method_list, class_name, tu_name);
+        abort();
+    }
+}
+
+__attribute__((weak)) void tuzo_verify_layout_sig(unsigned long long winner, unsigned long long mine, const char *winner_text, const char *mine_text) {
+    if (winner != mine) {
+        fprintf(stderr,
+            "tuzo: fatal: class ivar layout mismatch across translation units.\n"
+            "  linked layout sig %016llx, this translation unit sig %016llx\n"
+            "\n"
+            "Every class struct inlines its ancestors' ivars in declaration order, so\n"
+            "two TUs that saw different ivar sections write and read different\n"
+            "offsets for the same field — silently, as garbage values. The usual\n"
+            "cause is a stale `.htu`: one TU was compiled against an older copy of\n"
+            "the header that declares this class (an ivar was added, removed or\n"
+            "retyped after that TU was linked in).\n"
+            "\n"
+            "  linked side : %s\n"
+            "  this TU     : %s\n",
+            (unsigned long long)winner, (unsigned long long)mine,
+            winner_text ? winner_text : "?", mine_text ? mine_text : "?");
+        abort();
+    }
+}
 
 struct tuzo_vtable {
-    const char * (*UTF8String)(NPObject *, SEL);
-    void (*addObject_)(NPObject *, SEL, NPObject *);
-    void (*addObjectsFromArray_)(NPObject *, SEL, NPArray *);
-    void (*appendString_)(NPObject *, SEL, NPString *);
-    void (*appendUTF8String_)(NPObject *, SEL, const char *);
-    char (*characterAtIndex_)(NPObject *, SEL, size_t);
-    int (*compare_)(NPObject *, SEL, NPString *);
-    _Bool (*containsObject_)(NPObject *, SEL, NPObject *);
-    NPString * (*copy)(NPObject *, SEL);
-    size_t (*count)(NPObject *, SEL);
-    void (*dealloc)(NPObject *, SEL);
-    void (*deleteCharactersInRange_)(NPObject *, SEL, NPRange);
-    NPObject * (*description)(NPObject *, SEL);
-    void (*exchangeObjectAtIndex_withObjectAtIndex_)(NPObject *, SEL, size_t, size_t);
-    NPObject * (*firstObject)(NPObject *, SEL);
-    int (*hasPrefix_)(NPObject *, SEL, NPString *);
-    int (*hasSuffix_)(NPObject *, SEL, NPString *);
-    uint32_t (*hash)(NPObject *, SEL);
-    size_t (*indexOfObject_)(NPObject *, SEL, NPObject *);
-    NPObject * (*init)(NPObject *, SEL);
-    NPMutableArray * (*initWithArray_)(NPObject *, SEL, NPArray *);
-    NPMutableArray * (*initWithCapacity_)(NPObject *, SEL, size_t);
-    NPMutableArray * (*initWithObjects_count_)(NPObject *, SEL, NPObject * *, size_t);
-    NPString * (*initWithString_)(NPObject *, SEL, NPString *);
-    NPString * (*initWithUTF8String_)(NPObject *, SEL, const char *);
-    void (*insertObject_atIndex_)(NPObject *, SEL, NPObject *, size_t);
-    void (*insertString_atIndex_)(NPObject *, SEL, NPString *, size_t);
-    int (*isEqualToString_)(NPObject *, SEL, NPString *);
-    _Bool (*isKindOf_)(NPObject *, SEL, NPClass *);
-    NPObject * (*lastObject)(NPObject *, SEL);
-    size_t (*length)(NPObject *, SEL);
-    NPString * (*lowercaseString)(NPObject *, SEL);
-    NPObject * (*objectAtIndex_)(NPObject *, SEL, size_t);
-    NPRange (*rangeOfString_)(NPObject *, SEL, NPString *);
-    void (*release)(NPObject *, SEL);
-    void (*removeAllObjects)(NPObject *, SEL);
-    void (*removeLastObject)(NPObject *, SEL);
-    void (*removeObjectAtIndex_)(NPObject *, SEL, size_t);
-    void (*removeObject_)(NPObject *, SEL, NPObject *);
-    void (*replaceCharactersInRange_withString_)(NPObject *, SEL, NPRange, NPString *);
-    void (*replaceObjectAtIndex_withObject_)(NPObject *, SEL, size_t, NPObject *);
-    NPObject * (*retain)(NPObject *, SEL);
-    void (*setObject_atIndex_)(NPObject *, SEL, NPObject *, size_t);
-    void (*setString_)(NPObject *, SEL, NPString *);
-    void (*speak)(NPObject *, SEL);
-    NPString * (*stringByAppendingString_)(NPObject *, SEL, NPString *);
-    NPString * (*stringByAppendingUTF8String_)(NPObject *, SEL, const char *);
-    NPString * (*substringFromIndex_)(NPObject *, SEL, size_t);
-    NPString * (*substringToIndex_)(NPObject *, SEL, size_t);
-    NPString * (*substringWithRange_)(NPObject *, SEL, NPRange);
-    void (*talk)(NPObject *, SEL);
-    NPString * (*uppercaseString)(NPObject *, SEL);
+    unsigned long long __sig;
+    unsigned long long __layout_sig;
+    const char *__layout_text;
+    const char * (*UTF8String)(NPObject *, tuzo_SEL);
+    NPString * (*UUIDString)(NPObject *, tuzo_SEL);
+    void (*_grow)(NPObject *, tuzo_SEL);
+    NPString * (*absoluteString)(NPObject *, tuzo_SEL);
+    void (*addAttribute_value_range_)(NPObject *, tuzo_SEL, NPString *, NPObject *, NPRange);
+    void (*addCharactersInRange_)(NPObject *, tuzo_SEL, NPRange);
+    void (*addCharactersInString_)(NPObject *, tuzo_SEL, NPString *);
+    void (*addEntriesFromDictionary_)(NPObject *, tuzo_SEL, NPDictionary *);
+    void (*addIndex_)(NPObject *, tuzo_SEL, size_t);
+    void (*addIndexesInRange_)(NPObject *, tuzo_SEL, NPRange);
+    void (*addObject_)(NPObject *, tuzo_SEL, NPObject *);
+    void (*addObjectsFromArray_)(NPObject *, tuzo_SEL, NPArray *);
+    void (*addObserver_forName_object_usingBlock_)(NPObject *, tuzo_SEL, NPObject *, NPString *, NPObject *, void (^)(NPNotification *));
+    void (*addOperationWithBlock_)(NPObject *, tuzo_SEL, void (^)(void));
+    NPArray * (*allKeys)(NPObject *, tuzo_SEL);
+    NPArray * (*allObjects)(NPObject *, tuzo_SEL);
+    NPArray * (*allValues)(NPObject *, tuzo_SEL);
+    NPObject * (*anyObject)(NPObject *, tuzo_SEL);
+    void (*appendBytes_length_)(NPObject *, tuzo_SEL, const void *, size_t);
+    void (*appendData_)(NPObject *, tuzo_SEL, NPData *);
+    void (*appendString_)(NPObject *, tuzo_SEL, NPString *);
+    void (*appendUTF8String_)(NPObject *, tuzo_SEL, const char *);
+    NPArray * (*arguments)(NPObject *, tuzo_SEL);
+    int (*ascending)(NPObject *, tuzo_SEL);
+    NPObject * (*attribute_atIndex_)(NPObject *, tuzo_SEL, NPString *, size_t);
+    NPDictionary * (*attributes)(NPObject *, tuzo_SEL);
+    NPDictionary * (*attributesAtIndex_)(NPObject *, tuzo_SEL, size_t);
+    int (*boolValue)(NPObject *, tuzo_SEL);
+    void (*broadcast)(NPObject *, tuzo_SEL);
+    unsigned char (*byteAtIndex_)(NPObject *, tuzo_SEL, size_t);
+    const unsigned char * (*bytes)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*canBeConvertedToEncoding_)(NPObject *, tuzo_SEL, NPStringEncoding);
+    void (*cancel)(NPObject *, tuzo_SEL);
+    void (*cancelAllOperations)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*changeCurrentDirectoryAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    char (*charValue)(NPObject *, tuzo_SEL);
+    char (*characterAtIndex_)(NPObject *, tuzo_SEL, size_t);
+    tuzo_BOOL (*characterIsMember_)(NPObject *, tuzo_SEL, char);
+    int (*code)(NPObject *, tuzo_SEL);
+    int (*compareObject_toObject_)(NPObject *, tuzo_SEL, NPObject *, NPObject *);
+    int (*compare_)(NPObject *, tuzo_SEL, NPBigNumber *);
+    NPDateComponents * (*componentsFromDate_)(NPObject *, tuzo_SEL, NPDate *);
+    NPObject * (*constantValue)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*containsIndex_)(NPObject *, tuzo_SEL, size_t);
+    tuzo_BOOL (*containsObject_)(NPObject *, tuzo_SEL, NPObject *);
+    tuzo_BOOL (*containsValueForKey_)(NPObject *, tuzo_SEL, NPString *);
+    NPData * (*contentsAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    NPArray * (*contentsOfDirectoryAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    NPObject * (*copy)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*copyItemAtPath_toPath_)(NPObject *, tuzo_SEL, NPString *, NPString *);
+    size_t (*count)(NPObject *, tuzo_SEL);
+    size_t (*countForObject_)(NPObject *, tuzo_SEL, NPObject *);
+    size_t (*countLimit)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*createDirectoryAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    tuzo_BOOL (*createDirectoryAtPath_withIntermediateDirectories_)(NPObject *, tuzo_SEL, NPString *, tuzo_BOOL);
+    tuzo_BOOL (*createFileAtPath_contents_)(NPObject *, tuzo_SEL, NPString *, NPData *);
+    NPString * (*currentDirectoryPath)(NPObject *, tuzo_SEL);
+    NPData * (*dataUsingEncoding_)(NPObject *, tuzo_SEL, NPStringEncoding);
+    NPData * (*dataWithContentsOfURL_)(NPObject *, tuzo_SEL, NPURL *);
+    NPDate * (*dateByAddingDays_toDate_)(NPObject *, tuzo_SEL, long long, NPDate *);
+    NPDate * (*dateFromComponents_)(NPObject *, tuzo_SEL, NPDateComponents *);
+    NPDate * (*dateFromString_)(NPObject *, tuzo_SEL, NPString *);
+    int (*day)(NPObject *, tuzo_SEL);
+    int (*dayOfWeekFromDate_)(NPObject *, tuzo_SEL, NPDate *);
+    int (*daysInMonth_year_)(NPObject *, tuzo_SEL, int, int);
+    void (*dealloc)(NPObject *, tuzo_SEL);
+    NPDecimalNumber * (*decimalNumberByAdding_)(NPObject *, tuzo_SEL, NPDecimalNumber *);
+    NPDecimalNumber * (*decimalNumberByDividingBy_)(NPObject *, tuzo_SEL, NPDecimalNumber *);
+    NPDecimalNumber * (*decimalNumberByMultiplyingBy_)(NPObject *, tuzo_SEL, NPDecimalNumber *);
+    NPDecimalNumber * (*decimalNumberByNegating)(NPObject *, tuzo_SEL);
+    NPDecimalNumber * (*decimalNumberByRaisingToPower_)(NPObject *, tuzo_SEL, size_t);
+    NPDecimalNumber * (*decimalNumberBySubtracting_)(NPObject *, tuzo_SEL, NPDecimalNumber *);
+    tuzo_BOOL (*decodeBoolForKey_)(NPObject *, tuzo_SEL, NPString *);
+    double (*decodeDoubleForKey_)(NPObject *, tuzo_SEL, NPString *);
+    int (*decodeIntForKey_)(NPObject *, tuzo_SEL, NPString *);
+    NPObject * (*decodeObjectForKey_)(NPObject *, tuzo_SEL, NPString *);
+    void (*deleteBytesInRange_)(NPObject *, tuzo_SEL, NPRange);
+    void (*deleteCharactersInRange_)(NPObject *, tuzo_SEL, NPRange);
+    NPObject * (*description)(NPObject *, tuzo_SEL);
+    NPString * (*domain)(NPObject *, tuzo_SEL);
+    double (*doubleValue)(NPObject *, tuzo_SEL);
+    NPRange (*effectiveRangeAtIndex_)(NPObject *, tuzo_SEL, size_t);
+    size_t (*effectiveRangeLengthAtIndex_)(NPObject *, tuzo_SEL, size_t);
+    void (*encodeBool_forKey_)(NPObject *, tuzo_SEL, tuzo_BOOL, NPString *);
+    void (*encodeDouble_forKey_)(NPObject *, tuzo_SEL, double, NPString *);
+    void (*encodeInt_forKey_)(NPObject *, tuzo_SEL, int, NPString *);
+    void (*encodeObject_forKey_)(NPObject *, tuzo_SEL, NPObject *, NPString *);
+    void (*enumerateUsingBlock_)(NPObject *, tuzo_SEL, void (^)(size_t));
+    NPDictionary * (*environment)(NPObject *, tuzo_SEL);
+    NPString * (*environmentVariable_)(NPObject *, tuzo_SEL, NPString *);
+    tuzo_BOOL (*evaluateWithObject_)(NPObject *, tuzo_SEL, NPObject *);
+    void (*exchangeObjectAtIndex_withObjectAtIndex_)(NPObject *, tuzo_SEL, size_t, size_t);
+    void (*exchangeObjectsAtIndexes_and_)(NPObject *, tuzo_SEL, size_t, size_t);
+    NPExpressionType (*expressionType)(NPObject *, tuzo_SEL);
+    NPObject * (*expressionValueWithObject_context_)(NPObject *, tuzo_SEL, NPObject *, NPDictionary *);
+    tuzo_BOOL (*fileExistsAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    void (*filterUsingPredicate_)(NPObject *, tuzo_SEL, NPPredicate *);
+    NPArray * (*filteredArrayUsingPredicate_)(NPObject *, tuzo_SEL, NPPredicate *);
+    NPData * (*finishEncoding)(NPObject *, tuzo_SEL);
+    void (*fire)(NPObject *, tuzo_SEL);
+    size_t (*firstIndex)(NPObject *, tuzo_SEL);
+    int (*firstMatchLengthInString_)(NPObject *, tuzo_SEL, NPString *);
+    int (*firstMatchLocationInString_)(NPObject *, tuzo_SEL, NPString *);
+    NPObject * (*firstObject)(NPObject *, tuzo_SEL);
+    NPString * (*fragment)(NPObject *, tuzo_SEL);
+    NPString * (*globallyUniqueString)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*hasDay)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*hasHour)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*hasMinute)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*hasMonth)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*hasOverflowed)(NPObject *, tuzo_SEL);
+    int (*hasPrefix_)(NPObject *, tuzo_SEL, NPString *);
+    tuzo_BOOL (*hasSecond)(NPObject *, tuzo_SEL);
+    int (*hasSuffix_)(NPObject *, tuzo_SEL, NPString *);
+    tuzo_BOOL (*hasWeekday)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*hasYear)(NPObject *, tuzo_SEL);
+    uint32_t (*hash)(NPObject *, tuzo_SEL);
+    NPString * (*host)(NPObject *, tuzo_SEL);
+    NPString * (*hostName)(NPObject *, tuzo_SEL);
+    int (*hour)(NPObject *, tuzo_SEL);
+    size_t (*indexOfObjectMatchingPredicate_)(NPObject *, tuzo_SEL, NPPredicate *);
+    size_t (*indexOfObject_)(NPObject *, tuzo_SEL, NPObject *);
+    NPObject * (*init)(NPObject *, tuzo_SEL);
+    NPKeyedUnarchiver * (*initForReadingWithData_)(NPObject *, tuzo_SEL, NPData *);
+    NPEnumerator * (*initWithArray_)(NPObject *, tuzo_SEL, NPArray *);
+    NPObject * (*initWithBlock_)(NPObject *, tuzo_SEL, void (^)(void));
+    NPNumber * (*initWithBool_)(NPObject *, tuzo_SEL, int);
+    NPData * (*initWithBytes_length_)(NPObject *, tuzo_SEL, const void *, size_t);
+    NPString * (*initWithBytes_length_encoding_)(NPObject *, tuzo_SEL, const void *, size_t, NPStringEncoding);
+    NPMutableArray * (*initWithCapacity_)(NPObject *, tuzo_SEL, size_t);
+    NPError * (*initWithCode_domain_userInfo_)(NPObject *, tuzo_SEL, int, NPString *, NPDictionary *);
+    NPCache * (*initWithCountLimit_)(NPObject *, tuzo_SEL, size_t);
+    NPString * (*initWithData_encoding_)(NPObject *, tuzo_SEL, NPData *, NPStringEncoding);
+    NPMutableDictionary * (*initWithDictionary_)(NPObject *, tuzo_SEL, NPDictionary *);
+    NPNumber * (*initWithDouble_)(NPObject *, tuzo_SEL, double);
+    NPPredicate * (*initWithFormat_args_count_)(NPObject *, tuzo_SEL, NPString *, NPObject * *, size_t);
+    NPObject * (*initWithKey_ascending_comparator_)(NPObject *, tuzo_SEL, NPString *, int, int (^)(NPObject *, NPObject *));
+    NPNumber * (*initWithLongLong_)(NPObject *, tuzo_SEL, long long);
+    NPNotification * (*initWithName_object_userInfo_)(NPObject *, tuzo_SEL, NPString *, NPObject *, NPDictionary *);
+    NPMutableArray * (*initWithObjects_count_)(NPObject *, tuzo_SEL, NPObject * *, size_t);
+    NPOrderedSet * (*initWithSet_)(NPObject *, tuzo_SEL, NPSet *);
+    NPAttributedString * (*initWithString_)(NPObject *, tuzo_SEL, NPString *);
+    NPAttributedString * (*initWithString_attributes_)(NPObject *, tuzo_SEL, NPString *, NPDictionary *);
+    NPDate * (*initWithTimeIntervalSince1970_)(NPObject *, tuzo_SEL, double);
+    NPString * (*initWithUTF8String_)(NPObject *, tuzo_SEL, const char *);
+    NPObject * (*initWithUUIDString_)(NPObject *, tuzo_SEL, NPString *);
+    void (*insertObject_atIndex_)(NPObject *, tuzo_SEL, NPObject *, size_t);
+    void (*insertString_atIndex_)(NPObject *, tuzo_SEL, NPString *, size_t);
+    int (*intValue)(NPObject *, tuzo_SEL);
+    NPBigInteger * (*integerByAdding_)(NPObject *, tuzo_SEL, NPBigInteger *);
+    NPBigInteger * (*integerByMultiplyingUInt32_)(NPObject *, tuzo_SEL, uint32_t);
+    NPBigInteger * (*integerByMultiplying_)(NPObject *, tuzo_SEL, NPBigInteger *);
+    NPBigInteger * (*integerBySubtracting_)(NPObject *, tuzo_SEL, NPBigInteger *);
+    tuzo_BOOL (*intersectsIndexesInRange_)(NPObject *, tuzo_SEL, NPRange);
+    void (*invalidate)(NPObject *, tuzo_SEL);
+    void (*invert)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isAtEnd)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isCancelled)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isDirectoryAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    int (*isEqualToDate_)(NPObject *, tuzo_SEL, NPDate *);
+    tuzo_BOOL (*isEqualToNumber_)(NPObject *, tuzo_SEL, NPDecimalNumber *);
+    int (*isEqualToString_)(NPObject *, tuzo_SEL, NPString *);
+    tuzo_BOOL (*isEqual_)(NPObject *, tuzo_SEL, NPObject *);
+    tuzo_BOOL (*isExecuting)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isFinished)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isKindOfClass_)(NPObject *, tuzo_SEL, NPClass *);
+    tuzo_BOOL (*isKindOf_)(NPObject *, tuzo_SEL, NPClass *);
+    tuzo_BOOL (*isLocked)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isMatchInString_)(NPObject *, tuzo_SEL, NPString *);
+    tuzo_BOOL (*isNotANumber)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isOperatingSystemAtLeastVersion_)(NPObject *, tuzo_SEL, NPROperatingSystemVersion);
+    tuzo_BOOL (*isPaused)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isReadableAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    tuzo_BOOL (*isStarted)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isSuspended)(NPObject *, tuzo_SEL);
+    int (*isValid)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*isValidIndex_)(NPObject *, tuzo_SEL, size_t);
+    tuzo_BOOL (*isWritableAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    void (*join)(NPObject *, tuzo_SEL);
+    NPString * (*key)(NPObject *, tuzo_SEL);
+    NPString * (*keyPath)(NPObject *, tuzo_SEL);
+    size_t (*lastIndex)(NPObject *, tuzo_SEL);
+    NPObject * (*lastObject)(NPObject *, tuzo_SEL);
+    size_t (*length)(NPObject *, tuzo_SEL);
+    size_t (*lengthOfBytesUsingEncoding_)(NPObject *, tuzo_SEL, NPStringEncoding);
+    void (*lock)(NPObject *, tuzo_SEL);
+    long long (*longLongValue)(NPObject *, tuzo_SEL);
+    NPString * (*lowercaseString)(NPObject *, tuzo_SEL);
+    NPString * (*machine)(NPObject *, tuzo_SEL);
+    int (*maxConcurrentOperationCount)(NPObject *, tuzo_SEL);
+    int (*minute)(NPObject *, tuzo_SEL);
+    int (*month)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*moveItemAtPath_toPath_)(NPObject *, tuzo_SEL, NPString *, NPString *);
+    int (*multiplyInPlaceByUInt32_)(NPObject *, tuzo_SEL, uint32_t);
+    unsigned char * (*mutableBytes)(NPObject *, tuzo_SEL);
+    NPString * (*name)(NPObject *, tuzo_SEL);
+    NPObject * (*nextObject)(NPObject *, tuzo_SEL);
+    void (*np_addRange_)(NPObject *, tuzo_SEL, NPRange);
+    void (*np_removeRange_)(NPObject *, tuzo_SEL, NPRange);
+    size_t (*np_scanNumber_dbl_)(NPObject *, tuzo_SEL, long long *, double *);
+    void (*np_skip)(NPObject *, tuzo_SEL);
+    NPBigNumber * (*numberByAdding_)(NPObject *, tuzo_SEL, NPBigNumber *);
+    NPBigNumber * (*numberByMultiplying_)(NPObject *, tuzo_SEL, NPBigNumber *);
+    NPBigNumber * (*numberBySubtracting_)(NPObject *, tuzo_SEL, NPBigNumber *);
+    int (*numberOfCaptureGroups)(NPObject *, tuzo_SEL);
+    int (*numberOfMatchesInString_)(NPObject *, tuzo_SEL, NPString *);
+    NPObject * (*object)(NPObject *, tuzo_SEL);
+    NPObject * (*objectAtIndex_)(NPObject *, tuzo_SEL, size_t);
+    NPObject * (*objectForKey_)(NPObject *, tuzo_SEL, NPObject *);
+    size_t (*observerCount)(NPObject *, tuzo_SEL);
+    NPString * (*operatingSystem)(NPObject *, tuzo_SEL);
+    NPROperatingSystemVersion (*operatingSystemVersion)(NPObject *, tuzo_SEL);
+    NPString * (*operatingSystemVersionString)(NPObject *, tuzo_SEL);
+    int (*operationCount)(NPObject *, tuzo_SEL);
+    NPString * (*path)(NPObject *, tuzo_SEL);
+    int (*pendingCount)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*performBlock_)(NPObject *, tuzo_SEL, void (^)(void));
+    void * (*pointerValue)(NPObject *, tuzo_SEL);
+    void (*poll)(NPObject *, tuzo_SEL);
+    NPNumber * (*port)(NPObject *, tuzo_SEL);
+    void (*postNotificationName_object_)(NPObject *, tuzo_SEL, NPString *, NPObject *);
+    void (*postNotificationName_object_userInfo_)(NPObject *, tuzo_SEL, NPString *, NPObject *, NPDictionary *);
+    void (*postNotification_)(NPObject *, tuzo_SEL, NPNotification *);
+    NPString * (*predicateFormat)(NPObject *, tuzo_SEL);
+    int (*processIdentifier)(NPObject *, tuzo_SEL);
+    NPString * (*query)(NPObject *, tuzo_SEL);
+    NPRange (*rangeOfString_)(NPObject *, tuzo_SEL, NPString *);
+    NPValueRange (*rangeValue)(NPObject *, tuzo_SEL);
+    void (*release)(NPObject *, tuzo_SEL);
+    void (*removeAllIndexes)(NPObject *, tuzo_SEL);
+    void (*removeAllObjects)(NPObject *, tuzo_SEL);
+    void (*removeAttribute_range_)(NPObject *, tuzo_SEL, NPString *, NPRange);
+    void (*removeCharactersInRange_)(NPObject *, tuzo_SEL, NPRange);
+    void (*removeCharactersInString_)(NPObject *, tuzo_SEL, NPString *);
+    void (*removeIndex_)(NPObject *, tuzo_SEL, size_t);
+    void (*removeIndexesInRange_)(NPObject *, tuzo_SEL, NPRange);
+    tuzo_BOOL (*removeItemAtPath_)(NPObject *, tuzo_SEL, NPString *);
+    void (*removeLastObject)(NPObject *, tuzo_SEL);
+    void (*removeObjectAtIndex_)(NPObject *, tuzo_SEL, size_t);
+    void (*removeObjectForKey_)(NPObject *, tuzo_SEL, NPObject *);
+    void (*removeObject_)(NPObject *, tuzo_SEL, NPObject *);
+    void (*removeObserver_)(NPObject *, tuzo_SEL, NPObject *);
+    void (*removeObserver_forName_)(NPObject *, tuzo_SEL, NPObject *, NPString *);
+    void (*replaceBytesInRange_withBytes_length_)(NPObject *, tuzo_SEL, NPRange, const void *, size_t);
+    void (*replaceCharactersInRange_withString_)(NPObject *, tuzo_SEL, NPRange, NPString *);
+    void (*replaceObjectAtIndex_withObject_)(NPObject *, tuzo_SEL, size_t, NPObject *);
+    NPObject * (*retain)(NPObject *, tuzo_SEL);
+    NPSortDescriptor * (*reversedSortDescriptor)(NPObject *, tuzo_SEL);
+    void (*run)(NPObject *, tuzo_SEL);
+    size_t (*runCount)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*scanCharactersFromSet_intoString_)(NPObject *, tuzo_SEL, NPCharacterSet *, NPString * *);
+    tuzo_BOOL (*scanDouble_)(NPObject *, tuzo_SEL, double *);
+    tuzo_BOOL (*scanInt_)(NPObject *, tuzo_SEL, int *);
+    size_t (*scanLocation)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*scanLongLong_)(NPObject *, tuzo_SEL, long long *);
+    tuzo_BOOL (*scanString_intoString_)(NPObject *, tuzo_SEL, NPString *, NPString * *);
+    tuzo_BOOL (*scanUpToCharactersFromSet_intoString_)(NPObject *, tuzo_SEL, NPCharacterSet *, NPString * *);
+    tuzo_BOOL (*scanUpToString_intoString_)(NPObject *, tuzo_SEL, NPString *, NPString * *);
+    NPString * (*scheme)(NPObject *, tuzo_SEL);
+    int (*second)(NPObject *, tuzo_SEL);
+    void (*setAttributes_range_)(NPObject *, tuzo_SEL, NPDictionary *, NPRange);
+    void (*setCharactersToBeSkipped_)(NPObject *, tuzo_SEL, NPCharacterSet *);
+    void (*setCountLimit_)(NPObject *, tuzo_SEL, size_t);
+    void (*setData_)(NPObject *, tuzo_SEL, NPData *);
+    void (*setDay_)(NPObject *, tuzo_SEL, int);
+    int (*setEnvironmentVariable_value_)(NPObject *, tuzo_SEL, NPString *, NPString *);
+    void (*setHour_)(NPObject *, tuzo_SEL, int);
+    void (*setLength_)(NPObject *, tuzo_SEL, size_t);
+    void (*setMaxConcurrentOperationCount_)(NPObject *, tuzo_SEL, int);
+    void (*setMinute_)(NPObject *, tuzo_SEL, int);
+    void (*setMonth_)(NPObject *, tuzo_SEL, int);
+    void (*setObject_atIndex_)(NPObject *, tuzo_SEL, NPObject *, size_t);
+    void (*setObject_forKey_)(NPObject *, tuzo_SEL, NPObject *, NPObject *);
+    void (*setObject_forKey_cost_)(NPObject *, tuzo_SEL, NPObject *, NPObject *, size_t);
+    void (*setScanLocation_)(NPObject *, tuzo_SEL, size_t);
+    void (*setSecond_)(NPObject *, tuzo_SEL, int);
+    void (*setString_)(NPObject *, tuzo_SEL, NPString *);
+    void (*setSuspended_)(NPObject *, tuzo_SEL, tuzo_BOOL);
+    void (*setTimeoutSeconds_)(NPObject *, tuzo_SEL, int);
+    void (*setTolerance_)(NPObject *, tuzo_SEL, double);
+    void (*setTotalCostLimit_)(NPObject *, tuzo_SEL, size_t);
+    void (*setUTCOffsetMinutes_)(NPObject *, tuzo_SEL, int);
+    void (*setWeekday_)(NPObject *, tuzo_SEL, int);
+    void (*setYear_)(NPObject *, tuzo_SEL, int);
+    void (*signal)(NPObject *, tuzo_SEL);
+    void (*sortUsingComparator_)(NPObject *, tuzo_SEL, int (^)(NPObject *, NPObject *));
+    void (*sortUsingDescriptors_)(NPObject *, tuzo_SEL, NPArray *);
+    NPArray * (*sortedArrayUsingComparator_)(NPObject *, tuzo_SEL, int (^)(NPObject *, NPObject *));
+    NPArray * (*sortedArrayUsingDescriptors_)(NPObject *, tuzo_SEL, NPArray *);
+    tuzo_BOOL (*start)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*startDetached)(NPObject *, tuzo_SEL);
+    NPString * (*string)(NPObject *, tuzo_SEL);
+    NPString * (*stringByAppendingString_)(NPObject *, tuzo_SEL, NPString *);
+    NPString * (*stringByAppendingUTF8String_)(NPObject *, tuzo_SEL, const char *);
+    NPString * (*stringFromDate_)(NPObject *, tuzo_SEL, NPDate *);
+    NPString * (*stringValue)(NPObject *, tuzo_SEL);
+    NPString * (*stringWithContentsOfURL_)(NPObject *, tuzo_SEL, NPURL *);
+    NPData * (*subdataWithRange_)(NPObject *, tuzo_SEL, NPRange);
+    NPString * (*substringFromIndex_)(NPObject *, tuzo_SEL, size_t);
+    NPString * (*substringToIndex_)(NPObject *, tuzo_SEL, size_t);
+    NPString * (*substringWithRange_)(NPObject *, tuzo_SEL, NPRange);
+    double (*timeInterval)(NPObject *, tuzo_SEL);
+    double (*timeIntervalSince1970)(NPObject *, tuzo_SEL);
+    double (*timeIntervalSinceDate_)(NPObject *, tuzo_SEL, NPDate *);
+    int (*timeoutSeconds)(NPObject *, tuzo_SEL);
+    double (*tolerance)(NPObject *, tuzo_SEL);
+    size_t (*totalCostLimit)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*tryLock)(NPObject *, tuzo_SEL);
+    void (*unlock)(NPObject *, tuzo_SEL);
+    int (*unsetEnvironmentVariable_)(NPObject *, tuzo_SEL, NPString *);
+    NPString * (*uppercaseString)(NPObject *, tuzo_SEL);
+    NPDictionary * (*userInfo)(NPObject *, tuzo_SEL);
+    NPString * (*userName)(NPObject *, tuzo_SEL);
+    int (*utcOffsetMinutes)(NPObject *, tuzo_SEL);
+    NPString * (*variable)(NPObject *, tuzo_SEL);
+    void (*wait)(NPObject *, tuzo_SEL);
+    void (*waitUntilAllOperationsAreFinished)(NPObject *, tuzo_SEL);
+    int (*weekday)(NPObject *, tuzo_SEL);
+    tuzo_BOOL (*writeToFile_atomically_)(NPObject *, tuzo_SEL, NPString *, tuzo_BOOL);
+    int (*year)(NPObject *, tuzo_SEL);
+    NPString * (*localizedDescription)(NPObject *, tuzo_SEL);
+    void (*initWithType_)(void);
+    void (*npc_reserve)(void);
+    void (*_expandFormat_args_count_)(void);
+    void (*valueForKey_)(void);
+    void (*re_searchFrom_len_pos_length_)(void);
+    void (*printMessage)(NPObject *, tuzo_SEL);
 };
 
 struct TUZO_META_VTABLE_$_NPObject {
-    NPObject * (*alloc)(NPClass *, SEL);
-    NPObject * (*new)(NPClass *, SEL);
-    NPClass * (*class)(NPClass *, SEL);
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPAttributedString {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPAttributedString * (*attributedStringWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPAttributedString * (*attributedStringWithString_attributes_)(NPClass *, tuzo_SEL, NPString *, NPDictionary *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPBigNumber {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPBigNumber * (*numberWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPCache {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPCache * (*cache)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPCalendar {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPCalendar * (*currentCalendar)(NPClass *, tuzo_SEL);
+    NPCalendar * (*calendarWithUTCOffsetMinutes_)(NPClass *, tuzo_SEL, int);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPCharacterSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*alphanumericCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*letterCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*decimalDigitCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*whitespaceCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*whitespaceAndNewlineCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*characterSetWithCharactersInString_)(NPClass *, tuzo_SEL, NPString *);
+    NPCharacterSet * (*characterSetWithRange_)(NPClass *, tuzo_SEL, NPRange);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPCondition {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPData {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPData * (*data)(NPClass *, tuzo_SEL);
+    NPData * (*dataWithBytes_length_)(NPClass *, tuzo_SEL, const void *, size_t);
+    NPData * (*dataWithContentsOfFile_)(NPClass *, tuzo_SEL, NPString *);
+    NPData * (*dataWithContentsOfFile_error_)(NPClass *, tuzo_SEL, NPString *, NPError * *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPDate {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPDate * (*date)(NPClass *, tuzo_SEL);
+    NPDate * (*dateWithTimeIntervalSince1970_)(NPClass *, tuzo_SEL, double);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPDateComponents {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPDateComponents * (*components)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPDateFormatter {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPDateFormatter * (*iso8601Formatter)(NPClass *, tuzo_SEL);
+    NPDateFormatter * (*dateOnlyFormatter)(NPClass *, tuzo_SEL);
+    NPDateFormatter * (*timeOnlyFormatter)(NPClass *, tuzo_SEL);
+    NPDateFormatter * (*formatterWithPattern_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPDecimalNumber {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPDecimalNumber * (*zero)(NPClass *, tuzo_SEL);
+    NPDecimalNumber * (*one)(NPClass *, tuzo_SEL);
+    NPDecimalNumber * (*notANumber)(NPClass *, tuzo_SEL);
+    NPDecimalNumber * (*decimalNumberWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPDecimalNumber * (*decimalNumberWithInt_)(NPClass *, tuzo_SEL, int);
+    NPDecimalNumber * (*decimalNumberWithLongLong_)(NPClass *, tuzo_SEL, long long);
+    NPDecimalNumber * (*decimalNumberWithDouble_)(NPClass *, tuzo_SEL, double);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPDictionary {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPDictionary * (*dictionary)(NPClass *, tuzo_SEL);
+    NPDictionary * (*dictionaryWithObject_forKey_)(NPClass *, tuzo_SEL, NPObject *, NPObject *);
+    NPDictionary * (*dictionaryWithObjects_forKeys_count_)(NPClass *, tuzo_SEL, NPObject * *, NPObject * *, size_t);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPEnumerator {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPEnumerator * (*enumeratorWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPEnumerator * (*keyEnumeratorWithDictionary_)(NPClass *, tuzo_SEL, NPObject *);
+    NPEnumerator * (*objectEnumeratorWithDictionary_)(NPClass *, tuzo_SEL, NPObject *);
+    NPEnumerator * (*objectEnumeratorWithSet_)(NPClass *, tuzo_SEL, NPObject *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPError {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPError * (*errorWithCode_domain_)(NPClass *, tuzo_SEL, int, NPString *);
+    NPError * (*errorWithCode_domain_userInfo_)(NPClass *, tuzo_SEL, int, NPString *, NPDictionary *);
+    NPError * (*parseErrorWithMessage_)(NPClass *, tuzo_SEL, NPString *);
+    NPError * (*fileIOErrorWithMessage_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPExpression {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPExpression * (*expressionForConstantValue_)(NPClass *, tuzo_SEL, NPObject *);
+    NPExpression * (*expressionForEvaluatedObject)(NPClass *, tuzo_SEL);
+    NPExpression * (*expressionForVariable_)(NPClass *, tuzo_SEL, NPString *);
+    NPExpression * (*expressionForKeyPath_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPFileManager {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPFileManager * (*fileManager)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPIndexSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPIndexSet * (*indexSet)(NPClass *, tuzo_SEL);
+    NPIndexSet * (*indexSetWithIndex_)(NPClass *, tuzo_SEL, size_t);
+    NPIndexSet * (*indexSetWithIndexesInRange_)(NPClass *, tuzo_SEL, NPRange);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPJSONSerialization {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPObject * (*JSONObjectWithData_)(NPClass *, tuzo_SEL, NPData *);
+    NPObject * (*JSONObjectWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPString * (*stringWithJSONObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPKeyedArchiver {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPData * (*archivedDataWithRootObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPKeyedUnarchiver {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPObject * (*unarchiveObjectWithData_)(NPClass *, tuzo_SEL, NPData *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPLock {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPNotification {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPNotification * (*notificationWithName_object_)(NPClass *, tuzo_SEL, NPString *, NPObject *);
+    NPNotification * (*notificationWithName_object_userInfo_)(NPClass *, tuzo_SEL, NPString *, NPObject *, NPDictionary *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPNotificationCenter {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPNotificationCenter * (*defaultCenter)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPNull {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPNull * (*null)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPNumber {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPNumber * (*numberWithInt_)(NPClass *, tuzo_SEL, int);
+    NPNumber * (*numberWithLongLong_)(NPClass *, tuzo_SEL, long long);
+    NPNumber * (*numberWithDouble_)(NPClass *, tuzo_SEL, double);
+    NPNumber * (*numberWithBool_)(NPClass *, tuzo_SEL, int);
+    NPNumber * (*numberWithChar_)(NPClass *, tuzo_SEL, char);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_MyClass {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPOperationQueue {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPOperationQueue * (*mainQueue)(NPClass *, tuzo_SEL);
+    NPOperationQueue * (*queue)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPPredicate {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPPredicate * (*predicateWithFormat_)(NPClass *, tuzo_SEL, NPString *);
+    NPPredicate * (*predicateWithFormat_object_)(NPClass *, tuzo_SEL, NPString *, NPObject *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPProcessInfo {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPProcessInfo * (*processInfo)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPRecursiveLock {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPRegularExpression {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPRegularExpression * (*regularExpressionWithPattern_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPRunLoop {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPRunLoop * (*mainRunLoop)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPScanner {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPScanner * (*scannerWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPSet * (*set)(NPClass *, tuzo_SEL);
+    NPSet * (*setWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPSet * (*setWithObjects_count_)(NPClass *, tuzo_SEL, NPObject * *, size_t);
+    NPSet * (*setWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPSortDescriptor {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPSortDescriptor * (*sortDescriptorWithKey_ascending_)(NPClass *, tuzo_SEL, NPString *, int);
+    NPSortDescriptor * (*sortDescriptorWithKey_ascending_comparator_)(NPClass *, tuzo_SEL, NPString *, int, int (^)(NPObject *, NPObject *));
+    NPClass * (*class)(NPClass *, tuzo_SEL);
 };
 struct TUZO_META_VTABLE_$_NPString {
-    NPObject * (*alloc)(NPClass *, SEL);
-    NPObject * (*new)(NPClass *, SEL);
-    NPString * (*stringWithUTF8String_)(NPClass *, SEL, const char *);
-    NPString * (*stringWithString_)(NPClass *, SEL, NPString *);
-    NPClass * (*class)(NPClass *, SEL);
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPString * (*stringWithUTF8String_)(NPClass *, tuzo_SEL, const char *);
+    NPString * (*stringWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
 };
-struct TUZO_META_VTABLE_$_Student__Person {
-    NPObject * (*alloc)(NPClass *, SEL);
-    NPObject * (*new)(NPClass *, SEL);
-    NPClass * (*class)(NPClass *, SEL);
+struct TUZO_META_VTABLE_$_NPThread {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    void (*detachNewThreadWithBlock_)(NPClass *, tuzo_SEL, void (^)(void));
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPTimer {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPTimer * (*timerWithTimeInterval_repeats_block_)(NPClass *, tuzo_SEL, double, int, void (^)(NPTimer *));
+    NPTimer * (*scheduledTimerWithTimeInterval_repeats_block_)(NPClass *, tuzo_SEL, double, int, void (^)(NPTimer *));
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPURL {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPURL * (*URLWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPURLSession {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPURLSession * (*sharedSession)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPUUID {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPUUID * (*UUID)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPValue {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPValue * (*valueWithLongLong_)(NPClass *, tuzo_SEL, long long);
+    NPValue * (*valueWithDouble_)(NPClass *, tuzo_SEL, double);
+    NPValue * (*valueWithPointer_)(NPClass *, tuzo_SEL, void *);
+    NPValue * (*valueWithRange_)(NPClass *, tuzo_SEL, NPValueRange);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
 };
 struct TUZO_META_VTABLE_$_NPArray {
-    NPObject * (*alloc)(NPClass *, SEL);
-    NPObject * (*new)(NPClass *, SEL);
-    NPObject * (*arrayWithObjects_count_)(NPClass *, SEL, NPObject * *, size_t);
-    NPObject * (*arrayWithObject_)(NPClass *, SEL, NPObject *);
-    NPObject * (*array)(NPClass *, SEL);
-    NPClass * (*class)(NPClass *, SEL);
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPObject * (*arrayWithObjects_count_)(NPClass *, tuzo_SEL, NPObject * *, size_t);
+    NPObject * (*arrayWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPObject * (*array)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPBigInteger {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPBigNumber * (*numberWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPBigInteger * (*integerWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPBigInteger * (*integerWithLongLong_)(NPClass *, tuzo_SEL, long long);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
 };
 struct TUZO_META_VTABLE_$_NPMutableArray {
-    NPObject * (*alloc)(NPClass *, SEL);
-    NPObject * (*new)(NPClass *, SEL);
-    NPMutableArray * (*arrayWithObjects_count_)(NPClass *, SEL, NPObject * *, size_t);
-    NPMutableArray * (*arrayWithObject_)(NPClass *, SEL, NPObject *);
-    NPMutableArray * (*array)(NPClass *, SEL);
-    NPMutableArray * (*arrayWithCapacity_)(NPClass *, SEL, size_t);
-    NPClass * (*class)(NPClass *, SEL);
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPMutableArray * (*arrayWithObjects_count_)(NPClass *, tuzo_SEL, NPObject * *, size_t);
+    NPMutableArray * (*arrayWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPMutableArray * (*array)(NPClass *, tuzo_SEL);
+    NPMutableArray * (*arrayWithCapacity_)(NPClass *, tuzo_SEL, size_t);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
 };
-struct TUZO_META_VTABLE_$_Student__Student {
-    NPObject * (*alloc)(NPClass *, SEL);
-    NPObject * (*new)(NPClass *, SEL);
-    NPClass * (*class)(NPClass *, SEL);
+struct TUZO_META_VTABLE_$_NPMutableAttributedString {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPMutableAttributedString * (*attributedStringWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPMutableAttributedString * (*attributedStringWithString_attributes_)(NPClass *, tuzo_SEL, NPString *, NPDictionary *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPMutableCharacterSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*alphanumericCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*letterCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*decimalDigitCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*whitespaceCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*whitespaceAndNewlineCharacterSet)(NPClass *, tuzo_SEL);
+    NPCharacterSet * (*characterSetWithCharactersInString_)(NPClass *, tuzo_SEL, NPString *);
+    NPCharacterSet * (*characterSetWithRange_)(NPClass *, tuzo_SEL, NPRange);
+    NPMutableCharacterSet * (*characterSet)(NPClass *, tuzo_SEL);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPMutableData {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPData * (*data)(NPClass *, tuzo_SEL);
+    NPData * (*dataWithBytes_length_)(NPClass *, tuzo_SEL, const void *, size_t);
+    NPData * (*dataWithContentsOfFile_)(NPClass *, tuzo_SEL, NPString *);
+    NPData * (*dataWithContentsOfFile_error_)(NPClass *, tuzo_SEL, NPString *, NPError * *);
+    NPMutableData * (*dataWithCapacity_)(NPClass *, tuzo_SEL, size_t);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPOrderedSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPSet * (*set)(NPClass *, tuzo_SEL);
+    NPSet * (*setWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPSet * (*setWithObjects_count_)(NPClass *, tuzo_SEL, NPObject * *, size_t);
+    NPSet * (*setWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPOrderedSet * (*orderedSet)(NPClass *, tuzo_SEL);
+    NPOrderedSet * (*orderedSetWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPOrderedSet * (*orderedSetWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPOrderedSet * (*orderedSetWithOrderedSet_)(NPClass *, tuzo_SEL, NPOrderedSet *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPMutableDictionary {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPMutableDictionary * (*dictionary)(NPClass *, tuzo_SEL);
+    NPMutableDictionary * (*dictionaryWithObject_forKey_)(NPClass *, tuzo_SEL, NPObject *, NPObject *);
+    NPDictionary * (*dictionaryWithObjects_forKeys_count_)(NPClass *, tuzo_SEL, NPObject * *, NPObject * *, size_t);
+    NPMutableDictionary * (*dictionaryWithCapacity_)(NPClass *, tuzo_SEL, size_t);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPMutableIndexSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPIndexSet * (*indexSet)(NPClass *, tuzo_SEL);
+    NPIndexSet * (*indexSetWithIndex_)(NPClass *, tuzo_SEL, size_t);
+    NPIndexSet * (*indexSetWithIndexesInRange_)(NPClass *, tuzo_SEL, NPRange);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPMutableSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPMutableSet * (*set)(NPClass *, tuzo_SEL);
+    NPMutableSet * (*setWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPSet * (*setWithObjects_count_)(NPClass *, tuzo_SEL, NPObject * *, size_t);
+    NPSet * (*setWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPMutableSet * (*setWithCapacity_)(NPClass *, tuzo_SEL, size_t);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
 };
 struct TUZO_META_VTABLE_$_NPMutableString {
-    NPObject * (*alloc)(NPClass *, SEL);
-    NPObject * (*new)(NPClass *, SEL);
-    NPMutableString * (*stringWithUTF8String_)(NPClass *, SEL, const char *);
-    NPMutableString * (*stringWithString_)(NPClass *, SEL, NPString *);
-    NPClass * (*class)(NPClass *, SEL);
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPMutableString * (*stringWithUTF8String_)(NPClass *, tuzo_SEL, const char *);
+    NPMutableString * (*stringWithString_)(NPClass *, tuzo_SEL, NPString *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
 };
+struct TUZO_META_VTABLE_$_NPCountedSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPSet * (*set)(NPClass *, tuzo_SEL);
+    NPSet * (*setWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPSet * (*setWithObjects_count_)(NPClass *, tuzo_SEL, NPObject * *, size_t);
+    NPSet * (*setWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPCountedSet * (*countedSet)(NPClass *, tuzo_SEL);
+    NPCountedSet * (*countedSetWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+struct TUZO_META_VTABLE_$_NPMutableOrderedSet {
+    NPObject * (*alloc)(NPClass *, tuzo_SEL);
+    NPObject * (*new)(NPClass *, tuzo_SEL);
+    NPSet * (*set)(NPClass *, tuzo_SEL);
+    NPSet * (*setWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPSet * (*setWithObjects_count_)(NPClass *, tuzo_SEL, NPObject * *, size_t);
+    NPSet * (*setWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPMutableOrderedSet * (*orderedSet)(NPClass *, tuzo_SEL);
+    NPMutableOrderedSet * (*orderedSetWithObject_)(NPClass *, tuzo_SEL, NPObject *);
+    NPMutableOrderedSet * (*orderedSetWithArray_)(NPClass *, tuzo_SEL, NPArray *);
+    NPOrderedSet * (*orderedSetWithOrderedSet_)(NPClass *, tuzo_SEL, NPOrderedSet *);
+    NPClass * (*class)(NPClass *, tuzo_SEL);
+};
+
+/* Class layout: NPAttributedString (super: NPObject) */
+struct NPAttributedString {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPString * _string;
+    NPMutableArray * _starts;
+    NPMutableArray * _runAttrs;
+};
+typedef struct NPAttributedString NPAttributedString;
+
+/* Class layout: NPBigNumber (super: NPObject) */
+struct NPBigNumber {
+    struct NPClass *isa;
+    uint32_t retain_count;
+};
+typedef struct NPBigNumber NPBigNumber;
+
+/* Class layout: NPCache (super: NPObject) */
+struct NPCache {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPMutableDictionary * _store;
+    NPMutableArray * _order;
+    NPMutableDictionary * _costs;
+    size_t _countLimit;
+    size_t _totalCostLimit;
+    size_t _totalCost;
+};
+typedef struct NPCache NPCache;
+
+/* Class layout: NPCalendar (super: NPObject) */
+struct NPCalendar {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _utcOffsetMinutes;
+};
+typedef struct NPCalendar NPCalendar;
+
+/* Class layout: NPCharacterSet (super: NPObject) */
+struct NPCharacterSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    unsigned char * _flags;
+};
+typedef struct NPCharacterSet NPCharacterSet;
+
+/* Class layout: NPCondition (super: NPObject) */
+struct NPCondition {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    void * _mu;
+    void * _cv;
+};
+typedef struct NPCondition NPCondition;
+
+/* Class layout: NPData (super: NPObject) */
+struct NPData {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    unsigned char * _bytes;
+    size_t _length;
+    size_t _capacity;
+};
+typedef struct NPData NPData;
+
+/* Class layout: NPDate (super: NPObject) */
+struct NPDate {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    double _seconds;
+};
+typedef struct NPDate NPDate;
+
+/* Class layout: NPDateComponents (super: NPObject) */
+struct NPDateComponents {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _year;
+    int _month;
+    int _day;
+    int _hour;
+    int _minute;
+    int _second;
+    int _weekday;
+    int _has;
+};
+typedef struct NPDateComponents NPDateComponents;
+
+/* Class layout: NPDateFormatter (super: NPObject) */
+struct NPDateFormatter {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _style;
+    char _pattern[64];
+    int _utcOffsetMinutes;
+};
+typedef struct NPDateFormatter NPDateFormatter;
+
+/* Class layout: NPDecimalNumber (super: NPObject) */
+struct NPDecimalNumber {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    uint64_t _hi;
+    uint64_t _lo;
+    int _exp;
+    int _flags;
+};
+typedef struct NPDecimalNumber NPDecimalNumber;
+
+/* Class layout: NPDictionary (super: NPObject) */
+struct NPDictionary {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _keys;
+    NPObject * * _values;
+    size_t _count;
+    size_t _capacity;
+};
+typedef struct NPDictionary NPDictionary;
+
+/* Class layout: NPEnumerator (super: NPObject) */
+struct NPEnumerator {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPArray * _items;
+    size_t _index;
+};
+typedef struct NPEnumerator NPEnumerator;
+
+/* Class layout: NPError (super: NPObject) */
+struct NPError {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _code;
+    NPString * _domain;
+    NPDictionary * _userInfo;
+    NPString * _localizedDescription;
+};
+typedef struct NPError NPError;
+
+/* Class layout: NPExpression (super: NPObject) */
+struct NPExpression {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPExpressionType _type;
+    NPObject * _constant;
+    NPString * _keyPath;
+    NPString * _variable;
+};
+typedef struct NPExpression NPExpression;
+
+/* Class layout: NPFileManager (super: NPObject) */
+struct NPFileManager {
+    struct NPClass *isa;
+    uint32_t retain_count;
+};
+typedef struct NPFileManager NPFileManager;
+
+/* Class layout: NPIndexSet (super: NPObject) */
+struct NPIndexSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    size_t * _starts;
+    size_t * _lens;
+    size_t _rcount;
+    size_t _rcap;
+};
+typedef struct NPIndexSet NPIndexSet;
+
+/* Class layout: NPJSONSerialization (super: NPObject) */
+struct NPJSONSerialization {
+    struct NPClass *isa;
+    uint32_t retain_count;
+};
+typedef struct NPJSONSerialization NPJSONSerialization;
+
+/* Class layout: NPKeyedArchiver (super: NPObject) */
+struct NPKeyedArchiver {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPMutableDictionary * _root;
+    int _finished;
+};
+typedef struct NPKeyedArchiver NPKeyedArchiver;
+
+/* Class layout: NPKeyedUnarchiver (super: NPObject) */
+struct NPKeyedUnarchiver {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPDictionary * _root;
+};
+typedef struct NPKeyedUnarchiver NPKeyedUnarchiver;
+
+/* Class layout: NPLock (super: NPObject) */
+struct NPLock {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _flag;
+    int _depth;
+};
+typedef struct NPLock NPLock;
+
+/* Class layout: NPNotification (super: NPObject) */
+struct NPNotification {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPString * _name;
+    NPObject * _object;
+    NPDictionary * _userInfo;
+};
+typedef struct NPNotification NPNotification;
+
+/* Class layout: NPNotificationCenter (super: NPObject) */
+struct NPNotificationCenter {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _observers;
+    NPString * * _names;
+    NPObject * * _objects;
+    NPObject * * _blocks;
+    size_t _count;
+    size_t _capacity;
+};
+typedef struct NPNotificationCenter NPNotificationCenter;
+
+/* Class layout: NPNull (super: NPObject) */
+struct NPNull {
+    struct NPClass *isa;
+    uint32_t retain_count;
+};
+typedef struct NPNull NPNull;
+
+/* Class layout: NPNumber (super: NPObject) */
+struct NPNumber {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _isDouble;
+    long long _intValue;
+    double _doubleValue;
+    int _isBool;
+};
+typedef struct NPNumber NPNumber;
+
+/* Class layout: MyClass (super: NPObject) */
+struct MyClass {
+    struct NPClass *isa;
+    uint32_t retain_count;
+};
+typedef struct MyClass MyClass;
+
+/* Class layout: NPOperationQueue (super: NPObject) */
+struct NPOperationQueue {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    void * _pending[256];
+    int _head;
+    int _count;
+    int _maxConcurrent;
+    int _suspended;
+    int _cancelled;
+    int _spawned;
+    int _busy;
+    int _quit;
+    void * _mu;
+    void * _cv;
+    void * _threads[16];
+};
+typedef struct NPOperationQueue NPOperationQueue;
+
+/* Class layout: NPPredicate (super: NPObject) */
+struct NPPredicate {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    void * _nodes;
+    size_t _node_count;
+    size_t _node_cap;
+    size_t _root;
+    NPString * _format;
+};
+typedef struct NPPredicate NPPredicate;
+
+/* Class layout: NPProcessInfo (super: NPObject) */
+struct NPProcessInfo {
+    struct NPClass *isa;
+    uint32_t retain_count;
+};
+typedef struct NPProcessInfo NPProcessInfo;
+
+/* Class layout: NPRecursiveLock (super: NPObject) */
+struct NPRecursiveLock {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _flag;
+    int _depth;
+    void * _owner;
+};
+typedef struct NPRecursiveLock NPRecursiveLock;
+
+/* Class layout: NPRegularExpression (super: NPObject) */
+struct NPRegularExpression {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    char _pattern[256];
+    int _ngroups;
+    int _valid;
+    long long _step_limit;
+};
+typedef struct NPRegularExpression NPRegularExpression;
+
+/* Class layout: NPRunLoop (super: NPObject) */
+struct NPRunLoop {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    void * _pending[64];
+    int _pendingCount;
+    void * _mu;
+};
+typedef struct NPRunLoop NPRunLoop;
+
+/* Class layout: NPScanner (super: NPObject) */
+struct NPScanner {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPString * _scanString;
+    size_t _scanLocation;
+    NPCharacterSet * _skipSet;
+};
+typedef struct NPScanner NPScanner;
+
+/* Class layout: NPSet (super: NPObject) */
+struct NPSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _items;
+    size_t _count;
+    size_t _capacity;
+};
+typedef struct NPSet NPSet;
+
+/* Class layout: NPSortDescriptor (super: NPObject) */
+struct NPSortDescriptor {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPString * _sdKey;
+    int _ascending;
+    NPObject * _comparator;
+};
+typedef struct NPSortDescriptor NPSortDescriptor;
 
 /* Class layout: NPString (super: NPObject) */
 struct NPString {
@@ -335,12 +2475,74 @@ struct NPString {
 };
 typedef struct NPString NPString;
 
-/* Class layout: Student::Person (super: NPObject) */
-struct Student__Person {
+/* Class layout: NPThread (super: NPObject) */
+struct NPThread {
     struct NPClass *isa;
     uint32_t retain_count;
+    void * _thread;
+    void * _body;
+    void * _mu;
+    int _started;
+    int _finished;
+    int _joined;
+    int _cancelled;
 };
-typedef struct Student__Person Student__Person;
+typedef struct NPThread NPThread;
+
+/* Class layout: NPTimer (super: NPObject) */
+struct NPTimer {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    double _timeInterval;
+    double _tolerance;
+    int _repeats;
+    NPObject * _block;
+    tuzo_timer _handle;
+};
+typedef struct NPTimer NPTimer;
+
+/* Class layout: NPURL (super: NPObject) */
+struct NPURL {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPString * _scheme;
+    NPString * _host;
+    NPString * _port;
+    NPString * _path;
+    NPString * _query;
+    NPString * _fragment;
+};
+typedef struct NPURL NPURL;
+
+/* Class layout: NPURLSession (super: NPObject) */
+struct NPURLSession {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _timeoutSeconds;
+};
+typedef struct NPURLSession NPURLSession;
+
+/* Class layout: NPUUID (super: NPObject) */
+struct NPUUID {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    uint64_t _hi;
+    uint64_t _lo;
+};
+typedef struct NPUUID NPUUID;
+
+/* Class layout: NPValue (super: NPObject) */
+struct NPValue {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    int _kind;
+    long long _int64;
+    double _double;
+    void * _pointer;
+    size_t _range_location;
+    size_t _range_length;
+};
+typedef struct NPValue NPValue;
 
 /* Class layout: NPArray (super: NPObject) */
 struct NPArray {
@@ -352,6 +2554,17 @@ struct NPArray {
 };
 typedef struct NPArray NPArray;
 
+/* Class layout: NPBigInteger (super: NPBigNumber) */
+struct NPBigInteger {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    uint32_t * _limbs;
+    size_t _limbCount;
+    int _sign;
+    size_t _limbCapacity;
+};
+typedef struct NPBigInteger NPBigInteger;
+
 /* Class layout: NPMutableArray (super: NPArray) */
 struct NPMutableArray {
     struct NPClass *isa;
@@ -362,12 +2575,75 @@ struct NPMutableArray {
 };
 typedef struct NPMutableArray NPMutableArray;
 
-/* Class layout: Student::Student (super: Student::Person) */
-struct Student__Student {
+/* Class layout: NPMutableAttributedString (super: NPAttributedString) */
+struct NPMutableAttributedString {
     struct NPClass *isa;
     uint32_t retain_count;
+    NPString * _string;
+    NPMutableArray * _starts;
+    NPMutableArray * _runAttrs;
 };
-typedef struct Student__Student Student__Student;
+typedef struct NPMutableAttributedString NPMutableAttributedString;
+
+/* Class layout: NPMutableCharacterSet (super: NPCharacterSet) */
+struct NPMutableCharacterSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    unsigned char * _flags;
+};
+typedef struct NPMutableCharacterSet NPMutableCharacterSet;
+
+/* Class layout: NPMutableData (super: NPData) */
+struct NPMutableData {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    unsigned char * _bytes;
+    size_t _length;
+    size_t _capacity;
+};
+typedef struct NPMutableData NPMutableData;
+
+/* Class layout: NPOrderedSet (super: NPSet) */
+struct NPOrderedSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _items;
+    size_t _count;
+    size_t _capacity;
+};
+typedef struct NPOrderedSet NPOrderedSet;
+
+/* Class layout: NPMutableDictionary (super: NPDictionary) */
+struct NPMutableDictionary {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _keys;
+    NPObject * * _values;
+    size_t _count;
+    size_t _capacity;
+};
+typedef struct NPMutableDictionary NPMutableDictionary;
+
+/* Class layout: NPMutableIndexSet (super: NPIndexSet) */
+struct NPMutableIndexSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    size_t * _starts;
+    size_t * _lens;
+    size_t _rcount;
+    size_t _rcap;
+};
+typedef struct NPMutableIndexSet NPMutableIndexSet;
+
+/* Class layout: NPMutableSet (super: NPSet) */
+struct NPMutableSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _items;
+    size_t _count;
+    size_t _capacity;
+};
+typedef struct NPMutableSet NPMutableSet;
 
 /* Class layout: NPMutableString (super: NPString) */
 struct NPMutableString {
@@ -380,577 +2656,20314 @@ struct NPMutableString {
 };
 typedef struct NPMutableString NPMutableString;
 
+/* Class layout: NPCountedSet (super: NPSet) */
+struct NPCountedSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _items;
+    size_t _count;
+    size_t _capacity;
+    NPMutableDictionary * _counts;
+};
+typedef struct NPCountedSet NPCountedSet;
+
+/* Class layout: NPMutableOrderedSet (super: NPOrderedSet) */
+struct NPMutableOrderedSet {
+    struct NPClass *isa;
+    uint32_t retain_count;
+    NPObject * * _items;
+    size_t _count;
+    size_t _capacity;
+};
+typedef struct NPMutableOrderedSet NPMutableOrderedSet;
+
 /* --------- Section 9 · Class metadata infrastructure --------- */
 extern NPClass TUZO_CLASS_$_tuzo_root;
 extern NPClass TUZO_CLASS_$_NPObject;
+extern NPClass TUZO_CLASS_$_NPAttributedString;
+extern NPClass TUZO_CLASS_$_NPBigNumber;
+extern NPClass TUZO_CLASS_$_NPCache;
+extern NPClass TUZO_CLASS_$_NPCalendar;
+extern NPClass TUZO_CLASS_$_NPCharacterSet;
+extern NPClass TUZO_CLASS_$_NPCondition;
+extern NPClass TUZO_CLASS_$_NPData;
+extern NPClass TUZO_CLASS_$_NPDate;
+extern NPClass TUZO_CLASS_$_NPDateComponents;
+extern NPClass TUZO_CLASS_$_NPDateFormatter;
+extern NPClass TUZO_CLASS_$_NPDecimalNumber;
+extern NPClass TUZO_CLASS_$_NPDictionary;
+extern NPClass TUZO_CLASS_$_NPEnumerator;
+extern NPClass TUZO_CLASS_$_NPError;
+extern NPClass TUZO_CLASS_$_NPExpression;
+extern NPClass TUZO_CLASS_$_NPFileManager;
+extern NPClass TUZO_CLASS_$_NPIndexSet;
+extern NPClass TUZO_CLASS_$_NPJSONSerialization;
+extern NPClass TUZO_CLASS_$_NPKeyedArchiver;
+extern NPClass TUZO_CLASS_$_NPKeyedUnarchiver;
+extern NPClass TUZO_CLASS_$_NPLock;
+extern NPClass TUZO_CLASS_$_NPNotification;
+extern NPClass TUZO_CLASS_$_NPNotificationCenter;
+extern NPClass TUZO_CLASS_$_NPNull;
+extern NPClass TUZO_CLASS_$_NPNumber;
+extern NPClass TUZO_CLASS_$_MyClass;
+extern NPClass TUZO_CLASS_$_NPOperationQueue;
+extern NPClass TUZO_CLASS_$_NPPredicate;
+extern NPClass TUZO_CLASS_$_NPProcessInfo;
+extern NPClass TUZO_CLASS_$_NPRecursiveLock;
+extern NPClass TUZO_CLASS_$_NPRegularExpression;
+extern NPClass TUZO_CLASS_$_NPRunLoop;
+extern NPClass TUZO_CLASS_$_NPScanner;
+extern NPClass TUZO_CLASS_$_NPSet;
+extern NPClass TUZO_CLASS_$_NPSortDescriptor;
 extern NPClass TUZO_CLASS_$_NPString;
-extern NPClass TUZO_CLASS_$_Student__Person;
+extern NPClass TUZO_CLASS_$_NPThread;
+extern NPClass TUZO_CLASS_$_NPTimer;
+extern NPClass TUZO_CLASS_$_NPURL;
+extern NPClass TUZO_CLASS_$_NPURLSession;
+extern NPClass TUZO_CLASS_$_NPUUID;
+extern NPClass TUZO_CLASS_$_NPValue;
 extern NPClass TUZO_CLASS_$_NPArray;
+extern NPClass TUZO_CLASS_$_NPBigInteger;
 extern NPClass TUZO_CLASS_$_NPMutableArray;
-extern NPClass TUZO_CLASS_$_Student__Student;
+extern NPClass TUZO_CLASS_$_NPMutableAttributedString;
+extern NPClass TUZO_CLASS_$_NPMutableCharacterSet;
+extern NPClass TUZO_CLASS_$_NPMutableData;
+extern NPClass TUZO_CLASS_$_NPOrderedSet;
+extern NPClass TUZO_CLASS_$_NPMutableDictionary;
+extern NPClass TUZO_CLASS_$_NPMutableIndexSet;
+extern NPClass TUZO_CLASS_$_NPMutableSet;
 extern NPClass TUZO_CLASS_$_NPMutableString;
+extern NPClass TUZO_CLASS_$_NPCountedSet;
+extern NPClass TUZO_CLASS_$_NPMutableOrderedSet;
 void tuzo_metaInit(void);
 
 /* --------- Section 10 · Vtable & metadata instances ---------- */
 /* VTable instance: tuzo_root */
 __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_tuzo_root = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x8e73a33d00cfa6d9ULL,
+    .__layout_text = "tuzo_root < (root)",
     .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
     .addObject_ = NULL,
     .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
     .appendString_ = NULL,
     .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
     .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
     .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
     .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
     .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
     .count = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))tuzo_root_dealloc,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = NULL,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))tuzo_root_description,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
     .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
     .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
     .hasPrefix_ = NULL,
+    .hasSecond = NULL,
     .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
     .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))tuzo_root_init,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
     .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
     .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
     .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
     .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
     .insertObject_atIndex_ = NULL,
     .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = NULL,
+    .isKindOf_ = NULL,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
     .lastObject = NULL,
     .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
     .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
     .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
     .rangeOfString_ = NULL,
-    .release = (void (*)(NPObject *, SEL))tuzo_root_release,
+    .rangeValue = NULL,
+    .release = NULL,
+    .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
     .removeLastObject = NULL,
     .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
     .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))tuzo_root_retain,
+    .retain = NULL,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
     .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
     .setString_ = NULL,
-    .speak = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
     .stringByAppendingString_ = NULL,
     .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
     .substringFromIndex_ = NULL,
     .substringToIndex_ = NULL,
     .substringWithRange_ = NULL,
-    .talk = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
     .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
 };
 
 /* VTable instance: NPObject */
 __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPObject = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x3d7f25a222e9ebbdULL,
+    .__layout_text = "NPObject < tuzo_root",
     .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
     .addObject_ = NULL,
     .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
     .appendString_ = NULL,
     .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
     .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
     .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
     .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
     .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
     .count = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))NPObject_dealloc,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = NULL,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))NPObject_description,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
     .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
     .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
     .hasPrefix_ = NULL,
+    .hasSecond = NULL,
     .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
     .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))NPObject_init,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
     .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
     .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
     .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
     .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
     .insertObject_atIndex_ = NULL,
     .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
     .lastObject = NULL,
     .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
     .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
     .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
     .rangeOfString_ = NULL,
-    .release = (void (*)(NPObject *, SEL))NPObject_release,
+    .rangeValue = NULL,
+    .release = NULL,
+    .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
     .removeLastObject = NULL,
     .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
     .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))NPObject_retain,
+    .retain = NULL,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
     .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
     .setString_ = NULL,
-    .speak = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
     .stringByAppendingString_ = NULL,
     .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
     .substringFromIndex_ = NULL,
     .substringToIndex_ = NULL,
     .substringWithRange_ = NULL,
-    .talk = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
     .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPAttributedString */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPAttributedString = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x02bb96110cdceb3cULL,
+    .__layout_text = "NPAttributedString < NPObject | NPString * _string | NPMutableArray * _starts | NPMutableArray * _runAttrs",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPBigNumber */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPBigNumber = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xef92cdc96918294bULL,
+    .__layout_text = "NPBigNumber < NPObject",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPCache */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCache = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x3328f7efdd7a07d5ULL,
+    .__layout_text = "NPCache < NPObject | NPMutableDictionary * _store | NPMutableArray * _order | NPMutableDictionary * _costs | size_t _countLimit | size_t _totalCostLimit | size_t _totalCost",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPCalendar */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCalendar = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x18dd888a4007b234ULL,
+    .__layout_text = "NPCalendar < NPObject | int _utcOffsetMinutes",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPCharacterSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCharacterSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x7c376960d2dc7da4ULL,
+    .__layout_text = "NPCharacterSet < NPObject | unsigned char * _flags",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPCondition */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCondition = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x7d2337dcce06e9d0ULL,
+    .__layout_text = "NPCondition < NPObject | void * _mu | void * _cv",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = NULL,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPData */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPData = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xc3a5817142fa19e7ULL,
+    .__layout_text = "NPData < NPObject | unsigned char * _bytes | size_t _length | size_t _capacity",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPDate */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDate = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x9bdcbf2e5255e0e5ULL,
+    .__layout_text = "NPDate < NPObject | double _seconds",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPDateComponents */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateComponents = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x6dd3c91f76092f49ULL,
+    .__layout_text = "NPDateComponents < NPObject | int _year | int _month | int _day | int _hour | int _minute | int _second | int _weekday | int _has",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPDateFormatter */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateFormatter = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xf21007542e261ad8ULL,
+    .__layout_text = "NPDateFormatter < NPObject | int _style | char[64] _pattern | int _utcOffsetMinutes",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPDecimalNumber */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDecimalNumber = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xe8334e8aef6ca2f2ULL,
+    .__layout_text = "NPDecimalNumber < NPObject | uint64_t _hi | uint64_t _lo | int _exp | int _flags",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPDictionary */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDictionary = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xfec5dc6e207c11dfULL,
+    .__layout_text = "NPDictionary < NPObject | NPObject * * _keys | NPObject * * _values | size_t _count | size_t _capacity",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPEnumerator */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPEnumerator = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xa87a604663e37bc7ULL,
+    .__layout_text = "NPEnumerator < NPObject | NPArray * _items | size_t _index",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPError */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xf0e8aa85e43939d4ULL,
+    .__layout_text = "NPError < NPObject | int _code | NPString * _domain | NPDictionary * _userInfo | NPString * _localizedDescription",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = (NPString * (*)(NPObject *, tuzo_SEL))T_NPError$IM_localizedDescription$A_0,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPExpression */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPExpression = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x968adfc04e6ca011ULL,
+    .__layout_text = "NPExpression < NPObject | NPExpressionType _type | NPObject * _constant | NPString * _keyPath | NPString * _variable",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPFileManager */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPFileManager = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x17b0181fd19002bdULL,
+    .__layout_text = "NPFileManager < NPObject",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPIndexSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPIndexSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xc043f5b303a06e6eULL,
+    .__layout_text = "NPIndexSet < NPObject | size_t * _starts | size_t * _lens | size_t _rcount | size_t _rcap",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPJSONSerialization */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPJSONSerialization = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x4a75d717644953c8ULL,
+    .__layout_text = "NPJSONSerialization < NPObject",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPKeyedArchiver */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedArchiver = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xcca880804460a041ULL,
+    .__layout_text = "NPKeyedArchiver < NPObject | NPMutableDictionary * _root | int _finished",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPKeyedUnarchiver */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedUnarchiver = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x35e91be135dea196ULL,
+    .__layout_text = "NPKeyedUnarchiver < NPObject | NPDictionary * _root",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPLock */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPLock = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xb58aea0ef1140420ULL,
+    .__layout_text = "NPLock < NPObject | int _flag | int _depth",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPNotification */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotification = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x68e119ea3a14e9e9ULL,
+    .__layout_text = "NPNotification < NPObject | NPString * _name | NPObject * _object | NPDictionary * _userInfo",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPNotificationCenter */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotificationCenter = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xeb26690cebfed6dcULL,
+    .__layout_text = "NPNotificationCenter < NPObject | NPObject * * _observers | NPString * * _names | NPObject * * _objects | NPObject * * _blocks | size_t _count | size_t _capacity",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPNull */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNull = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xeb0ad7f0ff1b3e57ULL,
+    .__layout_text = "NPNull < NPObject",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPNumber */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNumber = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x998671c3c308bc7bULL,
+    .__layout_text = "NPNumber < NPObject | int _isDouble | long long _intValue | double _doubleValue | int _isBool",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: MyClass */
+struct tuzo_vtable TUZO_VTABLE_$_MyClass = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x718e9b48e78b4b82ULL,
+    .__layout_text = "MyClass < NPObject",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = (void (*)(NPObject *, tuzo_SEL))T_MyClass$IM_printMessage$A_0,
+};
+
+/* VTable instance: NPOperationQueue */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOperationQueue = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x6d180b613e4521f1ULL,
+    .__layout_text = "NPOperationQueue < NPObject | void *[256] _pending | int _head | int _count | int _maxConcurrent | int _suspended | int _cancelled | int _spawned | int _busy | int _quit | void * _mu | void * _cv | void *[16] _threads",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = NULL,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPPredicate */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPPredicate = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x0701fc41d8dc2074ULL,
+    .__layout_text = "NPPredicate < NPObject | void * _nodes | size_t _node_count | size_t _node_cap | size_t _root | NPString * _format",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPProcessInfo */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPProcessInfo = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x4a37efd504afa6edULL,
+    .__layout_text = "NPProcessInfo < NPObject",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPRecursiveLock */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRecursiveLock = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x2412cc54e2c8a73eULL,
+    .__layout_text = "NPRecursiveLock < NPObject | int _flag | int _depth | void * _owner",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPRegularExpression */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRegularExpression = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x8115e752631030c1ULL,
+    .__layout_text = "NPRegularExpression < NPObject | char[256] _pattern | int _ngroups | int _valid | long long _step_limit",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPRunLoop */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRunLoop = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xd5ab42841b619dbeULL,
+    .__layout_text = "NPRunLoop < NPObject | void *[64] _pending | int _pendingCount | void * _mu",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPScanner */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPScanner = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x228b02a20dc94d24ULL,
+    .__layout_text = "NPScanner < NPObject | NPString * _scanString | size_t _scanLocation | NPCharacterSet * _skipSet",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x0d6593478547b34fULL,
+    .__layout_text = "NPSet < NPObject | NPObject * * _items | size_t _count | size_t _capacity",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPSortDescriptor */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSortDescriptor = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xf95be5210ad39539ULL,
+    .__layout_text = "NPSortDescriptor < NPObject | NPString * _sdKey | int _ascending | NPObject * _comparator",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
 };
 
 /* VTable instance: NPString */
 __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPString = {
-    .UTF8String = (const char * (*)(NPObject *, SEL))NPString_UTF8String,
-    .addObject_ = NULL,
-    .addObjectsFromArray_ = NULL,
-    .appendString_ = NULL,
-    .appendUTF8String_ = NULL,
-    .characterAtIndex_ = (char (*)(NPObject *, SEL, size_t))NPString_characterAtIndex_,
-    .compare_ = (int (*)(NPObject *, SEL, NPString *))NPString_compare_,
-    .containsObject_ = NULL,
-    .copy = (NPString * (*)(NPObject *, SEL))NPString_copy,
-    .count = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))NPString_dealloc,
-    .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))NPString_description,
-    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
-    .firstObject = NULL,
-    .hasPrefix_ = (int (*)(NPObject *, SEL, NPString *))NPString_hasPrefix_,
-    .hasSuffix_ = (int (*)(NPObject *, SEL, NPString *))NPString_hasSuffix_,
-    .hash = (uint32_t (*)(NPObject *, SEL))NPString_hash,
-    .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))NPObject_init,
-    .initWithArray_ = NULL,
-    .initWithCapacity_ = NULL,
-    .initWithObjects_count_ = NULL,
-    .initWithString_ = (NPString * (*)(NPObject *, SEL, NPString *))NPString_initWithString_,
-    .initWithUTF8String_ = (NPString * (*)(NPObject *, SEL, const char *))NPString_initWithUTF8String_,
-    .insertObject_atIndex_ = NULL,
-    .insertString_atIndex_ = NULL,
-    .isEqualToString_ = (int (*)(NPObject *, SEL, NPString *))NPString_isEqualToString_,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
-    .lastObject = NULL,
-    .length = (size_t (*)(NPObject *, SEL))NPString_length,
-    .lowercaseString = (NPString * (*)(NPObject *, SEL))NPString_lowercaseString,
-    .objectAtIndex_ = NULL,
-    .rangeOfString_ = (NPRange (*)(NPObject *, SEL, NPString *))NPString_rangeOfString_,
-    .release = (void (*)(NPObject *, SEL))NPObject_release,
-    .removeAllObjects = NULL,
-    .removeLastObject = NULL,
-    .removeObjectAtIndex_ = NULL,
-    .removeObject_ = NULL,
-    .replaceCharactersInRange_withString_ = NULL,
-    .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))NPObject_retain,
-    .setObject_atIndex_ = NULL,
-    .setString_ = NULL,
-    .speak = NULL,
-    .stringByAppendingString_ = (NPString * (*)(NPObject *, SEL, NPString *))NPString_stringByAppendingString_,
-    .stringByAppendingUTF8String_ = (NPString * (*)(NPObject *, SEL, const char *))NPString_stringByAppendingUTF8String_,
-    .substringFromIndex_ = (NPString * (*)(NPObject *, SEL, size_t))NPString_substringFromIndex_,
-    .substringToIndex_ = (NPString * (*)(NPObject *, SEL, size_t))NPString_substringToIndex_,
-    .substringWithRange_ = (NPString * (*)(NPObject *, SEL, NPRange))NPString_substringWithRange_,
-    .talk = NULL,
-    .uppercaseString = (NPString * (*)(NPObject *, SEL))NPString_uppercaseString,
-};
-
-/* VTable instance: Student::Person */
-__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_Student__Person = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x07116549e1943fb2ULL,
+    .__layout_text = "NPString < NPObject | char * _cstr | size_t _length | uint32_t _hash | int _hashIsValid",
     .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
     .addObject_ = NULL,
     .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
     .appendString_ = NULL,
     .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
     .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
     .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
     .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
     .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
     .count = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))NPObject_dealloc,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))NPObject_description,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
     .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
     .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
     .hasPrefix_ = NULL,
+    .hasSecond = NULL,
     .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
     .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))NPObject_init,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
     .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
     .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
     .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
     .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
     .insertObject_atIndex_ = NULL,
     .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
     .lastObject = NULL,
     .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
     .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
     .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
     .rangeOfString_ = NULL,
-    .release = (void (*)(NPObject *, SEL))NPObject_release,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
     .removeLastObject = NULL,
     .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
     .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))NPObject_retain,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
     .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
     .setString_ = NULL,
-    .speak = (void (*)(NPObject *, SEL))Student__Person_speak,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
     .stringByAppendingString_ = NULL,
     .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
     .substringFromIndex_ = NULL,
     .substringToIndex_ = NULL,
     .substringWithRange_ = NULL,
-    .talk = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
     .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPThread */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPThread = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x9e33ca745167dd84ULL,
+    .__layout_text = "NPThread < NPObject | void * _thread | void * _body | void * _mu | int _started | int _finished | int _joined | int _cancelled",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPTimer */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPTimer = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x8bec3fff23482904ULL,
+    .__layout_text = "NPTimer < NPObject | double _timeInterval | double _tolerance | int _repeats | NPObject * _block | tuzo_timer _handle",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPURL */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURL = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x44d802a4780f06d0ULL,
+    .__layout_text = "NPURL < NPObject | NPString * _scheme | NPString * _host | NPString * _port | NPString * _path | NPString * _query | NPString * _fragment",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPURLSession */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURLSession = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xc76caab794e666cdULL,
+    .__layout_text = "NPURLSession < NPObject | int _timeoutSeconds",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPUUID */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPUUID = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x87f4b65b49c38585ULL,
+    .__layout_text = "NPUUID < NPObject | uint64_t _hi | uint64_t _lo",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPValue */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPValue = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xbcd1ff4e26bb3ec7ULL,
+    .__layout_text = "NPValue < NPObject | int _kind | long long _int64 | double _double | void * _pointer | size_t _range_location | size_t _range_length",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = NULL,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
 };
 
 /* VTable instance: NPArray */
 __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xd4954f94985038aeULL,
+    .__layout_text = "NPArray < NPObject | NPObject * * _items | size_t _count | size_t _capacity",
     .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
     .addObject_ = NULL,
     .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
     .appendString_ = NULL,
     .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
     .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
     .compare_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))NPArray_containsObject_,
-    .copy = (NPString * (*)(NPObject *, SEL))NPArray_copy,
-    .count = (size_t (*)(NPObject *, SEL))NPArray_count,
-    .dealloc = (void (*)(NPObject *, SEL))NPArray_dealloc,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))NPArray_description,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
     .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
-    .firstObject = (NPObject * (*)(NPObject *, SEL))NPArray_firstObject,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
     .hasPrefix_ = NULL,
+    .hasSecond = NULL,
     .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
     .hash = NULL,
-    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))NPArray_indexOfObject_,
-    .init = (NPObject * (*)(NPObject *, SEL))NPObject_init,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
     .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
     .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
     .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
     .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
     .insertObject_atIndex_ = NULL,
     .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
-    .lastObject = (NPObject * (*)(NPObject *, SEL))NPArray_lastObject,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
     .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
     .lowercaseString = NULL,
-    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))NPArray_objectAtIndex_,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
     .rangeOfString_ = NULL,
-    .release = (void (*)(NPObject *, SEL))NPObject_release,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
     .removeLastObject = NULL,
     .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
     .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))NPObject_retain,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
     .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
     .setString_ = NULL,
-    .speak = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
     .stringByAppendingString_ = NULL,
     .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
     .substringFromIndex_ = NULL,
     .substringToIndex_ = NULL,
     .substringWithRange_ = NULL,
-    .talk = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
     .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPBigInteger */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPBigInteger = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x28e788e884178992ULL,
+    .__layout_text = "NPBigInteger < NPBigNumber | uint32_t * _limbs | size_t _limbCount | int _sign | size_t _limbCapacity",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = (int (*)(NPObject *, tuzo_SEL, NPBigNumber *))T_NPBigNumber$IM_compare$A_1,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = NULL,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = (NPBigNumber * (*)(NPObject *, tuzo_SEL, NPBigNumber *))T_NPBigNumber$IM_numberByAdding$A_1,
+    .numberByMultiplying_ = (NPBigNumber * (*)(NPObject *, tuzo_SEL, NPBigNumber *))T_NPBigNumber$IM_numberByMultiplying$A_1,
+    .numberBySubtracting_ = (NPBigNumber * (*)(NPObject *, tuzo_SEL, NPBigNumber *))T_NPBigNumber$IM_numberBySubtracting$A_1,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
 };
 
 /* VTable instance: NPMutableArray */
 __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xf144f27c2d604897ULL,
+    .__layout_text = "NPMutableArray < NPArray",
     .UTF8String = NULL,
-    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))NPMutableArray_addObject_,
-    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))NPMutableArray_addObjectsFromArray_,
-    .appendString_ = NULL,
-    .appendUTF8String_ = NULL,
-    .characterAtIndex_ = NULL,
-    .compare_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))NPArray_containsObject_,
-    .copy = (NPString * (*)(NPObject *, SEL))NPArray_copy,
-    .count = (size_t (*)(NPObject *, SEL))NPArray_count,
-    .dealloc = (void (*)(NPObject *, SEL))NPArray_dealloc,
-    .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))NPArray_description,
-    .exchangeObjectAtIndex_withObjectAtIndex_ = (void (*)(NPObject *, SEL, size_t, size_t))NPMutableArray_exchangeObjectAtIndex_withObjectAtIndex_,
-    .firstObject = (NPObject * (*)(NPObject *, SEL))NPArray_firstObject,
-    .hasPrefix_ = NULL,
-    .hasSuffix_ = NULL,
-    .hash = NULL,
-    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))NPArray_indexOfObject_,
-    .init = (NPObject * (*)(NPObject *, SEL))NPMutableArray_init,
-    .initWithArray_ = (NPMutableArray * (*)(NPObject *, SEL, NPArray *))NPMutableArray_initWithArray_,
-    .initWithCapacity_ = (NPMutableArray * (*)(NPObject *, SEL, size_t))NPMutableArray_initWithCapacity_,
-    .initWithObjects_count_ = (NPMutableArray * (*)(NPObject *, SEL, NPObject * *, size_t))NPMutableArray_initWithObjects_count_,
-    .initWithString_ = NULL,
-    .initWithUTF8String_ = NULL,
-    .insertObject_atIndex_ = (void (*)(NPObject *, SEL, NPObject *, size_t))NPMutableArray_insertObject_atIndex_,
-    .insertString_atIndex_ = NULL,
-    .isEqualToString_ = NULL,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
-    .lastObject = (NPObject * (*)(NPObject *, SEL))NPArray_lastObject,
-    .length = NULL,
-    .lowercaseString = NULL,
-    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))NPArray_objectAtIndex_,
-    .rangeOfString_ = NULL,
-    .release = (void (*)(NPObject *, SEL))NPObject_release,
-    .removeAllObjects = (void (*)(NPObject *, SEL))NPMutableArray_removeAllObjects,
-    .removeLastObject = (void (*)(NPObject *, SEL))NPMutableArray_removeLastObject,
-    .removeObjectAtIndex_ = (void (*)(NPObject *, SEL, size_t))NPMutableArray_removeObjectAtIndex_,
-    .removeObject_ = (void (*)(NPObject *, SEL, NPObject *))NPMutableArray_removeObject_,
-    .replaceCharactersInRange_withString_ = NULL,
-    .replaceObjectAtIndex_withObject_ = (void (*)(NPObject *, SEL, size_t, NPObject *))NPMutableArray_replaceObjectAtIndex_withObject_,
-    .retain = (NPObject * (*)(NPObject *, SEL))NPObject_retain,
-    .setObject_atIndex_ = (void (*)(NPObject *, SEL, NPObject *, size_t))NPMutableArray_setObject_atIndex_,
-    .setString_ = NULL,
-    .speak = NULL,
-    .stringByAppendingString_ = NULL,
-    .stringByAppendingUTF8String_ = NULL,
-    .substringFromIndex_ = NULL,
-    .substringToIndex_ = NULL,
-    .substringWithRange_ = NULL,
-    .talk = NULL,
-    .uppercaseString = NULL,
-};
-
-/* VTable instance: Student::Student */
-__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_Student__Student = {
-    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
     .addObject_ = NULL,
     .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
     .appendString_ = NULL,
     .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
     .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
     .compare_ = NULL,
-    .containsObject_ = NULL,
-    .copy = NULL,
-    .count = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))NPObject_dealloc,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPArray$IM_containsObject$A_1,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPArray$IM_copy$A_0,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = (size_t (*)(NPObject *, tuzo_SEL))T_NPArray$IM_count$A_0,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))NPObject_description,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPArray$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
     .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
-    .firstObject = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, tuzo_SEL, NPPredicate *))T_NPArray$IM_filteredArrayUsingPredicate$A_1,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPArray$IM_firstObject$A_0,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
     .hasPrefix_ = NULL,
+    .hasSecond = NULL,
     .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
     .hash = NULL,
-    .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))NPObject_init,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = (size_t (*)(NPObject *, tuzo_SEL, NPPredicate *))T_NPArray$IM_indexOfObjectMatchingPredicate$A_1,
+    .indexOfObject_ = (size_t (*)(NPObject *, tuzo_SEL, NPObject *))T_NPArray$IM_indexOfObject$A_1,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
     .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
     .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
     .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
     .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
     .insertObject_atIndex_ = NULL,
     .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
-    .lastObject = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPArray$IM_lastObject$A_0,
     .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
     .lowercaseString = NULL,
-    .objectAtIndex_ = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = (NPObject * (*)(NPObject *, tuzo_SEL, size_t))T_NPArray$IM_objectAtIndex$A_1,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
     .rangeOfString_ = NULL,
-    .release = (void (*)(NPObject *, SEL))NPObject_release,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
     .removeLastObject = NULL,
     .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
     .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))NPObject_retain,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
     .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
     .setString_ = NULL,
-    .speak = (void (*)(NPObject *, SEL))Student__Person_speak,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = (NPArray * (*)(NPObject *, tuzo_SEL, int (^)(NPObject *, NPObject *)))T_NPArray$IM_sortedArrayUsingComparator$A_1,
+    .sortedArrayUsingDescriptors_ = (NPArray * (*)(NPObject *, tuzo_SEL, NPArray *))T_NPArray$IM_sortedArrayUsingDescriptors$A_1,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
     .stringByAppendingString_ = NULL,
     .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
     .substringFromIndex_ = NULL,
     .substringToIndex_ = NULL,
     .substringWithRange_ = NULL,
-    .talk = (void (*)(NPObject *, SEL))Student__Student_talk,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
     .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPMutableAttributedString */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x3014a68e084465f5ULL,
+    .__layout_text = "NPMutableAttributedString < NPAttributedString",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = (NPObject * (*)(NPObject *, tuzo_SEL, NPString *, size_t))T_NPAttributedString$IM_attribute$A_2$A_atIndex,
+    .attributes = (NPDictionary * (*)(NPObject *, tuzo_SEL))T_NPAttributedString$IM_attributes$A_0,
+    .attributesAtIndex_ = (NPDictionary * (*)(NPObject *, tuzo_SEL, size_t))T_NPAttributedString$IM_attributesAtIndex$A_1,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = (NPRange (*)(NPObject *, tuzo_SEL, size_t))T_NPAttributedString$IM_effectiveRangeAtIndex$A_1,
+    .effectiveRangeLengthAtIndex_ = (size_t (*)(NPObject *, tuzo_SEL, size_t))T_NPAttributedString$IM_effectiveRangeLengthAtIndex$A_1,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, size_t))T_NPAttributedString$IM_isValidIndex$A_1,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = (size_t (*)(NPObject *, tuzo_SEL))T_NPAttributedString$IM_length$A_0,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = (size_t (*)(NPObject *, tuzo_SEL))T_NPAttributedString$IM_runCount$A_0,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = (NPString * (*)(NPObject *, tuzo_SEL))T_NPAttributedString$IM_string$A_0,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPMutableCharacterSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x912afd1d16985a25ULL,
+    .__layout_text = "NPMutableCharacterSet < NPCharacterSet",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, char))T_NPCharacterSet$IM_characterIsMember$A_1,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPCharacterSet$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = (void (*)(NPObject *, tuzo_SEL, NPRange))T_NPCharacterSet$IM_np_addRange$A_1,
+    .np_removeRange_ = (void (*)(NPObject *, tuzo_SEL, NPRange))T_NPCharacterSet$IM_np_removeRange$A_1,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPMutableData */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x5bad784ec6373987ULL,
+    .__layout_text = "NPMutableData < NPData",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = (unsigned char (*)(NPObject *, tuzo_SEL, size_t))T_NPData$IM_byteAtIndex$A_1,
+    .bytes = (const unsigned char * (*)(NPObject *, tuzo_SEL))T_NPData$IM_bytes$A_0,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = NULL,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPData$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = (NPData * (*)(NPObject *, tuzo_SEL, const void *, size_t))T_NPData$IM_initWithBytes$A_2$A_length,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPData$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = (size_t (*)(NPObject *, tuzo_SEL))T_NPData$IM_length$A_0,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = (NPData * (*)(NPObject *, tuzo_SEL, NPRange))T_NPData$IM_subdataWithRange$A_1,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPString *, tuzo_BOOL))T_NPData$IM_writeToFile$A_2$A_atomically,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPOrderedSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x43b53ace7109eb76ULL,
+    .__layout_text = "NPOrderedSet < NPSet",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = (void (*)(NPObject *, tuzo_SEL))T_NPSet$IM__grow$A_0,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = (void (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, tuzo_SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = (NPArray * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_allObjects$A_0,
+    .allValues = NULL,
+    .anyObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_anyObject$A_0,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_copy$A_0,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = (size_t (*)(NPObject *, tuzo_SEL))T_NPSet$IM_count$A_0,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, tuzo_SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPMutableDictionary */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xabcbe274aa6c10f7ULL,
+    .__layout_text = "NPMutableDictionary < NPDictionary",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = (NPArray * (*)(NPObject *, tuzo_SEL))T_NPDictionary$IM_allKeys$A_0,
+    .allObjects = NULL,
+    .allValues = (NPArray * (*)(NPObject *, tuzo_SEL))T_NPDictionary$IM_allValues$A_0,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPDictionary$IM_copy$A_0,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = (size_t (*)(NPObject *, tuzo_SEL))T_NPDictionary$IM_count$A_0,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPDictionary$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPDictionary$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = (NPObject * (*)(NPObject *, tuzo_SEL, NPObject *))T_NPDictionary$IM_objectForKey$A_1,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPMutableIndexSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xdfe775ab25561aefULL,
+    .__layout_text = "NPMutableIndexSet < NPIndexSet",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = NULL,
+    .addObjectsFromArray_ = NULL,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, size_t))T_NPIndexSet$IM_containsIndex$A_1,
+    .containsObject_ = NULL,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = NULL,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = (size_t (*)(NPObject *, tuzo_SEL))T_NPIndexSet$IM_count$A_0,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = (void (*)(NPObject *, tuzo_SEL, void (^)(size_t)))T_NPIndexSet$IM_enumerateUsingBlock$A_1,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = (size_t (*)(NPObject *, tuzo_SEL))T_NPIndexSet$IM_firstIndex$A_0,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPRange))T_NPIndexSet$IM_intersectsIndexesInRange$A_1,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = (size_t (*)(NPObject *, tuzo_SEL))T_NPIndexSet$IM_lastIndex$A_0,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPMutableSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x12eb6df72519e503ULL,
+    .__layout_text = "NPMutableSet < NPSet",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = (void (*)(NPObject *, tuzo_SEL))T_NPSet$IM__grow$A_0,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = (void (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, tuzo_SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = (NPArray * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_allObjects$A_0,
+    .allValues = NULL,
+    .anyObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_anyObject$A_0,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_copy$A_0,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = (size_t (*)(NPObject *, tuzo_SEL))T_NPSet$IM_count$A_0,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, tuzo_SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
 };
 
 /* VTable instance: NPMutableString */
 __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
-    .UTF8String = (const char * (*)(NPObject *, SEL))NPString_UTF8String,
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x504b4eb7e236f895ULL,
+    .__layout_text = "NPMutableString < NPString",
+    .UTF8String = (const char * (*)(NPObject *, tuzo_SEL))T_NPString$IM_UTF8String$A_0,
+    .UUIDString = NULL,
+    ._grow = NULL,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
     .addObject_ = NULL,
     .addObjectsFromArray_ = NULL,
-    .appendString_ = (void (*)(NPObject *, SEL, NPString *))NPMutableString_appendString_,
-    .appendUTF8String_ = (void (*)(NPObject *, SEL, const char *))NPMutableString_appendUTF8String_,
-    .characterAtIndex_ = (char (*)(NPObject *, SEL, size_t))NPString_characterAtIndex_,
-    .compare_ = (int (*)(NPObject *, SEL, NPString *))NPString_compare_,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = NULL,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPStringEncoding))T_NPString$IM_canBeConvertedToEncoding$A_1,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = (char (*)(NPObject *, tuzo_SEL, size_t))T_NPString$IM_characterAtIndex$A_1,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = (int (*)(NPObject *, tuzo_SEL, NPBigNumber *))T_NPString$IM_compare$A_1,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
     .containsObject_ = NULL,
-    .copy = (NPString * (*)(NPObject *, SEL))NPString_copy,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPString$IM_copy$A_0,
+    .copyItemAtPath_toPath_ = NULL,
     .count = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))NPString_dealloc,
-    .deleteCharactersInRange_ = (void (*)(NPObject *, SEL, NPRange))NPMutableString_deleteCharactersInRange_,
-    .description = (NPObject * (*)(NPObject *, SEL))NPString_description,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = (NPData * (*)(NPObject *, tuzo_SEL, NPStringEncoding))T_NPString$IM_dataUsingEncoding$A_1,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPString$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
     .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = NULL,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
     .firstObject = NULL,
-    .hasPrefix_ = (int (*)(NPObject *, SEL, NPString *))NPString_hasPrefix_,
-    .hasSuffix_ = (int (*)(NPObject *, SEL, NPString *))NPString_hasSuffix_,
-    .hash = (uint32_t (*)(NPObject *, SEL))NPString_hash,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = (int (*)(NPObject *, tuzo_SEL, NPString *))T_NPString$IM_hasPrefix$A_1,
+    .hasSecond = NULL,
+    .hasSuffix_ = (int (*)(NPObject *, tuzo_SEL, NPString *))T_NPString$IM_hasSuffix$A_1,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = (uint32_t (*)(NPObject *, tuzo_SEL))T_NPString$IM_hash$A_0,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))NPObject_init,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = (NPString * (*)(NPObject *, tuzo_SEL, const void *, size_t, NPStringEncoding))T_NPString$IM_initWithBytes$A_3$A_length$A_encoding,
     .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = (NPString * (*)(NPObject *, tuzo_SEL, NPData *, NPStringEncoding))T_NPString$IM_initWithData$A_2$A_encoding,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
     .initWithObjects_count_ = NULL,
-    .initWithString_ = (NPString * (*)(NPObject *, SEL, NPString *))NPMutableString_initWithString_,
-    .initWithUTF8String_ = (NPString * (*)(NPObject *, SEL, const char *))NPMutableString_initWithUTF8String_,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
     .insertObject_atIndex_ = NULL,
-    .insertString_atIndex_ = (void (*)(NPObject *, SEL, NPString *, size_t))NPMutableString_insertString_atIndex_,
-    .isEqualToString_ = (int (*)(NPObject *, SEL, NPString *))NPString_isEqualToString_,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))tuzo_root_isKindOf_,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = (int (*)(NPObject *, tuzo_SEL, NPString *))T_NPString$IM_isEqualToString$A_1,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPString$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
     .lastObject = NULL,
-    .length = (size_t (*)(NPObject *, SEL))NPString_length,
-    .lowercaseString = (NPString * (*)(NPObject *, SEL))NPString_lowercaseString,
+    .length = (size_t (*)(NPObject *, tuzo_SEL))T_NPString$IM_length$A_0,
+    .lengthOfBytesUsingEncoding_ = (size_t (*)(NPObject *, tuzo_SEL, NPStringEncoding))T_NPString$IM_lengthOfBytesUsingEncoding$A_1,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = (NPString * (*)(NPObject *, tuzo_SEL))T_NPString$IM_lowercaseString$A_0,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
     .objectAtIndex_ = NULL,
-    .rangeOfString_ = (NPRange (*)(NPObject *, SEL, NPString *))NPString_rangeOfString_,
-    .release = (void (*)(NPObject *, SEL))NPObject_release,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = (NPRange (*)(NPObject *, tuzo_SEL, NPString *))T_NPString$IM_rangeOfString$A_1,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
     .removeLastObject = NULL,
     .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
     .removeObject_ = NULL,
-    .replaceCharactersInRange_withString_ = (void (*)(NPObject *, SEL, NPRange, NPString *))NPMutableString_replaceCharactersInRange_withString_,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))NPObject_retain,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
     .setObject_atIndex_ = NULL,
-    .setString_ = (void (*)(NPObject *, SEL, NPString *))NPMutableString_setString_,
-    .speak = NULL,
-    .stringByAppendingString_ = (NPString * (*)(NPObject *, SEL, NPString *))NPString_stringByAppendingString_,
-    .stringByAppendingUTF8String_ = (NPString * (*)(NPObject *, SEL, const char *))NPString_stringByAppendingUTF8String_,
-    .substringFromIndex_ = (NPString * (*)(NPObject *, SEL, size_t))NPString_substringFromIndex_,
-    .substringToIndex_ = (NPString * (*)(NPObject *, SEL, size_t))NPString_substringToIndex_,
-    .substringWithRange_ = (NPString * (*)(NPObject *, SEL, NPRange))NPString_substringWithRange_,
-    .talk = NULL,
-    .uppercaseString = (NPString * (*)(NPObject *, SEL))NPString_uppercaseString,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = (NPString * (*)(NPObject *, tuzo_SEL, NPString *))T_NPString$IM_stringByAppendingString$A_1,
+    .stringByAppendingUTF8String_ = (NPString * (*)(NPObject *, tuzo_SEL, const char *))T_NPString$IM_stringByAppendingUTF8String$A_1,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = (NPString * (*)(NPObject *, tuzo_SEL, size_t))T_NPString$IM_substringFromIndex$A_1,
+    .substringToIndex_ = (NPString * (*)(NPObject *, tuzo_SEL, size_t))T_NPString$IM_substringToIndex$A_1,
+    .substringWithRange_ = (NPString * (*)(NPObject *, tuzo_SEL, NPRange))T_NPString$IM_substringWithRange$A_1,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = (NPString * (*)(NPObject *, tuzo_SEL))T_NPString$IM_uppercaseString$A_0,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPCountedSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0x8b4d301f54dbab40ULL,
+    .__layout_text = "NPCountedSet < NPSet | NPMutableDictionary * _counts",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = (void (*)(NPObject *, tuzo_SEL))T_NPSet$IM__grow$A_0,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = (void (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, tuzo_SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = NULL,
+    .allValues = NULL,
+    .anyObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_anyObject$A_0,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_copy$A_0,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = (size_t (*)(NPObject *, tuzo_SEL))T_NPSet$IM_count$A_0,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, tuzo_SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = NULL,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = NULL,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_init$A_0,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = NULL,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = NULL,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = NULL,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
+};
+
+/* VTable instance: NPMutableOrderedSet */
+__attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
+    .__sig = 0xb67054faaef988e6ULL,
+    .__layout_sig = 0xbacb3dcc5553c979ULL,
+    .__layout_text = "NPMutableOrderedSet < NPOrderedSet",
+    .UTF8String = NULL,
+    .UUIDString = NULL,
+    ._grow = (void (*)(NPObject *, tuzo_SEL))T_NPSet$IM__grow$A_0,
+    .absoluteString = NULL,
+    .addAttribute_value_range_ = NULL,
+    .addCharactersInRange_ = NULL,
+    .addCharactersInString_ = NULL,
+    .addEntriesFromDictionary_ = NULL,
+    .addIndex_ = NULL,
+    .addIndexesInRange_ = NULL,
+    .addObject_ = (void (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, tuzo_SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObserver_forName_object_usingBlock_ = NULL,
+    .addOperationWithBlock_ = NULL,
+    .allKeys = NULL,
+    .allObjects = (NPArray * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_allObjects$A_0,
+    .allValues = NULL,
+    .anyObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_anyObject$A_0,
+    .appendBytes_length_ = NULL,
+    .appendData_ = NULL,
+    .appendString_ = NULL,
+    .appendUTF8String_ = NULL,
+    .arguments = NULL,
+    .ascending = NULL,
+    .attribute_atIndex_ = NULL,
+    .attributes = NULL,
+    .attributesAtIndex_ = NULL,
+    .boolValue = NULL,
+    .broadcast = NULL,
+    .byteAtIndex_ = NULL,
+    .bytes = NULL,
+    .canBeConvertedToEncoding_ = NULL,
+    .cancel = NULL,
+    .cancelAllOperations = NULL,
+    .changeCurrentDirectoryAtPath_ = NULL,
+    .charValue = NULL,
+    .characterAtIndex_ = NULL,
+    .characterIsMember_ = NULL,
+    .code = NULL,
+    .compareObject_toObject_ = NULL,
+    .compare_ = NULL,
+    .componentsFromDate_ = NULL,
+    .constantValue = NULL,
+    .containsIndex_ = NULL,
+    .containsObject_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsValueForKey_ = NULL,
+    .contentsAtPath_ = NULL,
+    .contentsOfDirectoryAtPath_ = NULL,
+    .copy = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_copy$A_0,
+    .copyItemAtPath_toPath_ = NULL,
+    .count = (size_t (*)(NPObject *, tuzo_SEL))T_NPSet$IM_count$A_0,
+    .countForObject_ = NULL,
+    .countLimit = NULL,
+    .createDirectoryAtPath_ = NULL,
+    .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
+    .createFileAtPath_contents_ = NULL,
+    .currentDirectoryPath = NULL,
+    .dataUsingEncoding_ = NULL,
+    .dataWithContentsOfURL_ = NULL,
+    .dateByAddingDays_toDate_ = NULL,
+    .dateFromComponents_ = NULL,
+    .dateFromString_ = NULL,
+    .day = NULL,
+    .dayOfWeekFromDate_ = NULL,
+    .daysInMonth_year_ = NULL,
+    .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    .decimalNumberByAdding_ = NULL,
+    .decimalNumberByDividingBy_ = NULL,
+    .decimalNumberByMultiplyingBy_ = NULL,
+    .decimalNumberByNegating = NULL,
+    .decimalNumberByRaisingToPower_ = NULL,
+    .decimalNumberBySubtracting_ = NULL,
+    .decodeBoolForKey_ = NULL,
+    .decodeDoubleForKey_ = NULL,
+    .decodeIntForKey_ = NULL,
+    .decodeObjectForKey_ = NULL,
+    .deleteBytesInRange_ = NULL,
+    .deleteCharactersInRange_ = NULL,
+    .description = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPSet$IM_description$A_0,
+    .domain = NULL,
+    .doubleValue = NULL,
+    .effectiveRangeAtIndex_ = NULL,
+    .effectiveRangeLengthAtIndex_ = NULL,
+    .encodeBool_forKey_ = NULL,
+    .encodeDouble_forKey_ = NULL,
+    .encodeInt_forKey_ = NULL,
+    .encodeObject_forKey_ = NULL,
+    .enumerateUsingBlock_ = NULL,
+    .environment = NULL,
+    .environmentVariable_ = NULL,
+    .evaluateWithObject_ = NULL,
+    .exchangeObjectAtIndex_withObjectAtIndex_ = NULL,
+    .exchangeObjectsAtIndexes_and_ = NULL,
+    .expressionType = NULL,
+    .expressionValueWithObject_context_ = NULL,
+    .fileExistsAtPath_ = NULL,
+    .filterUsingPredicate_ = NULL,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, tuzo_SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .finishEncoding = NULL,
+    .fire = NULL,
+    .firstIndex = NULL,
+    .firstMatchLengthInString_ = NULL,
+    .firstMatchLocationInString_ = NULL,
+    .firstObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPOrderedSet$IM_firstObject$A_0,
+    .fragment = NULL,
+    .globallyUniqueString = NULL,
+    .hasDay = NULL,
+    .hasHour = NULL,
+    .hasMinute = NULL,
+    .hasMonth = NULL,
+    .hasOverflowed = NULL,
+    .hasPrefix_ = NULL,
+    .hasSecond = NULL,
+    .hasSuffix_ = NULL,
+    .hasWeekday = NULL,
+    .hasYear = NULL,
+    .hash = NULL,
+    .host = NULL,
+    .hostName = NULL,
+    .hour = NULL,
+    .indexOfObjectMatchingPredicate_ = NULL,
+    .indexOfObject_ = (size_t (*)(NPObject *, tuzo_SEL, NPObject *))T_NPOrderedSet$IM_indexOfObject$A_1,
+    .init = NULL,
+    .initForReadingWithData_ = NULL,
+    .initWithArray_ = NULL,
+    .initWithBlock_ = NULL,
+    .initWithBool_ = NULL,
+    .initWithBytes_length_ = NULL,
+    .initWithBytes_length_encoding_ = NULL,
+    .initWithCapacity_ = NULL,
+    .initWithCode_domain_userInfo_ = NULL,
+    .initWithCountLimit_ = NULL,
+    .initWithData_encoding_ = NULL,
+    .initWithDictionary_ = NULL,
+    .initWithDouble_ = NULL,
+    .initWithFormat_args_count_ = NULL,
+    .initWithKey_ascending_comparator_ = NULL,
+    .initWithLongLong_ = NULL,
+    .initWithName_object_userInfo_ = NULL,
+    .initWithObjects_count_ = NULL,
+    .initWithSet_ = (NPOrderedSet * (*)(NPObject *, tuzo_SEL, NPSet *))T_NPOrderedSet$IM_initWithSet$A_1,
+    .initWithString_ = NULL,
+    .initWithString_attributes_ = NULL,
+    .initWithTimeIntervalSince1970_ = NULL,
+    .initWithUTF8String_ = NULL,
+    .initWithUUIDString_ = NULL,
+    .insertObject_atIndex_ = NULL,
+    .insertString_atIndex_ = NULL,
+    .intValue = NULL,
+    .integerByAdding_ = NULL,
+    .integerByMultiplyingUInt32_ = NULL,
+    .integerByMultiplying_ = NULL,
+    .integerBySubtracting_ = NULL,
+    .intersectsIndexesInRange_ = NULL,
+    .invalidate = NULL,
+    .invert = NULL,
+    .isAtEnd = NULL,
+    .isCancelled = NULL,
+    .isDirectoryAtPath_ = NULL,
+    .isEqualToDate_ = NULL,
+    .isEqualToNumber_ = NULL,
+    .isEqualToString_ = NULL,
+    .isEqual_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isExecuting = NULL,
+    .isFinished = NULL,
+    .isKindOfClass_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (tuzo_BOOL (*)(NPObject *, tuzo_SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isLocked = NULL,
+    .isMatchInString_ = NULL,
+    .isNotANumber = NULL,
+    .isOperatingSystemAtLeastVersion_ = NULL,
+    .isPaused = NULL,
+    .isReadableAtPath_ = NULL,
+    .isStarted = NULL,
+    .isSuspended = NULL,
+    .isValid = NULL,
+    .isValidIndex_ = NULL,
+    .isWritableAtPath_ = NULL,
+    .join = NULL,
+    .key = NULL,
+    .keyPath = NULL,
+    .lastIndex = NULL,
+    .lastObject = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPOrderedSet$IM_lastObject$A_0,
+    .length = NULL,
+    .lengthOfBytesUsingEncoding_ = NULL,
+    .lock = NULL,
+    .longLongValue = NULL,
+    .lowercaseString = NULL,
+    .machine = NULL,
+    .maxConcurrentOperationCount = NULL,
+    .minute = NULL,
+    .month = NULL,
+    .moveItemAtPath_toPath_ = NULL,
+    .multiplyInPlaceByUInt32_ = NULL,
+    .mutableBytes = NULL,
+    .name = NULL,
+    .nextObject = NULL,
+    .np_addRange_ = NULL,
+    .np_removeRange_ = NULL,
+    .np_scanNumber_dbl_ = NULL,
+    .np_skip = NULL,
+    .numberByAdding_ = NULL,
+    .numberByMultiplying_ = NULL,
+    .numberBySubtracting_ = NULL,
+    .numberOfCaptureGroups = NULL,
+    .numberOfMatchesInString_ = NULL,
+    .object = NULL,
+    .objectAtIndex_ = (NPObject * (*)(NPObject *, tuzo_SEL, size_t))T_NPOrderedSet$IM_objectAtIndex$A_1,
+    .objectForKey_ = NULL,
+    .observerCount = NULL,
+    .operatingSystem = NULL,
+    .operatingSystemVersion = NULL,
+    .operatingSystemVersionString = NULL,
+    .operationCount = NULL,
+    .path = NULL,
+    .pendingCount = NULL,
+    .performBlock_ = NULL,
+    .pointerValue = NULL,
+    .poll = NULL,
+    .port = NULL,
+    .postNotificationName_object_ = NULL,
+    .postNotificationName_object_userInfo_ = NULL,
+    .postNotification_ = NULL,
+    .predicateFormat = NULL,
+    .processIdentifier = NULL,
+    .query = NULL,
+    .rangeOfString_ = NULL,
+    .rangeValue = NULL,
+    .release = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_release$A_0,
+    .removeAllIndexes = NULL,
+    .removeAllObjects = NULL,
+    .removeAttribute_range_ = NULL,
+    .removeCharactersInRange_ = NULL,
+    .removeCharactersInString_ = NULL,
+    .removeIndex_ = NULL,
+    .removeIndexesInRange_ = NULL,
+    .removeItemAtPath_ = NULL,
+    .removeLastObject = NULL,
+    .removeObjectAtIndex_ = NULL,
+    .removeObjectForKey_ = NULL,
+    .removeObject_ = NULL,
+    .removeObserver_ = NULL,
+    .removeObserver_forName_ = NULL,
+    .replaceBytesInRange_withBytes_length_ = NULL,
+    .replaceCharactersInRange_withString_ = NULL,
+    .replaceObjectAtIndex_withObject_ = NULL,
+    .retain = (NPObject * (*)(NPObject *, tuzo_SEL))T_NPObject$IM_retain$A_0,
+    .reversedSortDescriptor = NULL,
+    .run = NULL,
+    .runCount = NULL,
+    .scanCharactersFromSet_intoString_ = NULL,
+    .scanDouble_ = NULL,
+    .scanInt_ = NULL,
+    .scanLocation = NULL,
+    .scanLongLong_ = NULL,
+    .scanString_intoString_ = NULL,
+    .scanUpToCharactersFromSet_intoString_ = NULL,
+    .scanUpToString_intoString_ = NULL,
+    .scheme = NULL,
+    .second = NULL,
+    .setAttributes_range_ = NULL,
+    .setCharactersToBeSkipped_ = NULL,
+    .setCountLimit_ = NULL,
+    .setData_ = NULL,
+    .setDay_ = NULL,
+    .setEnvironmentVariable_value_ = NULL,
+    .setHour_ = NULL,
+    .setLength_ = NULL,
+    .setMaxConcurrentOperationCount_ = NULL,
+    .setMinute_ = NULL,
+    .setMonth_ = NULL,
+    .setObject_atIndex_ = NULL,
+    .setObject_forKey_ = NULL,
+    .setObject_forKey_cost_ = NULL,
+    .setScanLocation_ = NULL,
+    .setSecond_ = NULL,
+    .setString_ = NULL,
+    .setSuspended_ = NULL,
+    .setTimeoutSeconds_ = NULL,
+    .setTolerance_ = NULL,
+    .setTotalCostLimit_ = NULL,
+    .setUTCOffsetMinutes_ = NULL,
+    .setWeekday_ = NULL,
+    .setYear_ = NULL,
+    .signal = NULL,
+    .sortUsingComparator_ = NULL,
+    .sortUsingDescriptors_ = NULL,
+    .sortedArrayUsingComparator_ = NULL,
+    .sortedArrayUsingDescriptors_ = NULL,
+    .start = NULL,
+    .startDetached = NULL,
+    .string = NULL,
+    .stringByAppendingString_ = NULL,
+    .stringByAppendingUTF8String_ = NULL,
+    .stringFromDate_ = NULL,
+    .stringValue = NULL,
+    .stringWithContentsOfURL_ = NULL,
+    .subdataWithRange_ = NULL,
+    .substringFromIndex_ = NULL,
+    .substringToIndex_ = NULL,
+    .substringWithRange_ = NULL,
+    .timeInterval = NULL,
+    .timeIntervalSince1970 = NULL,
+    .timeIntervalSinceDate_ = NULL,
+    .timeoutSeconds = NULL,
+    .tolerance = NULL,
+    .totalCostLimit = NULL,
+    .tryLock = NULL,
+    .unlock = NULL,
+    .unsetEnvironmentVariable_ = NULL,
+    .uppercaseString = NULL,
+    .userInfo = NULL,
+    .userName = NULL,
+    .utcOffsetMinutes = NULL,
+    .variable = NULL,
+    .wait = NULL,
+    .waitUntilAllOperationsAreFinished = NULL,
+    .weekday = NULL,
+    .writeToFile_atomically_ = NULL,
+    .year = NULL,
+    .localizedDescription = NULL,
+    .initWithType_ = NULL,
+    .npc_reserve = NULL,
+    ._expandFormat_args_count_ = NULL,
+    .valueForKey_ = NULL,
+    .re_searchFrom_len_pos_length_ = NULL,
+    .printMessage = NULL,
 };
 
 /* Meta vtable instance: NPObject */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPObject TUZO_META_VTABLE_$_NPObject_inst = {
-    .alloc = NPObject_alloc,
-    .new = NPObject_new,
+    .alloc = NULL,
+    .new = NULL,
     .class = TUZO_GETCLASS_$_NPObject,
+};
+
+/* Meta vtable instance: NPAttributedString */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPAttributedString TUZO_META_VTABLE_$_NPAttributedString_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .attributedStringWithString_ = NULL,
+    .attributedStringWithString_attributes_ = NULL,
+    .class = TUZO_GETCLASS_$_NPAttributedString,
+};
+
+/* Meta vtable instance: NPBigNumber */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPBigNumber TUZO_META_VTABLE_$_NPBigNumber_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .numberWithString_ = NULL,
+    .class = TUZO_GETCLASS_$_NPBigNumber,
+};
+
+/* Meta vtable instance: NPCache */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPCache TUZO_META_VTABLE_$_NPCache_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .cache = NULL,
+    .class = TUZO_GETCLASS_$_NPCache,
+};
+
+/* Meta vtable instance: NPCalendar */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPCalendar TUZO_META_VTABLE_$_NPCalendar_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .currentCalendar = NULL,
+    .calendarWithUTCOffsetMinutes_ = NULL,
+    .class = TUZO_GETCLASS_$_NPCalendar,
+};
+
+/* Meta vtable instance: NPCharacterSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPCharacterSet TUZO_META_VTABLE_$_NPCharacterSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .alphanumericCharacterSet = NULL,
+    .letterCharacterSet = NULL,
+    .decimalDigitCharacterSet = NULL,
+    .whitespaceCharacterSet = NULL,
+    .whitespaceAndNewlineCharacterSet = NULL,
+    .characterSetWithCharactersInString_ = NULL,
+    .characterSetWithRange_ = NULL,
+    .class = TUZO_GETCLASS_$_NPCharacterSet,
+};
+
+/* Meta vtable instance: NPCondition */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPCondition TUZO_META_VTABLE_$_NPCondition_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .class = TUZO_GETCLASS_$_NPCondition,
+};
+
+/* Meta vtable instance: NPData */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPData TUZO_META_VTABLE_$_NPData_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .data = NULL,
+    .dataWithBytes_length_ = NULL,
+    .dataWithContentsOfFile_ = NULL,
+    .dataWithContentsOfFile_error_ = NULL,
+    .class = TUZO_GETCLASS_$_NPData,
+};
+
+/* Meta vtable instance: NPDate */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPDate TUZO_META_VTABLE_$_NPDate_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .date = NULL,
+    .dateWithTimeIntervalSince1970_ = NULL,
+    .class = TUZO_GETCLASS_$_NPDate,
+};
+
+/* Meta vtable instance: NPDateComponents */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPDateComponents TUZO_META_VTABLE_$_NPDateComponents_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .components = NULL,
+    .class = TUZO_GETCLASS_$_NPDateComponents,
+};
+
+/* Meta vtable instance: NPDateFormatter */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPDateFormatter TUZO_META_VTABLE_$_NPDateFormatter_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .iso8601Formatter = NULL,
+    .dateOnlyFormatter = NULL,
+    .timeOnlyFormatter = NULL,
+    .formatterWithPattern_ = NULL,
+    .class = TUZO_GETCLASS_$_NPDateFormatter,
+};
+
+/* Meta vtable instance: NPDecimalNumber */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPDecimalNumber TUZO_META_VTABLE_$_NPDecimalNumber_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .zero = NULL,
+    .one = NULL,
+    .notANumber = NULL,
+    .decimalNumberWithString_ = NULL,
+    .decimalNumberWithInt_ = NULL,
+    .decimalNumberWithLongLong_ = NULL,
+    .decimalNumberWithDouble_ = NULL,
+    .class = TUZO_GETCLASS_$_NPDecimalNumber,
+};
+
+/* Meta vtable instance: NPDictionary */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPDictionary TUZO_META_VTABLE_$_NPDictionary_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .dictionary = NULL,
+    .dictionaryWithObject_forKey_ = NULL,
+    .dictionaryWithObjects_forKeys_count_ = NULL,
+    .class = TUZO_GETCLASS_$_NPDictionary,
+};
+
+/* Meta vtable instance: NPEnumerator */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPEnumerator TUZO_META_VTABLE_$_NPEnumerator_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .enumeratorWithArray_ = NULL,
+    .keyEnumeratorWithDictionary_ = NULL,
+    .objectEnumeratorWithDictionary_ = NULL,
+    .objectEnumeratorWithSet_ = NULL,
+    .class = TUZO_GETCLASS_$_NPEnumerator,
+};
+
+/* Meta vtable instance: NPError */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPError TUZO_META_VTABLE_$_NPError_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .errorWithCode_domain_ = NULL,
+    .errorWithCode_domain_userInfo_ = NULL,
+    .parseErrorWithMessage_ = NULL,
+    .fileIOErrorWithMessage_ = NULL,
+    .class = TUZO_GETCLASS_$_NPError,
+};
+
+/* Meta vtable instance: NPExpression */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPExpression TUZO_META_VTABLE_$_NPExpression_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .expressionForConstantValue_ = NULL,
+    .expressionForEvaluatedObject = NULL,
+    .expressionForVariable_ = NULL,
+    .expressionForKeyPath_ = NULL,
+    .class = TUZO_GETCLASS_$_NPExpression,
+};
+
+/* Meta vtable instance: NPFileManager */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPFileManager TUZO_META_VTABLE_$_NPFileManager_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .fileManager = NULL,
+    .class = TUZO_GETCLASS_$_NPFileManager,
+};
+
+/* Meta vtable instance: NPIndexSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPIndexSet TUZO_META_VTABLE_$_NPIndexSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .indexSet = NULL,
+    .indexSetWithIndex_ = NULL,
+    .indexSetWithIndexesInRange_ = NULL,
+    .class = TUZO_GETCLASS_$_NPIndexSet,
+};
+
+/* Meta vtable instance: NPJSONSerialization */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPJSONSerialization TUZO_META_VTABLE_$_NPJSONSerialization_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .JSONObjectWithData_ = NULL,
+    .JSONObjectWithString_ = NULL,
+    .stringWithJSONObject_ = NULL,
+    .class = TUZO_GETCLASS_$_NPJSONSerialization,
+};
+
+/* Meta vtable instance: NPKeyedArchiver */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPKeyedArchiver TUZO_META_VTABLE_$_NPKeyedArchiver_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .archivedDataWithRootObject_ = NULL,
+    .class = TUZO_GETCLASS_$_NPKeyedArchiver,
+};
+
+/* Meta vtable instance: NPKeyedUnarchiver */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPKeyedUnarchiver TUZO_META_VTABLE_$_NPKeyedUnarchiver_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .unarchiveObjectWithData_ = NULL,
+    .class = TUZO_GETCLASS_$_NPKeyedUnarchiver,
+};
+
+/* Meta vtable instance: NPLock */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPLock TUZO_META_VTABLE_$_NPLock_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .class = TUZO_GETCLASS_$_NPLock,
+};
+
+/* Meta vtable instance: NPNotification */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPNotification TUZO_META_VTABLE_$_NPNotification_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .notificationWithName_object_ = NULL,
+    .notificationWithName_object_userInfo_ = NULL,
+    .class = TUZO_GETCLASS_$_NPNotification,
+};
+
+/* Meta vtable instance: NPNotificationCenter */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPNotificationCenter TUZO_META_VTABLE_$_NPNotificationCenter_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .defaultCenter = NULL,
+    .class = TUZO_GETCLASS_$_NPNotificationCenter,
+};
+
+/* Meta vtable instance: NPNull */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPNull TUZO_META_VTABLE_$_NPNull_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .null = NULL,
+    .class = TUZO_GETCLASS_$_NPNull,
+};
+
+/* Meta vtable instance: NPNumber */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPNumber TUZO_META_VTABLE_$_NPNumber_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .numberWithInt_ = NULL,
+    .numberWithLongLong_ = NULL,
+    .numberWithDouble_ = NULL,
+    .numberWithBool_ = NULL,
+    .numberWithChar_ = NULL,
+    .class = TUZO_GETCLASS_$_NPNumber,
+};
+
+/* Meta vtable instance: MyClass */
+struct TUZO_META_VTABLE_$_MyClass TUZO_META_VTABLE_$_MyClass_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .class = TUZO_GETCLASS_$_MyClass,
+};
+
+/* Meta vtable instance: NPOperationQueue */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPOperationQueue TUZO_META_VTABLE_$_NPOperationQueue_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .mainQueue = NULL,
+    .queue = NULL,
+    .class = TUZO_GETCLASS_$_NPOperationQueue,
+};
+
+/* Meta vtable instance: NPPredicate */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPPredicate TUZO_META_VTABLE_$_NPPredicate_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .predicateWithFormat_ = NULL,
+    .predicateWithFormat_object_ = NULL,
+    .class = TUZO_GETCLASS_$_NPPredicate,
+};
+
+/* Meta vtable instance: NPProcessInfo */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPProcessInfo TUZO_META_VTABLE_$_NPProcessInfo_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .processInfo = NULL,
+    .class = TUZO_GETCLASS_$_NPProcessInfo,
+};
+
+/* Meta vtable instance: NPRecursiveLock */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPRecursiveLock TUZO_META_VTABLE_$_NPRecursiveLock_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .class = TUZO_GETCLASS_$_NPRecursiveLock,
+};
+
+/* Meta vtable instance: NPRegularExpression */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPRegularExpression TUZO_META_VTABLE_$_NPRegularExpression_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .regularExpressionWithPattern_ = NULL,
+    .class = TUZO_GETCLASS_$_NPRegularExpression,
+};
+
+/* Meta vtable instance: NPRunLoop */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPRunLoop TUZO_META_VTABLE_$_NPRunLoop_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .mainRunLoop = NULL,
+    .class = TUZO_GETCLASS_$_NPRunLoop,
+};
+
+/* Meta vtable instance: NPScanner */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPScanner TUZO_META_VTABLE_$_NPScanner_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .scannerWithString_ = NULL,
+    .class = TUZO_GETCLASS_$_NPScanner,
+};
+
+/* Meta vtable instance: NPSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPSet TUZO_META_VTABLE_$_NPSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .set = NULL,
+    .setWithObject_ = NULL,
+    .setWithObjects_count_ = NULL,
+    .setWithArray_ = NULL,
+    .class = TUZO_GETCLASS_$_NPSet,
+};
+
+/* Meta vtable instance: NPSortDescriptor */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPSortDescriptor TUZO_META_VTABLE_$_NPSortDescriptor_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .sortDescriptorWithKey_ascending_ = NULL,
+    .sortDescriptorWithKey_ascending_comparator_ = NULL,
+    .class = TUZO_GETCLASS_$_NPSortDescriptor,
 };
 
 /* Meta vtable instance: NPString */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPString TUZO_META_VTABLE_$_NPString_inst = {
-    .alloc = NPObject_alloc,
-    .new = NPObject_new,
-    .stringWithUTF8String_ = NPString_stringWithUTF8String_,
-    .stringWithString_ = NPString_stringWithString_,
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .stringWithUTF8String_ = NULL,
+    .stringWithString_ = NULL,
     .class = TUZO_GETCLASS_$_NPString,
 };
 
-/* Meta vtable instance: Student::Person */
-__attribute__((weak)) struct TUZO_META_VTABLE_$_Student__Person TUZO_META_VTABLE_$_Student__Person_inst = {
-    .alloc = NPObject_alloc,
-    .new = NPObject_new,
-    .class = TUZO_GETCLASS_$_Student__Person,
+/* Meta vtable instance: NPThread */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPThread TUZO_META_VTABLE_$_NPThread_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .detachNewThreadWithBlock_ = NULL,
+    .class = TUZO_GETCLASS_$_NPThread,
+};
+
+/* Meta vtable instance: NPTimer */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPTimer TUZO_META_VTABLE_$_NPTimer_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .timerWithTimeInterval_repeats_block_ = NULL,
+    .scheduledTimerWithTimeInterval_repeats_block_ = NULL,
+    .class = TUZO_GETCLASS_$_NPTimer,
+};
+
+/* Meta vtable instance: NPURL */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPURL TUZO_META_VTABLE_$_NPURL_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .URLWithString_ = NULL,
+    .class = TUZO_GETCLASS_$_NPURL,
+};
+
+/* Meta vtable instance: NPURLSession */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPURLSession TUZO_META_VTABLE_$_NPURLSession_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .sharedSession = NULL,
+    .class = TUZO_GETCLASS_$_NPURLSession,
+};
+
+/* Meta vtable instance: NPUUID */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPUUID TUZO_META_VTABLE_$_NPUUID_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .UUID = NULL,
+    .class = TUZO_GETCLASS_$_NPUUID,
+};
+
+/* Meta vtable instance: NPValue */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPValue TUZO_META_VTABLE_$_NPValue_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .valueWithLongLong_ = NULL,
+    .valueWithDouble_ = NULL,
+    .valueWithPointer_ = NULL,
+    .valueWithRange_ = NULL,
+    .class = TUZO_GETCLASS_$_NPValue,
 };
 
 /* Meta vtable instance: NPArray */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPArray TUZO_META_VTABLE_$_NPArray_inst = {
-    .alloc = NPObject_alloc,
-    .new = NPObject_new,
-    .arrayWithObjects_count_ = NPArray_arrayWithObjects_count_,
-    .arrayWithObject_ = NPArray_arrayWithObject_,
-    .array = NPArray_array,
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .arrayWithObjects_count_ = NULL,
+    .arrayWithObject_ = NULL,
+    .array = NULL,
     .class = TUZO_GETCLASS_$_NPArray,
+};
+
+/* Meta vtable instance: NPBigInteger */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPBigInteger TUZO_META_VTABLE_$_NPBigInteger_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .numberWithString_ = T_NPBigNumber$CM_numberWithString$A_1,
+    .integerWithString_ = NULL,
+    .integerWithLongLong_ = NULL,
+    .class = TUZO_GETCLASS_$_NPBigInteger,
 };
 
 /* Meta vtable instance: NPMutableArray */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableArray TUZO_META_VTABLE_$_NPMutableArray_inst = {
-    .alloc = NPObject_alloc,
-    .new = NPObject_new,
-    .arrayWithObjects_count_ = NPMutableArray_arrayWithObjects_count_,
-    .arrayWithObject_ = NPMutableArray_arrayWithObject_,
-    .array = NPMutableArray_array,
-    .arrayWithCapacity_ = NPMutableArray_arrayWithCapacity_,
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .arrayWithObjects_count_ = NULL,
+    .arrayWithObject_ = NULL,
+    .array = NULL,
+    .arrayWithCapacity_ = NULL,
     .class = TUZO_GETCLASS_$_NPMutableArray,
 };
 
-/* Meta vtable instance: Student::Student */
-__attribute__((weak)) struct TUZO_META_VTABLE_$_Student__Student TUZO_META_VTABLE_$_Student__Student_inst = {
-    .alloc = NPObject_alloc,
-    .new = NPObject_new,
-    .class = TUZO_GETCLASS_$_Student__Student,
+/* Meta vtable instance: NPMutableAttributedString */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableAttributedString TUZO_META_VTABLE_$_NPMutableAttributedString_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .attributedStringWithString_ = NULL,
+    .attributedStringWithString_attributes_ = NULL,
+    .class = TUZO_GETCLASS_$_NPMutableAttributedString,
+};
+
+/* Meta vtable instance: NPMutableCharacterSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableCharacterSet TUZO_META_VTABLE_$_NPMutableCharacterSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .alphanumericCharacterSet = T_NPCharacterSet$CM_alphanumericCharacterSet$A_0,
+    .letterCharacterSet = T_NPCharacterSet$CM_letterCharacterSet$A_0,
+    .decimalDigitCharacterSet = T_NPCharacterSet$CM_decimalDigitCharacterSet$A_0,
+    .whitespaceCharacterSet = T_NPCharacterSet$CM_whitespaceCharacterSet$A_0,
+    .whitespaceAndNewlineCharacterSet = T_NPCharacterSet$CM_whitespaceAndNewlineCharacterSet$A_0,
+    .characterSetWithCharactersInString_ = T_NPCharacterSet$CM_characterSetWithCharactersInString$A_1,
+    .characterSetWithRange_ = T_NPCharacterSet$CM_characterSetWithRange$A_1,
+    .characterSet = NULL,
+    .class = TUZO_GETCLASS_$_NPMutableCharacterSet,
+};
+
+/* Meta vtable instance: NPMutableData */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableData TUZO_META_VTABLE_$_NPMutableData_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .data = T_NPData$CM_data$A_0,
+    .dataWithBytes_length_ = T_NPData$CM_dataWithBytes$A_2$A_length,
+    .dataWithContentsOfFile_ = T_NPData$CM_dataWithContentsOfFile$A_1,
+    .dataWithContentsOfFile_error_ = T_NPData$CM_dataWithContentsOfFile$A_2$A_error,
+    .dataWithCapacity_ = NULL,
+    .class = TUZO_GETCLASS_$_NPMutableData,
+};
+
+/* Meta vtable instance: NPOrderedSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPOrderedSet TUZO_META_VTABLE_$_NPOrderedSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .set = T_NPSet$CM_set$A_0,
+    .setWithObject_ = T_NPSet$CM_setWithObject$A_1,
+    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .orderedSet = NULL,
+    .orderedSetWithObject_ = NULL,
+    .orderedSetWithArray_ = NULL,
+    .orderedSetWithOrderedSet_ = NULL,
+    .class = TUZO_GETCLASS_$_NPOrderedSet,
+};
+
+/* Meta vtable instance: NPMutableDictionary */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableDictionary TUZO_META_VTABLE_$_NPMutableDictionary_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .dictionary = NULL,
+    .dictionaryWithObject_forKey_ = NULL,
+    .dictionaryWithObjects_forKeys_count_ = T_NPDictionary$CM_dictionaryWithObjects$A_3$A_forKeys$A_count,
+    .dictionaryWithCapacity_ = NULL,
+    .class = TUZO_GETCLASS_$_NPMutableDictionary,
+};
+
+/* Meta vtable instance: NPMutableIndexSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableIndexSet TUZO_META_VTABLE_$_NPMutableIndexSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .indexSet = T_NPIndexSet$CM_indexSet$A_0,
+    .indexSetWithIndex_ = T_NPIndexSet$CM_indexSetWithIndex$A_1,
+    .indexSetWithIndexesInRange_ = T_NPIndexSet$CM_indexSetWithIndexesInRange$A_1,
+    .class = TUZO_GETCLASS_$_NPMutableIndexSet,
+};
+
+/* Meta vtable instance: NPMutableSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableSet TUZO_META_VTABLE_$_NPMutableSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .set = NULL,
+    .setWithObject_ = NULL,
+    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .setWithCapacity_ = NULL,
+    .class = TUZO_GETCLASS_$_NPMutableSet,
 };
 
 /* Meta vtable instance: NPMutableString */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableString TUZO_META_VTABLE_$_NPMutableString_inst = {
-    .alloc = NPObject_alloc,
-    .new = NPObject_new,
-    .stringWithUTF8String_ = NPMutableString_stringWithUTF8String_,
-    .stringWithString_ = NPMutableString_stringWithString_,
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .stringWithUTF8String_ = NULL,
+    .stringWithString_ = NULL,
     .class = TUZO_GETCLASS_$_NPMutableString,
 };
 
+/* Meta vtable instance: NPCountedSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPCountedSet TUZO_META_VTABLE_$_NPCountedSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .set = T_NPSet$CM_set$A_0,
+    .setWithObject_ = T_NPSet$CM_setWithObject$A_1,
+    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .countedSet = NULL,
+    .countedSetWithArray_ = NULL,
+    .class = TUZO_GETCLASS_$_NPCountedSet,
+};
+
+/* Meta vtable instance: NPMutableOrderedSet */
+__attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableOrderedSet TUZO_META_VTABLE_$_NPMutableOrderedSet_inst = {
+    .alloc = T_NPObject$CM_alloc$A_0,
+    .new = T_NPObject$CM_new$A_0,
+    .set = T_NPSet$CM_set$A_0,
+    .setWithObject_ = T_NPSet$CM_setWithObject$A_1,
+    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .orderedSet = NULL,
+    .orderedSetWithObject_ = NULL,
+    .orderedSetWithArray_ = NULL,
+    .orderedSetWithOrderedSet_ = T_NPOrderedSet$CM_orderedSetWithOrderedSet$A_1,
+    .class = TUZO_GETCLASS_$_NPMutableOrderedSet,
+};
+
 /* +getClass for NPObject */
-__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPObject(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPObject(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPAttributedString */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPAttributedString(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPBigNumber */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPBigNumber(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPCache */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPCache(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPCalendar */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPCalendar(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPCharacterSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPCharacterSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPCondition */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPCondition(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPData */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPData(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPDate */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPDate(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPDateComponents */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPDateComponents(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPDateFormatter */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPDateFormatter(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPDecimalNumber */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPDecimalNumber(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPDictionary */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPDictionary(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPEnumerator */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPEnumerator(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPError */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPError(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPExpression */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPExpression(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPFileManager */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPFileManager(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPIndexSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPIndexSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPJSONSerialization */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPJSONSerialization(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPKeyedArchiver */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPKeyedArchiver(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPKeyedUnarchiver */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPKeyedUnarchiver(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPLock */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPLock(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPNotification */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPNotification(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPNotificationCenter */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPNotificationCenter(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPNull */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPNull(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPNumber */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPNumber(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for MyClass */
+NPClass * TUZO_GETCLASS_$_MyClass(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPOperationQueue */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPOperationQueue(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPPredicate */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPPredicate(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPProcessInfo */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPProcessInfo(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPRecursiveLock */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPRecursiveLock(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPRegularExpression */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPRegularExpression(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPRunLoop */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPRunLoop(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPScanner */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPScanner(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPSortDescriptor */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPSortDescriptor(NPClass * self, tuzo_SEL _cmd) {
     (void)_cmd;
     return self;
 }
 
 /* +getClass for NPString */
-__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPString(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPString(NPClass * self, tuzo_SEL _cmd) {
     (void)_cmd;
     return self;
 }
 
-/* +getClass for Student::Person */
-__attribute__((weak)) NPClass * TUZO_GETCLASS_$_Student__Person(NPClass * self, SEL _cmd) {
+/* +getClass for NPThread */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPThread(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPTimer */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPTimer(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPURL */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPURL(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPURLSession */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPURLSession(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPUUID */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPUUID(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPValue */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPValue(NPClass * self, tuzo_SEL _cmd) {
     (void)_cmd;
     return self;
 }
 
 /* +getClass for NPArray */
-__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPArray(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPArray(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPBigInteger */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPBigInteger(NPClass * self, tuzo_SEL _cmd) {
     (void)_cmd;
     return self;
 }
 
 /* +getClass for NPMutableArray */
-__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableArray(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableArray(NPClass * self, tuzo_SEL _cmd) {
     (void)_cmd;
     return self;
 }
 
-/* +getClass for Student::Student */
-__attribute__((weak)) NPClass * TUZO_GETCLASS_$_Student__Student(NPClass * self, SEL _cmd) {
+/* +getClass for NPMutableAttributedString */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableAttributedString(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPMutableCharacterSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableCharacterSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPMutableData */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableData(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPOrderedSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPOrderedSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPMutableDictionary */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableDictionary(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPMutableIndexSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableIndexSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPMutableSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableSet(NPClass * self, tuzo_SEL _cmd) {
     (void)_cmd;
     return self;
 }
 
 /* +getClass for NPMutableString */
-__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableString(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableString(NPClass * self, tuzo_SEL _cmd) {
     (void)_cmd;
     return self;
 }
 
+/* +getClass for NPCountedSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPCountedSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* +getClass for NPMutableOrderedSet */
+__attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableOrderedSet(NPClass * self, tuzo_SEL _cmd) {
+    (void)_cmd;
+    return self;
+}
+
+/* ARC: release 'NPAttributedString's owned ivars (no user dealloc) */
+static void NPAttributedString__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPAttributedString *)self)->_runAttrs));
+    tuzo_release((NPObject *)(((struct NPAttributedString *)self)->_starts));
+    tuzo_release((NPObject *)(((struct NPAttributedString *)self)->_string));
+}
+
+/* ARC: release 'NPCache's owned ivars (no user dealloc) */
+static void NPCache__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPCache *)self)->_costs));
+    tuzo_release((NPObject *)(((struct NPCache *)self)->_order));
+    tuzo_release((NPObject *)(((struct NPCache *)self)->_store));
+}
+
+/* ARC: release 'NPEnumerator's owned ivars (no user dealloc) */
+static void NPEnumerator__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPEnumerator *)self)->_items));
+}
+
+/* ARC: release 'NPError's owned ivars (no user dealloc) */
+static void NPError__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPError *)self)->_localizedDescription));
+    tuzo_release((NPObject *)(((struct NPError *)self)->_userInfo));
+    tuzo_release((NPObject *)(((struct NPError *)self)->_domain));
+}
+
+/* ARC: release 'NPExpression's owned ivars (no user dealloc) */
+static void NPExpression__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPExpression *)self)->_variable));
+    tuzo_release((NPObject *)(((struct NPExpression *)self)->_keyPath));
+    tuzo_release((NPObject *)(((struct NPExpression *)self)->_constant));
+}
+
+/* ARC: release 'NPIndexSet's owned ivars (no user dealloc) */
+static void NPIndexSet__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPIndexSet *)self)->_lens));
+    tuzo_release((NPObject *)(((struct NPIndexSet *)self)->_starts));
+}
+
+/* ARC: release 'NPKeyedArchiver's owned ivars (no user dealloc) */
+static void NPKeyedArchiver__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPKeyedArchiver *)self)->_root));
+}
+
+/* ARC: release 'NPKeyedUnarchiver's owned ivars (no user dealloc) */
+static void NPKeyedUnarchiver__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPKeyedUnarchiver *)self)->_root));
+}
+
+/* ARC: release 'NPNotification's owned ivars (no user dealloc) */
+static void NPNotification__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPNotification *)self)->_userInfo));
+    tuzo_release((NPObject *)(((struct NPNotification *)self)->_object));
+    tuzo_release((NPObject *)(((struct NPNotification *)self)->_name));
+}
+
+/* ARC: release 'NPPredicate's owned ivars (no user dealloc) */
+static void NPPredicate__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPPredicate *)self)->_format));
+}
+
+/* ARC: release 'NPScanner's owned ivars (no user dealloc) */
+static void NPScanner__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPScanner *)self)->_skipSet));
+    tuzo_release((NPObject *)(((struct NPScanner *)self)->_scanString));
+}
+
+/* ARC: release 'NPSortDescriptor's owned ivars (no user dealloc) */
+static void NPSortDescriptor__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPSortDescriptor *)self)->_comparator));
+    tuzo_release((NPObject *)(((struct NPSortDescriptor *)self)->_sdKey));
+}
+
+/* ARC: release 'NPTimer's owned ivars (no user dealloc) */
+static void NPTimer__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPTimer *)self)->_block));
+}
+
+/* ARC: release 'NPURL's owned ivars (no user dealloc) */
+static void NPURL__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPURL *)self)->_fragment));
+    tuzo_release((NPObject *)(((struct NPURL *)self)->_query));
+    tuzo_release((NPObject *)(((struct NPURL *)self)->_path));
+    tuzo_release((NPObject *)(((struct NPURL *)self)->_port));
+    tuzo_release((NPObject *)(((struct NPURL *)self)->_host));
+    tuzo_release((NPObject *)(((struct NPURL *)self)->_scheme));
+}
+
+/* ARC: release 'NPBigInteger's owned ivars (no user dealloc) */
+static void NPBigInteger__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPBigInteger *)self)->_limbs));
+}
+
+/* ARC: release 'NPCountedSet's owned ivars (no user dealloc) */
+static void NPCountedSet__tuzo_arc_dealloc(NPObject * self, tuzo_SEL _cmd) {
+    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    tuzo_release((NPObject *)(((struct NPCountedSet *)self)->_counts));
+}
+
+static tuzo_id_t tuzo_kvc_wrap_NPError_localizedDescription(tuzo_id_t self) {
+    return (tuzo_id_t)T_NPError$IM_localizedDescription$A_0((NPObject *)self, __tuzo_sel_localizedDescription);
+}
+
+static const tuzo_kvc_entry TUZO_KVC_$_NPError[] = {
+    { .key = "localizedDescription", .get = tuzo_kvc_wrap_NPError_localizedDescription },
+    { .key = NULL, .get = NULL },
+};
+
 /* -------- Section 11 · Class metadata initialization --------- */
 NPClass TUZO_CLASS_$_tuzo_root;
 NPClass TUZO_CLASS_$_NPObject;
+NPClass TUZO_CLASS_$_NPAttributedString;
+NPClass TUZO_CLASS_$_NPBigNumber;
+NPClass TUZO_CLASS_$_NPCache;
+NPClass TUZO_CLASS_$_NPCalendar;
+NPClass TUZO_CLASS_$_NPCharacterSet;
+NPClass TUZO_CLASS_$_NPCondition;
+NPClass TUZO_CLASS_$_NPData;
+NPClass TUZO_CLASS_$_NPDate;
+NPClass TUZO_CLASS_$_NPDateComponents;
+NPClass TUZO_CLASS_$_NPDateFormatter;
+NPClass TUZO_CLASS_$_NPDecimalNumber;
+NPClass TUZO_CLASS_$_NPDictionary;
+NPClass TUZO_CLASS_$_NPEnumerator;
+NPClass TUZO_CLASS_$_NPError;
+NPClass TUZO_CLASS_$_NPExpression;
+NPClass TUZO_CLASS_$_NPFileManager;
+NPClass TUZO_CLASS_$_NPIndexSet;
+NPClass TUZO_CLASS_$_NPJSONSerialization;
+NPClass TUZO_CLASS_$_NPKeyedArchiver;
+NPClass TUZO_CLASS_$_NPKeyedUnarchiver;
+NPClass TUZO_CLASS_$_NPLock;
+NPClass TUZO_CLASS_$_NPNotification;
+NPClass TUZO_CLASS_$_NPNotificationCenter;
+NPClass TUZO_CLASS_$_NPNull;
+NPClass TUZO_CLASS_$_NPNumber;
+NPClass TUZO_CLASS_$_MyClass = {
+        .name = "MyClass",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct MyClass),
+        .vtable = &TUZO_VTABLE_$_MyClass,
+        .class_vtable = &TUZO_META_VTABLE_$_MyClass_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+NPClass TUZO_CLASS_$_NPOperationQueue;
+NPClass TUZO_CLASS_$_NPPredicate;
+NPClass TUZO_CLASS_$_NPProcessInfo;
+NPClass TUZO_CLASS_$_NPRecursiveLock;
+NPClass TUZO_CLASS_$_NPRegularExpression;
+NPClass TUZO_CLASS_$_NPRunLoop;
+NPClass TUZO_CLASS_$_NPScanner;
+NPClass TUZO_CLASS_$_NPSet;
+NPClass TUZO_CLASS_$_NPSortDescriptor;
 NPClass TUZO_CLASS_$_NPString;
-NPClass TUZO_CLASS_$_Student__Person;
+NPClass TUZO_CLASS_$_NPThread;
+NPClass TUZO_CLASS_$_NPTimer;
+NPClass TUZO_CLASS_$_NPURL;
+NPClass TUZO_CLASS_$_NPURLSession;
+NPClass TUZO_CLASS_$_NPUUID;
+NPClass TUZO_CLASS_$_NPValue;
 NPClass TUZO_CLASS_$_NPArray;
+NPClass TUZO_CLASS_$_NPBigInteger;
 NPClass TUZO_CLASS_$_NPMutableArray;
-NPClass TUZO_CLASS_$_Student__Student;
+NPClass TUZO_CLASS_$_NPMutableAttributedString;
+NPClass TUZO_CLASS_$_NPMutableCharacterSet;
+NPClass TUZO_CLASS_$_NPMutableData;
+NPClass TUZO_CLASS_$_NPOrderedSet;
+NPClass TUZO_CLASS_$_NPMutableDictionary;
+NPClass TUZO_CLASS_$_NPMutableIndexSet;
+NPClass TUZO_CLASS_$_NPMutableSet;
 NPClass TUZO_CLASS_$_NPMutableString;
+NPClass TUZO_CLASS_$_NPCountedSet;
+NPClass TUZO_CLASS_$_NPMutableOrderedSet;
+
+static const char *const __tuzo_vtable_method_list_44d39129389985d6 = "UTF8String UUIDString _grow absoluteString addAttribute_value_range_ addCharactersInRange_ addCharactersInString_ addEntriesFromDictionary_ addIndex_ addIndexesInRange_ addObject_ addObjectsFromArray_ addObserver_forName_object_usingBlock_ addOperationWithBlock_ allKeys allObjects allValues anyObject appendBytes_length_ appendData_ appendString_ appendUTF8String_ arguments ascending attribute_atIndex_ attributes attributesAtIndex_ boolValue broadcast byteAtIndex_ bytes canBeConvertedToEncoding_ cancel cancelAllOperations changeCurrentDirectoryAtPath_ charValue characterAtIndex_ characterIsMember_ code compareObject_toObject_ compare_ componentsFromDate_ constantValue containsIndex_ containsObject_ containsValueForKey_ contentsAtPath_ contentsOfDirectoryAtPath_ copy copyItemAtPath_toPath_ count countForObject_ countLimit createDirectoryAtPath_ createDirectoryAtPath_withIntermediateDirectories_ createFileAtPath_contents_ currentDirectoryPath dataUsingEncoding_ dataWithContentsOfURL_ dateByAddingDays_toDate_ dateFromComponents_ dateFromString_ day dayOfWeekFromDate_ daysInMonth_year_ dealloc decimalNumberByAdding_ decimalNumberByDividingBy_ decimalNumberByMultiplyingBy_ decimalNumberByNegating decimalNumberByRaisingToPower_ decimalNumberBySubtracting_ decodeBoolForKey_ decodeDoubleForKey_ decodeIntForKey_ decodeObjectForKey_ deleteBytesInRange_ deleteCharactersInRange_ description domain doubleValue effectiveRangeAtIndex_ effectiveRangeLengthAtIndex_ encodeBool_forKey_ encodeDouble_forKey_ encodeInt_forKey_ encodeObject_forKey_ enumerateUsingBlock_ environment environmentVariable_ evaluateWithObject_ exchangeObjectAtIndex_withObjectAtIndex_ exchangeObjectsAtIndexes_and_ expressionType expressionValueWithObject_context_ fileExistsAtPath_ filterUsingPredicate_ filteredArrayUsingPredicate_ finishEncoding fire firstIndex firstMatchLengthInString_ firstMatchLocationInString_ firstObject fragment globallyUniqueString hasDay hasHour hasMinute hasMonth hasOverflowed hasPrefix_ hasSecond hasSuffix_ hasWeekday hasYear hash host hostName hour indexOfObjectMatchingPredicate_ indexOfObject_ init initForReadingWithData_ initWithArray_ initWithBlock_ initWithBool_ initWithBytes_length_ initWithBytes_length_encoding_ initWithCapacity_ initWithCode_domain_userInfo_ initWithCountLimit_ initWithData_encoding_ initWithDictionary_ initWithDouble_ initWithFormat_args_count_ initWithKey_ascending_comparator_ initWithLongLong_ initWithName_object_userInfo_ initWithObjects_count_ initWithSet_ initWithString_ initWithString_attributes_ initWithTimeIntervalSince1970_ initWithUTF8String_ initWithUUIDString_ insertObject_atIndex_ insertString_atIndex_ intValue integerByAdding_ integerByMultiplyingUInt32_ integerByMultiplying_ integerBySubtracting_ intersectsIndexesInRange_ invalidate invert isAtEnd isCancelled isDirectoryAtPath_ isEqualToDate_ isEqualToNumber_ isEqualToString_ isEqual_ isExecuting isFinished isKindOfClass_ isKindOf_ isLocked isMatchInString_ isNotANumber isOperatingSystemAtLeastVersion_ isPaused isReadableAtPath_ isStarted isSuspended isValid isValidIndex_ isWritableAtPath_ join key keyPath lastIndex lastObject length lengthOfBytesUsingEncoding_ lock longLongValue lowercaseString machine maxConcurrentOperationCount minute month moveItemAtPath_toPath_ multiplyInPlaceByUInt32_ mutableBytes name nextObject np_addRange_ np_removeRange_ np_scanNumber_dbl_ np_skip numberByAdding_ numberByMultiplying_ numberBySubtracting_ numberOfCaptureGroups numberOfMatchesInString_ object objectAtIndex_ objectForKey_ observerCount operatingSystem operatingSystemVersion operatingSystemVersionString operationCount path pendingCount performBlock_ pointerValue poll port postNotificationName_object_ postNotificationName_object_userInfo_ postNotification_ predicateFormat processIdentifier query rangeOfString_ rangeValue release removeAllIndexes removeAllObjects removeAttribute_range_ removeCharactersInRange_ removeCharactersInString_ removeIndex_ removeIndexesInRange_ removeItemAtPath_ removeLastObject removeObjectAtIndex_ removeObjectForKey_ removeObject_ removeObserver_ removeObserver_forName_ replaceBytesInRange_withBytes_length_ replaceCharactersInRange_withString_ replaceObjectAtIndex_withObject_ retain reversedSortDescriptor run runCount scanCharactersFromSet_intoString_ scanDouble_ scanInt_ scanLocation scanLongLong_ scanString_intoString_ scanUpToCharactersFromSet_intoString_ scanUpToString_intoString_ scheme second setAttributes_range_ setCharactersToBeSkipped_ setCountLimit_ setData_ setDay_ setEnvironmentVariable_value_ setHour_ setLength_ setMaxConcurrentOperationCount_ setMinute_ setMonth_ setObject_atIndex_ setObject_forKey_ setObject_forKey_cost_ setScanLocation_ setSecond_ setString_ setSuspended_ setTimeoutSeconds_ setTolerance_ setTotalCostLimit_ setUTCOffsetMinutes_ setWeekday_ setYear_ signal sortUsingComparator_ sortUsingDescriptors_ sortedArrayUsingComparator_ sortedArrayUsingDescriptors_ start startDetached string stringByAppendingString_ stringByAppendingUTF8String_ stringFromDate_ stringValue stringWithContentsOfURL_ subdataWithRange_ substringFromIndex_ substringToIndex_ substringWithRange_ timeInterval timeIntervalSince1970 timeIntervalSinceDate_ timeoutSeconds tolerance totalCostLimit tryLock unlock unsetEnvironmentVariable_ uppercaseString userInfo userName utcOffsetMinutes variable wait waitUntilAllOperationsAreFinished weekday writeToFile_atomically_ year localizedDescription initWithType_ npc_reserve _expandFormat_args_count_ valueForKey_ re_searchFrom_len_pos_length_ printMessage";
+
+__attribute__((constructor)) static void __tuzo_vtable_layout_check(void) {
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_tuzo_root)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "tuzo_root", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_tuzo_root)->__layout_sig, 0x8e73a33d00cfa6d9ULL, (&TUZO_VTABLE_$_tuzo_root)->__layout_text, "tuzo_root < (root)");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPObject)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPObject", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPObject)->__layout_sig, 0x3d7f25a222e9ebbdULL, (&TUZO_VTABLE_$_NPObject)->__layout_text, "NPObject < tuzo_root");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPAttributedString)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPAttributedString", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPAttributedString)->__layout_sig, 0x02bb96110cdceb3cULL, (&TUZO_VTABLE_$_NPAttributedString)->__layout_text, "NPAttributedString < NPObject | NPString * _string | NPMutableArray * _starts | NPMutableArray * _runAttrs");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPBigNumber)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPBigNumber", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPBigNumber)->__layout_sig, 0xef92cdc96918294bULL, (&TUZO_VTABLE_$_NPBigNumber)->__layout_text, "NPBigNumber < NPObject");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPCache)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPCache", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPCache)->__layout_sig, 0x3328f7efdd7a07d5ULL, (&TUZO_VTABLE_$_NPCache)->__layout_text, "NPCache < NPObject | NPMutableDictionary * _store | NPMutableArray * _order | NPMutableDictionary * _costs | size_t _countLimit | size_t _totalCostLimit | size_t _totalCost");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPCalendar)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPCalendar", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPCalendar)->__layout_sig, 0x18dd888a4007b234ULL, (&TUZO_VTABLE_$_NPCalendar)->__layout_text, "NPCalendar < NPObject | int _utcOffsetMinutes");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPCharacterSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPCharacterSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPCharacterSet)->__layout_sig, 0x7c376960d2dc7da4ULL, (&TUZO_VTABLE_$_NPCharacterSet)->__layout_text, "NPCharacterSet < NPObject | unsigned char * _flags");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPCondition)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPCondition", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPCondition)->__layout_sig, 0x7d2337dcce06e9d0ULL, (&TUZO_VTABLE_$_NPCondition)->__layout_text, "NPCondition < NPObject | void * _mu | void * _cv");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPData)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPData", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPData)->__layout_sig, 0xc3a5817142fa19e7ULL, (&TUZO_VTABLE_$_NPData)->__layout_text, "NPData < NPObject | unsigned char * _bytes | size_t _length | size_t _capacity");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPDate)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPDate", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPDate)->__layout_sig, 0x9bdcbf2e5255e0e5ULL, (&TUZO_VTABLE_$_NPDate)->__layout_text, "NPDate < NPObject | double _seconds");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPDateComponents)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPDateComponents", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPDateComponents)->__layout_sig, 0x6dd3c91f76092f49ULL, (&TUZO_VTABLE_$_NPDateComponents)->__layout_text, "NPDateComponents < NPObject | int _year | int _month | int _day | int _hour | int _minute | int _second | int _weekday | int _has");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPDateFormatter)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPDateFormatter", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPDateFormatter)->__layout_sig, 0xf21007542e261ad8ULL, (&TUZO_VTABLE_$_NPDateFormatter)->__layout_text, "NPDateFormatter < NPObject | int _style | char[64] _pattern | int _utcOffsetMinutes");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPDecimalNumber)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPDecimalNumber", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPDecimalNumber)->__layout_sig, 0xe8334e8aef6ca2f2ULL, (&TUZO_VTABLE_$_NPDecimalNumber)->__layout_text, "NPDecimalNumber < NPObject | uint64_t _hi | uint64_t _lo | int _exp | int _flags");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPDictionary)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPDictionary", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPDictionary)->__layout_sig, 0xfec5dc6e207c11dfULL, (&TUZO_VTABLE_$_NPDictionary)->__layout_text, "NPDictionary < NPObject | NPObject * * _keys | NPObject * * _values | size_t _count | size_t _capacity");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPEnumerator)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPEnumerator", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPEnumerator)->__layout_sig, 0xa87a604663e37bc7ULL, (&TUZO_VTABLE_$_NPEnumerator)->__layout_text, "NPEnumerator < NPObject | NPArray * _items | size_t _index");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPError)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPError", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPError)->__layout_sig, 0xf0e8aa85e43939d4ULL, (&TUZO_VTABLE_$_NPError)->__layout_text, "NPError < NPObject | int _code | NPString * _domain | NPDictionary * _userInfo | NPString * _localizedDescription");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPExpression)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPExpression", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPExpression)->__layout_sig, 0x968adfc04e6ca011ULL, (&TUZO_VTABLE_$_NPExpression)->__layout_text, "NPExpression < NPObject | NPExpressionType _type | NPObject * _constant | NPString * _keyPath | NPString * _variable");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPFileManager)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPFileManager", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPFileManager)->__layout_sig, 0x17b0181fd19002bdULL, (&TUZO_VTABLE_$_NPFileManager)->__layout_text, "NPFileManager < NPObject");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPIndexSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPIndexSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPIndexSet)->__layout_sig, 0xc043f5b303a06e6eULL, (&TUZO_VTABLE_$_NPIndexSet)->__layout_text, "NPIndexSet < NPObject | size_t * _starts | size_t * _lens | size_t _rcount | size_t _rcap");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPJSONSerialization)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPJSONSerialization", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPJSONSerialization)->__layout_sig, 0x4a75d717644953c8ULL, (&TUZO_VTABLE_$_NPJSONSerialization)->__layout_text, "NPJSONSerialization < NPObject");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPKeyedArchiver)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPKeyedArchiver", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPKeyedArchiver)->__layout_sig, 0xcca880804460a041ULL, (&TUZO_VTABLE_$_NPKeyedArchiver)->__layout_text, "NPKeyedArchiver < NPObject | NPMutableDictionary * _root | int _finished");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPKeyedUnarchiver)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPKeyedUnarchiver", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPKeyedUnarchiver)->__layout_sig, 0x35e91be135dea196ULL, (&TUZO_VTABLE_$_NPKeyedUnarchiver)->__layout_text, "NPKeyedUnarchiver < NPObject | NPDictionary * _root");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPLock)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPLock", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPLock)->__layout_sig, 0xb58aea0ef1140420ULL, (&TUZO_VTABLE_$_NPLock)->__layout_text, "NPLock < NPObject | int _flag | int _depth");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPNotification)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPNotification", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPNotification)->__layout_sig, 0x68e119ea3a14e9e9ULL, (&TUZO_VTABLE_$_NPNotification)->__layout_text, "NPNotification < NPObject | NPString * _name | NPObject * _object | NPDictionary * _userInfo");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPNotificationCenter)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPNotificationCenter", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPNotificationCenter)->__layout_sig, 0xeb26690cebfed6dcULL, (&TUZO_VTABLE_$_NPNotificationCenter)->__layout_text, "NPNotificationCenter < NPObject | NPObject * * _observers | NPString * * _names | NPObject * * _objects | NPObject * * _blocks | size_t _count | size_t _capacity");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPNull)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPNull", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPNull)->__layout_sig, 0xeb0ad7f0ff1b3e57ULL, (&TUZO_VTABLE_$_NPNull)->__layout_text, "NPNull < NPObject");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPNumber)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPNumber", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPNumber)->__layout_sig, 0x998671c3c308bc7bULL, (&TUZO_VTABLE_$_NPNumber)->__layout_text, "NPNumber < NPObject | int _isDouble | long long _intValue | double _doubleValue | int _isBool");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_MyClass)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "MyClass", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_MyClass)->__layout_sig, 0x718e9b48e78b4b82ULL, (&TUZO_VTABLE_$_MyClass)->__layout_text, "MyClass < NPObject");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPOperationQueue)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPOperationQueue", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPOperationQueue)->__layout_sig, 0x6d180b613e4521f1ULL, (&TUZO_VTABLE_$_NPOperationQueue)->__layout_text, "NPOperationQueue < NPObject | void *[256] _pending | int _head | int _count | int _maxConcurrent | int _suspended | int _cancelled | int _spawned | int _busy | int _quit | void * _mu | void * _cv | void *[16] _threads");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPPredicate)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPPredicate", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPPredicate)->__layout_sig, 0x0701fc41d8dc2074ULL, (&TUZO_VTABLE_$_NPPredicate)->__layout_text, "NPPredicate < NPObject | void * _nodes | size_t _node_count | size_t _node_cap | size_t _root | NPString * _format");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPProcessInfo)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPProcessInfo", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPProcessInfo)->__layout_sig, 0x4a37efd504afa6edULL, (&TUZO_VTABLE_$_NPProcessInfo)->__layout_text, "NPProcessInfo < NPObject");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPRecursiveLock)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPRecursiveLock", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPRecursiveLock)->__layout_sig, 0x2412cc54e2c8a73eULL, (&TUZO_VTABLE_$_NPRecursiveLock)->__layout_text, "NPRecursiveLock < NPObject | int _flag | int _depth | void * _owner");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPRegularExpression)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPRegularExpression", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPRegularExpression)->__layout_sig, 0x8115e752631030c1ULL, (&TUZO_VTABLE_$_NPRegularExpression)->__layout_text, "NPRegularExpression < NPObject | char[256] _pattern | int _ngroups | int _valid | long long _step_limit");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPRunLoop)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPRunLoop", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPRunLoop)->__layout_sig, 0xd5ab42841b619dbeULL, (&TUZO_VTABLE_$_NPRunLoop)->__layout_text, "NPRunLoop < NPObject | void *[64] _pending | int _pendingCount | void * _mu");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPScanner)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPScanner", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPScanner)->__layout_sig, 0x228b02a20dc94d24ULL, (&TUZO_VTABLE_$_NPScanner)->__layout_text, "NPScanner < NPObject | NPString * _scanString | size_t _scanLocation | NPCharacterSet * _skipSet");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPSet)->__layout_sig, 0x0d6593478547b34fULL, (&TUZO_VTABLE_$_NPSet)->__layout_text, "NPSet < NPObject | NPObject * * _items | size_t _count | size_t _capacity");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPSortDescriptor)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPSortDescriptor", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPSortDescriptor)->__layout_sig, 0xf95be5210ad39539ULL, (&TUZO_VTABLE_$_NPSortDescriptor)->__layout_text, "NPSortDescriptor < NPObject | NPString * _sdKey | int _ascending | NPObject * _comparator");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPString)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPString", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPString)->__layout_sig, 0x07116549e1943fb2ULL, (&TUZO_VTABLE_$_NPString)->__layout_text, "NPString < NPObject | char * _cstr | size_t _length | uint32_t _hash | int _hashIsValid");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPThread)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPThread", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPThread)->__layout_sig, 0x9e33ca745167dd84ULL, (&TUZO_VTABLE_$_NPThread)->__layout_text, "NPThread < NPObject | void * _thread | void * _body | void * _mu | int _started | int _finished | int _joined | int _cancelled");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPTimer)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPTimer", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPTimer)->__layout_sig, 0x8bec3fff23482904ULL, (&TUZO_VTABLE_$_NPTimer)->__layout_text, "NPTimer < NPObject | double _timeInterval | double _tolerance | int _repeats | NPObject * _block | tuzo_timer _handle");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPURL)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPURL", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPURL)->__layout_sig, 0x44d802a4780f06d0ULL, (&TUZO_VTABLE_$_NPURL)->__layout_text, "NPURL < NPObject | NPString * _scheme | NPString * _host | NPString * _port | NPString * _path | NPString * _query | NPString * _fragment");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPURLSession)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPURLSession", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPURLSession)->__layout_sig, 0xc76caab794e666cdULL, (&TUZO_VTABLE_$_NPURLSession)->__layout_text, "NPURLSession < NPObject | int _timeoutSeconds");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPUUID)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPUUID", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPUUID)->__layout_sig, 0x87f4b65b49c38585ULL, (&TUZO_VTABLE_$_NPUUID)->__layout_text, "NPUUID < NPObject | uint64_t _hi | uint64_t _lo");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPValue)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPValue", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPValue)->__layout_sig, 0xbcd1ff4e26bb3ec7ULL, (&TUZO_VTABLE_$_NPValue)->__layout_text, "NPValue < NPObject | int _kind | long long _int64 | double _double | void * _pointer | size_t _range_location | size_t _range_length");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPArray)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPArray", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPArray)->__layout_sig, 0xd4954f94985038aeULL, (&TUZO_VTABLE_$_NPArray)->__layout_text, "NPArray < NPObject | NPObject * * _items | size_t _count | size_t _capacity");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPBigInteger)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPBigInteger", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPBigInteger)->__layout_sig, 0x28e788e884178992ULL, (&TUZO_VTABLE_$_NPBigInteger)->__layout_text, "NPBigInteger < NPBigNumber | uint32_t * _limbs | size_t _limbCount | int _sign | size_t _limbCapacity");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableArray)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableArray", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableArray)->__layout_sig, 0xf144f27c2d604897ULL, (&TUZO_VTABLE_$_NPMutableArray)->__layout_text, "NPMutableArray < NPArray");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableAttributedString)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableAttributedString", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableAttributedString)->__layout_sig, 0x3014a68e084465f5ULL, (&TUZO_VTABLE_$_NPMutableAttributedString)->__layout_text, "NPMutableAttributedString < NPAttributedString");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableCharacterSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableCharacterSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableCharacterSet)->__layout_sig, 0x912afd1d16985a25ULL, (&TUZO_VTABLE_$_NPMutableCharacterSet)->__layout_text, "NPMutableCharacterSet < NPCharacterSet");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableData)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableData", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableData)->__layout_sig, 0x5bad784ec6373987ULL, (&TUZO_VTABLE_$_NPMutableData)->__layout_text, "NPMutableData < NPData");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPOrderedSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPOrderedSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPOrderedSet)->__layout_sig, 0x43b53ace7109eb76ULL, (&TUZO_VTABLE_$_NPOrderedSet)->__layout_text, "NPOrderedSet < NPSet");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableDictionary)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableDictionary", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableDictionary)->__layout_sig, 0xabcbe274aa6c10f7ULL, (&TUZO_VTABLE_$_NPMutableDictionary)->__layout_text, "NPMutableDictionary < NPDictionary");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableIndexSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableIndexSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableIndexSet)->__layout_sig, 0xdfe775ab25561aefULL, (&TUZO_VTABLE_$_NPMutableIndexSet)->__layout_text, "NPMutableIndexSet < NPIndexSet");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableSet)->__layout_sig, 0x12eb6df72519e503ULL, (&TUZO_VTABLE_$_NPMutableSet)->__layout_text, "NPMutableSet < NPSet");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableString)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableString", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableString)->__layout_sig, 0x504b4eb7e236f895ULL, (&TUZO_VTABLE_$_NPMutableString)->__layout_text, "NPMutableString < NPString");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPCountedSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPCountedSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPCountedSet)->__layout_sig, 0x8b4d301f54dbab40ULL, (&TUZO_VTABLE_$_NPCountedSet)->__layout_text, "NPCountedSet < NPSet | NPMutableDictionary * _counts");
+    tuzo_verify_vtable_layout((&TUZO_VTABLE_$_NPMutableOrderedSet)->__sig, 0xb67054faaef988e6ULL, __tuzo_vtable_method_list_44d39129389985d6, "NPMutableOrderedSet", "tests/q.tuzo");
+    tuzo_verify_layout_sig((&TUZO_VTABLE_$_NPMutableOrderedSet)->__layout_sig, 0xbacb3dcc5553c979ULL, (&TUZO_VTABLE_$_NPMutableOrderedSet)->__layout_text, "NPMutableOrderedSet < NPOrderedSet");
+}
 
 __attribute__((weak)) void tuzo_metaInit(void) {
     TUZO_CLASS_$_tuzo_root = (NPClass){
@@ -959,8 +22972,9 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .instance_size = sizeof(struct tuzo_root),
         .vtable = &TUZO_VTABLE_$_tuzo_root,
         .class_vtable = NULL,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))tuzo_root_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_tuzo_root$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPObject = (NPClass){
         .name = "NPObject",
@@ -968,8 +22982,360 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .instance_size = sizeof(struct NPObject),
         .vtable = &TUZO_VTABLE_$_NPObject,
         .class_vtable = &TUZO_META_VTABLE_$_NPObject_inst,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))NPObject_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPAttributedString = (NPClass){
+        .name = "NPAttributedString",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPAttributedString),
+        .vtable = &TUZO_VTABLE_$_NPAttributedString,
+        .class_vtable = &TUZO_META_VTABLE_$_NPAttributedString_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPAttributedString__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPBigNumber = (NPClass){
+        .name = "NPBigNumber",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPBigNumber),
+        .vtable = &TUZO_VTABLE_$_NPBigNumber,
+        .class_vtable = &TUZO_META_VTABLE_$_NPBigNumber_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPCache = (NPClass){
+        .name = "NPCache",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPCache),
+        .vtable = &TUZO_VTABLE_$_NPCache,
+        .class_vtable = &TUZO_META_VTABLE_$_NPCache_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPCache__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPCalendar = (NPClass){
+        .name = "NPCalendar",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPCalendar),
+        .vtable = &TUZO_VTABLE_$_NPCalendar,
+        .class_vtable = &TUZO_META_VTABLE_$_NPCalendar_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPCharacterSet = (NPClass){
+        .name = "NPCharacterSet",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPCharacterSet),
+        .vtable = &TUZO_VTABLE_$_NPCharacterSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPCharacterSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPCondition = (NPClass){
+        .name = "NPCondition",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPCondition),
+        .vtable = &TUZO_VTABLE_$_NPCondition,
+        .class_vtable = &TUZO_META_VTABLE_$_NPCondition_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPCondition$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPData = (NPClass){
+        .name = "NPData",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPData),
+        .vtable = &TUZO_VTABLE_$_NPData,
+        .class_vtable = &TUZO_META_VTABLE_$_NPData_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPDate = (NPClass){
+        .name = "NPDate",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPDate),
+        .vtable = &TUZO_VTABLE_$_NPDate,
+        .class_vtable = &TUZO_META_VTABLE_$_NPDate_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPDateComponents = (NPClass){
+        .name = "NPDateComponents",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPDateComponents),
+        .vtable = &TUZO_VTABLE_$_NPDateComponents,
+        .class_vtable = &TUZO_META_VTABLE_$_NPDateComponents_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPDateFormatter = (NPClass){
+        .name = "NPDateFormatter",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPDateFormatter),
+        .vtable = &TUZO_VTABLE_$_NPDateFormatter,
+        .class_vtable = &TUZO_META_VTABLE_$_NPDateFormatter_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPDecimalNumber = (NPClass){
+        .name = "NPDecimalNumber",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPDecimalNumber),
+        .vtable = &TUZO_VTABLE_$_NPDecimalNumber,
+        .class_vtable = &TUZO_META_VTABLE_$_NPDecimalNumber_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPDictionary = (NPClass){
+        .name = "NPDictionary",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPDictionary),
+        .vtable = &TUZO_VTABLE_$_NPDictionary,
+        .class_vtable = &TUZO_META_VTABLE_$_NPDictionary_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPEnumerator = (NPClass){
+        .name = "NPEnumerator",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPEnumerator),
+        .vtable = &TUZO_VTABLE_$_NPEnumerator,
+        .class_vtable = &TUZO_META_VTABLE_$_NPEnumerator_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPEnumerator__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPError = (NPClass){
+        .name = "NPError",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPError),
+        .vtable = &TUZO_VTABLE_$_NPError,
+        .class_vtable = &TUZO_META_VTABLE_$_NPError_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPError__tuzo_arc_dealloc,
+        .kvc_entries = TUZO_KVC_$_NPError,
+    };
+    TUZO_CLASS_$_NPExpression = (NPClass){
+        .name = "NPExpression",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPExpression),
+        .vtable = &TUZO_VTABLE_$_NPExpression,
+        .class_vtable = &TUZO_META_VTABLE_$_NPExpression_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPExpression__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPFileManager = (NPClass){
+        .name = "NPFileManager",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPFileManager),
+        .vtable = &TUZO_VTABLE_$_NPFileManager,
+        .class_vtable = &TUZO_META_VTABLE_$_NPFileManager_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPIndexSet = (NPClass){
+        .name = "NPIndexSet",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPIndexSet),
+        .vtable = &TUZO_VTABLE_$_NPIndexSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPIndexSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPIndexSet__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPJSONSerialization = (NPClass){
+        .name = "NPJSONSerialization",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPJSONSerialization),
+        .vtable = &TUZO_VTABLE_$_NPJSONSerialization,
+        .class_vtable = &TUZO_META_VTABLE_$_NPJSONSerialization_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPKeyedArchiver = (NPClass){
+        .name = "NPKeyedArchiver",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPKeyedArchiver),
+        .vtable = &TUZO_VTABLE_$_NPKeyedArchiver,
+        .class_vtable = &TUZO_META_VTABLE_$_NPKeyedArchiver_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPKeyedArchiver__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPKeyedUnarchiver = (NPClass){
+        .name = "NPKeyedUnarchiver",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPKeyedUnarchiver),
+        .vtable = &TUZO_VTABLE_$_NPKeyedUnarchiver,
+        .class_vtable = &TUZO_META_VTABLE_$_NPKeyedUnarchiver_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPKeyedUnarchiver__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPLock = (NPClass){
+        .name = "NPLock",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPLock),
+        .vtable = &TUZO_VTABLE_$_NPLock,
+        .class_vtable = &TUZO_META_VTABLE_$_NPLock_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPNotification = (NPClass){
+        .name = "NPNotification",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPNotification),
+        .vtable = &TUZO_VTABLE_$_NPNotification,
+        .class_vtable = &TUZO_META_VTABLE_$_NPNotification_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPNotification__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPNotificationCenter = (NPClass){
+        .name = "NPNotificationCenter",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPNotificationCenter),
+        .vtable = &TUZO_VTABLE_$_NPNotificationCenter,
+        .class_vtable = &TUZO_META_VTABLE_$_NPNotificationCenter_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPNull = (NPClass){
+        .name = "NPNull",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPNull),
+        .vtable = &TUZO_VTABLE_$_NPNull,
+        .class_vtable = &TUZO_META_VTABLE_$_NPNull_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPNumber = (NPClass){
+        .name = "NPNumber",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPNumber),
+        .vtable = &TUZO_VTABLE_$_NPNumber,
+        .class_vtable = &TUZO_META_VTABLE_$_NPNumber_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_MyClass = (NPClass){
+        .name = "MyClass",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct MyClass),
+        .vtable = &TUZO_VTABLE_$_MyClass,
+        .class_vtable = &TUZO_META_VTABLE_$_MyClass_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPOperationQueue = (NPClass){
+        .name = "NPOperationQueue",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPOperationQueue),
+        .vtable = &TUZO_VTABLE_$_NPOperationQueue,
+        .class_vtable = &TUZO_META_VTABLE_$_NPOperationQueue_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPOperationQueue$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPPredicate = (NPClass){
+        .name = "NPPredicate",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPPredicate),
+        .vtable = &TUZO_VTABLE_$_NPPredicate,
+        .class_vtable = &TUZO_META_VTABLE_$_NPPredicate_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPPredicate__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPProcessInfo = (NPClass){
+        .name = "NPProcessInfo",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPProcessInfo),
+        .vtable = &TUZO_VTABLE_$_NPProcessInfo,
+        .class_vtable = &TUZO_META_VTABLE_$_NPProcessInfo_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPRecursiveLock = (NPClass){
+        .name = "NPRecursiveLock",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPRecursiveLock),
+        .vtable = &TUZO_VTABLE_$_NPRecursiveLock,
+        .class_vtable = &TUZO_META_VTABLE_$_NPRecursiveLock_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPRegularExpression = (NPClass){
+        .name = "NPRegularExpression",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPRegularExpression),
+        .vtable = &TUZO_VTABLE_$_NPRegularExpression,
+        .class_vtable = &TUZO_META_VTABLE_$_NPRegularExpression_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPRunLoop = (NPClass){
+        .name = "NPRunLoop",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPRunLoop),
+        .vtable = &TUZO_VTABLE_$_NPRunLoop,
+        .class_vtable = &TUZO_META_VTABLE_$_NPRunLoop_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPScanner = (NPClass){
+        .name = "NPScanner",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPScanner),
+        .vtable = &TUZO_VTABLE_$_NPScanner,
+        .class_vtable = &TUZO_META_VTABLE_$_NPScanner_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPScanner__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPSet = (NPClass){
+        .name = "NPSet",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPSet),
+        .vtable = &TUZO_VTABLE_$_NPSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPSortDescriptor = (NPClass){
+        .name = "NPSortDescriptor",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPSortDescriptor),
+        .vtable = &TUZO_VTABLE_$_NPSortDescriptor,
+        .class_vtable = &TUZO_META_VTABLE_$_NPSortDescriptor_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPSortDescriptor__tuzo_arc_dealloc,
     };
     TUZO_CLASS_$_NPString = (NPClass){
         .name = "NPString",
@@ -977,17 +23343,69 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .instance_size = sizeof(struct NPString),
         .vtable = &TUZO_VTABLE_$_NPString,
         .class_vtable = &TUZO_META_VTABLE_$_NPString_inst,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))NPString_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
     };
-    TUZO_CLASS_$_Student__Person = (NPClass){
-        .name = "Student::Person",
+    TUZO_CLASS_$_NPThread = (NPClass){
+        .name = "NPThread",
         .superclass = &TUZO_CLASS_$_NPObject,
-        .instance_size = sizeof(struct Student__Person),
-        .vtable = &TUZO_VTABLE_$_Student__Person,
-        .class_vtable = &TUZO_META_VTABLE_$_Student__Person_inst,
+        .instance_size = sizeof(struct NPThread),
+        .vtable = &TUZO_VTABLE_$_NPThread,
+        .class_vtable = &TUZO_META_VTABLE_$_NPThread_inst,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))NPObject_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPTimer = (NPClass){
+        .name = "NPTimer",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPTimer),
+        .vtable = &TUZO_VTABLE_$_NPTimer,
+        .class_vtable = &TUZO_META_VTABLE_$_NPTimer_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPTimer__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPURL = (NPClass){
+        .name = "NPURL",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPURL),
+        .vtable = &TUZO_VTABLE_$_NPURL,
+        .class_vtable = &TUZO_META_VTABLE_$_NPURL_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPURL__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPURLSession = (NPClass){
+        .name = "NPURLSession",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPURLSession),
+        .vtable = &TUZO_VTABLE_$_NPURLSession,
+        .class_vtable = &TUZO_META_VTABLE_$_NPURLSession_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPUUID = (NPClass){
+        .name = "NPUUID",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPUUID),
+        .vtable = &TUZO_VTABLE_$_NPUUID,
+        .class_vtable = &TUZO_META_VTABLE_$_NPUUID_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPValue = (NPClass){
+        .name = "NPValue",
+        .superclass = &TUZO_CLASS_$_NPObject,
+        .instance_size = sizeof(struct NPValue),
+        .vtable = &TUZO_VTABLE_$_NPValue,
+        .class_vtable = &TUZO_META_VTABLE_$_NPValue_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPArray = (NPClass){
         .name = "NPArray",
@@ -995,8 +23413,19 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .instance_size = sizeof(struct NPArray),
         .vtable = &TUZO_VTABLE_$_NPArray,
         .class_vtable = &TUZO_META_VTABLE_$_NPArray_inst,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))NPArray_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPBigInteger = (NPClass){
+        .name = "NPBigInteger",
+        .superclass = &TUZO_CLASS_$_NPBigNumber,
+        .instance_size = sizeof(struct NPBigInteger),
+        .vtable = &TUZO_VTABLE_$_NPBigInteger,
+        .class_vtable = &TUZO_META_VTABLE_$_NPBigInteger_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPBigInteger__tuzo_arc_dealloc,
     };
     TUZO_CLASS_$_NPMutableArray = (NPClass){
         .name = "NPMutableArray",
@@ -1004,17 +23433,79 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .instance_size = sizeof(struct NPMutableArray),
         .vtable = &TUZO_VTABLE_$_NPMutableArray,
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableArray_inst,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))NPArray_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
     };
-    TUZO_CLASS_$_Student__Student = (NPClass){
-        .name = "Student::Student",
-        .superclass = &TUZO_CLASS_$_Student__Person,
-        .instance_size = sizeof(struct Student__Student),
-        .vtable = &TUZO_VTABLE_$_Student__Student,
-        .class_vtable = &TUZO_META_VTABLE_$_Student__Student_inst,
+    TUZO_CLASS_$_NPMutableAttributedString = (NPClass){
+        .name = "NPMutableAttributedString",
+        .superclass = &TUZO_CLASS_$_NPAttributedString,
+        .instance_size = sizeof(struct NPMutableAttributedString),
+        .vtable = &TUZO_VTABLE_$_NPMutableAttributedString,
+        .class_vtable = &TUZO_META_VTABLE_$_NPMutableAttributedString_inst,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))NPObject_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPMutableCharacterSet = (NPClass){
+        .name = "NPMutableCharacterSet",
+        .superclass = &TUZO_CLASS_$_NPCharacterSet,
+        .instance_size = sizeof(struct NPMutableCharacterSet),
+        .vtable = &TUZO_VTABLE_$_NPMutableCharacterSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPMutableCharacterSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPMutableData = (NPClass){
+        .name = "NPMutableData",
+        .superclass = &TUZO_CLASS_$_NPData,
+        .instance_size = sizeof(struct NPMutableData),
+        .vtable = &TUZO_VTABLE_$_NPMutableData,
+        .class_vtable = &TUZO_META_VTABLE_$_NPMutableData_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPOrderedSet = (NPClass){
+        .name = "NPOrderedSet",
+        .superclass = &TUZO_CLASS_$_NPSet,
+        .instance_size = sizeof(struct NPOrderedSet),
+        .vtable = &TUZO_VTABLE_$_NPOrderedSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPOrderedSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPMutableDictionary = (NPClass){
+        .name = "NPMutableDictionary",
+        .superclass = &TUZO_CLASS_$_NPDictionary,
+        .instance_size = sizeof(struct NPMutableDictionary),
+        .vtable = &TUZO_VTABLE_$_NPMutableDictionary,
+        .class_vtable = &TUZO_META_VTABLE_$_NPMutableDictionary_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPMutableIndexSet = (NPClass){
+        .name = "NPMutableIndexSet",
+        .superclass = &TUZO_CLASS_$_NPIndexSet,
+        .instance_size = sizeof(struct NPMutableIndexSet),
+        .vtable = &TUZO_VTABLE_$_NPMutableIndexSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPMutableIndexSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPMutableSet = (NPClass){
+        .name = "NPMutableSet",
+        .superclass = &TUZO_CLASS_$_NPSet,
+        .instance_size = sizeof(struct NPMutableSet),
+        .vtable = &TUZO_VTABLE_$_NPMutableSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPMutableSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableString = (NPClass){
         .name = "NPMutableString",
@@ -1022,12 +23513,37 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .instance_size = sizeof(struct NPMutableString),
         .vtable = &TUZO_VTABLE_$_NPMutableString,
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableString_inst,
+        .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))NPString_dealloc,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
+    };
+    TUZO_CLASS_$_NPCountedSet = (NPClass){
+        .name = "NPCountedSet",
+        .superclass = &TUZO_CLASS_$_NPSet,
+        .instance_size = sizeof(struct NPCountedSet),
+        .vtable = &TUZO_VTABLE_$_NPCountedSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPCountedSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))NPCountedSet__tuzo_arc_dealloc,
+    };
+    TUZO_CLASS_$_NPMutableOrderedSet = (NPClass){
+        .name = "NPMutableOrderedSet",
+        .superclass = &TUZO_CLASS_$_NPOrderedSet,
+        .instance_size = sizeof(struct NPMutableOrderedSet),
+        .vtable = &TUZO_VTABLE_$_NPMutableOrderedSet,
+        .class_vtable = &TUZO_META_VTABLE_$_NPMutableOrderedSet_inst,
+        .protocols = NULL,
+        .protocol_count = 0,
+        .dealloc = (void (*)(NPObject *, tuzo_SEL))T_NPObject$IM_dealloc$A_0,
     };
 }
+
+__attribute__((weak)) void tuzo_meta_init(void) { tuzo_metaInit(); }
+
 /* --------------- Section 12 · Runtime support ---------------- */
 __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *cstr) {
+#ifdef __TUZO_FREESTANDING
     if (!cstr) cstr = "";
     NPObject *obj = tuzo_alloc(&TUZO_CLASS_$_NPString);
     if (!obj) return NULL;
@@ -1039,6 +23555,31 @@ __attribute__((weak)) NPObject *tuzo_stringFromCstr(const char *cstr) {
     str->_hash = 0;
     str->_hashIsValid = 0;
     return tuzo_autorelease(obj);
+#else
+    if (!cstr) cstr = "";
+    static struct { const char *cstr; NPObject *obj; } tuzo_intern_table[256];
+    static int tuzo_intern_count = 0;
+    for (int i = 0; i < tuzo_intern_count; i++) {
+        if (tuzo_intern_table[i].cstr == cstr || strcmp(tuzo_intern_table[i].cstr, cstr) == 0)
+            return tuzo_intern_table[i].obj;
+    }
+    NPObject *obj = tuzo_alloc(&TUZO_CLASS_$_NPString);
+    if (!obj) return NULL;
+    struct NPString *str = (struct NPString *)obj;
+    size_t len = strlen(cstr);
+    str->_cstr = (char *)malloc(len + 1);
+    if (str->_cstr) strcpy(str->_cstr, cstr);
+    str->_length = len;
+    str->_hash = 0;
+    str->_hashIsValid = 0;
+    tuzo_retain(obj);
+    if (tuzo_intern_count < 256) {
+        tuzo_intern_table[tuzo_intern_count].cstr = str->_cstr;
+        tuzo_intern_table[tuzo_intern_count].obj = obj;
+        tuzo_intern_count++;
+    }
+    return obj;
+#endif
 }
 
 __attribute__((weak)) NPObject *tuzo_array_create(size_t count, ...) {
@@ -1062,832 +23603,55 @@ __attribute__((weak)) NPObject *tuzo_array_create(size_t count, ...) {
     return tuzo_autorelease(arr);
 }
 
+__attribute__((weak)) NPObject *tuzo_dictionary_create(size_t count, ...) {
+    NPObject *obj = tuzo_alloc(&TUZO_CLASS_$_NPDictionary);
+    if (!obj) return NULL;
+    struct NPDictionary *dict = (struct NPDictionary *)obj;
+    if (count > 0) {
+        dict->_keys = (NPObject **)calloc(count, sizeof(NPObject *));
+        dict->_values = (NPObject **)calloc(count, sizeof(NPObject *));
+        if (dict->_keys && dict->_values) {
+            va_list ap;
+            va_start(ap, count);
+            size_t stored = 0;
+            for (size_t i = 0; i < count; i++) {
+                NPObject *k = va_arg(ap, NPObject *);
+                NPObject *v = va_arg(ap, NPObject *);
+                if (!k) continue;
+                dict->_keys[stored] = tuzo_retain(k);
+                dict->_values[stored] = v ? tuzo_retain(v) : NULL;
+                stored++;
+            }
+            va_end(ap);
+            dict->_count = stored;
+            dict->_capacity = count;
+        }
+    }
+    return tuzo_autorelease(obj);
+}
+
 /* --------------- Section 13 · Function bodies ---------------- */
-/* -[tuzo_root init] */
-__attribute__((weak)) NPObject * tuzo_root_init(NPObject * self, SEL _cmd) {
-    return tuzo_init(self);
+#line 1 "<tuzo-generated>"
+__attribute__((weak)) NPString * T_NPError$IM_localizedDescription$A_0(NPObject * self, tuzo_SEL _cmd) {
+    return ((struct NPError *)self)->_localizedDescription;
 }
 
-/* -[tuzo_root dealloc] */
-__attribute__((weak)) void tuzo_root_dealloc(NPObject * self, SEL _cmd) {
-    return;
+__attribute__((weak)) void T_MyClass$IM_printMessage$A_0(NPObject * self, tuzo_SEL _cmd) {
+#line 10 "tests/q.tuzo"
+    __tuzo_NPPrintBytes("Hello from MyClass!\n");
 }
 
-/* -[tuzo_root release] */
-__attribute__((weak)) void tuzo_root_release(NPObject * self, SEL _cmd) {
-    tuzo_release(self);
-}
-
-/* -[tuzo_root retain] */
-__attribute__((weak)) NPObject * tuzo_root_retain(NPObject * self, SEL _cmd) {
-    return tuzo_retain(self);
-}
-
-/* -[tuzo_root isKindOf:] */
-__attribute__((weak)) _Bool tuzo_root_isKindOf_(NPObject * self, SEL _cmd, NPClass * cls) {
-    return tuzo_isKindOf(self, cls);
-}
-
-/* -[tuzo_root description] */
-__attribute__((weak)) NPObject * tuzo_root_description(NPObject * self, SEL _cmd) {
-    return NULL;
-}
-
-/* +[NPObject description] */
-__attribute__((weak)) NPObject * NPObject_alloc(NPClass * self, SEL _cmd) {
-    return tuzo_alloc(self);
-}
-
-/* +[NPObject new] */
-__attribute__((weak)) NPObject * NPObject_new(NPClass * self, SEL _cmd) {
-    NPObject * obj = tuzo_alloc(self);
-    return tuzo_init(obj);
-}
-
-/* -[NPObject alloc] */
-__attribute__((weak)) NPObject * NPObject_init(NPObject * self, SEL _cmd) {
-    return tuzo_init(self);
-}
-
-/* -[NPObject new] */
-__attribute__((weak)) void NPObject_dealloc(NPObject * self, SEL _cmd) {
-    return;
-}
-
-/* -[NPObject init] */
-__attribute__((weak)) void NPObject_release(NPObject * self, SEL _cmd) {
-    tuzo_release(self);
-}
-
-/* -[NPObject dealloc] */
-__attribute__((weak)) NPObject * NPObject_retain(NPObject * self, SEL _cmd) {
-    return tuzo_retain(self);
-}
-
-/* -[NPObject retain] */
-__attribute__((weak)) NPObject * NPObject_description(NPObject * self, SEL _cmd) {
-    return NULL;
-}
-
-/* +[NPString compare:] */
-__attribute__((weak)) NPString * NPString_stringWithUTF8String_(NPClass * self, SEL _cmd, const char * cstr) {
-    {
-        return (NPString *)({ NPObject *__tuzo_tmp_0 = ((NPObject *)(NPObject_alloc(self, __tuzo_sel_alloc))); __tuzo_tmp_0 ? ((NPMutableString * (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_0->isa->vtable)->initWithUTF8String_)(__tuzo_tmp_0, __tuzo_sel_initWithUTF8String_, cstr) : 0; });
-    }
-}
-
-/* +[NPString hasPrefix:] */
-__attribute__((weak)) NPString * NPString_stringWithString_(NPClass * self, SEL _cmd, NPString * str) {
-    {
-        return (NPString *)({ NPObject *__tuzo_tmp_1 = ((NPObject *)(NPObject_alloc(self, __tuzo_sel_alloc))); __tuzo_tmp_1 ? ((NPMutableString * (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_1->isa->vtable)->initWithString_)(__tuzo_tmp_1, __tuzo_sel_initWithString_, (NPString *)(str)) : 0; });
-    }
-}
-
-/* -[NPString hasSuffix:] */
-__attribute__((weak)) NPString * NPString_initWithUTF8String_(NPObject * self, SEL _cmd, const char * cstr) {
-    self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
-    if ((self && cstr)) {
-        ((struct NPString *)self)->_length = strlen(cstr);
-        ((struct NPString *)self)->_cstr = (char *)malloc((((struct NPString *)self)->_length + 1));
-        if (((struct NPString *)self)->_cstr) {
-            strcpy(((struct NPString *)self)->_cstr, cstr);
-        }
-        ((struct NPString *)self)->_hash = 0;
-        ((struct NPString *)self)->_hashIsValid = 0;
-    }
-    return (NPString *)self;
-}
-
-/* -[NPString rangeOfString:] */
-__attribute__((weak)) NPString * NPString_initWithString_(NPObject * self, SEL _cmd, NPString * str) {
-    self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
-    if ((self && str)) {
-        char * src = (char *)(({ NPObject *__tuzo_tmp_2 = ((NPObject *)(str)); __tuzo_tmp_2 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_2->isa->vtable)->UTF8String)(__tuzo_tmp_2, __tuzo_sel_UTF8String) : 0; }));
-        if (src) {
-            ((struct NPString *)self)->_length = strlen(src);
-            ((struct NPString *)self)->_cstr = (char *)malloc((((struct NPString *)self)->_length + 1));
-            if (((struct NPString *)self)->_cstr) {
-                strcpy(((struct NPString *)self)->_cstr, src);
-            }
-        }
-        ((struct NPString *)self)->_hash = 0;
-        ((struct NPString *)self)->_hashIsValid = 0;
-    }
-    return (NPString *)self;
-}
-
-/* -[NPString substringFromIndex:] */
-__attribute__((weak)) size_t NPString_length(NPObject * self, SEL _cmd) {
-    return ((struct NPString *)self)->_length;
-}
-
-/* -[NPString substringToIndex:] */
-__attribute__((weak)) const char * NPString_UTF8String(NPObject * self, SEL _cmd) {
-    return ((struct NPString *)self)->_cstr ? ((struct NPString *)self)->_cstr : "";
-}
-
-/* -[NPString substringWithRange:] */
-__attribute__((weak)) char NPString_characterAtIndex_(NPObject * self, SEL _cmd, size_t index) {
-    if ((((struct NPString *)self)->_cstr && (index < ((struct NPString *)self)->_length))) {
-        return ((struct NPString *)self)->_cstr[index];
-    }
-    return '\x00';
-}
-
-/* -[NPString stringByAppendingString:] */
-__attribute__((weak)) int NPString_isEqualToString_(NPObject * self, SEL _cmd, NPString * other) {
-    if (self == (NPObject *)other) {
-        return 1;
-    }
-    if (!other) {
-        return 0;
-    }
-    char * s1 = (char *)(({ NPObject *__tuzo_tmp_3 = ((NPObject *)(self)); __tuzo_tmp_3 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_3->isa->vtable)->UTF8String)(__tuzo_tmp_3, __tuzo_sel_UTF8String) : 0; }));
-    char * s2 = (char *)(({ NPObject *__tuzo_tmp_4 = ((NPObject *)(other)); __tuzo_tmp_4 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_4->isa->vtable)->UTF8String)(__tuzo_tmp_4, __tuzo_sel_UTF8String) : 0; }));
-    return strcmp(s1, s2) == 0;
-}
-
-/* -[NPString stringByAppendingUTF8String:] */
-__attribute__((weak)) int NPString_compare_(NPObject * self, SEL _cmd, NPString * other) {
-    if (!other) {
-        return 1;
-    }
-    char * s1 = (char *)(({ NPObject *__tuzo_tmp_5 = ((NPObject *)(self)); __tuzo_tmp_5 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_5->isa->vtable)->UTF8String)(__tuzo_tmp_5, __tuzo_sel_UTF8String) : 0; }));
-    char * s2 = (char *)(({ NPObject *__tuzo_tmp_6 = ((NPObject *)(other)); __tuzo_tmp_6 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_6->isa->vtable)->UTF8String)(__tuzo_tmp_6, __tuzo_sel_UTF8String) : 0; }));
-    return strcmp(s1, s2);
-}
-
-/* -[NPString uppercaseString] */
-__attribute__((weak)) int NPString_hasPrefix_(NPObject * self, SEL _cmd, NPString * prefix) {
-    if (!prefix) {
-        return 0;
-    }
-    char * pre = (char *)(({ NPObject *__tuzo_tmp_7 = ((NPObject *)(prefix)); __tuzo_tmp_7 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_7->isa->vtable)->UTF8String)(__tuzo_tmp_7, __tuzo_sel_UTF8String) : 0; }));
-    char * str = (char *)(({ NPObject *__tuzo_tmp_8 = ((NPObject *)(self)); __tuzo_tmp_8 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_8->isa->vtable)->UTF8String)(__tuzo_tmp_8, __tuzo_sel_UTF8String) : 0; }));
-    size_t preLen = strlen(pre);
-    return strncmp(str, pre, preLen) == 0;
-}
-
-/* -[NPString lowercaseString] */
-__attribute__((weak)) int NPString_hasSuffix_(NPObject * self, SEL _cmd, NPString * suffix) {
-    if (!suffix) {
-        return 0;
-    }
-    char * suf = (char *)(({ NPObject *__tuzo_tmp_9 = ((NPObject *)(suffix)); __tuzo_tmp_9 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_9->isa->vtable)->UTF8String)(__tuzo_tmp_9, __tuzo_sel_UTF8String) : 0; }));
-    char * str = (char *)(({ NPObject *__tuzo_tmp_10 = ((NPObject *)(self)); __tuzo_tmp_10 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_10->isa->vtable)->UTF8String)(__tuzo_tmp_10, __tuzo_sel_UTF8String) : 0; }));
-    size_t sufLen = strlen(suf);
-    size_t strLen = strlen(str);
-    if ((sufLen > strLen)) {
-        return 0;
-    }
-    return strcmp(((str + strLen) - sufLen), suf) == 0;
-}
-
-/* -[NPString hash] */
-__attribute__((weak)) NPRange NPString_rangeOfString_(NPObject * self, SEL _cmd, NPString * substring) {
-    NPRange range = { 0, 0 };
-    if ((!substring || !((struct NPString *)self)->_cstr)) {
-        return range;
-    }
-    char * sub = (char *)(({ NPObject *__tuzo_tmp_11 = ((NPObject *)(substring)); __tuzo_tmp_11 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_11->isa->vtable)->UTF8String)(__tuzo_tmp_11, __tuzo_sel_UTF8String) : 0; }));
-    char * found = (char *)(strstr(((struct NPString *)self)->_cstr, sub));
-    if (found) {
-        range.location = (size_t)(found - ((struct NPString *)self)->_cstr);
-        range.length = strlen(sub);
-    }
-    else {
-        range.location = (size_t)-1;
-        range.length = 0;
-    }
-    return range;
-}
-
-/* -[NPString description] */
-__attribute__((weak)) NPString * NPString_substringFromIndex_(NPObject * self, SEL _cmd, size_t from) {
-    if ((!((struct NPString *)self)->_cstr || (from > ((struct NPString *)self)->_length))) {
-        return NULL;
-    }
-    return (NPString *)NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, (((struct NPString *)self)->_cstr + from));
-}
-
-/* -[NPString copy] */
-__attribute__((weak)) NPString * NPString_substringToIndex_(NPObject * self, SEL _cmd, size_t to) {
-    if (!((struct NPString *)self)->_cstr) {
-        return NULL;
-    }
-    if ((to > ((struct NPString *)self)->_length)) {
-        to = ((struct NPString *)self)->_length;
-    }
-    char * buf = (char *)malloc((to + 1));
-    strncpy(buf, ((struct NPString *)self)->_cstr, to);
-    buf[to] = '\x00';
-    NPString * result = (NPString *)(NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, buf));
-    free(buf);
-    return result;
-}
-
-/* -[NPString dealloc] */
-__attribute__((weak)) NPString * NPString_substringWithRange_(NPObject * self, SEL _cmd, NPRange range) {
-    if (!((struct NPString *)self)->_cstr) {
-        return NULL;
-    }
-    if (((range.location > ((struct NPString *)self)->_length) || ((range.location + range.length) > ((struct NPString *)self)->_length))) {
-        return NULL;
-    }
-    char * buf = (char *)malloc((range.length + 1));
-    strncpy(buf, (((struct NPString *)self)->_cstr + range.location), range.length);
-    buf[range.length] = '\x00';
-    NPString * result = (NPString *)(NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, buf));
-    free(buf);
-    return result;
-}
-
-/* -[NPString stringByAppendingString_] */
-__attribute__((weak)) NPString * NPString_stringByAppendingString_(NPObject * self, SEL _cmd, NPString * other) {
-    if (!other) {
-        return (NPString *)NPString_stringWithString_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithString_, self);
-    }
-    char * s1 = (char *)(({ NPObject *__tuzo_tmp_12 = ((NPObject *)(self)); __tuzo_tmp_12 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_12->isa->vtable)->UTF8String)(__tuzo_tmp_12, __tuzo_sel_UTF8String) : 0; }));
-    char * s2 = (char *)(({ NPObject *__tuzo_tmp_13 = ((NPObject *)(other)); __tuzo_tmp_13 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_13->isa->vtable)->UTF8String)(__tuzo_tmp_13, __tuzo_sel_UTF8String) : 0; }));
-    size_t len1 = strlen(s1);
-    size_t len2 = strlen(s2);
-    char * buf = (char *)malloc(((len1 + len2) + 1));
-    strcpy(buf, s1);
-    strcat(buf, s2);
-    NPString * result = (NPString *)(NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, buf));
-    free(buf);
-    return result;
-}
-
-/* -[NPString stringByAppendingUTF8String_] */
-__attribute__((weak)) NPString * NPString_stringByAppendingUTF8String_(NPObject * self, SEL _cmd, const char * cstr) {
-    if (!cstr) {
-        return (NPString *)NPString_stringWithString_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithString_, self);
-    }
-    char * s1 = (char *)(({ NPObject *__tuzo_tmp_14 = ((NPObject *)(self)); __tuzo_tmp_14 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_14->isa->vtable)->UTF8String)(__tuzo_tmp_14, __tuzo_sel_UTF8String) : 0; }));
-    size_t len1 = strlen(s1);
-    size_t len2 = strlen(cstr);
-    char * buf = (char *)malloc(((len1 + len2) + 1));
-    strcpy(buf, s1);
-    strcat(buf, cstr);
-    NPString * result = (NPString *)(NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, buf));
-    free(buf);
-    return result;
-}
-
-/* -[NPString uppercaseString] */
-__attribute__((weak)) NPString * NPString_uppercaseString(NPObject * self, SEL _cmd) {
-    if (!((struct NPString *)self)->_cstr) {
-        return NULL;
-    }
-    char * buf = (char *)malloc((((struct NPString *)self)->_length + 1));
-    for (unsigned long i = 0; (i <= ((struct NPString *)self)->_length); (i)++) {
-        buf[i] = (char)toupper((unsigned char)((struct NPString *)self)->_cstr[i]);
-    }
-    NPString * result = (NPString *)(NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, buf));
-    free(buf);
-    return result;
-}
-
-/* -[NPString lowercaseString] */
-__attribute__((weak)) NPString * NPString_lowercaseString(NPObject * self, SEL _cmd) {
-    if (!((struct NPString *)self)->_cstr) {
-        return NULL;
-    }
-    char * buf = (char *)malloc((((struct NPString *)self)->_length + 1));
-    for (unsigned long i = 0; (i <= ((struct NPString *)self)->_length); (i)++) {
-        buf[i] = (char)tolower((unsigned char)((struct NPString *)self)->_cstr[i]);
-    }
-    NPString * result = (NPString *)(NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, buf));
-    free(buf);
-    return result;
-}
-
-/* -[NPString hash] */
-__attribute__((weak)) uint32_t NPString_hash(NPObject * self, SEL _cmd) {
-    if (((struct NPString *)self)->_hashIsValid) {
-        return ((struct NPString *)self)->_hash;
-    }
-    uint32_t h = 2166136261;
-    if (((struct NPString *)self)->_cstr) {
-        for (unsigned long i = 0; (i < ((struct NPString *)self)->_length); (i)++) {
-            (h ^= (uint8_t)((struct NPString *)self)->_cstr[i]);
-            (h *= 16777619);
-        }
-    }
-    ((struct NPString *)self)->_hash = h;
-    ((struct NPString *)self)->_hashIsValid = 1;
-    return h;
-}
-
-/* -[NPString UTF8String] */
-__attribute__((weak)) NPString * NPString_description(NPObject * self, SEL _cmd) {
-    return (NPString *)NPString_stringWithString_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithString_, self);
-}
-
-/* -[NPString copy] */
-__attribute__((weak)) NPString * NPString_copy(NPObject * self, SEL _cmd) {
-    return (NPString *)({ NPObject *__tuzo_tmp_15 = ((NPObject *)(NPObject_alloc(&TUZO_CLASS_$_NPString, __tuzo_sel_alloc))); __tuzo_tmp_15 ? ((NPMutableString * (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_15->isa->vtable)->initWithString_)(__tuzo_tmp_15, __tuzo_sel_initWithString_, (NPString *)(self)) : 0; });
-}
-
-/* -[NPString stringWithString:] */
-__attribute__((weak)) void NPString_dealloc(NPObject * self, SEL _cmd) {
-    if (((struct NPString *)self)->_cstr) {
-        free(((struct NPString *)self)->_cstr);
-        ((struct NPString *)self)->_cstr = NULL;
-    }
-    ((struct NPString *)self)->_length = 0;
-    (&TUZO_VTABLE_$_NPObject)->dealloc(self, __tuzo_sel_dealloc);
-}
-
-/* +[NPMutableString replaceCharactersInRange:withString:] */
-__attribute__((weak)) NPMutableString * NPMutableString_stringWithUTF8String_(NPClass * self, SEL _cmd, const char * cstr) {
-    {
-        return (NPMutableString *)({ NPObject *__tuzo_tmp_16 = ((NPObject *)(NPObject_alloc(self, __tuzo_sel_alloc))); __tuzo_tmp_16 ? ((NPMutableString * (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_16->isa->vtable)->initWithUTF8String_)(__tuzo_tmp_16, __tuzo_sel_initWithUTF8String_, cstr) : 0; });
-    }
-}
-
-/* +[NPMutableString setString:] */
-__attribute__((weak)) NPMutableString * NPMutableString_stringWithString_(NPClass * self, SEL _cmd, NPString * str) {
-    {
-        return (NPMutableString *)({ NPObject *__tuzo_tmp_17 = ((NPObject *)(NPObject_alloc(self, __tuzo_sel_alloc))); __tuzo_tmp_17 ? ((NPMutableString * (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_17->isa->vtable)->initWithString_)(__tuzo_tmp_17, __tuzo_sel_initWithString_, (NPString *)(str)) : 0; });
-    }
-}
-
-/* -[NPMutableString initWithUTF8String_] */
-__attribute__((weak)) NPMutableString * NPMutableString_initWithUTF8String_(NPObject * self, SEL _cmd, const char * cstr) {
-    self = (&TUZO_VTABLE_$_NPString)->initWithUTF8String_(self, __tuzo_sel_initWithUTF8String_, cstr);
-    return (NPMutableString *)self;
-}
-
-/* -[NPMutableString initWithString_] */
-__attribute__((weak)) NPMutableString * NPMutableString_initWithString_(NPObject * self, SEL _cmd, NPString * str) {
-    self = (&TUZO_VTABLE_$_NPString)->initWithString_(self, __tuzo_sel_initWithString_, (NPString *)(str));
-    return (NPMutableString *)self;
-}
 
-/* -[NPMutableString appendString_] */
-__attribute__((weak)) void NPMutableString_appendString_(NPObject * self, SEL _cmd, NPString * str) {
-    if (!str) {
-        return;
-    }
-    char * src = (char *)(({ NPObject *__tuzo_tmp_18 = ((NPObject *)(str)); __tuzo_tmp_18 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_18->isa->vtable)->UTF8String)(__tuzo_tmp_18, __tuzo_sel_UTF8String) : 0; }));
-    if (!src) {
-        return;
-    }
-    ({ NPObject *__tuzo_tmp_19 = ((NPObject *)(self)); __tuzo_tmp_19 ? ((void (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_19->isa->vtable)->appendUTF8String_)(__tuzo_tmp_19, __tuzo_sel_appendUTF8String_, src) : 0; });
-}
-
-/* -[NPMutableString appendUTF8String_] */
-__attribute__((weak)) void NPMutableString_appendUTF8String_(NPObject * self, SEL _cmd, const char * cstr) {
-    if (!cstr) {
-        return;
-    }
-    size_t add = strlen(cstr);
-    if (add == 0) {
-        return;
-    }
-    char * nbuf = (char *)realloc(((struct NPMutableString *)self)->_cstr, ((((struct NPMutableString *)self)->_length + add) + 1));
-    if (!nbuf) {
-        return;
-    }
-    ((struct NPMutableString *)self)->_cstr = nbuf;
-    memcpy((((struct NPMutableString *)self)->_cstr + ((struct NPMutableString *)self)->_length), cstr, (add + 1));
-    (((struct NPMutableString *)self)->_length += add);
-    ((struct NPMutableString *)self)->_hashIsValid = 0;
-}
-
-/* -[NPMutableString insertString_atIndex_] */
-__attribute__((weak)) void NPMutableString_insertString_atIndex_(NPObject * self, SEL _cmd, NPString * str, size_t idx) {
-    if (!str) {
-        return;
-    }
-    char * src = (char *)(({ NPObject *__tuzo_tmp_20 = ((NPObject *)(str)); __tuzo_tmp_20 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_20->isa->vtable)->UTF8String)(__tuzo_tmp_20, __tuzo_sel_UTF8String) : 0; }));
-    if (!src) {
-        return;
-    }
-    if ((idx > ((struct NPMutableString *)self)->_length)) {
-        idx = ((struct NPMutableString *)self)->_length;
-    }
-    size_t add = strlen(src);
-    if (add == 0) {
-        return;
-    }
-    char * nbuf = (char *)realloc(((struct NPMutableString *)self)->_cstr, ((((struct NPMutableString *)self)->_length + add) + 1));
-    if (!nbuf) {
-        return;
-    }
-    ((struct NPMutableString *)self)->_cstr = nbuf;
-    memmove(((((struct NPMutableString *)self)->_cstr + idx) + add), (((struct NPMutableString *)self)->_cstr + idx), ((((struct NPMutableString *)self)->_length - idx) + 1));
-    memcpy((((struct NPMutableString *)self)->_cstr + idx), src, add);
-    (((struct NPMutableString *)self)->_length += add);
-    ((struct NPMutableString *)self)->_hashIsValid = 0;
-}
-
-/* -[NPMutableString deleteCharactersInRange_] */
-__attribute__((weak)) void NPMutableString_deleteCharactersInRange_(NPObject * self, SEL _cmd, NPRange range) {
-    if (!((struct NPMutableString *)self)->_cstr) {
-        return;
-    }
-    if ((range.location > ((struct NPMutableString *)self)->_length)) {
-        return;
-    }
-    if (((range.location + range.length) > ((struct NPMutableString *)self)->_length)) {
-        range.length = (((struct NPMutableString *)self)->_length - range.location);
-    }
-    if (range.length == 0) {
-        return;
-    }
-    memmove((((struct NPMutableString *)self)->_cstr + range.location), ((((struct NPMutableString *)self)->_cstr + range.location) + range.length), (((((struct NPMutableString *)self)->_length - range.location) - range.length) + 1));
-    (((struct NPMutableString *)self)->_length -= range.length);
-    ((struct NPMutableString *)self)->_hashIsValid = 0;
-}
-
-/* -[NPMutableString replaceCharactersInRange_withString_] */
-__attribute__((weak)) void NPMutableString_replaceCharactersInRange_withString_(NPObject * self, SEL _cmd, NPRange range, NPString * str) {
-    if (!str) {
-        return;
-    }
-    char * src = (char *)(({ NPObject *__tuzo_tmp_21 = ((NPObject *)(str)); __tuzo_tmp_21 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_21->isa->vtable)->UTF8String)(__tuzo_tmp_21, __tuzo_sel_UTF8String) : 0; }));
-    if (!src) {
-        return;
-    }
-    if ((range.location > ((struct NPMutableString *)self)->_length)) {
-        return;
-    }
-    if (((range.location + range.length) > ((struct NPMutableString *)self)->_length)) {
-        range.length = (((struct NPMutableString *)self)->_length - range.location);
-    }
-    size_t nlen = strlen(src);
-    size_t tail = ((((struct NPMutableString *)self)->_length - range.location) - range.length);
-    size_t newlen = ((range.location + nlen) + tail);
-    char * nbuf = (char *)realloc(((struct NPMutableString *)self)->_cstr, (newlen + 1));
-    if (!nbuf) {
-        return;
-    }
-    ((struct NPMutableString *)self)->_cstr = nbuf;
-    memmove(((((struct NPMutableString *)self)->_cstr + range.location) + nlen), ((((struct NPMutableString *)self)->_cstr + range.location) + range.length), (tail + 1));
-    memcpy((((struct NPMutableString *)self)->_cstr + range.location), src, nlen);
-    ((struct NPMutableString *)self)->_length = newlen;
-    ((struct NPMutableString *)self)->_hashIsValid = 0;
-}
-
-/* -[NPMutableString setString_] */
-__attribute__((weak)) void NPMutableString_setString_(NPObject * self, SEL _cmd, NPString * str) {
-    char * src = (char *)(str ? ({ NPObject *__tuzo_tmp_22 = ((NPObject *)(str)); __tuzo_tmp_22 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_22->isa->vtable)->UTF8String)(__tuzo_tmp_22, __tuzo_sel_UTF8String) : 0; }) : "");
-    size_t nlen = strlen(src);
-    char * nbuf = (char *)realloc(((struct NPMutableString *)self)->_cstr, (nlen + 1));
-    if (!nbuf) {
-        return;
-    }
-    ((struct NPMutableString *)self)->_cstr = nbuf;
-    memcpy(((struct NPMutableString *)self)->_cstr, src, (nlen + 1));
-    ((struct NPMutableString *)self)->_length = nlen;
-    ((struct NPMutableString *)self)->_hashIsValid = 0;
-}
-
-/* +[NPArray indexOfObject:] */
-__attribute__((weak)) NPObject * NPArray_arrayWithObjects_count_(NPClass * self, SEL _cmd, NPObject * * objs, size_t n) {
-    NPObject *__tuzo_tmp_23 = (NPObject_alloc(self, __tuzo_sel_alloc));
-    NPArray * arr = (NPArray *)(__tuzo_tmp_23 ? ((struct tuzo_vtable *)__tuzo_tmp_23->isa->vtable)->init(__tuzo_tmp_23, __tuzo_sel_init) : 0);
-    if (!arr) {
-        tuzo_release(arr);
-        return NULL;
-    }
-    if ((n > 0)) {
-        arr->_items = (NPObject * *)malloc((n * sizeof(NPObject *)));
-        if (arr->_items) {
-            for (size_t i = 0; (i < n); (i)++) {
-                arr->_items[i] = objs[i] ? tuzo_retain(objs[i]) : NULL;
-            }
-            arr->_count = n;
-            arr->_capacity = n;
-        }
-    }
-    return tuzo_autorelease(arr);
-}
-
-/* +[NPArray copy] */
-__attribute__((weak)) NPObject * NPArray_arrayWithObject_(NPClass * self, SEL _cmd, NPObject * obj) {
-    return NPArray_arrayWithObjects_count_(self, __tuzo_sel_arrayWithObjects_count_, &obj, 1);
-}
-
-/* +[NPArray description] */
-__attribute__((weak)) NPObject * NPArray_array(NPClass * self, SEL _cmd) {
-    return NPArray_arrayWithObjects_count_(self, __tuzo_sel_arrayWithObjects_count_, NULL, 0);
-}
-
-/* -[NPArray dealloc] */
-__attribute__((weak)) size_t NPArray_count(NPObject * self, SEL _cmd) {
-    return ((struct NPArray *)self)->_count;
-}
-
-/* -[NPArray objectAtIndex_] */
-__attribute__((weak)) NPObject * NPArray_objectAtIndex_(NPObject * self, SEL _cmd, size_t index) {
-    if ((index >= ((struct NPArray *)self)->_count)) {
-        return NULL;
-    }
-    return ((struct NPArray *)self)->_items[index];
-}
-
-/* -[NPArray firstObject] */
-__attribute__((weak)) NPObject * NPArray_firstObject(NPObject * self, SEL _cmd) {
-    return (((struct NPArray *)self)->_count > 0) ? ((struct NPArray *)self)->_items[0] : NULL;
-}
-
-/* -[NPArray lastObject] */
-__attribute__((weak)) NPObject * NPArray_lastObject(NPObject * self, SEL _cmd) {
-    return (((struct NPArray *)self)->_count > 0) ? ((struct NPArray *)self)->_items[(((struct NPArray *)self)->_count - 1)] : NULL;
-}
-
-/* -[NPArray containsObject_] */
-__attribute__((weak)) _Bool NPArray_containsObject_(NPObject * self, SEL _cmd, NPObject * obj) {
-    for (size_t i = 0; (i < ((struct NPArray *)self)->_count); (i)++) {
-        if (((struct NPArray *)self)->_items[i] == obj) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-/* -[NPArray indexOfObject_] */
-__attribute__((weak)) size_t NPArray_indexOfObject_(NPObject * self, SEL _cmd, NPObject * obj) {
-    for (size_t i = 0; (i < ((struct NPArray *)self)->_count); (i)++) {
-        if (((struct NPArray *)self)->_items[i] == obj) {
-            return i;
-        }
-    }
-    return (size_t)-1;
-}
-
-/* -[NPArray copy] */
-__attribute__((weak)) NPObject * NPArray_copy(NPObject * self, SEL _cmd) {
-    return tuzo_retain(NPArray_arrayWithObjects_count_(&TUZO_CLASS_$_NPArray, __tuzo_sel_arrayWithObjects_count_, ((struct NPArray *)self)->_items, ((struct NPArray *)self)->_count));
-}
-
-/* -[NPArray firstObject] */
-__attribute__((weak)) NPString * NPArray_description(NPObject * self, SEL _cmd) {
-    NPString * result = (NPString *)(NPString_stringWithUTF8String_(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "["));
-    for (size_t i = 0; (i < ((struct NPArray *)self)->_count); (i)++) {
-        if ((i > 0)) {
-            result = ({ NPObject *__tuzo_tmp_24 = ((NPObject *)(result)); __tuzo_tmp_24 ? ((NPString * (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_24->isa->vtable)->stringByAppendingUTF8String_)(__tuzo_tmp_24, __tuzo_sel_stringByAppendingUTF8String_, ", ") : 0; });
-        }
-        if (((struct NPArray *)self)->_items[i]) {
-            result = ({ NPObject *__tuzo_tmp_25 = ((NPObject *)(result)); __tuzo_tmp_25 ? ((NPString * (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_25->isa->vtable)->stringByAppendingString_)(__tuzo_tmp_25, __tuzo_sel_stringByAppendingString_, (NPString *)(({ NPObject *__tuzo_tmp_26 = ((NPObject *)(((struct NPArray *)self)->_items[i])); __tuzo_tmp_26 ? ((NPString * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_26->isa->vtable)->description)(__tuzo_tmp_26, __tuzo_sel_description) : 0; }))) : 0; });
-        }
-        else {
-            result = ({ NPObject *__tuzo_tmp_27 = ((NPObject *)(result)); __tuzo_tmp_27 ? ((NPString * (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_27->isa->vtable)->stringByAppendingUTF8String_)(__tuzo_tmp_27, __tuzo_sel_stringByAppendingUTF8String_, "(null)") : 0; });
-        }
-    }
-    result = ({ NPObject *__tuzo_tmp_28 = ((NPObject *)(result)); __tuzo_tmp_28 ? ((NPString * (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_28->isa->vtable)->stringByAppendingUTF8String_)(__tuzo_tmp_28, __tuzo_sel_stringByAppendingUTF8String_, "]") : 0; });
-    return result;
-}
-
-/* -[NPArray arrayWithObject:] */
-__attribute__((weak)) void NPArray_dealloc(NPObject * self, SEL _cmd) {
-    for (size_t i = 0; (i < ((struct NPArray *)self)->_count); (i)++) {
-        if (((struct NPArray *)self)->_items[i]) {
-            tuzo_release(((struct NPArray *)self)->_items[i]);
-        }
-    }
-    free(((struct NPArray *)self)->_items);
-    ((struct NPArray *)self)->_items = NULL;
-    ((struct NPArray *)self)->_count = 0;
-    ((struct NPArray *)self)->_capacity = 0;
-    (&TUZO_VTABLE_$_NPObject)->dealloc(self, __tuzo_sel_dealloc);
-}
-
-/* +[NPMutableArray arrayWithCapacity_] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_arrayWithCapacity_(NPClass * self, SEL _cmd, size_t capacity) {
-    {
-        return (NPMutableArray *)({ NPObject *__tuzo_tmp_29 = ((NPObject *)(NPObject_alloc(self, __tuzo_sel_alloc))); __tuzo_tmp_29 ? ((NPMutableArray * (*)(NPObject *, SEL, size_t))((struct tuzo_vtable *)__tuzo_tmp_29->isa->vtable)->initWithCapacity_)(__tuzo_tmp_29, __tuzo_sel_initWithCapacity_, capacity) : 0; });
-    }
-}
-
-/* +[NPMutableArray insertObject:atIndex:] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_array(NPClass * self, SEL _cmd) {
-    {
-        return (NPMutableArray *)({ NPObject *__tuzo_tmp_30 = ((NPObject *)(NPObject_alloc(self, __tuzo_sel_alloc))); __tuzo_tmp_30 ? ((NPMutableArray * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_30->isa->vtable)->init)(__tuzo_tmp_30, __tuzo_sel_init) : 0; });
-    }
-}
-
-/* +[NPMutableArray addObjectsFromArray:] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_arrayWithObject_(NPClass * self, SEL _cmd, NPObject * obj) {
-    {
-        NPMutableArray * arr = (NPMutableArray *)(NPMutableArray_arrayWithCapacity_(self, __tuzo_sel_arrayWithCapacity_, 1));
-        if ((arr && obj)) {
-            ({ NPObject *__tuzo_tmp_31 = ((NPObject *)(arr)); __tuzo_tmp_31 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_31->isa->vtable)->addObject_)(__tuzo_tmp_31, __tuzo_sel_addObject_, (NPObject *)(obj)) : 0; });
-        }
-        return arr;
-    }
-}
-
-/* +[NPMutableArray addObject:] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_arrayWithObjects_count_(NPClass * self, SEL _cmd, NPObject * * objs, size_t n) {
-    {
-        NPMutableArray * arr = (NPMutableArray *)(NPMutableArray_arrayWithCapacity_(self, __tuzo_sel_arrayWithCapacity_, n));
-        if (arr) {
-            for (size_t i = 0; (i < n); (i)++) {
-                if (objs[i]) {
-                    ({ NPObject *__tuzo_tmp_32 = ((NPObject *)(arr)); __tuzo_tmp_32 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_32->isa->vtable)->addObject_)(__tuzo_tmp_32, __tuzo_sel_addObject_, (NPObject *)(objs[i])) : 0; });
-                }
-            }
-        }
-        return arr;
-    }
-}
-
-/* -[NPMutableArray arrayWithCapacity:] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_init(NPObject * self, SEL _cmd) {
-    return (NPMutableArray *)({ NPObject *__tuzo_tmp_33 = ((NPObject *)(self)); __tuzo_tmp_33 ? ((NPMutableArray * (*)(NPObject *, SEL, size_t))((struct tuzo_vtable *)__tuzo_tmp_33->isa->vtable)->initWithCapacity_)(__tuzo_tmp_33, __tuzo_sel_initWithCapacity_, 0) : 0; });
-}
-
-/* -[NPMutableArray initWithCapacity_] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_initWithCapacity_(NPObject * self, SEL _cmd, size_t capacity) {
-    self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
-    if (self) {
-        ((struct NPMutableArray *)self)->_items = NULL;
-        ((struct NPMutableArray *)self)->_count = 0;
-        ((struct NPMutableArray *)self)->_capacity = 0;
-        if ((capacity > 0)) {
-            NPObject * * items = (NPObject * *)malloc((capacity * sizeof(NPObject *)));
-            if (items) {
-                ((struct NPMutableArray *)self)->_items = items;
-                ((struct NPMutableArray *)self)->_capacity = capacity;
-            }
-        }
-    }
-    return (NPMutableArray *)self;
-}
-
-/* -[NPMutableArray initWithArray_] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_initWithArray_(NPObject * self, SEL _cmd, NPArray * other) {
-    self = ({ NPObject *__tuzo_tmp_34 = ((NPObject *)(self)); __tuzo_tmp_34 ? ((NPMutableArray * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_34->isa->vtable)->init)(__tuzo_tmp_34, __tuzo_sel_init) : 0; });
-    if ((self && other)) {
-        size_t n = ({ NPObject *__tuzo_tmp_35 = ((NPObject *)(other)); __tuzo_tmp_35 ? ((size_t (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_35->isa->vtable)->count)(__tuzo_tmp_35, __tuzo_sel_count) : (size_t){0}; });
-        for (size_t i = 0; (i < n); (i)++) {
-            ({ NPObject *__tuzo_tmp_36 = ((NPObject *)(self)); __tuzo_tmp_36 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_36->isa->vtable)->addObject_)(__tuzo_tmp_36, __tuzo_sel_addObject_, (NPObject *)(({ NPObject *__tuzo_tmp_37 = ((NPObject *)(other)); __tuzo_tmp_37 ? ((NPObject * (*)(NPObject *, SEL, size_t))((struct tuzo_vtable *)__tuzo_tmp_37->isa->vtable)->objectAtIndex_)(__tuzo_tmp_37, __tuzo_sel_objectAtIndex_, i) : 0; }))) : 0; });
-        }
-    }
-    return (NPMutableArray *)self;
-}
-
-/* -[NPMutableArray initWithObjects_count_] */
-__attribute__((weak)) NPMutableArray * NPMutableArray_initWithObjects_count_(NPObject * self, SEL _cmd, NPObject * * objs, size_t n) {
-    self = ({ NPObject *__tuzo_tmp_38 = ((NPObject *)(self)); __tuzo_tmp_38 ? ((NPMutableArray * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_38->isa->vtable)->init)(__tuzo_tmp_38, __tuzo_sel_init) : 0; });
-    if (((self && (n > 0)) && objs)) {
-        for (size_t i = 0; (i < n); (i)++) {
-            ({ NPObject *__tuzo_tmp_39 = ((NPObject *)(self)); __tuzo_tmp_39 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_39->isa->vtable)->addObject_)(__tuzo_tmp_39, __tuzo_sel_addObject_, (NPObject *)(objs[i])) : 0; });
-        }
-    }
-    return (NPMutableArray *)self;
-}
-
-/* -[NPMutableArray addObject_] */
-__attribute__((weak)) void NPMutableArray_addObject_(NPObject * self, SEL _cmd, NPObject * obj) {
-    if (!obj) {
-        return;
-    }
-    if ((((struct NPMutableArray *)self)->_count >= ((struct NPMutableArray *)self)->_capacity)) {
-        size_t newcap = ((struct NPMutableArray *)self)->_capacity == 0 ? 4 : (((struct NPMutableArray *)self)->_capacity * 2);
-        NPObject * * items = (NPObject * *)realloc(((struct NPMutableArray *)self)->_items, (newcap * sizeof(NPObject *)));
-        if (!items) {
-            return;
-        }
-        ((struct NPMutableArray *)self)->_items = items;
-        ((struct NPMutableArray *)self)->_capacity = newcap;
-    }
-    ((struct NPMutableArray *)self)->_items[((struct NPMutableArray *)self)->_count] = tuzo_retain(obj);
-    (((struct NPMutableArray *)self)->_count)++;
-}
-
-/* -[NPMutableArray addObjectsFromArray_] */
-__attribute__((weak)) void NPMutableArray_addObjectsFromArray_(NPObject * self, SEL _cmd, NPArray * other) {
-    if (!other) {
-        return;
-    }
-    size_t n = ({ NPObject *__tuzo_tmp_40 = ((NPObject *)(other)); __tuzo_tmp_40 ? ((size_t (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_40->isa->vtable)->count)(__tuzo_tmp_40, __tuzo_sel_count) : (size_t){0}; });
-    for (size_t i = 0; (i < n); (i)++) {
-        ({ NPObject *__tuzo_tmp_41 = ((NPObject *)(self)); __tuzo_tmp_41 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_41->isa->vtable)->addObject_)(__tuzo_tmp_41, __tuzo_sel_addObject_, (NPObject *)(({ NPObject *__tuzo_tmp_42 = ((NPObject *)(other)); __tuzo_tmp_42 ? ((NPObject * (*)(NPObject *, SEL, size_t))((struct tuzo_vtable *)__tuzo_tmp_42->isa->vtable)->objectAtIndex_)(__tuzo_tmp_42, __tuzo_sel_objectAtIndex_, i) : 0; }))) : 0; });
-    }
-}
-
-/* -[NPMutableArray insertObject_atIndex_] */
-__attribute__((weak)) void NPMutableArray_insertObject_atIndex_(NPObject * self, SEL _cmd, NPObject * obj, size_t index) {
-    if (!obj) {
-        return;
-    }
-    if ((index > ((struct NPMutableArray *)self)->_count)) {
-        index = ((struct NPMutableArray *)self)->_count;
-    }
-    if ((((struct NPMutableArray *)self)->_count >= ((struct NPMutableArray *)self)->_capacity)) {
-        size_t newcap = ((struct NPMutableArray *)self)->_capacity == 0 ? 4 : (((struct NPMutableArray *)self)->_capacity * 2);
-        NPObject * * items = (NPObject * *)realloc(((struct NPMutableArray *)self)->_items, (newcap * sizeof(NPObject *)));
-        if (!items) {
-            return;
-        }
-        ((struct NPMutableArray *)self)->_items = items;
-        ((struct NPMutableArray *)self)->_capacity = newcap;
-    }
-    memmove(((((struct NPMutableArray *)self)->_items + index) + 1), (((struct NPMutableArray *)self)->_items + index), ((((struct NPMutableArray *)self)->_count - index) * sizeof(NPObject *)));
-    ((struct NPMutableArray *)self)->_items[index] = tuzo_retain(obj);
-    (((struct NPMutableArray *)self)->_count)++;
-}
-
-/* -[NPMutableArray removeObjectAtIndex_] */
-__attribute__((weak)) void NPMutableArray_removeObjectAtIndex_(NPObject * self, SEL _cmd, size_t index) {
-    if ((index >= ((struct NPMutableArray *)self)->_count)) {
-        return;
-    }
-    NPObject * removed = ((struct NPMutableArray *)self)->_items[index];
-    memmove((((struct NPMutableArray *)self)->_items + index), ((((struct NPMutableArray *)self)->_items + index) + 1), (((((struct NPMutableArray *)self)->_count - index) - 1) * sizeof(NPObject *)));
-    (((struct NPMutableArray *)self)->_count)--;
-    if (removed) {
-        tuzo_release(removed);
-    }
-}
-
-/* -[NPMutableArray removeLastObject] */
-__attribute__((weak)) void NPMutableArray_removeLastObject(NPObject * self, SEL _cmd) {
-    if (((struct NPMutableArray *)self)->_count == 0) {
-        return;
-    }
-    ({ NPObject *__tuzo_tmp_43 = ((NPObject *)(self)); __tuzo_tmp_43 ? ((void (*)(NPObject *, SEL, size_t))((struct tuzo_vtable *)__tuzo_tmp_43->isa->vtable)->removeObjectAtIndex_)(__tuzo_tmp_43, __tuzo_sel_removeObjectAtIndex_, (((struct NPMutableArray *)self)->_count - 1)) : 0; });
-}
-
-/* -[NPMutableArray removeObject_] */
-__attribute__((weak)) void NPMutableArray_removeObject_(NPObject * self, SEL _cmd, NPObject * obj) {
-    if (!obj) {
-        return;
-    }
-    for (size_t i = 0; (i < ((struct NPMutableArray *)self)->_count); (i)++) {
-        if (((struct NPMutableArray *)self)->_items[i] == obj) {
-            ({ NPObject *__tuzo_tmp_44 = ((NPObject *)(self)); __tuzo_tmp_44 ? ((void (*)(NPObject *, SEL, size_t))((struct tuzo_vtable *)__tuzo_tmp_44->isa->vtable)->removeObjectAtIndex_)(__tuzo_tmp_44, __tuzo_sel_removeObjectAtIndex_, i) : 0; });
-            return;
-        }
-    }
-}
-
-/* -[NPMutableArray removeAllObjects] */
-__attribute__((weak)) void NPMutableArray_removeAllObjects(NPObject * self, SEL _cmd) {
-    for (size_t i = 0; (i < ((struct NPMutableArray *)self)->_count); (i)++) {
-        if (((struct NPMutableArray *)self)->_items[i]) {
-            tuzo_release(((struct NPMutableArray *)self)->_items[i]);
-        }
-    }
-    ((struct NPMutableArray *)self)->_count = 0;
-}
-
-/* -[NPMutableArray replaceObjectAtIndex_withObject_] */
-__attribute__((weak)) void NPMutableArray_replaceObjectAtIndex_withObject_(NPObject * self, SEL _cmd, size_t index, NPObject * obj) {
-    if ((!obj || (index >= ((struct NPMutableArray *)self)->_count))) {
-        return;
-    }
-    NPObject * old = ((struct NPMutableArray *)self)->_items[index];
-    ((struct NPMutableArray *)self)->_items[index] = tuzo_retain(obj);
-    if (old) {
-        tuzo_release(old);
-    }
-}
-
-/* -[NPMutableArray exchangeObjectAtIndex_withObjectAtIndex_] */
-__attribute__((weak)) void NPMutableArray_exchangeObjectAtIndex_withObjectAtIndex_(NPObject * self, SEL _cmd, size_t a, size_t b) {
-    if (((a >= ((struct NPMutableArray *)self)->_count) || (b >= ((struct NPMutableArray *)self)->_count))) {
-        return;
-    }
-    NPObject * tmp = ((struct NPMutableArray *)self)->_items[a];
-    ((struct NPMutableArray *)self)->_items[a] = ((struct NPMutableArray *)self)->_items[b];
-    ((struct NPMutableArray *)self)->_items[b] = tmp;
-}
-
-/* -[NPMutableArray setObject_atIndex_] */
-__attribute__((weak)) void NPMutableArray_setObject_atIndex_(NPObject * self, SEL _cmd, NPObject * obj, size_t index) {
-    if ((!obj || (index >= ((struct NPMutableArray *)self)->_count))) {
-        return;
-    }
-    ({ NPObject *__tuzo_tmp_45 = ((NPObject *)(self)); __tuzo_tmp_45 ? ((void (*)(NPObject *, SEL, size_t, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_45->isa->vtable)->replaceObjectAtIndex_withObject_)(__tuzo_tmp_45, __tuzo_sel_replaceObjectAtIndex_withObject_, index, (NPObject *)(obj)) : 0; });
-}
-
-/* -[Person speak] */
-__attribute__((weak)) void Student__Person_speak(NPObject * self, SEL _cmd) {
-    printf("Hello, Tuzo world!\n");
-}
-
-/* -[Student talk] */
-__attribute__((weak)) void Student__Student_talk(NPObject * self, SEL _cmd) {
-    (&TUZO_VTABLE_$_Student__Person)->speak(self, __tuzo_sel_speak);
-}
 
+#line 1 "<tuzo-generated>"
 __attribute__((weak)) int main(int argc, const char * argv[]) {
     tuzo_metaInit();
-    {
-        tuzo_autoreleasepool_t * __tuzo_pool = tuzo_autoreleasepoolPush();
-        NPObject *__tuzo_tmp_46 = (NPObject_alloc(&TUZO_CLASS_$_Student__Student, __tuzo_sel_alloc));
-        Student__Student * s = (Student__Student *)(__tuzo_tmp_46 ? ((struct tuzo_vtable *)__tuzo_tmp_46->isa->vtable)->init(__tuzo_tmp_46, __tuzo_sel_init) : 0);
-        ({ NPObject *__tuzo_tmp_47 = ((NPObject *)(s)); __tuzo_tmp_47 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_47->isa->vtable)->talk)(__tuzo_tmp_47, __tuzo_sel_talk) : 0; });
-        tuzo_release(s);
-        tuzo_autoreleasepoolPop(__tuzo_pool);
-    }
+#line 15 "tests/q.tuzo"
+    MyClass * myObject = (MyClass *)({ NPObject *__tuzo_tmp_0 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_MyClass, __tuzo_sel_alloc))); __tuzo_tmp_0 ? ((NPObject * (*)(NPObject *, tuzo_SEL))((struct tuzo_vtable *)__tuzo_tmp_0->isa->vtable)->init)(__tuzo_tmp_0, __tuzo_sel_init) : 0; });
+    ({ NPObject *__tuzo_tmp_1 = ((NPObject *)(myObject)); __tuzo_tmp_1 ? ((void (*)(NPObject *, tuzo_SEL))((struct tuzo_vtable *)__tuzo_tmp_1->isa->vtable)->printMessage)(__tuzo_tmp_1, __tuzo_sel_printMessage) : 0; });
+#line 1 "<tuzo-generated>"
+    tuzo_release((struct NPObject *)myObject);
+#line 17 "tests/q.tuzo"
     return 0;
 }
 

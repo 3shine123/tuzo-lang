@@ -141,6 +141,8 @@ fn decl_contains_await(d: &AstDecl) -> bool {
 /// statically known (`id`).
 #[derive(Default)]
 pub(crate) struct AsyncSelScope {
+    class_names: std::collections::HashSet<String>,
+    aliases: std::collections::HashMap<String, AstType>,
     function_results: std::collections::HashMap<String, AstType>,
     method_results: std::collections::HashMap<(String, String, bool), AstType>,
     /// Every async selector, colon-stripped — the `id`-receiver fallback.
@@ -157,15 +159,18 @@ pub(crate) struct AsyncSelScope {
 
 impl AsyncSelScope {
     pub(crate) fn from_unit(unit: &ast::AstUnit) -> Self {
-        let mut scope = AsyncSelScope {
-            function_results: std::collections::HashMap::new(),
-            method_results: std::collections::HashMap::new(),
-            global: std::collections::HashSet::new(),
-            async_by_class: std::collections::HashMap::new(),
-            declared_by_class: std::collections::HashMap::new(),
-            super_of: std::collections::HashMap::new(),
-        };
+        let mut scope = AsyncSelScope::default();
         for decl in &unit.decls {
+            if let (
+                AstDeclData::Typedef {
+                    aliased_type: Some(ty),
+                    ..
+                },
+                Some(name),
+            ) = (&decl.data, &decl.name)
+            {
+                scope.aliases.insert(name.clone(), (**ty).clone());
+            }
             if let (
                 AstDeclData::Function {
                     async_marker: true,
@@ -187,6 +192,7 @@ impl AsyncSelScope {
                 let Some(cls) = cls_sym.clone().or_else(|| decl.name.clone()) else {
                     continue;
                 };
+                scope.class_names.insert(cls.clone());
                 if let Some(sup) = super_name.as_ref().filter(|s| !s.is_empty()) {
                     scope.super_of.entry(cls.clone()).or_insert(sup.clone());
                 }
@@ -221,6 +227,35 @@ impl AsyncSelScope {
             }
         }
         scope
+    }
+
+    fn is_managed_result(&self, ty: &AstType) -> bool {
+        let mut ty = ty;
+        for _ in 0..self.aliases.len() {
+            if ty.is_pointer || ty.tag != TagKind::None || ty.prim != TypePrim::Named {
+                break;
+            }
+            let Some(alias) = ty.name.as_ref().and_then(|name| self.aliases.get(name)) else {
+                break;
+            };
+            ty = alias;
+        }
+        if ty.is_block || ty.is_fn_ptr || ty.is_array || ty.is_struct {
+            return false;
+        }
+        let base = ty.subtype.as_deref().unwrap_or(ty);
+        if ty.subtype.is_some() && base.is_pointer {
+            return false;
+        }
+        if ty.is_pointer && matches!(base.prim, TypePrim::Id | TypePrim::Instancetype) {
+            return false;
+        }
+        matches!(base.prim, TypePrim::Id | TypePrim::Instancetype)
+            || (ty.is_pointer && (ty.class_ref.is_some() || base.class_ref.is_some()))
+            || base.name.as_deref().is_some_and(|name| {
+                matches!(name, "id" | "instancetype")
+                    || (ty.is_pointer && self.class_names.contains(name))
+            })
     }
 
     fn function_result(&self, expr: &AstExpr) -> Option<&AstType> {
@@ -1168,7 +1203,7 @@ fn check_call_site_discipline_stmt(s: &AstStmt, ctx: &SelCtx, errs: &mut Vec<Str
     match &s.data {
         AstStmtData::Expr(e) => check_call_site_discipline_expr(e, false, ctx, errs),
         // v1 rule 2 has NO "capture instead" escape: `return [f x];` and
-        // `NPTask<T> *t = [f x];` are bare async calls too — under the Swift
+        // `NPTask<T> t = [f x];` are bare async calls too — under the Swift
         // model a bare call creates no handle (handles come only from spawn,
         // stage 3), so both are errors here.
         AstStmtData::Return(Some(e)) => check_call_site_discipline_expr(e, false, ctx, errs),
@@ -2529,10 +2564,12 @@ fn desugar_method_m2(
         Some(t) if t.is_pointer && t.name.as_deref() == Some("NPTask") => t.type_args.first(),
         other => other,
     };
+    let owns_result = business_ty.is_some_and(|ty| async_ctx.scope.is_managed_result(ty));
     rewrite_returns_to_result(
         &mut case_body_stmts,
-        business_ty.map_or(false, type_is_object),
-        business_ty.filter(|_| self_source.is_none()),
+        business_ty.is_some_and(type_is_object),
+        owns_result,
+        business_ty.filter(|_| self_source.is_none() || owns_result),
     );
     // struct <FT> *__tuzo_f = (struct <FT> *)__tuzo_task->frame;  (case 1 head)
     let f_decl = AstStmt {
@@ -3047,6 +3084,7 @@ struct AsyncCtx {
     /// Receiver-class-scoped async selector table (`AsyncSelScope`): the
     /// name-keyed global set inside it is only the `id`-receiver fallback.
     scope: AsyncSelScope,
+    block_arc: Option<fn(&mut AstStmt) -> Vec<String>>,
     /// Class-typed locals/params of the body currently being lowered, so
     /// `[local sel]` resolves the receiver's static class (rebuilt per body —
     /// the desugar runs before the checker, so expr_type is unavailable).
@@ -3539,33 +3577,26 @@ fn lower_awaits_m2_decl(d: &mut AstDecl, state: &mut i32, ctx: &mut AsyncCtx) {
         // ivar or return value — not only on the result of an async call
         // (docs/plans/async_nptask_plan.md §调用点语义). The initializer-shape probe
         // below cannot see this: its selector is not an async method.
-        if let Some(vt) = var_type.as_deref() {
-            if vt.is_pointer
-                && vt
+        let declared_task = var_type.as_deref().filter(|ty| {
+            ty.is_pointer
+                && ty
                     .name
                     .as_deref()
-                    .map_or(false, |n| n == "NPTask" || n.starts_with("NPTask<"))
-            {
-                if let Some(n) = &d.name {
-                    ctx.task_vars.insert(n.clone());
-                    // §9: `NPTask<T> *` — T decides the await-value cast.
-                    ctx.task_var_obj.insert(
-                        n.clone(),
-                        vt.type_args.first().map_or(false, type_is_object),
-                    );
-                }
-            }
-        }
-        if let Some(i) = init {
-            lower_awaits_m2_expr(i, state, ctx);
-            // A variable initialized from a task-yielding expression becomes
-            // a task handle for the rest of the walk (source order).
-            if expr_yields_task(i, ctx) {
-                if let Some(n) = &d.name {
-                    ctx.task_vars.insert(n.clone());
-                    let obj = awaited_result_is_object(i, ctx);
-                    ctx.task_var_obj.insert(n.clone(), obj);
-                }
+                    .is_some_and(|name| name == "NPTask" || name.starts_with("NPTask<"))
+        });
+        let inferred_object = init.as_mut().and_then(|value| {
+            lower_awaits_m2_expr(value, state, ctx);
+            expr_yields_task(value, ctx).then(|| awaited_result_is_object(value, ctx))
+        });
+        if let Some(name) = &d.name {
+            if declared_task.is_some() || inferred_object.is_some() {
+                let object = declared_task
+                    .and_then(|ty| ty.type_args.first())
+                    .map(type_is_object)
+                    .or(inferred_object)
+                    .unwrap_or(false);
+                ctx.task_vars.insert(name.clone());
+                ctx.task_var_obj.insert(name.clone(), object);
             }
         }
         if let Some(n) = next {
@@ -4020,14 +4051,20 @@ fn initialized_local(name: &str, ty: &AstType, init: AstExpr) -> AstStmt {
 fn rewrite_returns_to_result(
     stmts: &mut Vec<AstStmt>,
     returns_object: bool,
+    owns_result: bool,
     result_type: Option<&AstType>,
 ) {
     for s in stmts.iter_mut() {
-        rewrite_returns_stmt(s, returns_object, result_type);
+        rewrite_returns_stmt(s, returns_object, owns_result, result_type);
     }
 }
 
-fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool, result_type: Option<&AstType>) {
+fn rewrite_returns_stmt(
+    s: &mut AstStmt,
+    returns_object: bool,
+    owns_result: bool,
+    result_type: Option<&AstType>,
+) {
     let line = s.line;
     let col = s.col;
     match &mut s.data {
@@ -4041,53 +4078,76 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool, result_type: Opti
                     repl.push(initialized_local("__tuzo_async_result", ty, result));
                     result = ident_expr("__tuzo_async_result", line, col);
                 }
-                // t->result = (void *)e;   /   (void *)(unsigned long)e;
-                let value_expr = if returns_object {
-                    result
-                } else {
-                    AstExpr {
-                        kind: AstExprKind::Cast,
-                        expr_type: None,
-                        line,
-                        col,
-                        data: AstExprData::Cast {
-                            target_type: named_type("unsigned long", false),
-                            expr: Box::new(result),
-                        },
-                        end_line: 0,
-                        end_col: 0,
-                    }
-                };
-                value_stmt = Some(AstStmt {
-                    kind: AstStmtKind::Expr,
-                    line,
-                    col,
-                    data: AstStmtData::Expr(AstExpr {
-                        kind: AstExprKind::Assign,
-                        expr_type: None,
-                        line,
-                        col,
-                        data: AstExprData::Assign {
-                            target: Box::new(member_expr("__tuzo_task", "result", line, col)),
-                            value: Box::new(AstExpr {
+                // Publishing an object retains it before the entry's pool drains.
+                if owns_result {
+                    value_stmt = Some(call_stmt(
+                        "tuzo_task_set_object_result",
+                        vec![
+                            ident_expr("__tuzo_task", line, col),
+                            AstExpr {
                                 kind: AstExprKind::Cast,
                                 expr_type: None,
                                 line,
                                 col,
                                 data: AstExprData::Cast {
-                                    target_type: named_type("void", true),
-                                    expr: Box::new(value_expr),
+                                    target_type: npobject_ptr_type(),
+                                    expr: Box::new(result),
                                 },
                                 end_line: 0,
                                 end_col: 0,
-                            }),
-                        },
+                            },
+                        ],
+                        line,
+                        col,
+                    ));
+                } else {
+                    let value_expr = if returns_object {
+                        result
+                    } else {
+                        AstExpr {
+                            kind: AstExprKind::Cast,
+                            expr_type: None,
+                            line,
+                            col,
+                            data: AstExprData::Cast {
+                                target_type: named_type("unsigned long", false),
+                                expr: Box::new(result),
+                            },
+                            end_line: 0,
+                            end_col: 0,
+                        }
+                    };
+                    value_stmt = Some(AstStmt {
+                        kind: AstStmtKind::Expr,
+                        line,
+                        col,
+                        data: AstStmtData::Expr(AstExpr {
+                            kind: AstExprKind::Assign,
+                            expr_type: None,
+                            line,
+                            col,
+                            data: AstExprData::Assign {
+                                target: Box::new(member_expr("__tuzo_task", "result", line, col)),
+                                value: Box::new(AstExpr {
+                                    kind: AstExprKind::Cast,
+                                    expr_type: None,
+                                    line,
+                                    col,
+                                    data: AstExprData::Cast {
+                                        target_type: named_type("void", true),
+                                        expr: Box::new(value_expr),
+                                    },
+                                    end_line: 0,
+                                    end_col: 0,
+                                }),
+                            },
+                            end_line: 0,
+                            end_col: 0,
+                        }),
                         end_line: 0,
                         end_col: 0,
-                    }),
-                    end_line: 0,
-                    end_col: 0,
-                });
+                    });
+                }
             }
             // Evaluate the value FIRST: an `await` inside it arms the flag
             // (`tuzo_task_await` re-raises a failed child), so the failure
@@ -4203,12 +4263,12 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool, result_type: Opti
             };
         }
         AstStmtData::Compound(stmts) => {
-            rewrite_returns_to_result(stmts, returns_object, result_type)
+            rewrite_returns_to_result(stmts, returns_object, owns_result, result_type)
         }
         AstStmtData::If { then, else_, .. } => {
-            rewrite_returns_stmt(then, returns_object, result_type);
+            rewrite_returns_stmt(then, returns_object, owns_result, result_type);
             if let Some(e) = else_ {
-                rewrite_returns_stmt(e, returns_object, result_type);
+                rewrite_returns_stmt(e, returns_object, owns_result, result_type);
             }
         }
         AstStmtData::While { body, .. }
@@ -4219,17 +4279,17 @@ fn rewrite_returns_stmt(s: &mut AstStmt, returns_object: bool, result_type: Opti
         | AstStmtData::Synchronized { body, .. }
         | AstStmtData::Autoreleasepool(body)
         | AstStmtData::NoArc(body) => {
-            rewrite_returns_stmt(body, returns_object, result_type);
+            rewrite_returns_stmt(body, returns_object, owns_result, result_type);
         }
         AstStmtData::For { init, body, .. } => {
             if let Some(i) = init {
-                rewrite_returns_stmt(i, returns_object, result_type);
+                rewrite_returns_stmt(i, returns_object, owns_result, result_type);
             }
-            rewrite_returns_stmt(body, returns_object, result_type);
+            rewrite_returns_stmt(body, returns_object, owns_result, result_type);
         }
         AstStmtData::Attributed { statement, .. } => {
             if let Some(inner) = statement {
-                rewrite_returns_stmt(inner, returns_object, result_type);
+                rewrite_returns_stmt(inner, returns_object, owns_result, result_type);
             }
         }
         _ => {}
@@ -4537,7 +4597,10 @@ fn normalize_task_handle(rt: &mut AstType) {
 }
 
 /// Apply the M2 desugar over the whole unit.
-pub fn desugar_unit_m2(unit: &mut ast::AstUnit) -> (Vec<String>, Vec<String>) {
+pub fn desugar_unit_m2(
+    unit: &mut ast::AstUnit,
+    block_arc: Option<fn(&mut AstStmt) -> Vec<String>>,
+) -> (Vec<String>, Vec<String>) {
     let scope = AsyncSelScope::from_unit(unit);
     // The new parser stores the BUSINESS type on an `async T` signature, but
     // the whole pipeline runs on the old model's contract: the signature
@@ -4636,6 +4699,7 @@ pub fn desugar_unit_m2(unit: &mut ast::AstUnit) -> (Vec<String>, Vec<String>) {
     }
     let mut ctx = AsyncCtx {
         scope,
+        block_arc,
         local_classes: std::collections::HashMap::new(),
         enclosing_locals: std::collections::HashMap::new(),
         task_vars: std::collections::HashSet::new(),
@@ -4661,10 +4725,10 @@ pub fn desugar_unit_m2(unit: &mut ast::AstUnit) -> (Vec<String>, Vec<String>) {
     //    desugar / drive_entry_call runs, so auto-drive and await-unwrap see
     //    an ordinary task-yielding call;
     //  • thunks are Functions, so the method loop below never rewrites them.
-    // Thunks are prepended ahead of everything (frame/entry before references).
+    // Keep lifted bodies after the source declarations visible at their origin.
     let mut block_thunk_seq: usize = 0;
-    let mut top_decls2: Vec<AstDecl> = Vec::new();
-    for decl in unit.decls.iter_mut() {
+    let mut with_thunks = Vec::new();
+    for mut decl in std::mem::take(&mut unit.decls) {
         match &mut decl.data {
             AstDeclData::Class {
                 methods, cls_sym, ..
@@ -4684,7 +4748,12 @@ pub fn desugar_unit_m2(unit: &mut ast::AstUnit) -> (Vec<String>, Vec<String>) {
                         locals.extend(body_locals(b));
                         ctx.local_classes = locals;
                         ctx.enclosing_locals = scope_locals_with_params(params.as_deref(), b);
-                        lower_async_blocks_stmt(b, &mut block_thunk_seq, &mut top_decls2, &mut ctx);
+                        lower_async_blocks_stmt(
+                            b,
+                            &mut block_thunk_seq,
+                            &mut with_thunks,
+                            &mut ctx,
+                        );
                     }
                 }
             }
@@ -4699,18 +4768,14 @@ pub fn desugar_unit_m2(unit: &mut ast::AstUnit) -> (Vec<String>, Vec<String>) {
                 locals.extend(body_locals(b));
                 ctx.local_classes = locals;
                 ctx.enclosing_locals = scope_locals_with_params(params.as_deref(), b);
-                lower_async_blocks_stmt(b, &mut block_thunk_seq, &mut top_decls2, &mut ctx);
+                lower_async_blocks_stmt(b, &mut block_thunk_seq, &mut with_thunks, &mut ctx);
             }
             _ => {}
         }
+        with_thunks.push(decl);
     }
-    if !top_decls2.is_empty() {
-        top_decls2.extend(unit.decls.drain(..));
-        unit.decls = top_decls2;
-    }
-    let mut top_decls: Vec<AstDecl> = Vec::new();
     let mut decls = Vec::new();
-    for mut decl in std::mem::take(&mut unit.decls) {
+    for mut decl in with_thunks {
         if let AstDeclData::Function {
             body: Some(body),
             params,
@@ -4811,7 +4876,7 @@ pub fn desugar_unit_m2(unit: &mut ast::AstUnit) -> (Vec<String>, Vec<String>) {
                         &sym,
                         &plist,
                         b,
-                        &mut top_decls,
+                        &mut decls,
                         rt.as_ref(),
                         &mut ctx,
                         Some("self"),
@@ -4822,14 +4887,7 @@ pub fn desugar_unit_m2(unit: &mut ast::AstUnit) -> (Vec<String>, Vec<String>) {
         }
         decls.push(decl);
     }
-    // Async block literals (§5 desugar) FIRST — see the walk above. The
-    // thunks' frame/entry declarations land in top_decls2, prepended ahead of
-    // everything (frame/entry before references).
-    // Frame structs and entry functions must appear BEFORE the class
-    // implementations that reference them: prepend to the unit.
-    let mut new_decls = top_decls;
-    new_decls.extend(decls);
-    unit.decls = new_decls;
+    unit.decls = decls;
     // `[task start]` appears in CALLER bodies too (e.g. main), outside async
     // methods — rewrite it unit-wide (docs/plans/async_nptask_plan.md, stage D).
     // Likewise `await e` in NON-async bodies (main / plain functions): the
@@ -5185,8 +5243,12 @@ fn lower_async_blocks_stmt(
         AstStmtData::Catch { body, .. }
         | AstStmtData::Finally(body)
         | AstStmtData::Autoreleasepool(body)
-        | AstStmtData::NoArc(body)
         | AstStmtData::Defer(body) => lower_async_blocks_stmt(body, seq, top_decls, ctx),
+        AstStmtData::NoArc(body) => {
+            let block_arc = ctx.block_arc.take();
+            lower_async_blocks_stmt(body, seq, top_decls, ctx);
+            ctx.block_arc = block_arc;
+        }
         AstStmtData::Compound(stmts) => {
             for st in stmts.iter_mut() {
                 lower_async_blocks_stmt(st, seq, top_decls, ctx);
@@ -5766,6 +5828,9 @@ fn build_async_block_thunk(
     // param fill + return handle); it consumes `body` (awaits) into the
     // frame/entry declarations it prepends to top_decls.
     let mut driver_body = body;
+    if let Some(analyze) = ctx.block_arc {
+        ctx.errors.extend(analyze(&mut driver_body));
+    }
     // desugar_method_m2 consumes (name, type) pairs; the elaborator hands us
     // (type, name) — flip before delegating.
     let m2_params: Vec<(String, AstType)> =

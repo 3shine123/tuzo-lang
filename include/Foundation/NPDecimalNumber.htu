@@ -32,39 +32,39 @@
     int      _flags;   // 位 0：负号；位 1：not a number；位 2：溢出/下溢
 }
 // 0 / 1 / 非法值（ObjC 对齐）。
-+ (NPDecimalNumber *)zero;
-+ (NPDecimalNumber *)one;
-+ (NPDecimalNumber *)notANumber;
++ (NPDecimalNumber)zero;
++ (NPDecimalNumber)one;
++ (NPDecimalNumber)notANumber;
 // 解析十进制字面量：可选符号、数字、单个小数点、可选 e 指数。
 // 非法输入返回 notANumber（ObjC -initWithString: 对齐）。
-+ (NPDecimalNumber *)decimalNumberWithString:(NPString *)str;
-+ (NPDecimalNumber *)decimalNumberWithInt:(int)value;
-+ (NPDecimalNumber *)decimalNumberWithLongLong:(long long)value;
++ (NPDecimalNumber)decimalNumberWithString:(NPString)str;
++ (NPDecimalNumber)decimalNumberWithInt:(int)value;
++ (NPDecimalNumber)decimalNumberWithLongLong:(long long)value;
 // 按十进制最短往返拼写转换（见诚实边界）。
-+ (NPDecimalNumber *)decimalNumberWithDouble:(double)value;
++ (NPDecimalNumber)decimalNumberWithDouble:(double)value;
 // 是否 not a number（含解析失败与溢出结果）。
 - (BOOL)isNotANumber;
 // 按数值相等比较（对齐 ObjC -isEqualToNumber:）；NaN 与任何值都不相等。
-- (BOOL)isEqualToNumber:(NPDecimalNumber *)other;
+- (BOOL)isEqualToNumber:(NPDecimalNumber)other;
 // 数值序：-1 / 0 / 1；任一为 NaN 时返回 0（无法定序，诚实边界）。
-- (int)compare:(NPDecimalNumber *)other;
-- (NPDecimalNumber *)decimalNumberByAdding:(NPDecimalNumber *)other;
-- (NPDecimalNumber *)decimalNumberBySubtracting:(NPDecimalNumber *)other;
-- (NPDecimalNumber *)decimalNumberByMultiplyingBy:(NPDecimalNumber *)other;
-- (NPDecimalNumber *)decimalNumberByDividingBy:(NPDecimalNumber *)other;
+- (int)compare:(NPDecimalNumber)other;
+- (NPDecimalNumber)decimalNumberByAdding:(NPDecimalNumber)other;
+- (NPDecimalNumber)decimalNumberBySubtracting:(NPDecimalNumber)other;
+- (NPDecimalNumber)decimalNumberByMultiplyingBy:(NPDecimalNumber)other;
+- (NPDecimalNumber)decimalNumberByDividingBy:(NPDecimalNumber)other;
 // 取负（-1 倍）。
-- (NPDecimalNumber *)decimalNumberByNegating;
+- (NPDecimalNumber)decimalNumberByNegating;
 // 非负整数幂（ObjC 的 NSUInteger 对应 size_t）：平方求幂，中间结果同按 38 位
 // 有效数字截断；x^0 = 1；底数为 NaN 时结果为 NaN（含 0 次幂——数学上不定；
 // ObjC 的 NSDecimal 遇 NaN 抛异常，这里按 NaN 传播）；溢出/下溢 → NaN +
 // `-hasOverflowed` 为真（不静默截断）。
-- (NPDecimalNumber *)decimalNumberByRaisingToPower:(size_t)power;
+- (NPDecimalNumber)decimalNumberByRaisingToPower:(size_t)power;
 - (BOOL)hasOverflowed;
 - (double)doubleValue;
 - (long long)longLongValue;
 // 规范十进制字符串：无指数、无多余前导/尾随零；负号前置；NaN 输出 "NaN"。
-- (NPString *)stringValue;
-- (NPString *)description;
+- (NPString)stringValue;
+- (NPString)description;
 @end
 
 #endif

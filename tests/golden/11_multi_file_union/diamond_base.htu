@@ -22,7 +22,7 @@
 {
     @public
     // 互引用指针，测试编译器在未完全解析 NPCraftPilot 时对指针大小和符号的计算
-    NPCraftPilot* currentPilot; 
+    NPCraftPilot currentPilot;
     int systemStatusId;
 }
 - (id)initWithId:(int)sid;
@@ -32,11 +32,11 @@
 @interface NPCraftPilot : NPObject
 {
     @public
-    NPShipSystem* boundSystem;
+    NPShipSystem boundSystem;
     const char* pilotName;
 }
 - (id)initWithName:(const char*)name;
-- (void)bindSystem:(NPShipSystem*)sys;
+- (void)bindSystem:(NPShipSystem)sys;
 @end
 
 @interface NPDiamondAbuser : NPObject <NPLeftProtocol, NPRightProtocol>

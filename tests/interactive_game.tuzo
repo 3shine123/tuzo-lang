@@ -168,11 +168,11 @@ int main(int argc, const char * argv[]) {
         }
 
         // 1. 初始化玩家 Hero
-        Hero *hero = [[Hero alloc] initWithName:inputBuffer hp:150 attack:20];
+        Hero hero = [[Hero alloc] initWithName:inputBuffer hp:150 attack:20];
         [hero setPotions:3]; // 赠送3瓶药水
 
         // 2. 初始化强敌 Boss
-        Dragon *boss = [[Dragon alloc] initWithName:"红莲劫火·萨卡" hp:200 attack:15];
+        Dragon boss = [[Dragon alloc] initWithName:"红莲劫火·萨卡" hp:200 attack:15];
         [boss setRage:0];
 
         printf("\n ⚔️ 宿命的对决即将开始！\n");

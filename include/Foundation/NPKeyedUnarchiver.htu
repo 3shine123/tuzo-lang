@@ -18,19 +18,19 @@
 //   重建。
 @interface NPKeyedUnarchiver : NPObject {
 @public
-    NPDictionary *_root;   // 解析出的键值树（nil = 解析失败）
+    NPDictionary _root;   // 解析出的键值树（nil = 解析失败）
 }
 // 解析归档字节为根对象树；失败返回 nil。
-+ (id)unarchiveObjectWithData:(NPData *)data;
++ (id)unarchiveObjectWithData:(NPData)data;
 // 以数据构造读取器；解析失败返回 nil。
-- (NPKeyedUnarchiver *)initForReadingWithData:(NPData *)data;
+- (NPKeyedUnarchiver)initForReadingWithData:(NPData)data;
 // 按键取值（NPString/NPNumber/NPArray/NPDictionary/NPNull 之一）；无键返回 nil。
-- (id)decodeObjectForKey:(NPString *)key;
-- (int)decodeIntForKey:(NPString *)key;
-- (double)decodeDoubleForKey:(NPString *)key;
-- (BOOL)decodeBoolForKey:(NPString *)key;
+- (id)decodeObjectForKey:(NPString)key;
+- (int)decodeIntForKey:(NPString)key;
+- (double)decodeDoubleForKey:(NPString)key;
+- (BOOL)decodeBoolForKey:(NPString)key;
 // 键是否存在（非 nil）。
-- (BOOL)containsValueForKey:(NPString *)key;
+- (BOOL)containsValueForKey:(NPString)key;
 @end
 
 #endif

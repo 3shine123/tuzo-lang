@@ -84,7 +84,7 @@ int main() {
     auto c = [[Counter alloc] initWithValue:9];
     if ([c value] != 9) fails |= 512;
     // generic specialization: the method keeps the type argument
-    auto gb = [[Box<NPString *> alloc] initWithItem:@"elem"];
+    auto gb = [[Box<NPString> alloc] initWithItem:@"elem"];
     auto ge = [gb item];
     if (strcmp([ge UTF8String], "elem") != 0) fails |= 1024;
 

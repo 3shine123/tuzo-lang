@@ -38,7 +38,7 @@ static u128 u128_mul10(u128 a, int *ovf) {
 }
 
 int main(void) {
-    ProbeBuf *b = [[ProbeBuf alloc] init];
+    ProbeBuf b = [[ProbeBuf alloc] init];
     [b fill];
     printf("array_ivar: len=%d sum=%d d39=%d\n", b->_len, [b sum], b->_d[39]);
 

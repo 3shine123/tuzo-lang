@@ -28,7 +28,7 @@
 @end
 
 int main() {
-    AO04A *a = [[AO04A alloc] init];
-    AO04B *b = [[AO04B alloc] init];
+    AO04A a = [[AO04A alloc] init];
+    AO04B b = [[AO04B alloc] init];
     return [a value] + [b value] - 7;
 }

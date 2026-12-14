@@ -291,7 +291,9 @@ pub fn has_operator_answer(name: &str, argument: &str) -> Option<&'static str> {
         "__has_attribute" => argument.trim() == "availability",
         "__has_builtin" => matches!(
             argument.trim(),
-            "__builtin_add_overflow" | "__builtin_sub_overflow" | "__builtin_mul_overflow"
+            "__builtin_add_overflow"
+                | "__builtin_sub_overflow"
+                | "__builtin_mul_overflow"
                 | "__builtin___memcpy_chk"
         ),
         "__has_feature" | "__has_extension" => {
@@ -450,18 +452,25 @@ pub fn expand_mapped(
     src: &str,
     table: &HashMap<String, MacroDef>,
 ) -> Result<(String, Vec<ExpandedLine>), String> {
-    expand_mapped_with_lines(src, table, &[])
+    expand_mapped_at_sites(src, table, &[])
 }
 
-pub fn expand_mapped_with_lines(
+pub struct PresumedLine<'a> {
+    pub number: u32,
+    pub file: &'a str,
+    /// Presumed line numbers at splice byte offsets within this logical line.
+    pub splices: &'a [(usize, u32)],
+}
+
+pub fn expand_mapped_at_sites(
     src: &str,
     table: &HashMap<String, MacroDef>,
-    source_lines: &[u32],
+    source_lines: &[PresumedLine<'_>],
 ) -> Result<(String, Vec<ExpandedLine>), String> {
     let src_lines: Vec<&str> = src.lines().collect();
     if table.is_empty()
         && !src.contains("__has_")
-        && (source_lines.is_empty() || !src.contains("__LINE__"))
+        && (source_lines.is_empty() || !(src.contains("__LINE__") || src.contains("__FILE__")))
     {
         let lines = (1..=src_lines.len() as u32)
             .map(|l| ExpandedLine {
@@ -475,11 +484,18 @@ pub fn expand_mapped_with_lines(
     let mut map: Vec<ExpandedLine> = Vec::new();
     let mut i = 0usize;
     while i < src_lines.len() {
-        let lines = if source_lines.is_empty() {
-            &[]
-        } else {
-            &source_lines[i..]
+        let mut sites = Vec::new();
+        let add_line = |sites: &mut Vec<_>, index: usize, offset: usize| {
+            if let Some(line) = source_lines.get(index) {
+                sites.push((offset, (line.number, line.file)));
+                sites.extend(
+                    line.splices
+                        .iter()
+                        .map(|&(byte, number)| (offset + byte, (number, line.file))),
+                );
+            }
         };
+        add_line(&mut sites, i, 0);
         let start = i + 1; // 1-based line the invocation starts on
         let mut buf = src_lines[i].to_string();
         // Did the scan pull in further source lines (a call split over lines)?
@@ -499,6 +515,7 @@ pub fn expand_mapped_with_lines(
             }
             i += 1;
             buf.push('\n');
+            add_line(&mut sites, i, buf.len());
             buf.push_str(next);
             joined = true;
         }
@@ -506,7 +523,12 @@ pub fn expand_mapped_with_lines(
         // in the next line and rescans from the start of the call, until it
         // closes or the input runs out.
         let (expanded, segs) = loop {
-            match expand_line(&buf, table, &mut HashSet::new(), lines) {
+            match expand_line(
+                &buf,
+                table,
+                &mut HashSet::new(),
+                ExpansionSites::Bytes(&sites, 0),
+            ) {
                 Ok(Scan::Text { text, segs }) => break (text, segs),
                 Ok(Scan::Unclosed) => {
                     i += 1;
@@ -518,6 +540,7 @@ pub fn expand_mapped_with_lines(
                         ));
                     }
                     buf.push('\n');
+                    add_line(&mut sites, i, buf.len());
                     buf.push_str(src_lines[i]);
                     joined = true;
                 }
@@ -565,6 +588,31 @@ pub fn expand_mapped_with_lines(
     Ok((out, map))
 }
 
+fn quote_filename(file: &str) -> String {
+    use std::fmt::Write as _;
+
+    let mut literal = String::with_capacity(file.len() + 2);
+    literal.push('"');
+    let mut previous = '\0';
+    for ch in file.chars() {
+        match ch {
+            '"' | '\\' => {
+                literal.push('\\');
+                literal.push(ch);
+            }
+            '?' if previous == '?' => literal.push_str("\\?"),
+            '\n' => literal.push_str("\\n"),
+            '\r' => literal.push_str("\\r"),
+            '\t' => literal.push_str("\\t"),
+            ch if ch.is_ascii_control() => write!(literal, "\\{:03o}", ch as u32).unwrap(),
+            ch => literal.push(ch),
+        }
+        previous = ch;
+    }
+    literal.push('"');
+    literal
+}
+
 /// ASCII identifier bytes only: macro names are C identifiers, so any
 /// non-ASCII byte (UTF-8 continuation/lead bytes of comments or string text)
 /// must be passed through verbatim — never treated as identifier material.
@@ -586,12 +634,31 @@ enum Scan {
     Unclosed,
 }
 
-fn source_lines_at<'a>(source_lines: &'a [u32], prefix: &str) -> &'a [u32] {
-    if source_lines.is_empty() {
-        return source_lines;
+type PresumedLocation<'a> = (u32, &'a str);
+
+#[derive(Clone, Copy)]
+enum ExpansionSites<'a> {
+    Bytes(&'a [(usize, PresumedLocation<'a>)], usize),
+    Fixed(Option<PresumedLocation<'a>>),
+}
+
+impl<'a> ExpansionSites<'a> {
+    fn shifted(self, offset: usize) -> Self {
+        match self {
+            Self::Bytes(points, base) => Self::Bytes(points, base + offset),
+            Self::Fixed(_) => self,
+        }
     }
-    let offset = prefix.bytes().filter(|&byte| byte == b'\n').count();
-    &source_lines[offset.min(source_lines.len() - 1)..]
+
+    fn at(self, offset: usize) -> Option<PresumedLocation<'a>> {
+        match self.shifted(offset) {
+            Self::Bytes(points, byte) => points
+                .partition_point(|&(start, _)| start <= byte)
+                .checked_sub(1)
+                .map(|index| points[index].1),
+            Self::Fixed(line) => line,
+        }
+    }
 }
 
 /// Scan one line, expanding macros. `active` is the hide set: macro names in
@@ -600,7 +667,7 @@ fn expand_line(
     line: &str,
     table: &HashMap<String, MacroDef>,
     active: &mut HashSet<String>,
-    source_lines: &[u32],
+    source_lines: ExpansionSites<'_>,
 ) -> Result<Scan, String> {
     let bytes = line.as_bytes();
     let mut out = String::with_capacity(line.len());
@@ -674,12 +741,19 @@ fn expand_line(
                 }
             }
             match table.get(name) {
-                None if name == "__LINE__" && !source_lines.is_empty() => {
-                    // Clang PPMacroExpansion.cpp, ExpandBuiltinMacro: use the expansion-site line.
-                    let number = source_lines_at(source_lines, &line[..start])[0];
-                    push_invocation(&mut out, &mut segs, &number.to_string(), start as u32 + 1);
+                None => {
+                    // Clang clang/lib/Lex/PPMacroExpansion.cpp, ExpandBuiltinMacro: use the presumed expansion site.
+                    let replacement = match name {
+                        "__LINE__" => source_lines.at(start).map(|(number, _)| number.to_string()),
+                        "__FILE__" => source_lines.at(start).map(|(_, file)| quote_filename(file)),
+                        _ => None,
+                    };
+                    if let Some(text) = replacement {
+                        push_invocation(&mut out, &mut segs, &text, start as u32 + 1);
+                    } else {
+                        push_verbatim(&mut out, &mut segs, name, start as u32 + 1);
+                    }
                 }
-                None => push_verbatim(&mut out, &mut segs, name, start as u32 + 1),
                 // frozen: a name in the hide set stays verbatim source text
                 Some(_) if active.contains(name) => {
                     push_verbatim(&mut out, &mut segs, name, start as u32 + 1)
@@ -690,9 +764,8 @@ fn expand_line(
                             // Object-like: expand body, then rescan it (the body
                             // may itself reference other macros).
                             active.insert(name.to_string());
-                            let site = source_lines_at(source_lines, &line[..start]);
-                            let body =
-                                expand_line(&def.body, table, active, &site[..site.len().min(1)])?;
+                            let site = ExpansionSites::Fixed(source_lines.at(start));
+                            let body = expand_line(&def.body, table, active, site)?;
                             active.remove(name);
                             match body {
                                 // The body is expansion output: its bytes name
@@ -749,7 +822,7 @@ fn expand_line(
                             // rescan of the substituted body freezes `name`.
                             let mut expanded_args: Vec<String> = Vec::with_capacity(args.len());
                             for &(argument, offset) in &args {
-                                let site = source_lines_at(source_lines, &line[..offset]);
+                                let site = source_lines.shifted(offset);
                                 match expand_line(argument, table, active, site)? {
                                     // Argument runs are re-scanned inside the
                                     // body, so the caller records one run for
@@ -759,7 +832,7 @@ fn expand_line(
                                 }
                             }
                             active.insert(name.to_string());
-                            let site = source_lines_at(source_lines, &line[..end - 1]);
+                            let site = ExpansionSites::Fixed(source_lines.at(end - 1));
                             let raw_args: Vec<_> = args.iter().map(|&(text, _)| text).collect();
                             let body = expand_function_like(
                                 def,
@@ -767,7 +840,7 @@ fn expand_line(
                                 &expanded_args,
                                 table,
                                 active,
-                                &site[..site.len().min(1)],
+                                site,
                             )?;
                             active.remove(name);
                             match body {
@@ -884,7 +957,7 @@ fn rescan_tail_call(
     mut from: usize,
     table: &HashMap<String, MacroDef>,
     active: &mut HashSet<String>,
-    source_lines: &[u32],
+    source_lines: ExpansionSites<'_>,
 ) -> Result<TailScan, String> {
     let bytes = line.as_bytes();
     let mut expanded = false;
@@ -934,23 +1007,16 @@ fn rescan_tail_call(
         }
         let mut expanded_args: Vec<String> = Vec::with_capacity(args.len());
         for &(argument, offset) in &args {
-            let site = source_lines_at(source_lines, &line[..offset]);
+            let site = source_lines.shifted(offset);
             match expand_line(argument, table, active, site)? {
                 Scan::Text { text, .. } => expanded_args.push(text),
                 Scan::Unclosed => return Ok(TailScan::Unclosed),
             }
         }
         active.insert(tail.to_string());
-        let site = source_lines_at(source_lines, &line[..end_of_call - 1]);
+        let site = ExpansionSites::Fixed(source_lines.at(end_of_call - 1));
         let raw_args: Vec<_> = args.iter().map(|&(text, _)| text).collect();
-        let body = expand_function_like(
-            &def,
-            &raw_args,
-            &expanded_args,
-            table,
-            active,
-            &site[..site.len().min(1)],
-        )?;
+        let body = expand_function_like(&def, &raw_args, &expanded_args, table, active, site)?;
         active.remove(tail);
         let call_text = match body {
             Scan::Text { text, .. } => text,
@@ -974,7 +1040,7 @@ fn expand_function_like(
     expanded_args: &[String],
     table: &HashMap<String, MacroDef>,
     active: &mut HashSet<String>,
-    source_lines: &[u32],
+    source_lines: ExpansionSites<'_>,
 ) -> Result<Scan, String> {
     let params = def.params.as_deref().unwrap_or(&[]);
     let n_named = params.len();
@@ -1762,8 +1828,12 @@ mod tests {
             })
             .collect();
         let source = "__LINE__\nAT_LINE(\n)\nPASS(\n__LINE__\n)\nRAW(__LINE__)\n";
-        let lines = [20, 22, 23, 30, 31, 32, 40];
-        let (expanded, _) = expand_mapped_with_lines(source, &macros, &lines).unwrap();
+        let lines = [20, 22, 23, 30, 31, 32, 40].map(|number| PresumedLine {
+            number,
+            file: "test.c",
+            splices: &[],
+        });
+        let (expanded, _) = expand_mapped_at_sites(source, &macros, &lines).unwrap();
         assert_eq!(expanded, "20\n23\n31\n\"__LINE__\"\n");
     }
 

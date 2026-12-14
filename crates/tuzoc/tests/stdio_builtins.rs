@@ -97,10 +97,10 @@ fn object_conversions_use_the_compile_time_description() {
 - (const char *)UTF8String;
 @end
 @interface Foo : NPObject
-- (NPString *)description;
+- (NPString)description;
 @end
 int main(void) {{
-    Foo *f = 0;
+    Foo f = 0;
     NPPrintln(@\"%? / %@\", f, f);
     return 0;
 }}
@@ -112,6 +112,7 @@ int main(void) {{
     // test binary already transpiled once.
     let output = dir.join("stdio_obj.c");
     let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .arg("-rewrite-tuzo")
         .arg(&input)
         .arg("-o")
@@ -155,6 +156,7 @@ fn formats_round_trip_through_real_stdin_and_stdout() {
     )
     .unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(["-pipeline", "legacy", "run"])
         .arg(&input)
         .stdin(Stdio::piped())
@@ -190,8 +192,8 @@ fn dynamic_npstring_formats_round_trip() {
         r#"
 #import <Foundation/Foundation.htu>
 int main(void) {
-    NPString *input = @"%d";
-    NPString *output = @"dynamic=%d";
+    NPString input = @"%d";
+    NPString output = @"dynamic=%d";
     int n = 0;
     if (NPInput(input, &n) != 1) return 1;
     NPPrintln(output, n);
@@ -202,6 +204,7 @@ int main(void) {
     )
     .unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(["-pipeline", "legacy", "run"])
         .arg(&input)
         .stdin(Stdio::piped())
@@ -260,7 +263,7 @@ fn unprintable_and_unscannable_targets_are_rejected() {
             "requires an NPString * format",
         ),
         (
-            "int main(void) { NPString **p = 0; NPPrint(p); return 0; }",
+            "int main(void) { NPString *p = 0; NPPrint(p); return 0; }",
             "requires an NPString * format",
         ),
     ];
@@ -307,6 +310,7 @@ int main(void) {{
     // A separate process: codegen's method metadata is a OnceLock.
     let output = dir.join("stdio_bin.c");
     let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .arg("-rewrite-tuzo")
         .arg(&input)
         .arg("-o")
@@ -351,6 +355,7 @@ fn binary_output_matches_c23_formatting() {
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(["-pipeline", "legacy", "run"])
         .arg(&input)
         .output()
@@ -404,6 +409,7 @@ int main(void) {{
     // A separate process: codegen's method metadata is a OnceLock.
     let output = dir.join("stdio_auto.c");
     let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .arg("-rewrite-tuzo")
         .arg(&input)
         .arg("-o")
@@ -452,6 +458,7 @@ int main(void) {
     fs::write(&input, src).unwrap();
     let output = dir.join("stdio_q.c");
     let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .arg("-rewrite-tuzo")
         .arg(&input)
         .arg("-o")

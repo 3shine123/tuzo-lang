@@ -23,7 +23,7 @@
 
 int main() {
     @autoreleasepool {
-        Player *p = [[Player alloc] initWithScore:99];
+        Player p = [[Player alloc] initWithScore:99];
         printf("[using_basic] Player score: %d\n", p->score);
         [p release];
     }

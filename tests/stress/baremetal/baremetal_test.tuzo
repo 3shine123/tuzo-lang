@@ -38,14 +38,14 @@ struct Ops {
 static int g_hits = 0;          // static global
 static int bump(void) { return ++g_hits; }   // static function
 
-// value-compare: struct == / != (checker desugars to tuzo_struct_eq_*)
+// value-compare: struct== / != (checker desugars to tuzo_struct_eq_*)
 static void check_struct_eq(void) {
-    // Point == first: eq functions emit in discovery order, and Ops's eq
+    // Point== first: eq functions emit in discovery order, and Ops's eq
     // calls Point's — so Point's must be discovered before Ops's.
     struct Point p1; p1.x = 1; p1.y = 2;   // tag form: typedef-name vars
     struct Point p2; p2.x = 1; p2.y = 2;   // don't get the == rewrite
     struct Point *pp = &p1;
-    if (p1 == p2)    kputs("[C3] Point ==  OK\n");
+    if (p1 == p2)    kputs("[C3] Point==  OK\n");
     else             kputs("[C3] Point ==  FAIL\n");
     if (pp == &p1)   kputs("[C4] ptr == &obj OK (pointer semantics kept)\n");
     else             kputs("[C4] ptr == FAIL\n");
@@ -171,7 +171,7 @@ static unsigned loopsum(int n) {
     - (int)  addTo:(int)v times:(int)k;           // multi-part instance method
     - (async int) sumAsync:(int)v;             // async modifier (part of the signature)
     + (async void) awaitMake;                  // async entries: await lives here,
-    + (async void) awaitSum:(Metal::Widget *)ww;   // never in main (canonical pattern)
+    + (async void) awaitSum:(Metal::Widget)ww;   // never in main (canonical pattern)
     - (id)   retain;
     - (void) release;
     - (id)   autorelease;
@@ -202,7 +202,7 @@ static unsigned loopsum(int n) {
         kputdec(awaited);
         kputs("\n");
     }
-    + (async void) awaitSum:(Metal::Widget *)ww {
+    + (async void) awaitSum:(Metal::Widget)ww {
         int av = await [ww sumAsync:5];
         kputs("[R8] async marker sum=");
         kputdec(av);
@@ -213,7 +213,7 @@ static unsigned loopsum(int n) {
     - (id)   autorelease { return tuzo_autorelease(self); }
     - (void) dealloc     { }
     - (BOOL) isKindOfClass:(Class)cls { return tuzo_isKindOfClass(self, cls); }
-    - (BOOL) isEqual:(id)object { return self == object; }
+    - (BOOL) isEqual:(id)object { return self== object; }
     @end
 
     // ── inheritance + super + method override ──
@@ -307,27 +307,27 @@ static unsigned loopsum(int n) {
 @end
 
 // C function that RECEIVES a tuzo object and sends messages to it
-static int poke_tag(Metal::Widget *w) { return [w tag]; }
+static int poke_tag(Metal::Widget w) { return [w tag]; }
 static int poke_id_proto(id<Metal::Tagged> t) { return [t tag]; }   // id<P> receiver
 
 // ── throws 声明标注（编译期对账；freestanding 同样生效，零运行时开销） ──
 
-static void rethrow_err(Metal::Err *e) throws(Metal::Err *) {
+static void rethrow_err(Metal::Err e) throws(Metal::Err) {
     @throw e;                            // typed：抛出类型与声明一致
 }
 
-static void bare_rethrow_err(Metal::Err *e) throws {
+static void bare_rethrow_err(Metal::Err e) throws {
     @throw e;                            // bare：只声明"会抛"
 }
 
 // 未标注 + 本地 @try 捕获（不逃逸）→ checker 放行
-static int local_catch(int n, Metal::Err *e) {
+static int local_catch(int n, Metal::Err e) {
     @try {
         if (n < 0) {
             @throw e;
         }
         return n * 3;
-    } @catch (Metal::Err *caught) {
+    } @catch (Metal::Err caught) {
         return -1;
     }
 }
@@ -368,12 +368,12 @@ static void pattern_scalar(int pv) {
 //    arm ordering: most specific first) ──
 static void pattern_obj(id obj) {
     switch (obj) {
-        case Dog *d:
+        case Dog d:
             kputs("[P2] dog arm speak=");
             kputdec([d speak]);
             kputs("\n");
             break;
-        case Animal *a:
+        case Animal a:
             kputs("[P2] animal arm speak=");
             kputdec([a speak]);
             kputs("\n");
@@ -401,7 +401,7 @@ static const char *mode_name2(enum Mode m) {
 
 // ── @synchronized: cleanup unlock covers the early return; an immediate
 //    second call must relock without spinning forever ──
-static int sync_early(Metal::Widget *w) {
+static int sync_early(Metal::Widget w) {
     @synchronized (w) {
         return 7;
     }
@@ -424,18 +424,18 @@ int main() {
     kputs("\n");
 
     // ── 3. ARC objects: alloc/init chain, ivars, methods ──
-    Metal::Widget *w = [[Metal::Widget alloc] initWithUid:7 weight:30];
+    Metal::Widget w = [[Metal::Widget alloc] initWithUid:7 weight:30];
     kputs("[N2] tag=");   kputdec([w tag]);
     kputs(" weight=");    kputdec([w weight]);
     kputs(" addTo:10 times:3="); kputdec([w addTo:10 times:3]);
     kputs("\n");
     [w setWeight:99];
     kputs("[N3] setWeight→"); kputdec([w weight]);
-    kputs(" uid(arrow public)="); kputdec(w->uid);
+    kputs(" uid(arrow public)="); kputdec(w-> uid);
     kputs("\n");
 
     // ── 4. inheritance + super ──
-    Metal::TurboWidget *tw = [[Metal::TurboWidget alloc] init];
+    Metal::TurboWidget tw = [[Metal::TurboWidget alloc] init];
     [tw setBoost:1000];
     [tw setWeight:5];
     kputs("[N4] TurboWidget tag(super+boost)=");
@@ -447,7 +447,7 @@ int main() {
     kputs("\n");
 
     // ── 6. for-in over a CUSTOM collection (desugar → count/objectAtIndex:) ──
-    Metal::Array *arr = [[Metal::Array alloc] init];
+    Metal::Array arr = [[Metal::Array alloc] init];
     [arr add:w];
     [arr add:tw];
     kputs("[N6] for-in custom:");
@@ -458,19 +458,19 @@ int main() {
     kputs("\n");
 
     // ── 7. typed @catch chain + @finally ──
-    Metal::Err *e = [[Metal::Err alloc] init];
+    Metal::Err e = [[Metal::Err alloc] init];
     [e setCode:42];
     @try {
         bump();
         @throw e;
         kputs("[N7] unreachable\n");
     }
-    @catch (Metal::Err *err) {
+    @catch (Metal::Err err) {
         kputs("[N7] caught Err code=");
         kputdec([err errorCode]);
         kputs("\n");
     }
-    @catch (Metal::OtherErr *oe) {
+    @catch (Metal::OtherErr oe) {
         kputs("[N7] wrong handler!\n");
     }
     @finally {
@@ -484,10 +484,10 @@ int main() {
     kputdec(local_catch(-7, e));
     kputs(" (expect 21/-1)\n");
     @try {
-        rethrow_err(e);                    // typed throws(Metal::Err *)
+        rethrow_err(e);                    // typed throws(Metal::Err)
         kputs("[N7b] unreachable\n");
     }
-    @catch (Metal::Err *err2) {
+    @catch (Metal::Err err2) {
         kputs("[N7b] typed rethrow caught code=");
         kputdec([err2 errorCode]);
         kputs("\n");
@@ -495,7 +495,7 @@ int main() {
     @try {
         bare_rethrow_err(e);               // bare throws
     }
-    @catch (Metal::Err *err3) {
+    @catch (Metal::Err err3) {
         kputs("[N7b] bare rethrow caught\n");
     }
 
@@ -521,7 +521,7 @@ int main() {
 
     // ── 10. generic Box<int *> ──
     int stored = 555;
-    Box<int *> *box = [[Box<int *> alloc] init];   // explicit specialized receiver
+    Box<int *> box = [[Box<int *> alloc] init];   // explicit specialized receiver
     [box set:&stored];
     kputs("[N10] box value=");
     kputdec(*(int *)[box value]);          // cast: generic dispatch returns id
@@ -570,7 +570,7 @@ skip_hit:
     kputs("\n");
 
     @noarc {
-        Metal::Widget *m = [[Metal::Widget alloc] init];
+        Metal::Widget m = [[Metal::Widget alloc] init];
         [m retain];
         kputs("[M2] noarc manual rc="); kputdec((int)m->uid * 0 + 1); kputs(" (alive)\n");
         [m release];
@@ -583,7 +583,7 @@ skip_hit:
         // private object fully inside @noarc (the documented pattern —
         // never mix manual ownership with an outer ARC-managed local).
         @noarc {
-            Metal::Widget *tmp = [[Metal::Widget alloc] init];
+            Metal::Widget tmp = [[Metal::Widget alloc] init];
             [tmp autorelease];
             kputs("[M3] autoreleased obj in pool\n");
         }
@@ -591,7 +591,7 @@ skip_hit:
     kputs("[M3] pool popped\n");
 
     // ── 14. nil messaging + forward-declared class + respondsToSelector ──
-    Metal::Ghost *ghost = (Metal::Ghost *)0;
+    Metal::Ghost ghost = (Metal::Ghost)0;
     int dead = [ghost tag];              // nil guard → 0
     kputs("[N8b] msg to nil →"); kputdec(dead); kputs("\n");
     // respondsToSelector: is a compiler pseudo-method (no slot, no declaration)
@@ -633,7 +633,7 @@ skip_hit:
     if ([w isEqual:w]) kputs("[R3] isEqual self OK\n");
     else               kputs("[R3] isEqual FAIL\n");
 
-    __weak Metal::Widget *wweak = w;
+    __weak Metal::Widget wweak = w;
     if (wweak) kputs("[R4] __weak alias OK\n");
     else       kputs("[R4] __weak FAIL\n");
 
@@ -683,9 +683,9 @@ skip_hit:
     pattern_scalar(999);
 
     // switch pattern: object type-bind arms + arm ordering
-    Animal *pet = [[Animal alloc] init];
+    Animal pet = [[Animal alloc] init];
     [pet setVoice:5];
-    Dog *rex = [[Dog alloc] init];
+    Dog rex = [[Dog alloc] init];
     [rex setVoice:11];
     pattern_obj(rex);                  // dog arm (most specific first)
     pattern_obj(pet);                  // animal arm
@@ -693,7 +693,7 @@ skip_hit:
 
     // typed for-in with a specific element type (collection alias uses id)
     kputs("[N12] for-in typed:");
-    for (Metal::Widget *item in arr) {
+    for (Metal::Widget item in arr) {
         kputdec([item tag]);
         kputs(" ");
     }
@@ -706,13 +706,13 @@ skip_hit:
     kputs(" (relock survived)\n");
 
     // typed @catch through the PARENT chain (__tuzo_eh_isa / isKindOf)
-    Metal::SubErr *se = [[Metal::SubErr alloc] init];
+    Metal::SubErr se = [[Metal::SubErr alloc] init];
     [se setCode:99];
     @try {
         @throw se;
         kputs("[N13] unreachable\n");
     }
-    @catch (Metal::Err *err4) {
+    @catch (Metal::Err err4) {
         kputs("[N13] parent catch code=");
         kputdec([err4 errorCode]);
         kputs("\n");
@@ -720,17 +720,17 @@ skip_hit:
 
     // async signature modifier + await chain — v1 rule 3: blockOn: bridge.
     // The widget is rebuilt inside the block (block thunks capture params +
-    // self only until the stage-3 spawn work): same uid=7/weight=30 state,
+    // self only until the stage-3 spawn work): same uid = 7/weight = 30 state,
     // so the printed sum is unchanged.
     [NPTask blockOn:async ^ void {
-        Metal::Widget *wsum = [[Metal::Widget alloc] initWithUid:7 weight:30];
+        Metal::Widget wsum = [[Metal::Widget alloc] initWithUid:7 weight:30];
         await [Metal::Widget awaitSum:wsum];
     }];
 
     // __weak ASSIGN re-registration + zeroing when the object dies
     @noarc {
-        Metal::Widget *src = [[Metal::Widget alloc] init];
-        __weak Metal::Widget *wz;
+        Metal::Widget src = [[Metal::Widget alloc] init];
+        __weak Metal::Widget wz;
         wz = src;                      // assign path registers the weak slot
         if (wz) kputs("[R6] weak assign alias OK\n");
         else    kputs("[R6] weak assign FAIL\n");

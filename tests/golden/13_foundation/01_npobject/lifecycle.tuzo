@@ -24,8 +24,8 @@
 
 int main() {
     @autoreleasepool {
-        Counter *c = [[Counter alloc] init];
-        printf("init: %d\n", c->count);
+        Counter c = [[Counter alloc] init];
+        printf("init: %d\n", c-> count);
         int v1 = [c increment];
         int v2 = [c increment];
         printf("after 2 increments: %d\n", v2);

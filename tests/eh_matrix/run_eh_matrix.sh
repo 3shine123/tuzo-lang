@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # tests/eh_matrix/run_eh_matrix.sh — EH backend acceptance matrix.
 #
 # WHY THIS EXISTS

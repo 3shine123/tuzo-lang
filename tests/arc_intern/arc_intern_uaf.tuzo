@@ -14,7 +14,7 @@
 
 @interface Holder : NPObject {
 @public
-    NPString *_s;
+    NPString _s;
 }
 @end
 
@@ -24,10 +24,10 @@
 int main() {
     @autoreleasepool {
         {
-            Holder *h = [[Holder alloc] init];
+            Holder h = [[Holder alloc] init];
             h->_s = @"first";   /* direct ivar assign: no retain */
         }                       /* ARC scope exit releases h -> dealloc releases _s */
-        NPString *k = @"second"; /* intern lookup strcmp()s the (now alive) "first" */
+        NPString k = @"second"; /* intern lookup strcmp()s the (now alive) "first" */
         printf("k=%s\n", [k UTF8String]);
     }
     return 0;

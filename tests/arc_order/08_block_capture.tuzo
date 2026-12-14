@@ -17,7 +17,7 @@
 @end
 
 int ao08_run(void) {
-    AO08Holder *h = [[AO08Holder alloc] init];
+    AO08Holder h = [[AO08Holder alloc] init];
     // NOTE: `^int()` (empty parameter list), not `^int(void)` — the latter is
     // a separate pre-existing parser bug (it emits a parameter literally named
     // `void`). Unrelated to ARC ordering.

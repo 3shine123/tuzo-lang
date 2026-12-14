@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # tests/stress/interop/build.sh
 # Three-way interop: Tuzo (lib.tuzo → lib.c + bridge lib.h) + plain C
 # (caller.c, helper.c) + ARM64 assembly (asm_lib.s) + tuzo runtime.c,

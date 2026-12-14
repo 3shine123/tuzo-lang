@@ -5,7 +5,7 @@
 
 @implementation NPURL
 
-- (id)initWithString:(NPString *)str {
+- (id)initWithString:(NPString)str {
     self = [super init];
     if (self) {
         _scheme = NULL;
@@ -152,29 +152,29 @@
     [super dealloc];
 }
 
-+ (NPURL *)URLWithString:(NPString *)str {
++ (NPURL)URLWithString:(NPString)str {
     return [[self alloc] initWithString:str];
 }
 
-- (NPString *)scheme { return _scheme; }
-- (NPString *)host { return _host; }
+- (NPString)scheme { return _scheme; }
+- (NPString)host { return _host; }
 
-- (NPNumber *)port {
+- (NPNumber)port {
     if (!_port) return NULL;
     // 数字拼写 → NPNumber（ObjC 的 port 返回 NSNumber 对齐）。
     return [NPNumber numberWithLongLong:atoll([_port UTF8String])];
 }
 
-- (NPString *)path { return _path; }
-- (NPString *)query { return _query; }
-- (NPString *)fragment { return _fragment; }
+- (NPString)path { return _path; }
+- (NPString)query { return _query; }
+- (NPString)fragment { return _fragment; }
 
-- (NPString *)absoluteString {
+- (NPString)absoluteString {
     // 规范拼装：scheme://host[:port]path[?query][#fragment]
     // NPString 追加风格（NPArray description 同款）——snprintf 指针算术
     // 在生成 C 里不可靠，不复用。字面量一律走 *UTF8String: 变体——
     // appendString: 收 NPString *，塞 C 字面量运行期就崩。
-    NPString *out = [_scheme stringByAppendingUTF8String:"://"];
+    NPString out = [_scheme stringByAppendingUTF8String:"://"];
     // IPv6 字面量的 host 裸存（不带方括号），重建时必须补回方括号，
     // 否则 "http://::1/x" 这种形态会被下一次解析判成非法。
     if (_host && strchr([_host UTF8String], ':')) {

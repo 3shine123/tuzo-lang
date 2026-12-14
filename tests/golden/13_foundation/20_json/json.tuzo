@@ -15,7 +15,7 @@
 #include <string.h>
 
 static int s_eq(id v, const char *c) {
-    return v && [v isKindOfClass:[NPString class]] && strcmp([(NPString *)v UTF8String], c) == 0;
+    return v && [v isKindOfClass:[NPString class]] && strcmp([(NPString)v UTF8String], c) == 0;
 }
 
 int main(void) {
@@ -26,11 +26,11 @@ int main(void) {
     id n4 = [NPJSONSerialization JSONObjectWithString:[NPString stringWithUTF8String:"false"]];
     id n5 = [NPJSONSerialization JSONObjectWithString:[NPString stringWithUTF8String:"null"]];
     id n6 = [NPJSONSerialization JSONObjectWithString:[NPString stringWithUTF8String:"\"hi\""]];
-    NPNull *nn = n5;
-    int a1 = [n1 isKindOfClass:[NPNumber class]] && [(NPNumber *)n1 longLongValue] == 42
-        && [(NPNumber *)n2 doubleValue] > -3.51 && [(NPNumber *)n2 doubleValue] < -3.49
-        && [n3 isKindOfClass:[NPNumber class]] && [(NPNumber *)n3 boolValue] == 1
-        && [(NPNumber *)n4 boolValue] == 0
+    NPNull nn = n5;
+    int a1 = [n1 isKindOfClass:[NPNumber class]] && [(NPNumber)n1 longLongValue] == 42
+        && [(NPNumber)n2 doubleValue]> -3.51 && [(NPNumber)n2 doubleValue] < -3.49
+        && [n3 isKindOfClass:[NPNumber class]] && [(NPNumber)n3 boolValue] == 1
+        && [(NPNumber)n4 boolValue] == 0
         && n5 != NULL && [nn isKindOfClass:[NPNull class]]
         && s_eq(n6, "hi");
     printf("A1 %s\n", a1 ? "ok" : "FAIL");
@@ -38,11 +38,11 @@ int main(void) {
     /* A2 容器 */
     id arr = [NPJSONSerialization JSONObjectWithString:[NPString stringWithUTF8String:"[1,2,3]"]];
     id obj = [NPJSONSerialization JSONObjectWithString:[NPString stringWithUTF8String:"{\"a\":1,\"b\":[true,null]}"]];
-    int a2 = [arr isKindOfClass:[NPArray class]] && [(NPArray *)arr count] == 3
-        && [[(NPArray *)arr objectAtIndex:2] longLongValue] == 3
-        && [obj isKindOfClass:[NPDictionary class]] && [(NPDictionary *)obj count] == 2
+    int a2 = [arr isKindOfClass:[NPArray class]] && [(NPArray)arr count] == 3
+        && [[(NPArray)arr objectAtIndex:2] longLongValue] == 3
+        && [obj isKindOfClass:[NPDictionary class]] && [(NPDictionary)obj count] == 2
         && [[obj objectForKey:[NPString stringWithUTF8String:"a"]] longLongValue] == 1;
-    NPArray *bArr = [obj objectForKey:[NPString stringWithUTF8String:"b"]];
+    NPArray bArr = [obj objectForKey:[NPString stringWithUTF8String:"b"]];
     a2 = a2 && [bArr isKindOfClass:[NPArray class]] && [bArr count] == 2
         && [[bArr objectAtIndex:0] boolValue] == 1
         && [bArr objectAtIndex:1] != NULL
@@ -65,29 +65,29 @@ int main(void) {
     printf("A4 %s\n", a4 ? "ok" : "FAIL");
 
     /* A5 序列化 */
-    NPMutableDictionary *d = [NPMutableDictionary dictionary];
+    NPMutableDictionary d = [NPMutableDictionary dictionary];
     [d setObject:[NPNumber numberWithInt:1] forKey:[NPString stringWithUTF8String:"n"]];
     [d setObject:[NPNumber numberWithBool:1] forKey:[NPString stringWithUTF8String:"flag"]];
     [d setObject:[NPString stringWithUTF8String:"he\"llo\n"] forKey:[NPString stringWithUTF8String:"s"]];
-    NPMutableArray *inner = [NPMutableArray array];
+    NPMutableArray inner = [NPMutableArray array];
     [inner addObject:[NPNull null]];
     [inner addObject:[NPNumber numberWithDouble:2.5]];
     [d setObject:inner forKey:[NPString stringWithUTF8String:"arr"]];
-    NPString *out = [NPJSONSerialization stringWithJSONObject:d];
+    NPString out = [NPJSONSerialization stringWithJSONObject:d];
     /* 键按插入序：n, flag, s, arr */
     int a5 = out && strcmp([out UTF8String],
         "{\"n\":1,\"flag\":true,\"s\":\"he\\\"llo\\n\",\"arr\":[null,2.5]}") == 0;
     printf("A5 %s\n", a5 ? "ok" : "FAIL");
 
     /* A6 往返 */
-    NPString *src6 = [NPString stringWithUTF8String:"{\"k\":[1,-2.5,true,null,\"x\\ny\",{\"z\":9}]}"];
+    NPString src6 = [NPString stringWithUTF8String:"{\"k\":[1,-2.5,true,null,\"x\\ny\",{\"z\":9}]}"];
     id p1 = [NPJSONSerialization JSONObjectWithString:src6];
-    NPString *ser = [NPJSONSerialization stringWithJSONObject:p1];
+    NPString ser = [NPJSONSerialization stringWithJSONObject:p1];
     id p2 = ser ? [NPJSONSerialization JSONObjectWithString:ser] : NULL;
     int a6 = p1 && ser && p2
         && [p2 isKindOfClass:[NPDictionary class]]
         && [[p2 objectForKey:[NPString stringWithUTF8String:"k"]] count] == 6;
-    NPArray *k6 = [p2 objectForKey:[NPString stringWithUTF8String:"k"]];
+    NPArray k6 = [p2 objectForKey:[NPString stringWithUTF8String:"k"]];
     a6 = a6 && [[k6 objectAtIndex:0] longLongValue] == 1
         && [[k6 objectAtIndex:1] doubleValue] < -2.49 && [[k6 objectAtIndex:1] doubleValue] > -2.51
         && [[k6 objectAtIndex:2] boolValue] == 1
@@ -97,11 +97,11 @@ int main(void) {
     printf("A6 %s\n", a6 ? "ok" : "FAIL");
 
     /* A7 深度上限 + data 入口 */
-    NPMutableString *deep = [NPMutableString stringWithUTF8String:""];
+    NPMutableString deep = [NPMutableString stringWithUTF8String:""];
     for (int i = 0; i < 70; i++) { [deep appendUTF8String:"["]; }
     for (int i = 0; i < 70; i++) { [deep appendUTF8String:"]"]; }
     int a7 = [NPJSONSerialization JSONObjectWithString:deep] == NULL;
-    NPData *data = [NPData dataWithBytes:"{\"via\":\"data\"}" length:14];  /* 14 字节：含收尾 } */
+    NPData data = [NPData dataWithBytes:"{\"via\":\"data\"}" length:14];  /* 14 字节：含收尾 } */
     id viaData = [NPJSONSerialization JSONObjectWithData:data];
     a7 = a7 && viaData && s_eq([viaData objectForKey:[NPString stringWithUTF8String:"via"]], "data");
     printf("A7 %s\n", a7 ? "ok" : "FAIL");

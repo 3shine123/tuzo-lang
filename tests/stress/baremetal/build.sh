@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # tests/stress/baremetal/build.sh
 # Full-syntax freestanding stress: transpile with -ffreestanding, compile on the
 # host per golden/25 methodology (-include tuzo/runtime.h → libc setjmp),

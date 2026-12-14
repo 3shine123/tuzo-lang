@@ -45,7 +45,7 @@
     int _cell[LIFE_MAX_H][LIFE_MAX_W];
     int _next[LIFE_MAX_H][LIFE_MAX_W];
 }
-- (Life *)initWithWidth:(int)w height:(int)h;
+- (Life)initWithWidth:(int)w height:(int)h;
 - (void)clear;
 - (void)placeRows:(const char **)rows count:(int)n atX:(int)x y:(int)y;
 - (int)population;
@@ -56,7 +56,7 @@
 
 @implementation Life
 
-- (Life *)initWithWidth:(int)w height:(int)h {
+- (Life)initWithWidth:(int)w height:(int)h {
     self = [super init];
     if (self) {
         _w = w;
@@ -248,7 +248,7 @@ static void analyze(const char *title, const char **rows, int n, int gens,
     }
     printf("图案 %d×%d\n", wid, n);
 
-    Life *life = [[Life alloc] initWithWidth:LIFE_MAX_W height:LIFE_MAX_H];
+    Life life = [[Life alloc] initWithWidth:LIFE_MAX_W height:LIFE_MAX_H];
     [life clear];
     [life placeRows:rows count:n atX:LIFE_MARGIN_X y:LIFE_MARGIN_Y];
 
@@ -260,12 +260,12 @@ static void analyze(const char *title, const char **rows, int n, int gens,
 
     unsigned fp = [life fingerprint];
     fpHist[histN] = fp;
-    oxHist[histN] = life->_fpOx;
-    oyHist[histN] = life->_fpOy;
+    oxHist[histN] = life-> _fpOx;
+    oyHist[histN] = life-> _fpOy;
     genHist[histN] = 0;
     histN++;
 
-    g_pop0 = life->_pop;
+    g_pop0 = life-> _pop;
     printf("第 0 代：%d 个活细胞\n", g_pop0);
     if (viewW > 0) {
         [life printRegionAtX:LIFE_MARGIN_X - LIFE_VIEW_PAD y:LIFE_MARGIN_Y - LIFE_VIEW_PAD
@@ -298,15 +298,15 @@ static void analyze(const char *title, const char **rows, int n, int gens,
         }
         if (histN < LIFE_HIST) {
             fpHist[histN] = fp;
-            oxHist[histN] = life->_fpOx;
-            oyHist[histN] = life->_fpOy;
+            oxHist[histN] = life-> _fpOx;
+            oyHist[histN] = life-> _fpOy;
             genHist[histN] = g;
             histN++;
         }
     }
 
     g_popN = [life population];
-    printf("\n跑到第 %d 代：%d 个活细胞\n", life->_gen, g_popN);
+    printf("\n跑到第 %d 代：%d 个活细胞\n", life-> _gen, g_popN);
     if (viewW > 0 && !g_died) {
         [life printRegionAtX:LIFE_MARGIN_X - LIFE_VIEW_PAD y:LIFE_MARGIN_Y - LIFE_VIEW_PAD
                            w:viewW h:viewH];

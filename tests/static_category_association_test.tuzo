@@ -120,7 +120,7 @@ int main(int argc, const char* argv[])
         @noarc {
         // 测试点 1：实例化基础类，调用原生方法
         printf("--- 1. 验证基础类原生 Ivar 与方法的编译期决议 ---\n");
-        SmartTerminal* myDevice = [[SmartTerminal alloc] initWithId:9527 model:"CyberCore-X100"];
+        SmartTerminal myDevice = [[SmartTerminal alloc] initWithId:9527 model:"CyberCore-X100"];
         [myDevice printBaseSpec];
 
         // ----------------------------------------------------

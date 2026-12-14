@@ -1,6 +1,6 @@
 #import <stdio.h>
 #import <stdlib.h>
-#import <Foundation/Foundation.htu>
+@import Foundation;
 #import <string.h>
 
 // ==========================================================
@@ -34,7 +34,7 @@
 // ==========================================================
 @interface Spirit : GameEntity
 
-- (void)castHeal:(GameEntity *)target;
+- (void)castHeal:(GameEntity)target;
 
 @end
 
@@ -45,7 +45,7 @@
 @interface Hero : GameEntity
 
 // 弱引用守护灵：一旦 Spirit 被销毁，这里会自动置为 nil，完美避免内存野指针崩溃
-@property (weak) Spirit *companion;
+@property (weak) Spirit companion;
 @property int exp;
 
 - (void)levelUp;
@@ -111,7 +111,7 @@
 
 @implementation Spirit
 
-- (void)castHeal:(GameEntity *)target {
+- (void)castHeal:(GameEntity)target {
     int healAmount = 25;
     [target setHp:[target hp] + healAmount];
     printf(" ✨ [守护精灵 %s] 施展了治愈之光！为 [%s] 恢复了 %d 点生命！\n", 
@@ -174,13 +174,13 @@ int main(int argc, const char * argv[]) {
         printf("======================================================\n\n");
 
         // 1. 初始化勇士
-        Hero *hero = [[Hero alloc] initWithName:"雷恩" hp:120 attack:25];
+        Hero hero = [[Hero alloc] initWithName:"雷恩" hp:120 attack:25];
         [hero displayStatus];
 
         // 2. 建立精灵契约（使用块作用域测试弱引用置空机制）
         {
             printf("\n--> 呼唤古老誓约，召唤守护精灵...\n");
-            Spirit *fairy = [[Spirit alloc] initWithName:"小光" hp:50 attack:5];
+            Spirit fairy = [[Spirit alloc] initWithName:"小光" hp:50 attack:5];
             
             // 绑定弱引用：此时 fairy 的地址会注册到 hero 的 weak_slots 中
             hero.companion = fairy;
@@ -210,7 +210,7 @@ int main(int argc, const char * argv[]) {
         // 3. 遭遇深渊恶魔
         printf("\n------------------------------------------------------\n");
         printf(" ⚠️ 警告：前方迷雾中走出一尊恐怖的存在...\n");
-        Monster *boss = [[Monster alloc] initWithName:"深渊炎魔" hp:180 attack:18 type:"恶魔BOSS"];
+        Monster boss = [[Monster alloc] initWithName:"深渊炎魔" hp:180 attack:18 type:"恶魔BOSS"];
         [boss displayStatus];
         printf("------------------------------------------------------\n\n");
 

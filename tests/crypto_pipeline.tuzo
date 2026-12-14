@@ -84,9 +84,9 @@
 @property char *auditorId;
 
 // 💥 弱引用契约：如果监测的 StreamCipher 实例超出作用域析构，此指针必须被底层自动置为 nil！
-@property (weak) StreamCipher *monitoredCipher;
+@property (weak) StreamCipher monitoredCipher;
 
-- (instancetype)initWithId:(char *)auditorId target:(StreamCipher *)target;
+- (instancetype)initWithId:(char *)auditorId target:(StreamCipher)target;
 - (void)auditTargetStatus;
 
 @end
@@ -170,7 +170,7 @@
 - (void)performDiagnostic {
     // 💥 编译期多层 Ivar 递归寻址强转：
     // 这里子类通过 [self printBanner] 派发多态方法。而方法内部访问了 _utilityName。
-    // 转译器在编译 _utilityName 时必须递归向上回溯到 UtilityBase 并吐出：((struct UtilityBase *)self)->_utilityName
+    // 转译器在编译 _utilityName 时必须递归向上回溯到 UtilityBase 并吐出：((struct UtilityBase)self)->_utilityName
     [self printBanner];
     printf(" ℹ️ [诊断反馈] 加密密钥长度: %-3d 字节 | 流引擎状态: 活跃\n", _keyLength);
 }
@@ -191,8 +191,8 @@
 
 - (void)dealloc {
     // 💥 递归寻址测试：子类 dealloc 里访问父类的 _utilityName
-    // 必须转译为 ((struct UtilityBase *)self)->_utilityName
-    printf(" 🗑️ [生命周期] 加密流处理器 [%s] 彻底从系统内核卸载。\n", ((UtilityBase *)self)->_utilityName);
+    // 必须转译为 ((struct UtilityBase)self)->_utilityName
+    printf(" 🗑️ [生命周期] 加密流处理器 [%s] 彻底从系统内核卸载。\n", ((UtilityBase)self)->_utilityName);
 }
 
 @end
@@ -203,7 +203,7 @@
 @synthesize auditorId = _auditorId;
 @synthesize monitoredCipher = _monitoredCipher;
 
-- (instancetype)initWithId:(char *)auditorId target:(StreamCipher *)target {
+- (instancetype)initWithId:(char *)auditorId target:(StreamCipher)target {
     self = [super init];
     if (self) {
         _auditorId = (char *)malloc(strlen(auditorId) + 1);
@@ -245,13 +245,13 @@ int main(int argc, const char * argv[]) {
         printf("======================================================\n\n");
 
         // 1. 初始化长期生存的安全审计器 (最早声明，最晚释放)
-        SecurityAuditor *globalAuditor = [[SecurityAuditor alloc] initWithId:"AUDIT-01" target:nil];
+        SecurityAuditor globalAuditor = [[SecurityAuditor alloc] initWithId:"AUDIT-01" target:nil];
 
         // 2. 模拟局部作用域下的临时流式加密模块生命周期
         printf(" --- 🧬 [局部作用域：临时数据混淆与弱引用抹零演练] ---\n");
         {
             // 在局部大括号内声明临时服务 (在局部作用域内是唯一持有的强对象)
-            StreamCipher *tempCipher = [[StreamCipher alloc] initWithName:"AES-Lite-99" key:"CACTUS_SYS_SALT"];
+            StreamCipher tempCipher = [[StreamCipher alloc] initWithName:"AES-Lite-99" key:"CACTUS_SYS_SALT"];
             
             // 绑定弱引用：利用 mt_weak_assign 写入，防止 weak_slots[4] 硬限溢出
             [globalAuditor setMonitoredCipher:tempCipher];

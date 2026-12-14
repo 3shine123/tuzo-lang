@@ -1,7 +1,7 @@
 use ::ast::*;
 use arc::{
     arc_analyze_loops, arc_global_analyze, arc_insert_actions, arc_local_analyze,
-    arc_optimize_pairs, autorelease_owned_returns,
+    arc_local_analyze_async, arc_optimize_pairs, autorelease_owned_returns,
 };
 use attrs::{disposition, AttrDisposition, Backend};
 use binder::Binder;
@@ -361,6 +361,7 @@ pub struct Pipeline {
     pub llvm_strong_ivar_arc: bool,
     pub llvm_constexpr_enums: bool,
     pub llvm_auto_for_in: bool,
+    pub llvm_pointer_equality: bool,
     pub no_checker: bool,
     /// C23 source dialect. On by default (2026-11-14 decision, contract §2.1);
     /// `-std=c17` opts back into the C17-compatible front end. See
@@ -413,6 +414,7 @@ pub struct Pipeline {
     /// Also used by the C type-name probe; empty means "unknown", which skips
     /// the probe.
     pub c_cc: Vec<String>,
+    pub native_c_headers: Option<CHeaderEnvironment>,
     /// Target arch forwarded to the probe, mirroring the compile step's
     /// `-arch` (header search paths on Apple SDKs depend on it).
     pub c_arch: Option<String>,
@@ -444,6 +446,11 @@ pub struct Pipeline {
     pub last_generic_demands: Vec<String>,
 }
 
+pub struct CHeaderEnvironment {
+    pub system_dirs: Vec<String>,
+    pub predefines: Vec<String>,
+}
+
 impl Pipeline {
     pub fn new() -> Self {
         Pipeline {
@@ -454,6 +461,7 @@ impl Pipeline {
             llvm_strong_ivar_arc: true,
             llvm_constexpr_enums: false,
             llvm_auto_for_in: false,
+            llvm_pointer_equality: false,
             no_checker: false,
             c23: true,
             source_dialect: SourceDialect::C23,
@@ -476,6 +484,7 @@ impl Pipeline {
             forced_generic_instantiations: Vec::new(),
             instantiate_only: false,
             c_cc: Vec::new(),
+            native_c_headers: None,
             c_arch: None,
             no_ctype_probe: false,
             line_directives: true,
@@ -484,6 +493,23 @@ impl Pipeline {
             last_source_contents: Vec::new(),
             last_generic_demands: Vec::new(),
         }
+    }
+
+    fn c_header_environment(&self) -> (Vec<String>, Vec<String>) {
+        let mut dirs = self.search_dirs.clone();
+        let arch = self.c_arch.as_deref();
+        let predefines = if let Some(native) = &self.native_c_headers {
+            if !self.nostdinc {
+                dirs.extend(native.system_dirs.iter().cloned());
+            }
+            native.predefines.clone()
+        } else {
+            if !self.nostdinc {
+                dirs.extend(crate::ctype_probe::system_include_dirs(&self.c_cc, arch));
+            }
+            crate::ctype_probe::predefined_macros(&self.c_cc, arch, self.c23)
+        };
+        (dirs, predefines)
     }
 
     // Header parsing is partial, so recovered typedefs never make the table authoritative.
@@ -504,23 +530,7 @@ impl Pipeline {
             return (Vec::new(), false, Vec::new(), None, Vec::new(), None);
         }
         let header_source = headers.join("\n");
-        // The index must resolve `<stdio.h>` where the real compile would, so
-        // ask the C compiler for its own angle-bracket search list. Path
-        // discovery only — the parsing and semantics stay in Rust. `-nostdinc`
-        // keeps the index on the user's `-I` dirs, matching the compile.
-        let mut search_dirs = self.search_dirs.clone();
-        if !self.nostdinc {
-            search_dirs.extend(crate::ctype_probe::system_include_dirs(
-                &self.c_cc,
-                self.c_arch.as_deref(),
-            ));
-        }
-        // Seed the compiler's own macro table so system-header guards
-        // (`sys/cdefs.h` architecture validation, `__GNUC__` versions) read
-        // the way they will in the real compile. Empty without a C compiler,
-        // leaving the coarse predefines as the only table.
-        let prelude =
-            crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23);
+        let (search_dirs, prelude) = self.c_header_environment();
         let native = crate::header_index::parse_included_headers_with_prelude(
             &header_source,
             filename,
@@ -706,15 +716,7 @@ impl Pipeline {
         filename: &str,
         macros: &[&str],
     ) -> Result<Preprocessor, String> {
-        let mut c_dirs = self.search_dirs.clone();
-        if !self.nostdinc {
-            c_dirs.extend(crate::ctype_probe::system_include_dirs(
-                &self.c_cc,
-                self.c_arch.as_deref(),
-            ));
-        }
-        let prelude =
-            crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23);
+        let (c_dirs, prelude) = self.c_header_environment();
         Preprocessor::process_with_ordered_c_macros(
             source,
             filename,
@@ -1101,7 +1103,7 @@ impl Pipeline {
                 return Self::stopped(diags, sm);
             }
         }
-        let (async_errors, async_warnings) = async_pass::desugar_unit_m2(&mut ast);
+        let (async_errors, async_warnings) = async_pass::desugar_unit_m2(&mut ast, None);
         diags.extend(parse_stage_string_diags(
             &translate_lines(&async_warnings.join("\n"), &sm),
             filename,
@@ -1146,6 +1148,7 @@ impl Pipeline {
             checker.source_map = Some(sm.clone());
             checker.eh_checked = checked_eh;
             checker.wall = self.wall;
+            checker.llvm_pointer_equality = self.llvm_pointer_equality;
             // Passthrough includes gate the undeclared-function check (the
             // stdlib callee whitelist); the parsed header index adds the
             // names it actually read, so `-I` headers need no curated list.
@@ -1435,11 +1438,16 @@ impl Pipeline {
                     }
                     AstDeclData::Function {
                         body: Some(ref mut b),
+                        async_marker,
                         ..
                     } => {
                         let name = decl.name.as_deref().unwrap_or("function");
                         let cfg = cfg_build(b);
-                        let mut arc_result = arc_local_analyze(b, &cfg, name);
+                        let mut arc_result = if *async_marker {
+                            arc_local_analyze_async(b)
+                        } else {
+                            arc_local_analyze(b, &cfg, name)
+                        };
                         arc_global_analyze(&cfg, &mut arc_result, name);
                         arc_analyze_loops(&cfg, &mut arc_result, name);
                         arc_insert_actions(b, &arc_result);
@@ -1468,13 +1476,15 @@ impl Pipeline {
                                 // autorelease_owned_returns): balance a +1
                                 // return from a non-alloc-family method at the
                                 // return site, before scope analysis runs.
-                                // async bodies are desugared later (Step 4.8)
-                                // and must not be touched yet.
                                 if !*async_marker {
                                     autorelease_owned_returns(b, name);
                                 }
                                 let cfg = cfg_build(b);
-                                let mut arc_result = arc_local_analyze(b, &cfg, name);
+                                let mut arc_result = if *async_marker {
+                                    arc_local_analyze_async(b)
+                                } else {
+                                    arc_local_analyze(b, &cfg, name)
+                                };
                                 arc_global_analyze(&cfg, &mut arc_result, name);
                                 arc_analyze_loops(&cfg, &mut arc_result, name);
                                 arc_insert_actions(b, &arc_result);
@@ -1572,7 +1582,18 @@ impl Pipeline {
                 return Err("Async check failed:".into());
             }
         }
-        let (async_desugar_errors, async_desugar_warnings) = async_pass::desugar_unit_m2(&mut ast);
+        let (async_desugar_errors, async_desugar_warnings) = async_pass::desugar_unit_m2(
+            &mut ast,
+            if self.no_arc {
+                None
+            } else {
+                Some(|body| {
+                    let result = arc_local_analyze_async(body);
+                    arc_optimize_pairs(body);
+                    result.errors
+                })
+            },
+        );
         // Rule C (elided-return inference): a value-carrying `async ^{…}`
         // block whose returns mix an object and a scalar result is a hard
         // error — same channel/format as the checker's async errors.
@@ -1616,6 +1637,7 @@ impl Pipeline {
             // statements it is meant to reconcile.
             checker.eh_checked = self.eh_checked;
             checker.wall = self.wall;
+            checker.llvm_pointer_equality = self.llvm_pointer_equality;
             // Passthrough includes gate the undeclared-function check (the
             // stdlib callee whitelist); the parsed header index adds the
             // names it actually read, so `-I` headers need no curated list.
@@ -1715,6 +1737,7 @@ impl Pipeline {
         self.last_generic_demands = cg.generic_demands.clone();
         cg.no_arc = self.no_arc;
         cg.owned_classes = owned_classes;
+        cg.local_interfaces = collect_main_file_classes(&ast, filename, &pre.source_map, false);
         cg.instantiate_only = self.instantiate_only;
         if self.bridge_header.is_some() {
             if let Err(message) = codegen::validate_bridge_symbols(&cg) {
@@ -1999,10 +2022,10 @@ pub fn syntax_backend_diagnostics(
                 // path instead of a bare "not supported".
                 let message = if decl.name.as_deref() == Some("main") {
                     "async main requires the TUIR LLVM backend: the TUIR C adapter cannot emit \
-                     an async entry wrapper — use `-pipeline tuir -tuir-backend llvm`"
+                     an async entry wrapper — use `-tuir-backend llvm`"
                 } else {
                     "async functions are not supported by the TUIR C adapter — use \
-                     `-pipeline tuir -tuir-backend llvm`"
+                     `-tuir-backend llvm`"
                 };
                 diagnostics.push(Diagnostic::error(&file, line as usize, decl.col, message));
             }
@@ -2095,13 +2118,25 @@ pub fn render_cli_diagnostic_lines(diags: &[Diagnostic], color: bool) -> String 
     )
 }
 
-fn binding_diagnostics<'a>(binder: &'a Binder, map: &'a SourceMap, filename: &'a str) -> impl Iterator<Item = Diagnostic> + 'a {
-    binder.diagnostics().iter().cloned().map(move |mut diagnostic| {
-        let (file, line) = map.locate(diagnostic.line);
-        diagnostic.file = if file.is_empty() { filename.to_owned() } else { file };
-        diagnostic.line = line as usize;
-        diagnostic
-    })
+fn binding_diagnostics<'a>(
+    binder: &'a Binder,
+    map: &'a SourceMap,
+    filename: &'a str,
+) -> impl Iterator<Item = Diagnostic> + 'a {
+    binder
+        .diagnostics()
+        .iter()
+        .cloned()
+        .map(move |mut diagnostic| {
+            let (file, line) = map.locate(diagnostic.line);
+            diagnostic.file = if file.is_empty() {
+                filename.to_owned()
+            } else {
+                file
+            };
+            diagnostic.line = line as usize;
+            diagnostic
+        })
 }
 
 fn parse_stage_string_diags(msg: &str, default_file: &str, severity: Severity) -> Vec<Diagnostic> {
@@ -2264,47 +2299,44 @@ pub fn collect_owned_classes(
     main_file: &str,
     map: &cst::SourceMap,
 ) -> std::collections::HashSet<String> {
+    collect_main_file_classes(ast, main_file, map, true)
+}
+
+fn collect_main_file_classes(
+    ast: &AstUnit,
+    main_file: &str,
+    map: &cst::SourceMap,
+    implementations: bool,
+) -> std::collections::HashSet<String> {
     use std::collections::HashSet;
-    fn walk(decls: &[AstDecl], main_file: &str, map: &cst::SourceMap, set: &mut HashSet<String>) {
-        for d in decls {
-            match &d.data {
-                AstDeclData::Namespace(inner) => walk(inner, main_file, map, set),
-                // A category implementation (`@implementation Dog (Tricks)`)
-                // contributes method definitions only — it must NOT claim
-                // class ownership, or linking owner + category TUs fails with
-                // duplicate metadata symbols (probes/xcat P0). See
-                // docs/plans/categories_protocol_plan.md D1.
-                AstDeclData::Class {
-                    is_implementation: true,
-                    is_category: true,
-                    ..
-                } => {}
-                AstDeclData::Class {
-                    is_implementation: true,
-                    ..
-                } => {
-                    let (file, _) = map.locate(d.line);
-                    // Mirror the "imported" test in collect_public_methods, so
-                    // the two agree on where a decl came from.
-                    let imported = !file.is_empty()
-                        && file != main_file
-                        && !file.ends_with(main_file)
-                        && !main_file.ends_with(&file);
-                    if !file.is_empty() && !imported {
-                        if let Some(name) = &d.name {
-                            set.insert(name.clone());
-                        }
+    if map.is_empty() || main_file.is_empty() {
+        return HashSet::new();
+    }
+    let mut set = HashSet::new();
+    let mut pending: Vec<_> = ast.decls.iter().collect();
+    while let Some(d) = pending.pop() {
+        match &d.data {
+            AstDeclData::Namespace(inner) => pending.extend(inner),
+            // Categories contribute methods, never storage for the class.
+            AstDeclData::Class {
+                is_implementation,
+                is_category: false,
+                ..
+            } if *is_implementation == implementations => {
+                let (file, _) = map.locate(d.line);
+                if !file.is_empty()
+                    && (file == main_file
+                        || file.ends_with(main_file)
+                        || main_file.ends_with(&file))
+                {
+                    if let Some(name) = &d.name {
+                        set.insert(name.clone());
                     }
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
-    let mut set: HashSet<String> = HashSet::new();
-    if map.is_empty() || main_file.is_empty() {
-        return set;
-    }
-    walk(&ast.decls, main_file, map, &mut set);
     set
 }
 

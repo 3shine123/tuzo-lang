@@ -15,7 +15,7 @@
 @end
 
 int main(void) {
-    Plain *p = [[Plain alloc] init];
-    [p put:@"x"];          // 期望：no visible method 'put:' on receiver type 'Plain *'
+    Plain p = [[Plain alloc] init];
+    [p put:@"x"];          // 期望：no visible method 'put:' on receiver type 'Plain '
     return 0;
 }

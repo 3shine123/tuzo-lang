@@ -18,8 +18,8 @@
 
 int main() {
     @noarc {
-        Item *leak = [Item new];
-        Item *ok = [Item new];
+        Item leak = [Item new];
+        Item ok = [Item new];
         [ok release];
     }
     return 0;

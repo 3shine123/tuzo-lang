@@ -7,6 +7,7 @@
 *.exe
 *.out
 !/tests/golden/01_basics/hello_world.out
+!/tests/golden/01_basics/event_ring.out
 !/tests/golden/04_arc/retain_release.out
 !/tests/golden/05_autoreleasepool/nested_pool.out
 !/tests/golden/13_foundation/04_npstring/npstring_test.out
@@ -14,6 +15,10 @@
 !/tests/golden/12_namespace/qualified_enum_case.out
 !/tests/golden/64_modules/*.out
 !/tests/golden/65_llvm_methods/*.out
+!/tests/golden/30_for_in/inferred_bindings.out
+!/tests/golden/67_value_methods/value_factory.out
+!/tests/golden/67_value_methods/value_receiver.out
+!/tests/golden/67_value_methods/fixed_queue.out
 *.tmp
 
 # Per-suite binaries. Only the executables are outputs: the generated `.c`/`.h`

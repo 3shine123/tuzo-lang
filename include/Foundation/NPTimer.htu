@@ -36,9 +36,9 @@
 }
 // 创建但不排程（对应 +timerWithTimeInterval:...：须再排程才走；Tuzo v1 的
 // 排程入口就是 scheduled*，本工厂给"先建后配"的形态留位）。
-+ (NPTimer *)timerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer *))block;
++ (NPTimer)timerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer))block;
 // 创建并排程（对应 +scheduledTimerWithTimeInterval:repeats:block:）。
-+ (NPTimer *)scheduledTimerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer *))block;
++ (NPTimer)scheduledTimerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer))block;
 // 立即触发一次 block（不改排程节奏；对已失效的 timer 是 no-op，ObjC 对齐）。
 - (void)fire;
 // 取消排程；之后 isValid 为 0。对一次性 timer 的重复 invalidate 幂等。

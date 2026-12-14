@@ -9,6 +9,6 @@
 @end
 
 void FactoryTouch(void) {
-    Factory<NPString *> *t = nil;
+    Factory<NPString> t = nil;
     (void)t;
 }

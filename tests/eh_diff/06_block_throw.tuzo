@@ -12,7 +12,7 @@ int main() {
         };
         b();
     }
-    @catch (NPString *e) {
+    @catch (NPString e) {
         NPLog(@"caught from block");
     }
     NPLog(@"end");

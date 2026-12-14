@@ -1,0 +1,77 @@
+#include <stdio.h>
+
+enum { EVENT_RING_CAPACITY = 4 };
+
+typedef struct Event {
+    int code;
+    struct Event *next;
+} Event;
+
+typedef struct EventRing {
+    Event slots[EVENT_RING_CAPACITY];
+    unsigned head;
+    unsigned count;
+} EventRing;
+
+unsigned EventRing::size(const EventRing *self) {
+    return self-> count;
+}
+
+bool EventRing::push(EventRing *self, Event event) {
+    if (EventRing::size(self) == EVENT_RING_CAPACITY) {
+        return false;
+    }
+    unsigned tail = (self->head + self-> count) % EVENT_RING_CAPACITY;
+    self->slots[tail] = event;
+    ++self-> count;
+    return true;
+}
+
+bool EventRing::pop(EventRing *self, Event *event) {
+    if (EventRing::size(self) == 0) {
+        return false;
+    }
+    *event = self->slots[self->head];
+    self-> head = (self->head + 1) % EVENT_RING_CAPACITY;
+    --self-> count;
+    return true;
+}
+
+int main(void) {
+    EventRing ring = {0};
+    Event event = {0};
+    if (EventRing::pop(&ring, &event)) {
+        return 1;
+    }
+    for (int code = 1; code <= 4; ++code) {
+        event.code = code;
+        if (!EventRing::push(&ring, event)) {
+            return 2;
+        }
+    }
+    if (EventRing::size(&ring) != 4 || EventRing::push(&ring, event)) {
+        return 3;
+    }
+    if (!EventRing::pop(&ring, &event) || event.code != 1) {
+        return 4;
+    }
+    EventRing snapshot =  ring;
+    if (!EventRing::pop(&snapshot, &event) || event.code != 2 ||
+        EventRing::size(&snapshot) != 2 || EventRing::size(&ring) != 3) {
+        return 8;
+    }
+    event.code = 5;
+    if (!EventRing::push(&ring, event)) {
+        return 5;
+    }
+    for (int expected = 2; expected <= 5; ++expected) {
+        if (!EventRing::pop(&ring, &event) || event.code != expected) {
+            return 6;
+        }
+        printf("%d\n", event.code);
+    }
+    if (EventRing::size(&ring) != 0 || EventRing::pop(&ring, &event)) {
+        return 7;
+    }
+    return 0;
+}

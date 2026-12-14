@@ -44,11 +44,11 @@ static np_urls_sock_t np_urls_connect(const char *host, const char *port, int ti
     struct addrinfo *res = NULL;
     if (getaddrinfo(host, port, &hints, &res) != 0) { return NP_URLS_SOCK_BAD; }
     np_urls_sock_t fd = NP_URLS_SOCK_BAD;
-    for (struct addrinfo *ai = res; ai; ai = ai->ai_next) {
-        fd = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+    for (struct addrinfo *ai = res; ai; ai = ai-> ai_next) {
+        fd = socket(ai-> ai_family, ai-> ai_socktype, ai-> ai_protocol);
 #ifdef _WIN32
         if (fd == INVALID_SOCKET) { continue; }
-        DWORD tv = (DWORD)timeout * 1000;
+        DWORD tv = (DWORD)timeout 1000;
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof tv);
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof tv);
 #else
@@ -59,7 +59,7 @@ static np_urls_sock_t np_urls_connect(const char *host, const char *port, int ti
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
 #endif
-        if (connect(fd, ai->ai_addr, ai->ai_addrlen) == 0) { break; }
+        if (connect(fd, ai-> ai_addr, ai-> ai_addrlen) == 0) { break; }
         np_urls_close(fd);
         fd = NP_URLS_SOCK_BAD;
     }

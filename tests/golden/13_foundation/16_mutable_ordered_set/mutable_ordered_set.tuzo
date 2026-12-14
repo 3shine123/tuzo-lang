@@ -14,18 +14,18 @@
 #include <stdio.h>
 #include <string.h>
 
-static int str_eq(NPString *s, const char *c) {
+static int str_eq(NPString s, const char *c) {
     return s && strcmp([s UTF8String], c) == 0;
 }
 
 int main(void) {
     /* A1 构造 + 首插序 */
-    NPMutableArray *arr = [NPMutableArray array];
+    NPMutableArray arr = [NPMutableArray array];
     [arr addObject:[NPString stringWithUTF8String:"a"]];
     [arr addObject:[NPString stringWithUTF8String:"b"]];
     [arr addObject:[NPString stringWithUTF8String:"c"]];
     [arr addObject:[NPString stringWithUTF8String:"b"]];   /* 重复 */
-    NPMutableOrderedSet *mos = [NPMutableOrderedSet orderedSetWithArray:arr];
+    NPMutableOrderedSet mos = [NPMutableOrderedSet orderedSetWithArray:arr];
     int a1 = [mos count] == 3
         && str_eq([mos objectAtIndex:0], "a")
         && str_eq([mos objectAtIndex:2], "c")
@@ -41,7 +41,7 @@ int main(void) {
     printf("A2 %s\n", a2 ? "ok" : "FAIL");
 
     /* A3 密集删除 */
-    NPMutableOrderedSet *m3 = [NPMutableOrderedSet orderedSetWithArray:arr];
+    NPMutableOrderedSet m3 = [NPMutableOrderedSet orderedSetWithArray:arr];
     [m3 removeObjectAtIndex:1];                     /* 去 b → a c */
     int a3 = [m3 count] == 2
         && str_eq([m3 objectAtIndex:0], "a")
@@ -52,7 +52,7 @@ int main(void) {
     printf("A3 %s\n", a3 ? "ok" : "FAIL");
 
     /* A4 定位插入 */
-    NPMutableOrderedSet *m4 = [NPMutableOrderedSet orderedSetWithArray:arr];
+    NPMutableOrderedSet m4 = [NPMutableOrderedSet orderedSetWithArray:arr];
     [m4 insertObject:[NPString stringWithUTF8String:"x"] atIndex:1];  /* a x b c */
     int a4 = [m4 count] == 4
         && str_eq([m4 objectAtIndex:1], "x")
@@ -62,7 +62,7 @@ int main(void) {
     printf("A4 %s\n", a4 ? "ok" : "FAIL");
 
     /* A5 交换 */
-    NPMutableOrderedSet *m5 = [NPMutableOrderedSet orderedSetWithArray:arr];
+    NPMutableOrderedSet m5 = [NPMutableOrderedSet orderedSetWithArray:arr];
     [m5 exchangeObjectsAtIndexes:0 and:2];          /* c b a */
     int a5 = str_eq([m5 objectAtIndex:0], "c") && str_eq([m5 objectAtIndex:2], "a");
     [m5 exchangeObjectsAtIndexes:0 and:99];         /* 越界 no-op */
@@ -73,7 +73,7 @@ int main(void) {
     int a6 = [m5 containsObject:[NPString stringWithUTF8String:"b"]]
         && [m5 containsObject:[NPString stringWithUTF8String:"zzz"]] == 0
         && [m5 count] == 3;
-    NPArray *all = [m5 allObjects];
+    NPArray all = [m5 allObjects];
     a6 = a6 && [all count] == 3;
     printf("A6 %s\n", a6 ? "ok" : "FAIL");
     return 0;

@@ -1,0 +1,38 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+struct Person {
+    const char *name;
+    int age;
+};
+
+@implementation Person for Person
+
++ (Person)personWithName:(const char *)name age:(int)age {
+    Person result;
+    result.name = name;
+    result.age = age;
+    return result;
+}
+
++ (Person)person:(Person)person settingAge:(int)age {
+    return [Person personWithName:person.name age:age];
+}
+
++ (Person)person:(Person)person settingName:(const char *)name {
+    return [Person personWithName:name age:person.age];
+}
+
+@end
+
+int main(void) {
+    Person alice = [Person personWithName:"Alice" age:20];
+    Person olderAlice = [Person person:alice settingAge:30];
+    Person bob = [Person person:
+        [Person person:olderAlice settingName:"Bob"] settingAge:40];
+
+    printf("%s %d\n", alice.name, alice.age);
+    printf("%s %d\n", olderAlice.name, olderAlice.age);
+    printf("%s %d\n", bob.name, bob.age);
+    return 0;
+}

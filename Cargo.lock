@@ -336,6 +336,7 @@ version = "0.1.0"
 dependencies = [
  "tuzo-ast",
  "tuzo-cst",
+ "tuzo-lexer",
  "tuzo-symbol",
 ]
 
@@ -414,13 +415,14 @@ version = "0.1.0"
 name = "tuzo-llvm-backend"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "tuir",
  "tuzo-c-backend",
 ]
 
 [[package]]
 name = "tuzo-lsp"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "lsp-types",
  "serde_json",
@@ -484,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "tuzoc"
-version = "0.0.9"
+version = "0.0.10"
 dependencies = [
  "attrs",
  "cc",

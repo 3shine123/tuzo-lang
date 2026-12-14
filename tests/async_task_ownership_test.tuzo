@@ -5,7 +5,7 @@
 //     tuzo_task_live_count() 把这条回归钉住。
 //   * 句柄在源码里不可持有（rule 2：裸 async 调用是错误），所以降级保留的
 //     「不消费」形式只是防御路径，见 runtime.h 的 tuzo_task_await_consume 注释。
-// 期望：exit=0，输出 sum=30 / ownership-ok
+// 期望：exit = 0，输出 sum = 30 / ownership-ok
 #import <Foundation/Foundation.htu>
 #include <stddef.h>
 #include <stdio.h>
@@ -24,7 +24,7 @@ size_t tuzo_task_live_count(void);
 
 int main(void) {
     size_t base = tuzo_task_live_count();
-    Worker *w = [[Worker alloc] init];
+    Worker w = [[Worker alloc] init];
 
     [NPTask blockOn:async ^ void {
         int sum = 0;

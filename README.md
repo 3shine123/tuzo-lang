@@ -60,7 +60,7 @@ This program sums the numbers 1 through 3 and prints the result. In an ordinary 
 @using Demo::Counter;
 
 int main(void) {
-    Counter *counter = [[Counter alloc] init];
+    Counter counter = [[Counter alloc] init];
     auto total = 0;
     for (int n in 1...3) {
         total = [counter add:n];
@@ -79,8 +79,8 @@ target/debug/tuzoc run counter.tuzo
 
 ## Language Features
 
-- **Objects and protocols.** Define classes with `@interface` and `@implementation`, describe contracts with `@protocol`, and extend types with categories and properties. Mark methods `final` when they should not be overridden. [Objects guide](docs/language/objects/README.md)
-- **Static inference and generics.** Let `auto` infer a type from an initializer. Use typed containers such as `NPArray<NPString *>` and define generics that specialize at compile time. [Type deduction and generics](docs/language/objects/README.md#static-type-deduction-and-generics)
+- **Objects and protocols.** Define classes with `@interface` and `@implementation`, describe contracts with `@protocol`, and extend types with categories and properties. A class name such as `Counter` is an object reference; `Counter *` is a pointer to that reference. Mark methods `final` when they should not be overridden. [Objects guide](docs/language/objects/README.md)
+- **Static inference and generics.** Let `auto` infer a type from an initializer. Use typed containers such as `NPArray<NPString>` and define generics that specialize at compile time. [Type deduction and generics](docs/language/objects/README.md#static-type-deduction-and-generics)
 - **Ranges and cleanup.** Iterate over collections and ranges with `for … in`: `1...3` includes `3`, while `1..<3` excludes it. Use `@defer` to schedule cleanup at scope exit. [Control flow guide](docs/language/control-flow/README.md)
 - **ARC, Blocks, and async.** Use strong and weak object references, capture values with Blocks, and write asynchronous functions and methods with `async` and `await`, including an async `main` in hosted builds. Tuzo also supports checked exceptions. [Runtime guide](docs/language/runtime/README.md)
 - **C interoperability and modules.** Import C headers and link C code alongside Tuzo. Organize Tuzo APIs with namespaces, named modules, and explicit exports; use `extern "C"` when an API needs C linkage. [Interop guide](docs/language/interop/README.md)
@@ -91,7 +91,7 @@ target/debug/tuzoc run counter.tuzo
 **Build prerequisites**
 
 - **Stable Rust and Cargo** build `tuzoc` from source.
-- **Clang and the host C toolchain**, including C standard library headers, a linker, and an archiver (`ar`). Cargo also builds the Tuzo C runtime (`libtuzo.a`). The default Tuzo backend emits LLVM IR and uses Clang to generate native code and link executables. On macOS, install the system SDK and tools with `xcode-select --install`; on Linux, install Clang and your distribution's C development tools and libc headers.
+- **Clang and the host C toolchain**, including C standard library headers, a linker, and an archiver (`ar`). Cargo also builds the Tuzo C runtime (`libtuzo.a`). On Apple Silicon, the default Tuzo backend generates native code with embedded LLVM and links with the system linker. On macOS, install the system SDK and tools with `xcode-select --install`; on Linux, install Clang and your distribution's C development tools and libc headers.
 - **Bash** runs the Foundation build script. `hello.tuzo` does not need Foundation, but `counter.tuzo` uses the separate static library built by `./tools/build-foundation-lib.sh`.
 
 With `rustc`, `cargo`, and `clang` on `PATH`, save the Hello example above as `hello.tuzo` and run these commands from the repository root:
@@ -103,7 +103,7 @@ target/debug/tuzoc run hello.tuzo
 
 `cargo build` produces `target/debug/tuzoc`. The `run` command compiles and runs the example, which prints `Hello, Tuzo!`. To build a standalone executable, use `target/debug/tuzoc hello.tuzo -o hello`, then run `./hello`.
 
-The default build does not require `llvm-config` or a separate LLVM development library. The optional in-process backend (`cargo build -p tuzoc --features in-process-llvm`) is for native Apple Silicon macOS builds and requires a shared LLVM 23 library. Set `LLVM_CONFIG` to the path of its `llvm-config` if the one on `PATH` is missing or points to another version. See the [build and installation guide](docs/language/getting-started/README.md#build-and-install) for release builds and installation.
+On Apple Silicon macOS, `cargo build` statically links LLVM 23 into `tuzoc`. The source build requires LLVM 23 development files and `llvm-config`, which is found in the Homebrew `llvm@23` installation or on `PATH` and can be set explicitly with `LLVM_CONFIG`. Homebrew builds also use `pkg-config` to locate static zstd. The resulting `tuzoc` needs no separate LLVM installation. Default native compilation and `run` use embedded LLVM without linking or invoking Clang. The explicit legacy generated-C path still uses an external C compiler. Native hosted builds still need the macOS SDK, Apple toolchain headers, and system linker. Debug bundles use `dsymutil`. Use `cargo build -p tuzoc --no-default-features` for the external-driver build. See the [build and installation guide](docs/language/getting-started/README.md#build-and-install) for release builds and installation.
 
 ### Install from the Repository
 
@@ -124,6 +124,10 @@ The script builds the release compiler and Foundation, then installs `tuzoc`, bo
 - [Debug with LLDB](tools/tuzo_lldb.py): build with `tuzoc -pipeline legacy -g -np-map app.tuzo -o app`, then open the executable in LLDB from the repository root. Run `command script import tools/tuzo_lldb.py` and `tuzo-load app.tuzo.map`, then use `tuzo-breakpoint app.tuzo:12` to set a source breakpoint.
 - [Regenerate the C attribute table](tools/scrape_clang_gcc_attrs.py): `python3 tools/scrape_clang_gcc_attrs.py` fetches Clang and GCC documentation and rewrites the compiler's attribute table. `--offline` uses cached pages. This is a maintainer tool, not a build step.
 
+## Object references and C pointers
+
+Tuzo uses one ordinary declaration spelling for both values and object references. With the old spelling, an unfamiliar type raised two questions: whether it had value or reference semantics, and whether its ordinary declaration needed a `*`. Now `Counter counter` declares an object reference, and an explicit `*` always adds a pointer level, as in `Counter *slot`. Struct values and C pointers keep their usual meaning. See [object references and value types](docs/language/objects/README.md#object-references-and-value-types) for details and migration examples.
+
 ## Objective-C Syntax and Dispatch
 
 Tuzo follows Objective-C forms for class and protocol declarations and bracketed message sends. This syntactic compatibility covers those forms. Tuzo has its own runtime and object model.
@@ -133,7 +137,7 @@ For a virtual message send, the compiler fixes the vtable slot. At runtime, the 
 ## Explore the Project
 
 - [JSON Editor](examples/01_JSONEditor/) and the [LibUI examples](examples/03_LibUI/) use C GUI libraries, while the [ncurses examples](examples/02_ncurses/) use a C terminal library.
-- The compiler uses LLVM by default. Use `tuzoc -rewrite-tuzo` to inspect generated C or `tuzoc -emit-llvm` to inspect LLVM IR. [Compilation guide](docs/language/getting-started/README.md)
+- The compiler uses LLVM by default. Use `tuzoc -rewrite-tuzo` to inspect generated C or `tuzoc -S -emit-llvm` to inspect LLVM IR. [Compilation guide](docs/language/getting-started/README.md)
 - Tuzo is under active development. C23 support is partial, and feature availability varies by compilation path. [TUIR support and backlog](docs/tuir_pending_support.md) · [Roadmap](ROADMAP.md)
 
 ## How Tuzo Is Developed

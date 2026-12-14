@@ -48,7 +48,7 @@ pub enum Backend {
 impl std::fmt::Display for Backend {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Backend::Ptuzoble => "ptuzoble",
+            Backend::Ptuzoble => "portable",
             Backend::Clang => "clang",
             Backend::Gcc => "gcc",
         })
@@ -58,7 +58,7 @@ impl std::fmt::Display for Backend {
 impl Backend {
     pub fn parse(s: &str) -> Option<Self> {
         match s {
-            "ptuzoble" => Some(Backend::Ptuzoble),
+            "portable" | "ptuzoble" => Some(Backend::Ptuzoble),
             "clang" => Some(Backend::Clang),
             "gcc" => Some(Backend::Gcc),
             _ => None,

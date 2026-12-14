@@ -2,7 +2,7 @@
 // The M2 fallback must satisfy the same observable semantics: locals defined
 // before an await keep their values, nested and repeated awaits resume in the
 // same frame, and a held handle caches its result across repeated awaits.
-// Expected: exit=0, output resume-ok
+// Expected: exit = 0, output resume-ok
 #import <Foundation/Foundation.htu>
 #include <stddef.h>
 #include <stdio.h>
@@ -39,11 +39,11 @@ size_t tuzo_task_live_count(void);
 
 int main(void) {
     size_t base = tuzo_task_live_count();
-    Chain *c = [[Chain alloc] init];
+    Chain c = [[Chain alloc] init];
     int bad = 0;
     [NPTask blockOn:async ^ void {
-        NPTask<int> *t1 = [NPTask spawn:async ^ int { return await [c outer:1]; }];
-        NPTask<int> *t2 = [NPTask spawn:async ^ int { return await [c outer:2]; }];
+        NPTask<int> t1 = [NPTask spawn:async ^ int { return await [c outer:1]; }];
+        NPTask<int> t2 = [NPTask spawn:async ^ int { return await [c outer:2]; }];
         int r1 = await t1;
         int r2 = await t2;
         if (r1 != 1206) bad = 1;

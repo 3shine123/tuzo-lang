@@ -18,9 +18,9 @@
 
 int main() {
     @autoreleasepool {
-        Player *p = [[Player alloc] initWithLevel:10];
+        Player p = [[Player alloc] initWithLevel:10];
         NPLog(@"player: %@", p);
-        printf("level: %d\n", p->level);
+        printf("level: %d\n", p-> level);
         [p release];
     }
     printf("description OK\n");

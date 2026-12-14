@@ -20,12 +20,12 @@
 // - v1 不含 scanHex*、scanUUID、locale 变体。
 @interface NPScanner : NPObject {
 @protected
-    NPString *_scanString;   // 被扫的串（强持有）
+    NPString _scanString;   // 被扫的串（强持有）
     size_t _scanLocation;    // 字节偏移
-    NPCharacterSet *_skipSet; // 每次扫描前跳过的字符；NULL = 不跳
+    NPCharacterSet _skipSet; // 每次扫描前跳过的字符；NULL = 不跳
 }
-+ (NPScanner *)scannerWithString:(NPString *)str;
-- (instancetype)initWithString:(NPString *)str;
++ (NPScanner)scannerWithString:(NPString)str;
+- (instancetype)initWithString:(NPString)str;
 
 // Internal primitives (implementation helpers; declared so the same-TU
 // checker sees them — not part of the ObjC surface).
@@ -35,10 +35,10 @@
 // (0 = no digits). Either out-pointer may be NULL.
 - (size_t)np_scanNumber:(long long *)outInt dbl:(double *)outDouble;
 
-- (NPString *)string;
+- (NPString)string;
 - (size_t)scanLocation;
 - (void)setScanLocation:(size_t)loc;
-- (void)setCharactersToBeSkipped:(NPCharacterSet *)set;  // nil = 不跳过
+- (void)setCharactersToBeSkipped:(NPCharacterSet)set;  // nil = 不跳过
 - (BOOL)isAtEnd;
 
 // 数值扫描：跳过集 → 可选正负号 → 数字。溢出按 long long 截断（v1）。
@@ -47,13 +47,13 @@
 - (BOOL)scanDouble:(double *)out;
 
 // 集合扫描：命中集成员则连续消费并输出子串；未命中返回 0。
-- (BOOL)scanCharactersFromSet:(NPCharacterSet *)set intoString:(NPString **)out;
+- (BOOL)scanCharactersFromSet:(NPCharacterSet)set intoString:(NPString *)out;
 // 反向扫描：消费**不属于**集合的前缀；遇集合成员或串尾停。
-- (BOOL)scanUpToCharactersFromSet:(NPCharacterSet *)set intoString:(NPString **)out;
+- (BOOL)scanUpToCharactersFromSet:(NPCharacterSet)set intoString:(NPString *)out;
 // 字面量扫描：消费到 stop 串为止的前缀（stop 本身不被消费）。
-- (BOOL)scanUpToString:(NPString *)stop intoString:(NPString **)out;
+- (BOOL)scanUpToString:(NPString)stop intoString:(NPString *)out;
 // 精确匹配：当前位置 == literal 时消费之；out 可为 NULL（只吃不吃）。
-- (BOOL)scanString:(NPString *)literal intoString:(NPString **)out;
+- (BOOL)scanString:(NPString)literal intoString:(NPString *)out;
 @end
 
 #endif

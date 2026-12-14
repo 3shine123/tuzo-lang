@@ -34,7 +34,7 @@ int main() {
         probe_use_virtual_clock();          /* A 部分：虚拟时钟 */
 
         /* A1: 一次性 —— 不提前、到点一次、fire 后 isValid 归 0、不重发 */
-        NPTimer *once = [NPTimer scheduledTimerWithTimeInterval:0.1 repeats:0 block:^(NPTimer *t) {
+        NPTimer once = [NPTimer scheduledTimerWithTimeInterval:0.1 repeats:0 block:^(NPTimer t) {
             g_oneshot_fired++;
         }];
         tuzo_sched_poll();
@@ -46,7 +46,7 @@ int main() {
         printf("A1 again fired=%d\n", g_oneshot_fired);
 
         /* A2: 重复 —— 每拍一计，invalidate 停拍，isValid 归 0 */
-        NPTimer *rep = [NPTimer scheduledTimerWithTimeInterval:0.05 repeats:1 block:^(NPTimer *t) {
+        NPTimer rep = [NPTimer scheduledTimerWithTimeInterval:0.05 repeats:1 block:^(NPTimer t) {
             g_repeat_ticks++;
         }];
         probe_advance(50);
@@ -62,7 +62,7 @@ int main() {
         printf("A2 after-invalidate ticks=%d valid=%d\n", g_repeat_ticks, [rep isValid]);
 
         /* A3: fire —— 手动触发不改排程节奏（block 跑了但未来拍仍在） */
-        NPTimer *later = [NPTimer scheduledTimerWithTimeInterval:0.5 repeats:0 block:^(NPTimer *t) {
+        NPTimer later = [NPTimer scheduledTimerWithTimeInterval:0.5 repeats:0 block:^(NPTimer t) {
             g_manual_fired++;
         }];
         [later fire];
@@ -72,7 +72,7 @@ int main() {
         printf("A3 after-schedule manual=%d valid=%d\n", g_manual_fired, [later isValid]);
 
         /* A4: 未排程 —— isValid 0，fire 是 no-op（ObjC 对齐） */
-        NPTimer *idle = [NPTimer timerWithTimeInterval:0.01 repeats:0 block:^(NPTimer *t) {
+        NPTimer idle = [NPTimer timerWithTimeInterval:0.01 repeats:0 block:^(NPTimer t) {
             g_manual_fired += 100;
         }];
         [idle fire];
@@ -80,7 +80,7 @@ int main() {
 
         /* 回到真实时钟，B 部分验证阻塞泵（排空即返回） */
         probe_restore_clock();   /* NULL = 恢复 hosted 默认单调时钟 */
-        [NPTimer scheduledTimerWithTimeInterval:0.05 repeats:0 block:^(NPTimer *t) {
+        [NPTimer scheduledTimerWithTimeInterval:0.05 repeats:0 block:^(NPTimer t) {
             g_runloop_fired++;
             printf("B run-loop fired\n");
         }];

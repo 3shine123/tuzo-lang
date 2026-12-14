@@ -5,8 +5,8 @@
 
 @implementation NPNotification
 
-- (NPNotification *)initWithName:(NPString *)name object:(id)object
-                        userInfo:(NPDictionary *)userInfo {
+- (NPNotification)initWithName:(NPString)name object:(id)object
+                        userInfo:(NPDictionary)userInfo {
     self = [super init];
     if (!self) return NULL;
     // name / userInfo 按 ObjC 的 copy property 语义持有：各自独立一份，发布方
@@ -20,7 +20,7 @@
 #else
     _name = name ? [name copy] : NULL;
     _object = tuzo_retain(object);
-    _userInfo = userInfo ? (NPDictionary *)[userInfo copy] : NULL;
+    _userInfo = userInfo ? (NPDictionary)[userInfo copy] : NULL;
 #endif
     return self;
 }
@@ -37,20 +37,20 @@
     [super dealloc];
 }
 
-+ (NPNotification *)notificationWithName:(NPString *)name object:(id)object {
++ (NPNotification)notificationWithName:(NPString)name object:(id)object {
     @noarc {
         return [[[self alloc] initWithName:name object:object userInfo:NULL] autorelease];
     }
 }
 
-+ (NPNotification *)notificationWithName:(NPString *)name object:(id)object
-                                userInfo:(NPDictionary *)userInfo {
++ (NPNotification)notificationWithName:(NPString)name object:(id)object
+                                userInfo:(NPDictionary)userInfo {
     @noarc {
         return [[[self alloc] initWithName:name object:object userInfo:userInfo] autorelease];
     }
 }
 
-- (NPString *)name {
+- (NPString)name {
     return _name;
 }
 
@@ -58,11 +58,11 @@
     return _object;
 }
 
-- (NPDictionary *)userInfo {
+- (NPDictionary)userInfo {
     return _userInfo;
 }
 
-- (NPString *)description {
+- (NPString)description {
     return [NPString stringWithUTF8String:"<NPNotification>"];
 }
 

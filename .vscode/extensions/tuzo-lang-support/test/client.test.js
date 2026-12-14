@@ -20,6 +20,8 @@ const { pathToFileURL } = require('url');
 
 const { TuzoLanguageClient } = require('../lsp-client');
 
+process.env.LC_ALL = 'C';
+
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const SERVER = process.env.TUZO_LSP || path.join(REPO_ROOT, 'target', 'debug', 'tuzo-lsp');
 

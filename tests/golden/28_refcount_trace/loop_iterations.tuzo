@@ -18,7 +18,7 @@
 
 int main() {
     for (int i = 0; i < 3; i++) {
-        Item *tmp = [Item new];
+        Item tmp = [Item new];
     }
     return 0;
 }

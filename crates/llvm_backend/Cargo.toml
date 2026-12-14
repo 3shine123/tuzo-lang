@@ -5,7 +5,10 @@ edition = "2021"
 license = "Apache-2.0"
 
 [features]
-in-process-llvm = []
+in-process-llvm = ["dep:cc"]
+
+[build-dependencies]
+cc = { version = "1", optional = true }
 
 [dependencies]
 tuir = { path = "../tuir" }

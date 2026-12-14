@@ -30,7 +30,7 @@
 @end
 
 int main(void) {
-    Bearer *b = [[Bearer alloc] init];
+    Bearer b = [[Bearer alloc] init];
     [b tick];                    // bare async call, statement position
     (void)[b compute:2];         // cast-to-void discard
     int x = 1 + [b compute:3];   // expression position

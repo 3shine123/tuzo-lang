@@ -25,8 +25,8 @@
 
 int main() {
     @autoreleasepool {
-        Box<Wrapper*> *box = [[Box alloc] init];
-        printf("Box<Wrapper*> created\n");
+        Box<Wrapper> box = [[Box alloc] init];
+        printf("Box<Wrapper> created\n");
     }
     return 0;
 }

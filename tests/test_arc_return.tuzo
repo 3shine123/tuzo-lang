@@ -8,7 +8,7 @@
 - (void)doSomething { printf("done\n"); }
 @end
 
-NPObject * test_early_return(int cond) {
+NPObject test_early_return(int cond) {
     id obj = [[Obj alloc] init];
     if (cond) return nil;  // obj must be released before this return
     [obj doSomething];

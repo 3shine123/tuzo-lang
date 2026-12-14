@@ -28,7 +28,7 @@
 @end
 
 int main() {
-    EhPlain *p = [[EhPlain alloc] init];
+    EhPlain p = [[EhPlain alloc] init];
     [p set:7];
     // NOTE: compute first, return the value — deliberately avoiding the
     // `return <expr using an owned local>` shape, which exercises a separate

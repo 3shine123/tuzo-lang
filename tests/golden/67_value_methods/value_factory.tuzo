@@ -1,0 +1,26 @@
+#import <Foundation/Foundation.htu>
+
+struct Person {
+    const char *name;
+    int age;
+};
+
+@implementation Person for Person
++ (Person)personWithName:(const char *)name age:(int)age {
+    Person person = {name, age};
+    return person;
+}
+
++ (Person)person:(Person)person settingAge:(int)age {
+    Person updated = {person.name, age};
+    return updated;
+}
+@end
+
+int main(void) {
+    Person alice = [Person personWithName:"Alice" age:20];
+    Person updated = [Person person:alice settingAge:30];
+    NPPrintln(@"%s %d", alice.name, alice.age);
+    NPPrintln(@"%s %d", updated.name, updated.age);
+    return 0;
+}

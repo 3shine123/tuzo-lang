@@ -3,7 +3,7 @@
 // take an identifier operand (no macro expansion). Only the selected branch
 // reaches the generated C.
 //
-// No `-std=c23` flag: tuzoc accepts these directives in both modeled dialects
+// No `-std = c23` flag: tuzoc accepts these directives in both modeled dialects
 // (Clang only warns with -Wc23-extensions), matching its preprocessor contract.
 #include <stdio.h>
 

@@ -7,4 +7,4 @@
 @implementation Dog
 - (const char *)greet { return "woof"; }
 @end
-int main(void) { Dog *d = [[Dog alloc] init]; printf("%s\n", [d greet]); return 0; }
+int main(void) { Dog d = [[Dog alloc] init]; printf("%s\n", [d greet]); return 0; }

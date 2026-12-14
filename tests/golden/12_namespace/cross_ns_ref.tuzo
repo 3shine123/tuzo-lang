@@ -21,12 +21,12 @@
 
 @namespace UI
     @interface HUD : NPObject {}
-    - (void)showHealth:(Game::Player *)player;
+    - (void)showHealth:(Game::Player)player;
     @end
 
     @implementation HUD
-    - (void)showHealth:(Game::Player *)player {
-        printf("[cross] Player health: %d\n", player->health);
+    - (void)showHealth:(Game::Player)player {
+        printf("[cross] Player health: %d\n", player-> health);
     }
     @end
 @endns
@@ -36,8 +36,8 @@
 
 int main() {
     @autoreleasepool {
-        Player *p = [[Player alloc] init];
-        UI::HUD *hud = [[UI::HUD alloc] init];
+        Player p = [[Player alloc] init];
+        UI::HUD hud = [[UI::HUD alloc] init];
         [hud showHealth:p];
         [p release];
         [hud release];

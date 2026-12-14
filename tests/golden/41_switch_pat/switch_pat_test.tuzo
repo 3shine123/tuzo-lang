@@ -13,10 +13,10 @@
 
 int main() {
     // 1. Bind arm + default + break.
-    NPObject *o = [[PatBall alloc] init];
+    NPObject o = [[PatBall alloc] init];
     int tag = 0;
     switch (o) {
-        case PatBall *b:
+        case PatBall b:
             tag = 1;
             break;
         default:
@@ -26,7 +26,7 @@ int main() {
     NPLog(@"bind tag=%d", tag);
 
     // 2. Object-literal arms (value semantics via isEqual:).
-    NPString *s = @"x";
+    NPString s = @"x";
     int t2 = 0;
     switch (s) {
         case @"x":
@@ -90,10 +90,10 @@ int main() {
     //    next matching arm (the failed arm's binding must not leak).
     int t6 = 0;
     switch (o) {
-        case PatBall *b when tag == 2:
+        case PatBall b when tag == 2:
             t6 = 1;
             break;
-        case PatBall *b:
+        case PatBall b:
             t6 = 6;
             break;
         default:

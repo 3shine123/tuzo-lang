@@ -38,10 +38,10 @@
 
 int main() {
     @autoreleasepool {
-        Game::Player *p = [[Game::Player alloc] init];
-        Game::Enemy *e = [[Game::Enemy alloc] initWithHP:50];
+        Game::Player p = [[Game::Player alloc] init];
+        Game::Enemy e = [[Game::Enemy alloc] initWithHP:50];
         printf("[basic] Player health: %d\n", [p getHealth]);
-        printf("[basic] Enemy HP: %d\n", e->hp);
+        printf("[basic] Enemy HP: %d\n", e-> hp);
         [p release];
         [e release];
     }

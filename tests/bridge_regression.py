@@ -15,6 +15,7 @@ def run(args, **kwargs):
 
 
 def main():
+    os.environ["LC_ALL"] = "C"
     with tempfile.TemporaryDirectory(prefix="bridge-", dir=ROOT / "target") as tmp:
         work = Path(tmp)
         source = work / "library.tuzo"

@@ -5,7 +5,11 @@ use tuir::{
     Instruction, IntBinOp, IntUnOp, Module, Operand, Terminator, Type, ValueId,
 };
 
-#[cfg(feature = "in-process-llvm")]
+#[cfg(all(
+    feature = "in-process-llvm",
+    target_os = "macos",
+    target_arch = "aarch64"
+))]
 pub mod native;
 
 const CFSTRING_LAYOUT: &str = "{ ptr, i32, ptr, i64 }";
@@ -133,7 +137,10 @@ pub fn emit_llvm_ir_with_debug(
     let external_c_bool = module.functions.iter().any(|function| {
         function.external.as_ref().is_some_and(|external| {
             external.domain == "c" && external.link_name != "llvm.memset.p0.i64"
-        }) && function.signature.params.iter()
+        }) && function
+            .signature
+            .params
+            .iter()
             .chain(std::iter::once(&function.signature.result))
             .any(|&id| module.types[id] == Type::Bool)
     });
@@ -447,14 +454,19 @@ pub fn emit_llvm_ir_with_debug(
     }
     let mut constructors = Vec::new();
     let mut destructors = Vec::new();
-    for (entries, list) in [(&module.constructors, &mut constructors), (&module.destructors, &mut destructors)] {
+    for (entries, list) in [
+        (&module.constructors, &mut constructors),
+        (&module.destructors, &mut destructors),
+    ] {
         for &(id, priority) in entries {
             list.push((priority, llvm_symbol(&module.functions[id].name)?));
         }
     }
     if !destructors.is_empty() && target_triple.is_some_and(is_apple_arm64) {
         // ItaniumCXXABI.cpp:registerGlobalDtorsWithAtExit registers callbacks in constructor priority order on Darwin.
-        out.push_str("@__dso_handle = external hidden global i8\ndeclare i32 @__cxa_atexit(ptr, ptr, ptr)\n");
+        out.push_str(
+            "@__dso_handle = external hidden global i8\ndeclare i32 @__cxa_atexit(ptr, ptr, ptr)\n",
+        );
         for (index, (priority, symbol)) in destructors.drain(..).enumerate() {
             let wrapper = format!(".tuzo.dtor.{index}");
             writeln!(out, "define internal void @{wrapper}() {{\n  call i32 @__cxa_atexit(ptr @{symbol}, ptr null, ptr @__dso_handle)\n  ret void\n}}")
@@ -466,10 +478,19 @@ pub fn emit_llvm_ir_with_debug(
         if entries.is_empty() {
             continue;
         }
-        let rendered = entries.iter().map(|(priority, symbol)| {
-            format!("{{ i32, ptr, ptr }} {{ i32 {priority}, ptr @{symbol}, ptr null }}")
-        }).collect::<Vec<_>>().join(", ");
-        writeln!(out, "@llvm.global_{name} = appending global [{} x {{ i32, ptr, ptr }}] [{rendered}]", entries.len()).unwrap();
+        let rendered = entries
+            .iter()
+            .map(|(priority, symbol)| {
+                format!("{{ i32, ptr, ptr }} {{ i32 {priority}, ptr @{symbol}, ptr null }}")
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        writeln!(
+            out,
+            "@llvm.global_{name} = appending global [{} x {{ i32, ptr, ptr }}] [{rendered}]",
+            entries.len()
+        )
+        .unwrap();
     }
     if !module.globals.is_empty() || !module.constructors.is_empty() {
         out.push('\n');
@@ -482,7 +503,8 @@ pub fn emit_llvm_ir_with_debug(
             data_model,
             abi_enabled,
         )?;
-        let result_extension = scalar_abi_extension(module, function.signature.result, target.as_ref());
+        let result_extension =
+            scalar_abi_extension(module, function.signature.result, target.as_ref());
         if let Some(symbol) = &function.external {
             let link = llvm_symbol(&symbol.link_name)?;
             let mut params: Vec<String> = Vec::new();
@@ -491,11 +513,13 @@ pub fn emit_llvm_ir_with_debug(
             }
             for (index, param) in function.signature.params.iter().enumerate() {
                 params.push(match abi.params[index] {
-                    ParamAbi::Plain => {
-                        format!("{} {}", llvm_ty(*param)?, scalar_abi_extension(module, *param, target.as_ref()))
-                            .trim_end()
-                            .to_string()
-                    }
+                    ParamAbi::Plain => format!(
+                        "{} {}",
+                        llvm_ty(*param)?,
+                        scalar_abi_extension(module, *param, target.as_ref())
+                    )
+                    .trim_end()
+                    .to_string(),
                     ParamAbi::Aggregate(info) => info.class.param_ty(),
                 });
             }
@@ -755,6 +779,108 @@ pub fn emit_llvm_ir_with_debug(
                                 ("i64", parsed.to_bits())
                             };
                         writeln!(out, "  %v{result} = bitcast {int_ty} {bits} to {llvm}").unwrap();
+                    }
+                    Instruction::CheckedInt {
+                        result,
+                        op,
+                        address,
+                        lhs,
+                        rhs,
+                        volatile,
+                        ..
+                    } => {
+                        let lhs_ty = module.operand_type(lhs).unwrap();
+                        let rhs_ty = module.operand_type(rhs).unwrap();
+                        let Type::Pointer(dest_ty) =
+                            module.types[module.operand_type(address).unwrap()]
+                        else {
+                            unreachable!("verified checked arithmetic address")
+                        };
+                        let signed = |id| integer_signedness(&module.types[id]) == Some(true);
+                        let width = |id| integer_width(module, id).unwrap();
+                        let lhs_bits = width(lhs_ty);
+                        let rhs_bits = width(rhs_ty);
+                        let dest_bits = width(dest_ty);
+                        let unsigned_product =
+                            *op == IntBinOp::Mul && !signed(lhs_ty) && !signed(rhs_ty);
+                        // Clang CGBuiltin.cpp, EmitBuiltinExpr: compare the mathematical result with the destination range and store the low bits unconditionally.
+                        let exact_bits = if *op == IntBinOp::Mul {
+                            lhs_bits + rhs_bits
+                        } else {
+                            (lhs_bits + u32::from(!signed(lhs_ty)))
+                                .max(rhs_bits + u32::from(!signed(rhs_ty)))
+                                + 1
+                        };
+                        let wide = exact_bits
+                            .max(dest_bits + u32::from(!unsigned_product && !signed(dest_ty)));
+                        let stem = format!("%checked.{result}");
+                        for (label, input, ty) in [("lhs", lhs, lhs_ty), ("rhs", rhs, rhs_ty)] {
+                            let ext = if signed(ty) { "sext" } else { "zext" };
+                            writeln!(
+                                out,
+                                "  {stem}.{label} = {ext} i{} {} to i{wide}",
+                                width(ty),
+                                operand(input)
+                            )
+                            .unwrap();
+                        }
+                        writeln!(
+                            out,
+                            "  {stem}.exact = {} i{wide} {stem}.lhs, {stem}.rhs",
+                            op.opcode()
+                        )
+                        .unwrap();
+                        let upper = (1u128 << (dest_bits - u32::from(signed(dest_ty)))) - 1;
+                        if unsigned_product {
+                            writeln!(out, "  %v{result} = icmp ugt i{wide} {stem}.exact, {upper}")
+                                .unwrap();
+                        } else {
+                            let lower = if signed(dest_ty) {
+                                -(1i128 << (dest_bits - 1))
+                            } else {
+                                0
+                            };
+                            writeln!(out, "  {stem}.low = icmp slt i{wide} {stem}.exact, {lower}")
+                                .unwrap();
+                            writeln!(
+                                out,
+                                "  {stem}.high = icmp sgt i{wide} {stem}.exact, {upper}"
+                            )
+                            .unwrap();
+                            writeln!(out, "  %v{result} = or i1 {stem}.low, {stem}.high").unwrap();
+                        }
+                        let mut stored = format!("{stem}.exact");
+                        let mut storage_ty = format!("i{dest_bits}");
+                        if wide != dest_bits {
+                            writeln!(
+                                out,
+                                "  {stem}.narrow = trunc i{wide} {stored} to {storage_ty}"
+                            )
+                            .unwrap();
+                            stored = format!("{stem}.narrow");
+                        }
+                        let storage = if module.types[dest_ty] == Type::Bool {
+                            Some(("i8".into(), "zext"))
+                        } else {
+                            bitint_storage(module, dest_ty)
+                        };
+                        if let Some((storage, extend)) = storage {
+                            writeln!(
+                                out,
+                                "  {stem}.store = {extend} {storage_ty} {stored} to {storage}"
+                            )
+                            .unwrap();
+                            stored = format!("{stem}.store");
+                            storage_ty = storage;
+                        }
+                        let qualifier = if *volatile { " volatile" } else { "" };
+                        writeln!(
+                            out,
+                            "  store{qualifier} {storage_ty} {stored}, ptr {}, align {}",
+                            operand(address),
+                            address_alignment(address)
+                        )
+                        .unwrap();
                     }
                     Instruction::IntBin {
                         result,
@@ -1452,7 +1578,21 @@ pub fn emit_llvm_ir_with_debug(
                             .unwrap();
                         }
                     }
-                    Instruction::AtomicInit { address, value, .. } => {
+                    Instruction::AtomicFence { order, scope, .. } => {
+                        // Clang CGBuiltin.cpp, EmitBuiltinExpr: signal fences have single-thread scope.
+                        let scope = match scope {
+                            tuir::AtomicFenceScope::System => "",
+                            tuir::AtomicFenceScope::SingleThread => "syncscope(\"singlethread\") ",
+                        };
+                        writeln!(out, "  fence {scope}{}", order.llvm_name()).unwrap();
+                    }
+                    Instruction::AtomicInit {
+                        volatile,
+                        address,
+                        value,
+                        ..
+                    } => {
+                        let qualifier = if *volatile { " volatile" } else { "" };
                         let (element, is_bool) = atomic_element(module, address)?;
                         let align = address_alignment(address);
                         if is_bool {
@@ -1461,14 +1601,14 @@ pub fn emit_llvm_ir_with_debug(
                             writeln!(out, "  %as{seq} = zext i1 {} to i8", operand(value)).unwrap();
                             writeln!(
                                 out,
-                                "  store i8 %as{seq}, ptr {}, align {align}",
+                                "  store{qualifier} i8 %as{seq}, ptr {}, align {align}",
                                 operand(address)
                             )
                             .unwrap();
                         } else {
                             writeln!(
                                 out,
-                                "  store {} {}, ptr {}, align {align}",
+                                "  store{qualifier} {} {}, ptr {}, align {align}",
                                 llvm_ty(element)?,
                                 operand(value),
                                 operand(address)
@@ -1567,12 +1707,17 @@ pub fn emit_llvm_ir_with_debug(
                                     writeln!(out, "  %{label}.step = sub i64 0, {step}").unwrap();
                                     step = format!("%{label}.step");
                                 }
-                                writeln!(out, "  %{label}.initial = load atomic{qualifier} ptr, ptr {address} seq_cst, align {align}").unwrap();
+                                let retry_order = if order == "seq_cst" {
+                                    order
+                                } else {
+                                    "monotonic"
+                                };
+                                writeln!(out, "  %{label}.initial = load atomic{qualifier} ptr, ptr {address} {retry_order}, align {align}").unwrap();
                                 writeln!(out, "  br label %{label}.retry\n{label}.retry:").unwrap();
                                 writeln!(out, "  %v{result} = phi ptr [ %{label}.initial, %{label}.start ], [ %{label}.observed, %{label}.retry ]").unwrap();
                                 // The C layout stride can include padding absent from the LLVM skeleton.
                                 writeln!(out, "  %{label}.next = getelementptr [{stride} x i8], ptr %v{result}, i64 {step}").unwrap();
-                                writeln!(out, "  %{label}.pair = cmpxchg{qualifier} ptr {address}, ptr %v{result}, ptr %{label}.next seq_cst seq_cst, align {align}").unwrap();
+                                writeln!(out, "  %{label}.pair = cmpxchg{qualifier} ptr {address}, ptr %v{result}, ptr %{label}.next {order} {retry_order}, align {align}").unwrap();
                                 writeln!(out, "  %{label}.observed = extractvalue {{ ptr, i1 }} %{label}.pair, 0").unwrap();
                                 writeln!(
                                     out,
@@ -1626,8 +1771,12 @@ pub fn emit_llvm_ir_with_debug(
                         address,
                         expected,
                         desired,
+                        success_order,
+                        failure_order,
                         ..
                     } => {
+                        let success_order = success_order.llvm_name();
+                        let failure_order = failure_order.llvm_name();
                         let qualifier = if *volatile { " volatile" } else { "" };
                         let (element, is_bool) = atomic_element(module, address)?;
                         let storage = if is_bool {
@@ -1667,7 +1816,7 @@ pub fn emit_llvm_ir_with_debug(
                         };
                         writeln!(
                             out,
-                            "  %ac{seq}.cmp = cmpxchg {weak}{vol}ptr {}, {storage} {expected_value}, {storage} {desired_value} seq_cst seq_cst",
+                            "  %ac{seq}.cmp = cmpxchg {weak}{vol}ptr {}, {storage} {expected_value}, {storage} {desired_value} {success_order} {failure_order}",
                             operand(address),
                             weak = if *weak { "weak " } else { "" },
                             vol = if qualifier.is_empty() { "" } else { "volatile " }
@@ -4071,7 +4220,7 @@ fn global_value(
     let Some(expected) = module.types.get(ty) else {
         return Err("global initializer references a missing type".into());
     };
-    if matches!(expected, Type::BitInt { .. }) {
+    if matches!(expected, Type::BitInt { .. } | Type::Atomic(_)) {
         return Ok(format!(
             "{} {}",
             storage_ty(module, ty, target)?,

@@ -8,19 +8,19 @@ extern void *_Block_copy(const void *src);
 extern void _Block_release(const void *src);
 
 static void NPTimer_trampoline(void *user) {
-    NPTimer *timer = (NPTimer *)user;
+    NPTimer timer = (NPTimer)user;
     if (!timer->_block) return;
     // The callback can invalidate the timer and release its stored copy.
     void *copy = _Block_copy(timer->_block);
-    void (^blk)(NPTimer *) = (void (^)(NPTimer *))copy;
+    void (^blk)(NPTimer) = (void (^)(NPTimer))copy;
     if (blk) blk(timer);
     _Block_release(copy);
 }
 
 @implementation NPTimer
 
-+ (NPTimer *)timerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer *))block {
-    NPTimer *self = [[NPTimer alloc] init];
++ (NPTimer)timerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer))block {
+    NPTimer self = [[NPTimer alloc] init];
     if (self) {
         self->_timeInterval = seconds;
         self->_tolerance = 0.0;
@@ -31,8 +31,8 @@ static void NPTimer_trampoline(void *user) {
     return self;
 }
 
-+ (NPTimer *)scheduledTimerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer *))block {
-    NPTimer *self = [NPTimer timerWithTimeInterval:seconds repeats:repeats block:block];
++ (NPTimer)scheduledTimerWithTimeInterval:(double)seconds repeats:(int)repeats block:(void (^)(NPTimer))block {
+    NPTimer self = [NPTimer timerWithTimeInterval:seconds repeats:repeats block:block];
     if (self) {
         uint64_t delay_ms = (uint64_t)(seconds * 1000.0);
         // A repeating timer with a 0 ms period would read as one-shot in the

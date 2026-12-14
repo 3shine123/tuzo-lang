@@ -26,13 +26,13 @@
 @public
     int _timeoutSeconds;
 }
-+ (NPURLSession *)sharedSession;
++ (NPURLSession)sharedSession;
 - (void)setTimeoutSeconds:(int)seconds;
 - (int)timeoutSeconds;
 // 同步 GET；失败（不支持的 scheme、解析/连接/发送/接收失败）返回 nil。
-- (NPData *)dataWithContentsOfURL:(NPURL *)url;
+- (NPData)dataWithContentsOfURL:(NPURL)url;
 // 同上，按 UTF-8 解成字符串；失败返回 nil。
-- (NPString *)stringWithContentsOfURL:(NPURL *)url;
+- (NPString)stringWithContentsOfURL:(NPURL)url;
 @end
 
 #endif

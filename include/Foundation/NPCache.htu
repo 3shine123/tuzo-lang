@@ -26,15 +26,15 @@
 //       + NPMutableDictionary 键→成本。
 @interface NPCache : NPObject {
 @public
-    NPMutableDictionary *_store;   // 键 → 值
-    NPMutableArray *_order;        // 访问序键表：首=最旧
-    NPMutableDictionary *_costs;   // 键 → NPNumber(成本)
+    NPMutableDictionary _store;   // 键 → 值
+    NPMutableArray _order;        // 访问序键表：首=最旧
+    NPMutableDictionary _costs;   // 键 → NPNumber(成本)
     size_t _countLimit;            // 0 = 不限
     size_t _totalCostLimit;        // 0 = 不限
     size_t _totalCost;             // 当前成本总和
 }
-+ (NPCache *)cache;
-- (NPCache *)initWithCountLimit:(size_t)limit;
++ (NPCache)cache;
+- (NPCache)initWithCountLimit:(size_t)limit;
 - (void)setCountLimit:(size_t)limit;
 - (size_t)countLimit;
 - (void)setTotalCostLimit:(size_t)limit;

@@ -17,8 +17,8 @@
 @end
 
 int main() {
-    Item *a = [Item new];
-    Item *b = [Item new];
-    Item *c = [Item new];
+    Item a = [Item new];
+    Item b = [Item new];
+    Item c = [Item new];
     return 0;
 }

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # Usage: ./test_all.sh [-jN]
 
 cd "$(dirname "$0")"

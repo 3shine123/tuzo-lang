@@ -2,17 +2,17 @@
 
 @implementation NPStride
 
-+ (NPStride *)from:(long long)start to:(long long)end by:(long long)step {
++ (NPStride)from:(long long)start to:(long long)end by:(long long)step {
     return [self strideFrom:start end:end by:step inclusive:NO];
 }
 
-+ (NPStride *)from:(long long)start through:(long long)end by:(long long)step {
++ (NPStride)from:(long long)start through:(long long)end by:(long long)step {
     return [self strideFrom:start end:end by:step inclusive:YES];
 }
 
-+ (NPStride *)strideFrom:(long long)start end:(long long)end by:(long long)step inclusive:(BOOL)inclusive {
++ (NPStride)strideFrom:(long long)start end:(long long)end by:(long long)step inclusive:(BOOL)inclusive {
     @noarc {
-        NPStride *stride = [[self alloc] init];
+        NPStride stride = [[self alloc] init];
         if (!stride) return nil;
         stride->_start = start;
         stride->_step = step;
@@ -41,7 +41,7 @@
     return -1 - (long long)~bits;
 }
 
-- (NPNumber *)strideObjectAtIndex:(unsigned long long)index {
+- (NPNumber)strideObjectAtIndex:(unsigned long long)index {
     return [NPNumber numberWithLongLong:[self longLongAtIndex:index]];
 }
 

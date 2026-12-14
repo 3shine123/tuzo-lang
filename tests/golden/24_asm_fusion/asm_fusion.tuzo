@@ -136,7 +136,7 @@ int main(int argc, const char* argv[])
 
         // --------------------------------------------------
         // 1. 命名空间类 + 内联 asm 混洗
-        Kernel::Crypto::BlockHasher* hasher =
+        Kernel::Crypto::BlockHasher hasher =
             [[Kernel::Crypto::BlockHasher alloc] initWithLabel:"Kernel-CRC32"];
 
         printf("--- 1. 内联 asm 混洗 (state = rotl(state^word, 5)) ---\n");
@@ -220,7 +220,7 @@ int main(int argc, const char* argv[])
         // --------------------------------------------------
         // 10. __weak 弱引用监控
         printf("\n--- 10. __weak 弱引用（对象存活期间非空） ---\n");
-        __weak Kernel::Crypto::BlockHasher* weakWatch = hasher;
+        __weak Kernel::Crypto::BlockHasher weakWatch = hasher;
         printf("    weakWatch 存活: %s\n", weakWatch ? "yes(non-nil)" : "NO(nil-bug)");
 
         // --------------------------------------------------

@@ -22,18 +22,18 @@
 //   ivars，也不会维护引用共享/环检测）。
 @interface NPKeyedArchiver : NPObject {
 @public
-    NPMutableDictionary *_root;   // 键值树
+    NPMutableDictionary _root;   // 键值树
     int _finished;                // finishEncoding 后置 1（再编码返回 nil）
 }
 // 直接把一个 JSON 可表示的根对象编码成归档字节（ObjC +archivedDataWithRootObject: 对齐）。
-+ (NPData *)archivedDataWithRootObject:(id)root;
-- (NPKeyedArchiver *)init;
-- (void)encodeObject:(id)value forKey:(NPString *)key;
-- (void)encodeInt:(int)value forKey:(NPString *)key;
-- (void)encodeDouble:(double)value forKey:(NPString *)key;
-- (void)encodeBool:(BOOL)value forKey:(NPString *)key;
++ (NPData)archivedDataWithRootObject:(id)root;
+- (NPKeyedArchiver)init;
+- (void)encodeObject:(id)value forKey:(NPString)key;
+- (void)encodeInt:(int)value forKey:(NPString)key;
+- (void)encodeDouble:(double)value forKey:(NPString)key;
+- (void)encodeBool:(BOOL)value forKey:(NPString)key;
 // 结束编码：返回 JSON 字节；已结束或树为空返回 nil。
-- (NPData *)finishEncoding;
+- (NPData)finishEncoding;
 @end
 
 #endif

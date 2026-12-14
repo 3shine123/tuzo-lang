@@ -2,9 +2,9 @@
 
 // Negative: a dangling-comparison arm (`case > 10:`) coexisting with a
 // type-binding or object-literal arm. The object arm forces the switch subject
-// to be materialized as `NPObject *`, so the comparison lowers to
+// to be materialized as `NPObject `, so the comparison lowers to
 // `__tuzo_sw > 10` — a POINTER vs integer compare, always true, with no
-// diagnostic anywhere in the generated C. Expected: exit=1 with
+// diagnostic anywhere in the generated C. Expected: exit = 1 with
 //   "switch mixes a dangling comparison 'case' arm"
 //
 // The same degeneration happens when the subject is syntactically an object
@@ -14,7 +14,7 @@ int main(void) {
     id o = @"x";
     int r = 0;
     switch (o) {
-        case NPString *s:
+        case NPString s:
             r = 1;
             break;
         case > 10:

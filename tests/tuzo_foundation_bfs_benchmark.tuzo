@@ -3,7 +3,7 @@
  *
  * This is the same kind of single-source/single-destination maze search shown
  * in the reference image.  The maze and visited bitmap are plain C storage,
- * while the work queue is a real Foundation NPMutableArray<NPNumber *>.
+ * while the work queue is a real Foundation NPMutableArray<NPNumber>.
  * That keeps the algorithm recognizable and makes the measured path include
  * Tuzo message sends, Foundation array growth, and NPNumber boxing.
  */
@@ -61,7 +61,7 @@ static void build_maze(int rows, int cols, unsigned int seed) {
 
 - (int)shortestPath {
     /* Foundation is the queue: every cell is boxed as an NPNumber object. */
-    NPMutableArray *queue = [NPMutableArray arrayWithCapacity:(size_t)(g_rows * g_cols / 4 + 4)];
+    NPMutableArray queue = [NPMutableArray arrayWithCapacity:(size_t)(g_rows * g_cols / 4 + 4)];
     int start = 0;
     int goal = (g_rows - 1) * g_cols + (g_cols - 1);
     int distance[BFS_MAX_CELLS];
@@ -74,7 +74,7 @@ static void build_maze(int rows, int cols, unsigned int seed) {
 
     size_t head = 0;
     while (head < [queue count]) {
-        NPNumber *boxed = [queue objectAtIndex:head++];
+        NPNumber boxed = [queue objectAtIndex:head++];
         int cell = [boxed intValue];
         int row = cell / g_cols;
         int col = cell % g_cols;
@@ -154,7 +154,7 @@ int main(int argc, char **argv) {
         int boards = 1;
         unsigned int seed = 7u;
         int raw = 0;
-        NPString *mode = @"advanced";
+        NPString mode = @"advanced";
 
         if (argc > 1 && strcmp(argv[1], "medium") == 0) {
             rows = 128;
@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
         }
 
         build_maze(rows, cols, seed);
-        TuzoMazeSolver *solver = [[TuzoMazeSolver alloc] init];
+        TuzoMazeSolver solver = [[TuzoMazeSolver alloc] init];
 
         /* Warm up once so the reported sample is not dominated by first-use setup. */
         (void)[solver shortestPath];
@@ -204,7 +204,7 @@ int main(int argc, char **argv) {
         }
         double after = monotonic_ms();
 
-        NPString *title = @"Tuzo Foundation BFS";
+        NPString title = @"Tuzo Foundation BFS";
         printf("%s\n", [title UTF8String]);
         printf("mode=%s\n", [mode UTF8String]);
         printf("mazes=%d size=%dx%d walls≈30%%\n", boards, rows, cols);

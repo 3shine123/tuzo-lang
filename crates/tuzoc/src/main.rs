@@ -10,7 +10,8 @@ static NEXT_CLANG_INPUT: AtomicU64 = AtomicU64::new(0);
 fn write_clang_temp_file(contents: &[u8], extension: &str) -> std::io::Result<PathBuf> {
     loop {
         let id = NEXT_CLANG_INPUT.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("tuzoc-{}-{id}.{extension}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("tuzoc-{}-{id}.{extension}", std::process::id()));
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -28,11 +29,9 @@ fn write_clang_temp_file(contents: &[u8], extension: &str) -> std::io::Result<Pa
         }
     }
 }
-use tuir::print_text;
-use tuir_builder::{
-    build_module_and_header_report, ObjectOptions,
-};
 use cst::source_map_file::SourceMapFile;
+use tuir::print_text;
+use tuir_builder::{build_module_and_header_report, ObjectOptions};
 
 mod map_cmd;
 mod tuir_cli;
@@ -415,14 +414,15 @@ fn clap_command() -> ClapCommand {
         .arg(Arg::new("rewrite-tuzo").long("rewrite-tuzo")
             .help("transpile to C only (no link)"))
         .arg(Arg::new("emit-tuir").long("emit-tuir")
-            .help("emit typed TUIR text (.tuir)"))
+            .help("emit typed TUIR text (.tuir; requires -S)"))
         .arg(Arg::new("header-report").long("header-report")
             .help("report parsed C header declaration coverage as JSON"))
-        .arg(Arg::new("pipeline").long("pipeline").value_name("LEGACY|TUIR"))
+        .arg(Arg::new("pipeline").long("pipeline").value_name("LEGACY"))
+        .arg(Arg::new("x").short('x').value_parser(["c", "tuzo", "tuir", "llvm-ir"]))
         .arg(Arg::new("tuir-backend").long("tuir-backend").value_name("C|LLVM"))
         .arg(Arg::new("target").long("target").value_name("TRIPLE"))
         .arg(Arg::new("emit-c").long("emit-c"))
-        .arg(Arg::new("emit-llvm").long("emit-llvm"))
+        .arg(Arg::new("emit-llvm").long("emit-llvm").help("emit LLVM IR text (requires -S)"))
         .arg(Arg::new("compile-only").short('c'))
         .arg(Arg::new("verbose").short('v').long("verbose")
             .help("show verbose transpilation info"))
@@ -533,9 +533,23 @@ fn gen_completions(shell: &str) {
     };
     let mut cmd = clap_command();
     for flag in [
-        "rewrite-tuzo", "emit-tuir", "header-report", "emit-c", "emit-llvm", "compile-only", "emit-assembly",
-        "verbose", "version", "arc", "no-arc", "no-checker", "ffreestanding",
-        "nostdinc", "no-comments", "trace-refcount", "trace-no-color",
+        "rewrite-tuzo",
+        "emit-tuir",
+        "header-report",
+        "emit-c",
+        "emit-llvm",
+        "compile-only",
+        "emit-assembly",
+        "verbose",
+        "version",
+        "arc",
+        "no-arc",
+        "no-checker",
+        "ffreestanding",
+        "nostdinc",
+        "no-comments",
+        "trace-refcount",
+        "trace-no-color",
     ] {
         cmd = cmd.mut_arg(flag, |arg| arg.action(clap::ArgAction::SetTrue));
     }
@@ -544,7 +558,7 @@ fn gen_completions(shell: &str) {
             .mut_arg("json", |arg| arg.action(clap::ArgAction::SetTrue))
             .mut_arg("ignore-stale", |arg| arg.action(clap::ArgAction::SetTrue))
     });
-    cmd = cmd.mut_arg("pipeline", |arg| arg.value_parser(["legacy", "tuir"]));
+    cmd = cmd.mut_arg("pipeline", |arg| arg.value_parser(["legacy"]));
     cmd = cmd.mut_arg("tuir-backend", |arg| arg.value_parser(["c", "llvm"]));
     let mut buf: Vec<u8> = Vec::new();
     generate(shell, &mut cmd, "tuzoc", &mut buf);
@@ -554,9 +568,11 @@ fn gen_completions(shell: &str) {
         out = out.replace(from, to);
     }
     if matches!(shell, Shell::Zsh) {
-        out = out.lines()
+        out = out
+            .lines()
             .filter(|line| !line.starts_with("'::input -- "))
-            .collect::<Vec<_>>().join("\n");
+            .collect::<Vec<_>>()
+            .join("\n");
         out = out.replace("$line[2]", "$line[1]");
         out = out.replace(
             "    _describe -t commands 'tuzoc commands' commands \"$@\"",
@@ -956,6 +972,10 @@ fn spelling_is_erased_template(spelling: &str, params: &[String]) -> bool {
 }
 
 fn create_run_dir() -> std::io::Result<PathBuf> {
+    create_run_dir_in(&env::temp_dir())
+}
+
+fn create_run_dir_in(parent: &Path) -> std::io::Result<PathBuf> {
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -963,7 +983,7 @@ fn create_run_dir() -> std::io::Result<PathBuf> {
         builder.mode(0o700);
     }
     for id in 0u64.. {
-        let path = env::temp_dir().join(format!("tuzoc-run-{}-{id}", std::process::id()));
+        let path = parent.join(format!("tuzoc-run-{}-{id}", std::process::id()));
         match builder.create(&path) {
             Ok(()) => return Ok(path),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
@@ -1139,7 +1159,10 @@ fn instantiate_shipped_templates(
             ..*pass
         };
         if pass.verbose {
-            eprintln!("[tuzoc] {}", i18n::verbose_template_pass(&demand, out_c.display()));
+            eprintln!(
+                "[tuzoc] {}",
+                i18n::verbose_template_pass(&demand, out_c.display())
+            );
         }
         if !tpass.run_template(
             &wrapper.to_string_lossy(),
@@ -1208,10 +1231,15 @@ enum FoundationImportKind {
 }
 
 fn is_foundation_named_import(line: &str) -> bool {
-    line.trim_start().strip_prefix("@import").is_some_and(|rest| {
-        rest.starts_with(char::is_whitespace)
-            && rest.trim().strip_suffix(';').is_some_and(|name| name.trim_end() == "Foundation")
-    })
+    line.trim_start()
+        .strip_prefix("@import")
+        .is_some_and(|rest| {
+            rest.starts_with(char::is_whitespace)
+                && rest
+                    .trim()
+                    .strip_suffix(';')
+                    .is_some_and(|name| name.trim_end() == "Foundation")
+        })
 }
 
 fn tu_foundation_imports(path: &str) -> FoundationImportKind {
@@ -1417,10 +1445,7 @@ fn split_leading_ansi(line: &str) -> (&str, &str) {
     line.split_at(end)
 }
 
-fn merge_compiler_diagnostics(
-    frontend: &mut [cst::Diagnostic],
-    compiler: Vec<u8>,
-) -> Vec<u8> {
+fn merge_compiler_diagnostics(frontend: &mut [cst::Diagnostic], compiler: Vec<u8>) -> Vec<u8> {
     use tuzoc::pipeline::{render_cli_diagnostics, sort_by_source_position};
 
     let Ok(native) = std::str::from_utf8(&compiler) else {
@@ -1437,10 +1462,8 @@ fn merge_compiler_diagnostics(
     let color = std::io::stderr().is_terminal();
     for diagnostic in frontend {
         let position = (diagnostic.file.as_str(), diagnostic.line, diagnostic.col);
-        let text = tuzoc::pipeline::render_cli_diagnostic_lines(
-            std::slice::from_ref(diagnostic),
-            color,
-        );
+        let text =
+            tuzoc::pipeline::render_cli_diagnostic_lines(std::slice::from_ref(diagnostic), color);
         blocks.push((position, text + "\n"));
     }
     let mut prefix = String::new();
@@ -1452,10 +1475,17 @@ fn merge_compiler_diagnostics(
             let (file_and_line, col) = location.rsplit_once(':')?;
             let (file, row) = file_and_line.rsplit_once(':')?;
             let (_, message) = split_leading_ansi(rest);
-            Some((file, row.parse::<usize>().ok()?, col.parse::<usize>().ok()?, message))
+            Some((
+                file,
+                row.parse::<usize>().ok()?,
+                col.parse::<usize>().ok()?,
+                message,
+            ))
         });
         if let Some((file, row, col, _)) = located.filter(|(_, _, _, message)| {
-            ["error:", "warning:", "fatal error:"].iter().any(|tag| message.starts_with(tag))
+            ["error:", "warning:", "fatal error:"]
+                .iter()
+                .any(|tag| message.starts_with(tag))
         }) {
             prefix.push_str(line);
             blocks.push(((file, row, col), std::mem::take(&mut prefix)));
@@ -1809,7 +1839,10 @@ fn compile_to_binary(
             if foundation_surface_imported {
                 if let Some(archive) = explicit_foundation_archive(lib_dirs) {
                     if verbose {
-                        eprintln!("[tuzoc] {}", i18n::verbose_force_foundation(archive.display()));
+                        eprintln!(
+                            "[tuzoc] {}",
+                            i18n::verbose_force_foundation(archive.display())
+                        );
                     }
                     if !push_foundation_force_link(&mut clang_args, &archive) {
                         if verbose {
@@ -2014,12 +2047,15 @@ fn split_flag_value(arg: &str) -> (&str, Option<&str>) {
 }
 
 fn is_tuzo_source(path: &str) -> bool {
-    matches!(Path::new(path).extension().and_then(|ext| ext.to_str()), Some("tuzo" | "tuzom"))
+    matches!(
+        Path::new(path).extension().and_then(|ext| ext.to_str()),
+        Some("tuzo" | "tuzom")
+    )
 }
 
 fn main() {
     let mut args: Vec<String> = env::args().collect();
-    let tuir_options = tuir_cli::Options::extract(&mut args).unwrap_or_else(|error| {
+    let mut tuir_options = tuir_cli::Options::extract(&mut args).unwrap_or_else(|error| {
         i18n::error(error);
         std::process::exit(1);
     });
@@ -2597,7 +2633,9 @@ fn main() {
         }
     }
 
-    if tuir_options.header_report && (mode != "tuir" || !extra_inputs.is_empty() || !extra_objects.is_empty()) {
+    if tuir_options.header_report
+        && (mode != "tuir" || !extra_inputs.is_empty() || !extra_objects.is_empty())
+    {
         i18n::error(i18n::header_report_input());
         std::process::exit(1);
     }
@@ -2613,8 +2651,12 @@ fn main() {
             i18n::error(i18n::assembly_mode());
             std::process::exit(1);
         }
-        if !extra_inputs.is_empty() || !extra_objects.is_empty() || !asm_files.is_empty()
-            || !frameworks.is_empty() || !lib_dirs.is_empty() || !libs.is_empty()
+        if !extra_inputs.is_empty()
+            || !extra_objects.is_empty()
+            || !asm_files.is_empty()
+            || !frameworks.is_empty()
+            || !lib_dirs.is_empty()
+            || !libs.is_empty()
         {
             i18n::error(i18n::assembly_single_source());
             std::process::exit(1);
@@ -2622,7 +2664,18 @@ fn main() {
     }
 
     if tuir_options.enabled {
-        if args.iter().any(|arg| matches!(arg.as_str(), "-line-directives" | "--line-directives" | "-fno-line-directives" | "--fno-line-directives" | "-fdead-strip" | "-fno-dead-strip" | "-no-comments" | "--no-comments")) {
+        if args.iter().any(|arg| {
+            matches!(
+                arg.as_str(),
+                "-line-directives"
+                    | "--line-directives"
+                    | "-fno-line-directives"
+                    | "--fno-line-directives"
+                    | "-no-comments"
+                    | "--no-comments"
+            ) || (cfg!(not(target_os = "macos"))
+                && matches!(arg.as_str(), "-fdead-strip" | "-fno-dead-strip"))
+        }) {
             i18n::error(i18n::scalar_codegen_option());
             std::process::exit(1);
         }
@@ -2630,12 +2683,20 @@ fn main() {
             i18n::error(i18n::llvm_run());
             std::process::exit(1);
         }
-        if mode == "rewrite" || no_checker || nostdinc
+        if mode == "rewrite"
+            || no_checker
+            || nostdinc
             || (debug_symbols && (!tuir_options.uses_llvm() || mode == "tuir"))
-            || shared || trace_refcount || tuzo_map || !eh_checked
-            || arch.is_some() || bridge_header.is_some()
-            || instantiate_only || template_manifest.is_some()
-            || generic_demands_out.is_some() || !forced_generic_instantiations.is_empty()
+            || shared
+            || trace_refcount
+            || tuzo_map
+            || !eh_checked
+            || arch.is_some()
+            || bridge_header.is_some()
+            || instantiate_only
+            || template_manifest.is_some()
+            || generic_demands_out.is_some()
+            || !forced_generic_instantiations.is_empty()
             || !frameworks.is_empty()
         {
             i18n::error(i18n::use_legacy_pipeline());
@@ -2677,6 +2738,39 @@ fn main() {
             std::process::exit(1);
         }
     };
+
+    if let Some(kind) = tuir_options.ir_input {
+        if !tuir_options.enabled
+            || mode != "compile"
+            || !extra_inputs.is_empty()
+            || backend.is_some()
+            || slots_manifest.is_some()
+            || slots_seed.is_some()
+        {
+            i18n::error(
+                "IR input requires a single IR module in compile mode with the LLVM backend",
+            );
+            std::process::exit(1);
+        }
+        extra_objects.extend(asm_files);
+        if let Err(error) = tuir_options.emit_ir_input(
+            kind,
+            &source,
+            &input_path,
+            output.as_deref().map(Path::new),
+            opt_level.as_deref(),
+            &extra_objects,
+            &lib_dirs,
+            &libs,
+            verbose,
+            debug_symbols,
+            no_libc,
+        ) {
+            i18n::error(error);
+            std::process::exit(1);
+        }
+        return;
+    }
 
     // In a multi-TU build, specialization demand is a property of the whole
     // link unit. Forward every concrete `Box<T>` spelling seen in any source
@@ -2828,6 +2922,7 @@ fn main() {
     pipeline.llvm_strong_ivar_arc = tuir_options.uses_llvm();
     pipeline.llvm_constexpr_enums = tuir_options.enabled && tuir_options.uses_llvm();
     pipeline.llvm_auto_for_in = tuir_options.enabled && tuir_options.uses_llvm();
+    pipeline.llvm_pointer_equality = tuir_options.enabled && tuir_options.uses_llvm();
     pipeline.no_checker = no_checker;
     pipeline.no_libc = no_libc;
     pipeline.nostdinc = nostdinc;
@@ -2859,13 +2954,54 @@ fn main() {
     let cc = select_c_compiler(pipeline.backend);
     // The C type-name probe (see `ctype_probe`) runs the same compiler's
     // preprocessor, so it needs the same program and target arch.
-    pipeline.c_cc = cc.clone();
+    let native_target_available = cfg!(all(
+        feature = "in-process-llvm",
+        target_os = "macos",
+        target_arch = "aarch64"
+    )) && matches!(mode, "compile" | "run")
+        && tuir_options.uses_host_llvm()
+        && arch.is_none()
+        && backend.is_none()
+        && env::var_os("TUZO_CC").is_none();
+    let use_native_macos = tuir_options.native_link
+        || (native_target_available
+            && (tuir_options.action.as_deref() == Some("emit-llvm")
+                || extra_objects.iter().chain(&asm_files).all(|path| {
+                    matches!(
+                        tuir_cli::link_input_extension(path),
+                        Some("o" | "a" | "dylib" | "s" | "S")
+                    )
+                })));
+    let native_macos = use_native_macos.then(|| {
+        tuir_cli::MacosLink::discover().unwrap_or_else(|error| {
+            i18n::error(error);
+            std::process::exit(1);
+        })
+    });
+    if native_macos.is_none() {
+        pipeline.c_cc = cc.clone();
+    }
     pipeline.c_arch = arch.clone();
     // C23 source dialect (the default since 2026-11-14; `-std=c17` opts out).
     // The parser decides the target's BITINT_MAXWIDTH from the same `-arch`
     // handed to the probe.
     let c23 = source_dialect == SourceDialect::C23;
     pipeline.c23 = c23;
+    #[cfg(all(
+        feature = "in-process-llvm",
+        target_os = "macos",
+        target_arch = "aarch64"
+    ))]
+    if let Some(macos) = &native_macos {
+        pipeline.native_c_headers = Some(
+            macos
+                .header_environment(c23, nostdinc, no_libc)
+                .unwrap_or_else(|error| {
+                    i18n::error(error);
+                    std::process::exit(1);
+                }),
+        );
+    }
     pipeline.source_dialect = source_dialect;
     pipeline.pure_c = tuir_options.pure_c;
     if pipeline.pure_c {
@@ -2890,10 +3026,12 @@ fn main() {
         pipeline.eh_checked = checked_eh;
         pipeline.ordered_c_macros = true;
         if tuir_options.enabled {
-            tuir_options.validate_compiler(backend.as_deref()).unwrap_or_else(|error| {
-                i18n::error(error);
-                std::process::exit(1);
-            });
+            tuir_options
+                .validate_compiler(backend.as_deref())
+                .unwrap_or_else(|error| {
+                    i18n::error(error);
+                    std::process::exit(1);
+                });
         }
         let mut modules = Vec::new();
         let mut header_entries = Vec::new();
@@ -2914,10 +3052,18 @@ fn main() {
             };
             let mut analysis = pipeline.analyze_document(text, path);
             if let Some(ast) = &analysis.ast {
-                let backend = if mode == "tuir" || tuir_options.uses_llvm() { "llvm" } else { "c" };
-                analysis.diagnostics.extend(tuzoc::pipeline::syntax_backend_diagnostics(
-                    ast, &analysis.source_map, Some(backend),
-                ));
+                let backend = if mode == "tuir" || tuir_options.uses_llvm() {
+                    "llvm"
+                } else {
+                    "c"
+                };
+                analysis
+                    .diagnostics
+                    .extend(tuzoc::pipeline::syntax_backend_diagnostics(
+                        ast,
+                        &analysis.source_map,
+                        Some(backend),
+                    ));
             }
             if werror {
                 for diagnostic in &mut analysis.diagnostics {
@@ -2932,7 +3078,10 @@ fn main() {
                 .any(|diagnostic| diagnostic.severity == cst::diagnostic::Severity::Error);
             if frontend_failed || analysis.ast.is_none() {
                 if !analysis.diagnostics.is_empty() {
-                    eprintln!("{}", tuzoc::pipeline::render_cli_diagnostics(&mut analysis.diagnostics));
+                    eprintln!(
+                        "{}",
+                        tuzoc::pipeline::render_cli_diagnostics(&mut analysis.diagnostics)
+                    );
                 }
                 if !frontend_failed {
                     i18n::error(i18n::missing_ast());
@@ -2942,28 +3091,44 @@ fn main() {
             if let Some(dir) = &foundation_dir {
                 for file in &analysis.source_map.registry().files {
                     let path = Path::new(&file.path);
-                    if !matches!(path.extension().and_then(|ext| ext.to_str()), Some("htu" | "tuzo")) {
+                    if !matches!(
+                        path.extension().and_then(|ext| ext.to_str()),
+                        Some("htu" | "tuzo")
+                    ) {
                         continue;
                     }
                     if fs::canonicalize(path).is_ok_and(|path| path.starts_with(dir)) {
-                        foundation_imports = foundation_imports.max(if path.extension().is_some_and(|ext| ext == "tuzo") {
-                            FoundationImportKind::Implementation
-                        } else {
-                            FoundationImportKind::Surface
-                        });
+                        foundation_imports = foundation_imports.max(
+                            if path.extension().is_some_and(|ext| ext == "tuzo") {
+                                FoundationImportKind::Implementation
+                            } else {
+                                FoundationImportKind::Surface
+                            },
+                        );
                     }
                 }
             }
             analyses.push((path, analysis));
         }
-        if slots_seed.is_none() && slots_manifest.is_none() && foundation_imports == FoundationImportKind::Surface {
+        if slots_seed.is_none()
+            && slots_manifest.is_none()
+            && foundation_imports == FoundationImportKind::Surface
+        {
             slots_seed = find_foundation_slots(&lib_dirs, &libs);
         }
-        let slots = slots_manifest.as_ref().or(slots_seed.as_ref()).and_then(|path| {
-            fs::read_to_string(path).ok().map(|content| {
-                content.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned).collect::<Vec<_>>()
-            })
-        });
+        let slots = slots_manifest
+            .as_ref()
+            .or(slots_seed.as_ref())
+            .and_then(|path| {
+                fs::read_to_string(path).ok().map(|content| {
+                    content
+                        .lines()
+                        .map(str::trim)
+                        .filter(|line| !line.is_empty())
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>()
+                })
+            });
         for (path, mut analysis) in analyses {
             let ast = analysis.ast.take().unwrap();
             let object_options = ObjectOptions {
@@ -3008,12 +3173,16 @@ fn main() {
                 }));
             });
             if !analysis.diagnostics.is_empty() {
-                eprintln!("{}", tuzoc::pipeline::render_cli_diagnostics(&mut analysis.diagnostics));
+                eprintln!(
+                    "{}",
+                    tuzoc::pipeline::render_cli_diagnostics(&mut analysis.diagnostics)
+                );
             }
             let Ok(mut module) = module else {
                 std::process::exit(1);
             };
-            if tuir_options.enabled && mode != "tuir" && object_options.local_arc && !debug_symbols {
+            if tuir_options.enabled && mode != "tuir" && object_options.local_arc && !debug_symbols
+            {
                 if let Err(errors) = module.elide_arc_slot_self_assignments() {
                     for error in errors {
                         i18n::error(error);
@@ -3031,17 +3200,18 @@ fn main() {
             let mut foundation_link_args: Vec<String> = Vec::new();
             let foundation_impl_inlined =
                 foundation_imports == FoundationImportKind::Implementation;
-            let foundation_surface_imported =
-                foundation_imports != FoundationImportKind::None;
+            let foundation_surface_imported = foundation_imports != FoundationImportKind::None;
             // Freestanding owns the link: no Foundation/libtuzo auto-link, same
             // policy as the legacy bare-metal path.
             if tuir_options.action.is_none() && !no_libc {
-                let explicit_foundation =
-                    link_libs.iter().any(|lib| lib == "tuzofoundation");
+                let explicit_foundation = link_libs.iter().any(|lib| lib == "tuzofoundation");
                 if explicit_foundation {
                     if let Some(archive) = explicit_foundation_archive(&link_dirs) {
                         if verbose {
-                            eprintln!("[tuzoc] {}", i18n::verbose_force_foundation(archive.display()));
+                            eprintln!(
+                                "[tuzoc] {}",
+                                i18n::verbose_force_foundation(archive.display())
+                            );
                         }
                         if push_foundation_force_link(&mut foundation_link_args, &archive) {
                             link_libs.retain(|lib| lib != "tuzofoundation");
@@ -3053,12 +3223,8 @@ fn main() {
                             eprintln!("[tuzoc] {}", i18n::verbose_auto_foundation(&dir));
                         }
                         if foundation_surface_imported {
-                            let archive =
-                                std::path::Path::new(&dir).join("libtuzofoundation.a");
-                            if push_foundation_force_link(
-                                &mut foundation_link_args,
-                                &archive,
-                            ) {
+                            let archive = std::path::Path::new(&dir).join("libtuzofoundation.a");
+                            if push_foundation_force_link(&mut foundation_link_args, &archive) {
                                 // Forced extraction replaces the ordinary -l.
                             } else {
                                 link_dirs.push(dir);
@@ -3085,15 +3251,31 @@ fn main() {
             } else {
                 None
             };
-            let run_output = run_dir.as_ref().map(|dir| {
-                dir.join(format!("program{}", env::consts::EXE_SUFFIX))
-            });
+            let run_output = run_dir
+                .as_ref()
+                .map(|dir| dir.join(format!("program{}", env::consts::EXE_SUFFIX)));
             let destination = output.as_deref().map(Path::new).or(run_output.as_deref());
             extra_objects.extend(asm_files);
             let result = tuir_options.emit(
-                &modules, &input_path, &extra_inputs, destination, &cc, c23, opt_level.as_deref(),
-                &extra_objects, &foundation_link_args, &link_dirs, &link_libs, verbose,
-                debug_symbols, no_libc, mode == "run",
+                &modules,
+                None,
+                &input_path,
+                &extra_inputs,
+                destination,
+                &cc,
+                native_macos.as_ref(),
+                c23,
+                opt_level.as_deref(),
+                &extra_objects,
+                &include_dirs,
+                &foundation_link_args,
+                &link_dirs,
+                &link_libs,
+                verbose,
+                debug_symbols,
+                no_libc,
+                dead_strip,
+                mode == "run",
             );
             let exit_code = if mode == "run" && result.is_ok() {
                 Some(run_binary(destination.unwrap(), &tuir_options.program_args))
@@ -3137,27 +3319,42 @@ fn main() {
             std::process::exit(1);
         }
         if tuir_options.header_report {
-            let modeled = header_entries.iter().filter(|entry| entry.status == "modeled").count();
-            let lazy = header_entries.iter().filter(|entry| entry.status == "lazy").count();
+            let modeled = header_entries
+                .iter()
+                .filter(|entry| entry.status == "modeled")
+                .count();
+            let lazy = header_entries
+                .iter()
+                .filter(|entry| entry.status == "lazy")
+                .count();
             let total = header_entries.len();
-            let declarations: Vec<_> = header_entries.iter().map(|entry| serde_json::json!({
-                "name": entry.name, "kind": entry.kind, "file": entry.file,
-                "line": entry.line, "column": entry.column,
-                "status": entry.status, "reason": entry.reason,
-            })).collect();
-            println!("{}", serde_json::json!({
-                "schema_version": 1,
-                "scope": "parsed_header_ast",
-                "header_ast_available": header_available,
-                "counts": {"total": total, "modeled": modeled, "lazy": lazy, "unsupported": total - modeled - lazy},
-                "modeled_fraction": (total != 0).then(|| modeled as f64 / total as f64),
-                "declarations": declarations,
-            }));
+            let declarations: Vec<_> = header_entries
+                .iter()
+                .map(|entry| {
+                    serde_json::json!({
+                        "name": entry.name, "kind": entry.kind, "file": entry.file,
+                        "line": entry.line, "column": entry.column,
+                        "status": entry.status, "reason": entry.reason,
+                    })
+                })
+                .collect();
+            println!(
+                "{}",
+                serde_json::json!({
+                    "schema_version": 1,
+                    "scope": "parsed_header_ast",
+                    "header_ast_available": header_available,
+                    "counts": {"total": total, "modeled": modeled, "lazy": lazy, "unsupported": total - modeled - lazy},
+                    "modeled_fraction": (total != 0).then(|| modeled as f64 / total as f64),
+                    "declarations": declarations,
+                })
+            );
         }
         return;
     }
 
-    let (c_code, mut diagnostics) = match pipeline.transpile_with_diagnostics(&source, &input_path) {
+    let (c_code, mut diagnostics) = match pipeline.transpile_with_diagnostics(&source, &input_path)
+    {
         Ok(result) => result,
         Err(e) => {
             eprintln!("{e}");
@@ -3166,7 +3363,10 @@ fn main() {
     };
 
     if (mode == "rewrite" || trace_refcount) && !diagnostics.is_empty() {
-        eprintln!("{}", tuzoc::pipeline::render_cli_diagnostics(&mut diagnostics));
+        eprintln!(
+            "{}",
+            tuzoc::pipeline::render_cli_diagnostics(&mut diagnostics)
+        );
     }
 
     // Internal multi-TU transport: publish what this TU demanded (direct +
@@ -3367,15 +3567,19 @@ fn main() {
             // compile mode: compile to binary, keep it
             let bin_path = output.unwrap_or_else(|| {
                 if assembly_only {
-                    Path::new(&input_path).with_extension("s").to_string_lossy().into_owned()
+                    Path::new(&input_path)
+                        .with_extension("s")
+                        .to_string_lossy()
+                        .into_owned()
                 } else {
                     format!("a.out{}", std::env::consts::EXE_SUFFIX)
                 }
             });
-            if assembly_only && (bin_path == input_path
-                || fs::canonicalize(&bin_path).ok().is_some_and(|path| {
-                    fs::canonicalize(&input_path).ok().as_ref() == Some(&path)
-                }))
+            if assembly_only
+                && (bin_path == input_path
+                    || fs::canonicalize(&bin_path).ok().is_some_and(|path| {
+                        fs::canonicalize(&input_path).ok().as_ref() == Some(&path)
+                    }))
             {
                 i18n::error(i18n::output_overwrites_input());
                 std::process::exit(1);
@@ -3385,10 +3589,11 @@ fn main() {
                 i18n::error(i18n::rewrite_for_c_output());
                 std::process::exit(1);
             }
-            let shared = !assembly_only && (shared
-                || bin_path.ends_with(".dylib")
-                || bin_path.ends_with(".so")
-                || bin_path.ends_with(".dll"));
+            let shared = !assembly_only
+                && (shared
+                    || bin_path.ends_with(".dylib")
+                    || bin_path.ends_with(".so")
+                    || bin_path.ends_with(".dll"));
 
             compile_to_binary(
                 &cc,
@@ -3429,8 +3634,8 @@ fn main() {
 #[cfg(test)]
 mod clang_diagnostic_mapping_tests {
     use super::*;
-    use std::process::Stdio;
     use cst::source_map_file::{ColumnMapping, GeneratedArtifact, SourceEntry};
+    use std::process::Stdio;
 
     #[test]
     fn compiler_diagnostics_keep_notes_and_source_with_their_primary() {
@@ -3445,12 +3650,25 @@ mod clang_diagnostic_mapping_tests {
             "    3 | earlier();\n",
             "1 warning and 1 error generated.\n",
         );
-        let merged = String::from_utf8(merge_compiler_diagnostics(&mut frontend, native.as_bytes().to_vec())).unwrap();
+        let merged = String::from_utf8(merge_compiler_diagnostics(
+            &mut frontend,
+            native.as_bytes().to_vec(),
+        ))
+        .unwrap();
         let earlier = "In file included from probe.tuzo:1:\nprobe.tuzo:3:2: warning: earlier\n    3 | earlier();\n";
         let later = "error: later\x1b[0m\n    9 | later();\n      | ^\nprobe.tuzo:1:2: note: declared here\n";
-        assert!(merged.find(earlier).unwrap() < merged.find("probe.tuzo:5:2:").unwrap(), "{merged}");
-        assert!(merged.find("probe.tuzo:5:2:").unwrap() < merged.find(later).unwrap(), "{merged}");
-        assert!(merged.ends_with("1 warning and 1 error generated.\n"), "{merged}");
+        assert!(
+            merged.find(earlier).unwrap() < merged.find("probe.tuzo:5:2:").unwrap(),
+            "{merged}"
+        );
+        assert!(
+            merged.find("probe.tuzo:5:2:").unwrap() < merged.find(later).unwrap(),
+            "{merged}"
+        );
+        assert!(
+            merged.ends_with("1 warning and 1 error generated.\n"),
+            "{merged}"
+        );
     }
 
     #[test]

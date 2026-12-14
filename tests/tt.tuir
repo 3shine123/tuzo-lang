@@ -1,0 +1,1437 @@
+tuir 0.17
+module "tests/tt.tuzo"
+
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = bool
+  type %t3 = c_char
+  type %t4 = c_schar
+  type %t5 = c_uchar
+  type %t6 = c_short
+  type %t7 = c_ushort
+  type %t8 = c_int
+  type %t9 = c_uint
+  type %t10 = c_long
+  type %t11 = c_ulong
+  type %t12 = c_longlong
+  type %t13 = c_ulonglong
+  type %t14 = c_float
+  type %t15 = c_double
+  type %t16 = c_longdouble
+  type %t17 = i8
+  type %t18 = ptr<%t17>
+  type %t19 = i64
+  type %t20 = struct "NPClass" { "name": %t18, "superclass": %t18, "instance_size": %t19, "vtable": %t18, "class_vtable": %t18, "protocols": %t18, "protocol_count": %t1, "dealloc": %t18, "kvc_entries": %t18, "init_instance": %t18 }
+  type %t21 = ptr<%t3>
+  type %t22 = struct "tuzo_SEL" { "name": %t21, "hash": %t9 }
+  type %t23 = func() -> %t0
+  type %t24 = struct "tuzo_vtable" { "__sig": %t19, "__layout_sig": %t19, "__layout_text": %t18, "slot0": %t23, "slot1": %t23, "slot2": %t23, "slot3": %t23, "slot4": %t23, "slot5": %t23, "slot6": %t23, "slot7": %t23, "slot8": %t23, "slot9": %t23, "slot10": %t23, "slot11": %t23, "slot12": %t23, "slot13": %t23, "slot14": %t23, "slot15": %t23, "slot16": %t23, "slot17": %t23, "slot18": %t23, "slot19": %t23, "slot20": %t23, "slot21": %t23, "slot22": %t23, "slot23": %t23, "slot24": %t23, "slot25": %t23, "slot26": %t23, "slot27": %t23, "slot28": %t23, "slot29": %t23, "slot30": %t23, "slot31": %t23, "slot32": %t23, "slot33": %t23, "slot34": %t23, "slot35": %t23, "slot36": %t23, "slot37": %t23, "slot38": %t23, "slot39": %t23, "slot40": %t23, "slot41": %t23, "slot42": %t23, "slot43": %t23, "slot44": %t23, "slot45": %t23, "slot46": %t23, "slot47": %t23, "slot48": %t23, "slot49": %t23, "slot50": %t23, "slot51": %t23, "slot52": %t23, "slot53": %t23, "slot54": %t23, "slot55": %t23, "slot56": %t23, "slot57": %t23, "slot58": %t23, "slot59": %t23, "slot60": %t23, "slot61": %t23, "slot62": %t23, "slot63": %t23, "slot64": %t23, "slot65": %t23, "slot66": %t23, "slot67": %t23, "slot68": %t23, "slot69": %t23, "slot70": %t23, "slot71": %t23, "slot72": %t23, "slot73": %t23, "slot74": %t23, "slot75": %t23, "slot76": %t23, "slot77": %t23, "slot78": %t23, "slot79": %t23, "slot80": %t23, "slot81": %t23, "slot82": %t23, "slot83": %t23, "slot84": %t23, "slot85": %t23, "slot86": %t23, "slot87": %t23, "slot88": %t23, "slot89": %t23, "slot90": %t23, "slot91": %t23, "slot92": %t23, "slot93": %t23, "slot94": %t23, "slot95": %t23, "slot96": %t23, "slot97": %t23, "slot98": %t23, "slot99": %t23, "slot100": %t23, "slot101": %t23, "slot102": %t23, "slot103": %t23, "slot104": %t23, "slot105": %t23, "slot106": %t23, "slot107": %t23, "slot108": %t23, "slot109": %t23, "slot110": %t23, "slot111": %t23, "slot112": %t23, "slot113": %t23, "slot114": %t23, "slot115": %t23, "slot116": %t23, "slot117": %t23, "slot118": %t23, "slot119": %t23, "slot120": %t23, "slot121": %t23, "slot122": %t23, "slot123": %t23, "slot124": %t23, "slot125": %t23, "slot126": %t23, "slot127": %t23, "slot128": %t23, "slot129": %t23, "slot130": %t23, "slot131": %t23, "slot132": %t23, "slot133": %t23, "slot134": %t23, "slot135": %t23, "slot136": %t23, "slot137": %t23, "slot138": %t23, "slot139": %t23, "slot140": %t23, "slot141": %t23, "slot142": %t23, "slot143": %t23, "slot144": %t23, "slot145": %t23, "slot146": %t23, "slot147": %t23, "slot148": %t23, "slot149": %t23, "slot150": %t23, "slot151": %t23, "slot152": %t23, "slot153": %t23, "slot154": %t23, "slot155": %t23, "slot156": %t23, "slot157": %t23, "slot158": %t23, "slot159": %t23, "slot160": %t23, "slot161": %t23, "slot162": %t23, "slot163": %t23, "slot164": %t23, "slot165": %t23, "slot166": %t23, "slot167": %t23, "slot168": %t23, "slot169": %t23, "slot170": %t23, "slot171": %t23, "slot172": %t23, "slot173": %t23, "slot174": %t23, "slot175": %t23, "slot176": %t23, "slot177": %t23, "slot178": %t23, "slot179": %t23, "slot180": %t23, "slot181": %t23, "slot182": %t23, "slot183": %t23, "slot184": %t23, "slot185": %t23, "slot186": %t23, "slot187": %t23, "slot188": %t23, "slot189": %t23, "slot190": %t23, "slot191": %t23, "slot192": %t23, "slot193": %t23, "slot194": %t23, "slot195": %t23, "slot196": %t23, "slot197": %t23, "slot198": %t23, "slot199": %t23, "slot200": %t23, "slot201": %t23, "slot202": %t23, "slot203": %t23, "slot204": %t23, "slot205": %t23, "slot206": %t23, "slot207": %t23, "slot208": %t23, "slot209": %t23, "slot210": %t23, "slot211": %t23, "slot212": %t23, "slot213": %t23, "slot214": %t23, "slot215": %t23, "slot216": %t23, "slot217": %t23, "slot218": %t23, "slot219": %t23, "slot220": %t23, "slot221": %t23, "slot222": %t23, "slot223": %t23, "slot224": %t23, "slot225": %t23, "slot226": %t23, "slot227": %t23, "slot228": %t23, "slot229": %t23, "slot230": %t23, "slot231": %t23, "slot232": %t23, "slot233": %t23, "slot234": %t23, "slot235": %t23, "slot236": %t23, "slot237": %t23, "slot238": %t23, "slot239": %t23, "slot240": %t23, "slot241": %t23, "slot242": %t23, "slot243": %t23, "slot244": %t23, "slot245": %t23, "slot246": %t23, "slot247": %t23, "slot248": %t23, "slot249": %t23, "slot250": %t23, "slot251": %t23, "slot252": %t23, "slot253": %t23, "slot254": %t23, "slot255": %t23, "slot256": %t23, "slot257": %t23, "slot258": %t23, "slot259": %t23, "slot260": %t23, "slot261": %t23, "slot262": %t23, "slot263": %t23, "slot264": %t23, "slot265": %t23, "slot266": %t23, "slot267": %t23, "slot268": %t23, "slot269": %t23, "slot270": %t23, "slot271": %t23, "slot272": %t23, "slot273": %t23, "slot274": %t23, "slot275": %t23, "slot276": %t23, "slot277": %t23, "slot278": %t23, "slot279": %t23, "slot280": %t23, "slot281": %t23, "slot282": %t23, "slot283": %t23, "slot284": %t23, "slot285": %t23, "slot286": %t23, "slot287": %t23, "slot288": %t23, "slot289": %t23, "slot290": %t23, "slot291": %t23, "slot292": %t23, "slot293": %t23, "slot294": %t23, "slot295": %t23, "slot296": %t23, "slot297": %t23, "slot298": %t23, "slot299": %t23, "slot300": %t23, "slot301": %t23, "slot302": %t23, "slot303": %t23, "slot304": %t23, "slot305": %t23, "slot306": %t23, "slot307": %t23, "slot308": %t23, "slot309": %t23, "slot310": %t23, "slot311": %t23, "slot312": %t23, "slot313": %t23, "slot314": %t23, "slot315": %t23, "slot316": %t23, "slot317": %t23, "slot318": %t23, "slot319": %t23, "slot320": %t23, "slot321": %t23, "slot322": %t23, "slot323": %t23, "slot324": %t23, "slot325": %t23, "slot326": %t23, "slot327": %t23, "slot328": %t23, "slot329": %t23, "slot330": %t23, "slot331": %t23, "slot332": %t23, "slot333": %t23, "slot334": %t23, "slot335": %t23, "slot336": %t23, "slot337": %t23, "slot338": %t23, "slot339": %t23 }
+  type %t25 = ptr<%t20>
+  type %t26 = struct "@class NPDataNode" { "isa": %t25, "retain_count": %t1, "_key": %t21, "_value": %t28, "_nextNode": %t29 }
+  type %t27 = struct "@class NPObject" { "isa": %t25, "retain_count": %t1 }
+  type %t28 = ptr<%t27>
+  type %t29 = ptr<%t26>
+  type %t30 = struct "@class NPDataContainer" { "isa": %t25, "retain_count": %t1, "_headNode": %t29, "_count": %t8, "_maxCapacity": %t8, "_delegate": %t28 }
+  type %t31 = ptr<%t30>
+  type %t32 = struct "@class NPCollectionInspector" { "isa": %t25, "retain_count": %t1, "_inspectorName": %t21 }
+  type %t33 = ptr<%t32>
+  type %t34 = ptr<%t21>
+  type %t35 = struct "@class NPBigInteger" { "isa": %t25, "retain_count": %t1 }
+  type %t36 = ptr<%t35>
+  type %t37 = opaque "tuzo_autoreleasepool"
+  type %t38 = ptr<%t37>
+  type %t39 = ptr<%t33>
+  type %t40 = ptr<%t22>
+  type %t41 = ptr<%t28>
+  type %t42 = ptr<%t25>
+  type %t43 = ptr<%t18>
+  type %t44 = ptr<%t24>
+  type %t45 = ptr<%t23>
+  type %t46 = func(%t33, %t22, %t21) -> %t28
+  type %t47 = ptr<%t31>
+  type %t48 = func(%t31, %t22, %t8) -> %t28
+  type %t49 = func(%t31, %t22, %t28) -> %t0
+  type %t50 = func(%t28, %t22) -> %t28
+  type %t51 = ptr<%t2>
+  type %t52 = func(%t31, %t22, %t28, %t21) -> %t2
+  type %t53 = func(%t31, %t22, %t21) -> %t0
+  type %t54 = func(%t28, %t22) -> %t0
+  type %t55 = ptr<%t29>
+  type %t56 = ptr<%t8>
+  type %t57 = func(%t28, %t22, %t28) -> %t0
+  type %t58 = func(%t29, %t22, %t21, %t28) -> %t28
+  type %t59 = func(%t29, %t22, %t29) -> %t0
+  type %t60 = func(%t28, %t22, %t28, %t28) -> %t0
+  type %t61 = func(%t29, %t22) -> %t21
+  type %t62 = func(%t29, %t22) -> %t28
+  type %t63 = func(%t29, %t22) -> %t29
+  type %t64 = func(%t31, %t22) -> %t8
+  type %t65 = struct "@class tuzo_root" { "isa": %t25, "retain_count": %t1 }
+  type %t66 = ptr<%t65>
+}
+data @g0 bytes [62, 62, 62, 32, 229, 188, 128, 229, 167, 139, 32, 78, 80, 70, 111, 117, 110, 100, 97, 116, 105, 111, 110, 32, 229, 133, 179, 233, 148, 174, 229, 173, 151, 229, 175, 134, 233, 155, 134, 229, 158, 139, 229, 142, 139, 229, 138, 155, 230, 181, 139, 232, 175, 149, 32, 60, 60, 60, 10, 10, 0] origin "tests/tt.tuzo":210:16
+global @g1 external %t20 "TUZO_CLASS_$_NPCollectionInspector" { address @g60, address @g12, i64 24, address @g59, zero, zero, zero, address @f29, zero, zero } origin "tests/tt.tuzo":171:1
+data @g2 bytes [97, 108, 108, 111, 99, 0] origin "tests/tt.tuzo":213:45
+global @g3 internal %t22 "__tuzo_sel_alloc" { address @g2, i32 -1162757354 } origin "tests/tt.tuzo":213:45
+data @g4 bytes [105, 110, 105, 116, 87, 105, 116, 104, 78, 97, 109, 101, 58, 0] origin "tests/tt.tuzo":213:44
+global @g5 internal %t22 "__tuzo_sel_initWithName_" { address @g4, i32 -469274834 } origin "tests/tt.tuzo":213:44
+data @g6 bytes [230, 160, 184, 229, 191, 131, 229, 174, 161, 232, 174, 161, 229, 153, 168, 0] origin "tests/tt.tuzo":213:88
+global @g7 external %t20 "TUZO_CLASS_$_NPDataContainer" { address @g58, address @g12, i64 40, address @g57, zero, zero, zero, address @f12, zero, zero } origin "tests/tt.tuzo":73:1
+data @g8 bytes [105, 110, 105, 116, 87, 105, 116, 104, 67, 97, 112, 97, 99, 105, 116, 121, 58, 0] origin "tests/tt.tuzo":214:38
+global @g9 internal %t22 "__tuzo_sel_initWithCapacity_" { address @g8, i32 871639599 } origin "tests/tt.tuzo":214:38
+data @g10 bytes [115, 101, 116, 68, 101, 108, 101, 103, 97, 116, 101, 58, 0] origin "tests/tt.tuzo":217:9
+global @g11 internal %t22 "__tuzo_sel_setDelegate_" { address @g10, i32 1996329690 } origin "tests/tt.tuzo":217:9
+extern @g12 %t20 "TUZO_CLASS_$_NPObject" origin "tests/tt.tuzo":220:33
+data @g13 bytes [105, 110, 105, 116, 0] origin "tests/tt.tuzo":220:32
+global @g14 internal %t22 "__tuzo_sel_init" { address @g13, i32 380752755 } origin "tests/tt.tuzo":220:32
+data @g15 bytes [45, 45, 45, 32, 229, 176, 157, 232, 175, 149, 230, 143, 146, 229, 133, 165, 229, 133, 131, 231, 180, 160, 32, 49, 32, 45, 45, 45, 10, 0] origin "tests/tt.tuzo":225:16
+data @g16 bytes [115, 101, 116, 79, 98, 106, 101, 99, 116, 58, 102, 111, 114, 75, 101, 121, 58, 0] origin "tests/tt.tuzo":226:9
+global @g17 internal %t22 "__tuzo_sel_setObject_forKey_" { address @g16, i32 1601833482 } origin "tests/tt.tuzo":226:9
+data @g18 bytes [69, 110, 103, 105, 110, 101, 84, 111, 107, 101, 110, 0] origin "tests/tt.tuzo":226:48
+data @g19 bytes [10, 45, 45, 45, 32, 229, 176, 157, 232, 175, 149, 230, 143, 146, 229, 133, 165, 229, 133, 131, 231, 180, 160, 32, 50, 32, 45, 45, 45, 10, 0] origin "tests/tt.tuzo":228:16
+data @g20 bytes [87, 101, 97, 112, 111, 110, 84, 111, 107, 101, 110, 0] origin "tests/tt.tuzo":229:48
+data @g21 bytes [10, 45, 45, 45, 32, 229, 176, 157, 232, 175, 149, 230, 143, 146, 229, 133, 165, 229, 133, 131, 231, 180, 160, 32, 51, 32, 40, 233, 162, 132, 230, 156, 159, 232, 167, 166, 229, 143, 145, 229, 174, 185, 233, 135, 143, 230, 138, 165, 232, 173, 166, 41, 32, 45, 45, 45, 10, 0] origin "tests/tt.tuzo":231:16
+data @g22 bytes [83, 104, 105, 101, 108, 100, 84, 111, 107, 101, 110, 0] origin "tests/tt.tuzo":232:63
+data @g23 bytes [91, 228, 184, 187, 231, 168, 139, 229, 186, 143, 93, 32, 229, 133, 131, 231, 180, 160, 32, 51, 32, 230, 143, 146, 229, 133, 165, 229, 164, 177, 232, 180, 165, 239, 188, 140, 233, 152, 187, 230, 150, 173, 230, 156, 186, 229, 136, 182, 230, 173, 163, 229, 184, 184, 229, 183, 165, 228, 189, 156, 227, 128, 130, 10, 0] origin "tests/tt.tuzo":234:20
+data @g24 bytes [10, 45, 45, 45, 32, 232, 191, 144, 232, 161, 140, 230, 151, 182, 233, 128, 137, 230, 139, 169, 229, 153, 168, 232, 167, 163, 230, 158, 144, 230, 181, 139, 232, 175, 149, 32, 45, 45, 45, 10, 0] origin "tests/tt.tuzo":238:16
+data @g25 bytes [112, 101, 114, 102, 111, 114, 109, 83, 101, 108, 101, 99, 116, 111, 114, 84, 101, 115, 116, 58, 0] origin "tests/tt.tuzo":239:9
+global @g26 internal %t22 "__tuzo_sel_performSelectorTest_" { address @g25, i32 -54038933 } origin "tests/tt.tuzo":239:9
+data @g27 bytes [99, 111, 108, 108, 101, 99, 116, 105, 111, 110, 68, 105, 100, 82, 101, 97, 99, 104, 67, 97, 112, 97, 99, 105, 116, 121, 58, 0] origin "tests/tt.tuzo":239:40
+data @g28 bytes [10, 62, 62, 62, 32, 230, 173, 163, 229, 156, 168, 230, 140, 137, 229, 188, 149, 231, 148, 168, 232, 174, 161, 230, 149, 176, 233, 135, 138, 230, 148, 190, 229, 175, 185, 232, 177, 161, 46, 46, 46, 32, 60, 60, 60, 10, 0] origin "tests/tt.tuzo":242:16
+data @g29 bytes [114, 101, 108, 101, 97, 115, 101, 0] origin "tests/tt.tuzo":243:9
+global @g30 internal %t22 "__tuzo_sel_release" { address @g29, i32 272019070 } origin "tests/tt.tuzo":243:9
+data @g31 bytes [62, 62, 62, 32, 230, 137, 128, 230, 156, 137, 32, 64, 32, 229, 133, 179, 233, 148, 174, 229, 173, 151, 232, 175, 173, 230, 179, 149, 230, 181, 139, 232, 175, 149, 233, 161, 186, 229, 136, 169, 231, 187, 147, 230, 157, 159, 239, 188, 129, 32, 60, 60, 60, 10, 0] origin "tests/tt.tuzo":249:16
+data @g32 bytes [100, 101, 97, 108, 108, 111, 99, 0] origin "tests/tt.tuzo":67:5
+global @g33 internal %t22 "__tuzo_sel_dealloc" { address @g32, i32 -644702541 } origin "tests/tt.tuzo":67:5
+global @g34 internal %t22 "__tuzo_sel_collectionDidReachCapacity_" { address @g27, i32 409135549 } origin "tests/tt.tuzo":119:13
+global @g35 external %t20 "TUZO_CLASS_$_NPDataNode" { address @g56, address @g12, i64 40, address @g55, zero, zero, zero, address @f1, zero, zero } origin "tests/tt.tuzo":25:1
+data @g36 bytes [105, 110, 105, 116, 87, 105, 116, 104, 75, 101, 121, 58, 118, 97, 108, 117, 101, 58, 0] origin "tests/tt.tuzo":124:27
+global @g37 internal %t22 "__tuzo_sel_initWithKey_value_" { address @g36, i32 -2094403303 } origin "tests/tt.tuzo":124:27
+data @g38 bytes [115, 101, 116, 78, 101, 120, 116, 78, 111, 100, 101, 58, 0] origin "tests/tt.tuzo":126:9
+global @g39 internal %t22 "__tuzo_sel_setNextNode_" { address @g38, i32 -1126841628 } origin "tests/tt.tuzo":126:9
+data @g40 bytes [99, 111, 108, 108, 101, 99, 116, 105, 111, 110, 58, 100, 105, 100, 65, 100, 100, 73, 116, 101, 109, 58, 0] origin "tests/tt.tuzo":134:9
+global @g41 internal %t22 "__tuzo_sel_collection_didAddItem_" { address @g40, i32 -1505494376 } origin "tests/tt.tuzo":134:9
+data @g42 bytes [107, 101, 121, 0] origin "tests/tt.tuzo":143:20
+global @g43 internal %t22 "__tuzo_sel_key" { address @g42, i32 1746258028 } origin "tests/tt.tuzo":143:20
+data @g44 bytes [118, 97, 108, 117, 101, 0] origin "tests/tt.tuzo":144:20
+global @g45 internal %t22 "__tuzo_sel_value" { address @g44, i32 1113510858 } origin "tests/tt.tuzo":144:20
+data @g46 bytes [110, 101, 120, 116, 78, 111, 100, 101, 0] origin "tests/tt.tuzo":146:19
+global @g47 internal %t22 "__tuzo_sel_nextNode" { address @g46, i32 -1334158092 } origin "tests/tt.tuzo":146:19
+data @g48 bytes [91, 229, 174, 185, 229, 153, 168, 230, 151, 165, 229, 191, 151, 93, 32, 230, 173, 163, 229, 156, 168, 229, 176, 157, 232, 175, 149, 232, 167, 163, 230, 158, 144, 229, 138, 168, 230, 128, 129, 230, 140, 135, 228, 187, 164, 58, 32, 64, 115, 101, 108, 101, 99, 116, 111, 114, 40, 37, 115, 41, 10, 0] origin "tests/tt.tuzo":156:12
+data @g49 bytes [91, 37, 115, 32, 230, 138, 165, 229, 145, 138, 93, 32, 232, 173, 166, 229, 145, 138, 239, 188, 154, 229, 174, 185, 229, 153, 168, 229, 183, 178, 230, 187, 161, 239, 188, 129, 229, 189, 147, 229, 137, 141, 230, 149, 176, 233, 135, 143, 58, 32, 37, 100, 44, 32, 230, 156, 128, 229, 164, 167, 229, 174, 185, 233, 135, 143, 58, 32, 37, 100, 10, 0] origin "tests/tt.tuzo":193:12
+data @g50 bytes [99, 111, 117, 110, 116, 0] origin "tests/tt.tuzo":194:28
+global @g51 internal %t22 "__tuzo_sel_count" { address @g50, i32 967958004 } origin "tests/tt.tuzo":194:28
+data @g52 bytes [109, 97, 120, 67, 97, 112, 97, 99, 105, 116, 121, 0] origin "tests/tt.tuzo":194:47
+global @g53 internal %t22 "__tuzo_sel_maxCapacity" { address @g52, i32 1875375221 } origin "tests/tt.tuzo":194:47
+data @g54 bytes [91, 37, 115, 32, 230, 138, 165, 229, 145, 138, 93, 32, 230, 136, 144, 229, 138, 159, 230, 141, 149, 232, 142, 183, 229, 133, 165, 229, 186, 147, 228, 186, 139, 228, 187, 182, 239, 188, 140, 230, 150, 176, 229, 133, 131, 231, 180, 160, 229, 156, 176, 229, 157, 128, 58, 32, 37, 112, 10, 0] origin "tests/tt.tuzo":200:12
+global @g55 external %t24 "TUZO_VTABLE_$_NPDataNode" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f1, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f31, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f28, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f32, zero, zero, address @f33, address @f34, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f2, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f35, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f36, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f0, zero, zero, address @f6, zero, zero, address @f3, zero, address @f7, address @f5, address @f4 } origin "tests/tt.tuzo":25:1
+data @g56 bytes [78, 80, 68, 97, 116, 97, 78, 111, 100, 101, 0] origin "tests/tt.tuzo":25:1
+global @g57 external %t24 "TUZO_VTABLE_$_NPDataContainer" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f15, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f12, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f31, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f28, zero, zero, zero, zero, zero, zero, address @f8, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f32, zero, zero, address @f33, address @f34, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f10, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f35, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f36, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f9, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f16, zero, zero, address @f13, zero, address @f11, address @f17, zero, address @f14, zero, zero, zero } origin "tests/tt.tuzo":73:1
+data @g58 bytes [78, 80, 68, 97, 116, 97, 67, 111, 110, 116, 97, 105, 110, 101, 114, 0] origin "tests/tt.tuzo":73:1
+global @g59 external %t24 "TUZO_VTABLE_$_NPCollectionInspector" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f29, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f31, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f28, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f32, zero, zero, address @f33, address @f34, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f35, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f36, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f19, address @f20, zero, zero, address @f18, zero, zero, zero, zero, zero, zero, zero, zero, zero } origin "tests/tt.tuzo":171:1
+data @g60 bytes [78, 80, 67, 111, 108, 108, 101, 99, 116, 105, 111, 110, 73, 110, 115, 112, 101, 99, 116, 111, 114, 0] origin "tests/tt.tuzo":171:1
+
+declare @f0 "T_NPDataNode$IM_initWithKey$A_2$A_value" (%t29, %t22, %t21, %t28) -> %t28
+
+declare @f1 "T_NPDataNode$IM_dealloc$A_0" (%t29, %t22) -> %t0
+
+declare @f2 "T_NPDataNode$IM_key$A_0" (%t29, %t22) -> %t21
+
+declare @f3 "T_NPDataNode$IM_setKey$A_1" (%t29, %t22, %t21) -> %t0
+
+declare @f4 "T_NPDataNode$IM_value$A_0" (%t29, %t22) -> %t28
+
+declare @f5 "T_NPDataNode$IM_setValue$A_1" (%t29, %t22, %t28) -> %t0
+
+declare @f6 "T_NPDataNode$IM_nextNode$A_0" (%t29, %t22) -> %t29
+
+declare @f7 "T_NPDataNode$IM_setNextNode$A_1" (%t29, %t22, %t29) -> %t0
+
+declare @f8 "T_NPDataContainer$IM_initWithCapacity$A_1" (%t31, %t22, %t8) -> %t28
+
+declare @f9 "T_NPDataContainer$IM_setObject$A_2$A_forKey" (%t31, %t22, %t28, %t21) -> %t2
+
+declare @f10 "T_NPDataContainer$IM_objectForKey$A_1" (%t31, %t22, %t21) -> %t28
+
+declare @f11 "T_NPDataContainer$IM_performSelectorTest$A_1" (%t31, %t22, %t21) -> %t0
+
+declare @f12 "T_NPDataContainer$IM_dealloc$A_0" (%t31, %t22) -> %t0
+
+declare @f13 "T_NPDataContainer$IM_maxCapacity$A_0" (%t31, %t22) -> %t8
+
+declare @f14 "T_NPDataContainer$IM_setMaxCapacity$A_1" (%t31, %t22, %t8) -> %t0
+
+declare @f15 "T_NPDataContainer$IM_count$A_0" (%t31, %t22) -> %t8
+
+declare @f16 "T_NPDataContainer$IM_delegate$A_0" (%t31, %t22) -> %t28
+
+declare @f17 "T_NPDataContainer$IM_setDelegate$A_1" (%t31, %t22, %t28) -> %t0
+
+declare @f18 "T_NPCollectionInspector$IM_initWithName$A_1" (%t33, %t22, %t21) -> %t28
+
+declare @f19 "T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1" (%t33, %t22, %t28) -> %t0
+
+declare @f20 "T_NPCollectionInspector$IM_collection$A_2$A_didAddItem" (%t33, %t22, %t28, %t28) -> %t0
+
+declare @f21 "main" (%t8, %t34) -> %t8
+
+declare @f22 "tuzo_np_bigint_compare" (%t36, %t36) -> %t8 external "c" "tuzo_np_bigint_compare" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigNumber.htu":8:1
+
+declare @f23 "tuzo_np_bigint_multiply_small" (%t36, %t9) -> %t36 external "c" "tuzo_np_bigint_multiply_small" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigInteger.htu":26:1
+
+declare @f24 "tuzo_autoreleasepool_push" () -> %t38 external "c" "tuzo_autoreleasepool_push" "c"
+
+declare @f25 "tuzo_autoreleasepool_pop" (%t38) -> %t0 external "c" "tuzo_autoreleasepool_pop" "c"
+
+declare @f26 "printf" (%t21, ...) -> %t8 external "c" "printf" "c"
+
+declare @f27 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t28 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+
+declare @f28 "T_NPObject$IM_init$A_0" (%t28, %t22) -> %t28 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+
+declare @f29 "T_NPObject$IM_dealloc$A_0" (%t28, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+
+declare @f30 "strcmp" (%t21, %t21) -> %t8 external "c" "strcmp" "c"
+
+declare @f31 "T_tuzo_root$IM_description$A_0" (%t66, %t22) -> %t28 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+
+declare @f32 "T_tuzo_root$IM_isEqual$A_1" (%t66, %t22, %t28) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+
+declare @f33 "T_tuzo_root$IM_isKindOfClass$A_1" (%t66, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+
+declare @f34 "T_tuzo_root$IM_isKindOf$A_1" (%t66, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+
+declare @f35 "T_NPObject$IM_release$A_0" (%t28, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+
+declare @f36 "T_NPObject$IM_retain$A_0" (%t28, %t22) -> %t28 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+
+function @f0 "T_NPDataNode$IM_initWithKey$A_2$A_value" weak (%v0: %t29, %v1: %t22, %v2: %t21, %v3: %t28) -> %t28 origin "tests/tt.tuzo":51:1 {
+  block ^b0 origin "tests/tt.tuzo":52:1 {
+    %v4 = alloca %t29 origin "tests/tt.tuzo":51:1
+    store %v4, %v0 origin "tests/tt.tuzo":51:1
+    %v5 = load %v4 origin "tests/tt.tuzo":53:12
+    %v6 = ptr.cast %v5 to %t28 origin "tests/tt.tuzo":53:12
+    %v7 = global.address @g14 origin "tests/tt.tuzo":53:12
+    %v8 = load %v7 origin "tests/tt.tuzo":53:12
+    %v9 = call @f28(%v6, %v8) origin "tests/tt.tuzo":53:12
+    %v10 = ptr.cast %v9 to %t29 origin "tests/tt.tuzo":53:5
+    store %v4, %v10 origin "tests/tt.tuzo":53:5
+    %v11 = load %v4 origin "tests/tt.tuzo":54:9
+    %v12 = null.ptr %t29 origin "tests/tt.tuzo":54:9
+    %v13 = cmp.eq %v11, %v12 origin "tests/tt.tuzo":54:9
+    %v14 = cmp.eq %v13, false origin "tests/tt.tuzo":54:9
+    branch %v14, ^b1, ^b2 origin "tests/tt.tuzo":54:9
+  }
+  block ^b1 origin "tests/tt.tuzo":54:5 synthetic {
+    %v15 = load %v4 origin "tests/tt.tuzo":55:9
+    %v16 = field.address %v15, 2 origin "tests/tt.tuzo":55:9
+    store %v16, %v2 origin "tests/tt.tuzo":55:9
+    %v17 = load %v4 origin "tests/tt.tuzo":56:9
+    %v18 = field.address %v17, 3 origin "tests/tt.tuzo":56:9
+    store %v18, %v3 origin "tests/tt.tuzo":56:9
+    %v19 = load %v4 origin "tests/tt.tuzo":57:9
+    %v20 = field.address %v19, 4 origin "tests/tt.tuzo":57:9
+    %v21 = null.ptr %t29 origin "tests/tt.tuzo":57:9
+    store %v20, %v21 origin "tests/tt.tuzo":57:9
+    jump ^b3 origin "tests/tt.tuzo":54:5 synthetic
+  }
+  block ^b2 origin "tests/tt.tuzo":54:5 synthetic {
+    jump ^b3 origin "tests/tt.tuzo":54:5 synthetic
+  }
+  block ^b3 origin "tests/tt.tuzo":54:5 synthetic {
+    %v22 = load %v4 origin "tests/tt.tuzo":59:12
+    %v23 = ptr.cast %v22 to %t28 origin "tests/tt.tuzo":59:12
+    return %v23 origin "tests/tt.tuzo":59:5
+  }
+}
+
+function @f1 "T_NPDataNode$IM_dealloc$A_0" weak (%v24: %t29, %v25: %t22) -> %t0 origin "tests/tt.tuzo":62:1 {
+  block ^b0 origin "tests/tt.tuzo":63:1 {
+    %v26 = alloca %t29 origin "tests/tt.tuzo":62:1
+    store %v26, %v24 origin "tests/tt.tuzo":62:1
+    %v27 = load %v26 origin "tests/tt.tuzo":64:9
+    %v28 = field.address %v27, 4 origin "tests/tt.tuzo":64:9
+    %v29 = load %v28 origin "tests/tt.tuzo":64:9
+    %v30 = null.ptr %t29 origin "tests/tt.tuzo":64:9
+    %v31 = cmp.eq %v29, %v30 origin "tests/tt.tuzo":64:9
+    %v32 = cmp.eq %v31, false origin "tests/tt.tuzo":64:9
+    branch %v32, ^b1, ^b2 origin "tests/tt.tuzo":64:9
+  }
+  block ^b1 origin "tests/tt.tuzo":64:5 synthetic {
+    %v33 = load %v26 origin "tests/tt.tuzo":65:10
+    %v34 = field.address %v33, 4 origin "tests/tt.tuzo":65:10
+    %v35 = load %v34 origin "tests/tt.tuzo":65:10
+    %v36 = ptr.cast %v35 to %t28 origin "tests/tt.tuzo":65:10
+    %v37 = null.ptr %t28 origin "tests/tt.tuzo":65:9
+    %v38 = cmp.eq %v36, %v37 origin "tests/tt.tuzo":65:9
+    branch %v38, ^b4, ^b3 origin "tests/tt.tuzo":65:9
+  }
+  block ^b2 origin "tests/tt.tuzo":64:5 synthetic {
+    jump ^b6 origin "tests/tt.tuzo":64:5 synthetic
+  }
+  block ^b3 origin "tests/tt.tuzo":65:9 synthetic {
+    %v39 = global.address @g30 origin "tests/tt.tuzo":65:9
+    %v40 = load %v39 origin "tests/tt.tuzo":65:9
+    %v41 = field.address %v36, 0 origin "tests/tt.tuzo":65:9
+    %v42 = load %v41 origin "tests/tt.tuzo":65:9
+    %v43 = field.address %v42, 3 origin "tests/tt.tuzo":65:9
+    %v44 = load %v43 origin "tests/tt.tuzo":65:9
+    %v45 = ptr.cast %v44 to %t44 origin "tests/tt.tuzo":65:9
+    %v46 = field.address %v45, 231 origin "tests/tt.tuzo":65:9
+    %v47 = load %v46 origin "tests/tt.tuzo":65:9
+    %v48 = ptr.cast %v47 to %t54 origin "tests/tt.tuzo":65:9
+    call.indirect %v48(%v36, %v40) origin "tests/tt.tuzo":65:9
+    jump ^b5 origin "tests/tt.tuzo":65:9
+  }
+  block ^b4 origin "tests/tt.tuzo":65:9 synthetic {
+    jump ^b5 origin "tests/tt.tuzo":65:9
+  }
+  block ^b5 origin "tests/tt.tuzo":65:9 synthetic {
+    jump ^b6 origin "tests/tt.tuzo":64:5 synthetic
+  }
+  block ^b6 origin "tests/tt.tuzo":64:5 synthetic {
+    %v49 = load %v26 origin "tests/tt.tuzo":67:5
+    %v50 = ptr.cast %v49 to %t28 origin "tests/tt.tuzo":67:5
+    %v51 = global.address @g33 origin "tests/tt.tuzo":67:5
+    %v52 = load %v51 origin "tests/tt.tuzo":67:5
+    call @f29(%v50, %v52) origin "tests/tt.tuzo":67:5
+    return origin "tests/tt.tuzo":63:1
+  }
+}
+
+function @f2 "T_NPDataNode$IM_key$A_0" weak (%v53: %t29, %v54: %t22) -> %t21 origin "tests/tt.tuzo":37:1 {
+  block ^b0 origin "tests/tt.tuzo":37:1 synthetic {
+    %v55 = alloca %t29 origin "tests/tt.tuzo":37:1
+    store %v55, %v53 origin "tests/tt.tuzo":37:1
+    %v56 = load %v55 origin "tests/tt.tuzo":37:1 synthetic
+    %v57 = field.address %v56, 2 origin "tests/tt.tuzo":37:1 synthetic
+    %v58 = load %v57 origin "tests/tt.tuzo":37:1 synthetic
+    return %v58 origin "tests/tt.tuzo":37:1 synthetic
+  }
+}
+
+function @f3 "T_NPDataNode$IM_setKey$A_1" weak (%v59: %t29, %v60: %t22, %v61: %t21) -> %t0 origin "tests/tt.tuzo":37:1 {
+  block ^b0 origin "tests/tt.tuzo":37:1 synthetic {
+    %v62 = alloca %t29 origin "tests/tt.tuzo":37:1
+    store %v62, %v59 origin "tests/tt.tuzo":37:1
+    %v63 = load %v62 origin "tests/tt.tuzo":37:1 synthetic
+    %v64 = field.address %v63, 2 origin "tests/tt.tuzo":37:1 synthetic
+    store %v64, %v61 origin "tests/tt.tuzo":37:1 synthetic
+    return origin "tests/tt.tuzo":37:1 synthetic
+  }
+}
+
+function @f4 "T_NPDataNode$IM_value$A_0" weak (%v65: %t29, %v66: %t22) -> %t28 origin "tests/tt.tuzo":38:1 {
+  block ^b0 origin "tests/tt.tuzo":38:1 synthetic {
+    %v67 = alloca %t29 origin "tests/tt.tuzo":38:1
+    store %v67, %v65 origin "tests/tt.tuzo":38:1
+    %v68 = load %v67 origin "tests/tt.tuzo":38:1 synthetic
+    %v69 = field.address %v68, 3 origin "tests/tt.tuzo":38:1 synthetic
+    %v70 = load %v69 origin "tests/tt.tuzo":38:1 synthetic
+    return %v70 origin "tests/tt.tuzo":38:1 synthetic
+  }
+}
+
+function @f5 "T_NPDataNode$IM_setValue$A_1" weak (%v71: %t29, %v72: %t22, %v73: %t28) -> %t0 origin "tests/tt.tuzo":38:1 {
+  block ^b0 origin "tests/tt.tuzo":38:1 synthetic {
+    %v74 = alloca %t29 origin "tests/tt.tuzo":38:1
+    store %v74, %v71 origin "tests/tt.tuzo":38:1
+    %v75 = load %v74 origin "tests/tt.tuzo":38:1 synthetic
+    %v76 = field.address %v75, 3 origin "tests/tt.tuzo":38:1 synthetic
+    store %v76, %v73 origin "tests/tt.tuzo":38:1 synthetic
+    return origin "tests/tt.tuzo":38:1 synthetic
+  }
+}
+
+function @f6 "T_NPDataNode$IM_nextNode$A_0" weak (%v77: %t29, %v78: %t22) -> %t29 origin "tests/tt.tuzo":39:1 {
+  block ^b0 origin "tests/tt.tuzo":39:1 synthetic {
+    %v79 = alloca %t29 origin "tests/tt.tuzo":39:1
+    store %v79, %v77 origin "tests/tt.tuzo":39:1
+    %v80 = load %v79 origin "tests/tt.tuzo":39:1 synthetic
+    %v81 = field.address %v80, 4 origin "tests/tt.tuzo":39:1 synthetic
+    %v82 = load %v81 origin "tests/tt.tuzo":39:1 synthetic
+    return %v82 origin "tests/tt.tuzo":39:1 synthetic
+  }
+}
+
+function @f7 "T_NPDataNode$IM_setNextNode$A_1" weak (%v83: %t29, %v84: %t22, %v85: %t29) -> %t0 origin "tests/tt.tuzo":39:1 {
+  block ^b0 origin "tests/tt.tuzo":39:1 synthetic {
+    %v86 = alloca %t29 origin "tests/tt.tuzo":39:1
+    store %v86, %v83 origin "tests/tt.tuzo":39:1
+    %v87 = load %v86 origin "tests/tt.tuzo":39:1 synthetic
+    %v88 = field.address %v87, 4 origin "tests/tt.tuzo":39:1 synthetic
+    store %v88, %v85 origin "tests/tt.tuzo":39:1 synthetic
+    return origin "tests/tt.tuzo":39:1 synthetic
+  }
+}
+
+function @f8 "T_NPDataContainer$IM_initWithCapacity$A_1" weak (%v89: %t31, %v90: %t22, %v91: %t8) -> %t28 origin "tests/tt.tuzo":101:1 {
+  block ^b0 origin "tests/tt.tuzo":102:1 {
+    %v92 = alloca %t31 origin "tests/tt.tuzo":101:1
+    store %v92, %v89 origin "tests/tt.tuzo":101:1
+    %v93 = load %v92 origin "tests/tt.tuzo":103:12
+    %v94 = ptr.cast %v93 to %t28 origin "tests/tt.tuzo":103:12
+    %v95 = global.address @g14 origin "tests/tt.tuzo":103:12
+    %v96 = load %v95 origin "tests/tt.tuzo":103:12
+    %v97 = call @f28(%v94, %v96) origin "tests/tt.tuzo":103:12
+    %v98 = ptr.cast %v97 to %t31 origin "tests/tt.tuzo":103:5
+    store %v92, %v98 origin "tests/tt.tuzo":103:5
+    %v99 = load %v92 origin "tests/tt.tuzo":104:9
+    %v100 = null.ptr %t31 origin "tests/tt.tuzo":104:9
+    %v101 = cmp.eq %v99, %v100 origin "tests/tt.tuzo":104:9
+    %v102 = cmp.eq %v101, false origin "tests/tt.tuzo":104:9
+    branch %v102, ^b1, ^b2 origin "tests/tt.tuzo":104:9
+  }
+  block ^b1 origin "tests/tt.tuzo":104:5 synthetic {
+    %v103 = load %v92 origin "tests/tt.tuzo":105:9
+    %v104 = field.address %v103, 4 origin "tests/tt.tuzo":105:9
+    store %v104, %v91 origin "tests/tt.tuzo":105:9
+    %v105 = load %v92 origin "tests/tt.tuzo":106:9
+    %v106 = field.address %v105, 3 origin "tests/tt.tuzo":106:9
+    %v107 = int.const %t8, 0 origin "tests/tt.tuzo":106:18
+    store %v106, %v107 origin "tests/tt.tuzo":106:9
+    %v108 = load %v92 origin "tests/tt.tuzo":107:9
+    %v109 = field.address %v108, 2 origin "tests/tt.tuzo":107:9
+    %v110 = null.ptr %t29 origin "tests/tt.tuzo":107:9
+    store %v109, %v110 origin "tests/tt.tuzo":107:9
+    %v111 = load %v92 origin "tests/tt.tuzo":108:9
+    %v112 = field.address %v111, 5 origin "tests/tt.tuzo":108:9
+    %v113 = null.ptr %t28 origin "tests/tt.tuzo":108:9
+    store %v112, %v113 origin "tests/tt.tuzo":108:9
+    jump ^b3 origin "tests/tt.tuzo":104:5 synthetic
+  }
+  block ^b2 origin "tests/tt.tuzo":104:5 synthetic {
+    jump ^b3 origin "tests/tt.tuzo":104:5 synthetic
+  }
+  block ^b3 origin "tests/tt.tuzo":104:5 synthetic {
+    %v114 = load %v92 origin "tests/tt.tuzo":110:12
+    %v115 = ptr.cast %v114 to %t28 origin "tests/tt.tuzo":110:12
+    return %v115 origin "tests/tt.tuzo":110:5
+  }
+}
+
+function @f9 "T_NPDataContainer$IM_setObject$A_2$A_forKey" weak (%v116: %t31, %v117: %t22, %v118: %t28, %v119: %t21) -> %t2 origin "tests/tt.tuzo":113:1 {
+  block ^b0 origin "tests/tt.tuzo":114:1 {
+    %v120 = alloca %t31 origin "tests/tt.tuzo":113:1
+    %v121 = alloca %t29 origin "tests/tt.tuzo":124:5
+    %v122 = alloca %t28 origin "tests/tt.tuzo":124:27
+    store %v120, %v116 origin "tests/tt.tuzo":113:1
+    %v123 = load %v120 origin "tests/tt.tuzo":116:9
+    %v124 = field.address %v123, 3 origin "tests/tt.tuzo":116:9
+    %v125 = load %v124 origin "tests/tt.tuzo":116:9
+    %v126 = load %v120 origin "tests/tt.tuzo":116:19
+    %v127 = field.address %v126, 4 origin "tests/tt.tuzo":116:19
+    %v128 = load %v127 origin "tests/tt.tuzo":116:19
+    %v129 = cmp.slt %v125, %v128 : %t8 origin "tests/tt.tuzo":116:9
+    %v130 = cmp.eq %v129, false origin "tests/tt.tuzo":116:9
+    branch %v130, ^b1, ^b2 origin "tests/tt.tuzo":116:9
+  }
+  block ^b1 origin "tests/tt.tuzo":116:5 synthetic {
+    %v131 = load %v120 origin "tests/tt.tuzo":117:13
+    %v132 = field.address %v131, 5 origin "tests/tt.tuzo":117:13
+    %v133 = load %v132 origin "tests/tt.tuzo":117:13
+    %v134 = null.ptr %t28 origin "tests/tt.tuzo":117:13
+    %v135 = cmp.eq %v133, %v134 origin "tests/tt.tuzo":117:13
+    %v136 = cmp.eq %v135, false origin "tests/tt.tuzo":117:13
+    branch %v136, ^b3, ^b4 origin "tests/tt.tuzo":117:13
+  }
+  block ^b2 origin "tests/tt.tuzo":116:5 synthetic {
+    jump ^b9 origin "tests/tt.tuzo":116:5 synthetic
+  }
+  block ^b3 origin "tests/tt.tuzo":117:9 synthetic {
+    %v137 = load %v120 origin "tests/tt.tuzo":119:14
+    %v138 = field.address %v137, 5 origin "tests/tt.tuzo":119:14
+    %v139 = load %v138 origin "tests/tt.tuzo":119:14
+    %v140 = null.ptr %t28 origin "tests/tt.tuzo":119:13
+    %v141 = cmp.eq %v139, %v140 origin "tests/tt.tuzo":119:13
+    branch %v141, ^b6, ^b5 origin "tests/tt.tuzo":119:13
+  }
+  block ^b4 origin "tests/tt.tuzo":117:9 synthetic {
+    jump ^b8 origin "tests/tt.tuzo":117:9 synthetic
+  }
+  block ^b5 origin "tests/tt.tuzo":119:13 synthetic {
+    %v142 = global.address @g34 origin "tests/tt.tuzo":119:13
+    %v143 = load %v142 origin "tests/tt.tuzo":119:13
+    %v144 = load %v120 origin "tests/tt.tuzo":119:51
+    %v145 = ptr.cast %v144 to %t28 origin "tests/tt.tuzo":119:51
+    %v146 = field.address %v139, 0 origin "tests/tt.tuzo":119:13
+    %v147 = load %v146 origin "tests/tt.tuzo":119:13
+    %v148 = field.address %v147, 3 origin "tests/tt.tuzo":119:13
+    %v149 = load %v148 origin "tests/tt.tuzo":119:13
+    %v150 = ptr.cast %v149 to %t44 origin "tests/tt.tuzo":119:13
+    %v151 = field.address %v150, 329 origin "tests/tt.tuzo":119:13
+    %v152 = load %v151 origin "tests/tt.tuzo":119:13
+    %v153 = ptr.cast %v152 to %t57 origin "tests/tt.tuzo":119:13
+    call.indirect %v153(%v139, %v143, %v145) origin "tests/tt.tuzo":119:13
+    jump ^b7 origin "tests/tt.tuzo":119:13
+  }
+  block ^b6 origin "tests/tt.tuzo":119:13 synthetic {
+    jump ^b7 origin "tests/tt.tuzo":119:13
+  }
+  block ^b7 origin "tests/tt.tuzo":119:13 synthetic {
+    jump ^b8 origin "tests/tt.tuzo":117:9 synthetic
+  }
+  block ^b8 origin "tests/tt.tuzo":117:9 synthetic {
+    %v154 = int.const %t8, 0 origin "tests/tt.tuzo":121:16
+    %v155 = int.convert %v154 to %t2 origin "tests/tt.tuzo":121:16
+    return %v155 origin "tests/tt.tuzo":121:9
+  }
+  block ^b9 origin "tests/tt.tuzo":116:5 synthetic {
+    %v156 = global.address @g35 origin "tests/tt.tuzo":124:28
+    %v157 = global.address @g3 origin "tests/tt.tuzo":124:28
+    %v158 = load %v157 origin "tests/tt.tuzo":124:28
+    %v159 = call @f27(%v156, %v158) origin "tests/tt.tuzo":124:28
+    %v160 = ptr.cast %v159 to %t29 origin "tests/tt.tuzo":124:28
+    %v161 = null.ptr %t28 origin "tests/tt.tuzo":124:27
+    %v162 = null.ptr %t29 origin "tests/tt.tuzo":124:27
+    %v163 = cmp.eq %v160, %v162 origin "tests/tt.tuzo":124:27
+    branch %v163, ^b11, ^b10 origin "tests/tt.tuzo":124:27
+  }
+  block ^b10 origin "tests/tt.tuzo":124:27 synthetic {
+    %v164 = global.address @g37 origin "tests/tt.tuzo":124:27
+    %v165 = load %v164 origin "tests/tt.tuzo":124:27
+    %v166 = field.address %v160, 0 origin "tests/tt.tuzo":124:27
+    %v167 = load %v166 origin "tests/tt.tuzo":124:27
+    %v168 = field.address %v167, 3 origin "tests/tt.tuzo":124:27
+    %v169 = load %v168 origin "tests/tt.tuzo":124:27
+    %v170 = ptr.cast %v169 to %t44 origin "tests/tt.tuzo":124:27
+    %v171 = field.address %v170, 332 origin "tests/tt.tuzo":124:27
+    %v172 = load %v171 origin "tests/tt.tuzo":124:27
+    %v173 = ptr.cast %v172 to %t58 origin "tests/tt.tuzo":124:27
+    %v174 = call.indirect %v173(%v160, %v165, %v119, %v118) origin "tests/tt.tuzo":124:27
+    store %v122, %v174 origin "tests/tt.tuzo":124:27
+    jump ^b12 origin "tests/tt.tuzo":124:27
+  }
+  block ^b11 origin "tests/tt.tuzo":124:27 synthetic {
+    store %v122, %v161 origin "tests/tt.tuzo":124:27
+    jump ^b12 origin "tests/tt.tuzo":124:27
+  }
+  block ^b12 origin "tests/tt.tuzo":124:27 synthetic {
+    %v175 = load %v122 origin "tests/tt.tuzo":124:27
+    %v176 = ptr.cast %v175 to %t29 origin "tests/tt.tuzo":124:27
+    store %v121, %v176 origin "tests/tt.tuzo":124:27
+    %v177 = load %v120 origin "tests/tt.tuzo":125:9
+    %v178 = field.address %v177, 2 origin "tests/tt.tuzo":125:9
+    %v179 = load %v178 origin "tests/tt.tuzo":125:9
+    %v180 = null.ptr %t29 origin "tests/tt.tuzo":125:9
+    %v181 = cmp.eq %v179, %v180 origin "tests/tt.tuzo":125:9
+    %v182 = cmp.eq %v181, false origin "tests/tt.tuzo":125:9
+    branch %v182, ^b13, ^b14 origin "tests/tt.tuzo":125:9
+  }
+  block ^b13 origin "tests/tt.tuzo":125:5 synthetic {
+    %v183 = load %v121 origin "tests/tt.tuzo":126:10
+    %v184 = null.ptr %t29 origin "tests/tt.tuzo":126:9
+    %v185 = cmp.eq %v183, %v184 origin "tests/tt.tuzo":126:9
+    branch %v185, ^b16, ^b15 origin "tests/tt.tuzo":126:9
+  }
+  block ^b14 origin "tests/tt.tuzo":125:5 synthetic {
+    jump ^b18 origin "tests/tt.tuzo":125:5 synthetic
+  }
+  block ^b15 origin "tests/tt.tuzo":126:9 synthetic {
+    %v186 = global.address @g39 origin "tests/tt.tuzo":126:9
+    %v187 = load %v186 origin "tests/tt.tuzo":126:9
+    %v188 = load %v120 origin "tests/tt.tuzo":126:30
+    %v189 = field.address %v188, 2 origin "tests/tt.tuzo":126:30
+    %v190 = load %v189 origin "tests/tt.tuzo":126:30
+    %v191 = field.address %v183, 0 origin "tests/tt.tuzo":126:9
+    %v192 = load %v191 origin "tests/tt.tuzo":126:9
+    %v193 = field.address %v192, 3 origin "tests/tt.tuzo":126:9
+    %v194 = load %v193 origin "tests/tt.tuzo":126:9
+    %v195 = ptr.cast %v194 to %t44 origin "tests/tt.tuzo":126:9
+    %v196 = field.address %v195, 340 origin "tests/tt.tuzo":126:9
+    %v197 = load %v196 origin "tests/tt.tuzo":126:9
+    %v198 = ptr.cast %v197 to %t59 origin "tests/tt.tuzo":126:9
+    call.indirect %v198(%v183, %v187, %v190) origin "tests/tt.tuzo":126:9
+    jump ^b17 origin "tests/tt.tuzo":126:9
+  }
+  block ^b16 origin "tests/tt.tuzo":126:9 synthetic {
+    jump ^b17 origin "tests/tt.tuzo":126:9
+  }
+  block ^b17 origin "tests/tt.tuzo":126:9 synthetic {
+    jump ^b18 origin "tests/tt.tuzo":125:5 synthetic
+  }
+  block ^b18 origin "tests/tt.tuzo":125:5 synthetic {
+    %v199 = load %v120 origin "tests/tt.tuzo":128:5
+    %v200 = field.address %v199, 2 origin "tests/tt.tuzo":128:5
+    %v201 = load %v121 origin "tests/tt.tuzo":128:17
+    store %v200, %v201 origin "tests/tt.tuzo":128:5
+    %v202 = load %v120 origin "tests/tt.tuzo":129:5
+    %v203 = field.address %v202, 3 origin "tests/tt.tuzo":129:5
+    %v204 = load %v203 origin "tests/tt.tuzo":129:5
+    %v205 = int.const %t8, 1 origin "tests/tt.tuzo":129:5
+    %v206 = add %v204, %v205 : %t8 origin "tests/tt.tuzo":129:5
+    store %v203, %v206 origin "tests/tt.tuzo":129:5
+    %v207 = load %v120 origin "tests/tt.tuzo":132:9
+    %v208 = field.address %v207, 5 origin "tests/tt.tuzo":132:9
+    %v209 = load %v208 origin "tests/tt.tuzo":132:9
+    %v210 = null.ptr %t28 origin "tests/tt.tuzo":132:9
+    %v211 = cmp.eq %v209, %v210 origin "tests/tt.tuzo":132:9
+    %v212 = cmp.eq %v211, false origin "tests/tt.tuzo":132:9
+    branch %v212, ^b19, ^b20 origin "tests/tt.tuzo":132:9
+  }
+  block ^b19 origin "tests/tt.tuzo":132:5 synthetic {
+    %v213 = load %v120 origin "tests/tt.tuzo":134:10
+    %v214 = field.address %v213, 5 origin "tests/tt.tuzo":134:10
+    %v215 = load %v214 origin "tests/tt.tuzo":134:10
+    %v216 = null.ptr %t28 origin "tests/tt.tuzo":134:9
+    %v217 = cmp.eq %v215, %v216 origin "tests/tt.tuzo":134:9
+    branch %v217, ^b22, ^b21 origin "tests/tt.tuzo":134:9
+  }
+  block ^b20 origin "tests/tt.tuzo":132:5 synthetic {
+    jump ^b24 origin "tests/tt.tuzo":132:5 synthetic
+  }
+  block ^b21 origin "tests/tt.tuzo":134:9 synthetic {
+    %v218 = global.address @g41 origin "tests/tt.tuzo":134:9
+    %v219 = load %v218 origin "tests/tt.tuzo":134:9
+    %v220 = load %v120 origin "tests/tt.tuzo":134:31
+    %v221 = ptr.cast %v220 to %t28 origin "tests/tt.tuzo":134:31
+    %v222 = field.address %v215, 0 origin "tests/tt.tuzo":134:9
+    %v223 = load %v222 origin "tests/tt.tuzo":134:9
+    %v224 = field.address %v223, 3 origin "tests/tt.tuzo":134:9
+    %v225 = load %v224 origin "tests/tt.tuzo":134:9
+    %v226 = ptr.cast %v225 to %t44 origin "tests/tt.tuzo":134:9
+    %v227 = field.address %v226, 330 origin "tests/tt.tuzo":134:9
+    %v228 = load %v227 origin "tests/tt.tuzo":134:9
+    %v229 = ptr.cast %v228 to %t60 origin "tests/tt.tuzo":134:9
+    call.indirect %v229(%v215, %v219, %v221, %v118) origin "tests/tt.tuzo":134:9
+    jump ^b23 origin "tests/tt.tuzo":134:9
+  }
+  block ^b22 origin "tests/tt.tuzo":134:9 synthetic {
+    jump ^b23 origin "tests/tt.tuzo":134:9
+  }
+  block ^b23 origin "tests/tt.tuzo":134:9 synthetic {
+    jump ^b24 origin "tests/tt.tuzo":132:5 synthetic
+  }
+  block ^b24 origin "tests/tt.tuzo":132:5 synthetic {
+    %v230 = int.const %t8, 1 origin "tests/tt.tuzo":136:12
+    %v231 = int.convert %v230 to %t2 origin "tests/tt.tuzo":136:12
+    return %v231 origin "tests/tt.tuzo":136:5
+  }
+}
+
+function @f10 "T_NPDataContainer$IM_objectForKey$A_1" weak (%v232: %t31, %v233: %t22, %v234: %t21) -> %t28 origin "tests/tt.tuzo":139:1 {
+  block ^b0 origin "tests/tt.tuzo":140:1 {
+    %v235 = alloca %t31 origin "tests/tt.tuzo":139:1
+    %v236 = alloca %t29 origin "tests/tt.tuzo":141:5
+    %v237 = alloca %t21 origin "tests/tt.tuzo":143:20
+    %v238 = alloca %t28 origin "tests/tt.tuzo":144:20
+    %v239 = alloca %t29 origin "tests/tt.tuzo":146:19
+    store %v235, %v232 origin "tests/tt.tuzo":139:1
+    %v240 = load %v235 origin "tests/tt.tuzo":141:27
+    %v241 = field.address %v240, 2 origin "tests/tt.tuzo":141:27
+    %v242 = load %v241 origin "tests/tt.tuzo":141:27
+    store %v236, %v242 origin "tests/tt.tuzo":141:27
+    jump ^b1 origin "tests/tt.tuzo":142:5
+  }
+  block ^b1 origin "tests/tt.tuzo":142:5 synthetic {
+    %v243 = load %v236 origin "tests/tt.tuzo":142:12
+    %v244 = null.ptr %t29 origin "tests/tt.tuzo":142:12
+    %v245 = cmp.eq %v243, %v244 origin "tests/tt.tuzo":142:12
+    %v246 = cmp.eq %v245, false origin "tests/tt.tuzo":142:12
+    branch %v246, ^b2, ^b4 origin "tests/tt.tuzo":142:5
+  }
+  block ^b2 origin "tests/tt.tuzo":142:5 synthetic {
+    %v247 = load %v236 origin "tests/tt.tuzo":143:21
+    %v248 = null.ptr %t21 origin "tests/tt.tuzo":143:20
+    %v249 = null.ptr %t29 origin "tests/tt.tuzo":143:20
+    %v250 = cmp.eq %v247, %v249 origin "tests/tt.tuzo":143:20
+    branch %v250, ^b6, ^b5 origin "tests/tt.tuzo":143:20
+  }
+  block ^b3 origin "tests/tt.tuzo":142:5 synthetic {
+    unreachable origin "tests/tt.tuzo":142:5 synthetic
+  }
+  block ^b4 origin "tests/tt.tuzo":142:5 synthetic {
+    %v251 = null.ptr %t28 origin "tests/tt.tuzo":148:12
+    return %v251 origin "tests/tt.tuzo":148:5
+  }
+  block ^b5 origin "tests/tt.tuzo":143:20 synthetic {
+    %v252 = global.address @g43 origin "tests/tt.tuzo":143:20
+    %v253 = load %v252 origin "tests/tt.tuzo":143:20
+    %v254 = field.address %v247, 0 origin "tests/tt.tuzo":143:20
+    %v255 = load %v254 origin "tests/tt.tuzo":143:20
+    %v256 = field.address %v255, 3 origin "tests/tt.tuzo":143:20
+    %v257 = load %v256 origin "tests/tt.tuzo":143:20
+    %v258 = ptr.cast %v257 to %t44 origin "tests/tt.tuzo":143:20
+    %v259 = field.address %v258, 182 origin "tests/tt.tuzo":143:20
+    %v260 = load %v259 origin "tests/tt.tuzo":143:20
+    %v261 = ptr.cast %v260 to %t61 origin "tests/tt.tuzo":143:20
+    %v262 = call.indirect %v261(%v247, %v253) origin "tests/tt.tuzo":143:20
+    store %v237, %v262 origin "tests/tt.tuzo":143:20
+    jump ^b7 origin "tests/tt.tuzo":143:20
+  }
+  block ^b6 origin "tests/tt.tuzo":143:20 synthetic {
+    store %v237, %v248 origin "tests/tt.tuzo":143:20
+    jump ^b7 origin "tests/tt.tuzo":143:20
+  }
+  block ^b7 origin "tests/tt.tuzo":143:20 synthetic {
+    %v263 = load %v237 origin "tests/tt.tuzo":143:20
+    %v264 = call @f30(%v263, %v234) origin "tests/tt.tuzo":143:13
+    %v265 = int.const %t8, 0 origin "tests/tt.tuzo":143:43
+    %v266 = cmp.eq %v264, %v265 : %t8 origin "tests/tt.tuzo":143:13
+    branch %v266, ^b8, ^b9 origin "tests/tt.tuzo":143:13
+  }
+  block ^b8 origin "tests/tt.tuzo":143:9 synthetic {
+    %v267 = load %v236 origin "tests/tt.tuzo":144:21
+    %v268 = null.ptr %t28 origin "tests/tt.tuzo":144:20
+    %v269 = null.ptr %t29 origin "tests/tt.tuzo":144:20
+    %v270 = cmp.eq %v267, %v269 origin "tests/tt.tuzo":144:20
+    branch %v270, ^b11, ^b10 origin "tests/tt.tuzo":144:20
+  }
+  block ^b9 origin "tests/tt.tuzo":143:9 synthetic {
+    jump ^b13 origin "tests/tt.tuzo":143:9 synthetic
+  }
+  block ^b10 origin "tests/tt.tuzo":144:20 synthetic {
+    %v271 = global.address @g45 origin "tests/tt.tuzo":144:20
+    %v272 = load %v271 origin "tests/tt.tuzo":144:20
+    %v273 = field.address %v267, 0 origin "tests/tt.tuzo":144:20
+    %v274 = load %v273 origin "tests/tt.tuzo":144:20
+    %v275 = field.address %v274, 3 origin "tests/tt.tuzo":144:20
+    %v276 = load %v275 origin "tests/tt.tuzo":144:20
+    %v277 = ptr.cast %v276 to %t44 origin "tests/tt.tuzo":144:20
+    %v278 = field.address %v277, 342 origin "tests/tt.tuzo":144:20
+    %v279 = load %v278 origin "tests/tt.tuzo":144:20
+    %v280 = ptr.cast %v279 to %t62 origin "tests/tt.tuzo":144:20
+    %v281 = call.indirect %v280(%v267, %v272) origin "tests/tt.tuzo":144:20
+    store %v238, %v281 origin "tests/tt.tuzo":144:20
+    jump ^b12 origin "tests/tt.tuzo":144:20
+  }
+  block ^b11 origin "tests/tt.tuzo":144:20 synthetic {
+    store %v238, %v268 origin "tests/tt.tuzo":144:20
+    jump ^b12 origin "tests/tt.tuzo":144:20
+  }
+  block ^b12 origin "tests/tt.tuzo":144:20 synthetic {
+    %v282 = load %v238 origin "tests/tt.tuzo":144:20
+    return %v282 origin "tests/tt.tuzo":144:13
+  }
+  block ^b13 origin "tests/tt.tuzo":143:9 synthetic {
+    %v283 = load %v236 origin "tests/tt.tuzo":146:20
+    %v284 = null.ptr %t29 origin "tests/tt.tuzo":146:19
+    %v285 = null.ptr %t29 origin "tests/tt.tuzo":146:19
+    %v286 = cmp.eq %v283, %v285 origin "tests/tt.tuzo":146:19
+    branch %v286, ^b15, ^b14 origin "tests/tt.tuzo":146:19
+  }
+  block ^b14 origin "tests/tt.tuzo":146:19 synthetic {
+    %v287 = global.address @g47 origin "tests/tt.tuzo":146:19
+    %v288 = load %v287 origin "tests/tt.tuzo":146:19
+    %v289 = field.address %v283, 0 origin "tests/tt.tuzo":146:19
+    %v290 = load %v289 origin "tests/tt.tuzo":146:19
+    %v291 = field.address %v290, 3 origin "tests/tt.tuzo":146:19
+    %v292 = load %v291 origin "tests/tt.tuzo":146:19
+    %v293 = ptr.cast %v292 to %t44 origin "tests/tt.tuzo":146:19
+    %v294 = field.address %v293, 335 origin "tests/tt.tuzo":146:19
+    %v295 = load %v294 origin "tests/tt.tuzo":146:19
+    %v296 = ptr.cast %v295 to %t63 origin "tests/tt.tuzo":146:19
+    %v297 = call.indirect %v296(%v283, %v288) origin "tests/tt.tuzo":146:19
+    store %v239, %v297 origin "tests/tt.tuzo":146:19
+    jump ^b16 origin "tests/tt.tuzo":146:19
+  }
+  block ^b15 origin "tests/tt.tuzo":146:19 synthetic {
+    store %v239, %v284 origin "tests/tt.tuzo":146:19
+    jump ^b16 origin "tests/tt.tuzo":146:19
+  }
+  block ^b16 origin "tests/tt.tuzo":146:19 synthetic {
+    %v298 = load %v239 origin "tests/tt.tuzo":146:19
+    store %v236, %v298 origin "tests/tt.tuzo":146:9
+    jump ^b1 origin "tests/tt.tuzo":142:5
+  }
+}
+
+function @f11 "T_NPDataContainer$IM_performSelectorTest$A_1" weak (%v299: %t31, %v300: %t22, %v301: %t21) -> %t0 origin "tests/tt.tuzo":152:1 {
+  block ^b0 origin "tests/tt.tuzo":153:1 {
+    %v302 = alloca %t31 origin "tests/tt.tuzo":152:1
+    store %v302, %v299 origin "tests/tt.tuzo":152:1
+    %v303 = global.address @g48 origin "tests/tt.tuzo":156:12
+    %v304 = call @f26(%v303, %v301) origin "tests/tt.tuzo":156:5
+    return origin "tests/tt.tuzo":153:1
+  }
+}
+
+function @f12 "T_NPDataContainer$IM_dealloc$A_0" weak (%v305: %t31, %v306: %t22) -> %t0 origin "tests/tt.tuzo":159:1 {
+  block ^b0 origin "tests/tt.tuzo":160:1 {
+    %v307 = alloca %t31 origin "tests/tt.tuzo":159:1
+    store %v307, %v305 origin "tests/tt.tuzo":159:1
+    %v308 = load %v307 origin "tests/tt.tuzo":161:9
+    %v309 = field.address %v308, 2 origin "tests/tt.tuzo":161:9
+    %v310 = load %v309 origin "tests/tt.tuzo":161:9
+    %v311 = null.ptr %t29 origin "tests/tt.tuzo":161:9
+    %v312 = cmp.eq %v310, %v311 origin "tests/tt.tuzo":161:9
+    %v313 = cmp.eq %v312, false origin "tests/tt.tuzo":161:9
+    branch %v313, ^b1, ^b2 origin "tests/tt.tuzo":161:9
+  }
+  block ^b1 origin "tests/tt.tuzo":161:5 synthetic {
+    %v314 = load %v307 origin "tests/tt.tuzo":162:10
+    %v315 = field.address %v314, 2 origin "tests/tt.tuzo":162:10
+    %v316 = load %v315 origin "tests/tt.tuzo":162:10
+    %v317 = ptr.cast %v316 to %t28 origin "tests/tt.tuzo":162:10
+    %v318 = null.ptr %t28 origin "tests/tt.tuzo":162:9
+    %v319 = cmp.eq %v317, %v318 origin "tests/tt.tuzo":162:9
+    branch %v319, ^b4, ^b3 origin "tests/tt.tuzo":162:9
+  }
+  block ^b2 origin "tests/tt.tuzo":161:5 synthetic {
+    jump ^b6 origin "tests/tt.tuzo":161:5 synthetic
+  }
+  block ^b3 origin "tests/tt.tuzo":162:9 synthetic {
+    %v320 = global.address @g30 origin "tests/tt.tuzo":162:9
+    %v321 = load %v320 origin "tests/tt.tuzo":162:9
+    %v322 = field.address %v317, 0 origin "tests/tt.tuzo":162:9
+    %v323 = load %v322 origin "tests/tt.tuzo":162:9
+    %v324 = field.address %v323, 3 origin "tests/tt.tuzo":162:9
+    %v325 = load %v324 origin "tests/tt.tuzo":162:9
+    %v326 = ptr.cast %v325 to %t44 origin "tests/tt.tuzo":162:9
+    %v327 = field.address %v326, 231 origin "tests/tt.tuzo":162:9
+    %v328 = load %v327 origin "tests/tt.tuzo":162:9
+    %v329 = ptr.cast %v328 to %t54 origin "tests/tt.tuzo":162:9
+    call.indirect %v329(%v317, %v321) origin "tests/tt.tuzo":162:9
+    jump ^b5 origin "tests/tt.tuzo":162:9
+  }
+  block ^b4 origin "tests/tt.tuzo":162:9 synthetic {
+    jump ^b5 origin "tests/tt.tuzo":162:9
+  }
+  block ^b5 origin "tests/tt.tuzo":162:9 synthetic {
+    jump ^b6 origin "tests/tt.tuzo":161:5 synthetic
+  }
+  block ^b6 origin "tests/tt.tuzo":161:5 synthetic {
+    %v330 = load %v307 origin "tests/tt.tuzo":164:5
+    %v331 = ptr.cast %v330 to %t28 origin "tests/tt.tuzo":164:5
+    %v332 = global.address @g33 origin "tests/tt.tuzo":164:5
+    %v333 = load %v332 origin "tests/tt.tuzo":164:5
+    call @f29(%v331, %v333) origin "tests/tt.tuzo":164:5
+    return origin "tests/tt.tuzo":160:1
+  }
+}
+
+function @f13 "T_NPDataContainer$IM_maxCapacity$A_0" weak (%v334: %t31, %v335: %t22) -> %t8 origin "tests/tt.tuzo":84:1 {
+  block ^b0 origin "tests/tt.tuzo":84:1 synthetic {
+    %v336 = alloca %t31 origin "tests/tt.tuzo":84:1
+    store %v336, %v334 origin "tests/tt.tuzo":84:1
+    %v337 = load %v336 origin "tests/tt.tuzo":84:1 synthetic
+    %v338 = field.address %v337, 4 origin "tests/tt.tuzo":84:1 synthetic
+    %v339 = load %v338 origin "tests/tt.tuzo":84:1 synthetic
+    return %v339 origin "tests/tt.tuzo":84:1 synthetic
+  }
+}
+
+function @f14 "T_NPDataContainer$IM_setMaxCapacity$A_1" weak (%v340: %t31, %v341: %t22, %v342: %t8) -> %t0 origin "tests/tt.tuzo":84:1 {
+  block ^b0 origin "tests/tt.tuzo":84:1 synthetic {
+    %v343 = alloca %t31 origin "tests/tt.tuzo":84:1
+    store %v343, %v340 origin "tests/tt.tuzo":84:1
+    %v344 = load %v343 origin "tests/tt.tuzo":84:1 synthetic
+    %v345 = field.address %v344, 4 origin "tests/tt.tuzo":84:1 synthetic
+    store %v345, %v342 origin "tests/tt.tuzo":84:1 synthetic
+    return origin "tests/tt.tuzo":84:1 synthetic
+  }
+}
+
+function @f15 "T_NPDataContainer$IM_count$A_0" weak (%v346: %t31, %v347: %t22) -> %t8 origin "tests/tt.tuzo":85:1 {
+  block ^b0 origin "tests/tt.tuzo":85:1 synthetic {
+    %v348 = alloca %t31 origin "tests/tt.tuzo":85:1
+    store %v348, %v346 origin "tests/tt.tuzo":85:1
+    %v349 = load %v348 origin "tests/tt.tuzo":85:1 synthetic
+    %v350 = field.address %v349, 3 origin "tests/tt.tuzo":85:1 synthetic
+    %v351 = load %v350 origin "tests/tt.tuzo":85:1 synthetic
+    return %v351 origin "tests/tt.tuzo":85:1 synthetic
+  }
+}
+
+function @f16 "T_NPDataContainer$IM_delegate$A_0" weak (%v352: %t31, %v353: %t22) -> %t28 origin "tests/tt.tuzo":87:1 {
+  block ^b0 origin "tests/tt.tuzo":87:1 synthetic {
+    %v354 = alloca %t31 origin "tests/tt.tuzo":87:1
+    store %v354, %v352 origin "tests/tt.tuzo":87:1
+    %v355 = load %v354 origin "tests/tt.tuzo":87:1 synthetic
+    %v356 = field.address %v355, 5 origin "tests/tt.tuzo":87:1 synthetic
+    %v357 = load %v356 origin "tests/tt.tuzo":87:1 synthetic
+    return %v357 origin "tests/tt.tuzo":87:1 synthetic
+  }
+}
+
+function @f17 "T_NPDataContainer$IM_setDelegate$A_1" weak (%v358: %t31, %v359: %t22, %v360: %t28) -> %t0 origin "tests/tt.tuzo":87:1 {
+  block ^b0 origin "tests/tt.tuzo":87:1 synthetic {
+    %v361 = alloca %t31 origin "tests/tt.tuzo":87:1
+    store %v361, %v358 origin "tests/tt.tuzo":87:1
+    %v362 = load %v361 origin "tests/tt.tuzo":87:1 synthetic
+    %v363 = field.address %v362, 5 origin "tests/tt.tuzo":87:1 synthetic
+    store %v363, %v360 origin "tests/tt.tuzo":87:1 synthetic
+    return origin "tests/tt.tuzo":87:1 synthetic
+  }
+}
+
+function @f18 "T_NPCollectionInspector$IM_initWithName$A_1" weak (%v364: %t33, %v365: %t22, %v366: %t21) -> %t28 origin "tests/tt.tuzo":180:1 {
+  block ^b0 origin "tests/tt.tuzo":181:1 {
+    %v367 = alloca %t33 origin "tests/tt.tuzo":180:1
+    store %v367, %v364 origin "tests/tt.tuzo":180:1
+    %v368 = load %v367 origin "tests/tt.tuzo":182:12
+    %v369 = ptr.cast %v368 to %t28 origin "tests/tt.tuzo":182:12
+    %v370 = global.address @g14 origin "tests/tt.tuzo":182:12
+    %v371 = load %v370 origin "tests/tt.tuzo":182:12
+    %v372 = call @f28(%v369, %v371) origin "tests/tt.tuzo":182:12
+    %v373 = ptr.cast %v372 to %t33 origin "tests/tt.tuzo":182:5
+    store %v367, %v373 origin "tests/tt.tuzo":182:5
+    %v374 = load %v367 origin "tests/tt.tuzo":183:9
+    %v375 = null.ptr %t33 origin "tests/tt.tuzo":183:9
+    %v376 = cmp.eq %v374, %v375 origin "tests/tt.tuzo":183:9
+    %v377 = cmp.eq %v376, false origin "tests/tt.tuzo":183:9
+    branch %v377, ^b1, ^b2 origin "tests/tt.tuzo":183:9
+  }
+  block ^b1 origin "tests/tt.tuzo":183:5 synthetic {
+    %v378 = load %v367 origin "tests/tt.tuzo":184:9
+    %v379 = field.address %v378, 2 origin "tests/tt.tuzo":184:9
+    store %v379, %v366 origin "tests/tt.tuzo":184:9
+    jump ^b3 origin "tests/tt.tuzo":183:5 synthetic
+  }
+  block ^b2 origin "tests/tt.tuzo":183:5 synthetic {
+    jump ^b3 origin "tests/tt.tuzo":183:5 synthetic
+  }
+  block ^b3 origin "tests/tt.tuzo":183:5 synthetic {
+    %v380 = load %v367 origin "tests/tt.tuzo":186:12
+    %v381 = ptr.cast %v380 to %t28 origin "tests/tt.tuzo":186:12
+    return %v381 origin "tests/tt.tuzo":186:5
+  }
+}
+
+function @f19 "T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1" weak (%v382: %t33, %v383: %t22, %v384: %t28) -> %t0 origin "tests/tt.tuzo":190:1 {
+  block ^b0 origin "tests/tt.tuzo":191:1 {
+    %v385 = alloca %t33 origin "tests/tt.tuzo":190:1
+    %v386 = alloca %t31 origin "tests/tt.tuzo":192:5
+    %v387 = alloca %t8 origin "tests/tt.tuzo":194:28
+    %v388 = alloca %t8 origin "tests/tt.tuzo":194:47
+    store %v385, %v382 origin "tests/tt.tuzo":190:1
+    %v389 = ptr.cast %v384 to %t31 origin "tests/tt.tuzo":192:34
+    store %v386, %v389 origin "tests/tt.tuzo":192:34
+    %v390 = global.address @g49 origin "tests/tt.tuzo":193:12
+    %v391 = load %v385 origin "tests/tt.tuzo":194:12
+    %v392 = field.address %v391, 2 origin "tests/tt.tuzo":194:12
+    %v393 = load %v392 origin "tests/tt.tuzo":194:12
+    %v394 = load %v386 origin "tests/tt.tuzo":194:29
+    %v395 = int.convert 0 to %t8 origin "tests/tt.tuzo":194:28
+    %v396 = null.ptr %t31 origin "tests/tt.tuzo":194:28
+    %v397 = cmp.eq %v394, %v396 origin "tests/tt.tuzo":194:28
+    branch %v397, ^b2, ^b1 origin "tests/tt.tuzo":194:28
+  }
+  block ^b1 origin "tests/tt.tuzo":194:28 synthetic {
+    %v398 = global.address @g51 origin "tests/tt.tuzo":194:28
+    %v399 = load %v398 origin "tests/tt.tuzo":194:28
+    %v400 = field.address %v394, 0 origin "tests/tt.tuzo":194:28
+    %v401 = load %v400 origin "tests/tt.tuzo":194:28
+    %v402 = field.address %v401, 3 origin "tests/tt.tuzo":194:28
+    %v403 = load %v402 origin "tests/tt.tuzo":194:28
+    %v404 = ptr.cast %v403 to %t44 origin "tests/tt.tuzo":194:28
+    %v405 = field.address %v404, 53 origin "tests/tt.tuzo":194:28
+    %v406 = load %v405 origin "tests/tt.tuzo":194:28
+    %v407 = ptr.cast %v406 to %t64 origin "tests/tt.tuzo":194:28
+    %v408 = call.indirect %v407(%v394, %v399) origin "tests/tt.tuzo":194:28
+    store %v387, %v408 origin "tests/tt.tuzo":194:28
+    jump ^b3 origin "tests/tt.tuzo":194:28
+  }
+  block ^b2 origin "tests/tt.tuzo":194:28 synthetic {
+    store %v387, %v395 origin "tests/tt.tuzo":194:28
+    jump ^b3 origin "tests/tt.tuzo":194:28
+  }
+  block ^b3 origin "tests/tt.tuzo":194:28 synthetic {
+    %v409 = load %v387 origin "tests/tt.tuzo":194:28
+    %v410 = load %v386 origin "tests/tt.tuzo":194:48
+    %v411 = int.convert 0 to %t8 origin "tests/tt.tuzo":194:47
+    %v412 = null.ptr %t31 origin "tests/tt.tuzo":194:47
+    %v413 = cmp.eq %v410, %v412 origin "tests/tt.tuzo":194:47
+    branch %v413, ^b5, ^b4 origin "tests/tt.tuzo":194:47
+  }
+  block ^b4 origin "tests/tt.tuzo":194:47 synthetic {
+    %v414 = global.address @g53 origin "tests/tt.tuzo":194:47
+    %v415 = load %v414 origin "tests/tt.tuzo":194:47
+    %v416 = field.address %v410, 0 origin "tests/tt.tuzo":194:47
+    %v417 = load %v416 origin "tests/tt.tuzo":194:47
+    %v418 = field.address %v417, 3 origin "tests/tt.tuzo":194:47
+    %v419 = load %v418 origin "tests/tt.tuzo":194:47
+    %v420 = ptr.cast %v419 to %t44 origin "tests/tt.tuzo":194:47
+    %v421 = field.address %v420, 334 origin "tests/tt.tuzo":194:47
+    %v422 = load %v421 origin "tests/tt.tuzo":194:47
+    %v423 = ptr.cast %v422 to %t64 origin "tests/tt.tuzo":194:47
+    %v424 = call.indirect %v423(%v410, %v415) origin "tests/tt.tuzo":194:47
+    store %v388, %v424 origin "tests/tt.tuzo":194:47
+    jump ^b6 origin "tests/tt.tuzo":194:47
+  }
+  block ^b5 origin "tests/tt.tuzo":194:47 synthetic {
+    store %v388, %v411 origin "tests/tt.tuzo":194:47
+    jump ^b6 origin "tests/tt.tuzo":194:47
+  }
+  block ^b6 origin "tests/tt.tuzo":194:47 synthetic {
+    %v425 = load %v388 origin "tests/tt.tuzo":194:47
+    %v426 = call @f26(%v390, %v393, %v409, %v425) origin "tests/tt.tuzo":193:5
+    return origin "tests/tt.tuzo":191:1
+  }
+}
+
+function @f20 "T_NPCollectionInspector$IM_collection$A_2$A_didAddItem" weak (%v427: %t33, %v428: %t22, %v429: %t28, %v430: %t28) -> %t0 origin "tests/tt.tuzo":198:1 {
+  block ^b0 origin "tests/tt.tuzo":199:1 {
+    %v431 = alloca %t33 origin "tests/tt.tuzo":198:1
+    store %v431, %v427 origin "tests/tt.tuzo":198:1
+    %v432 = global.address @g54 origin "tests/tt.tuzo":200:12
+    %v433 = load %v431 origin "tests/tt.tuzo":200:76
+    %v434 = field.address %v433, 2 origin "tests/tt.tuzo":200:76
+    %v435 = load %v434 origin "tests/tt.tuzo":200:76
+    %v436 = call @f26(%v432, %v435, %v430) origin "tests/tt.tuzo":200:5
+    return origin "tests/tt.tuzo":199:1
+  }
+}
+
+function @f21 "main" (%v437: %t8, %v438: %t34) -> %t8 origin "tests/tt.tuzo":206:1 {
+  block ^b0 origin "tests/tt.tuzo":207:1 {
+    %v439 = alloca %t33 origin "tests/tt.tuzo":213:9
+    %v440 = alloca %t28 origin "tests/tt.tuzo":213:44
+    %v441 = alloca %t31 origin "tests/tt.tuzo":214:9
+    %v442 = alloca %t28 origin "tests/tt.tuzo":214:38
+    %v443 = alloca %t28 origin "tests/tt.tuzo":220:9
+    %v444 = alloca %t28 origin "tests/tt.tuzo":220:32
+    %v445 = alloca %t28 origin "tests/tt.tuzo":221:9
+    %v446 = alloca %t28 origin "tests/tt.tuzo":221:32
+    %v447 = alloca %t28 origin "tests/tt.tuzo":222:9
+    %v448 = alloca %t28 origin "tests/tt.tuzo":222:32
+    %v449 = alloca %t2 origin "tests/tt.tuzo":226:9
+    %v450 = alloca %t2 origin "tests/tt.tuzo":229:9
+    %v451 = alloca %t2 origin "tests/tt.tuzo":232:9
+    %v452 = alloca %t2 origin "tests/tt.tuzo":232:24
+    %v453 = call @f24() origin "tests/tt.tuzo":209:5 synthetic
+    %v454 = global.address @g0 origin "tests/tt.tuzo":210:16
+    %v455 = call @f26(%v454) origin "tests/tt.tuzo":210:9
+    %v456 = global.address @g1 origin "tests/tt.tuzo":213:45
+    %v457 = global.address @g3 origin "tests/tt.tuzo":213:45
+    %v458 = load %v457 origin "tests/tt.tuzo":213:45
+    %v459 = call @f27(%v456, %v458) origin "tests/tt.tuzo":213:45
+    %v460 = ptr.cast %v459 to %t33 origin "tests/tt.tuzo":213:45
+    %v461 = null.ptr %t28 origin "tests/tt.tuzo":213:44
+    %v462 = null.ptr %t33 origin "tests/tt.tuzo":213:44
+    %v463 = cmp.eq %v460, %v462 origin "tests/tt.tuzo":213:44
+    branch %v463, ^b2, ^b1 origin "tests/tt.tuzo":213:44
+  }
+  block ^b1 origin "tests/tt.tuzo":213:44 synthetic {
+    %v464 = global.address @g5 origin "tests/tt.tuzo":213:44
+    %v465 = load %v464 origin "tests/tt.tuzo":213:44
+    %v466 = global.address @g6 origin "tests/tt.tuzo":213:88
+    %v467 = field.address %v460, 0 origin "tests/tt.tuzo":213:44
+    %v468 = load %v467 origin "tests/tt.tuzo":213:44
+    %v469 = field.address %v468, 3 origin "tests/tt.tuzo":213:44
+    %v470 = load %v469 origin "tests/tt.tuzo":213:44
+    %v471 = ptr.cast %v470 to %t44 origin "tests/tt.tuzo":213:44
+    %v472 = field.address %v471, 333 origin "tests/tt.tuzo":213:44
+    %v473 = load %v472 origin "tests/tt.tuzo":213:44
+    %v474 = ptr.cast %v473 to %t46 origin "tests/tt.tuzo":213:44
+    %v475 = call.indirect %v474(%v460, %v465, %v466) origin "tests/tt.tuzo":213:44
+    store %v440, %v475 origin "tests/tt.tuzo":213:44
+    jump ^b3 origin "tests/tt.tuzo":213:44
+  }
+  block ^b2 origin "tests/tt.tuzo":213:44 synthetic {
+    store %v440, %v461 origin "tests/tt.tuzo":213:44
+    jump ^b3 origin "tests/tt.tuzo":213:44
+  }
+  block ^b3 origin "tests/tt.tuzo":213:44 synthetic {
+    %v476 = load %v440 origin "tests/tt.tuzo":213:44
+    %v477 = ptr.cast %v476 to %t33 origin "tests/tt.tuzo":213:44
+    store %v439, %v477 origin "tests/tt.tuzo":213:44
+    %v478 = global.address @g7 origin "tests/tt.tuzo":214:39
+    %v479 = global.address @g3 origin "tests/tt.tuzo":214:39
+    %v480 = load %v479 origin "tests/tt.tuzo":214:39
+    %v481 = call @f27(%v478, %v480) origin "tests/tt.tuzo":214:39
+    %v482 = ptr.cast %v481 to %t31 origin "tests/tt.tuzo":214:39
+    %v483 = null.ptr %t28 origin "tests/tt.tuzo":214:38
+    %v484 = null.ptr %t31 origin "tests/tt.tuzo":214:38
+    %v485 = cmp.eq %v482, %v484 origin "tests/tt.tuzo":214:38
+    branch %v485, ^b5, ^b4 origin "tests/tt.tuzo":214:38
+  }
+  block ^b4 origin "tests/tt.tuzo":214:38 synthetic {
+    %v486 = global.address @g9 origin "tests/tt.tuzo":214:38
+    %v487 = load %v486 origin "tests/tt.tuzo":214:38
+    %v488 = int.const %t8, 2 origin "tests/tt.tuzo":214:80
+    %v489 = field.address %v482, 0 origin "tests/tt.tuzo":214:38
+    %v490 = load %v489 origin "tests/tt.tuzo":214:38
+    %v491 = field.address %v490, 3 origin "tests/tt.tuzo":214:38
+    %v492 = load %v491 origin "tests/tt.tuzo":214:38
+    %v493 = ptr.cast %v492 to %t44 origin "tests/tt.tuzo":214:38
+    %v494 = field.address %v493, 132 origin "tests/tt.tuzo":214:38
+    %v495 = load %v494 origin "tests/tt.tuzo":214:38
+    %v496 = ptr.cast %v495 to %t48 origin "tests/tt.tuzo":214:38
+    %v497 = call.indirect %v496(%v482, %v487, %v488) origin "tests/tt.tuzo":214:38
+    store %v442, %v497 origin "tests/tt.tuzo":214:38
+    jump ^b6 origin "tests/tt.tuzo":214:38
+  }
+  block ^b5 origin "tests/tt.tuzo":214:38 synthetic {
+    store %v442, %v483 origin "tests/tt.tuzo":214:38
+    jump ^b6 origin "tests/tt.tuzo":214:38
+  }
+  block ^b6 origin "tests/tt.tuzo":214:38 synthetic {
+    %v498 = load %v442 origin "tests/tt.tuzo":214:38
+    %v499 = ptr.cast %v498 to %t31 origin "tests/tt.tuzo":214:38
+    store %v441, %v499 origin "tests/tt.tuzo":214:38
+    %v500 = load %v441 origin "tests/tt.tuzo":217:10
+    %v501 = null.ptr %t31 origin "tests/tt.tuzo":217:9
+    %v502 = cmp.eq %v500, %v501 origin "tests/tt.tuzo":217:9
+    branch %v502, ^b8, ^b7 origin "tests/tt.tuzo":217:9
+  }
+  block ^b7 origin "tests/tt.tuzo":217:9 synthetic {
+    %v503 = global.address @g11 origin "tests/tt.tuzo":217:9
+    %v504 = load %v503 origin "tests/tt.tuzo":217:9
+    %v505 = load %v439 origin "tests/tt.tuzo":217:32
+    %v506 = ptr.cast %v505 to %t28 origin "tests/tt.tuzo":217:32
+    %v507 = field.address %v500, 0 origin "tests/tt.tuzo":217:9
+    %v508 = load %v507 origin "tests/tt.tuzo":217:9
+    %v509 = field.address %v508, 3 origin "tests/tt.tuzo":217:9
+    %v510 = load %v509 origin "tests/tt.tuzo":217:9
+    %v511 = ptr.cast %v510 to %t44 origin "tests/tt.tuzo":217:9
+    %v512 = field.address %v511, 337 origin "tests/tt.tuzo":217:9
+    %v513 = load %v512 origin "tests/tt.tuzo":217:9
+    %v514 = ptr.cast %v513 to %t49 origin "tests/tt.tuzo":217:9
+    call.indirect %v514(%v500, %v504, %v506) origin "tests/tt.tuzo":217:9
+    jump ^b9 origin "tests/tt.tuzo":217:9
+  }
+  block ^b8 origin "tests/tt.tuzo":217:9 synthetic {
+    jump ^b9 origin "tests/tt.tuzo":217:9
+  }
+  block ^b9 origin "tests/tt.tuzo":217:9 synthetic {
+    %v515 = global.address @g12 origin "tests/tt.tuzo":220:33
+    %v516 = global.address @g3 origin "tests/tt.tuzo":220:33
+    %v517 = load %v516 origin "tests/tt.tuzo":220:33
+    %v518 = call @f27(%v515, %v517) origin "tests/tt.tuzo":220:33
+    %v519 = null.ptr %t28 origin "tests/tt.tuzo":220:32
+    %v520 = null.ptr %t28 origin "tests/tt.tuzo":220:32
+    %v521 = cmp.eq %v518, %v520 origin "tests/tt.tuzo":220:32
+    branch %v521, ^b11, ^b10 origin "tests/tt.tuzo":220:32
+  }
+  block ^b10 origin "tests/tt.tuzo":220:32 synthetic {
+    %v522 = global.address @g14 origin "tests/tt.tuzo":220:32
+    %v523 = load %v522 origin "tests/tt.tuzo":220:32
+    %v524 = field.address %v518, 0 origin "tests/tt.tuzo":220:32
+    %v525 = load %v524 origin "tests/tt.tuzo":220:32
+    %v526 = field.address %v525, 3 origin "tests/tt.tuzo":220:32
+    %v527 = load %v526 origin "tests/tt.tuzo":220:32
+    %v528 = ptr.cast %v527 to %t44 origin "tests/tt.tuzo":220:32
+    %v529 = field.address %v528, 125 origin "tests/tt.tuzo":220:32
+    %v530 = load %v529 origin "tests/tt.tuzo":220:32
+    %v531 = ptr.cast %v530 to %t50 origin "tests/tt.tuzo":220:32
+    %v532 = call.indirect %v531(%v518, %v523) origin "tests/tt.tuzo":220:32
+    store %v444, %v532 origin "tests/tt.tuzo":220:32
+    jump ^b12 origin "tests/tt.tuzo":220:32
+  }
+  block ^b11 origin "tests/tt.tuzo":220:32 synthetic {
+    store %v444, %v519 origin "tests/tt.tuzo":220:32
+    jump ^b12 origin "tests/tt.tuzo":220:32
+  }
+  block ^b12 origin "tests/tt.tuzo":220:32 synthetic {
+    %v533 = load %v444 origin "tests/tt.tuzo":220:32
+    store %v443, %v533 origin "tests/tt.tuzo":220:32
+    %v534 = global.address @g12 origin "tests/tt.tuzo":221:33
+    %v535 = global.address @g3 origin "tests/tt.tuzo":221:33
+    %v536 = load %v535 origin "tests/tt.tuzo":221:33
+    %v537 = call @f27(%v534, %v536) origin "tests/tt.tuzo":221:33
+    %v538 = null.ptr %t28 origin "tests/tt.tuzo":221:32
+    %v539 = null.ptr %t28 origin "tests/tt.tuzo":221:32
+    %v540 = cmp.eq %v537, %v539 origin "tests/tt.tuzo":221:32
+    branch %v540, ^b14, ^b13 origin "tests/tt.tuzo":221:32
+  }
+  block ^b13 origin "tests/tt.tuzo":221:32 synthetic {
+    %v541 = global.address @g14 origin "tests/tt.tuzo":221:32
+    %v542 = load %v541 origin "tests/tt.tuzo":221:32
+    %v543 = field.address %v537, 0 origin "tests/tt.tuzo":221:32
+    %v544 = load %v543 origin "tests/tt.tuzo":221:32
+    %v545 = field.address %v544, 3 origin "tests/tt.tuzo":221:32
+    %v546 = load %v545 origin "tests/tt.tuzo":221:32
+    %v547 = ptr.cast %v546 to %t44 origin "tests/tt.tuzo":221:32
+    %v548 = field.address %v547, 125 origin "tests/tt.tuzo":221:32
+    %v549 = load %v548 origin "tests/tt.tuzo":221:32
+    %v550 = ptr.cast %v549 to %t50 origin "tests/tt.tuzo":221:32
+    %v551 = call.indirect %v550(%v537, %v542) origin "tests/tt.tuzo":221:32
+    store %v446, %v551 origin "tests/tt.tuzo":221:32
+    jump ^b15 origin "tests/tt.tuzo":221:32
+  }
+  block ^b14 origin "tests/tt.tuzo":221:32 synthetic {
+    store %v446, %v538 origin "tests/tt.tuzo":221:32
+    jump ^b15 origin "tests/tt.tuzo":221:32
+  }
+  block ^b15 origin "tests/tt.tuzo":221:32 synthetic {
+    %v552 = load %v446 origin "tests/tt.tuzo":221:32
+    store %v445, %v552 origin "tests/tt.tuzo":221:32
+    %v553 = global.address @g12 origin "tests/tt.tuzo":222:33
+    %v554 = global.address @g3 origin "tests/tt.tuzo":222:33
+    %v555 = load %v554 origin "tests/tt.tuzo":222:33
+    %v556 = call @f27(%v553, %v555) origin "tests/tt.tuzo":222:33
+    %v557 = null.ptr %t28 origin "tests/tt.tuzo":222:32
+    %v558 = null.ptr %t28 origin "tests/tt.tuzo":222:32
+    %v559 = cmp.eq %v556, %v558 origin "tests/tt.tuzo":222:32
+    branch %v559, ^b17, ^b16 origin "tests/tt.tuzo":222:32
+  }
+  block ^b16 origin "tests/tt.tuzo":222:32 synthetic {
+    %v560 = global.address @g14 origin "tests/tt.tuzo":222:32
+    %v561 = load %v560 origin "tests/tt.tuzo":222:32
+    %v562 = field.address %v556, 0 origin "tests/tt.tuzo":222:32
+    %v563 = load %v562 origin "tests/tt.tuzo":222:32
+    %v564 = field.address %v563, 3 origin "tests/tt.tuzo":222:32
+    %v565 = load %v564 origin "tests/tt.tuzo":222:32
+    %v566 = ptr.cast %v565 to %t44 origin "tests/tt.tuzo":222:32
+    %v567 = field.address %v566, 125 origin "tests/tt.tuzo":222:32
+    %v568 = load %v567 origin "tests/tt.tuzo":222:32
+    %v569 = ptr.cast %v568 to %t50 origin "tests/tt.tuzo":222:32
+    %v570 = call.indirect %v569(%v556, %v561) origin "tests/tt.tuzo":222:32
+    store %v448, %v570 origin "tests/tt.tuzo":222:32
+    jump ^b18 origin "tests/tt.tuzo":222:32
+  }
+  block ^b17 origin "tests/tt.tuzo":222:32 synthetic {
+    store %v448, %v557 origin "tests/tt.tuzo":222:32
+    jump ^b18 origin "tests/tt.tuzo":222:32
+  }
+  block ^b18 origin "tests/tt.tuzo":222:32 synthetic {
+    %v571 = load %v448 origin "tests/tt.tuzo":222:32
+    store %v447, %v571 origin "tests/tt.tuzo":222:32
+    %v572 = global.address @g15 origin "tests/tt.tuzo":225:16
+    %v573 = call @f26(%v572) origin "tests/tt.tuzo":225:9
+    %v574 = load %v441 origin "tests/tt.tuzo":226:10
+    %v575 = null.ptr %t31 origin "tests/tt.tuzo":226:9
+    %v576 = cmp.eq %v574, %v575 origin "tests/tt.tuzo":226:9
+    branch %v576, ^b20, ^b19 origin "tests/tt.tuzo":226:9
+  }
+  block ^b19 origin "tests/tt.tuzo":226:9 synthetic {
+    %v577 = global.address @g17 origin "tests/tt.tuzo":226:9
+    %v578 = load %v577 origin "tests/tt.tuzo":226:9
+    %v579 = load %v443 origin "tests/tt.tuzo":226:30
+    %v580 = global.address @g18 origin "tests/tt.tuzo":226:48
+    %v581 = field.address %v574, 0 origin "tests/tt.tuzo":226:9
+    %v582 = load %v581 origin "tests/tt.tuzo":226:9
+    %v583 = field.address %v582, 3 origin "tests/tt.tuzo":226:9
+    %v584 = load %v583 origin "tests/tt.tuzo":226:9
+    %v585 = ptr.cast %v584 to %t44 origin "tests/tt.tuzo":226:9
+    %v586 = field.address %v585, 275 origin "tests/tt.tuzo":226:9
+    %v587 = load %v586 origin "tests/tt.tuzo":226:9
+    %v588 = ptr.cast %v587 to %t52 origin "tests/tt.tuzo":226:9
+    %v589 = call.indirect %v588(%v574, %v578, %v579, %v580) origin "tests/tt.tuzo":226:9
+    store %v449, %v589 origin "tests/tt.tuzo":226:9
+    jump ^b21 origin "tests/tt.tuzo":226:9
+  }
+  block ^b20 origin "tests/tt.tuzo":226:9 synthetic {
+    store %v449, false origin "tests/tt.tuzo":226:9
+    jump ^b21 origin "tests/tt.tuzo":226:9
+  }
+  block ^b21 origin "tests/tt.tuzo":226:9 synthetic {
+    %v590 = load %v449 origin "tests/tt.tuzo":226:9
+    %v591 = global.address @g19 origin "tests/tt.tuzo":228:16
+    %v592 = call @f26(%v591) origin "tests/tt.tuzo":228:9
+    %v593 = load %v441 origin "tests/tt.tuzo":229:10
+    %v594 = null.ptr %t31 origin "tests/tt.tuzo":229:9
+    %v595 = cmp.eq %v593, %v594 origin "tests/tt.tuzo":229:9
+    branch %v595, ^b23, ^b22 origin "tests/tt.tuzo":229:9
+  }
+  block ^b22 origin "tests/tt.tuzo":229:9 synthetic {
+    %v596 = global.address @g17 origin "tests/tt.tuzo":229:9
+    %v597 = load %v596 origin "tests/tt.tuzo":229:9
+    %v598 = load %v445 origin "tests/tt.tuzo":229:30
+    %v599 = global.address @g20 origin "tests/tt.tuzo":229:48
+    %v600 = field.address %v593, 0 origin "tests/tt.tuzo":229:9
+    %v601 = load %v600 origin "tests/tt.tuzo":229:9
+    %v602 = field.address %v601, 3 origin "tests/tt.tuzo":229:9
+    %v603 = load %v602 origin "tests/tt.tuzo":229:9
+    %v604 = ptr.cast %v603 to %t44 origin "tests/tt.tuzo":229:9
+    %v605 = field.address %v604, 275 origin "tests/tt.tuzo":229:9
+    %v606 = load %v605 origin "tests/tt.tuzo":229:9
+    %v607 = ptr.cast %v606 to %t52 origin "tests/tt.tuzo":229:9
+    %v608 = call.indirect %v607(%v593, %v597, %v598, %v599) origin "tests/tt.tuzo":229:9
+    store %v450, %v608 origin "tests/tt.tuzo":229:9
+    jump ^b24 origin "tests/tt.tuzo":229:9
+  }
+  block ^b23 origin "tests/tt.tuzo":229:9 synthetic {
+    store %v450, false origin "tests/tt.tuzo":229:9
+    jump ^b24 origin "tests/tt.tuzo":229:9
+  }
+  block ^b24 origin "tests/tt.tuzo":229:9 synthetic {
+    %v609 = load %v450 origin "tests/tt.tuzo":229:9
+    %v610 = global.address @g21 origin "tests/tt.tuzo":231:16
+    %v611 = call @f26(%v610) origin "tests/tt.tuzo":231:9
+    %v612 = load %v441 origin "tests/tt.tuzo":232:25
+    %v613 = null.ptr %t31 origin "tests/tt.tuzo":232:24
+    %v614 = cmp.eq %v612, %v613 origin "tests/tt.tuzo":232:24
+    branch %v614, ^b26, ^b25 origin "tests/tt.tuzo":232:24
+  }
+  block ^b25 origin "tests/tt.tuzo":232:24 synthetic {
+    %v615 = global.address @g17 origin "tests/tt.tuzo":232:24
+    %v616 = load %v615 origin "tests/tt.tuzo":232:24
+    %v617 = load %v447 origin "tests/tt.tuzo":232:45
+    %v618 = global.address @g22 origin "tests/tt.tuzo":232:63
+    %v619 = field.address %v612, 0 origin "tests/tt.tuzo":232:24
+    %v620 = load %v619 origin "tests/tt.tuzo":232:24
+    %v621 = field.address %v620, 3 origin "tests/tt.tuzo":232:24
+    %v622 = load %v621 origin "tests/tt.tuzo":232:24
+    %v623 = ptr.cast %v622 to %t44 origin "tests/tt.tuzo":232:24
+    %v624 = field.address %v623, 275 origin "tests/tt.tuzo":232:24
+    %v625 = load %v624 origin "tests/tt.tuzo":232:24
+    %v626 = ptr.cast %v625 to %t52 origin "tests/tt.tuzo":232:24
+    %v627 = call.indirect %v626(%v612, %v616, %v617, %v618) origin "tests/tt.tuzo":232:24
+    store %v452, %v627 origin "tests/tt.tuzo":232:24
+    jump ^b27 origin "tests/tt.tuzo":232:24
+  }
+  block ^b26 origin "tests/tt.tuzo":232:24 synthetic {
+    store %v452, false origin "tests/tt.tuzo":232:24
+    jump ^b27 origin "tests/tt.tuzo":232:24
+  }
+  block ^b27 origin "tests/tt.tuzo":232:24 synthetic {
+    %v628 = load %v452 origin "tests/tt.tuzo":232:24
+    store %v451, %v628 origin "tests/tt.tuzo":232:24
+    %v629 = load %v451 origin "tests/tt.tuzo":233:14
+    %v630 = cmp.eq %v629, false origin "tests/tt.tuzo":233:13
+    branch %v630, ^b28, ^b29 origin "tests/tt.tuzo":233:13
+  }
+  block ^b28 origin "tests/tt.tuzo":233:9 synthetic {
+    %v631 = global.address @g23 origin "tests/tt.tuzo":234:20
+    %v632 = call @f26(%v631) origin "tests/tt.tuzo":234:13
+    jump ^b30 origin "tests/tt.tuzo":233:9 synthetic
+  }
+  block ^b29 origin "tests/tt.tuzo":233:9 synthetic {
+    jump ^b30 origin "tests/tt.tuzo":233:9 synthetic
+  }
+  block ^b30 origin "tests/tt.tuzo":233:9 synthetic {
+    %v633 = global.address @g24 origin "tests/tt.tuzo":238:16
+    %v634 = call @f26(%v633) origin "tests/tt.tuzo":238:9
+    %v635 = load %v441 origin "tests/tt.tuzo":239:10
+    %v636 = null.ptr %t31 origin "tests/tt.tuzo":239:9
+    %v637 = cmp.eq %v635, %v636 origin "tests/tt.tuzo":239:9
+    branch %v637, ^b32, ^b31 origin "tests/tt.tuzo":239:9
+  }
+  block ^b31 origin "tests/tt.tuzo":239:9 synthetic {
+    %v638 = global.address @g26 origin "tests/tt.tuzo":239:9
+    %v639 = load %v638 origin "tests/tt.tuzo":239:9
+    %v640 = global.address @g27 origin "tests/tt.tuzo":239:40
+    %v641 = field.address %v635, 0 origin "tests/tt.tuzo":239:9
+    %v642 = load %v641 origin "tests/tt.tuzo":239:9
+    %v643 = field.address %v642, 3 origin "tests/tt.tuzo":239:9
+    %v644 = load %v643 origin "tests/tt.tuzo":239:9
+    %v645 = ptr.cast %v644 to %t44 origin "tests/tt.tuzo":239:9
+    %v646 = field.address %v645, 336 origin "tests/tt.tuzo":239:9
+    %v647 = load %v646 origin "tests/tt.tuzo":239:9
+    %v648 = ptr.cast %v647 to %t53 origin "tests/tt.tuzo":239:9
+    call.indirect %v648(%v635, %v639, %v640) origin "tests/tt.tuzo":239:9
+    jump ^b33 origin "tests/tt.tuzo":239:9
+  }
+  block ^b32 origin "tests/tt.tuzo":239:9 synthetic {
+    jump ^b33 origin "tests/tt.tuzo":239:9
+  }
+  block ^b33 origin "tests/tt.tuzo":239:9 synthetic {
+    %v649 = global.address @g28 origin "tests/tt.tuzo":242:16
+    %v650 = call @f26(%v649) origin "tests/tt.tuzo":242:9
+    %v651 = load %v443 origin "tests/tt.tuzo":243:10
+    %v652 = null.ptr %t28 origin "tests/tt.tuzo":243:9
+    %v653 = cmp.eq %v651, %v652 origin "tests/tt.tuzo":243:9
+    branch %v653, ^b35, ^b34 origin "tests/tt.tuzo":243:9
+  }
+  block ^b34 origin "tests/tt.tuzo":243:9 synthetic {
+    %v654 = global.address @g30 origin "tests/tt.tuzo":243:9
+    %v655 = load %v654 origin "tests/tt.tuzo":243:9
+    %v656 = field.address %v651, 0 origin "tests/tt.tuzo":243:9
+    %v657 = load %v656 origin "tests/tt.tuzo":243:9
+    %v658 = field.address %v657, 3 origin "tests/tt.tuzo":243:9
+    %v659 = load %v658 origin "tests/tt.tuzo":243:9
+    %v660 = ptr.cast %v659 to %t44 origin "tests/tt.tuzo":243:9
+    %v661 = field.address %v660, 231 origin "tests/tt.tuzo":243:9
+    %v662 = load %v661 origin "tests/tt.tuzo":243:9
+    %v663 = ptr.cast %v662 to %t54 origin "tests/tt.tuzo":243:9
+    call.indirect %v663(%v651, %v655) origin "tests/tt.tuzo":243:9
+    jump ^b36 origin "tests/tt.tuzo":243:9
+  }
+  block ^b35 origin "tests/tt.tuzo":243:9 synthetic {
+    jump ^b36 origin "tests/tt.tuzo":243:9
+  }
+  block ^b36 origin "tests/tt.tuzo":243:9 synthetic {
+    %v664 = load %v445 origin "tests/tt.tuzo":244:10
+    %v665 = null.ptr %t28 origin "tests/tt.tuzo":244:9
+    %v666 = cmp.eq %v664, %v665 origin "tests/tt.tuzo":244:9
+    branch %v666, ^b38, ^b37 origin "tests/tt.tuzo":244:9
+  }
+  block ^b37 origin "tests/tt.tuzo":244:9 synthetic {
+    %v667 = global.address @g30 origin "tests/tt.tuzo":244:9
+    %v668 = load %v667 origin "tests/tt.tuzo":244:9
+    %v669 = field.address %v664, 0 origin "tests/tt.tuzo":244:9
+    %v670 = load %v669 origin "tests/tt.tuzo":244:9
+    %v671 = field.address %v670, 3 origin "tests/tt.tuzo":244:9
+    %v672 = load %v671 origin "tests/tt.tuzo":244:9
+    %v673 = ptr.cast %v672 to %t44 origin "tests/tt.tuzo":244:9
+    %v674 = field.address %v673, 231 origin "tests/tt.tuzo":244:9
+    %v675 = load %v674 origin "tests/tt.tuzo":244:9
+    %v676 = ptr.cast %v675 to %t54 origin "tests/tt.tuzo":244:9
+    call.indirect %v676(%v664, %v668) origin "tests/tt.tuzo":244:9
+    jump ^b39 origin "tests/tt.tuzo":244:9
+  }
+  block ^b38 origin "tests/tt.tuzo":244:9 synthetic {
+    jump ^b39 origin "tests/tt.tuzo":244:9
+  }
+  block ^b39 origin "tests/tt.tuzo":244:9 synthetic {
+    %v677 = load %v447 origin "tests/tt.tuzo":245:10
+    %v678 = null.ptr %t28 origin "tests/tt.tuzo":245:9
+    %v679 = cmp.eq %v677, %v678 origin "tests/tt.tuzo":245:9
+    branch %v679, ^b41, ^b40 origin "tests/tt.tuzo":245:9
+  }
+  block ^b40 origin "tests/tt.tuzo":245:9 synthetic {
+    %v680 = global.address @g30 origin "tests/tt.tuzo":245:9
+    %v681 = load %v680 origin "tests/tt.tuzo":245:9
+    %v682 = field.address %v677, 0 origin "tests/tt.tuzo":245:9
+    %v683 = load %v682 origin "tests/tt.tuzo":245:9
+    %v684 = field.address %v683, 3 origin "tests/tt.tuzo":245:9
+    %v685 = load %v684 origin "tests/tt.tuzo":245:9
+    %v686 = ptr.cast %v685 to %t44 origin "tests/tt.tuzo":245:9
+    %v687 = field.address %v686, 231 origin "tests/tt.tuzo":245:9
+    %v688 = load %v687 origin "tests/tt.tuzo":245:9
+    %v689 = ptr.cast %v688 to %t54 origin "tests/tt.tuzo":245:9
+    call.indirect %v689(%v677, %v681) origin "tests/tt.tuzo":245:9
+    jump ^b42 origin "tests/tt.tuzo":245:9
+  }
+  block ^b41 origin "tests/tt.tuzo":245:9 synthetic {
+    jump ^b42 origin "tests/tt.tuzo":245:9
+  }
+  block ^b42 origin "tests/tt.tuzo":245:9 synthetic {
+    %v690 = load %v441 origin "tests/tt.tuzo":246:10
+    %v691 = ptr.cast %v690 to %t28 origin "tests/tt.tuzo":246:10
+    %v692 = null.ptr %t28 origin "tests/tt.tuzo":246:9
+    %v693 = cmp.eq %v691, %v692 origin "tests/tt.tuzo":246:9
+    branch %v693, ^b44, ^b43 origin "tests/tt.tuzo":246:9
+  }
+  block ^b43 origin "tests/tt.tuzo":246:9 synthetic {
+    %v694 = global.address @g30 origin "tests/tt.tuzo":246:9
+    %v695 = load %v694 origin "tests/tt.tuzo":246:9
+    %v696 = field.address %v691, 0 origin "tests/tt.tuzo":246:9
+    %v697 = load %v696 origin "tests/tt.tuzo":246:9
+    %v698 = field.address %v697, 3 origin "tests/tt.tuzo":246:9
+    %v699 = load %v698 origin "tests/tt.tuzo":246:9
+    %v700 = ptr.cast %v699 to %t44 origin "tests/tt.tuzo":246:9
+    %v701 = field.address %v700, 231 origin "tests/tt.tuzo":246:9
+    %v702 = load %v701 origin "tests/tt.tuzo":246:9
+    %v703 = ptr.cast %v702 to %t54 origin "tests/tt.tuzo":246:9
+    call.indirect %v703(%v691, %v695) origin "tests/tt.tuzo":246:9
+    jump ^b45 origin "tests/tt.tuzo":246:9
+  }
+  block ^b44 origin "tests/tt.tuzo":246:9 synthetic {
+    jump ^b45 origin "tests/tt.tuzo":246:9
+  }
+  block ^b45 origin "tests/tt.tuzo":246:9 synthetic {
+    %v704 = load %v439 origin "tests/tt.tuzo":247:10
+    %v705 = ptr.cast %v704 to %t28 origin "tests/tt.tuzo":247:10
+    %v706 = null.ptr %t28 origin "tests/tt.tuzo":247:9
+    %v707 = cmp.eq %v705, %v706 origin "tests/tt.tuzo":247:9
+    branch %v707, ^b47, ^b46 origin "tests/tt.tuzo":247:9
+  }
+  block ^b46 origin "tests/tt.tuzo":247:9 synthetic {
+    %v708 = global.address @g30 origin "tests/tt.tuzo":247:9
+    %v709 = load %v708 origin "tests/tt.tuzo":247:9
+    %v710 = field.address %v705, 0 origin "tests/tt.tuzo":247:9
+    %v711 = load %v710 origin "tests/tt.tuzo":247:9
+    %v712 = field.address %v711, 3 origin "tests/tt.tuzo":247:9
+    %v713 = load %v712 origin "tests/tt.tuzo":247:9
+    %v714 = ptr.cast %v713 to %t44 origin "tests/tt.tuzo":247:9
+    %v715 = field.address %v714, 231 origin "tests/tt.tuzo":247:9
+    %v716 = load %v715 origin "tests/tt.tuzo":247:9
+    %v717 = ptr.cast %v716 to %t54 origin "tests/tt.tuzo":247:9
+    call.indirect %v717(%v705, %v709) origin "tests/tt.tuzo":247:9
+    jump ^b48 origin "tests/tt.tuzo":247:9
+  }
+  block ^b47 origin "tests/tt.tuzo":247:9 synthetic {
+    jump ^b48 origin "tests/tt.tuzo":247:9
+  }
+  block ^b48 origin "tests/tt.tuzo":247:9 synthetic {
+    %v718 = global.address @g31 origin "tests/tt.tuzo":249:16
+    %v719 = call @f26(%v718) origin "tests/tt.tuzo":249:9
+    call @f25(%v453) origin "tests/tt.tuzo":209:5 synthetic
+    %v720 = int.const %t8, 0 origin "tests/tt.tuzo":251:12
+    return %v720 origin "tests/tt.tuzo":251:5
+  }
+}

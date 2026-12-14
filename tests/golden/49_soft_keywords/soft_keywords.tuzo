@@ -78,11 +78,11 @@ int main(void) {
            async, await, throws, when, in, nullable, nonnull);
 
     // All seven as IVARS accessed with -> (member-access parse path)
-    Sk *s = [[Sk alloc] init];
-    s->async = 20; s->await = 21; s->throws = 22; s->when = 23;
-    s->in = 24; s->nullable = 25; s->nonnull = 26;
+    Sk s = [[Sk alloc] init];
+    s-> async = 20; s-> await = 21; s-> throws = 22; s-> when = 23;
+    s-> in = 24; s-> nullable = 25; s-> nonnull = 26;
     printf("ivars=%d %d %d %d %d %d %d\n",
-           s->async, s->await, s->throws, s->when, s->in, s->nullable, s->nonnull);
+           s-> async, s-> await, s-> throws, s-> when, s-> in, s-> nullable, s-> nonnull);
 
     // Keyword positions still recognize the words: `throws`/`await` as method
     // names, `throws:` as a selector segment
@@ -91,7 +91,7 @@ int main(void) {
     // `in` still drives for-in; `when` as a variable next to a pattern
     // `case > N:` switch (the guard keyword position is a different context)
     int total = 0;
-    for (NPString *p in @[@"a"]) { total += 1; (void)p; }
+    for (NPString p in @[@"a"]) { total += 1; (void)p; }
     switch (when) {
         case > 100: total += 100; break;
         default: total += 1; break;

@@ -12,7 +12,7 @@
 @end
 
 int main() {
-    Person *p = [Person new];
+    Person p = [Person new];
     p.age = 25;
     p.score = 100;
     printf("age=%d score=%d\n", p.age, p.score);

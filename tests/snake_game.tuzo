@@ -86,8 +86,8 @@ static int kbhit() {
 // ==========================================================
 @interface GameEngine : NPObject {
 @public
-    Snake *_snake;
-    Food *_apple;
+    Snake _snake;
+    Food _apple;
     int _width;
     int _height;
     int _score;
@@ -328,7 +328,7 @@ int main(int argc, const char * argv[]) {
         printf("\033[2J\033[H");
         
         // 初始化 20x15 经典网格引擎
-        GameEngine *engine = [[GameEngine alloc] initWithWidth:20 height:15];
+        GameEngine engine = [[GameEngine alloc] initWithWidth:20 height:15];
         
         // 💥 定义闭包：捕获外部倍率，用于计算极限得分
         int multiplier = 2;

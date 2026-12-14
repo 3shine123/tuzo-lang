@@ -14,26 +14,26 @@
     [super dealloc];
 }
 
-+ (NPEnumerator *)enumeratorWithArray:(NPArray *)array {
++ (NPEnumerator)enumeratorWithArray:(NPArray)array {
     return [[self alloc] initWithArray:array];
 }
 
-+ (NPEnumerator *)keyEnumeratorWithDictionary:(id)dictionary {
++ (NPEnumerator)keyEnumeratorWithDictionary:(id)dictionary {
     if (![dictionary isKindOfClass:[NPDictionary class]]) return nil;
-    return [[self alloc] initWithArray:[(NPDictionary *)dictionary allKeys]];
+    return [[self alloc] initWithArray:[(NPDictionary)dictionary allKeys]];
 }
 
-+ (NPEnumerator *)objectEnumeratorWithDictionary:(id)dictionary {
++ (NPEnumerator)objectEnumeratorWithDictionary:(id)dictionary {
     if (![dictionary isKindOfClass:[NPDictionary class]]) return nil;
-    return [[self alloc] initWithArray:[(NPDictionary *)dictionary allValues]];
+    return [[self alloc] initWithArray:[(NPDictionary)dictionary allValues]];
 }
 
-+ (NPEnumerator *)objectEnumeratorWithSet:(id)set {
++ (NPEnumerator)objectEnumeratorWithSet:(id)set {
     if (![set isKindOfClass:[NPSet class]]) return nil;
-    return [[self alloc] initWithArray:[(NPSet *)set allObjects]];
+    return [[self alloc] initWithArray:[(NPSet)set allObjects]];
 }
 
-- (NPEnumerator *)initWithArray:(NPArray *)array {
+- (NPEnumerator)initWithArray:(NPArray)array {
     self = [super init];
     if (self) {
         // nil 源 → 空枚举器（nextObject 恒 nil），而不是 nil 枚举器：
@@ -51,16 +51,16 @@
     return obj;
 }
 
-- (NPArray *)allObjects {
+- (NPArray)allObjects {
     if (!_items) return [NPArray array];
     if (_index == 0) return [_items copy];   // copy 已是 +1，直接交出
     size_t remain = [_items count] - _index;
-    NPObject **buf = (NPObject **)malloc(remain * sizeof(NPObject *));
+    NPObject *buf = (NPObject *)malloc(remain * sizeof(NPObject));
     if (!buf) return [NPArray array];
     for (size_t i = 0; i < remain; i++) {
         buf[i] = [_items objectAtIndex:_index + i];
     }
-    NPArray *result = [NPArray arrayWithObjects:buf count:remain];
+    NPArray result = [NPArray arrayWithObjects:buf count:remain];
     free(buf);
     return result;
 }

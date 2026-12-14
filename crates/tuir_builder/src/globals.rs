@@ -148,7 +148,11 @@ impl<'a> Builder<'a> {
         in_implementation: bool,
     ) {
         let Some(name) = decl.name.clone() else {
-            self.error(decl.line, decl.col, cst::i18n::tuir_file_scope_object_name());
+            self.error(
+                decl.line,
+                decl.col,
+                cst::i18n::tuir_file_scope_object_name(),
+            );
             return;
         };
         let weak = crate::has_weak_attribute(&decl.attributes, &decl.std_attributes);
@@ -256,16 +260,6 @@ impl<'a> Builder<'a> {
                 decl.line,
                 decl.col,
                 format!("file-scope object `{name}`: {message}"),
-            );
-            return;
-        }
-        if matches!(self.module.types.get(ty), Some(Type::Array { .. }))
-            && self.array_element_ends_in_function(ty)
-        {
-            self.error(
-                decl.line,
-                decl.col,
-                "arrays of function pointers are outside the TUIR slice",
             );
             return;
         }
@@ -509,15 +503,15 @@ impl<'a> Builder<'a> {
                 );
                 return None;
             }
-            if current.is_fn_ptr {
-                self.error(
-                    line,
-                    col,
-                    "arrays of function pointers are outside the TUIR slice",
-                );
-                return None;
-            }
             nodes.push(current);
+            if current.is_fn_ptr {
+                // Clang SemaType.cpp, Sema::BuildArrayType and SemaInit.cpp,
+                // InitListChecker::CheckArrayType: the array element is a pointer,
+                // and the initializer can complete an omitted outer bound.
+                let result = self.type_id(current.subtype.as_deref(), line, col)?;
+                let element = self.function_type_for_fnptr(current, result, line, col)?;
+                return self.wrap_array_declarators(&nodes, element, init, line, col);
+            }
             let Some(element) = current.subtype.as_deref() else {
                 self.error(
                     line,
@@ -699,6 +693,13 @@ impl<'a> Builder<'a> {
     ) -> Option<()> {
         match node {
             InitNode::Expr(expr) => {
+                if let Type::Complex(component) = self.module.types[ty] {
+                    // Clang ExprConstant.cpp, ComplexExprEvaluator::VisitCastExpr: a real input has zero imaginary part.
+                    let real = self.constexpr_initializer(expr, component, scope)?;
+                    *node =
+                        InitNode::Children(BTreeMap::from([(0, InitNode::Constant(real, expr))]));
+                    return Some(());
+                }
                 if !self.is_constexpr_scalar(ty) {
                     if matches!(self.module.types[ty], Type::Struct { .. }) {
                         if let Some((item, source_ty)) = self.constexpr_subobject_item(expr, scope)
@@ -712,7 +713,11 @@ impl<'a> Builder<'a> {
                             }
                         }
                     }
-                    self.error(expr.line, expr.col, cst::i18n::tuir_constexpr_aggregate_initializer());
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        cst::i18n::tuir_constexpr_aggregate_initializer(),
+                    );
                     return None;
                 }
                 *node = InitNode::Constant(self.constexpr_initializer(expr, ty, scope)?, expr);
@@ -730,7 +735,11 @@ impl<'a> Builder<'a> {
                                     unreachable!("bit-field must have an integer type");
                                 };
                                 if !(1..=64).contains(&width) {
-                                    self.error(source.line, source.col, cst::i18n::tuir_constexpr_bit_field_width());
+                                    self.error(
+                                        source.line,
+                                        source.col,
+                                        cst::i18n::tuir_constexpr_bit_field_width(),
+                                    );
                                     return None;
                                 }
                                 let unsigned = integer_shape(&self.module.types[field.ty])
@@ -1205,7 +1214,11 @@ impl<'a> Builder<'a> {
             (AstDesignator::Member(name), Type::Struct { .. }) => {
                 let ty = self.intern_type(shape.clone());
                 let Some(path) = self.member_path(ty, name) else {
-                    self.error(expr.line, expr.col, cst::i18n::tuir_struct_missing_field(name));
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        cst::i18n::tuir_struct_missing_field(name),
+                    );
                     return None;
                 };
                 let child_ty = self.path_type(ty, &path)?;
@@ -1538,6 +1551,7 @@ impl<'a> Builder<'a> {
         in_aggregate: bool,
         file_scope: bool,
     ) -> Option<GlobalItem> {
+        let ty = self.module.atomic_element(ty).unwrap_or(ty);
         let expected = self.module.types.get(ty).cloned()?;
         match expected {
             Type::Complex(component) => {
@@ -1565,7 +1579,11 @@ impl<'a> Builder<'a> {
                     };
                     let narrowed = self.module.types[component] == Type::CFloat;
                     if !value.is_finite() || (narrowed && !(value as f32).is_finite()) {
-                        self.error(expr.line, expr.col, cst::i18n::tuir_nonfinite_float_initializer());
+                        self.error(
+                            expr.line,
+                            expr.col,
+                            cst::i18n::tuir_nonfinite_float_initializer(),
+                        );
                         return None;
                     }
                     return Some(GlobalItem::Aggregate(vec![item(real), item(imaginary)]));
@@ -1632,7 +1650,11 @@ impl<'a> Builder<'a> {
                 let value = self.constant_float(expr)?;
                 let value = value as f32;
                 if !value.is_finite() {
-                    self.error(expr.line, expr.col, cst::i18n::tuir_nonfinite_float_initializer());
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        cst::i18n::tuir_nonfinite_float_initializer(),
+                    );
                     return None;
                 }
                 Some(GlobalItem::F32(value.to_bits()))
@@ -1640,7 +1662,11 @@ impl<'a> Builder<'a> {
             Type::CDouble | Type::CLongDouble => {
                 let value = self.constant_float(expr)?;
                 if !value.is_finite() {
-                    self.error(expr.line, expr.col, cst::i18n::tuir_nonfinite_float_initializer());
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        cst::i18n::tuir_nonfinite_float_initializer(),
+                    );
                     return None;
                 }
                 Some(GlobalItem::F64(value.to_bits()))
@@ -1757,7 +1783,7 @@ impl<'a> Builder<'a> {
                 }
                 Some(GlobalItem::Address(GlobalRef::Global(global)))
             }
-            AstExprData::VarRef { name, .. } => self.address_of_name(expr, name, ty),
+            AstExprData::VarRef { name, .. } => self.address_of_name(expr, name, ty, file_scope),
             AstExprData::Unary {
                 op: 4,
                 operand,
@@ -1768,7 +1794,9 @@ impl<'a> Builder<'a> {
                     target = inner;
                 }
                 match &target.data {
-                    AstExprData::VarRef { name, .. } => self.address_of_name(expr, name, ty),
+                    AstExprData::VarRef { name, .. } => {
+                        self.address_of_name(expr, name, ty, file_scope)
+                    }
                     AstExprData::Cast {
                         target_type,
                         expr: init,
@@ -1845,22 +1873,43 @@ impl<'a> Builder<'a> {
         Some(GlobalItem::Address(GlobalRef::Global(index)))
     }
 
-    fn address_of_name(&mut self, expr: &AstExpr, name: &str, ty: usize) -> Option<GlobalItem> {
-        if let Some(callee) = self.function_index(name) {
-            return self
-                .check_arc_function_address(callee, expr)
-                .then_some(GlobalItem::Address(GlobalRef::Function(callee)));
-        }
-        // A header `static` used as a static-initializer address compiles its
-        // body on first reference just like a call-site reference (C5b).
-        if self.header_static_functions.contains(name) {
-            let callee = self.compile_header_static(name, expr)?;
-            return Some(GlobalItem::Address(GlobalRef::Function(callee)));
-        }
-        let index = if let Some(entry) = self.globals.get(name).copied() {
-            entry.index
-        } else if self.header_globals.contains_key(name) {
-            self.ensure_header_global(name, expr.line, expr.col, expr.end_line, expr.end_col)?
+    fn address_of_name(
+        &mut self,
+        expr: &AstExpr,
+        name: &str,
+        ty: usize,
+        file_scope: bool,
+    ) -> Option<GlobalItem> {
+        let local = (!file_scope)
+            .then(|| self.static_initializer_locals.get(name).copied())
+            .flatten();
+        let index = if let Some(Some(index)) = local {
+            index
+        } else if local.is_none() {
+            if let Some(callee) = self.function_index(name) {
+                return self
+                    .check_arc_function_address(callee, expr)
+                    .then_some(GlobalItem::Address(GlobalRef::Function(callee)));
+            }
+            // Header static definitions are lowered lazily in their own scope.
+            if self.header_static_functions.contains(name) {
+                let scope = std::mem::take(&mut self.static_initializer_locals);
+                let callee = self.compile_header_static(name, expr);
+                self.static_initializer_locals = scope;
+                return Some(GlobalItem::Address(GlobalRef::Function(callee?)));
+            }
+            if let Some(entry) = self.globals.get(name).copied() {
+                entry.index
+            } else if self.header_globals.contains_key(name) {
+                self.ensure_header_global(name, expr.line, expr.col, expr.end_line, expr.end_col)?
+            } else {
+                self.error(
+                    expr.line,
+                    expr.col,
+                    format!("`{name}` is not a static object or function address"),
+                );
+                return None;
+            }
         } else {
             self.error(
                 expr.line,
@@ -2141,7 +2190,11 @@ impl<'a> Builder<'a> {
         };
         let value = self.constexpr_scalar(value, source, target, null_constant);
         if value.is_none() {
-            self.error(expr.line, expr.col, cst::i18n::tuir_constexpr_initializer_type());
+            self.error(
+                expr.line,
+                expr.col,
+                cst::i18n::tuir_constexpr_initializer_type(),
+            );
         }
         value
     }
@@ -2707,6 +2760,16 @@ impl<'a> Builder<'a> {
                 args,
                 callee: None,
                 ..
+            } if name == "__c11_atomic_is_lock_free" && self.supports_atomic_lock_free_query() => {
+                let [size] = args.as_slice() else { return None };
+                self.atomic_size_is_always_lock_free(size, scope)?;
+                (ConstantValue::Integer(1), self.bool_type_id())
+            }
+            AstExprData::FuncCall {
+                name,
+                args,
+                callee: None,
+                ..
             } if name == "__builtin_offsetof" && !self.emit_c => {
                 let names = HashMap::new();
                 let locals = HashMap::new();
@@ -2799,6 +2862,9 @@ impl<'a> Builder<'a> {
                     scope.names,
                     scope.locals,
                 )?;
+                if self.variable_rows.contains_key(&source) {
+                    return None;
+                }
                 let (size, _) =
                     tuir::type_size_align(&self.module, source, tuir::DataModel::host())?;
                 (
@@ -3065,6 +3131,24 @@ impl<'a> Builder<'a> {
         Some((self.convert_constant(value, ty, ty)?, ty))
     }
 
+    pub(super) fn atomic_size_is_always_lock_free(
+        &mut self,
+        size: &AstExpr,
+        scope: Option<ConstantScope<'_>>,
+    ) -> Option<()> {
+        let (value, source) = self.constant_value_in(size, scope)?;
+        let ty = &self.module.types[source];
+        if !ty.is_integer() && !ty.is_float() && *ty != Type::Bool {
+            return None;
+        }
+        let target = self.intern_type(Type::CULong);
+        // clang/lib/AST/ExprConstant.cpp, VisitBuiltinCallExpr: fold target-guaranteed lock-free sizes.
+        match self.convert_constant(value, source, target)? {
+            ConstantValue::Integer(0 | 1 | 2 | 4 | 8 | 16) => Some(()),
+            _ => None,
+        }
+    }
+
     pub(super) fn atomic_order_constant(
         &mut self,
         expr: &AstExpr,
@@ -3319,6 +3403,21 @@ impl<'a> Builder<'a> {
         names: &std::collections::HashMap<String, tuir::ValueId>,
         locals: &std::collections::HashMap<String, (Operand, usize)>,
     ) -> bool {
+        // Clang CGDecl.cpp, EmitAutoVarInit, and CGExprAgg.cpp,
+        // VisitInitListExpr distinguish aggregate copies from subobject
+        // initialization. Use typed volatile stores for the brace-list slice.
+        if self.is_volatile_storage(address)
+            && !self.is_aggregate_type(ty)
+            && !self.supports_volatile_scalar(ty)
+            && self.module.atomic_element(ty).is_none()
+        {
+            self.error(
+                expr.line,
+                expr.col,
+                "unsupported volatile aggregate initializer subobject",
+            );
+            return false;
+        }
         if let Some(InitNode::Update(base, changes)) = node {
             // Clang CGExprAgg.cpp, VisitDesignatedInitUpdateExpr: evaluate the base once,
             // then write only the designated subobjects.
@@ -3396,6 +3495,13 @@ impl<'a> Builder<'a> {
                 fields, is_union, ..
             } => {
                 if let Some(InitNode::Expr(value)) = node {
+                    if self.is_volatile_storage(address)
+                        || self.aggregate_has_volatile_fields(ty)
+                        || self.is_volatile_access(address, value)
+                    {
+                        self.error(expr.line, expr.col, "volatile whole-aggregate initialization is unsupported; use a brace initializer");
+                        return false;
+                    }
                     let Some(built) = self.build_expr(function_id, function, value, names, locals)
                     else {
                         return false;
@@ -3420,6 +3526,14 @@ impl<'a> Builder<'a> {
                     None => None,
                 };
                 if is_union {
+                    if self.is_volatile_storage(address) || self.aggregate_has_volatile_fields(ty) {
+                        self.error(
+                            expr.line,
+                            expr.col,
+                            "volatile union initialization is unsupported",
+                        );
+                        return false;
+                    }
                     if children.is_some_and(|children| children.len() > 1) {
                         self.error(
                             expr.line,
@@ -3451,7 +3565,36 @@ impl<'a> Builder<'a> {
                         locals,
                     );
                 }
-                for (index, field) in fields.iter().enumerate() {
+                let mut index = 0;
+                while let Some(field) = fields.get(index) {
+                    if field.bit_width.is_some_and(|width| width > 0) {
+                        let end = (index..fields.len())
+                            .find(|&i| !fields[i].bit_width.is_some_and(|width| width > 0))
+                            .unwrap_or(fields.len());
+                        if self.is_volatile_storage(address)
+                            || (index..end).any(|i| self.field_is_volatile(ty, i))
+                        {
+                            if self
+                                .store_volatile_bitfield_run(
+                                    function_id,
+                                    function,
+                                    address,
+                                    ty,
+                                    index,
+                                    &fields[index..end],
+                                    children,
+                                    expr,
+                                    names,
+                                    locals,
+                                )
+                                .is_none()
+                            {
+                                return false;
+                            }
+                            index = end;
+                            continue;
+                        }
+                    }
                     let child = children.and_then(|children| children.get(&index));
                     if !self.store_struct_field(
                         function_id,
@@ -3467,6 +3610,7 @@ impl<'a> Builder<'a> {
                     ) {
                         return false;
                     }
+                    index += 1;
                 }
                 true
             }
@@ -3492,6 +3636,9 @@ impl<'a> Builder<'a> {
                         ) else {
                             return false;
                         };
+                        if self.is_volatile_storage(address) {
+                            self.mark_volatile_storage(&slot);
+                        }
                         let value = if index < bytes.len() {
                             let byte = bytes[index];
                             match self.emit_int_const(
@@ -3546,6 +3693,9 @@ impl<'a> Builder<'a> {
                     ) else {
                         return false;
                     };
+                    if self.is_volatile_storage(address) {
+                        self.mark_volatile_storage(&slot);
+                    }
                     if !self.store_init_node(
                         function_id,
                         function,
@@ -3604,10 +3754,13 @@ impl<'a> Builder<'a> {
                     }
                 };
                 if atomic.is_some() {
+                    // Clang CGExprAgg.cpp, VisitInitListExpr: volatile aggregate initialization preserves volatile writes.
+                    let volatile = self.is_volatile_storage(address);
                     let origin =
                         Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
                     function.blocks[self.current_block].instructions.push(
                         tuir::Instruction::AtomicInit {
+                            volatile,
                             address: address.clone(),
                             value,
                             origin,
@@ -3681,6 +3834,123 @@ impl<'a> Builder<'a> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn store_volatile_bitfield_run(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        address: &Operand,
+        owner: usize,
+        first: usize,
+        fields: &[tuir::StructField],
+        children: Option<&BTreeMap<usize, InitNode<'_>>>,
+        expr: &AstExpr,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+    ) -> Option<()> {
+        let Some((start, bits, _)) = self.volatile_bitfield_unit(owner, first) else {
+            self.error(
+                expr.line,
+                expr.col,
+                "unsupported volatile bit-field initialization unit",
+            );
+            return None;
+        };
+        let (slot, unit) = self.volatile_bitfield_unit_address(
+            function_id,
+            function,
+            expr,
+            address.clone(),
+            start,
+            bits,
+        )?;
+        // Clang CGExprAgg.cpp, VisitInitListExpr: bit-field initialization
+        // starts with defined storage. Assemble the new unit in SSA so a
+        // fresh automatic object needs no volatile read to preserve neighbors.
+        let mut value = self.emit_int_const(function_id, function, unit, "0".into(), expr)?;
+        let mut offset = 0;
+        for (index, field) in (first..).zip(fields) {
+            let width = field.bit_width? as u32;
+            if let Some(child) = children.and_then(|items| items.get(&index)) {
+                let piece = match child {
+                    InitNode::Expr(source) => {
+                        let built =
+                            self.build_expr(function_id, function, source, names, locals)?;
+                        self.convert(function_id, function, built, field.ty, source)?
+                    }
+                    InitNode::Constant(value, source) => {
+                        self.emit_constexpr_value(function_id, function, *value, field.ty, source)?
+                    }
+                    InitNode::Children(items) if items.is_empty() => {
+                        self.emit_zero_store_value(function_id, function, field.ty, expr)?
+                    }
+                    _ => {
+                        self.error(
+                            expr.line,
+                            expr.col,
+                            cst::i18n::tuir_invalid_bit_field_initializer(),
+                        );
+                        return None;
+                    }
+                };
+                let mut piece = self.convert(function_id, function, piece, unit, expr)?;
+                if width < bits {
+                    let mask = self.emit_int_const(
+                        function_id,
+                        function,
+                        unit,
+                        ((1u64 << width) - 1).to_string(),
+                        expr,
+                    )?;
+                    piece = self.emit_int_bin(
+                        function_id,
+                        function,
+                        tuir::IntBinOp::And,
+                        piece,
+                        mask,
+                        unit,
+                        expr,
+                    )?;
+                }
+                if offset != 0 {
+                    let shift =
+                        self.emit_int_const(function_id, function, unit, offset.to_string(), expr)?;
+                    piece = self.emit_int_bin(
+                        function_id,
+                        function,
+                        tuir::IntBinOp::Shl,
+                        piece,
+                        shift,
+                        unit,
+                        expr,
+                    )?;
+                }
+                value = self.emit_int_bin(
+                    function_id,
+                    function,
+                    tuir::IntBinOp::Or,
+                    value,
+                    piece,
+                    unit,
+                    expr,
+                )?;
+            }
+            offset += width;
+        }
+        self.emit_store(function_id, function, slot, value, expr);
+        Some(())
+    }
+
+    fn aggregate_has_volatile_fields(&self, ty: usize) -> bool {
+        match &self.module.types[ty] {
+            Type::Array { element, .. } => self.aggregate_has_volatile_fields(*element),
+            Type::Struct { fields, .. } => fields.iter().enumerate().any(|(index, field)| {
+                self.field_is_volatile(ty, index) || self.aggregate_has_volatile_fields(field.ty)
+            }),
+            _ => false,
+        }
+    }
+
     /// Initialize one field of a local aggregate: bit-fields through
     /// `BitfieldStore`, flexible array members only with zero elements, and
     /// ordinary fields recursively (spec §8.20).
@@ -3733,7 +4003,11 @@ impl<'a> Builder<'a> {
                     }
                 }
                 Some(InitNode::Bytes(..) | InitNode::Update(..) | InitNode::Patch(_)) => {
-                    self.error(expr.line, expr.col, cst::i18n::tuir_invalid_bit_field_initializer());
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        cst::i18n::tuir_invalid_bit_field_initializer(),
+                    );
                     return false;
                 }
                 Some(InitNode::Constant(value, source)) => {
@@ -3767,6 +4041,7 @@ impl<'a> Builder<'a> {
             };
             return self
                 .emit_bitfield_store(
+                    function_id,
                     function,
                     expr,
                     field_address,
@@ -3787,6 +4062,9 @@ impl<'a> Builder<'a> {
         ) else {
             return false;
         };
+        if self.is_volatile_storage(address) || self.field_is_volatile(owner, index) {
+            self.mark_volatile_storage(&field_address);
+        }
         self.store_init_node(
             function_id,
             function,
@@ -3811,7 +4089,11 @@ impl<'a> Builder<'a> {
     ) -> bool {
         let Some((size, _)) = tuir::type_size_align(&self.module, ty, tuir::DataModel::host())
         else {
-            self.error(expr.line, expr.col, cst::i18n::tuir_incomplete_union_layout());
+            self.error(
+                expr.line,
+                expr.col,
+                cst::i18n::tuir_incomplete_union_layout(),
+            );
             return false;
         };
         let byte = self.intern_type(Type::I8);

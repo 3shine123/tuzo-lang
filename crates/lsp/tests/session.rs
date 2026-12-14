@@ -24,6 +24,7 @@ fn spawn(
         .chain(args.iter().copied())
         .collect();
     let mut child = Command::new(env!("CARGO_BIN_EXE_tuzo-lsp"))
+        .env("LC_ALL", "C")
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -94,7 +95,7 @@ fn the_arc_switch_reaches_the_analysis() {
     let path = dir.join("mrc.tuzo");
     let mrc = "\
 @interface Node : tuzo_root {
-    NPObject *_next;
+    NPObject _next;
 }
 @end
 
@@ -424,7 +425,7 @@ fn a_compile_flags_file_configures_the_analysis() {
     let path = root.join("src/legacy.tuzo");
     let mrc = "\
 @interface Node : tuzo_root {
-    NPObject *_next;
+    NPObject _next;
 }
 @end
 
@@ -496,17 +497,17 @@ const PROGRAM: &str = "\
 #import <Foundation/Foundation.htu>
 
 @interface Greeter : NPObject
-- (void)greet:(NPString *)name from:(NPString *)where;
+- (void)greet:(NPString)name from:(NPString)where;
 @end
 
 @implementation Greeter
-- (void)greet:(NPString *)name from:(NPString *)where {
+- (void)greet:(NPString)name from:(NPString)where {
     [self greet:name from:name];
 }
 @end
 
 int main(void) {
-    NPString *s = @\"hi\";
+    NPString s = @\"hi\";
     [s UTF8String];
     return 0;
 }
@@ -636,7 +637,7 @@ fn server_answers_editors_requests_end_to_end() {
         methods[0]["range"]["start"],
         position_of(
             PROGRAM,
-            "- (void)greet:(NPString *)name from:(NPString *)where {"
+            "- (void)greet:(NPString)name from:(NPString)where {"
         )
     );
 
@@ -657,7 +658,7 @@ fn server_answers_editors_requests_end_to_end() {
         locations[0]["range"]["start"],
         position_of(
             PROGRAM,
-            "- (void)greet:(NPString *)name from:(NPString *)where;"
+            "- (void)greet:(NPString)name from:(NPString)where;"
         )
     );
 
@@ -666,7 +667,7 @@ fn server_answers_editors_requests_end_to_end() {
     stdin
         .write_all(frame(&json!({
             "jsonrpc": "2.0", "id": 4, "method": "textDocument/definition",
-            "params": { "textDocument": { "uri": uri }, "position": position_of(PROGRAM, "NPString *s") },
+            "params": { "textDocument": { "uri": uri }, "position": position_of(PROGRAM, "NPString s") },
         })).as_bytes())
         .expect("write definition");
     stdin.flush().expect("flush");
@@ -698,7 +699,7 @@ fn server_answers_editors_requests_end_to_end() {
     stdin
         .write_all(frame(&json!({
             "jsonrpc": "2.0", "id": 6, "method": "textDocument/hover",
-            "params": { "textDocument": { "uri": uri }, "position": position_of(PROGRAM, "NPString *s") },
+            "params": { "textDocument": { "uri": uri }, "position": position_of(PROGRAM, "NPString s") },
         })).as_bytes())
         .expect("write hover");
     stdin.flush().expect("flush");
@@ -711,7 +712,7 @@ fn server_answers_editors_requests_end_to_end() {
     assert!(markdown.contains("NPString.htu"), "{markdown}");
 
     // completion with a prefix typed inside a word: `NPS…` offers the class.
-    let mut position = position_of(PROGRAM, "NPString *s");
+    let mut position = position_of(PROGRAM, "NPString s");
     position["character"] = json!(position["character"].as_u64().unwrap() + 3);
     stdin
         .write_all(
@@ -783,9 +784,9 @@ fn server_answers_editors_requests_end_to_end() {
     assert_eq!(help["result"]["activeParameter"], 1, "{help}");
     assert_eq!(
         signature["label"],
-        "- (void)greet:(NPString *)name from:(NPString *)where"
+        "- (void)greet:(NPString)name from:(NPString)where"
     );
-    assert_eq!(signature["parameters"][1]["label"], "(NPString *)where");
+    assert_eq!(signature["parameters"][1]["label"], "(NPString)where");
 
     // An incremental change: delete the `;` of `return 0;` (line 16), then
     // put it back with a zero-width insertion. Each edit publishes nothing of

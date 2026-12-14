@@ -198,7 +198,7 @@ int main() {
         enableRawMode();
         printf("\033[2J\033[H"); // 华丽的开局物理全清屏
         
-        TicTacToeEngine *engine = [[TicTacToeEngine alloc] init];
+        TicTacToeEngine engine = [[TicTacToeEngine alloc] init];
         
         // 💥 闭包极限压榨：捕获多重上下文环境局部变量
         int matchId = 101;

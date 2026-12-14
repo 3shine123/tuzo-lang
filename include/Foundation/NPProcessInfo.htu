@@ -26,27 +26,27 @@ typedef struct {
 @public
     // 无 ivar —— 每次查询直连 OS。
 }
-+ (NPProcessInfo *)processInfo;                     // 共享单例
++ (NPProcessInfo)processInfo;                     // 共享单例
 - (int)processIdentifier;                           // getpid
-- (NPArray *)arguments;                             // 程序参数（[0] 为程序路径）
-- (NPDictionary *)environment;                      // 完整环境变量表
-- (NPString *)environmentVariable:(NPString *)name; // getenv；未设返回 nil
-- (int)setEnvironmentVariable:(NPString *)name value:(NPString *)value; // setenv；0=成功
-- (int)unsetEnvironmentVariable:(NPString *)name;
-- (NPString *)hostName;                             // gethostname
-- (NPString *)userName;                             // getenv USER/LOGNAME
-- (NPString *)operatingSystem;                      // uname -s
-- (NPString *)machine;                              // uname -m
+- (NPArray)arguments;                             // 程序参数（[0] 为程序路径）
+- (NPDictionary)environment;                      // 完整环境变量表
+- (NPString)environmentVariable:(NPString)name; // getenv；未设返回 nil
+- (int)setEnvironmentVariable:(NPString)name value:(NPString)value; // setenv；0=成功
+- (int)unsetEnvironmentVariable:(NPString)name;
+- (NPString)hostName;                             // gethostname
+- (NPString)userName;                             // getenv USER/LOGNAME
+- (NPString)operatingSystem;                      // uname -s
+- (NPString)machine;                              // uname -m
 // 全局唯一串。形状对齐 ObjC（clang 探针实测 `<UUID 大写>-<pid>-<16 位十六进制>`）；
 // 具体值每次不同是契约本身（唯一性），对齐的是可解析的形状。
-- (NPString *)globallyUniqueString;
+- (NPString)globallyUniqueString;
 // OS 版本。Apple 平台取 `kern.osproductversion`；其余平台退化为 `uname -r`
 // 的内核版本（文档化的差异，不是静默降级）。
 - (NPROperatingSystemVersion)operatingSystemVersion;
 - (BOOL)isOperatingSystemAtLeastVersion:(NPROperatingSystemVersion)version;
 // 形如 `Version 27.2 (Build 26B5101f)`；取不到 build 时退化为
 // `Version M.m.p`（Apple 平台才有 build 串）。
-- (NPString *)operatingSystemVersionString;
+- (NPString)operatingSystemVersionString;
 @end
 
 #endif

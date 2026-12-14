@@ -10,7 +10,7 @@
     if (self) { pilotName = name; boundSystem = nil; }
     return self;
 }
-- (void)bindSystem:(NPShipSystem*)sys { boundSystem = sys; }
+- (void)bindSystem:(NPShipSystem)sys { boundSystem = sys; }
 @end
 
 
@@ -21,7 +21,7 @@
     return self;
 }
 - (void)linkPilot:(id)pilot {
-    currentPilot = (NPCraftPilot*)pilot;
+    currentPilot = (NPCraftPilot)pilot;
     // 跨对象反向注册，进一步织密互依赖网
     [currentPilot bindSystem:self];
 }

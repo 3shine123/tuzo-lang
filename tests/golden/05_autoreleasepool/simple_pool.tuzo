@@ -12,7 +12,7 @@
 
 int main() {
     @autoreleasepool {
-        Item *a = [Item new];
+        Item a = [Item new];
         printf("inside pool\n");
     }
     printf("after pool\n");

@@ -20,8 +20,8 @@
 @end
 
 int main(void) {
-    Local *l = [[Local alloc] init];
-    Greeter *g = [[Greeter alloc] init];
+    Local l = [[Local alloc] init];
+    Greeter g = [[Greeter alloc] init];
     [g greet];
     printf("local=%d count=%d\n", [l aaaLocalMark], [g count]);
     return 0;

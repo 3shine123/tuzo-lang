@@ -23,7 +23,7 @@
 @end
 
 int main() {
-    Derived *d = [[Derived alloc] init];
+    Derived d = [[Derived alloc] init];
     [d identify];
     return 0;
 }

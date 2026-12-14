@@ -178,6 +178,7 @@ pub enum Nullability {
 #[derive(Debug, Clone)]
 pub struct CstType {
     pub prim: TypePrim,
+    pub resolve_object_reference: bool,
     pub is_pointer: bool,
     pub is_const: bool,
     pub is_volatile: bool,
@@ -264,6 +265,7 @@ impl CstType {
     pub fn new(prim: TypePrim) -> Self {
         CstType {
             prim,
+            resolve_object_reference: false,
             is_pointer: false,
             is_const: false,
             is_volatile: false,

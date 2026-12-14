@@ -24,23 +24,23 @@
 // - `-reversedSortDescriptor` 返回新描述符（同 key、同比较块、升降反转）。
 @interface NPSortDescriptor : NPObject {
 @protected
-    NPString *_sdKey;        // 标签（不参与取值——见上）
+    NPString _sdKey;        // 标签（不参与取值——见上）
     int _ascending;
     void *_comparator;       // int (^)(id, id), owned by _Block_copy
 }
 // ObjC 拼写对齐：只存 key 标签 + 方向（无比较块时 compareObject:toObject:
 // 退化为按指针恒等比较——同对象 0，否则按地址序，仅够保序用途）。
-+ (NPSortDescriptor *)sortDescriptorWithKey:(NPString *)key ascending:(int)ascending;
++ (NPSortDescriptor)sortDescriptorWithKey:(NPString)key ascending:(int)ascending;
 // Tuzo 形态：key 标签 + 方向 + 比较块（比较语义的真正来源）。
-+ (NPSortDescriptor *)sortDescriptorWithKey:(NPString *)key ascending:(int)ascending comparator:(int (^)(id, id))cmp;
-- (instancetype)initWithKey:(NPString *)key ascending:(int)ascending comparator:(int (^)(id, id))cmp;
++ (NPSortDescriptor)sortDescriptorWithKey:(NPString)key ascending:(int)ascending comparator:(int (^)(id, id))cmp;
+- (instancetype)initWithKey:(NPString)key ascending:(int)ascending comparator:(int (^)(id, id))cmp;
 
-- (NPString *)key;
+- (NPString)key;
 - (int)ascending;
 // 用本描述符比较两对象：升降序已折算（升序直接用块结果，降序取反）。
 - (int)compareObject:(id)obj1 toObject:(id)obj2;
 // 新描述符：同 key、同比较块、方向反转。
-- (NPSortDescriptor *)reversedSortDescriptor;
+- (NPSortDescriptor)reversedSortDescriptor;
 @end
 
 #endif

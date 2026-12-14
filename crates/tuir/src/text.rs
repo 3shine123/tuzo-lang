@@ -69,7 +69,26 @@ pub fn print_text(
     writeln!(
         out,
         "tuir {}",
-        if !module.destructors.is_empty() || module.constructors.iter().any(|&(_, p)| p != 65535) {
+        if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::AtomicFence { .. })) {
+            "0.35"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| match inst {
+                Instruction::AtomicCmpXchg { success_order, failure_order, .. } =>
+                    (*success_order, *failure_order) != (crate::AtomicOrder::SeqCst, crate::AtomicOrder::SeqCst),
+                Instruction::AtomicRmw { address, op: crate::AtomicRmwOp::Add | crate::AtomicRmwOp::Sub, order, .. } =>
+                    *order != crate::AtomicOrder::SeqCst && module.scalar_atomic_pointer_element(address)
+                        .is_some_and(|ty| matches!(module.types[ty], Type::Pointer(_))),
+                _ => false,
+            }) {
+            "0.34"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::AtomicInit { volatile: true, .. })) {
+            "0.33"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+            .any(|inst| matches!(inst, Instruction::CheckedInt { .. })) {
+            "0.32"
+        } else if !module.destructors.is_empty() || module.constructors.iter().any(|&(_, p)| p != 65535) {
             "0.31"
         } else if !module.constructors.is_empty() {
             "0.30"
@@ -394,6 +413,7 @@ fn module_uses_c5c(module: &Module) -> bool {
                             | Instruction::AtomicLoad { .. }
                             | Instruction::AtomicStore { .. }
                             | Instruction::AtomicRmw { .. }
+                            | Instruction::AtomicFence { .. }
                             | Instruction::AtomicCmpXchg { .. }
                     )
                 })
@@ -679,12 +699,29 @@ fn annotation_type(
 
 fn print_atomic_instruction(out: &mut String, instruction: &Instruction) -> bool {
     match instruction {
+        Instruction::AtomicFence {
+            order,
+            scope,
+            origin,
+        } => {
+            let scope = match scope {
+                crate::AtomicFenceScope::System => "system",
+                crate::AtomicFenceScope::SingleThread => "singlethread",
+            };
+            write!(out, "atomic.fence {scope} order {}", order.llvm_name()).unwrap();
+            print_origin(out, origin.as_ref());
+        }
         Instruction::AtomicInit {
+            volatile,
             address,
             value,
             origin,
         } => {
-            out.push_str("atomic.init ");
+            out.push_str(if *volatile {
+                "atomic.init.volatile "
+            } else {
+                "atomic.init "
+            });
             print_operand(out, address);
             out.push_str(", ");
             print_operand(out, value);
@@ -757,6 +794,8 @@ fn print_atomic_instruction(out: &mut String, instruction: &Instruction) -> bool
             expected,
             desired,
             origin,
+            success_order,
+            failure_order,
         } => {
             let qualifier = if *volatile { ".volatile" } else { "" };
             write!(
@@ -770,6 +809,17 @@ fn print_atomic_instruction(out: &mut String, instruction: &Instruction) -> bool
             print_operand(out, expected);
             out.push_str(", ");
             print_operand(out, desired);
+            if (*success_order, *failure_order)
+                != (crate::AtomicOrder::SeqCst, crate::AtomicOrder::SeqCst)
+            {
+                write!(
+                    out,
+                    " order {} {}",
+                    success_order.llvm_name(),
+                    failure_order.llvm_name()
+                )
+                .unwrap();
+            }
             print_origin(out, origin.as_ref());
         }
         _ => return false,
@@ -798,6 +848,24 @@ fn print_instruction(module: &Module, out: &mut String, instruction: &Instructio
             origin,
         } => {
             write!(out, "%v{result} = float.const %t{ty}, {value}").unwrap();
+            print_origin(out, origin.as_ref());
+        }
+        Instruction::CheckedInt {
+            result,
+            op,
+            address,
+            lhs,
+            rhs,
+            volatile,
+            origin,
+        } => {
+            let qualifier = if *volatile { ".volatile" } else { "" };
+            write!(out, "%v{result} = checked.{}{qualifier} ", op.opcode()).unwrap();
+            print_operand(out, address);
+            out.push_str(", ");
+            print_operand(out, lhs);
+            out.push_str(", ");
+            print_operand(out, rhs);
             print_origin(out, origin.as_ref());
         }
         Instruction::IntBin {
@@ -1350,6 +1418,7 @@ fn print_instruction(module: &Module, out: &mut String, instruction: &Instructio
         | Instruction::AtomicLoad { .. }
         | Instruction::AtomicStore { .. }
         | Instruction::AtomicRmw { .. }
+        | Instruction::AtomicFence { .. }
         | Instruction::AtomicCmpXchg { .. } => {
             unreachable!("atomic instructions print through print_atomic_instruction")
         }
@@ -1470,6 +1539,7 @@ fn remap_instruction(instruction: &mut Instruction, remap: &[usize]) {
         | Instruction::CompareLt { result, .. }
         | Instruction::IntConst { result, .. }
         | Instruction::FloatConst { result, .. }
+        | Instruction::CheckedInt { result, .. }
         | Instruction::IntBin { result, .. }
         | Instruction::IntUn { result, .. }
         | Instruction::IntCmp { result, .. }
@@ -1503,6 +1573,13 @@ fn remap_instruction(instruction: &mut Instruction, remap: &[usize]) {
         _ => {}
     }
     match instruction {
+        Instruction::CheckedInt {
+            address, lhs, rhs, ..
+        } => {
+            remap_operand(address, remap);
+            remap_operand(lhs, remap);
+            remap_operand(rhs, remap);
+        }
         Instruction::Add { lhs, rhs, .. }
         | Instruction::Sub { lhs, rhs, .. }
         | Instruction::Mul { lhs, rhs, .. }
@@ -1601,6 +1678,7 @@ fn remap_instruction(instruction: &mut Instruction, remap: &[usize]) {
             *src = remap[*src];
         }
         Instruction::FnAddress { .. } => {}
+        Instruction::AtomicFence { .. } => {}
         Instruction::AtomicInit { address, value, .. }
         | Instruction::AtomicStore { address, value, .. }
         | Instruction::AtomicRmw { address, value, .. } => {
@@ -1806,6 +1884,10 @@ impl Parser {
             "0.29" => 29,
             "0.30" => 30,
             "0.31" => 31,
+            "0.32" => 32,
+            "0.33" => 33,
+            "0.35" => 35,
+            "0.34" => 34,
             "0.20" => 20,
             "0.12" => 12,
             other => return self.fail_at_previous(format!("unsupported tuir version `{other}`")),
@@ -2363,6 +2445,47 @@ impl Parser {
         };
         let opcode = self.take_word()?;
         let instruction = match opcode.as_str() {
+            "checked.add"
+            | "checked.sub"
+            | "checked.mul"
+            | "checked.add.volatile"
+            | "checked.sub.volatile"
+            | "checked.mul.volatile" => {
+                if self.version < 32 {
+                    return self.fail("checked arithmetic requires TUIR 0.32");
+                }
+                let volatile = opcode.ends_with(".volatile");
+                let op = match opcode.trim_end_matches(".volatile") {
+                    "checked.add" => IntBinOp::Add,
+                    "checked.sub" => IntBinOp::Sub,
+                    _ => IntBinOp::Mul,
+                };
+                let address = self.operand()?;
+                self.punct(',')?;
+                let lhs = self.operand()?;
+                self.punct(',')?;
+                let rhs = self.operand()?;
+                let origin = self.origin()?;
+                let result = self.expect_result(result_id)?;
+                let bool_ty = self.scalar_type(Type::Bool)?;
+                self.define_result(
+                    result,
+                    function_id,
+                    block_id,
+                    index,
+                    bool_ty,
+                    origin.clone(),
+                )?;
+                Instruction::CheckedInt {
+                    result,
+                    op,
+                    address,
+                    lhs,
+                    rhs,
+                    volatile,
+                    origin,
+                }
+            }
             "add" | "sub" | "mul" | "cmp.eq" | "cmp.slt" => {
                 let lhs = self.operand()?;
                 self.punct(',')?;
@@ -3341,8 +3464,33 @@ impl Parser {
                     origin,
                 }
             }
-            "atomic.init" => {
+            "atomic.fence" => {
+                if self.version < 35 {
+                    return self.fail("atomic.fence requires TUIR 0.35");
+                }
+                if result_id.is_some() {
+                    return self.fail("atomic.fence cannot define a result");
+                }
+                let scope = match self.take_word()?.as_str() {
+                    "system" => crate::AtomicFenceScope::System,
+                    "singlethread" => crate::AtomicFenceScope::SingleThread,
+                    _ => return self.fail_at_previous("unknown atomic fence scope"),
+                };
+                self.word("order")?;
+                let order = self.atomic_order_value()?;
+                let origin = self.origin()?;
+                Instruction::AtomicFence {
+                    order,
+                    scope,
+                    origin,
+                }
+            }
+            "atomic.init" | "atomic.init.volatile" => {
                 self.require_atomic_opcode(&opcode)?;
+                let volatile = opcode.ends_with(".volatile");
+                if volatile && self.version < 33 {
+                    return self.fail("atomic.init.volatile requires tuir 0.33");
+                }
                 if result_id.is_some() {
                     return self.fail("atomic.init cannot define a result");
                 }
@@ -3354,6 +3502,7 @@ impl Parser {
                     return self.fail("atomic.init address must be a pointer to an atomic type");
                 }
                 Instruction::AtomicInit {
+                    volatile,
                     address,
                     value,
                     origin,
@@ -3437,6 +3586,13 @@ impl Parser {
                 let Some(element) = self.scalar_atomic_pointer_element(&address) else {
                     return self.fail("atomic.rmw address must be a pointer to an atomic type");
                 };
+                if self.version < 34
+                    && order != crate::AtomicOrder::SeqCst
+                    && matches!(op, crate::AtomicRmwOp::Add | crate::AtomicRmwOp::Sub)
+                    && matches!(self.module().types[element], Type::Pointer(_))
+                {
+                    return self.fail("non-seq_cst atomic pointer arithmetic requires TUIR 0.34");
+                }
                 self.define_result(
                     result,
                     function_id,
@@ -3475,6 +3631,14 @@ impl Parser {
                 let expected = self.operand()?;
                 self.punct(',')?;
                 let desired = self.operand()?;
+                let (success_order, failure_order) = if self.peek_word("order") {
+                    if self.version < 34 {
+                        return self.fail("explicit compare-exchange orders require TUIR 0.34");
+                    }
+                    (self.atomic_order()?, self.atomic_order_value()?)
+                } else {
+                    (crate::AtomicOrder::SeqCst, crate::AtomicOrder::SeqCst)
+                };
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
                 if atomic_pointer_element(self.module(), &address).is_none() {
@@ -3493,6 +3657,8 @@ impl Parser {
                     volatile,
                     result,
                     weak,
+                    success_order,
+                    failure_order,
                     address,
                     expected,
                     desired,
@@ -3823,6 +3989,11 @@ impl Parser {
         if self.version < 25 {
             return self.fail("explicit atomic ordering requires TUIR 0.25");
         }
+        self.atomic_order_value()
+    }
+
+    fn atomic_order_value(&mut self) -> Result<crate::AtomicOrder, TextError> {
+        use crate::AtomicOrder::*;
         match self.take_word()?.as_str() {
             "monotonic" => Ok(Relaxed),
             "acquire" => Ok(Acquire),
@@ -5788,6 +5959,25 @@ function @f0 "bump" () -> %t0 {
         assert!(printed.starts_with("tuir 0.11\n"), "{printed}");
         assert_eq!(module.types[1], Type::Atomic(0));
         assert_eq!(module.types[2], Type::Pointer(1));
+
+        let volatile = input
+            .replacen("tuir 0.11", "tuir 0.33", 1)
+            .replace("atomic.init %v0", "atomic.init.volatile %v0");
+        let module = round_trip(&volatile);
+        let printed = print_text(&module, None).unwrap();
+        assert!(printed.starts_with("tuir 0.33\n"), "{printed}");
+        assert!(
+            printed.contains("atomic.init.volatile %v0, %v1"),
+            "{printed}"
+        );
+        let older = volatile.replacen("tuir 0.33", "tuir 0.32", 1);
+        let error = parse_text(&older).unwrap_err();
+        assert!(
+            error
+                .message
+                .contains("atomic.init.volatile requires tuir 0.33"),
+            "{error}"
+        );
 
         // Older readers must reject the atomic type and instructions.
         let older = input.replacen("0.11", "0.10", 1);

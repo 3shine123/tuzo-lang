@@ -13,7 +13,7 @@
 @end
 
 int main() {
-    Widget *w = [[Widget alloc] init];
+    Widget w = [[Widget alloc] init];
     id o = w;
     printf("size=%d\n", [o size]);
     // `shrink` exists nowhere — expected to be rejected, not silently NULL.

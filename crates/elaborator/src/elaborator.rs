@@ -13,6 +13,7 @@ pub struct Elaborator {
     enum_tags: std::collections::HashSet<String>,
     local_enum_tags: Vec<std::collections::HashSet<String>>,
     active_type_aliases: std::collections::HashSet<String>,
+    same_name_value_interfaces: std::collections::HashMap<String, String>,
     /// The `@namespace` blocks seen while flattening, in source order (see
     /// [`AstNamespace`]). They are the one thing flattening drops: a namespace's
     /// members become top-level declarations, the block itself is recorded here
@@ -43,6 +44,7 @@ impl Elaborator {
             enum_tags: std::collections::HashSet::new(),
             local_enum_tags: Vec::new(),
             active_type_aliases: std::collections::HashSet::new(),
+            same_name_value_interfaces: std::collections::HashMap::new(),
             namespaces: Vec::new(),
             usings: Vec::new(),
             verbose: false,
@@ -218,6 +220,54 @@ impl Elaborator {
         format!("{}{}{}", base, inner_args, stars)
     }
 
+    // Clang SemaLookup.cpp getIDNS isolates C tag lookup; bare Tuzo types intentionally also bind this tag.
+    fn same_name_value_tag(&self, name: &str) -> Option<&str> {
+        if self.same_name_value_interfaces.is_empty() {
+            return None;
+        }
+        self.same_name_value_interfaces
+            .get_key_value(&self.ns_fqn(name))
+            .or_else(|| self.same_name_value_interfaces.get_key_value(name))
+            .map(|(tag, _)| tag.as_str())
+    }
+
+    fn resolve_value_param_types(&self, params: &mut Option<Box<CstParam>>) {
+        let mut next = params.as_deref_mut();
+        while let Some(param) = next {
+            if let Some(ty) = param.par_type.as_deref_mut() {
+                self.resolve_value_type(ty);
+            }
+            next = param.next.as_deref_mut();
+        }
+    }
+
+    fn resolve_value_type(&self, ty: &mut CstType) {
+        if ty.prim == TypePrim::Named && matches!(ty.tag, TagKind::None | TagKind::Struct) {
+            if let Some(tag) = ty
+                .name
+                .as_deref()
+                .and_then(|name| self.same_name_value_tag(name))
+            {
+                ty.name = Some(tag.to_owned());
+                ty.is_struct = true;
+                ty.tag = TagKind::Struct;
+            }
+        }
+        for child in [
+            &mut ty.subtype,
+            &mut ty.block_params,
+            &mut ty.next,
+            &mut ty.typeof_type,
+        ] {
+            if let Some(child) = child.as_deref_mut() {
+                self.resolve_value_type(child);
+            }
+        }
+        for arg in &mut ty.type_args {
+            self.resolve_value_type(arg);
+        }
+    }
+
     fn convert_type(&mut self, ct: &CstType) -> Option<AstType> {
         let mut at = AstType::new(ct.prim);
         at.is_pointer = ct.is_pointer;
@@ -311,13 +361,12 @@ impl Elaborator {
             .and_then(|expr| self.convert_expr(expr))
             .map(Box::new);
         at.typeof_unqual = ct.typeof_unqual;
-        if ct.prim == TypePrim::Named && ct.subtype.is_none() {
+        if ct.prim == TypePrim::Named && ct.tag == TagKind::None && ct.subtype.is_none() {
             if let Some(name) = ct.name.as_deref() {
                 let target = self
                     .symtab
                     .as_ref()
                     .and_then(|st| st.find_using(name))
-                    .filter(|entry| entry.fqn.contains('<') && !entry.fqn.starts_with("id<"))
                     .and_then(|entry| entry.target_type.clone());
                 if let Some(target) = target {
                     if !self.active_type_aliases.insert(name.to_owned()) {
@@ -341,6 +390,18 @@ impl Elaborator {
             }
         }
         // Resolve class/protocol refs from symbol table (like C's convert_type_node)
+        if at.prim == TypePrim::Named && matches!(at.tag, TagKind::None | TagKind::Struct) {
+            if let Some(tag) = at
+                .name
+                .as_deref()
+                .and_then(|name| self.same_name_value_tag(name))
+            {
+                at.name = Some(tag.to_owned());
+                at.is_struct = true;
+                at.tag = TagKind::Struct;
+                return Some(at);
+            }
+        }
         if let Some(ref st) = self.symtab {
             let raw_name = at.name.clone();
             if let Some(ref name) = raw_name {
@@ -796,6 +857,22 @@ impl Elaborator {
                     }
                 } else {
                     None
+                };
+                let receiver_class_name = match &receiver.data {
+                    CstExprData::Ident(name) if is_class_method => {
+                        let resolved = receiver_class_name.as_deref().unwrap_or(name);
+                        if let Some(internal) = self.same_name_value_interfaces.get(resolved) {
+                            if self.lookup_local_type(name).is_some() {
+                                is_class_method = false;
+                                None
+                            } else {
+                                Some(internal.clone())
+                            }
+                        } else {
+                            receiver_class_name
+                        }
+                    }
+                    _ => receiver_class_name,
                 };
                 // Handle super receiver (like C's convert_expr lines 217-222)
                 if receiver.kind == CstExprKind::Super {
@@ -2191,6 +2268,8 @@ impl Elaborator {
                     .as_ref()
                     .and_then(|n| self.symtab.as_ref()?.lookup(n))
                     .map(|s| s.name.clone());
+                let mut params = params.clone();
+                self.resolve_value_param_types(&mut params);
                 let mut param_array_bounds = Vec::new();
                 let converted_body = body.as_ref().map(|b| {
                     self.push_local_scope();
@@ -2238,7 +2317,7 @@ impl Elaborator {
                             .as_ref()
                             .and_then(|t| self.convert_type(t))
                             .map(Box::new),
-                        params: params.clone(),
+                        params,
                         body: converted_body.and_then(|b| b.map(Box::new)),
                         param_array_bounds,
                         has_variadic: *has_variadic,
@@ -2416,6 +2495,7 @@ impl Elaborator {
             } => {
                 // Resolve param type names to FQN for types known in the current namespace
                 let mut resolved_params = params.clone();
+                self.resolve_value_param_types(&mut resolved_params);
                 if !self.ns_prefix.is_empty() {
                     let mut p = resolved_params.as_mut().map(|b| &mut **b);
                     while let Some(param) = p {
@@ -2609,11 +2689,22 @@ impl Elaborator {
             } => {
                 let is_union = *is_union;
                 let is_forward = *is_forward;
+                let name = cd.name.as_ref().map(|name| {
+                    let qualified = self.decl_name(name);
+                    if !is_union
+                        && self.local_types.is_empty()
+                        && self.same_name_value_interfaces.contains_key(&qualified)
+                    {
+                        qualified
+                    } else {
+                        name.clone()
+                    }
+                });
                 AstDecl {
                     kind: AstDeclKind::Struct,
                     line,
                     col,
-                    name: cd.name.clone(),
+                    name,
                     data: AstDeclData::Aggregate {
                         fields: fields.iter().filter_map(|f| self.convert_decl(f)).collect(),
                         is_union,
@@ -2908,6 +2999,229 @@ impl Elaborator {
         }
     }
 
+    fn collect_same_name_value_interfaces(&mut self, decls: &[CstDecl]) {
+        for decl in decls {
+            if let CstDeclData::Namespace(children) = &decl.data {
+                let outer = self.ns_prefix.clone();
+                if let Some(name) = &decl.name {
+                    self.ns_prefix = format!("{}{name}::", self.ns_prefix);
+                }
+                self.collect_same_name_value_interfaces(children);
+                self.ns_prefix = outer;
+            } else if let Some(name) = &decl.name {
+                let owner = self.decl_name(name);
+                if decl.attributes.iter().any(|attribute| {
+                    attribute
+                        .strip_prefix("__tuzo_value_receiver=")
+                        .is_some_and(|tag| tag == owner || self.decl_name(tag) == owner)
+                }) {
+                    let encoded: String = owner.bytes().map(|byte| format!("{byte:02x}")).collect();
+                    self.same_name_value_interfaces
+                        .insert(owner, format!("__tuzo_value_class_{encoded}"));
+                }
+            }
+        }
+    }
+
+    fn lower_value_methods(&mut self, decls: &mut Vec<AstDecl>) {
+        let mut receivers = std::collections::HashMap::new();
+        let mut owners = std::collections::HashMap::new();
+        let is_struct_tag = |name: &str| {
+            decls.iter().any(|decl| {
+                decl.name.as_deref() == Some(name)
+                    && matches!(
+                        &decl.data,
+                        AstDeclData::Aggregate {
+                            is_union: false,
+                            ..
+                        }
+                    )
+            })
+        };
+        for decl in decls.iter() {
+            let Some(owner) = &decl.name else { continue };
+            let Some(receiver) = decl
+                .attributes
+                .iter()
+                .find_map(|a| a.strip_prefix("__tuzo_value_receiver="))
+            else {
+                continue;
+            };
+            let scoped = owner
+                .rsplit_once("::")
+                .map(|(ns, _)| format!("{ns}::{receiver}"));
+            let tag = scoped
+                .filter(|name| is_struct_tag(name))
+                .unwrap_or_else(|| receiver.to_owned());
+            if !is_struct_tag(&tag) {
+                self.has_error = true;
+                self.err_msg = format!(
+                    "{}:{}: value interface requires a declared struct tag, found '{receiver}'",
+                    decl.line, decl.col
+                );
+            }
+            if owners
+                .insert(tag.clone(), owner.clone())
+                .is_some_and(|previous| previous != *owner)
+                || receivers
+                    .insert(owner.clone(), tag.clone())
+                    .is_some_and(|previous| previous != tag)
+            {
+                self.has_error = true;
+                self.err_msg = format!(
+                    "{}:{}: conflicting value interface for '{tag}'",
+                    decl.line, decl.col
+                );
+            }
+        }
+        let mut lowered = Vec::new();
+        for mut decl in std::mem::take(decls) {
+            if let AstDeclData::ForwardClass { names } = &decl.data {
+                if let Some(name) = names
+                    .iter()
+                    .find(|name| self.same_name_value_interfaces.contains_key(*name))
+                {
+                    self.has_error = true;
+                    self.err_msg = format!("{}:{}: object forward declaration '{name}' conflicts with its value interface", decl.line, decl.col);
+                }
+            }
+            let mut functions = Vec::new();
+            if let AstDeclData::Class {
+                methods,
+                cls_sym,
+                is_category,
+                is_implementation,
+                ..
+            } = &mut decl.data
+            {
+                let receiver = decl.name.as_ref().and_then(|name| receivers.get(name));
+                if let Some((name, internal)) = decl.name.as_ref().and_then(|name| {
+                    self.same_name_value_interfaces
+                        .get(name)
+                        .map(|internal| (name, internal))
+                }) {
+                    let value_interface = decl
+                        .attributes
+                        .iter()
+                        .any(|a| a.starts_with("__tuzo_value_receiver="));
+                    if *is_category || (!*is_implementation && !value_interface) {
+                        self.has_error = true;
+                        self.err_msg = format!(
+                            "{}:{}: object interface '{name}' conflicts with its value interface",
+                            decl.line, decl.col
+                        );
+                    }
+                    decl.attributes
+                        .push(format!("__tuzo_value_interface_name={name}"));
+                    decl.name = Some(internal.clone());
+                    *cls_sym = Some(internal.clone());
+                }
+                decl.attributes
+                    .retain(|a| !a.starts_with("__tuzo_value_receiver="));
+                methods.retain_mut(|method| {
+                    let AstDeclData::Method {
+                        is_class_method,
+                        return_type,
+                        params,
+                        body,
+                        has_variadic,
+                        throws,
+                        async_marker,
+                        ..
+                    } = &mut method.data
+                    else {
+                        return true;
+                    };
+                    let readonly = method
+                        .attributes
+                        .iter()
+                        .any(|a| a == "__tuzo_receiver_const");
+                    if readonly && (receiver.is_none() || *is_class_method) {
+                        self.has_error = true;
+                        self.err_msg = format!(
+                            "{}:{}: receiver 'const' requires a value instance method",
+                            method.line, method.col
+                        );
+                    }
+                    let Some(tag) = receiver.filter(|_| !*is_class_method) else {
+                        return true;
+                    };
+                    let Some(selector) = method.name.as_deref() else {
+                        return false;
+                    };
+                    if *is_category
+                        || *async_marker
+                        || *has_variadic
+                        || throws.is_some()
+                        || method
+                            .attributes
+                            .iter()
+                            .any(|a| a != "__tuzo_receiver_const")
+                    {
+                        self.has_error = true;
+                        self.err_msg = format!(
+                            "{}:{}: unsupported modifier on value method '{selector}'",
+                            method.line, method.col
+                        );
+                        return false;
+                    }
+                    let mut ty = CstType::new(TypePrim::Named);
+                    ty.name = Some(tag.clone());
+                    ty.tag = TagKind::Struct;
+                    ty.is_struct = true;
+                    ty.is_const = readonly;
+                    let mut pointer = CstType::new(TypePrim::Named);
+                    pointer.is_pointer = true;
+                    pointer.subtype = Some(Box::new(ty));
+                    let self_param = CstParam {
+                        par_type: Some(Box::new(pointer)),
+                        name: Some("self".into()),
+                        external_name: None,
+                        is_register: false,
+                        attributes: Vec::new(),
+                        std_attributes: Vec::new(),
+                        next: params.take(),
+                    };
+                    let symbol = format!(
+                        "__tuzo_value_{}_{}",
+                        tag.bytes().map(|b| format!("{b:02x}")).collect::<String>(),
+                        selector
+                            .bytes()
+                            .map(|b| format!("{b:02x}"))
+                            .collect::<String>()
+                    );
+                    // Synthetic function retains the originating method's extent.
+                    functions.push(AstDecl {
+                        kind: AstDeclKind::Function,
+                        name: Some(symbol),
+                        data: AstDeclData::Function {
+                            func_sym: None,
+                            return_type: return_type.take(),
+                            params: Some(Box::new(self_param)),
+                            param_array_bounds: Vec::new(),
+                            body: body.take(),
+                            has_variadic: false,
+                            is_static: false,
+                            is_inline: false,
+                            is_extern: false,
+                            name_line: method.line,
+                            name_col: method.col,
+                            throws: None,
+                            async_marker: false,
+                        },
+                        attributes: vec![format!("__tuzo_value_method={tag}|{selector}")],
+                        std_attributes: Vec::new(),
+                        ..method.clone()
+                    });
+                    false
+                });
+            }
+            lowered.push(decl);
+            lowered.extend(functions);
+        }
+        *decls = lowered;
+    }
+
     pub fn run(&mut self, unit: &TranslationUnit) -> i32 {
         // Step 1: @property elaboration on symbol table (like C's elaborator_run lines 1001-1008)
         if let Some(ref mut st) = self.symtab {
@@ -2924,10 +3238,13 @@ impl Elaborator {
         }
 
         // Step 2: CST → AST conversion with namespace flattening
+        self.same_name_value_interfaces.clear();
+        self.collect_same_name_value_interfaces(&unit.decls);
         let mut ast_decls = Vec::new();
         for decl in &unit.decls {
             self.flatten_decls(decl, &mut ast_decls);
         }
+        self.lower_value_methods(&mut ast_decls);
         let namespaces = std::mem::take(&mut self.namespaces);
         let usings = std::mem::take(&mut self.usings);
         self.result = Some(AstUnit {

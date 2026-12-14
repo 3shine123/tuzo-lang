@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title id="title">Tuzo crystal phase logo</title>
+  <defs>
+    <linearGradient id="left-crown" x1="30" y1="140" x2="121" y2="75" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#389CEC"/>
+      <stop offset="1" stop-color="#A8ECFF"/>
+    </linearGradient>
+    <linearGradient id="right-crown" x1="141" y1="107" x2="210" y2="57" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#47B8FA"/>
+      <stop offset="1" stop-color="#D0F5FF"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(0 3)">
+    <path fill="#154994" d="M26 133 70 87 128 72 119 108 138 121 112 161 108 193 64 184 26 155Z"/>
+    <path fill="url(#left-crown)" d="M26 133 70 87 128 72 84 120Z"/>
+    <path fill="#419CE5" d="M84 120 128 72 119 108 138 121 112 161Z"/>
+    <path fill="#236AC2" d="M26 133 84 120 112 161 64 184 26 155Z"/>
+    <path fill="#123D85" d="M64 184 112 161 108 193Z"/>
+    <path fill="#93E5FF" d="M70 87 128 72 84 120 116 79Z"/>
+    <path fill="#1958A8" d="M143 63 176 57 218 72 230 91 179 163 123 184 127 152 153 112 134 99Z"/>
+    <path fill="url(#right-crown)" d="M143 63 176 57 218 72 173 91 134 99Z"/>
+    <path fill="#63CFFF" d="M134 99 173 91 153 112Z"/>
+    <path fill="#318BD8" d="M153 112 173 91 218 72 230 91 176 120 127 152Z"/>
+    <path fill="#1D6ABD" d="M127 152 176 120 179 163 123 184Z"/>
+    <path fill="#15488E" d="M176 120 230 91 179 163Z"/>
+    <path fill="#ABEAFF" d="M173 91 218 72 230 91 216 77Z"/>
+  </g>
+</svg>

@@ -19,22 +19,22 @@
     size_t         _length;
     size_t         _capacity;
 }
-+ (NPData *)data;
-+ (NPData *)dataWithBytes:(const void *)bytes length:(size_t)length;
++ (NPData)data;
++ (NPData)dataWithBytes:(const void *)bytes length:(size_t)length;
 
 // 文件 I/O（对应 ObjC NSData 的同名方法）。读取失败返回 nil；
 // atomically=YES 先写临时文件再 rename，失败不留半成品。
-+ (NPData *)dataWithContentsOfFile:(NPString *)path;
-+ (NPData *)dataWithContentsOfFile:(NPString *)path error:(NPError **)outError;
-- (BOOL)writeToFile:(NPString *)path atomically:(BOOL)atomically;
++ (NPData)dataWithContentsOfFile:(NPString)path;
++ (NPData)dataWithContentsOfFile:(NPString)path error:(NPError *)outError;
+- (BOOL)writeToFile:(NPString)path atomically:(BOOL)atomically;
 
-- (NPData *)initWithBytes:(const void *)bytes length:(size_t)length;
+- (NPData)initWithBytes:(const void *)bytes length:(size_t)length;
 - (size_t)length;
 - (const unsigned char *)bytes;
 - (unsigned char)byteAtIndex:(size_t)index;      // 越界返回 0
-- (NPData *)subdataWithRange:(NPRange)range;     // 越界返回 nil
+- (NPData)subdataWithRange:(NPRange)range;     // 越界返回 nil
 - (BOOL)isEqual:(id)object;                      // 按字节内容判等
-- (NPString *)description;                       // 长度 + 前 8 字节十六进制
+- (NPString)description;                       // 长度 + 前 8 字节十六进制
 @end
 
 #endif

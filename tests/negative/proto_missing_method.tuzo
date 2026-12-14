@@ -13,6 +13,6 @@
 @end
 
 int main() {
-    Circle *c = [[Circle alloc] init];
+    Circle c = [[Circle alloc] init];
     return 0;
 }

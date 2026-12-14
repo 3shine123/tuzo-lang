@@ -21,7 +21,7 @@
 @end
 
 int main() {
-    Bumper *b = [[Bumper alloc] init];
+    Bumper b = [[Bumper alloc] init];
     int on = 1;
     int off = 0;
 

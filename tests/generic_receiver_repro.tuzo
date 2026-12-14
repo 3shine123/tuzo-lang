@@ -24,7 +24,7 @@
 
 int main() {
     @autoreleasepool {
-        VectorBuffer<int*> *buf = [[VectorBuffer<int*> alloc] init];
+        VectorBuffer<int*> buf = [[VectorBuffer<int*> alloc] init];
         printf("count=%d\n", [buf count]);
     }
     return 0;

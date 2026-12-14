@@ -12,10 +12,10 @@
 
 static int callbackResult;
 
-static void registerSelfRemovingObserver(NPNotificationCenter *center, NPObject *token) {
+static void registerSelfRemovingObserver(NPNotificationCenter center, NPObject token) {
     int value = 42;
     [center addObserver:token forName:NULL object:NULL
-         usingBlock:^(NPNotification *note) {
+         usingBlock:^(NPNotification note) {
             [center removeObserver:token];
             callbackResult = value;
         }];
@@ -23,28 +23,28 @@ static void registerSelfRemovingObserver(NPNotificationCenter *center, NPObject 
 
 int main(void) {
     // NPNotificationCenter: 精确匹配 + 通配观察者，注销后计数减一。
-    NPNotificationCenter *nc = [NPNotificationCenter defaultCenter];
-    NPObject *token = [[NPObject alloc] init];
+    NPNotificationCenter nc = [NPNotificationCenter defaultCenter];
+    NPObject token = [[NPObject alloc] init];
     [nc addObserver:token forName:[NPString stringWithUTF8String:"evt"] object:NULL
-         usingBlock:^(NPNotification *note) {
+         usingBlock:^(NPNotification note) {
             id payload = [note object];
-            printf("got=%s ", [(NPString *)payload UTF8String]);
+            printf("got=%s ", [(NPString)payload UTF8String]);
         }];
     [nc addObserver:NULL forName:NULL object:NULL
-         usingBlock:^(NPNotification *note) {
+         usingBlock:^(NPNotification note) {
             printf("wildcard ");
         }];
     printf("notify=n=%zu ", [nc observerCount]);
     [nc postNotificationName:[NPString stringWithUTF8String:"evt"] object:@"hello"];
     [nc removeObserver:token];
     printf("n=%zu\n", [nc observerCount]);
-    NPNotificationCenter *isolated = [[NPNotificationCenter alloc] init];
+    NPNotificationCenter isolated = [[NPNotificationCenter alloc] init];
     registerSelfRemovingObserver(isolated, token);
     [isolated postNotificationName:@"evt" object:NULL];
     if (callbackResult != 42 || [isolated observerCount] != 0) return 1;
 
     // NPCountedSet: 重复 add 累加计数，值语义成员，移除递减。
-    NPCountedSet *cs = [NPCountedSet countedSet];
+    NPCountedSet cs = [NPCountedSet countedSet];
     [cs addObject:@"a"];
     [cs addObject:@"a"];
     [cs addObject:@"a"];
@@ -58,17 +58,17 @@ int main(void) {
     printf("gone=%d count=%zu\n", gone, [cs count]);
 
     // NPCache: 容量 2，命中提升 LRU，插入淘汰最旧（k2）。
-    NPCache *cache = [NPCache cache];
+    NPCache cache = [NPCache cache];
     [cache setCountLimit:2];
     [cache setObject:@"v1" forKey:@"k1"];
     [cache setObject:@"v2" forKey:@"k2"];
-    NPString *hit = [cache objectForKey:@"k1"];   // k1 → 最近使用
+    NPString hit = [cache objectForKey:@"k1"];   // k1 → 最近使用
     [cache setObject:@"v3" forKey:@"k3"];         // 淘汰 k2
     BOOL k2 = [cache objectForKey:@"k2"] != NULL;
     printf("cache=k1=%s k2=%d k3=%s count=%zu\n",
-           [(NPString *)[cache objectForKey:@"k1"] UTF8String],
+           [(NPString)[cache objectForKey:@"k1"] UTF8String],
            k2,
-           [(NPString *)[cache objectForKey:@"k3"] UTF8String],
+           [(NPString)[cache objectForKey:@"k3"] UTF8String],
            [cache count]);
     return 0;
 }

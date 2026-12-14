@@ -25,7 +25,7 @@
 
 /* 形状检查：`<UUID 大写>-<pid>-<16 位十六进制>`。
  * 前 36 位是 8-4-4-4-12 的大写十六进制 UUID，然后 '-'、pid、'-'、16 位大写十六进制。 */
-static int unique_shape_ok(NPString *s) {
+static int unique_shape_ok(NPString s) {
     const char *p = s ? [s UTF8String] : NULL;
     if (!p) return 0;
     size_t n = strlen(p);
@@ -57,19 +57,19 @@ static int has_prefix(const char *s, const char *prefix) {
 }
 
 int main(void) {
-    NPProcessInfo *pi = [NPProcessInfo processInfo];
+    NPProcessInfo pi = [NPProcessInfo processInfo];
 
     /* A1：environment 是字典、含 PATH、条数 > 0 */
-    NPDictionary *env = [pi environment];
-    NPString *path = [env objectForKey:@"PATH"];
+    NPDictionary env = [pi environment];
+    NPString path = [env objectForKey:@"PATH"];
     printf("A1 isdict=%d hasPATH=%d nonempty=%d\n",
            [env isKindOfClass:[NPDictionary class]] ? 1 : 0,
            path != NULL ? 1 : 0,
            [env count] > 0 ? 1 : 0);
 
     /* A2/A3：形状 + 唯一性 */
-    NPString *g1 = [pi globallyUniqueString];
-    NPString *g2 = [pi globallyUniqueString];
+    NPString g1 = [pi globallyUniqueString];
+    NPString g2 = [pi globallyUniqueString];
     printf("A2 shape=%d\n", unique_shape_ok(g1));
     printf("A3 distinct=%d\n", [g1 isEqualToString:g2] == 0 ? 1 : 0);
 
@@ -90,16 +90,16 @@ int main(void) {
            [pi isOperatingSystemAtLeastVersion:huge] ? 1 : 0);
 
     /* A6：版本串前缀 */
-    NPString *vs = [pi operatingSystemVersionString];
+    NPString vs = [pi operatingSystemVersionString];
     printf("A6 prefix=%d\n", has_prefix([vs UTF8String], "Version "));
 
     /* A7：arguments。只输出判据 —— [0] 是本次运行的程序路径（临时目录，随机器变），
        打进 .out 会让期望输出不可复现。四个判据里 matchesRuntime 把 Foundation 层
        与运行期钩子绑在一起（两边条数必须一致）。 */
-    NPArray *args = [pi arguments];
+    NPArray args = [pi arguments];
     size_t argc = [args count];
     id first = [args firstObject];
-    const char *p0 = first ? [(NPString *)first UTF8String] : NULL;
+    const char *p0 = first ? [(NPString)first UTF8String] : NULL;
     int allstr = 1;
     size_t ai;
     for (ai = 0; ai < argc; ai++) {

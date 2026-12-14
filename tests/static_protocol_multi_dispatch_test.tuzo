@@ -135,8 +135,8 @@ int main(int argc, const char* argv[])
         // 测试点 1：协议限定指针的静态多态转换
         printf("--- 1. 验证单协议限定指针 id<DataSerializable> 的静态派发 ---\n");
         
-        HeavyRobot* robot = [[HeavyRobot alloc] initWithId:101 payload:500];
-        AISecurityGateway* gateway = [[AISecurityGateway alloc] initWithName:"Quantum_Gate_Alpha" rules:45];
+        HeavyRobot robot = [[HeavyRobot alloc] initWithId:101 payload:500];
+        AISecurityGateway gateway = [[AISecurityGateway alloc] initWithName:"Quantum_Gate_Alpha" rules:45];
 
         // 静态强转为遵守 DataSerializable 协议的抽象类型
         id<DataSerializable> serializableA = (id<DataSerializable>)robot;

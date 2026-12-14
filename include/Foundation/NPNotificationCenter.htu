@@ -18,29 +18,29 @@
 // 注册时 name/object 任一为 nil 视为通配该维。
 @interface NPNotificationCenter : NPObject {
 @public
-    NPObject **_observers;        // 观察者（仅身份标记，可为任意对象或 NULL）
-    NPString **_names;            // 注册名；NULL = 通配
-    NPObject **_objects;          // 过滤对象；NULL = 通配
+    NPObject *_observers;        // 观察者（仅身份标记，可为任意对象或 NULL）
+    NPString *_names;            // 注册名；NULL = 通配
+    NPObject *_objects;          // 过滤对象；NULL = 通配
     void **_blocks;               // Owned copies of void (^)(NPNotification *)
     size_t _count;
     size_t _capacity;
 }
-+ (NPNotificationCenter *)defaultCenter;   // 共享单例
++ (NPNotificationCenter)defaultCenter;   // 共享单例
 // 注册：block 为 nil 则忽略。object 传 NULL 表示不按对象过滤。
 //
 // 块收的是 **NPNotification \***（对应 ObjC 的
 // `addObserverForName:object:queue:usingBlock:`，那里的块同样收
 // NSNotification），因此 name/object/userInfo 都从通知对象上取。
-- (void)addObserver:(id)observer forName:(NPString *)name object:(id)object
-              usingBlock:(void (^)(NPNotification *notification))block;
+- (void)addObserver:(id)observer forName:(NPString)name object:(id)object
+              usingBlock:(void (^)(NPNotification notification))block;
 // Removes the first matching observer. A null name matches any name.
 - (void)removeObserver:(id)observer;
-- (void)removeObserver:(id)observer forName:(NPString *)name;
+- (void)removeObserver:(id)observer forName:(NPString)name;
 // 发布：同步逐个调用匹配的块；name 不可为 nil（ObjC 同规则）。
-- (void)postNotificationName:(NPString *)name object:(id)object;
-- (void)postNotificationName:(NPString *)name object:(id)object userInfo:(NPDictionary *)userInfo;
+- (void)postNotificationName:(NPString)name object:(id)object;
+- (void)postNotificationName:(NPString)name object:(id)object userInfo:(NPDictionary)userInfo;
 // 直接投递一个已构造的通知（ObjC 的 `-postNotification:`）。
-- (void)postNotification:(NPNotification *)notification;
+- (void)postNotification:(NPNotification)notification;
 - (size_t)observerCount;
 @end
 

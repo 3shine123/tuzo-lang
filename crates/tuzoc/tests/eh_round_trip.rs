@@ -29,7 +29,7 @@ const PROBE: &str = r#"#include <stdio.h>
 int main(void) {
     @try {
         @throw [[EhSub alloc] init];
-    } @catch (EhBase *e) {
+    } @catch (EhBase e) {
         printf("caught base: %s\n", "ok");
     } @finally {
         printf("finally\n");
@@ -41,6 +41,7 @@ int main(void) {
 
 fn tuzoc(args: &[&str]) {
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(args)
         .output()
         .expect("tuzoc binary runs");

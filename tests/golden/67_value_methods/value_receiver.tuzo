@@ -1,0 +1,59 @@
+#import <Foundation/Foundation.htu>
+
+enum { EVENT_RING_CAPACITY = 4 };
+
+struct EventRing {
+    unsigned slots[EVENT_RING_CAPACITY];
+    unsigned head;
+    unsigned count;
+};
+
+@implementation EventRing for EventRing
++ (EventRing)emptyRing {
+    EventRing ring = {0};
+    return ring;
+}
+
+- (unsigned)size const {
+    return self-> count;
+}
+
+- (bool)pushEvent:(unsigned)event {
+    if (self-> count == EVENT_RING_CAPACITY) {
+        return false;
+    }
+    unsigned tail = (self->head + self-> count) % EVENT_RING_CAPACITY;
+    self->slots[tail] = event;
+    ++self-> count;
+    return true;
+}
+
+- (bool)popEvent:(unsigned *)event {
+    if (self-> count == 0) {
+        return false;
+    }
+    *event = self->slots[self->head];
+    self-> head = (self->head + 1) % EVENT_RING_CAPACITY;
+    --self-> count;
+    return true;
+}
+@end
+
+int main(void) {
+    EventRing ring = [EventRing emptyRing];
+    if (![ring pushEvent:42]) {
+        return 1;
+    }
+    const EventRing snapshot =  ring;
+    if (![ring pushEvent:99]) {
+        return 2;
+    }
+    NPPrintln(@"ring size: %u", [ring size]);
+    NPPrintln(@"snapshot size: %u", [snapshot size]);
+
+    unsigned event = 0;
+    while ([ring popEvent:&event]) {
+        NPPrintln(@"event: %u", event);
+    }
+    return 0;
+}

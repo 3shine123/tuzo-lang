@@ -1,0 +1,50 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef unsigned long long U64;
+
+struct Scorer {
+    U64 state;
+};
+
+@implementation Scorer for Scorer
+- (unsigned)nextScore {
+    U64 state =  self->state;
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    self->state =  state;
+    return (unsigned)((state ^ (state >> 23)) & 65535);
+}
+@end
+
+static U64 digest(Scorer scorer) {
+    unsigned counts[32768] = {0};
+    for (auto i in 0..<20000) {
+        unsigned score =  [scorer nextScore];
+        if (score >= 32768) ++counts[score - 32768];
+    }
+    U64 hash = 14695981039346656037ULL;
+    for (auto i in 0..<32768) {
+        for (auto j in 0..<counts[i]) {
+            hash = (hash ^ (U64)(i + 32768)) * 1099511628211ULL;
+        }
+    }
+    return hash;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 3) return 2;
+    char *end = 0;
+    U64 seed =  strtoull(argv[1], &end, 10);
+    if (seed== 0 || *end) return 2;
+    int batches = atoi(argv[2]);
+    if (batches != 1 && batches != 40) return 2;
+    U64 total = 0;
+    for (auto i in 0..<batches) {
+        Scorer scorer =  {seed + (U64)i};
+        total = total * 33 + digest(scorer);
+    }
+    printf("%llu\n", total);
+    return 0;
+}

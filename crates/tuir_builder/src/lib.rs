@@ -241,11 +241,14 @@ pub fn build_module_and_header_report(
         pending_global_inits: Vec::new(),
         local_constants: HashMap::new(),
         volatile_locals: HashSet::new(),
+        volatile_bitfields: HashMap::new(),
+        volatile_bitfield_results: HashMap::new(),
         volatile_pointee_slots: HashSet::new(),
         variable_arrays: HashMap::new(),
         variable_rows: HashMap::new(),
         local_constexpr_aggregates: HashMap::new(),
         static_local_seq: 0,
+        static_initializer_locals: HashMap::new(),
         local_arc: options.local_arc,
         noarc_region: false,
         emit_c: options.emit_c,
@@ -442,11 +445,7 @@ pub fn build_module_and_header_report(
                         // site reports them (C5a lazy rule).
                         let declared_at = builder.site_label(decl.line, decl.col, true);
                         let capability =
-                            if name == "atomic_flag" && declared_at.contains("/stdatomic.h:") {
-                                Some("atomic_flag".to_owned())
-                            } else {
-                                typedef_capability(ty, &decl.attributes, &decl.std_attributes)
-                            };
+                            typedef_capability(ty, &decl.attributes, &decl.std_attributes);
                         if let Some(capability) = capability {
                             builder.capability_typedefs.entry(name.clone()).or_insert(
                                 CapabilityDecl {
@@ -727,7 +726,8 @@ pub fn build_module_and_header_report(
     for has_body in [true, false] {
         if has_body {
             for decl in &external_header_definitions {
-                builder.with_header_definition(decl, |builder| builder.declare_function(decl, None));
+                builder
+                    .with_header_definition(decl, |builder| builder.declare_function(decl, None));
             }
         }
         for (index, &decl) in unit_function_decls.iter().enumerate() {
@@ -1003,6 +1003,8 @@ struct Builder<'a> {
     pending_global_inits: Vec<PendingGlobalInit>,
     local_constants: HashMap<tuir::ValueId, ConstantValue>,
     volatile_locals: HashSet<tuir::ValueId>,
+    volatile_bitfields: HashMap<tuir::ValueId, (usize, u32)>,
+    volatile_bitfield_results: HashMap<tuir::ValueId, (usize, u32, bool)>,
     volatile_pointee_slots: HashSet<tuir::ValueId>,
     variable_arrays: HashMap<tuir::ValueId, VariableArrayObject>,
     variable_rows: HashMap<usize, (usize, Operand)>,
@@ -1010,6 +1012,7 @@ struct Builder<'a> {
     /// Per-function counter in the `__tuzo.static.<fn>.<seq>.<name>` symbol
     /// of a `static` local.
     static_local_seq: usize,
+    static_initializer_locals: HashMap<String, Option<usize>>,
     local_arc: bool,
     noarc_region: bool,
     emit_c: bool,
@@ -1803,6 +1806,7 @@ struct EnumInfo {
 struct LocalEnumScope {
     constants: HashMap<String, EnumConstant>,
     tags: HashMap<String, EnumInfo>,
+    record_tags: HashMap<String, (String, bool)>,
 }
 
 fn collect_enums(decls: &[AstDecl]) -> HashMap<String, EnumInfo> {
@@ -2801,7 +2805,8 @@ impl Builder<'_> {
 
     fn register_lifecycle(&mut self, id: usize, priorities: [Option<u32>; 2]) {
         for (entries, priority) in [&mut self.module.constructors, &mut self.module.destructors]
-            .into_iter().zip(priorities)
+            .into_iter()
+            .zip(priorities)
         {
             if let Some(priority) = priority {
                 if let Some(entry) = entries.iter_mut().find(|entry| entry.0 == id) {
@@ -2849,7 +2854,9 @@ impl Builder<'_> {
             let attribute = attribute.trim();
             let (name, argument) = attribute
                 .split_once('(')
-                .map_or((attribute, None), |(name, rest)| (name.trim_end(), Some(rest)));
+                .map_or((attribute, None), |(name, rest)| {
+                    (name.trim_end(), Some(rest))
+                });
             let slot = match name.trim_matches('_') {
                 "constructor" => 0,
                 "destructor" => 1,
@@ -2863,19 +2870,24 @@ impl Builder<'_> {
                         return Some(65535);
                     }
                     let type_names = self.typedefs.keys().cloned().collect::<Vec<_>>();
-                    let mut parser = parser::Parser::with_c_type_names(argument, &type_names, false);
+                    let mut parser =
+                        parser::Parser::with_c_type_names(argument, &type_names, false);
                     parser.set_c23_mode(self.c23);
-                    parser.parse_standalone_constant_expression()
+                    parser
+                        .parse_standalone_constant_expression()
                         .and_then(|expr| elaborator::Elaborator::new(None).convert_expr(&expr))
                         .and_then(|mut expr| {
                             expr.line = decl.line;
                             expr.col = decl.col;
                             let value = self.constant_int(&expr)?;
-                            let ty = self.constant_operand_type(&expr, globals::ConstantScope {
-                                names: &HashMap::new(),
-                                locals: &HashMap::new(),
-                                initializing: None,
-                            })?;
+                            let ty = self.constant_operand_type(
+                                &expr,
+                                globals::ConstantScope {
+                                    names: &HashMap::new(),
+                                    locals: &HashMap::new(),
+                                    initializing: None,
+                                },
+                            )?;
                             if value < 0 && matches!(self.module.types[ty], Type::CInt) {
                                 Some(value as u32)
                             } else {
@@ -2919,7 +2931,12 @@ impl Builder<'_> {
                 self.error(decl.line, decl.col, message);
                 return;
             }
-            attributes.retain(|attribute| !matches!(attribute_name(attribute).as_str(), "constructor" | "destructor"));
+            attributes.retain(|attribute| {
+                !matches!(
+                    attribute_name(attribute).as_str(),
+                    "constructor" | "destructor"
+                )
+            });
         }
         if self.emit_c
             && source_name.contains("::")
@@ -2943,11 +2960,7 @@ impl Builder<'_> {
                     continue;
                 };
                 if !self.is_object_pointer(result) {
-                    self.error(
-                        decl.line,
-                        decl.col,
-                        cst::i18n::tuir_arc_return_type(),
-                    );
+                    self.error(decl.line, decl.col, cst::i18n::tuir_arc_return_type());
                     return;
                 }
                 let Some(merged) = result_ownership.merge(next) else {
@@ -2962,7 +2975,11 @@ impl Builder<'_> {
             }
             attributes.retain(|attr| result_ownership_attribute(attr).is_none());
         }
-        if *is_static && body.is_none() && self.function_index(source_name).is_none() && !register_lifecycle {
+        if *is_static
+            && body.is_none()
+            && self.function_index(source_name).is_none()
+            && !register_lifecycle
+        {
             if result_ownership != ResultOwnership::Unspecified {
                 self.error(
                     decl.line,
@@ -2973,11 +2990,7 @@ impl Builder<'_> {
             return;
         }
         if (throws.is_some() && !self.checked_eh) || (self.emit_c && *async_marker) {
-            self.error(
-                decl.line,
-                decl.col,
-                cst::i18n::tuir_function_effects(),
-            );
+            self.error(decl.line, decl.col, cst::i18n::tuir_function_effects());
             return;
         }
         // C5a: an attribute that changes layout/linkage (or an asm label) is a
@@ -3002,11 +3015,7 @@ impl Builder<'_> {
         let mut parameter = params.as_deref();
         while let Some(param) = parameter {
             if !param.attributes.is_empty() || !param.std_attributes.is_empty() {
-                self.error(
-                    decl.line,
-                    decl.col,
-                    cst::i18n::tuir_parameter_attributes(),
-                );
+                self.error(decl.line, decl.col, cst::i18n::tuir_parameter_attributes());
                 return;
             }
             parameter = param.next.as_deref();
@@ -3071,8 +3080,15 @@ impl Builder<'_> {
                 if body.is_some() {
                     existing.external = None;
                 }
-                let registered = self.module.constructors.iter().chain(&self.module.destructors).any(|&(id, _)| id == index);
-                if (register_lifecycle && existing.linkage == tuir::Linkage::Weak) || (registered && weak) {
+                let registered = self
+                    .module
+                    .constructors
+                    .iter()
+                    .chain(&self.module.destructors)
+                    .any(|&(id, _)| id == index);
+                if (register_lifecycle && existing.linkage == tuir::Linkage::Weak)
+                    || (registered && weak)
+                {
                     self.error(decl.line, decl.col, cst::i18n::tuir_constructor_weak());
                     return;
                 }
@@ -3168,6 +3184,9 @@ impl Builder<'_> {
                 },
                 origin: Some(self.node_origin(decl.line, decl.col, decl.end_line, decl.end_col)),
             });
+            if !self.emit_c && self.type_points_to_volatile(ty) {
+                self.volatile_pointee_slots.insert(value_id);
+            }
             parameter_values.push(value_id);
         }
 
@@ -3201,7 +3220,8 @@ impl Builder<'_> {
         self.switch_labels.clear();
         let mut bounds = param_array_bounds.iter().peekable();
         for (index, (declared_type, name)) in params.iter().enumerate() {
-            let mut value = Operand::Value(function.params[index]);
+            let parameter = function.params[index];
+            let mut value = Operand::Value(parameter);
             let mut ty = function.signature.params[index];
             let Some(declared_type) = self.param_type_id(declared_type, decl.line, decl.col) else {
                 return;
@@ -3290,6 +3310,9 @@ impl Builder<'_> {
                         },
                         origin: origin.clone(),
                     });
+                    if self.volatile_pointee_slots.contains(&parameter) {
+                        self.volatile_pointee_slots.insert(slot);
+                    }
                     let address = Operand::Value(slot);
                     function.blocks[block]
                         .instructions
@@ -3662,10 +3685,98 @@ impl Builder<'_> {
                 }
             }
         }
+        if !self.emit_c {
+            if let AstDeclData::Aggregate {
+                fields,
+                is_union,
+                is_forward,
+            } = &decl.data
+            {
+                let Some(name) = decl.name.as_ref() else {
+                    self.error(
+                        decl.line,
+                        decl.col,
+                        "block-scope record declaration requires a tag",
+                    );
+                    return false;
+                };
+                // Clang SemaDecl.cpp, Sema::ActOnTag: definitions and standalone forward declarations bind in the current scope.
+                let scope = self
+                    .local_enum_scopes
+                    .last_mut()
+                    .expect("local declaration scope");
+                if scope.tags.contains_key(name) {
+                    self.error(
+                        decl.line,
+                        decl.col,
+                        format!("record tag `{name}` redeclared with a different kind"),
+                    );
+                    return false;
+                }
+                let (canonical, declared_union) = scope
+                    .record_tags
+                    .entry(name.clone())
+                    .or_insert_with(|| {
+                        (
+                            format!("__tuzo.local.record.{}.{}", self.structs.len(), name),
+                            *is_union,
+                        )
+                    })
+                    .clone();
+                if declared_union != *is_union {
+                    self.error(
+                        decl.line,
+                        decl.col,
+                        format!("record tag `{name}` redeclared with a different kind"),
+                    );
+                    return false;
+                }
+                if *is_forward {
+                    self.structs
+                        .entry(canonical)
+                        .or_insert(StructDef::Incomplete);
+                    return true;
+                }
+                if matches!(self.structs.get(&canonical), Some(StructDef::Fields(_))) {
+                    self.error(
+                        decl.line,
+                        decl.col,
+                        format!("redefinition of record tag `{name}`"),
+                    );
+                    return false;
+                }
+                let info = match collect_record(decl, fields, *is_union, false, &mut self.structs) {
+                    Ok(info) => info,
+                    Err(reason) => {
+                        self.error(decl.line, decl.col, reason);
+                        return false;
+                    }
+                };
+                self.structs.insert(canonical, StructDef::Fields(info));
+                return self
+                    .struct_type_id(name, decl.line, decl.col, false)
+                    .is_some();
+            }
+        }
         if let AstDeclData::Enum {
             members, values, ..
         } = &decl.data
         {
+            if !self.emit_c
+                && decl.name.as_ref().is_some_and(|name| {
+                    self.local_enum_scopes
+                        .last()
+                        .is_some_and(|scope| scope.record_tags.contains_key(name))
+                })
+            {
+                let name = decl.name.as_deref().unwrap();
+                self.error(
+                    decl.line,
+                    decl.col,
+                    format!("enum tag `{name}` redeclared with a different kind"),
+                );
+                return false;
+            }
             if self.c23
                 && !self.emit_c
                 && values
@@ -4016,8 +4127,7 @@ impl Builder<'_> {
                     || ty_ast.is_atomic
                     || ty_ast.is_atomic_type
                     || self.emit_c
-                    || self.uses_checked_eh_runtime
-                    || function.name.starts_with("tuzo_async_state_")
+                    || self.vla_lifetime_unsupported(function)
                     || matches!(
                         decl.data,
                         AstDeclData::Variable {
@@ -4305,8 +4415,12 @@ impl Builder<'_> {
                 );
                 return false;
             }
-            if self.uses_checked_eh_runtime || function.name.starts_with("tuzo_async_state_") {
-                self.error(decl.line, decl.col, "variable-length arrays are outside the TUIR checked exception and async slices");
+            if self.vla_lifetime_unsupported(function) {
+                self.error(
+                    decl.line,
+                    decl.col,
+                    "variable-length arrays are outside the TUIR async slice",
+                );
                 return false;
             }
             let origin = Self::array_decl_origin(decl, name);
@@ -4516,7 +4630,11 @@ impl Builder<'_> {
             requested = requested.max(value as u64);
         }
         if is_alignas && requested != 0 && requested < natural {
-            self.error(decl.line, decl.col, cst::i18n::tuir_minimum_alignment(natural));
+            self.error(
+                decl.line,
+                decl.col,
+                cst::i18n::tuir_minimum_alignment(natural),
+            );
             return None;
         }
         Some((requested > natural).then_some(requested))
@@ -4648,7 +4766,31 @@ impl Builder<'_> {
         ) else {
             return false;
         };
-        let Some(address) = self.build_static_local(
+        let initializer_locals = locals
+            .iter()
+            .map(|(name, (address, _))| {
+                let global = match address {
+                    Operand::Value(id) => match self.module.values[*id].kind {
+                        ValueKind::Instruction {
+                            function: owner,
+                            block,
+                            index,
+                        } if owner == function_id => {
+                            match function.blocks[block].instructions[index] {
+                                Instruction::GlobalAddress { global, .. } => Some(global),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                (name.clone(), global)
+            })
+            .chain(names.keys().map(|name| (name.clone(), None)))
+            .collect();
+        let previous = std::mem::replace(&mut self.static_initializer_locals, initializer_locals);
+        let address = self.build_static_local(
             function_id,
             function,
             decl,
@@ -4658,7 +4800,9 @@ impl Builder<'_> {
             thread_local,
             constexpr_items,
             align,
-        ) else {
+        );
+        self.static_initializer_locals = previous;
+        let Some(address) = address else {
             return false;
         };
         if let (Some(items), Operand::Value(id)) = (aggregate, &address) {
@@ -4747,11 +4891,12 @@ impl Builder<'_> {
         let (fixed, bounds) = self.resolve_array_bounds(ty, scope, ArrayBounds::Local)?;
         let ty = fixed.as_ref().unwrap_or(ty);
         let id = if !bounds.is_empty() || self.array_has_vla_element(ty) {
-            if self.emit_c
-                || self.uses_checked_eh_runtime
-                || function.name.starts_with("tuzo_async_state_")
-            {
-                self.error(decl.line, decl.col, "variable-length array typedefs require a synchronous TUIR LLVM function without checked exception effects");
+            if self.emit_c || self.vla_lifetime_unsupported(function) {
+                self.error(
+                    decl.line,
+                    decl.col,
+                    "variable-length array typedefs require a synchronous TUIR LLVM function",
+                );
                 return None;
             }
             let origin = Self::array_decl_origin(decl, name);
@@ -4818,7 +4963,11 @@ impl Builder<'_> {
                         return None;
                     };
                     if length <= 0 {
-                        self.error(bound.line, bound.col, cst::i18n::tuir_positive_array_length());
+                        self.error(
+                            bound.line,
+                            bound.col,
+                            cst::i18n::tuir_positive_array_length(),
+                        );
                         return None;
                     }
                     lengths.push((index, length));
@@ -4886,6 +5035,14 @@ impl Builder<'_> {
         let outer = dimensions.pop()?;
         let mut current = ty;
         while current.is_array {
+            if current.is_fn_ptr {
+                self.error(
+                    origin.line,
+                    origin.col,
+                    "variable-length arrays of function pointers are outside the TUIR slice",
+                );
+                return None;
+            }
             if current.is_volatile || current.is_atomic || current.is_atomic_type {
                 self.error(
                     origin.line,
@@ -5097,22 +5254,14 @@ impl Builder<'_> {
         resolved_type: Option<usize>,
     ) -> bool {
         let block_id = self.current_block;
-        let volatile = !self.emit_c && self.type_is_volatile(ty_ast);
+        let volatile = !self.emit_c
+            && (self.type_is_volatile(ty_ast)
+                || (ty_ast.is_array && self.type_points_to_volatile(ty_ast)));
         let Some(ty) =
             resolved_type.or_else(|| self.object_type_id(ty_ast, init, decl.line, decl.col))
         else {
             return false;
         };
-        if matches!(self.module.types.get(ty), Some(Type::Array { .. }))
-            && self.array_element_ends_in_function(ty)
-        {
-            self.error(
-                decl.line,
-                decl.col,
-                "arrays of function pointers are outside the TUIR slice",
-            );
-            return false;
-        }
         let Some(
             Type::I32
             | Type::I8
@@ -5153,9 +5302,16 @@ impl Builder<'_> {
         if volatile
             && !self.supports_volatile_scalar(ty)
             && self.module.atomic_element(ty).is_none()
-            && !(self.is_struct_value(ty) && init.is_none())
+            && !matches!(
+                self.module.types[ty],
+                Type::Struct { .. } | Type::Array { .. }
+            )
         {
-            self.error(decl.line, decl.col, "volatile automatic storage requires a supported scalar or an uninitialized aggregate");
+            self.error(
+                decl.line,
+                decl.col,
+                "unsupported volatile automatic storage type",
+            );
             return false;
         }
         let scope = ConstantScope {
@@ -5740,9 +5896,9 @@ impl Builder<'_> {
                 };
                 if let Some(ty) = callee_ty {
                     return matches!(
-                    self.module.types.get(ty),
-                    Some(Type::Function(sig) | Type::Block(sig)) if sig.result == 0
-                );
+                        self.module.types.get(ty),
+                        Some(Type::Function(sig) | Type::Block(sig)) if sig.result == 0
+                    );
                 }
             }
             _ => {}
@@ -6326,7 +6482,11 @@ impl Builder<'_> {
                         .as_ref()
                         .map_or(0, |value| self.module.operand_type(value).unwrap());
                     if *ctx.inferred_result.get_or_insert(ty) != ty {
-                        self.error(stmt.line, stmt.col, cst::i18n::tuir_block_inconsistent_returns());
+                        self.error(
+                            stmt.line,
+                            stmt.col,
+                            cst::i18n::tuir_block_inconsistent_returns(),
+                        );
                         return false;
                     }
                     function.signature.result = ty;
@@ -6889,8 +7049,15 @@ impl Builder<'_> {
         for edge in edges {
             // Clang JumpDiagnostics.cpp:BuildScopeInformation permits exits but not entry.
             let label = &self.label_cleanup_states[&edge.target];
-            if !edge.statement_expression_path.starts_with(&label.statement_expression_path) {
-                self.error(edge.line, edge.col, format!("goto to `{}` enters a statement expression", edge.target));
+            if !edge
+                .statement_expression_path
+                .starts_with(&label.statement_expression_path)
+            {
+                self.error(
+                    edge.line,
+                    edge.col,
+                    format!("goto to `{}` enters a statement expression", edge.target),
+                );
                 return false;
             }
             let target_state = &label.active;
@@ -7508,6 +7675,70 @@ impl Builder<'_> {
         self.complex_value(function_id, function, component, real, imaginary, expr)
     }
 
+    fn compare_complex(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        lhs: Operand,
+        rhs: Operand,
+        equal: bool,
+        expr: &AstExpr,
+    ) -> Option<Operand> {
+        let component = |value: &Operand| {
+            let ty = self.module.operand_type(value)?;
+            match self.module.types[ty] {
+                Type::Complex(component) => Some(component),
+                ref kind if kind.is_float() => Some(ty),
+                _ => None,
+            }
+        };
+        let common = match (component(&lhs), component(&rhs)) {
+            (Some(left), Some(right)) => self.common_float_type(left, right)?,
+            (left, right) => left.or(right)?,
+        };
+        // Clang CGExprScalar.cpp, ScalarExprEmitter::EmitCompare: compare both components.
+        let (lhs_real, lhs_imaginary) =
+            self.complex_parts(function_id, function, lhs, common, expr)?;
+        let (rhs_real, rhs_imaginary) =
+            self.complex_parts(function_id, function, rhs, common, expr)?;
+        let (lhs_imaginary, rhs_imaginary) = match (lhs_imaginary, rhs_imaginary) {
+            (Some(left), Some(right)) => (left, right),
+            (left, right) => (
+                left.or(right)?,
+                self.emit_float_const(function_id, function, common, "0.0".into(), expr)?,
+            ),
+        };
+        let predicate = if equal {
+            FloatCmpOp::Eq
+        } else {
+            FloatCmpOp::Ne
+        };
+        let real = self.emit_float_cmp(
+            function_id,
+            function,
+            predicate,
+            lhs_real,
+            rhs_real,
+            common,
+            expr,
+        )?;
+        let imaginary = self.emit_float_cmp(
+            function_id,
+            function,
+            predicate,
+            lhs_imaginary,
+            rhs_imaginary,
+            common,
+            expr,
+        )?;
+        let int = self.intern_type(Type::CInt);
+        let real = self.convert(function_id, function, real, int, expr)?;
+        let imaginary = self.convert(function_id, function, imaginary, int, expr)?;
+        let op = if equal { IntBinOp::And } else { IntBinOp::Or };
+        let result = self.emit_int_bin(function_id, function, op, real, imaginary, int, expr)?;
+        self.to_bool(function_id, function, result, expr)
+    }
+
     fn complex_parts(
         &mut self,
         function_id: usize,
@@ -7652,6 +7883,18 @@ impl Builder<'_> {
             }
             if self.is_object_pointer(source) && self.is_object_pointer(target) {
                 return self.emit_ptr_cast(function_id, function, value, target, expr);
+            }
+            if self.is_object_pointer(source) && self.is_object_pointer(to) {
+                self.error(expr.line, expr.col, "expected a pointer to an object reference slot; use '&' to take the address of a reference");
+                return None;
+            }
+            if self.is_object_pointer(from) && self.is_object_pointer(target) {
+                self.error(
+                    expr.line,
+                    expr.col,
+                    "expected an object reference; dereference the slot pointer with '*'",
+                );
+                return None;
             }
             let runtime_tag = |id, tag: &str| match self.module.types.get(id) {
                 Some(
@@ -8442,8 +8685,14 @@ impl Builder<'_> {
             && if through_pointer {
                 self.pointee_is_volatile(obj)
                     || matches!(&without_parens(obj).data,
-                AstExprData::VarRef { name, .. } if matches!(locals.get(name),
-                    Some((Operand::Value(id), _)) if self.volatile_pointee_slots.contains(id)))
+                        AstExprData::Unary { op: 4, operand, .. }
+                            if self.is_volatile_access(&base, operand))
+                    || matches!(&without_parens(obj).data,
+                    AstExprData::VarRef { name, .. } if match locals.get(name) {
+                        Some((Operand::Value(id), _)) => self.volatile_pointee_slots.contains(id),
+                        Some(_) => false,
+                        None => names.get(name).is_some_and(|id| self.volatile_pointee_slots.contains(id)),
+                    })
             } else {
                 self.is_volatile_access(&base, obj)
             };
@@ -8470,6 +8719,17 @@ impl Builder<'_> {
                 );
                 return None;
             }
+            volatile |= self.field_is_volatile(*owner, *field_index);
+            if volatile && field.bit_width.is_some() {
+                return self.volatile_bitfield_target(
+                    function_id,
+                    function,
+                    expr,
+                    current,
+                    *owner,
+                    *field_index,
+                );
+            }
             let address = self.emit_field_address(
                 function_id,
                 function,
@@ -8478,21 +8738,8 @@ impl Builder<'_> {
                 field.ty,
                 expr,
             )?;
-            volatile |= !self.emit_c
-                && matches!(self.structs.get(&name), Some(StructDef::Fields(info))
-                if info.fields.get(*field_index).is_some_and(|decl| self.type_is_volatile(&decl.ty)));
             if volatile {
-                if field.bit_width.is_some() {
-                    self.error(
-                        expr.line,
-                        expr.col,
-                        "volatile bit-field access is outside the TUIR slice",
-                    );
-                    return None;
-                }
-                if let Operand::Value(id) = &address {
-                    self.volatile_locals.insert(*id);
-                }
+                self.mark_volatile_storage(&address);
             }
             if step + 1 != depth {
                 current = address;
@@ -8529,6 +8776,145 @@ impl Builder<'_> {
         }
         self.error(expr.line, expr.col, "member access has an empty field path");
         None
+    }
+
+    fn mark_volatile_storage(&mut self, address: &Operand) {
+        if let Operand::Value(id) = address {
+            self.volatile_locals.insert(*id);
+        }
+    }
+
+    fn field_is_volatile(&self, owner: usize, index: usize) -> bool {
+        !self.emit_c
+            && matches!(&self.module.types[owner], Type::Struct { name, .. }
+                if matches!(self.structs.get(name), Some(StructDef::Fields(info))
+                    if info.fields.get(index).is_some_and(|decl| self.type_is_volatile(&decl.ty))))
+    }
+
+    // Clang CGRecordLayoutBuilder.cpp, CGRecordLowering::accumulateBitFields:
+    // use one shared Darwin access unit when a contiguous run fits in a native
+    // integer without touching another memory location. Do not guess how to
+    // split more complicated runs or lower clipped, non-native widths.
+    fn volatile_bitfield_unit(&self, owner: usize, index: usize) -> Option<(u64, u32, u32)> {
+        let Type::Struct {
+            fields,
+            is_union: false,
+            ..
+        } = &self.module.types[owner]
+        else {
+            return None;
+        };
+        if !cfg!(all(
+            target_os = "macos",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        )) {
+            return None;
+        }
+        let layout = tuir::aggregate_layout(&self.module, owner, tuir::DataModel::host())?;
+        let mut first = index;
+        while first > 0 && fields[first - 1].bit_width.is_some_and(|width| width > 0) {
+            first -= 1;
+        }
+        let start = layout.fields[first].offset;
+        let mut end = start * 8;
+        let mut next = first;
+        while let Some(width) = fields
+            .get(next)
+            .and_then(|field| field.bit_width)
+            .filter(|width| *width > 0)
+        {
+            let entry = layout.fields[next];
+            if end != entry.offset * 8 + u64::from(entry.bit_offset) {
+                return None;
+            }
+            end += width;
+            next += 1;
+        }
+        let bytes = (end - start * 8).div_ceil(8).next_power_of_two();
+        let limit = layout
+            .fields
+            .get(next)
+            .map_or(layout.size, |field| field.offset);
+        if bytes > 8 || start + bytes > limit {
+            return None;
+        }
+        let entry = layout.fields[index];
+        Some((
+            start,
+            (bytes * 8) as u32,
+            ((entry.offset - start) * 8) as u32 + entry.bit_offset,
+        ))
+    }
+
+    fn volatile_bitfield_target(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        base: Operand,
+        owner: usize,
+        index: usize,
+    ) -> Option<FieldTarget> {
+        let Some((start, bits, bit_offset)) = self.volatile_bitfield_unit(owner, index) else {
+            self.error(
+                expr.line,
+                expr.col,
+                "unsupported volatile bit-field access unit",
+            );
+            return None;
+        };
+        let Type::Struct { fields, .. } = &self.module.types[owner] else {
+            unreachable!()
+        };
+        let ty = fields[index].ty;
+        let bit_width = fields[index].bit_width? as u32;
+        let signed = self.integer_type_signed(ty)?;
+        let (address, unit) =
+            self.volatile_bitfield_unit_address(function_id, function, expr, base, start, bits)?;
+        let Operand::Value(id) = address else {
+            unreachable!()
+        };
+        self.volatile_bitfields.insert(id, (unit, bits));
+        Some(FieldTarget::Bitfield {
+            address,
+            ty,
+            bit_offset,
+            bit_width,
+            signed,
+        })
+    }
+
+    fn volatile_bitfield_unit_address(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        base: Operand,
+        start: u64,
+        bits: u32,
+    ) -> Option<(Operand, usize)> {
+        let unit = self.intern_type(match bits {
+            8 => Type::CUChar,
+            16 => Type::CUShort,
+            32 => Type::CUInt,
+            64 => Type::CULongLong,
+            _ => unreachable!(),
+        });
+        let byte = self.intern_type(Type::CUChar);
+        let byte_ptr = self.pointer_type(byte);
+        let base = self.emit_ptr_cast(function_id, function, base, byte_ptr, expr)?;
+        let slot = self.emit_ptr_offset(
+            function_id,
+            function,
+            expr,
+            base,
+            byte_ptr,
+            Operand::I32(i32::try_from(start).ok()?),
+        )?;
+        let unit_ptr = self.pointer_type(unit);
+        let address = self.emit_ptr_cast(function_id, function, slot, unit_ptr, expr)?;
+        self.mark_volatile_storage(&address);
+        Some((address, unit))
     }
 
     fn integer_type_signed(&self, ty: usize) -> Option<bool> {
@@ -8590,6 +8976,50 @@ impl Builder<'_> {
         Some(Operand::Value(result))
     }
 
+    fn volatile_bitfield_storage(&self, address: &Operand) -> Option<(usize, u32)> {
+        let Operand::Value(id) = address else {
+            return None;
+        };
+        self.volatile_bitfields.get(id).copied()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn volatile_bitfield_value(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        value: Operand,
+        ty: usize,
+        bit_width: u32,
+        signed: bool,
+    ) -> Option<Operand> {
+        // Clang CGExpr.cpp, EmitStoreThroughBitfieldLValue returns the
+        // truncated/sign-extended value directly, without a volatile reload.
+        let narrow = self.intern_type(Type::BitInt {
+            bits: bit_width,
+            unsigned: !signed,
+        });
+        let value = if signed && bit_width == 1 {
+            let narrow = self.intern_type(Type::BitInt {
+                bits: 1,
+                unsigned: true,
+            });
+            let value = self.convert(function_id, function, value, narrow, expr)?;
+            let value = self.convert(function_id, function, value, ty, expr)?;
+            let zero = self.emit_int_const(function_id, function, ty, "0".into(), expr)?;
+            self.emit_int_bin(function_id, function, IntBinOp::Sub, zero, value, ty, expr)?
+        } else {
+            let value = self.convert(function_id, function, value, narrow, expr)?;
+            self.convert(function_id, function, value, ty, expr)?
+        };
+        if let Operand::Value(id) = value {
+            self.volatile_bitfield_results
+                .insert(id, (ty, bit_width, signed));
+        }
+        Some(value)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn emit_bitfield_load(
         &mut self,
@@ -8602,6 +9032,31 @@ impl Builder<'_> {
         bit_width: u32,
         signed: bool,
     ) -> Option<Operand> {
+        if let Some((unit, _)) = self.volatile_bitfield_storage(&address) {
+            let mut value = self.emit_load(function_id, function, address, unit, expr)?;
+            if bit_offset != 0 {
+                let shift =
+                    self.emit_int_const(function_id, function, unit, bit_offset.to_string(), expr)?;
+                value = self.emit_int_bin(
+                    function_id,
+                    function,
+                    IntBinOp::Lshr,
+                    value,
+                    shift,
+                    unit,
+                    expr,
+                )?;
+            }
+            return self.volatile_bitfield_value(
+                function_id,
+                function,
+                expr,
+                value,
+                ty,
+                bit_width,
+                signed,
+            );
+        }
         let block = self.current_block;
         let origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
         let result = self.module.add_value(Value {
@@ -8630,6 +9085,7 @@ impl Builder<'_> {
     #[allow(clippy::too_many_arguments)]
     fn emit_bitfield_store(
         &mut self,
+        function_id: usize,
         function: &mut Function,
         expr: &AstExpr,
         address: Operand,
@@ -8638,6 +9094,53 @@ impl Builder<'_> {
         bit_offset: u32,
         bit_width: u32,
     ) -> Option<()> {
+        if let Some((unit, bits)) = self.volatile_bitfield_storage(&address) {
+            // Clang CGExpr.cpp, EmitStoreThroughBitfieldLValue: only a
+            // partial-unit store needs a preserving volatile load.
+            let mut value = self.convert(function_id, function, value, unit, expr)?;
+            if bit_width < bits {
+                let mask = (1u64 << bit_width) - 1;
+                let low =
+                    self.emit_int_const(function_id, function, unit, mask.to_string(), expr)?;
+                value = self.emit_int_bin(
+                    function_id,
+                    function,
+                    IntBinOp::And,
+                    value,
+                    low,
+                    unit,
+                    expr,
+                )?;
+                if bit_offset != 0 {
+                    let shift = self.emit_int_const(
+                        function_id,
+                        function,
+                        unit,
+                        bit_offset.to_string(),
+                        expr,
+                    )?;
+                    value = self.emit_int_bin(
+                        function_id,
+                        function,
+                        IntBinOp::Shl,
+                        value,
+                        shift,
+                        unit,
+                        expr,
+                    )?;
+                }
+                let keep = (u64::MAX >> (64 - bits)) ^ (mask << bit_offset);
+                let keep =
+                    self.emit_int_const(function_id, function, unit, keep.to_string(), expr)?;
+                let old = self.emit_load(function_id, function, address.clone(), unit, expr)?;
+                let old =
+                    self.emit_int_bin(function_id, function, IntBinOp::And, old, keep, unit, expr)?;
+                value =
+                    self.emit_int_bin(function_id, function, IntBinOp::Or, old, value, unit, expr)?;
+            }
+            self.emit_store(function_id, function, address, value, expr);
+            return Some(());
+        }
         let block = self.current_block;
         let origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
         function.blocks[block]
@@ -8680,7 +9183,11 @@ impl Builder<'_> {
                 (Type::Pointer(element), _) => (lhs, lhs_ty, rhs, *element),
                 (_, Type::Pointer(element)) => (rhs, rhs_ty, lhs, *element),
                 _ => {
-                    self.error(expr.line, expr.col, cst::i18n::tuir_subscript_pointer_operand());
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        cst::i18n::tuir_subscript_pointer_operand(),
+                    );
                     return None;
                 }
             };
@@ -8692,8 +9199,14 @@ impl Builder<'_> {
             );
             return None;
         }
+        let volatile = self.is_volatile_storage(&base)
+            || self.pointee_is_volatile(object)
+            || self.pointee_is_volatile(key);
         let address =
             self.build_pointer_offset(function_id, function, expr, base, base_ty, offset, false)?;
+        if volatile {
+            self.mark_volatile_storage(&address);
+        }
         Some((address, element))
     }
 
@@ -9037,7 +9550,7 @@ impl Builder<'_> {
     }
 
     /// A pointer compared with a literal `0` gets a typed null on the other
-    /// side; two distinct pointer types meet through the `void *` bridge.
+    /// side; LLVM equality compares both operands at a common pointer type.
     fn align_pointer_operands(
         &mut self,
         function_id: usize,
@@ -9062,7 +9575,11 @@ impl Builder<'_> {
             return Some((lhs, rhs_ty, rhs, rhs_ty));
         }
         if lhs_pointer && rhs_pointer {
-            let lhs = self.convert(function_id, function, lhs, rhs_ty, expr)?;
+            let lhs = if self.emit_c {
+                self.convert(function_id, function, lhs, rhs_ty, expr)?
+            } else {
+                self.emit_ptr_cast(function_id, function, lhs, rhs_ty, expr)?
+            };
             return Some((lhs, rhs_ty, rhs, rhs_ty));
         }
         Some((lhs, lhs_ty, rhs, rhs_ty))
@@ -9427,9 +9944,12 @@ impl Builder<'_> {
             .instructions
             .push(Instruction::ArrayDecay {
                 result,
-                address,
+                address: address.clone(),
                 origin,
             });
+        if self.is_volatile_storage(&address) {
+            self.mark_volatile_storage(&Operand::Value(result));
+        }
         Some(Operand::Value(result))
     }
 
@@ -10099,10 +10619,11 @@ impl Builder<'_> {
                 let source_ty = &self.module.types[source];
                 let target_ty = &self.module.types[target];
                 // SemaCast.cpp (CheckCStyleCast) permits explicit function-pointer casts.
-                let both_pointers = matches!((source_ty, target_ty), (Type::Pointer(_), Type::Pointer(_)))
-                    || (!self.emit_c
-                        && matches!(source_ty, Type::Pointer(_) | Type::Function(_))
-                        && matches!(target_ty, Type::Pointer(_) | Type::Function(_)));
+                let both_pointers =
+                    matches!((source_ty, target_ty), (Type::Pointer(_), Type::Pointer(_)))
+                        || (!self.emit_c
+                            && matches!(source_ty, Type::Pointer(_) | Type::Function(_))
+                            && matches!(target_ty, Type::Pointer(_) | Type::Function(_)));
                 if both_pointers {
                     if source == target {
                         return Some(value);
@@ -10199,7 +10720,11 @@ impl Builder<'_> {
             }
             AstExprData::Float(value) => {
                 if !value.is_finite() {
-                    self.error(expr.line, expr.col, cst::i18n::tuir_nonfinite_float_constant());
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        cst::i18n::tuir_nonfinite_float_constant(),
+                    );
                     return None;
                 }
                 let ty = self.literal_type(expr, Type::CDouble, Type::is_float)?;
@@ -10960,6 +11485,19 @@ impl Builder<'_> {
                 let rhs = self.promote_bitfield_operand(function_id, function, rhs, right)?;
                 let lhs_ty = self.module.operand_type(&lhs)?;
                 let rhs_ty = self.module.operand_type(&rhs)?;
+                if matches!(self.module.types[lhs_ty], Type::Complex(_))
+                    || matches!(self.module.types[rhs_ty], Type::Complex(_))
+                {
+                    if !matches!(op, 12 | 13) {
+                        self.error(
+                            expr.line,
+                            expr.col,
+                            "complex operands only support == and != comparisons",
+                        );
+                        return None;
+                    }
+                    return self.compare_complex(function_id, function, lhs, rhs, *op == 12, expr);
+                }
                 if !self.emit_c
                     && matches!(op, 12 | 13)
                     && self.is_struct_value(lhs_ty)
@@ -11627,14 +12165,26 @@ impl Builder<'_> {
                                     self.build_expr(function_id, function, value, names, locals)?;
                                 let rhs = self.convert(function_id, function, rhs, ty, expr)?;
                                 self.emit_bitfield_store(
+                                    function_id,
                                     function,
                                     expr,
                                     address.clone(),
-                                    rhs,
+                                    rhs.clone(),
                                     ty,
                                     bit_offset,
                                     bit_width,
                                 )?;
+                                if self.volatile_bitfield_storage(&address).is_some() {
+                                    return self.volatile_bitfield_value(
+                                        function_id,
+                                        function,
+                                        expr,
+                                        rhs,
+                                        ty,
+                                        bit_width,
+                                        signed,
+                                    );
+                                }
                                 return self.emit_bitfield_load(
                                     function_id,
                                     function,
@@ -11841,12 +12391,7 @@ impl Builder<'_> {
                 // clang/lib/CodeGen/CGExprScalar.cpp: ScalarExprEmitter::VisitGenericSelectionExpr emits only the chosen result.
                 let selected = without_parens(self.select_generic(expr, names, locals)?);
                 if !self.generic_effects_supported()
-                    && (selected.kind == AstExprKind::Nullptr
-                        || !(matches!(
-                            selected.data,
-                            AstExprData::Int(_) | AstExprData::Char(_) | AstExprData::Bool(_)
-                        ) || (!self.emit_c
-                            && matches!(selected.data, AstExprData::String(_)))))
+                    && !self.generic_result_without_effects(selected, names, locals)
                 {
                     self.error(
                         selected.line,
@@ -11890,7 +12435,11 @@ impl Builder<'_> {
             return None;
         }
         // Clang JumpDiagnostics.cpp (BuildScopeInformation) forbids dispatch into a statement expression.
-        fn unsupported_statement(stmt: &AstStmt, in_loop: bool, in_switch: bool) -> Option<&AstStmt> {
+        fn unsupported_statement(
+            stmt: &AstStmt,
+            in_loop: bool,
+            in_switch: bool,
+        ) -> Option<&AstStmt> {
             match stmt.kind {
                 ast::AstStmtKind::Break => return (!(in_loop || in_switch)).then_some(stmt),
                 ast::AstStmtKind::Continue => return (!in_loop).then_some(stmt),
@@ -11898,8 +12447,11 @@ impl Builder<'_> {
             }
             let check = |child| unsupported_statement(child, in_loop, in_switch);
             match &stmt.data {
-                AstStmtData::Decl(_) | AstStmtData::Expr(_) | AstStmtData::Label(_)
-                | AstStmtData::Goto(_) | AstStmtData::Return(_) => None,
+                AstStmtData::Decl(_)
+                | AstStmtData::Expr(_)
+                | AstStmtData::Label(_)
+                | AstStmtData::Goto(_)
+                | AstStmtData::Return(_) => None,
                 AstStmtData::Compound(body) => body.iter().find_map(check),
                 AstStmtData::If { then, else_, .. } => {
                     check(then).or_else(|| else_.as_deref().and_then(check))
@@ -11922,11 +12474,7 @@ impl Builder<'_> {
             .iter()
             .find_map(|stmt| unsupported_statement(stmt, false, false))
         {
-            self.error(
-                stmt.line,
-                stmt.col,
-                cst::i18n::tuir_statement_expr_body(),
-            );
+            self.error(stmt.line, stmt.col, cst::i18n::tuir_statement_expr_body());
             return None;
         }
         let (preceding, tail) = match body.split_last() {
@@ -11937,21 +12485,23 @@ impl Builder<'_> {
             _ => (body, None),
         };
         if want_value && tail.is_none() {
-            self.error(
-                expr.line,
-                expr.col,
-                cst::i18n::tuir_statement_expr_void(),
-            );
+            self.error(expr.line, expr.col, cst::i18n::tuir_statement_expr_void());
             return None;
         }
         let cleanup_floor = self.scope_cleanups.len();
         let mut scope_names = names.clone();
         let mut scope_locals = locals.clone();
         let entry = function.blocks.len();
-        function.blocks.push(self.new_block("stmt.expr", expr.line, expr.col));
+        function
+            .blocks
+            .push(self.new_block("stmt.expr", expr.line, expr.col));
         let from = &mut function.blocks[self.current_block];
-        from.terminator = Some(Terminator::Jump { target: entry, args: Vec::new() });
-        from.terminator_origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
+        from.terminator = Some(Terminator::Jump {
+            target: entry,
+            args: Vec::new(),
+        });
+        from.terminator_origin =
+            Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
         self.current_block = entry;
         self.statement_expression_path.push(entry);
         self.local_enum_scopes.push(LocalEnumScope::default());
@@ -11959,7 +12509,9 @@ impl Builder<'_> {
             for stmt in preceding {
                 if function.blocks[self.current_block].terminator.is_some() {
                     self.current_block = function.blocks.len();
-                    function.blocks.push(self.new_block("dead", stmt.line, stmt.col));
+                    function
+                        .blocks
+                        .push(self.new_block("dead", stmt.line, stmt.col));
                 }
                 if !self.build_stmt(
                     function_id,
@@ -11980,20 +12532,10 @@ impl Builder<'_> {
             }
             let result = if let Some(tail) = tail {
                 if self.is_void_expression(tail, &scope_names, &scope_locals) {
-                    self.error(
-                        expr.line,
-                        expr.col,
-                        cst::i18n::tuir_statement_expr_void(),
-                    );
+                    self.error(expr.line, expr.col, cst::i18n::tuir_statement_expr_void());
                     return None;
                 }
-                Some(self.build_expr(
-                    function_id,
-                    function,
-                    tail,
-                    &scope_names,
-                    &scope_locals,
-                )?)
+                Some(self.build_expr(function_id, function, tail, &scope_names, &scope_locals)?)
             } else {
                 None
             };
@@ -12459,13 +13001,11 @@ impl Builder<'_> {
             );
             return None;
         };
-        self.write_modifiable(function, &target, new.clone(), expr, operand)?;
+        self.write_modifiable(function_id, function, &target, new.clone(), expr, operand)?;
         if postfix {
             Some(old)
-        } else if matches!(target, Modifiable::Bitfield { .. }) {
-            self.read_modifiable(function_id, function, &target, expr, operand)
         } else {
-            Some(new)
+            self.modifiable_store_result(function_id, function, &target, new, expr, operand)
         }
     }
 
@@ -12574,12 +13114,15 @@ impl Builder<'_> {
             rhs_expr,
             scope,
         )?;
-        self.write_modifiable(function, &target, result.clone(), expr, target_expr)?;
-        if matches!(target, Modifiable::Bitfield { .. }) {
-            self.read_modifiable(function_id, function, &target, expr, target_expr)
-        } else {
-            Some(result)
-        }
+        self.write_modifiable(
+            function_id,
+            function,
+            &target,
+            result.clone(),
+            expr,
+            target_expr,
+        )?;
+        self.modifiable_store_result(function_id, function, &target, result, expr, target_expr)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -12794,6 +13337,7 @@ impl Builder<'_> {
                     element,
                     rmw,
                     one,
+                    tuir::AtomicOrder::SeqCst,
                 );
                 if postfix {
                     Some(old)
@@ -12813,6 +13357,7 @@ impl Builder<'_> {
                     element,
                     AtomicRmwOp::Xchg,
                     new.clone(),
+                    tuir::AtomicOrder::SeqCst,
                 );
                 Some(if postfix { old } else { new })
             }
@@ -12845,6 +13390,7 @@ impl Builder<'_> {
         element: usize,
         op: tuir::AtomicRmwOp,
         value: Operand,
+        order: tuir::AtomicOrder,
     ) -> Operand {
         let block = self.current_block;
         let origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
@@ -12866,7 +13412,7 @@ impl Builder<'_> {
                 address,
                 value,
                 origin,
-                order: tuir::AtomicOrder::SeqCst,
+                order,
             });
         Operand::Value(result)
     }
@@ -12912,6 +13458,7 @@ impl Builder<'_> {
                 element,
                 rmw,
                 rhs.clone(),
+                tuir::AtomicOrder::SeqCst,
             );
             return if postfix {
                 Some(old)
@@ -12979,6 +13526,8 @@ impl Builder<'_> {
                 volatile,
                 result: success,
                 weak: false,
+                success_order: tuir::AtomicOrder::SeqCst,
+                failure_order: tuir::AtomicOrder::SeqCst,
                 address,
                 expected,
                 desired: desired.clone(),
@@ -13297,8 +13846,41 @@ impl Builder<'_> {
         }
     }
 
+    fn modifiable_store_result(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        target: &Modifiable,
+        value: Operand,
+        expr: &AstExpr,
+        lvalue: &AstExpr,
+    ) -> Option<Operand> {
+        match target {
+            Modifiable::Bitfield {
+                address,
+                ty,
+                bit_width,
+                signed,
+                ..
+            } if self.volatile_bitfield_storage(address).is_some() => self.volatile_bitfield_value(
+                function_id,
+                function,
+                expr,
+                value,
+                *ty,
+                *bit_width,
+                *signed,
+            ),
+            Modifiable::Bitfield { .. } => {
+                self.read_modifiable(function_id, function, target, expr, lvalue)
+            }
+            Modifiable::Plain { .. } => Some(value),
+        }
+    }
+
     fn write_modifiable(
         &mut self,
+        function_id: usize,
         function: &mut Function,
         target: &Modifiable,
         value: Operand,
@@ -13317,6 +13899,7 @@ impl Builder<'_> {
                 bit_width,
                 ..
             } => self.emit_bitfield_store(
+                function_id,
                 function,
                 expr,
                 address.clone(),
@@ -13507,6 +14090,83 @@ impl Builder<'_> {
     }
 
     #[allow(clippy::too_many_arguments)]
+    fn build_checked_int_call(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        op: IntBinOp,
+        args: &[AstExpr],
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+        discard: bool,
+    ) -> Option<Option<Operand>> {
+        let [lhs, rhs, destination] = args else {
+            self.error(
+                expr.line,
+                expr.col,
+                "checked arithmetic requires exactly three arguments",
+            );
+            return None;
+        };
+        let lhs = self.build_expr(function_id, function, lhs, names, locals)?;
+        let rhs = self.build_expr(function_id, function, rhs, names, locals)?;
+        if ![&lhs, &rhs].into_iter().all(|operand| {
+            self.module.operand_type(operand).is_some_and(|id| {
+                self.module.types[id].is_integer() || self.module.types[id] == Type::Bool
+            })
+        }) {
+            self.error(
+                expr.line,
+                expr.col,
+                "checked arithmetic operands must be integers",
+            );
+            return None;
+        }
+        let address = self.build_expr(function_id, function, destination, names, locals)?;
+        let destination = without_parens(destination);
+        let target = match &destination.data {
+            AstExprData::Cast { target_type, .. } => Some(target_type),
+            _ => destination.expr_type.as_deref(),
+        };
+        let pointee_const = target
+            .and_then(|ty| self.typedef_chain(ty).last())
+            .and_then(|ty| ty.subtype.as_deref())
+            .is_some_and(|ty| self.typedef_chain(ty).any(|ty| ty.is_const));
+        // Clang SemaChecking.cpp, BuiltinOverflow: direct builtins also accept a writable bool.
+        if pointee_const || !self.module.operand_type(&address).is_some_and(|id| {
+            matches!(self.module.types[id], Type::Pointer(element)
+                if self.module.types[element].is_integer() || self.module.types[element] == Type::Bool)
+        }) {
+            self.error(destination.line, destination.col, "checked arithmetic requires a pointer to a non-const integer");
+            return None;
+        }
+        let volatile = self.pointee_is_volatile(destination) || self.is_volatile_storage(&address);
+        let block = self.current_block;
+        let origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
+        let result = self.module.add_value(Value {
+            ty: self.bool_type_id(),
+            kind: ValueKind::Instruction {
+                function: function_id,
+                block,
+                index: function.blocks[block].instructions.len(),
+            },
+            origin: origin.clone(),
+        });
+        function.blocks[block]
+            .instructions
+            .push(Instruction::CheckedInt {
+                result,
+                op,
+                address,
+                lhs,
+                rhs,
+                volatile,
+                origin,
+            });
+        Some((!discard).then_some(Operand::Value(result)))
+    }
+
     fn build_gnu_atomic_call(
         &mut self,
         function_id: usize,
@@ -13620,6 +14280,190 @@ impl Builder<'_> {
         Some(Some(Operand::Value(result)))
     }
 
+    fn build_atomic_fence_call(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        operation: &str,
+        args: &[AstExpr],
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+        discard: bool,
+    ) -> Option<Option<Operand>> {
+        let name = format!("__c11_atomic_{operation}");
+        if args.len() != 1 {
+            self.error(expr.line, expr.col, format!("`{name}` expects 1 argument"));
+            return None;
+        }
+        if !discard {
+            self.error(
+                expr.line,
+                expr.col,
+                format!("void builtin `{name}` cannot be used as a TUIR value"),
+            );
+            return None;
+        }
+        use tuir::{AtomicFenceScope as Scope, AtomicOrder as Order};
+        let scope = if operation == "signal_fence" {
+            Scope::SingleThread
+        } else {
+            Scope::System
+        };
+        let arg = &args[0];
+        let cases = vec![
+            (1, Order::Acquire),
+            (2, Order::Acquire),
+            (3, Order::Release),
+            (4, Order::AcqRel),
+            (5, Order::SeqCst),
+        ];
+        if let Some(value) = self.atomic_order_constant(arg, names, locals) {
+            let order = match value {
+                0 => Order::Relaxed,
+                1 | 2 => Order::Acquire,
+                3 => Order::Release,
+                4 => Order::AcqRel,
+                5 => Order::SeqCst,
+                _ => {
+                    self.error(
+                        arg.line,
+                        arg.col,
+                        format!("`{name}` has an invalid fence order"),
+                    );
+                    return None;
+                }
+            };
+            if order != Order::Relaxed {
+                function.blocks[self.current_block].instructions.push(
+                    tuir::Instruction::AtomicFence {
+                        order,
+                        scope,
+                        origin: Some(self.node_origin(
+                            expr.line,
+                            expr.col,
+                            expr.end_line,
+                            expr.end_col,
+                        )),
+                    },
+                );
+            }
+            return Some(None);
+        }
+        let value = self.build_expr(function_id, function, arg, names, locals)?;
+        if !self
+            .module
+            .operand_type(&value)
+            .is_some_and(|ty| self.module.types[ty].is_integer())
+        {
+            self.error(
+                arg.line,
+                arg.col,
+                format!("`{name}` requires an integer fence order"),
+            );
+            return None;
+        }
+        let ty = self.intern_type(Type::CInt);
+        let value = self.convert(function_id, function, value, ty, arg)?;
+        let dynamic = vec![(0, value, cases)];
+        let done = function.blocks.len();
+        function
+            .blocks
+            .push(self.new_block("atomic.fence.done", expr.line, expr.col));
+        let mut emit = |builder: &mut Self, function: &mut Function, orders: [Order; 2]| {
+            if orders[0] != Order::Relaxed {
+                function.blocks[builder.current_block].instructions.push(
+                    tuir::Instruction::AtomicFence {
+                        order: orders[0],
+                        scope,
+                        origin: Some(builder.node_origin(
+                            expr.line,
+                            expr.col,
+                            expr.end_line,
+                            expr.end_col,
+                        )),
+                    },
+                );
+            }
+        };
+        self.emit_atomic_order_dispatch(
+            function_id,
+            function,
+            expr,
+            &dynamic,
+            [Order::SeqCst; 2],
+            done,
+            &mut emit,
+        )?;
+        self.current_block = done;
+        Some(None)
+    }
+
+    fn supports_atomic_lock_free_query(&self) -> bool {
+        !self.emit_c && cfg!(all(target_os = "macos", target_arch = "aarch64"))
+    }
+
+    fn build_atomic_lock_free_call(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        args: &[AstExpr],
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+    ) -> Option<Operand> {
+        let [size] = args else {
+            self.error(
+                expr.line,
+                expr.col,
+                "`__c11_atomic_is_lock_free` expects 1 argument",
+            );
+            return None;
+        };
+        let scope = ConstantScope {
+            names,
+            locals,
+            initializing: None,
+        };
+        if self
+            .atomic_size_is_always_lock_free(size, Some(scope))
+            .is_some()
+        {
+            return Some(Operand::Bool(true));
+        }
+        let value = self.build_expr(function_id, function, size, names, locals)?;
+        let ty = &self.module.types[self.module.operand_type(&value)?];
+        if !ty.is_integer() && !ty.is_float() && *ty != Type::Bool {
+            self.error(
+                size.line,
+                size.col,
+                "`__c11_atomic_is_lock_free` requires an arithmetic size argument",
+            );
+            return None;
+        }
+        if self.freestanding {
+            self.error(
+                expr.line,
+                expr.col,
+                "`__c11_atomic_is_lock_free` requires the hosted runtime for this size",
+            );
+            return None;
+        }
+        let size_ty = self.intern_type(Type::CULong);
+        let size = self.convert(function_id, function, value, size_ty, size)?;
+        let pointer_ty = self.pointer_type(0);
+        // clang/lib/CodeGen/CGBuiltin.cpp, EmitBuiltinExpr: null requests the naturally aligned case.
+        let address = self.emit_null_pointer(function_id, function, pointer_ty, expr)?;
+        let result_ty = self.bool_type_id();
+        let callee = self.declare_external_call(
+            "__atomic_is_lock_free",
+            vec![size_ty, pointer_ty],
+            result_ty,
+        );
+        let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
+        self.emit_call(function_id, function, callee, vec![size, address], origin)
+    }
+
     fn build_atomic_call(
         &mut self,
         function_id: usize,
@@ -13631,6 +14475,23 @@ impl Builder<'_> {
         locals: &HashMap<String, (Operand, usize)>,
         discard: bool,
     ) -> Option<Option<Operand>> {
+        if matches!(operation, "thread_fence" | "signal_fence") {
+            return self.build_atomic_fence_call(
+                function_id,
+                function,
+                expr,
+                operation,
+                args,
+                names,
+                locals,
+                discard,
+            );
+        }
+        if operation == "is_lock_free" && self.supports_atomic_lock_free_query() {
+            let result =
+                self.build_atomic_lock_free_call(function_id, function, expr, args, names, locals)?;
+            return Some((!discard).then_some(result));
+        }
         use tuir::AtomicRmwOp::{Add, And, Or, Sub, Xchg, Xor};
         let name = format!("__c11_atomic_{operation}");
         let (count, orders, rmw) = match operation {
@@ -13670,19 +14531,6 @@ impl Builder<'_> {
             );
             return None;
         }
-        for (index, order) in args[count - orders..].iter().enumerate() {
-            let role = if orders == 1 {
-                "memory"
-            } else if index == 0 {
-                "success"
-            } else {
-                "failure"
-            };
-            if self.atomic_order_constant(order, names, locals) != Some(5) {
-                self.error(order.line, order.col, format!("`{name}` requires a seq_cst integer constant expression for the {role} order"));
-                return None;
-            }
-        }
         let mut addr_expr = &args[0];
         while let AstExprData::Paren(inner) = &addr_expr.data {
             addr_expr = inner;
@@ -13709,11 +14557,6 @@ impl Builder<'_> {
             return None;
         };
         let volatile = self.is_volatile_access(&address, operand);
-        if operation == "load" {
-            return self
-                .emit_lvalue_load(function_id, function, address, storage, expr, operand)
-                .map(Some);
-        }
         let expected = if orders == 2 {
             let arg = &args[1];
             let expected = self.build_expr(function_id, function, arg, names, locals)?;
@@ -13755,54 +14598,285 @@ impl Builder<'_> {
         } else {
             None
         };
-        let arg = &args[if expected.is_some() { 2 } else { 1 }];
-        let mut target = element;
-        if let Some(op) = rmw.filter(|op| *op != Xchg) {
-            match self.module.types[element] {
-                Type::Pointer(pointee) if matches!(op, Add | Sub) => {
-                    if !tuir::type_size_align(&self.module, pointee, tuir::DataModel::host())
-                        .is_some_and(|(size, _)| size != 0)
-                    {
-                        self.error(
-                            expr.line,
-                            expr.col,
-                            format!("`{name}` requires a complete nonzero-sized pointee"),
-                        );
-                        return None;
+        let value = if operation == "load" {
+            None
+        } else {
+            Some({
+                let arg = &args[if expected.is_some() { 2 } else { 1 }];
+                let mut target = element;
+                if let Some(op) = rmw.filter(|op| *op != Xchg) {
+                    match self.module.types[element] {
+                        Type::Pointer(pointee) if matches!(op, Add | Sub) => {
+                            if !tuir::type_size_align(
+                                &self.module,
+                                pointee,
+                                tuir::DataModel::host(),
+                            )
+                            .is_some_and(|(size, _)| size != 0)
+                            {
+                                self.error(
+                                    expr.line,
+                                    expr.col,
+                                    format!("`{name}` requires a complete nonzero-sized pointee"),
+                                );
+                                return None;
+                            }
+                            target = self.intern_type(Type::CLong);
+                        }
+                        Type::Pointer(_) | Type::Bool
+                            if matches!(op, Add | Sub)
+                                || matches!(self.module.types[element], Type::Pointer(_)) =>
+                        {
+                            self.error(
+                                expr.line,
+                                expr.col,
+                                format!("`{name}` does not support this `_Atomic` element type"),
+                            );
+                            return None;
+                        }
+                        _ => {}
                     }
-                    target = self.intern_type(Type::CLong);
                 }
-                Type::Pointer(_) | Type::Bool
-                    if matches!(op, Add | Sub)
-                        || matches!(self.module.types[element], Type::Pointer(_)) =>
+                let value = self.build_expr(function_id, function, arg, names, locals)?;
+                if target != element
+                    && !self
+                        .module
+                        .operand_type(&value)
+                        .is_some_and(|ty| self.module.types[ty].is_integer())
                 {
                     self.error(
-                        expr.line,
-                        expr.col,
-                        format!("`{name}` does not support this `_Atomic` element type"),
+                        arg.line,
+                        arg.col,
+                        format!("`{name}` pointer step must be an integer"),
                     );
                     return None;
                 }
-                _ => {}
+                self.convert(function_id, function, value, target, arg)?
+            })
+        };
+        use tuir::AtomicOrder::{AcqRel, Acquire, Relaxed, Release, SeqCst};
+        let mut decoded = [SeqCst; 2];
+        let mut dynamic = Vec::new();
+        for (index, arg) in args[count - orders..].iter().enumerate() {
+            let role = if orders == 1 {
+                "memory"
+            } else if index == 0 {
+                "success"
+            } else {
+                "failure"
+            };
+            // Clang SemaChecking.cpp, isValidOrderingForOp / AtomicOpsOverloaded, and CGAtomic.cpp, EmitAtomicExpr: consume shares the acquire arm.
+            let mut cases = vec![(5, SeqCst)];
+            if operation != "store" {
+                cases.extend([(1, Acquire), (2, Acquire)]);
+            }
+            if index == 0 && operation != "load" {
+                cases.push((3, Release));
+                if operation != "store" {
+                    cases.push((4, AcqRel));
+                }
+            }
+            if let Some(value) = self.atomic_order_constant(arg, names, locals) {
+                decoded[index] = if value == 0 {
+                    Relaxed
+                } else if let Some((_, order)) = cases.iter().find(|(code, _)| *code == value) {
+                    *order
+                } else {
+                    self.error(
+                        arg.line,
+                        arg.col,
+                        format!("`{name}` has an invalid {role} order"),
+                    );
+                    return None;
+                };
+            } else {
+                let value = self.build_expr(function_id, function, arg, names, locals)?;
+                if !self
+                    .module
+                    .operand_type(&value)
+                    .is_some_and(|ty| self.module.types[ty].is_integer())
+                {
+                    self.error(
+                        arg.line,
+                        arg.col,
+                        format!("`{name}` requires an integer {role} order"),
+                    );
+                    return None;
+                }
+                let ty = self.intern_type(Type::CInt);
+                let value = self.convert(function_id, function, value, ty, arg)?;
+                dynamic.push((index, value, cases));
             }
         }
-        let value = self.build_expr(function_id, function, arg, names, locals)?;
-        if target != element
-            && !self
-                .module
-                .operand_type(&value)
-                .is_some_and(|ty| self.module.types[ty].is_integer())
-        {
-            self.error(
-                arg.line,
-                arg.col,
-                format!("`{name}` pointer step must be an integer"),
-            );
-            return None;
+        let ret = if void {
+            None
+        } else if expected.is_some() {
+            Some(self.bool_type_id())
+        } else {
+            Some(element)
+        };
+        let emit = |builder: &mut Self,
+                    function: &mut Function,
+                    [order, failure_order]: [tuir::AtomicOrder; 2]| {
+            if let Some(value) = value.clone() {
+                builder.emit_sdk_atomic_write(
+                    function_id,
+                    function,
+                    expr,
+                    operation,
+                    volatile,
+                    address.clone(),
+                    element,
+                    rmw,
+                    expected.clone(),
+                    value,
+                    order,
+                    failure_order,
+                )
+            } else {
+                builder.emit_ordered_lvalue_load(
+                    function_id,
+                    function,
+                    address.clone(),
+                    storage,
+                    expr,
+                    operand,
+                    order,
+                )
+            }
+        };
+        if dynamic.is_empty() {
+            return Some(emit(self, function, decoded));
         }
-        let value = self.convert(function_id, function, value, target, arg)?;
+        let slot = if let Some(ty) = ret {
+            Some((self.emit_alloca(function_id, function, ty, expr)?, ty))
+        } else {
+            None
+        };
+        let done = function.blocks.len();
+        function
+            .blocks
+            .push(self.new_block("atomic.order.done", expr.line, expr.col));
+        let mut emit_case = |builder: &mut Self, function: &mut Function, orders| {
+            if let Some(value) = emit(builder, function, orders) {
+                let (address, _) = slot
+                    .as_ref()
+                    .expect("value-producing atomic has a result slot");
+                builder.emit_store(function_id, function, address.clone(), value, expr);
+            }
+        };
+        self.emit_atomic_order_dispatch(
+            function_id,
+            function,
+            expr,
+            &dynamic,
+            decoded,
+            done,
+            &mut emit_case,
+        )?;
+        self.current_block = done;
+        if let Some((address, ty)) = slot {
+            self.emit_load(function_id, function, address, ty, expr)
+                .map(Some)
+        } else {
+            Some(None)
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_atomic_order_dispatch(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        dynamic: &[(usize, Operand, Vec<(i64, tuir::AtomicOrder)>)],
+        mut orders: [tuir::AtomicOrder; 2],
+        done: usize,
+        emit: &mut impl FnMut(&mut Self, &mut Function, [tuir::AtomicOrder; 2]),
+    ) -> Option<()> {
+        let origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
+        let Some(((index, value, cases), rest)) = dynamic.split_first() else {
+            emit(self, function, orders);
+            function.blocks[self.current_block].terminator = Some(Terminator::Jump {
+                target: done,
+                args: Vec::new(),
+            });
+            function.blocks[self.current_block].terminator_origin = origin;
+            return Some(());
+        };
+        let ty = self.intern_type(Type::CInt);
+        let mut last_arm = None;
+        for &(code, order) in cases {
+            let condition = self.emit_int_cmp(
+                function_id,
+                function,
+                IntCmpOp::Eq,
+                value.clone(),
+                Operand::I32(code as i32),
+                ty,
+                expr,
+            )?;
+            let (arm, fresh) = match last_arm {
+                Some((previous, arm)) if previous == order => (arm, false),
+                _ => {
+                    let arm = function.blocks.len();
+                    function
+                        .blocks
+                        .push(self.new_block("atomic.order.case", expr.line, expr.col));
+                    (arm, true)
+                }
+            };
+            let next = function.blocks.len();
+            function
+                .blocks
+                .push(self.new_block("atomic.order.next", expr.line, expr.col));
+            function.blocks[self.current_block].terminator = Some(Terminator::Branch {
+                condition,
+                then_block: arm,
+                then_args: Vec::new(),
+                else_block: next,
+                else_args: Vec::new(),
+            });
+            function.blocks[self.current_block].terminator_origin = origin.clone();
+            if fresh {
+                self.current_block = arm;
+                orders[*index] = order;
+                self.emit_atomic_order_dispatch(
+                    function_id,
+                    function,
+                    expr,
+                    rest,
+                    orders,
+                    done,
+                    emit,
+                )?;
+            }
+            last_arm = Some((order, arm));
+            self.current_block = next;
+        }
+        // Clang CGAtomic.cpp, EmitAtomicExpr / emitAtomicCmpXchgFailureSet: the default runtime arm is relaxed.
+        orders[*index] = tuir::AtomicOrder::Relaxed;
+        self.emit_atomic_order_dispatch(function_id, function, expr, rest, orders, done, emit)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_sdk_atomic_write(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        operation: &str,
+        volatile: bool,
+        address: Operand,
+        element: usize,
+        rmw: Option<tuir::AtomicRmwOp>,
+        expected: Option<Operand>,
+        value: Operand,
+        order: tuir::AtomicOrder,
+        failure_order: tuir::AtomicOrder,
+    ) -> Option<Operand> {
         if let Some(op) = rmw {
-            return Some(Some(self.emit_atomic_rmw(
+            return Some(self.emit_atomic_rmw(
                 function_id,
                 function,
                 expr,
@@ -13811,7 +14885,8 @@ impl Builder<'_> {
                 element,
                 op,
                 value,
-            )));
+                order,
+            ));
         }
         let block = self.current_block;
         let origin = Some(self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col));
@@ -13831,6 +14906,8 @@ impl Builder<'_> {
                     volatile,
                     result,
                     weak: operation == "compare_exchange_weak",
+                    success_order: order,
+                    failure_order,
                     address,
                     expected,
                     desired: value,
@@ -13841,6 +14918,7 @@ impl Builder<'_> {
         } else if operation == "init" {
             (
                 Instruction::AtomicInit {
+                    volatile,
                     address,
                     value,
                     origin,
@@ -13854,13 +14932,13 @@ impl Builder<'_> {
                     address,
                     value,
                     origin,
-                    order: tuir::AtomicOrder::SeqCst,
+                    order,
                 },
                 None,
             )
         };
         function.blocks[block].instructions.push(instruction);
-        Some(result)
+        result
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -15603,21 +16681,33 @@ impl Builder<'_> {
             AstExprData::Unary { op: 3, operand, .. } if address => {
                 self.static_object_bounds(operand, scope, false)
             }
-            AstExprData::PropRef { obj, name, is_arrow, .. } => {
+            AstExprData::PropRef {
+                obj,
+                name,
+                is_arrow,
+                ..
+            } => {
                 let mut owner = self.unevaluated_operand_type(obj, scope.names, scope.locals)?;
                 if *is_arrow {
-                    let Type::Pointer(inner) = self.module.types[owner] else { return None };
+                    let Type::Pointer(inner) = self.module.types[owner] else {
+                        return None;
+                    };
                     owner = inner;
                 }
                 let (mut whole, _) = self.static_object_bounds(obj, scope, !is_arrow)?;
                 let path = self.find_field_path(owner, name).ok()??;
                 let mut ty = owner;
                 for (record, index) in path {
-                    let layout = tuir::aggregate_layout(&self.module, record, tuir::DataModel::host())?;
+                    let layout =
+                        tuir::aggregate_layout(&self.module, record, tuir::DataModel::host())?;
                     let field = layout.fields[index];
-                    if field.bit_width.is_some() { return None; }
+                    if field.bit_width.is_some() {
+                        return None;
+                    }
                     whole = whole.checked_sub(field.offset)?;
-                    let Type::Struct { fields, .. } = &self.module.types[record] else { return None };
+                    let Type::Struct { fields, .. } = &self.module.types[record] else {
+                        return None;
+                    };
                     ty = fields[index].ty;
                 }
                 if !address && !matches!(self.module.types[ty], Type::Array { .. }) {
@@ -15627,24 +16717,41 @@ impl Builder<'_> {
             }
             AstExprData::Subscript { object, key } if address => {
                 let ty = self.unevaluated_operand_type(object, scope.names, scope.locals)?;
-                let (Type::Array { element, .. } | Type::Pointer(element)) = self.module.types[ty] else { return None };
+                let (Type::Array { element, .. } | Type::Pointer(element)) = self.module.types[ty]
+                else {
+                    return None;
+                };
                 let index = u64::try_from(self.constant_int_in(key, Some(scope))?).ok()?;
                 let offset = index.checked_mul(size_of(self, element)?)?;
                 let (whole, sub) = self.static_object_bounds(object, scope, false)?;
                 Some((whole.saturating_sub(offset), sub.saturating_sub(offset)))
             }
-            AstExprData::Binary { op: op @ (4 | 5), left, right } if !address => {
+            AstExprData::Binary {
+                op: op @ (4 | 5),
+                left,
+                right,
+            } if !address => {
                 let (base, index, ty) = [(&**left, &**right), (&**right, &**left)]
-                    .into_iter().find_map(|(base, index)| {
+                    .into_iter()
+                    .find_map(|(base, index)| {
                         let ty = self.unevaluated_operand_type(base, scope.names, scope.locals)?;
                         matches!(self.module.types[ty], Type::Array { .. } | Type::Pointer(_))
                             .then_some((base, index, ty))
                     })?;
-                if *op == 5 && !std::ptr::eq(base, &**left) { return None; }
+                if *op == 5 && !std::ptr::eq(base, &**left) {
+                    return None;
+                }
                 let value = self.constant_int_in(index, Some(scope))?;
-                let value = if *op == 5 { value.checked_neg()? } else { value };
+                let value = if *op == 5 {
+                    value.checked_neg()?
+                } else {
+                    value
+                };
                 let index = u64::try_from(value).ok()?;
-                let (Type::Array { element, .. } | Type::Pointer(element)) = self.module.types[ty] else { return None };
+                let (Type::Array { element, .. } | Type::Pointer(element)) = self.module.types[ty]
+                else {
+                    return None;
+                };
                 let offset = index.checked_mul(size_of(self, element)?)?;
                 let (whole, sub) = self.static_object_bounds(base, scope, false)?;
                 Some((whole.saturating_sub(offset), sub.saturating_sub(offset)))
@@ -15773,7 +16880,11 @@ impl Builder<'_> {
         }
         if name == "__builtin___memcpy_chk" && !self.emit_c && !self.freestanding {
             let [_, _, _, _] = args else {
-                self.error(expr.line, expr.col, "checked memcpy requires four arguments");
+                self.error(
+                    expr.line,
+                    expr.col,
+                    "checked memcpy requires four arguments",
+                );
                 return None;
             };
             let pointer = self.pointer_type(0);
@@ -15792,16 +16903,29 @@ impl Builder<'_> {
         }
         if name == "__builtin_object_size" && !self.emit_c {
             let [object, mode] = args else {
-                self.error(expr.line, expr.col, "__builtin_object_size requires two arguments");
+                self.error(
+                    expr.line,
+                    expr.col,
+                    "__builtin_object_size requires two arguments",
+                );
                 return None;
             };
-            let scope = ConstantScope { names, locals, initializing: None };
+            let scope = ConstantScope {
+                names,
+                locals,
+                initializing: None,
+            };
             let Some(mode @ 0..=3) = self.constant_int_in(mode, Some(scope)) else {
-                self.error(expr.line, expr.col, "__builtin_object_size requires a mode from 0 to 3");
+                self.error(
+                    expr.line,
+                    expr.col,
+                    "__builtin_object_size requires a mode from 0 to 3",
+                );
                 return None;
             };
             // CGBuiltin.cpp:emitBuiltinObjectSize distinguishes whole-object and nearest-subobject bounds.
-            let bound = if let Some((whole, sub)) = self.static_object_bounds(object, scope, false) {
+            let bound = if let Some((whole, sub)) = self.static_object_bounds(object, scope, false)
+            {
                 let size = self.intern_type(Type::CULong);
                 let bound = if mode & 1 == 0 { whole } else { sub };
                 self.emit_int_const(function_id, function, size, bound.to_string(), expr)?
@@ -15812,6 +16936,26 @@ impl Builder<'_> {
                 self.convert(function_id, function, unknown, size, expr)?
             };
             return Some((!discard).then_some(bound));
+        }
+        if !self.emit_c {
+            let checked_op = match name {
+                "__builtin_add_overflow" => Some(IntBinOp::Add),
+                "__builtin_sub_overflow" => Some(IntBinOp::Sub),
+                "__builtin_mul_overflow" => Some(IntBinOp::Mul),
+                _ => None,
+            };
+            if let Some(op) = checked_op {
+                return self.build_checked_int_call(
+                    function_id,
+                    function,
+                    expr,
+                    op,
+                    args,
+                    names,
+                    locals,
+                    discard,
+                );
+            }
         }
         if name == "__builtin_bzero" && !self.emit_c {
             let [destination, length] = args else {
@@ -16518,9 +17662,59 @@ impl Builder<'_> {
         None
     }
 
+    fn vla_lifetime_unsupported(&self, function: &Function) -> bool {
+        // Checked EH exits use normal lexical cleanups, as in CGDecl.cpp EmitAutoVarAlloca.
+        function.name.starts_with("tuzo_async_state_")
+    }
+
     fn generic_effects_supported(&self) -> bool {
-        // ARC and checked EH do not yet classify effects inside associations.
         !self.emit_c && !self.uses_checked_eh_runtime && (!self.local_arc || self.objects.is_none())
+    }
+
+    fn generic_result_without_effects(
+        &mut self,
+        expr: &AstExpr,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+    ) -> bool {
+        match &expr.data {
+            AstExprData::Int(_) | AstExprData::Char(_) | AstExprData::Bool(_) => {
+                expr.kind != AstExprKind::Nullptr
+            }
+            AstExprData::String(_) => !self.emit_c,
+            AstExprData::Subscript { .. } if !self.emit_c && Self::generic_scalar_read(expr) => {
+                self.unevaluated_operand_type(expr, names, locals)
+                    .is_some_and(|ty| {
+                        let ty = &self.module.types[ty];
+                        ty.is_integer() || ty.is_float() || *ty == Type::Bool
+                    })
+            }
+            _ => false,
+        }
+    }
+
+    fn generic_scalar_read(expr: &AstExpr) -> bool {
+        match &expr.data {
+            AstExprData::Int(_) | AstExprData::Char(_) | AstExprData::Bool(_) => {
+                expr.kind != AstExprKind::Nullptr
+            }
+            AstExprData::VarRef { .. } => true,
+            AstExprData::Paren(inner)
+            | AstExprData::Unary {
+                op: 3 | 5..=8,
+                operand: inner,
+                ..
+            } => Self::generic_scalar_read(inner),
+            AstExprData::Binary {
+                op: 1..=18,
+                left,
+                right,
+            } => Self::generic_scalar_read(left) && Self::generic_scalar_read(right),
+            AstExprData::Subscript { object, key } => {
+                Self::generic_scalar_read(object) && Self::generic_scalar_read(key)
+            }
+            _ => false,
+        }
     }
 
     fn resolve_lvalue_selection<'a>(
@@ -16896,6 +18090,11 @@ impl Builder<'_> {
             }
             AstExprData::FuncCall {
                 name, callee: None, ..
+            } if name == "__c11_atomic_is_lock_free" && self.supports_atomic_lock_free_query() => {
+                return Some(self.bool_type_id());
+            }
+            AstExprData::FuncCall {
+                name, callee: None, ..
             } if name == "__builtin_expect" => {
                 let binding = names
                     .get(name)
@@ -17152,14 +18351,17 @@ impl Builder<'_> {
         let ValueKind::Instruction { block, index, .. } = self.module.values[id].kind else {
             return Some(value);
         };
-        let Some(Instruction::BitfieldLoad {
-            ty,
-            bit_width,
-            signed,
-            ..
-        }) = function.blocks[block].instructions.get(index)
-        else {
-            return Some(value);
+        let (ty, bit_width, signed) = match function.blocks[block].instructions.get(index) {
+            Some(Instruction::BitfieldLoad {
+                ty,
+                bit_width,
+                signed,
+                ..
+            }) => (*ty, *bit_width, *signed),
+            _ => match self.volatile_bitfield_results.get(&id) {
+                Some(info) => *info,
+                None => return Some(value),
+            },
         };
         let mut source = without_parens(expr);
         while let AstExprData::Comma(items) = &source.data {
@@ -17176,14 +18378,14 @@ impl Builder<'_> {
                     is_postfix: false,
                     ..
                 }
-        ) || matches!(self.module.types[*ty], Type::BitInt { .. })
+        ) || matches!(self.module.types[ty], Type::BitInt { .. })
         {
             return Some(value);
         }
         let int_bits = integer_shape(&Type::CInt)?.1;
         let promoted = match bit_width.cmp(&int_bits) {
             std::cmp::Ordering::Less => Type::CInt,
-            std::cmp::Ordering::Equal if *signed => Type::CInt,
+            std::cmp::Ordering::Equal if signed => Type::CInt,
             std::cmp::Ordering::Equal => Type::CUInt,
             std::cmp::Ordering::Greater => return Some(value),
         };
@@ -18023,6 +19225,28 @@ impl Builder<'_> {
         expr: &AstExpr,
         lvalue: &AstExpr,
     ) -> Option<Operand> {
+        self.emit_ordered_lvalue_load(
+            function_id,
+            function,
+            address,
+            ty,
+            expr,
+            lvalue,
+            tuir::AtomicOrder::SeqCst,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn emit_ordered_lvalue_load(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        address: Operand,
+        ty: usize,
+        expr: &AstExpr,
+        lvalue: &AstExpr,
+        order: tuir::AtomicOrder,
+    ) -> Option<Operand> {
         let atomic = self.module.atomic_element(ty);
         let ty = atomic.unwrap_or(ty);
         let block = self.current_block;
@@ -18044,7 +19268,7 @@ impl Builder<'_> {
                 result,
                 address,
                 origin,
-                order: tuir::AtomicOrder::SeqCst,
+                order,
             }
         } else {
             Instruction::Load {
@@ -19454,7 +20678,13 @@ impl Builder<'_> {
         {
             return Some(self.intern_type(Type::Nullptr));
         }
-        if ty.is_pointer && ty.subtype.is_none() && ty.name.as_deref() == Some("NPTask") {
+        if ty.is_pointer
+            && ty.name.as_deref() == Some("NPTask")
+            && ty
+                .subtype
+                .as_deref()
+                .is_none_or(|base| !base.is_pointer && !base.is_array)
+        {
             let task = self.struct_type_id("NPTask", line, col, true)?;
             return Some(self.intern_type(Type::Pointer(task)));
         }
@@ -19482,6 +20712,31 @@ impl Builder<'_> {
                 }
             }
         };
+        if !ty.is_pointer && ty.is_struct {
+            if let Some(name) = ty.name.as_deref() {
+                let declared = self.local_enum_scopes.iter().rev().find_map(|scope| {
+                    scope
+                        .record_tags
+                        .get(name)
+                        .map(|(_, union)| {
+                            if *union {
+                                TagKind::Union
+                            } else {
+                                TagKind::Struct
+                            }
+                        })
+                        .or_else(|| scope.tags.contains_key(name).then_some(TagKind::Enum))
+                });
+                if declared.is_some_and(|kind| kind != ty.tag) {
+                    self.error(
+                        line,
+                        col,
+                        format!("record tag `{name}` used with a different kind"),
+                    );
+                    return None;
+                }
+            }
+        }
         if ty.tag == TagKind::Enum && !ty.is_pointer {
             let Some(name) = ty.name.as_deref() else {
                 self.error(line, col, "anonymous enum types are outside the TUIR slice");
@@ -19535,7 +20790,10 @@ impl Builder<'_> {
                 }
                 if !ty.is_struct {
                     if let Some(alias) = self.typedefs.get(name).cloned() {
-                        return self.type_id_in(Some(&alias), line, col, opaque_ok);
+                        let scopes = std::mem::take(&mut self.local_enum_scopes);
+                        let resolved = self.type_id_in(Some(&alias), line, col, opaque_ok);
+                        self.local_enum_scopes = scopes;
+                        return resolved;
                     }
                     if let Some(info) = self.enums.get(name).cloned() {
                         return self.enum_integer_type(
@@ -19765,11 +21023,7 @@ impl Builder<'_> {
                 continue;
             };
             if !self.is_object_pointer(result) {
-                self.error(
-                    line,
-                    col,
-                    cst::i18n::tuir_arc_return_type(),
-                );
+                self.error(line, col, cst::i18n::tuir_arc_return_type());
                 return None;
             }
             let Some(merged) = result_ownership.merge(next) else {
@@ -19813,7 +21067,11 @@ impl Builder<'_> {
         let mut flexible_used = false;
         loop {
             if !current.is_array {
-                id = self.type_id(Some(current), line, col)?;
+                id = if self.emit_c {
+                    self.type_id(Some(current), line, col)?
+                } else {
+                    self.storage_type_id(current, line, col)?
+                };
                 break;
             }
             if current.array_size == 0
@@ -19903,11 +21161,34 @@ impl Builder<'_> {
         col: usize,
         opaque_ok: bool,
     ) -> Option<usize> {
+        if let Some(canonical) = self
+            .local_enum_scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.record_tags.get(name))
+            .map(|(canonical, _)| canonical.clone())
+        {
+            return self.resolve_record_layout(canonical, line, col, opaque_ok);
+        }
         let canonical = self
             .struct_aliases
             .get(name)
             .cloned()
             .unwrap_or_else(|| name.to_string());
+        // A file-scope record's fields bind in its declaration scope.
+        let scopes = std::mem::take(&mut self.local_enum_scopes);
+        let resolved = self.resolve_record_layout(canonical, line, col, opaque_ok);
+        self.local_enum_scopes = scopes;
+        resolved
+    }
+
+    fn resolve_record_layout(
+        &mut self,
+        canonical: String,
+        line: usize,
+        col: usize,
+        opaque_ok: bool,
+    ) -> Option<usize> {
         if let Some(id) = self.struct_ids.get(&canonical) {
             return Some(*id);
         }
@@ -20025,6 +21306,7 @@ impl Builder<'_> {
                         | Type::CDouble
                         | Type::CLongDouble
                         | Type::BitInt { .. }
+                        | Type::Atomic(_)
                 )
             ) {
                 self.error(
@@ -21510,11 +22792,14 @@ mod tests {
             pending_global_inits: Vec::new(),
             local_constants: HashMap::new(),
             volatile_locals: HashSet::new(),
+            volatile_bitfields: HashMap::new(),
+            volatile_bitfield_results: HashMap::new(),
             volatile_pointee_slots: HashSet::new(),
             variable_arrays: HashMap::new(),
             variable_rows: HashMap::new(),
             local_constexpr_aggregates: HashMap::new(),
             static_local_seq: 0,
+            static_initializer_locals: HashMap::new(),
             local_arc: false,
             noarc_region: false,
             emit_c: false,
@@ -21539,6 +22824,7 @@ mod tests {
             goto_origins: HashMap::new(),
             goto_cleanup_edges: Vec::new(),
             label_cleanup_states: HashMap::new(),
+            statement_expression_path: Vec::new(),
             switch_labels: Vec::new(),
             objects: None,
             sel_globals: HashMap::new(),

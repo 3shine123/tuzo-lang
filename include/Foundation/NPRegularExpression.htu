@@ -31,17 +31,17 @@
     long long _step_limit; // 回溯步数上限
 }
 // 编译模式；非法返回 nil（ObjC 对齐）。
-+ (NPRegularExpression *)regularExpressionWithPattern:(NPString *)pattern;
++ (NPRegularExpression)regularExpressionWithPattern:(NPString)pattern;
 // 捕获组个数（`(?:...)` 不计）。
 - (int)numberOfCaptureGroups;
 // 串中是否**存在**匹配。
-- (BOOL)isMatchInString:(NPString *)str;
+- (BOOL)isMatchInString:(NPString)str;
 // 首个匹配的位置；无匹配返回 -1。
-- (int)firstMatchLocationInString:(NPString *)str;
+- (int)firstMatchLocationInString:(NPString)str;
 // 首个匹配的长度；无匹配返回 -1。
-- (int)firstMatchLengthInString:(NPString *)str;
+- (int)firstMatchLengthInString:(NPString)str;
 // 匹配个数（空匹配也会推进一位，不会死循环）。
-- (int)numberOfMatchesInString:(NPString *)str;
+- (int)numberOfMatchesInString:(NPString)str;
 @end
 
 #endif

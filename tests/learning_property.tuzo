@@ -11,7 +11,7 @@
 @end
 
 int main(void) {
-    Person *p = [[Person alloc] init];
+    Person p = [[Person alloc] init];
     p.age = 18;
     int age = [p age];
     NPLog(@"%d", age);

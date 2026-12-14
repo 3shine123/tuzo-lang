@@ -50,13 +50,13 @@ static void check(const char *what, size_t got, size_t want) {
 }
 
 int main(void) {
-    Box *box = [[Box alloc] init];
+    Box box = [[Box alloc] init];
     int local2d[N][M];
     int localExpr[ARITH];
 
-    check("ivar int a[N]", sizeof(box->a), N * sizeof(int));
-    check("ivar int b[EXPR][N]", sizeof(box->b), (EXPR) * N * sizeof(int));
-    check("ivar int h[N][M][2]", sizeof(box->h), N * M * 2 * sizeof(int));
+    check("ivar int a[N]", sizeof(box-> a), N * sizeof(int));
+    check("ivar int b[EXPR][N]", sizeof(box-> b), (EXPR) * N * sizeof(int));
+    check("ivar int h[N][M][2]", sizeof(box-> h), N * M * 2 * sizeof(int));
     check("field int c[N][M]", sizeof(box->g.c), N * M * sizeof(int));
     check("field int d[EXPR]", sizeof(box->g.d), (EXPR) * sizeof(int));
     check("field char e[N + 1]", sizeof(box->g.e), (size_t)(N + 1));

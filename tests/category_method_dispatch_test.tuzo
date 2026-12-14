@@ -36,11 +36,11 @@
 int main() {
     @autoreleasepool {
         // Call category method on NPObject
-        NPObject *base = [[NPObject alloc] init];
+        NPObject base = [[NPObject alloc] init];
         printf("base tag: %s\n", [base objectTag]);
 
         // Call category method on subclass
-        MyWidget *w = [[MyWidget alloc] init];
+        MyWidget w = [[MyWidget alloc] init];
         printf("widget value: %d\n", [w value]);
         printf("widget double: %d\n", [w doubleValue]);
 

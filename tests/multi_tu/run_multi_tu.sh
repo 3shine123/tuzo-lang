@@ -1,4 +1,5 @@
 #!/bin/bash
+export LC_ALL=C
 # run_multi_tu.sh — cross-TU link consistency suite.
 #
 # WHY THIS EXISTS

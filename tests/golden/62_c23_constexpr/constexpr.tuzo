@@ -4,7 +4,7 @@
 // `const`, needs a constant initializer, rejects extern/_Thread_local/volatile/
 // _Atomic combinations, and a constexpr pointer may only be initialized by a
 // null pointer constant. `typeof_unqual` strips top-level qualifiers; the C
-// backend is compiled as C23 because this directory passes -std=c23.
+// backend is compiled as C23 because this directory passes -std = c23.
 //
 // Differential origin: crates/tuzoc/tests/c23_constexpr.rs.
 #include <stdio.h>

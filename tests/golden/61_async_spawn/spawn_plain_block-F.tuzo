@@ -5,7 +5,7 @@
 #import <stdio.h>
 
 int main(void) {
-    NPTask<int> *t = [NPTask spawn:^{ return 1; }];
+    NPTask<int> t = [NPTask spawn:^{ return 1; }];
     (void)t;
     printf("unreachable\n");
     return 0;

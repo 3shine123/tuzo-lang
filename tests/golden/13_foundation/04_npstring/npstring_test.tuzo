@@ -4,10 +4,10 @@
 
 int main() {
     @autoreleasepool {
-        NPString *s1 = [NPString stringWithUTF8String:"hello"];
-        NPString *s2 = [NPString stringWithUTF8String:"world"];
+        NPString s1 = [NPString stringWithUTF8String:"hello"];
+        NPString s2 = [NPString stringWithUTF8String:"world"];
 
-        NPString *s3 = [s1 stringByAppendingUTF8String:" "];
+        NPString s3 = [s1 stringByAppendingUTF8String:" "];
         s3 = [s3 stringByAppendingString:s2];
 
         printf("%s\n", [s3 UTF8String]);
@@ -17,15 +17,15 @@ int main() {
             printf("equal\n");
         }
 
-        NPString *sub = [s3 substringFromIndex:6];
+        NPString sub = [s3 substringFromIndex:6];
         printf("%s\n", [sub UTF8String]);
 
         printf("hash=%u\n", [s1 hash]);
 
-        NPString *upper = [s1 uppercaseString];
+        NPString upper = [s1 uppercaseString];
         printf("upper=%s\n", [upper UTF8String]);
 
-        NPString *lower = [upper lowercaseString];
+        NPString lower = [upper lowercaseString];
         printf("lower=%s\n", [lower UTF8String]);
 
         if ([s3 hasPrefix:[NPString stringWithUTF8String:"hello"]]) {
@@ -41,7 +41,7 @@ int main() {
         if (missing.location != (size_t)-1 || missing.length != 0) return 2;
         size_t length = [s3 length];
         NPRange bounds = {0, length};
-        NPString *whole = [s3 substringWithRange:bounds];
+        NPString whole = [s3 substringWithRange:bounds];
         if (![whole isEqualToString:s3] || [s3 characterAtIndex:5] != ' ') return 3;
     }
     return 0;

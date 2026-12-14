@@ -37,9 +37,9 @@
 
 int main() {
     @autoreleasepool {
-        Collider *c = [[Collider alloc] init];
-        c->callsA = 0;
-        c->callsB = 0;
+        Collider c = [[Collider alloc] init];
+        c-> callsA = 0;
+        c-> callsB = 0;
 
         // Call each colliding selector 3 times, interleaved. Unrolled to avoid
         // a `for` loop (a separate pre-existing ARC-insertion bug).
@@ -56,7 +56,7 @@ int main() {
 
         printf("callsA=%d callsB=%d\n", c->callsA, c->callsB);
 
-        if (c->callsA == 3 && c->callsB == 3) {
+        if (c-> callsA == 3 && c-> callsB == 3) {
             printf("PASS: both colliding selectors dispatched to the correct methods\n");
         } else {
             printf("FAIL: collision caused mis-dispatch\n");

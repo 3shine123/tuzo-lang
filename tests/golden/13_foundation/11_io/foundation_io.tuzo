@@ -11,22 +11,22 @@
 
 int main(void) {
     // NPProcessInfo: pid 为正、环境变量写后可读、主机名/OS 非空。
-    NPProcessInfo *pi = [NPProcessInfo processInfo];
+    NPProcessInfo pi = [NPProcessInfo processInfo];
     [pi setEnvironmentVariable:@"TUZO_G54" value:@"hello42"];
-    NPString *v = [pi environmentVariable:[NPString stringWithUTF8String:"TUZO_G54"]];
+    NPString v = [pi environmentVariable:[NPString stringWithUTF8String:"TUZO_G54"]];
     printf("process=%d %s\n",
            [pi processIdentifier] > 0 ? 1 : 0, [v UTF8String]);
 
     // NPFileManager: 目录递归创建/存在/类型/列举/删除。
     // rmdir 只删空目录（v1 设计边界）：先删文件再删目录。
-    NPFileManager *fm = [NPFileManager fileManager];
-    NPString *dir = [NPString stringWithUTF8String:"/tmp/tuzo_g54/sub"];
+    NPFileManager fm = [NPFileManager fileManager];
+    NPString dir = [NPString stringWithUTF8String:"/tmp/tuzo_g54/sub"];
     BOOL made = [fm createDirectoryAtPath:dir withIntermediateDirectories:YES];
     BOOL isdir = [fm isDirectoryAtPath:dir];
     BOOL exists = [fm fileExistsAtPath:dir];
-    NPData *payload = [NPData dataWithBytes:"g54" length:3];
+    NPData payload = [NPData dataWithBytes:"g54" length:3];
     BOOL cfile = [fm createFileAtPath:[NPString stringWithUTF8String:"/tmp/tuzo_g54/sub/f.bin"] contents:payload];
-    NPArray *listing = [fm contentsOfDirectoryAtPath:dir];
+    NPArray listing = [fm contentsOfDirectoryAtPath:dir];
     BOOL listed = [listing count] == 1;
     BOOL rmfile = [fm removeItemAtPath:[NPString stringWithUTF8String:"/tmp/tuzo_g54/sub/f.bin"]];
     BOOL rmdir = [fm removeItemAtPath:dir];
@@ -34,12 +34,12 @@ int main(void) {
 
     // NPData: 原子写、读回内容一致、缺失文件返 nil 且错误对象置位、
     // 临时文件不残留（原子替换只留目标）。
-    NPData *w = [NPData dataWithBytes:"g54-payload" length:11];
+    NPData w = [NPData dataWithBytes:"g54-payload" length:11];
     BOOL wrote = [w writeToFile:[NPString stringWithUTF8String:"/tmp/tuzo_g54.bin"] atomically:YES];
-    NPError *err = NULL;
-    NPData *r = [NPData dataWithContentsOfFile:[NPString stringWithUTF8String:"/tmp/tuzo_g54.bin"] error:&err];
+    NPError err = NULL;
+    NPData r = [NPData dataWithContentsOfFile:[NPString stringWithUTF8String:"/tmp/tuzo_g54.bin"] error:&err];
     BOOL roundtrip = [r isEqual:w];
-    NPData *miss = [NPData dataWithContentsOfFile:[NPString stringWithUTF8String:"/tmp/tuzo_g54_missing"] error:&err];
+    NPData miss = [NPData dataWithContentsOfFile:[NPString stringWithUTF8String:"/tmp/tuzo_g54_missing"] error:&err];
     BOOL errset = err != NULL;
     BOOL atomic = [fm fileExistsAtPath:[NPString stringWithUTF8String:"/tmp/tuzo_g54.bin"]];
     [fm removeItemAtPath:[NPString stringWithUTF8String:"/tmp/tuzo_g54.bin"]];

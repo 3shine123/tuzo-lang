@@ -141,7 +141,7 @@
     // ------------------------------------------------------------------------
     @interface Analyzer : NPObject {
         @public
-        LogBuffer<LogTool::LogEntry *> *_buffer;
+        LogBuffer<LogTool::LogEntry> _buffer;
         int _errorCount;
         int _warnCount;
         int _infoCount;
@@ -152,7 +152,7 @@
     
     - (id)init;
     - (void)feedLine:(const char *)line;
-    - (void)filter:(BOOL (^)(LogTool::LogEntry *entry))predicate action:(void (^)(LogTool::LogEntry *entry))handler;
+    - (void)filter:(BOOL (^)(LogTool::LogEntry entry))predicate action:(void (^)(LogTool::LogEntry entry))handler;
     - (void)printReport;
     @end
 
@@ -164,7 +164,7 @@
     - (id)init {
         self = [super init];
         if (self) {
-            _buffer = [[LogBuffer<LogTool::LogEntry *> alloc] init];
+            _buffer = [[LogBuffer<LogTool::LogEntry> alloc] init];
             _errorCount = 0;
             _warnCount = 0;
             _infoCount = 0;
@@ -175,7 +175,7 @@
     - (void)feedLine:(const char *)line {
         if (!line) return;
         
-        LogTool::LogEntry *entry = 0;
+        LogTool::LogEntry entry = 0;
         if (strstr(line, "ERROR")) {
             entry = [[LogTool::ErrorEntry alloc] initWithLine:line];
             _errorCount++;
@@ -191,9 +191,9 @@
     }
     
     // 高级 Block 接口：predicate 决定是否处理，handler 执行动作
-    - (void)filter:(BOOL (^)(LogTool::LogEntry *entry))predicate action:(void (^)(LogTool::LogEntry *entry))handler {
+    - (void)filter:(BOOL (^)(LogTool::LogEntry entry))predicate action:(void (^)(LogTool::LogEntry entry))handler {
         for (int i = 0; i < [_buffer count]; i++) {
-            LogTool::LogEntry *e = [_buffer itemAt:i];
+            LogTool::LogEntry e = [_buffer itemAt:i];
             if (e && predicate && predicate(e)) {
                 if (handler) handler(e);
             }
@@ -236,7 +236,7 @@ int main(int argc, const char *argv[])
         int totalLines = 7;
         
         // 使用全称命名空间创建分析器
-        LogTool::Analyzer *engine = [[LogTool::Analyzer alloc] init];
+        LogTool::Analyzer engine = [[LogTool::Analyzer alloc] init];
         
         // 逐行解析
         for (int i = 0; i < totalLines; i++) {
@@ -245,17 +245,17 @@ int main(int argc, const char *argv[])
         
         // 工具特性 1：过滤输出所有 ERROR（带颜色）
         printf("\n>>> 【ERROR 级别日志 —— 需立即处理】\n");
-        [engine filter:^BOOL(LogTool::LogEntry *entry) {
+        [engine filter:^BOOL(LogTool::LogEntry entry) {
             return (strcmp([entry level], "ERROR") == 0);
-        } action:^void(LogTool::LogEntry *entry) {
+        } action:^void(LogTool::LogEntry entry) {
             [entry format];
         }];
         
         // 工具特性 2：过滤输出所有 WARN（带颜色）
         printf("\n>>> 【WARN 级别日志 —— 建议关注】\n");
-        [engine filter:^BOOL(LogTool::LogEntry *entry) {
+        [engine filter:^BOOL(LogTool::LogEntry entry) {
             return (strcmp([entry level], "WARN") == 0);
-        } action:^void(LogTool::LogEntry *entry) {
+        } action:^void(LogTool::LogEntry entry) {
             [entry format];
         }];
         

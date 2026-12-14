@@ -1,6 +1,6 @@
 // -F sample (deliberate failure — documentation, not a suite test):
 // bound violation. Cat does not conform to Greetable, so the checker
-// rejects the specialization `Box<Cat *>` at the instantiation point:
+// rejects the specialization `Box<Cat>` at the instantiation point:
 //   error: 'Cat' does not conform to protocol 'Greetable' required by
 //   'Box<T : Greetable>' — add <Greetable> to Cat's declaration or use a
 //   conforming type argument
@@ -8,7 +8,7 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 @interface Cat : NPObject
@@ -36,7 +36,7 @@
 @end
 
 int main() {
-    Box<Cat *> *bad = [[Box<Cat *> alloc] initWithValue:[[Cat alloc] init]];
+    Box<Cat> bad = [[Box<Cat> alloc] initWithValue:[[Cat alloc] init]];
     (void)bad;
     return 0;
 }

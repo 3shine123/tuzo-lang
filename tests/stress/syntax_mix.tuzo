@@ -1,0 +1,200 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+#define VERIFY(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
+
+enum { RingCapacity = 4 };
+constexpr int ExpectedPick = 43;
+
+enum Mode : unsigned char { ModeReady = 2, ModeDone = 7 };
+
+@namespace Stress
+struct EventRing {
+    unsigned slots[RingCapacity];
+    unsigned head;
+    unsigned count;
+};
+
+@implementation EventRing for EventRing
++ (EventRing)emptyRing { return (EventRing){0}; }
+- (unsigned)size const { return self-> count; }
+- (bool)push:(unsigned)value {
+    if (self-> count == RingCapacity) return false;
+    self->slots[(self->head + self->count++) % RingCapacity] = value;
+    return true;
+}
+- (unsigned)pop {
+    if (!self-> count) return 0;
+    unsigned value = self->slots[self->head];
+    self-> head = (self->head + 1) % RingCapacity;
+    --self-> count;
+    return value;
+}
+@end
+@endns
+
+struct EventRing { int marker; };
+
+@protocol Reading
+- (int)readValue;
+@end
+
+@interface Meter : NPObject <Reading>
+@property int value;
+- (int)bump:(int)delta;
+- (final int)readValue;
+@end
+
+@implementation Meter
+@synthesize value = _value;
+#ifndef TUZO_STRESS_LEGACY
+- (int)bump:(int)delta direct { return _value += delta; }
+#else
+- (int)bump:(int)delta { return _value += delta; }
+#endif
+- (int)readValue { return _value; }
+@end
+
+@interface AdvancedMeter: Meter
+- (int)readPlus:(int)delta;
+@end
+
+@implementation AdvancedMeter
+- (int)readPlus:(int)delta { return [super readValue] + delta; }
+@end
+
+@interface Meter (Extras)
+- (int)twice;
+@end
+
+@implementation Meter (Extras)
+- (int)twice { return [self readValue] * 2; }
+@end
+
+@interface StressError : NPObject
+@end
+@implementation StressError
+@end
+
+static int checkedRead(int value, int *order) throws(StressError) {
+    @defer { *order = *order * 10 + 1; }
+    if (value < 0) @throw [[StressError alloc] init];
+    return value;
+}
+
+static int addOne(int value) { return value + 1; }
+
+static int c23AndDeclarators(int width) {
+    unsigned _BitInt(9) narrow = 511;
+    ++narrow;
+    int matrix[2][3] = { [1] = { [2] = 0b10'1010 } };
+    int (*row)[3] = &matrix[1];
+    int vla[2][width];
+    int (*scratchRow)[width] = &vla[1];
+    int (*const callbacks[])(int) = { addOne };
+    (*scratchRow)[width - 1] = callbacks[0](2[*row]);
+    typeof_unqual(matrix[0][0]) picked = _Generic((*row)[2], int: (*scratchRow)[width - 1], default: -1);
+    int *absent = nullptr;
+    enum Mode mode = ModeDone;
+    VERIFY(!absent && narrow == 0 && sizeof(mode) == 1);
+    VERIFY(sizeof(*scratchRow) == sizeof(int) * (unsigned)width);
+    VERIFY(picked == ExpectedPick);
+    return 0;
+}
+
+static int valueMessages(void) {
+    struct EventRing other = {.marker = 99};
+    Stress::EventRing ring = [Stress::EventRing emptyRing];
+    constexpr int bound = RingCapacity;
+    for (auto i in 1...bound) {
+        VERIFY([ring push:(unsigned)i]);
+    }
+    const Stress::EventRing snapshot = ring;
+    Stress::EventRing *ptr = &ring;
+    VERIFY(![*ptr push:99] && [snapshot size] == 4);
+    VERIFY([*ptr pop] == 1 && [ring push:42]);
+    Stress::EventRing values[] = {ring, snapshot};
+    VERIFY([values[0] pop] == 2 && [values[1] pop] == 1);
+    VERIFY([ring pop] == 2 && [ring pop] == 3 && [ring pop] == 4 && [ring pop] == 42);
+    VERIFY([*ptr size] == 0 && [snapshot size] == 4 && other.marker == 99);
+    return 0;
+}
+
+static int objectsAndBlocks(void) {
+    @autoreleasepool {
+        AdvancedMeter meter =  [[AdvancedMeter alloc] init];
+        meter.value = 5;
+        Meter nilMeter =  nil;
+        int sideEffects =  0;
+        VERIFY([nilMeter bump:++sideEffects] == 0 && sideEffects== 0);
+        __block int total = 0;
+        int (^add)(int) = ^int (int n) { return total += n; };
+        NPArray<NPNumber> numbers = @[@2, @(3 + 1), @6];
+        for (NPNumber number in numbers) {
+            add([meter bump:[number intValue]]);
+        }
+        auto result = [meter readPlus:1];
+        VERIFY(total == 35 && [meter twice] == 34 && result == 18);
+        int kind = 0;
+        NPObject object = meter;
+        switch (object) {
+            case AdvancedMeter bound when [bound readPlus:1] == 18:
+                kind = 1;
+                break;
+            default: break;
+        }
+        VERIFY(kind == 1);
+    }
+    return 0;
+}
+
+static int patternsAndExceptions(int width) {
+    int score =  0;
+    for (auto i in 0..<6) {
+        switch (i) {
+            case 0: continue;
+            case > 1 && < 5 when i != 3:
+                score += i * 10;
+                break;
+            default: score += i;
+        }
+    }
+    int order = 0;
+    int result = 0;
+    @try {
+        int scratch[width];
+        scratch[width - 1] = 7;
+        result = checkedRead(scratch[width - 1], &order) + (false ? checkedRead(-1, &order) : 3);
+        @defer { order = order * 10 + 2; }
+        result += checkedRead(-1, &order);
+        result = -100;
+    }
+    @catch (StressError error) {
+        VERIFY(error != nil);
+        order = order * 10 + 3;
+    }
+    VERIFY(score== 69 && result == 10 && order == 1123);
+    return 0;
+}
+
+async int asyncStep(int value) { return value; }
+
+async int asyncValue(int seed) {
+    Stress::EventRing ring = [Stress::EventRing emptyRing];
+    for (auto i in 0..<3) {
+        int value = await asyncStep(seed + i);
+        if (![ring push:(unsigned)value]) return -1;
+    }
+    unsigned first = [ring pop];
+    return first + [ring size];
+}
+
+async int main(void) {
+    VERIFY(c23AndDeclarators(5) == 0);
+    VERIFY(valueMessages() == 0);
+    VERIFY(objectsAndBlocks() == 0);
+    VERIFY(patternsAndExceptions(5) == 0);
+    VERIFY((await asyncValue(40)) == 42);
+    NPPrintln(@"syntax mix: OK");
+    return 0;
+}

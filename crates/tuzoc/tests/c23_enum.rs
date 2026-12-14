@@ -60,6 +60,27 @@ int main(void) { enum E e = A; return (int)e + B - 256; }
 }
 
 #[test]
+fn empty_enum_definitions_are_rejected_at_the_closing_brace() {
+    for (src, column) in [
+        ("enum E {};", 9),
+        ("static enum E {} x;", 16),
+        ("struct S { enum E {} x; };", 20),
+        ("int f(enum E {} arg) { return 0; }", 15),
+        ("typedef enum {} E;", 15),
+        ("enum E : unsigned {};", 20),
+        ("int main(void) { enum E {}; return 0; }", 26),
+    ] {
+        let diagnostics = c23_pipeline().analyze(src, "empty_enum.tuzo");
+        let diagnostic = diagnostics
+            .iter()
+            .find(|d| d.message == "use of empty enum")
+            .unwrap_or_else(|| panic!("{src}: {diagnostics:?}"));
+        assert_eq!(diagnostic.line, 1, "{src}");
+        assert_eq!(diagnostic.col, column, "{src}");
+    }
+}
+
+#[test]
 fn constraint_violations_use_the_clang_diagnostics() {
     for (src, expected) in [
         (
@@ -173,6 +194,7 @@ int main(void) {
     std::fs::write(&tuzo, source).unwrap();
 
     let tuzoc_out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(["-std=c23", "run", tuzo.to_str().unwrap()])
         .output()
         .expect("tuzoc runs");

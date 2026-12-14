@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# run_stress.sh — clang/gcc 编译器扩展极端压测
-#   round 1: clang (tuzoc -backend clang + 系统 clang 编译 + 运行)
-#   round 2: gcc   (tuzoc -backend gcc 门禁 + clang 编译运行 — 本机无真 gcc)
-#   round 3: 缺口清单 — 逐个转译 gaps/*.tuzo,分类上报
+# Stress-test compiler extensions in Clang and GCC modes.
+# Round 1 uses Clang to compile and run the generated C.
+# Round 2 checks GCC-mode syntax, then compiles the generated C with Clang.
+# Round 3 checks individual cases in gaps/.
 set -uo pipefail
+export LC_ALL=C
 cd "$(dirname "$0")/.."
 
 TUZOC="${TUZOC:-target/debug/tuzoc}"
@@ -38,12 +39,12 @@ fi
 # ── round 2: gcc ──
 note "== round 2: gcc =="
 if "$TUZOC" -rewrite-tuzo -backend gcc "$STRA/gcc_stress.tuzo" -o /tmp/nsg.c 2>/tmp/nsg.err; then
-    ok "gcc transpile (-backend gcc 门禁)"
+    ok "GCC-mode transpilation (-backend gcc)"
 else
     bad "gcc transpile: $(tail -1 /tmp/nsg.err)"
 fi
 if clang -I "$INC" -o /tmp/nsg /tmp/nsg.c "$RUNTIME" 2>/tmp/nsg.ccerr; then
-    ok "gcc C-compile (clang 代编译)"
+    ok "GCC-mode C compilation (using Clang)"
 else
     bad "gcc C-compile: $(grep -m1 error /tmp/nsg.ccerr)"
 fi
@@ -53,26 +54,25 @@ else
     bad "gcc run (exit $?)"
 fi
 
-# ── round 3: 缺口清单 ──
-note "== round 3: 原缺口清单 — 现已全部修复 (gaps/) =="
+# Round 3: regression cases
+note "== round 3: regression cases (gaps/) =="
 for f in "$STRA"/gaps/*.tuzo; do
     name="$(basename "$f")"
     if "$TUZOC" -rewrite-tuzo -backend clang "$f" -o /tmp/nsc_gap.c 2>/tmp/nsc_gap.err; then
-        # 转译过了 → 看 C 编译 + 运行
         if clang -I "$INC" -o /tmp/nsc_gap /tmp/nsc_gap.c "$RUNTIME" 2>/tmp/nsc_gap.cc >/dev/null; then
             if grep -q 'warning:' /tmp/nsc_gap.cc; then
-                ok "$name — 转译+C编译+运行 通过(C 有警告,可接受): $(grep -m1 warning /tmp/nsc_gap.cc | sed 's/.*warning: //')"
+                ok "$name: transpilation and C compilation passed with warnings: $(grep -m1 warning /tmp/nsc_gap.cc | sed 's/.*warning: //')"
             else
-                ok "$name — 转译+C编译+运行 全通过(缺口已修复)"
+                ok "$name: transpilation and C compilation passed"
             fi
         else
-            bad "$name — 转译过但 C 编译失败: $(grep -m1 error /tmp/nsc_gap.cc | sed 's/.*error: //')"
+            bad "$name: generated C failed to compile: $(grep -m1 error /tmp/nsc_gap.cc | sed 's/.*error: //')"
         fi
     else
-        bad "$name — 仍解析失败(缺口未修复): $(grep -m1 error /tmp/nsc_gap.err | sed 's/.*error: //')"
+        bad "$name: transpilation failed: $(grep -m1 error /tmp/nsc_gap.err | sed 's/.*error: //')"
     fi
 done
 
 note ""
-printf '== 结果: %d PASS / %d FAIL ==\n' "$PASS" "$FAIL"
+printf '== Results: %d PASS / %d FAIL ==\n' "$PASS" "$FAIL"
 [ "$FAIL" = "0" ]

@@ -90,8 +90,8 @@ static unsigned long long np_procinfo_next_serial(void) {
 
 @implementation NPProcessInfo
 
-+ (NPProcessInfo *)processInfo {
-    static NPProcessInfo *shared = NULL;
++ (NPProcessInfo)processInfo {
+    static NPProcessInfo shared = NULL;
     if (!shared) {
         shared = [[NPProcessInfo alloc] init];
         tuzo_retain(shared); // 常驻：单例永不释放
@@ -106,7 +106,7 @@ static unsigned long long np_procinfo_next_serial(void) {
 // 程序参数，下标 0 是程序路径（与 ObjC 一致）。经运行期钩子读平台侧捕获的
 // argv —— tuzoc 不合成 main，库内部拿不到 `main` 的 argc/argv。
 // 平台没有捕获路径时返回空数组（文档化差异，不是猜值）。
-- (NPArray *)arguments {
+- (NPArray)arguments {
     int n = tuzo_argc();
     if (n <= 0) return [NPArray arrayWithObjects:NULL count:0];
     id *items = (id *)malloc(sizeof(id) * (size_t)n);
@@ -119,49 +119,49 @@ static unsigned long long np_procinfo_next_serial(void) {
         items[k] = [NPString stringWithUTF8String:a];
         k++;
     }
-    NPArray *arr = [NPArray arrayWithObjects:items count:k];
+    NPArray arr = [NPArray arrayWithObjects:items count:k];
     free(items);
     return arr;
 }
 
-- (NPString *)environmentVariable:(NPString *)name {
+- (NPString)environmentVariable:(NPString)name {
     if (!name) return nil;
     const char *v = getenv([name UTF8String]);
     if (!v) return nil;
     return [NPString stringWithUTF8String:v];
 }
 
-- (int)setEnvironmentVariable:(NPString *)name value:(NPString *)value {
+- (int)setEnvironmentVariable:(NPString)name value:(NPString)value {
     if (!name || !value) return -1;
     return setenv([name UTF8String], [value UTF8String], 1);
 }
 
-- (int)unsetEnvironmentVariable:(NPString *)name {
+- (int)unsetEnvironmentVariable:(NPString)name {
     if (!name) return -1;
     return unsetenv([name UTF8String]);
 }
 
-- (NPString *)hostName {
+- (NPString)hostName {
     char buf[256];
     if (gethostname(buf, sizeof(buf) - 1) != 0) return nil;
     buf[sizeof(buf) - 1] = '\0';
     return [NPString stringWithUTF8String:buf];
 }
 
-- (NPString *)userName {
+- (NPString)userName {
     const char *v = getenv("USER");
     if (!v) v = getenv("LOGNAME");
     if (!v) return nil;
     return [NPString stringWithUTF8String:v];
 }
 
-- (NPString *)operatingSystem {
+- (NPString)operatingSystem {
     struct utsname u;
     if (uname(&u) != 0) return nil;
     return [NPString stringWithUTF8String:u.sysname];
 }
 
-- (NPString *)machine {
+- (NPString)machine {
     struct utsname u;
     if (uname(&u) != 0) return nil;
     return [NPString stringWithUTF8String:u.machine];
@@ -169,8 +169,8 @@ static unsigned long long np_procinfo_next_serial(void) {
 
 // 完整环境变量表。格式畸形的项（没有 `=`、或 `=` 在首位即空名）跳过 ——
 // ObjC 对无法转换的项同样是忽略而非报错。
-- (NPDictionary *)environment {
-    NPMutableDictionary *d = [NPMutableDictionary dictionary];
+- (NPDictionary)environment {
+    NPMutableDictionary d = [NPMutableDictionary dictionary];
     char **e = environ;
     if (!e) return d;
     for (; *e; e++) {
@@ -182,8 +182,8 @@ static unsigned long long np_procinfo_next_serial(void) {
         if (!kbuf) continue;
         memcpy(kbuf, entry, klen);
         kbuf[klen] = '\0';
-        NPString *key = [NPString stringWithUTF8String:kbuf];
-        NPString *val = [NPString stringWithUTF8String:eq + 1];
+        NPString key = [NPString stringWithUTF8String:kbuf];
+        NPString val = [NPString stringWithUTF8String:eq + 1];
         free(kbuf);
         if (key && val) {
             [d setObject:val forKey:key];
@@ -194,10 +194,10 @@ static unsigned long long np_procinfo_next_serial(void) {
 
 // 形状对齐 ObjC（clang 探针实测）：`<UUID 大写>-<pid>-<16 位十六进制>`。
 // 值每次不同是契约本身（唯一性），对齐的是可解析的形状。
-- (NPString *)globallyUniqueString {
-    NPUUID *u = [NPUUID UUID];
+- (NPString)globallyUniqueString {
+    NPUUID u = [NPUUID UUID];
     id us = [u UUIDString];
-    const char *uuid = us ? [(NPString *)us UTF8String] : "";
+    const char *uuid = us ? [(NPString)us UTF8String] : "";
     char buf[128];
     size_t n = strlen(uuid);
     if (n > 63) n = 63;
@@ -226,7 +226,7 @@ static unsigned long long np_procinfo_next_serial(void) {
     return cur.patchVersion >= version.patchVersion;
 }
 
-- (NPString *)operatingSystemVersionString {
+- (NPString)operatingSystemVersionString {
     NPROperatingSystemVersion v = [self operatingSystemVersion];
     char build[64];
     np_procinfo_build(build, sizeof(build));

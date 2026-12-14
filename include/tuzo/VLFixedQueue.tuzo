@@ -1,0 +1,58 @@
+enum { VL_FIXED_QUEUE_CAPACITY = 16 };
+
+struct VLFixedQueue {
+    int slots[VL_FIXED_QUEUE_CAPACITY];
+    unsigned head;
+    unsigned count;
+};
+
+@implementation VLFixedQueue for VLFixedQueue
++ (VLFixedQueue)empty {
+    VLFixedQueue queue = {0};
+    return queue;
+}
+
+- (bool)tryPush:(int)value {
+    if (self->count == VL_FIXED_QUEUE_CAPACITY) {
+        return false;
+    }
+    unsigned tail = (self->head + self->count) % VL_FIXED_QUEUE_CAPACITY;
+    self->slots[tail] = value;
+    ++self->count;
+    return true;
+}
+
+- (bool)tryPop:(int *)out {
+    if (self->count == 0) {
+        return false;
+    }
+    *out = self->slots[self->head];
+    self->head = (self->head + 1) % VL_FIXED_QUEUE_CAPACITY;
+    --self->count;
+    return true;
+}
+
+- (bool)tryPeek:(int *)out const {
+    if (self->count == 0) {
+        return false;
+    }
+    *out = self->slots[self->head];
+    return true;
+}
+
+- (unsigned)size const {
+    return self->count;
+}
+
+- (unsigned)capacity const {
+    return VL_FIXED_QUEUE_CAPACITY;
+}
+
+- (bool)isEmpty const {
+    return self->count == 0;
+}
+
+- (bool)isFull const {
+    return self->count == VL_FIXED_QUEUE_CAPACITY;
+}
+@end

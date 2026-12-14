@@ -28,6 +28,7 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                         | Instruction::AtomicLoad { .. }
                         | Instruction::AtomicStore { .. }
                         | Instruction::AtomicRmw { .. }
+                        | Instruction::AtomicFence { .. }
                         | Instruction::AtomicCmpXchg { .. }
                 )
             })
@@ -228,6 +229,7 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                     }
                     Instruction::IntConst { .. }
                     | Instruction::FloatConst { .. }
+                    | Instruction::CheckedInt { .. }
                     | Instruction::IntBin { .. }
                     | Instruction::IntUn { .. }
                     | Instruction::IntCmp { .. }
@@ -287,6 +289,7 @@ pub fn emit_c(module: &Module) -> Result<String, String> {
                     | Instruction::AtomicLoad { .. }
                     | Instruction::AtomicStore { .. }
                     | Instruction::AtomicRmw { .. }
+                    | Instruction::AtomicFence { .. }
                     | Instruction::AtomicCmpXchg { .. } => {
                         return Err(
                             "C backend does not support atomic types or instructions (TUIR C5c)"

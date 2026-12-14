@@ -243,6 +243,7 @@ int main(void) {
     std::fs::write(&tuzo, source).unwrap();
 
     let tuzoc_out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(["-std=c23", "run", tuzo.to_str().unwrap()])
         .output()
         .expect("tuzoc runs");

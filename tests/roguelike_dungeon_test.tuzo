@@ -142,7 +142,7 @@
 
 int main(int argc, const char* argv[]) {
     @autoreleasepool {
-        DungeonGame* game = [[DungeonGame alloc] init];
+        DungeonGame game = [[DungeonGame alloc] init];
         [game run];
         [game release];
     }

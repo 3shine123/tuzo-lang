@@ -9,8 +9,8 @@
 //
 // 机理（已排除 setter）：
 //   * 生成的 setter 是清白的，只有一句赋值：
-//       void P_setS_(NPObject *self, SEL _cmd, const char *value) {
-//           ((struct P *)self)->_s = value;
+//       void P_setS_(NPObject self, SEL _cmd, const char *value) {
+//           ((struct P)self)->_s = value;
 //       }
 //   * 但对象释放路径把 `_s`（一个 C 字符串，住在 __TEXT/__cstring）当成对象
 //     去 release，于是 tuzo_release 对 text 段地址做原子递减 → 崩。
@@ -18,11 +18,11 @@
 //     把 `double`/`int` 放在 `const char *` 之前也不崩（见下方矩阵）。
 //
 // 组合矩阵（同一形状，改 ivar 类型与赋值）：
-//   int + NPObject*                → OK
-//   double + NPObject*             → OK
-//   const char* + NPObject* 且赋值  → **崩溃**   ← 最小触发集
-//   double + const char* + NPObject*（不赋 s）→ OK
-//   int + double + NPObject*       → OK
+//   int + NPObject                → OK
+//   double + NPObject             → OK
+//   const char* + NPObject 且赋值  → **崩溃**   ← 最小触发集
+//   double + const char* + NPObject（不赋 s）→ OK
+//   int + double + NPObject       → OK
 //
 // 来源：批次 C（probes/stress_tuzoc/stress_class_extreme.tuzo）的"属性各类型"
 // 段；用累积前缀二分定位（K7 通过 / K8 崩溃），再逐 ivar 类型缩小到本例。
@@ -40,7 +40,7 @@
 
 int main(void) {
     @autoreleasepool {
-        P *p = [[P alloc] init];
+        P p = [[P alloc] init];
         p.s = "x";                  // ← 这一行赋值即可触发（字面量住在 __TEXT）
         printf("s=%s\n", p.s);
     }

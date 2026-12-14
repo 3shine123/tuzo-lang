@@ -15,7 +15,7 @@
     @throw [[Item alloc] init];
 }
 + (void)middle {
-    Item *m = [[Item alloc] init];
+    Item m = [[Item alloc] init];
     NPLog(@"middle created m");
     [Thrower boom];
 }
@@ -28,7 +28,7 @@ int main() {
         @try {
             [Thrower middle];
         }
-        @catch (Item *e) {
+        @catch (Item e) {
             NPLog(@"caught");
         }
         NPLog(@"--- end ---");

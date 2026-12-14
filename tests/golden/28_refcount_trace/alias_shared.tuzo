@@ -18,8 +18,8 @@
 
 int main() {
     @noarc {
-        Item *shared = [Item new];
-        Item *alias = shared;
+        Item shared = [Item new];
+        Item alias = shared;
         [alias retain];
         [shared release];
         [alias release];

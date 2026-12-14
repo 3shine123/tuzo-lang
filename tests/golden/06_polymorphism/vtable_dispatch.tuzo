@@ -32,7 +32,7 @@
 @end
 
 int main() {
-    Animal *arr[2];
+    Animal arr[2];
     arr[0] = [[Dog alloc] init];
     arr[1] = [[Cat alloc] init];
     for (int i = 0; i < 2; i++) {

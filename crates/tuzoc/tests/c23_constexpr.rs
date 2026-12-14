@@ -32,7 +32,10 @@ int main(void) {
     static constexpr int s = 4;
     constexpr int local = n + 1;
     typeof_unqual(const int) t = 7;
-    return s + local + t + arr[0] + (p == 0);
+    int matrix[2][3] = {{0}};
+    typeof_unqual(matrix[0][0]) element = 8;
+    typeof_unqual(matrix[0][0]) elements[2] = {9, 10};
+    return s + local + t + arr[0] + (p == 0) + element + elements[0];
 }
 ";
     let c = c23_pipeline()
@@ -59,6 +62,11 @@ int main(void) {
         c.contains("typeof_unqual(const int) t = 7;"),
         "typeof_unqual must reach the C23 backend verbatim:\n{c}"
     );
+    assert!(
+        c.contains("typeof_unqual(matrix[0][0]) element = 8;"),
+        "{c}"
+    );
+    assert!(c.contains("typeof_unqual(matrix[0][0]) elements[2]"), "{c}");
     assert!(
         !c.contains("constexpr constexpr"),
         "the specifier was duplicated:\n{c}"

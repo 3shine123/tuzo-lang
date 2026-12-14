@@ -2,21 +2,21 @@
 #import <Foundation/NPString.htu>
 #include <stdio.h>
 
-static void show(const char *tag, NPDecimalNumber *n) {
+static void show(const char *tag, NPDecimalNumber n) {
     printf("%s = %s\n", tag, [[n stringValue] UTF8String]);
 }
 
 int main(void) {
     // 本类存在的意义：0.1 + 0.2 精确等于 0.3
-    NPDecimalNumber *a = [NPDecimalNumber decimalNumberWithString:[NPString stringWithUTF8String:"0.1"]];
-    NPDecimalNumber *b = [NPDecimalNumber decimalNumberWithString:[NPString stringWithUTF8String:"0.2"]];
+    NPDecimalNumber a = [NPDecimalNumber decimalNumberWithString:[NPString stringWithUTF8String:"0.1"]];
+    NPDecimalNumber b = [NPDecimalNumber decimalNumberWithString:[NPString stringWithUTF8String:"0.2"]];
     show("0.1+0.2", [a decimalNumberByAdding:b]);
 
     // double 入口走十进制最短拼写
     show("dbl(0.1)", [NPDecimalNumber decimalNumberWithDouble:0.1]);
 
     // 乘法与除法
-    NPDecimalNumber *c = [NPDecimalNumber decimalNumberWithString:[NPString stringWithUTF8String:"1.1"]];
+    NPDecimalNumber c = [NPDecimalNumber decimalNumberWithString:[NPString stringWithUTF8String:"1.1"]];
     show("1.1*3", [c decimalNumberByMultiplyingBy:[NPDecimalNumber decimalNumberWithInt:3]]);
     show("10/4", [[NPDecimalNumber decimalNumberWithInt:10] decimalNumberByDividingBy:[NPDecimalNumber decimalNumberWithInt:4]]);
     show("1/3", [[NPDecimalNumber decimalNumberWithInt:1] decimalNumberByDividingBy:[NPDecimalNumber decimalNumberWithInt:3]]);

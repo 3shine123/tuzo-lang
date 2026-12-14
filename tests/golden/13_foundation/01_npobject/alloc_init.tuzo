@@ -19,8 +19,8 @@
 
 int main() {
     @autoreleasepool {
-        Widget *w = [[Widget alloc] initWithValue:42];
-        printf("widget value: %d\n", w->value);
+        Widget w = [[Widget alloc] initWithValue:42];
+        printf("widget value: %d\n", w-> value);
         [w release];
     }
     printf("alloc-init chain OK\n");

@@ -10,5 +10,5 @@
 - (int)total;
 @end
 
-NPString *VaultToken(void);
+NPString VaultToken(void);
 int VaultHelper(void);

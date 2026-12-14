@@ -40,12 +40,12 @@
 
 int main() {
     @autoreleasepool {
-        Stack<Token*> *stack = [[Stack alloc] init];
-        Token *t1 = [[Token alloc] init];
-        Token *t2 = [[Token alloc] init];
+        Stack<Token> stack = [[Stack alloc] init];
+        Token t1 = [[Token alloc] init];
+        Token t2 = [[Token alloc] init];
         [stack push:t1];
         [stack push:t2];
-        printf("Stack<Token*> works: isEmpty=%d\n", [stack isEmpty]);
+        printf("Stack<Token> works: isEmpty=%d\n", [stack isEmpty]);
     }
     return 0;
 }

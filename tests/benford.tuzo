@@ -63,7 +63,7 @@
 
 + (double)expectedForDigit:(int)d;                  // ★ 公式 P(d) = log10(1 + 1/d)
 + (int)leadingDigit:(double)value;                  // 取首位数字，失败返回 0
-+ (BenfordReport *)analyze:(double)first, ...;      // ★ 无限参数入口（0.0 结尾）
++ (BenfordReport)analyze:(double)first, ...;      // ★ 无限参数入口（0.0 结尾）
 
 - (double)chiSquare;
 - (double)chiSquarePValue;                           // df=8 的卡方生存函数（闭式）
@@ -117,8 +117,8 @@
     return d;
 }
 
-+ (BenfordReport *)analyze:(double)first, ... {
-    BenfordReport *r = [[BenfordReport alloc] init];
++ (BenfordReport)analyze:(double)first, ... {
+    BenfordReport r = [[BenfordReport alloc] init];
     va_list ap;
     va_start(ap, first);
     [r observe:first];                      // 第一个实参
@@ -231,7 +231,7 @@
 //         等比数列的首位数字分布会自然趋向本福特分布，无需任何人为调参。
 static void demo_growth(void) {
     printf("\n【演示 1】复利增长数据   1000 × 1.07^i ,  i = 0..299\n");
-    BenfordReport *r = [[BenfordReport alloc] init];
+    BenfordReport r = [[BenfordReport alloc] init];
     double v = 1000.0;
     for (int i = 0; i < 300; i++) {
         [r observe:v];
@@ -248,7 +248,7 @@ static void demo_growth(void) {
 static void demo_fabricated(void) {
     printf("\n【演示 2】人工编造数据   100..999 均匀随机（固定种子 20261108）\n");
     srand(20261108);
-    BenfordReport *r = [[BenfordReport alloc] init];
+    BenfordReport r = [[BenfordReport alloc] init];
     for (int i = 0; i < 300; i++) {
         [r observe:(double)(100 + rand() % 900)];
     }
@@ -260,7 +260,7 @@ static void demo_fabricated(void) {
 //         这里故意只给 20 个数字，用来演示判据的样本量门槛。
 static void demo_varargs(void) {
     printf("\n【演示 3】变参直传（无限参数入口）：20 个城市常住人口（万）\n");
-    BenfordReport *r = [BenfordReport analyze:
+    BenfordReport r = [BenfordReport analyze:
                         2189.0, 1875.0, 1340.0, 1102.0, 964.0,
                         876.0,  745.0,  632.0,  588.0,  501.0,
                         463.0,  421.0,  388.0,  342.0,  301.0,
@@ -282,7 +282,7 @@ int main(int argc, const char *argv[]) {
         if (argc > 1) {
             // 真正意义上的「无限参数」：命令行给多少就分析多少
             printf("\n【命令行输入】共 %d 个数字\n", argc - 1);
-            BenfordReport *r = [[BenfordReport alloc] init];
+            BenfordReport r = [[BenfordReport alloc] init];
             for (int i = 1; i < argc; i++) {
                 [r observe:strtod(argv[i], NULL)];
             }

@@ -5,7 +5,7 @@ static int g_order = 0;
 static int g_seen[8];
 
 int main(void) {
-    NPRunLoop *rl = [NPRunLoop mainRunLoop];
+    NPRunLoop rl = [NPRunLoop mainRunLoop];
     printf("singleton=%d\n", rl == [NPRunLoop mainRunLoop]);
 
     // FIFO 入队三块，一拍排空后按序执行

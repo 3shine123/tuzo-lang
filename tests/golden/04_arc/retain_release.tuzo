@@ -12,7 +12,7 @@
 
 int main() {
     {
-        Item *a = [Item new];
+        Item a = [Item new];
         printf("created\n");
     }
     printf("done\n");

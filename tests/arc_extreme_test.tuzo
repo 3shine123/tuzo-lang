@@ -20,8 +20,8 @@ static int g_checks_failed = 0;
 
 #define CHECK(cond) do { if (!(cond)) { printf("CHECK FAILED at line %d: %s\n", __LINE__, #cond); g_checks_failed++; } } while (0)
 
-Counter *make_counter() {
-    Counter *c = [[Counter alloc] init];
+Counter make_counter() {
+    Counter c = [[Counter alloc] init];
     return c;
 }
 
@@ -29,14 +29,14 @@ Counter *make_counter() {
 int main() {
     @autoreleasepool {
         // 1. for loop with message sends (the original bug)
-        Counter *a = [[Counter alloc] init];
+        Counter a = [[Counter alloc] init];
         for (int i = 0; i < 10; i++) {
             [a increment];
         }
         CHECK([a value] == 10);
 
         // 2. while loop
-        Counter *b = [[Counter alloc] init];
+        Counter b = [[Counter alloc] init];
         int j = 0;
         while (j < 5) {
             [b increment];
@@ -45,7 +45,7 @@ int main() {
         CHECK([b value] == 5);
 
         // 3. do-while loop
-        Counter *c = [[Counter alloc] init];
+        Counter c = [[Counter alloc] init];
         int k = 0;
         do {
             [c increment];
@@ -54,7 +54,7 @@ int main() {
         CHECK([c value] == 3);
 
         // 4. nested loops
-        Counter *d = [[Counter alloc] init];
+        Counter d = [[Counter alloc] init];
         for (int x = 0; x < 4; x++) {
             for (int y = 0; y < 4; y++) {
                 [d increment];
@@ -63,7 +63,7 @@ int main() {
         CHECK([d value] == 16);
 
         // 5. break inside loop
-        Counter *e = [[Counter alloc] init];
+        Counter e = [[Counter alloc] init];
         for (int i = 0; i < 100; i++) {
             if (i == 7) break;
             [e increment];
@@ -71,7 +71,7 @@ int main() {
         CHECK([e value] == 7);
 
         // 6. continue inside loop
-        Counter *f = [[Counter alloc] init];
+        Counter f = [[Counter alloc] init];
         for (int i = 0; i < 10; i++) {
             if (i % 2 == 0) continue;
             [f increment];
@@ -79,9 +79,9 @@ int main() {
         CHECK([f value] == 5);
 
         // 7. early return not taken (objects must still be released)
-        Counter *g = [[Counter alloc] init];
+        Counter g = [[Counter alloc] init];
         @autoreleasepool {
-            Counter *inner = [[Counter alloc] init];
+            Counter inner = [[Counter alloc] init];
             [inner increment];
             CHECK([inner value] == 1);
             [inner release];
@@ -90,9 +90,9 @@ int main() {
         CHECK([g value] == 1);
 
         // 8. scoped objects inside loops
-        Counter *h = [[Counter alloc] init];
+        Counter h = [[Counter alloc] init];
         for (int i = 0; i < 3; i++) {
-            Counter *tmp = [[Counter alloc] init];
+            Counter tmp = [[Counter alloc] init];
             [tmp increment];
             [tmp release];
         }
@@ -100,8 +100,8 @@ int main() {
         CHECK([h value] == 1);
 
         // 9. if/else branches with objects
-        Counter *i1 = [[Counter alloc] init];
-        Counter *i2 = [[Counter alloc] init];
+        Counter i1 = [[Counter alloc] init];
+        Counter i2 = [[Counter alloc] init];
         if ([i1 value] < [i2 value]) {
             [i1 increment];
         } else {
@@ -110,7 +110,7 @@ int main() {
         CHECK([i1 value] >= 0 && [i2 value] >= 0);
 
         // 10. object passed to function and returned
-        Counter *ret = make_counter();
+        Counter ret = make_counter();
         [ret increment];
         CHECK([ret value] == 1);
 

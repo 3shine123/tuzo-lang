@@ -1153,6 +1153,8 @@ pub struct CgUnit {
     /// arrives through an `#import` stays weak — that is what keeps the
     /// self-contained mode (every TU inlines Foundation) merging as before.
     pub owned_classes: std::collections::HashSet<String>,
+    /// Main-file interfaces can supply weak metadata even without an implementation.
+    pub local_interfaces: std::collections::HashSet<String>,
     /// `--instantiate-only`: this TU exists to materialize SPECIALIZATIONS out
     /// of a template source shipped by a precompiled library. The bare template
     /// class stays the archive's (weak here), but a specialization it emits is
@@ -1832,6 +1834,17 @@ fn class_is_owned(unit: &CgUnit, class_name: &str) -> bool {
         || class_name.split('<').next().map_or(false, |base| {
             base != class_name && unit.owned_classes.contains(base)
         })
+}
+
+fn class_has_local_fallback(unit: &CgUnit, class: &CgClassMeta) -> bool {
+    !class.has_impl
+        && unit.local_interfaces.contains(
+            class
+                .class_name
+                .split('<')
+                .next()
+                .unwrap_or(&class.class_name),
+        )
 }
 
 /// Render a type argument the way the elaborator bakes it into class_ref
@@ -6897,7 +6910,17 @@ fn convert_stmt(
         AstStmtData::Throw(expr) => {
             let mut stmts: Vec<CgStmt> = Vec::new();
             if let Some(e) = expr {
-                // __tuzo_exception_value = (expr);
+                // Clang SemaExpr.cpp, CheckAssignmentConstraints: C rejects assignment between unrelated struct pointers.
+                let value = CgExpr {
+                    kind: CgExprKind::Cast,
+                    type_str: None,
+                    line: e.line,
+                    col: e.col,
+                    data: CgExprData::Cast {
+                        target_type: "tuzo_id_t".into(),
+                        expr: Box::new(convert_expr(e, class_infos)),
+                    },
+                };
                 stmts.push(CgStmt {
                     kind: CgStmtKind::Expr,
                     line,
@@ -6915,7 +6938,7 @@ fn convert_stmt(
                                 col,
                                 data: CgExprData::Ident("__tuzo_exception_value".into()),
                             }),
-                            value: Box::new(convert_expr(e, class_infos)),
+                            value: Box::new(value),
                         },
                     }),
                 });
@@ -7598,7 +7621,7 @@ fn convert_decl(
                 }
                 result.push(CgDecl {
                     kind: CgDeclKind::Struct,
-                    name,
+                    name: name_flat(&name),
                     data: CgDeclData::Struct {
                         fields: fields_simple,
                         is_union,
@@ -7796,18 +7819,49 @@ pub fn method_c_name(msym_name: &str, class_name: &str) -> String {
 }
 
 fn split_array_type(t: &str) -> (&str, &str) {
-    // Only a top-level `[` starts an array suffix. An inline aggregate body
-    // (`struct { int a[2]; } x`) or a C23 attribute list
-    // (`struct [[gnu::packed]] S { … }`) also contains `[`, and splitting
-    // there moved the declarator name into the type text.
+    // Only a top-level `[` starts an array suffix. Keep inline aggregate
+    // bodies and C23 attribute lists intact. Like Clang's TypePrinter.cpp
+    // printTypeOfExprBefore, keep the typeof operand before the declarator.
     let bytes = t.as_bytes();
     let mut i = 0;
     let mut braces = 0i32;
+    let mut parens = 0i32;
+    let mut brackets = 0i32;
     while i < bytes.len() {
         match bytes[i] {
+            b'0'..=b'9'
+                if i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_') =>
+            {
+                // A C23 digit separator is part of the numeric token.
+                i += 1;
+                while bytes
+                    .get(i)
+                    .is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'\''))
+                {
+                    i += 1;
+                }
+                continue;
+            }
+            b'\'' | b'"' => {
+                let quote = bytes[i];
+                i += 1;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' {
+                        i = (i + 2).min(bytes.len());
+                    } else if bytes[i] == quote {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+                continue;
+            }
             b'{' => braces += 1,
             b'}' => braces -= 1,
-            b'[' if braces == 0 => {
+            b'(' => parens += 1,
+            b')' => parens -= 1,
+            b'[' if braces == 0 && parens == 0 && brackets == 0 => {
                 if bytes.get(i + 1) == Some(&b'[') {
                     // Skip a balanced `[[ … ]]` attribute specifier.
                     let mut depth = 0i32;
@@ -7829,6 +7883,8 @@ fn split_array_type(t: &str) -> (&str, &str) {
                 }
                 return (&t[..i].trim(), &t[i..]);
             }
+            b'[' => brackets += 1,
+            b']' => brackets -= 1,
             _ => {}
         }
         i += 1;
@@ -11480,6 +11536,7 @@ pub fn ast_to_cg_unit_with_slots_ext(
         struct_eq_tags: Vec::new(),
         no_arc: false,
         owned_classes: std::collections::HashSet::new(),
+        local_interfaces: std::collections::HashSet::new(),
         instantiate_only: false,
         vtable_sig_names,
         kvc: false,
@@ -12412,13 +12469,21 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
             // lookup, no erased `NPObject *` slot in the path. The receiver
             // still passes as the first argument (the clone's `_self` is the
             // substituted class pointer). The nil guard mirrors the instance
-            // send so `[nil value]` stays a safe no-op; the cast spelling
-            // matches the instance arm ((NPObject *) around the receiver).
+            // send so `[nil value]` stays a safe no-op.
             if *direct_specialized {
                 if let Some(vc) = vtable_class {
                     let flat = name_flat(vc);
                     let tid = next_temp_id();
-                    let _ = write!(out, "({{ NPObject *__tuzo_tmp_{} = ((NPObject *)(", tid);
+                    // Clang SemaExpr.cpp, GatherArgumentsForCall: arguments must fit the prototype.
+                    let receiver_type = if *is_class_method {
+                        "NPClass"
+                    } else {
+                        "NPObject"
+                    };
+                    let _ = write!(
+                        out,
+                        "({{ {receiver_type} *__tuzo_tmp_{tid} = (({receiver_type} *)("
+                    );
                     if !args.is_empty() {
                         emit_expr(&args[0], out);
                     } else {
@@ -12541,6 +12606,34 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
                     }
                     out.push(')');
                 }
+            } else if vtable_class.is_some()
+                && !*is_class_method
+                && name == "autorelease"
+                && sel_const_name.is_some()
+                && args.len() == 1
+            {
+                // A subclass can introduce the slot without populating it on other classes.
+                let tid = next_temp_id();
+                let sel = sel_const_name.as_deref().unwrap_or("0");
+                let _ = write!(out, "({{ NPObject *__tuzo_tmp_{tid} = (NPObject *)(");
+                emit_expr(&args[0], out);
+                let _ = write!(
+                    out,
+                    "); __tuzo_tmp_{tid} && ((struct tuzo_vtable *)__tuzo_tmp_{tid}->isa->vtable)->autorelease ? "
+                );
+                let vc_flat = name_flat(vtable_class.as_deref().unwrap());
+                let has_cast = emit_vtable_fp_cast(out, &vc_flat, name);
+                let _ = write!(
+                    out,
+                    "((struct tuzo_vtable *)__tuzo_tmp_{tid}->isa->vtable)->autorelease"
+                );
+                if has_cast {
+                    out.push(')');
+                }
+                let _ = write!(
+                    out,
+                    "(__tuzo_tmp_{tid}, {sel}) : tuzo_autorelease(__tuzo_tmp_{tid}); }})"
+                );
             } else if let Some(vc) = vtable_class {
                 let vc_flat = name_flat(vc);
                 if *is_class_method {
@@ -12620,11 +12713,10 @@ fn emit_expr(e: &CgExpr, out: &mut String) {
                     let fb = nil_msg_fallback(vtable_return_type(&vc_flat, name).as_deref());
                     let _ = write!(out, ") : {}; }})", fb);
                 }
-            } else if name == "autorelease" {
-                // autorelease is a no-op in Tuzo's non-ARC runtime; just return receiver
-                if !args.is_empty() {
-                    emit_expr(&args[0], out);
-                }
+            } else if name == "autorelease" && sel_const_name.is_some() && args.len() == 1 {
+                out.push_str("tuzo_autorelease((NPObject *)(");
+                emit_expr(&args[0], out);
+                out.push_str("))");
             } else {
                 // Direct C function call
                 // If sel_const_name is set, this is a message send that wasn't found in the vtable.
@@ -15747,7 +15839,8 @@ pub fn emit_unit_with_headers_provenance(
         let flat = name_flat(&cm.class_name);
         let sym = meta_symbol("CLASS_", &flat);
         let owned = class_is_owned(unit, &cm.class_name);
-        if !owned {
+        let local_fallback = class_has_local_fallback(unit, cm);
+        if !owned && !local_fallback {
             // A class implemented by an imported `.tuzo` (self-contained /
             // umbrella mode) has weak method bodies and vtables in this TU, so
             // it needs a matching weak metadata definition to own their
@@ -15764,7 +15857,9 @@ pub fn emit_unit_with_headers_provenance(
             };
             continue;
         }
-        let _ = write!(out, "NPClass {} = {{\n", sym);
+        // CodeGenModule.cpp, getLLVMLinkageForDeclarator: an initialized WeakAttr definition is overridable.
+        let linkage = if owned { "" } else { meta_weak };
+        let _ = write!(out, "{}NPClass {} = {{\n", linkage, sym);
         out.push_str(&format!("        .name = \"{}\",\n", cm.class_name));
         if let Some(ref sup) = cm.super_name {
             out.push_str(&format!(
@@ -15818,12 +15913,14 @@ pub fn emit_unit_with_headers_provenance(
                 wrapper
             ));
         } else if let Some(pos) = cm.method_names.iter().position(|n| n == "dealloc") {
-            if !cm.is_class_methods[pos] {
-                let owner = cm
-                    .method_owners
-                    .get(pos)
-                    .cloned()
-                    .unwrap_or_else(|| flat.clone());
+            let owner = cm
+                .method_owners
+                .get(pos)
+                .cloned()
+                .unwrap_or_else(|| flat.clone());
+            if !cm.is_class_methods[pos]
+                && (!local_fallback || owner != flat || method_is_emitted(&owner, "dealloc"))
+            {
                 out.push_str(&format!(
                     "        .dealloc = (void (*)(NPObject *, tuzo_SEL)){},\n",
                     linked_method(&owner, "dealloc", false)
@@ -15932,6 +16029,10 @@ pub fn emit_unit_with_headers_provenance(
     if !source_defines_meta_init {
         out.push_str(&format!("{}void tuzo_metaInit(void) {{\n", meta_weak));
         for cm in &unit.classes {
+            // Static fallback storage may resolve to a strong owner at link time.
+            if class_has_local_fallback(unit, cm) {
+                continue;
+            }
             let _ = write!(
                 out,
                 "    {} = (NPClass){{\n",
@@ -17006,6 +17107,7 @@ mod vtable_sig_tests {
             struct_eq_tags: Vec::new(),
             no_arc: false,
             owned_classes: std::collections::HashSet::new(),
+            local_interfaces: std::collections::HashSet::new(),
             instantiate_only: false,
             kvc: false,
             protocols: Vec::new(),
@@ -17167,6 +17269,7 @@ mod vtable_sig_tests {
             struct_eq_tags: Vec::new(),
             no_arc: false,
             owned_classes: std::collections::HashSet::new(),
+            local_interfaces: std::collections::HashSet::new(),
             instantiate_only: false,
             kvc: false,
             protocols: Vec::new(),
@@ -17336,6 +17439,7 @@ mod eh_runtime_include_tests {
             struct_eq_tags: Vec::new(),
             no_arc: false,
             owned_classes: std::collections::HashSet::new(),
+            local_interfaces: std::collections::HashSet::new(),
             instantiate_only: false,
             kvc: false,
             protocols: Vec::new(),

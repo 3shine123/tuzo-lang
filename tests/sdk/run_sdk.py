@@ -89,8 +89,8 @@ def check_case(case, tuzoc, clang, sdk, work):
         source = fixture / f"{stem}.tuzo"
         obj = work / f"{stem}.o"
         ir = work / f"{stem}.tuir"
-        cmd = [tuzoc, source, "-I", fixture, "-pipeline", "tuir", "-tuir-backend", "llvm"]
-        result = run([*cmd, "-emit-tuir", "--header-report", "-o", ir], work, env=env)
+        cmd = [tuzoc, source, "-I", fixture, "-tuir-backend", "llvm"]
+        result = run([*cmd, "-S", "-emit-tuir", "--header-report", "-o", ir], work, env=env)
         verify_report(json.loads(result.stdout), case, stem)
         run([*cmd, "-c", "-o", obj], work, env=env)
         objects.append(obj)
@@ -115,6 +115,7 @@ def check_case(case, tuzoc, clang, sdk, work):
 
 
 def main():
+    os.environ["LC_ALL"] = "C"
     parser = argparse.ArgumentParser(description="Run macOS SDK TUIR/LLVM acceptance cases")
     parser.add_argument("cases", nargs="*", metavar="CASE",
                         help=f"{', '.join(CASES)} (default: all)")

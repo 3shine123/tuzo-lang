@@ -2,7 +2,7 @@
 #import <Foundation/Foundation.htu>
 #include <stdio.h>
 
-// struct ==/!= value comparison (route map item #2):
+// struct==/!= value comparison (route map item #2):
 // both operands the same value-struct type → field-wise tuzo_struct_eq_<tag>.
 // Pointers keep C address-comparison semantics; array fields compare via memcmp.
 

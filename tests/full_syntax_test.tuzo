@@ -7,7 +7,7 @@
 //       Tuzo 高级语法（§6.10：auto·泛型·switch 模式绑定/@defer 与 C23 同处）
 //
 // 配套 tests/full_syntax_test.s（ARM64 外部汇编，test_all 自动链接同名 .s）。
-// 预期：exit=0，输出确定（无地址/无时序依赖）。
+// 预期：exit = 0，输出确定（无地址/无时序依赖）。
 #import <Foundation/Foundation.htu>
 #include <stdio.h>
 #include <stdarg.h>
@@ -99,7 +99,7 @@ static void sec1_c_superset(void) {
     w.cells[0][0] = 1; w.cells[0][1] = 2; w.cells[1][2] = 5;
     w.flags = 5;
     w.in = 99;
-    printf("1.4 widget %d %d %d %d %d\n", w.cb(3), w.cells[1][2], (int)w.flags, w.in, wp->wid);
+    printf("1.4 widget %d %d %d %d %d\n", w.cb(3), w.cells[1][2], (int)w.flags, w.in, wp-> wid);
 
     // typedef 数组
     FsRow4 row = { 1, 2, 3, 4 };
@@ -132,7 +132,7 @@ static void sec1_c_superset(void) {
     struct FsPoint p4 = (struct FsPoint){ .x = 8, .y = 9 };
     printf("1.9 compound %d\n", p4.x * p4.y);
 
-    // struct == / != 值比较（复用 C 运算符，checker 改写；指针比较语义不受影响）
+    // struct== / != 值比较（复用 C 运算符，checker 改写；指针比较语义不受影响）
     struct FsPoint a = { 1, 2 }, b = { 1, 2 }, c = { 1, 3 };
     FsPointT t1 = { 2, 3 }, t2 = { 2, 3 };
     printf("1.10 eq %d %d %d\n", a == b, a != c, t1 == t2);
@@ -235,13 +235,13 @@ static void sec1_c_superset(void) {
 @public
     T _value;
 }
-- (FsBox *)initWith:(T)v;
+- (FsBox)initWith:(T)v;
 - (T)value;
 - (void)setValue:(T)v;
 @end
 
 @implementation FsBox<T>
-- (FsBox *)initWith:(T)v {
+- (FsBox)initWith:(T)v {
     self = [super init];
     if (self) { _value = v; }
     return self;
@@ -275,9 +275,9 @@ static void sec1_c_superset(void) {
 @public
     int _id;
 }
-@property (nonatomic, copy, nullable) NPString *label;   // 属性位 nullability
-@property (nonatomic, nonnull) NPString *tag;
-- (FsSprite *)initWithId:(int)i;
+@property (nonatomic, copy, nullable) NPString label;   // 属性位 nullability
+@property (nonatomic, nonnull) NPString tag;
+- (FsSprite)initWithId:(int)i;
 - (int)sum:(int)first, ...;                              // variadic 继承目标
 + (int)classSum:(int)first, ...;                         // 类方法 variadic
 @end
@@ -286,7 +286,7 @@ static void sec1_c_superset(void) {
 @synthesize label;
 @synthesize tag;
 
-- (FsSprite *)initWithId:(int)i {
+- (FsSprite)initWithId:(int)i {
     self = [super init];
     if (self) { _id = i; }
     return self;
@@ -323,17 +323,17 @@ static void sec1_c_superset(void) {
 
 @implementation FsTypedStore
 - (void)run {
-    NPMutableArray<NPString *> *arr = [NPMutableArray array];
+    NPMutableArray<NPString> arr = [NPMutableArray array];
     [arr addObject:@"one"];
     [arr addObject:@"two"];
     // typed read：元素类型流经（泛型真检查），下标改写 a[0] → [a objectAtIndex:0]
-    NPString *s0 = [arr objectAtIndex:0];
-    NPString *s1 = arr[1];
+    NPString s0 = [arr objectAtIndex:0];
+    NPString s1 = arr[1];
     printf("2.6 typed %s %s %zu\n", [s0 UTF8String], [s1 UTF8String], [arr count]);
 
-    // 泛型类特化：FsBox<NPMutableString *>（嵌套泛型）
+    // 泛型类特化：FsBox<NPMutableString>（嵌套泛型）
     // initWith 收 const char *（裸 C 串）——传 @"..." 对象当 C 串读会出垃圾
-    FsBox<NPMutableString *> *box = [[FsBox alloc] initWith:[NPMutableString stringWithUTF8String:"boxed"]];
+    FsBox<NPMutableString> box = [[FsBox alloc] initWith:[NPMutableString stringWithUTF8String:"boxed"]];
     printf("2.7 box %s\n", [[box value] UTF8String]);
     [box setValue:[NPMutableString stringWithUTF8String:"reboxed"]];
     printf("2.8 box %s\n", [[box value] UTF8String]);
@@ -344,7 +344,7 @@ static void sec2_objects(void) {
     printf("== §2 objects ==\n");
 
     // 2.1 继承 + super + 协议一致性（required 全实现，optional 不实现也合法）
-    FsSprite *sp = [[FsSprite alloc] initWithId:42];
+    FsSprite sp = [[FsSprite alloc] initWithId:42];
     printf("2.1 render %d color %d\n", [sp render], [sp color]);
     [sp draw];
 
@@ -366,24 +366,24 @@ static void sec2_objects(void) {
     printf("2.4 variadic %d %d\n", [sp sum:1, 2, 3, 0], [FsSprite classSum:10, 20, 0]);
 
     // 2.5 命名空间内类 + @using 短名
-    FsEngine::FsRenderable *r = [[FsEngine::FsRenderable alloc] init];
+    FsEngine::FsRenderable r = [[FsEngine::FsRenderable alloc] init];
     printf("2.5 ns %d\n", [r render]);
 
     // 2.5b @class 前向声明 + 后置定义的使用
-    FsForwardUser *fu = [[FsForwardUser alloc] init];
+    FsForwardUser fu = [[FsForwardUser alloc] init];
     printf("2.5b fwd %d\n", [fu poke]);
 
     // 2.6/2.7/2.8 容器 + 泛型
-    FsTypedStore *store = [[FsTypedStore alloc] init];
+    FsTypedStore store = [[FsTypedStore alloc] init];
     [store run];
 
     // 2.9 [[self class] alloc] 运行期类派发 + id 万能型 + @public ivar 访问
     id asId = sp;
-    FsSprite *back = (FsSprite *)asId;
-    printf("2.9 id %d\n", back->_id);
+    FsSprite back = (FsSprite)asId;
+    printf("2.9 id %d\n", back-> _id);
 
     // 2.10 消息发送 nil 安全（nil 守卫：返回 0/nil，不崩）
-    FsSprite *nilsp = nil;
+    FsSprite nilsp = nil;
     printf("2.10 nilmsg %d %d\n", [nilsp render], [nilsp respondsToSelector:@selector(color)]);
 }
 
@@ -398,36 +398,36 @@ static int fs_call_block(FsIntBlock b, int x, int y) { return b(x, y); }
 
 static void sec3_expressions(void) {
     printf("== §3 expressions ==\n");
-    FsSprite *sp = [[FsSprite alloc] initWithId:3];
+    FsSprite sp = [[FsSprite alloc] initWithId:3];
 
     // 3.1 装箱字面量：@int / @double / @YES @NO / @'c' / @(expr)
-    NPNumber *ni = @42;
-    NPNumber *nd = @1.5;
-    NPNumber *nb = @YES;
-    NPNumber *nc = @'A';
+    NPNumber ni = @42;
+    NPNumber nd = @1.5;
+    NPNumber nb = @YES;
+    NPNumber nc = @'A';
     int xv = 20;
-    NPNumber *ne = @(xv * 2 + 1);
+    NPNumber ne = @(xv * 2 + 1);
     printf("3.1 box %d %.1f %d %d %d\n",
            [ni intValue], [nd doubleValue], [nb boolValue], [nc charValue], [ne intValue]);
 
-    // 3.2 数组字面量 @[...]（装箱元素同型 → 推断 NPArray<NPNumber *>）
-    NPArray *nums = @[ @1, @2, @3 ];
-    NPNumber *head = (NPNumber *)[nums objectAtIndex:0];   // 强转紧跟消息发送（曾误记不支持）
+    // 3.2 数组字面量 @[...]（装箱元素同型 → 推断 NPArray<NPNumber>）
+    NPArray nums = @[ @1, @2, @3];
+    NPNumber head = (NPNumber)[nums objectAtIndex:0];   // 强转紧跟消息发送（曾误记不支持）
     printf("3.2 arr %zu %d\n", [nums count], [head intValue]);
 
     // 3.3 字典字面量 @{}：多对（值的 parse 层曾吃逗号炸掉）+ 空字典
-    NPDictionary *d = @{ @"a": @1, @"b": @(xv), @"c": @"cee" };
-    NPDictionary *empty = @{};
-    NPNumber *dv = [d objectForKey:@"b"];
-    NPString *dc = [d objectForKey:@"c"];
+    NPDictionary d = @{ @"a": @1, @"b": @(xv), @"c": @"cee" };
+    NPDictionary empty = @{};
+    NPNumber dv = [d objectForKey:@"b"];
+    NPString dc = [d objectForKey:@"c"];
     printf("3.3 dict %zu %zu %d %s\n",
            [d count], [empty count], [dv intValue], [dc UTF8String]);
 
     // 3.4 可变数组全家 + 下标读写改写（ma[0] → setObject:atIndex:/objectAtIndex:）
     // 字符串字面量已 interning（同内容同对象）：containsObject:/indexOfObject:
     // 可直接用字面量查询（指针相等成立，原"必须同一变量"约束已随修废除）
-    NPMutableArray *ma = [NPMutableArray arrayWithCapacity:4];
-    NPString *z = @"z";
+    NPMutableArray ma = [NPMutableArray arrayWithCapacity:4];
+    NPString z = @"z";
     [ma addObject:@"x"];
     [ma insertObject:@"y" atIndex:0];
     [ma replaceObjectAtIndex:1 withObject:z];
@@ -435,15 +435,15 @@ static void sec3_expressions(void) {
     int idx = (int)[ma indexOfObject:@"z"];     // 同上
     [ma removeObjectAtIndex:0];
     ma[0] = @"w";                       // 写侧下标改写
-    NPString *m0 = ma[0];               // 读侧下标改写
+    NPString m0 = ma[0];               // 读侧下标改写
     printf("3.4 marr %d %d %s\n", has, idx, [m0 UTF8String]);
 
     // 3.5 可变字典：插入-值语义替换-删除 + allKeys
-    NPMutableDictionary *md = [NPMutableDictionary dictionary];
+    NPMutableDictionary md = [NPMutableDictionary dictionary];
     [md setObject:@1 forKey:@"k1"];
     [md setObject:@2 forKey:@"k2"];
     [md setObject:@9 forKey:@"k1"];     // isEqual: 值语义 → 替换而非追加
-    NPArray *keys = [md allKeys];
+    NPArray keys = [md allKeys];
     [md removeObjectForKey:@"k2"];
     printf("3.5 mdict %zu %zu %d\n", [keys count], [md count], [[md objectForKey:@"k1"] intValue]);
 
@@ -465,14 +465,14 @@ static void sec3_expressions(void) {
            [sp respondsToSelector:@selector(color)]);
 
     // 3.9 字符串全家：拼接 / 值相等 / 长度 / description
-    NPString *base = [NPString stringWithUTF8String:"tuzo"];
-    NPString *joined = [base stringByAppendingString:@"-full"];
+    NPString base = [NPString stringWithUTF8String:"tuzo"];
+    NPString joined = [base stringByAppendingString:@"-full"];
     BOOL eq = [joined isEqualToString:@"tuzo-full"];
-    NPString *desc = [joined description];
+    NPString desc = [joined description];
     printf("3.9 str %s %d %zu %s\n", [joined UTF8String], eq, [joined length], [desc UTF8String]);
 
     // 3.10 NPMutableString 追加链（构造收 C 串；appendString: 收对象——探针已证）
-    NPMutableString *mstr = [NPMutableString stringWithUTF8String:"a"];
+    NPMutableString mstr = [NPMutableString stringWithUTF8String:"a"];
     [mstr appendString:@"b"];
     [mstr appendString:@"c"];
     printf("3.10 mstr %s %zu\n", [mstr UTF8String], [mstr length]);
@@ -525,24 +525,24 @@ static void sec4_control_runtime(void) {
     printf("== §4 control/runtime ==\n");
 
     // 4.1 for-in：NPArray 遍历（desugar：集合只求值一次，元素借用零 ARC 注入）
-    NPArray *arr = @[ @"aa", @"bb", @"cc" ];
+    NPArray arr = @[ @"aa", @"bb", @"cc"];
     int seen = 0;
-    NPString *last = nil;
-    for (NPString *item in arr) {
+    NPString last = nil;
+    for (NPString item in arr) {
         seen++;
         last = item;
     }
     printf("4.1 forin %d %s\n", seen, [last UTF8String]);
 
     // 4.2 嵌套 for-in + 空数组（体不执行）
-    NPArray *outer = @[ @1, @2 ];
+    NPArray outer = @[ @1, @2];
     int pairs = 0;
-    for (NPNumber *o in outer) {
-        for (NPString *i in arr) { pairs++; }
+    for (NPNumber o in outer) {
+        for (NPString i in arr) { pairs++; }
     }
-    NPArray *empty = @[];
+    NPArray empty = @[];
     int empt = 0;
-    for (NPString *i in empty) { empt++; }
+    for (NPString i in empty) { empt++; }
     printf("4.2 nest %d %d\n", pairs, empt);
 
     // 4.3 while / do-while / continue
@@ -556,13 +556,13 @@ static void sec4_control_runtime(void) {
     printf("4.3 loops %d %d %d\n", w, dw, cont);
 
     // 4.4 switch 模式匹配 M1：Bind 臂（isKindOfClass:）+ default + break
-    NPObject *subj = [[FsSprite alloc] initWithId:5];
+    NPObject subj = [[FsSprite alloc] initWithId:5];
     int t1 = 0;
     switch (subj) {
-        case FsErrHigh *e:
+        case FsErrHigh e:
             t1 = 1;
             break;
-        case FsSprite *s:
+        case FsSprite s:
             t1 = 2;                    // 命中：臂内 s 已绑定并强转
             break;
         default:
@@ -572,7 +572,7 @@ static void sec4_control_runtime(void) {
     printf("4.4 pat-bind %d\n", t1);
 
     // 4.5 对象字面量臂（isEqual: 值语义）
-    NPString *sv = @"hit";
+    NPString sv = @"hit";
     int t2 = 0;
     switch (sv) {
         case @"no":
@@ -613,10 +613,10 @@ static void sec4_control_runtime(void) {
     }
     int t5 = 0;
     switch (subj) {
-        case FsSprite *s when s->_id == 999:
+        case FsSprite s when s->_id == 999:
             t5 = 1;
             break;
-        case FsSprite *s when s->_id == 5:
+        case FsSprite s when s->_id == 5:
             t5 = 2;                    // when 守卫：守卫不过 → 落下一臂
             break;
         default:
@@ -649,10 +649,10 @@ static void sec4_control_runtime(void) {
         @throw [[FsErrHigh alloc] init];
         order += 100;                  // 不可达
     }
-    @catch (FsErrLow *e) {
+    @catch (FsErrLow e) {
         order += 10;                   // 父类臂 isKindOf 命中子类实例
     }
-    @catch (FsErrHigh *e) {
+    @catch (FsErrHigh e) {
         order += 20;                   // 不可达（第一臂已消费，防双捕）
     }
     @finally {
@@ -670,7 +670,7 @@ static void sec4_control_runtime(void) {
             trace += 1;                // 内层 finally 先执行
         }
     }
-    @catch (FsErrLow *e) {
+    @catch (FsErrLow e) {
         trace += 10;
     }
     printf("4.9 nest %d\n", trace);
@@ -681,18 +681,18 @@ static void sec4_control_runtime(void) {
         @try {
             @throw [[FsErrLow alloc] init];
         }
-        @catch (FsErrLow *e) {
+        @catch (FsErrLow e) {
             rethrown = 1;
             @throw e;                  // 重抛
         }
     }
-    @catch (FsErrLow *e) {
+    @catch (FsErrLow e) {
         rethrown += 10;
     }
     printf("4.10 rethrow %d\n", rethrown);
 
     // 4.11 @synchronized（真互斥块：tuzo_syncLock + cleanup 解锁）
-    FsSprite *lock = [[FsSprite alloc] initWithId:1];
+    FsSprite lock = [[FsSprite alloc] initWithId:1];
     int guarded = 0;
     @synchronized (lock) {
         guarded += 5;
@@ -702,9 +702,9 @@ static void sec4_control_runtime(void) {
     // 4.12 @autoreleasepool：嵌套池（pop 只结算本池对象）
     int pooled = 0;
     @autoreleasepool {
-        NPString *p1 = [NPString stringWithUTF8String:"pool1"];
+        NPString p1 = [NPString stringWithUTF8String:"pool1"];
         @autoreleasepool {
-            NPString *p2 = [NPString stringWithUTF8String:"pool2"];
+            NPString p2 = [NPString stringWithUTF8String:"pool2"];
             pooled += [p2 length];
         }
         pooled += [p1 length];
@@ -726,9 +726,9 @@ static void sec4_control_runtime(void) {
     }
     printf("4.14 deferloop %d\n", defer_loop);
 
-    // 4.15 @noarc：块内手动管理，计数平衡（alloc=1 → retain=2 → release×2 → 0）
+    // 4.15 @noarc：块内手动管理，计数平衡（alloc = 1 → retain = 2 → release×2 → 0）
     @noarc {
-        NPObject *owned = [[NPObject alloc] init];
+        NPObject owned = [[NPObject alloc] init];
         [owned retain];
         [owned release];
         [owned release];
@@ -739,9 +739,9 @@ static void sec4_control_runtime(void) {
     // 源对象须是 owned（alloc+init = +1，ARC 作用域尾注入 release → dealloc →
     // weakClearAll 槽位清零）；便利构造器返回 autoreleased 对象不会销毁，
     // 验证不了 zeroing。赋值路径走 unregister→assign→register 重注册。
-    __weak NPString *weakref = nil;
+    __weak NPString weakref = nil;
     {
-        NPString *strong = [[NPString alloc] initWithUTF8String:"weak-target"];
+        NPString strong = [[NPString alloc] initWithUTF8String:"weak-target"];
         weakref = strong;
         printf("4.16 weak %d\n", weakref != nil);
     }
@@ -756,39 +756,39 @@ static void sec4_control_runtime(void) {
 NP_ASSUME_NONNULL_BEGIN
 @interface FsGuarded : NPObject {
 @public
-    NPString *inRegion;                 // ivar 位：区域内默认 nonnull
-    NPString * _Nullable optIvar;         // ivar 位显式 nullable
+    NPString inRegion;                 // ivar 位：区域内默认 nonnull
+    NPString _Nullable optIvar;         // ivar 位显式 nullable
 }
-- (void)take:(NPString *)s;             // 参数位：区域默认 nonnull
-- (void)optOut:(nullable NPString *)s;  // 区域内显式退出
-- (NPString *)produce;                  // 返回位：区域默认 nonnull
+- (void)take:(NPString)s;             // 参数位：区域默认 nonnull
+- (void)optOut:(nullable NPString)s;  // 区域内显式退出
+- (NPString)produce;                  // 返回位：区域默认 nonnull
 @end
 NP_ASSUME_NONNULL_END
 
 @implementation FsGuarded
-- (void)take:(NPString *)s { printf("5.1 region take %s\n", [s UTF8String]); }
-- (void)optOut:(nullable NPString *)s { printf("5.2 opt %s\n", s ? [s UTF8String] : "(nil)"); }
-- (NPString *)produce { return @"made"; }
+- (void)take:(NPString)s { printf("5.1 region take %s\n", [s UTF8String]); }
+- (void)optOut:(nullable NPString)s { printf("5.2 opt %s\n", s ? [s UTF8String] : "(nil)"); }
+- (NPString)produce { return @"made"; }
 @end
 
 // 区域外：未标注 → unspecified（渐进采用，两种拼写都接受）
 @interface FsAnnotated : NPObject
-- (void)pre:(nonnull NPString *)a post:(NPString * _Nonnull)b;
-- (nullable NPString *)maybe;
-- (NPString * _Nullable)maybeC;
+- (void)pre:(nonnull NPString)a post:(NPString _Nonnull)b;
+- (nullable NPString)maybe;
+- (NPString _Nullable)maybeC;
 @end
 
 @implementation FsAnnotated
-- (void)pre:(nonnull NPString *)a post:(NPString * _Nonnull)b {
+- (void)pre:(nonnull NPString)a post:(NPString _Nonnull)b {
     printf("5.3 anno %s %s\n", [a UTF8String], [b UTF8String]);
 }
-- (nullable NPString *)maybe { return nil; }
-- (NPString * _Nullable)maybeC { return @"c"; }
+- (nullable NPString)maybe { return nil; }
+- (NPString _Nullable)maybeC { return @"c"; }
 @end
 
 // 顶层函数：返回位 + 参数位注解
-static nullable NPString *fs_maybe_fn(void) { return nil; }
-static void fs_take_fn(nonnull NPString *s) { printf("5.4 fn %s\n", [s UTF8String]); }
+static nullable NPString fs_maybe_fn(void) { return nil; }
+static void fs_take_fn(nonnull NPString s) { printf("5.4 fn %s\n", [s UTF8String]); }
 
 // enum 参数（真实 tag 关键字——曾误发 struct）+ struct 按值传参
 @interface FsModes : NPObject
@@ -802,18 +802,18 @@ static void fs_take_fn(nonnull NPString *s) { printf("5.4 fn %s\n", [s UTF8Strin
 
 // throws：声明标注（尾置、`;`/`{` 之前）——语句位是 @throw
 @interface FsParser : NPObject
-- (int)strictParse:(NPString *)s throws(FsErrLow *);   // 带类型
-- (int)looseParse:(NPString *)s throws;                 // 裸标注（体内必须真抛）
+- (int)strictParse:(NPString)s throws(FsErrLow);   // 带类型
+- (int)looseParse:(NPString)s throws;                 // 裸标注（体内必须真抛）
 @end
 
 @implementation FsParser
-- (int)strictParse:(NPString *)s throws(FsErrLow *) {
+- (int)strictParse:(NPString)s throws(FsErrLow) {
     if ([s length] > 3) {
         @throw [[FsErrLow alloc] init];                  // 类型与声明一致
     }
     return [s length];
 }
-- (int)looseParse:(NPString *)s throws {
+- (int)looseParse:(NPString)s throws {
     if (s == nil) {
         @throw [[FsErrLow alloc] init];
     }
@@ -836,7 +836,7 @@ static void fs_take_fn(nonnull NPString *s) { printf("5.4 fn %s\n", [s UTF8Strin
     return a * 2;
 }
 + (async void)runAll {
-    FsFetcher *f = [[FsFetcher alloc] init];
+    FsFetcher f = [[FsFetcher alloc] init];
     int x = await [f compute:20];                        // 跨方法 await 链
     printf("5.7 async %d\n", x);
 }
@@ -846,42 +846,42 @@ static void sec5_misc(void) {
     printf("== §5 nullability/throws/async/asm ==\n");
 
     // 5.1–5.2 区域默认 + 显式退出
-    FsGuarded *g = [[FsGuarded alloc] init];
+    FsGuarded g = [[FsGuarded alloc] init];
     [g take:@"region"];
     [g optOut:nil];
     printf("5.2b produce %s\n", [[g produce] UTF8String]);
-    g->inRegion = @"ivar";
-    g->optIvar = nil;
-    printf("5.2c ivar %s %d\n", [g->inRegion UTF8String], g->optIvar == nil);
+    g-> inRegion = @"ivar";
+    g-> optIvar = nil;
+    printf("5.2c ivar %s %d\n", [g->inRegion UTF8String], g-> optIvar == nil);
 
     // 5.3–5.4 区域外两种拼写 + 函数位
-    FsAnnotated *a = [[FsAnnotated alloc] init];
+    FsAnnotated a = [[FsAnnotated alloc] init];
     [a pre:@"x" post:@"y"];
     printf("5.4b fns %d %s\n", [a maybe] == nil, [[a maybeC] UTF8String]);
     fs_take_fn(@"fnarg");
     printf("5.4c fnret %d\n", fs_maybe_fn() == nil);
 
     // 5.5 enum 参数 + struct 按值
-    FsModes *mo = [[FsModes alloc] init];
+    FsModes mo = [[FsModes alloc] init];
     struct FsPoint pp = { 1, 2 };
     printf("5.5 mix %d\n", [mo mix:FS_MODE_LOW point:pp]);
 
     // 5.6 throws 声明对账：两形态都真抛 + 调用方捕获
-    FsParser *ps = [[FsParser alloc] init];
+    FsParser ps = [[FsParser alloc] init];
     int caught = 0;
     @try {
         [ps strictParse:@"toolong"];
     }
-    @catch (FsErrLow *e) { caught += 1; }
+    @catch (FsErrLow e) { caught += 1; }
     @try {
         [ps looseParse:nil];
     }
-    @catch (FsErrLow *e) { caught += 10; }
+    @catch (FsErrLow e) { caught += 10; }
     @try {
         [ps looseParse:@"ok"];                            // 不抛
         caught += 100;
     }
-    @catch (FsErrLow *e) { caught += 1000; }
+    @catch (FsErrLow e) { caught += 1000; }
     printf("5.6 throws %d\n", caught);
 
     // 5.7 async 入口：唯一同步桥 blockOn（v1 规则3；语句位裸调用已被规则2废除）
@@ -901,23 +901,23 @@ static void sec5_misc(void) {
     asm goto("cmp %w0, #0\n\tb.eq %l[z]" : : "r"(ag) : "cc" : z);
     goto after;
 z:
-    printf("5.8 asmgoto hit\n");
+    printf("5.8 asm goto hit\n");
 after:
     printf("5.8 asm %d %d %d\n", ao, sh, rw);
 
     // 5.9 Foundation 走查：NPNumber 全家 / NPString copy / NPArray copy
-    NPNumber *n1 = [NPNumber numberWithInt:7];
-    NPNumber *n2 = @7;                                     // 装箱 → 同工厂
+    NPNumber n1 = [NPNumber numberWithInt:7];
+    NPNumber n2 = @7;                                     // 装箱 → 同工厂
     printf("5.9 num %lld %.2f %d %d\n",
            [n1 longLongValue], [[NPNumber numberWithDouble:2.5] doubleValue],
            [n1 isEqualToNumber:n2], [@YES boolValue]);
 
-    NPString *orig = [NPString stringWithUTF8String:"cp"];
-    NPString *cp = [orig copy];                            // copy → +1 契约
+    NPString orig = [NPString stringWithUTF8String:"cp"];
+    NPString cp = [orig copy];                            // copy → +1 契约
     printf("5.9b strcopy %s %d\n", [cp UTF8String], [orig isEqual:cp] == NO);
 
-    NPArray *src = @[ @"p", @"q" ];
-    NPArray *arrcp = [src copy];
+    NPArray src = @[ @"p", @"q"];
+    NPArray arrcp = [src copy];
     printf("5.9c arrcopy %zu %s\n", [arrcp count], [[arrcp objectAtIndex:1] UTF8String]);
 }
 
@@ -925,7 +925,7 @@ after:
 // §5.10  async × throws × 消息内 await（2026-10-13 定案）
 // ═══════════════════════════════════════════════════════════════════
 //
-// throws 注解 = 裸软关键字 throws / throws(T *)：同步与异步同一拼写，
+// throws 注解 = 裸软关键字 throws / throws(T)：同步与异步同一拼写，
 // 在声明尾（`;`/`{` 之前）解析；`@throws` 已废除（报迁移诊断），
 // `@throw` 语句保留 @。位置消歧规则：`throws:`（尾随冒号）是选择子
 // 分段；`- (int)throws` 是名叫 throws 的方法（返回类型后首个 token
@@ -942,12 +942,12 @@ after:
 @implementation FsNetErr @end
 
 @interface FsApi : NPObject
-- (async int)load:(int)uid throws(FsNetErr *);           // async + 带类型注解
-- (async FsApi *)box:(int)uid;                           // async 对象结果（接收者位用）
+- (async int)load:(int)uid throws(FsNetErr);           // async + 带类型注解
+- (async FsApi)box:(int)uid;                           // async 对象结果（接收者位用）
 - (int)decode:(int)raw;
 - (int)wrap:(int)v;
 - (int)value;
-- (FsApi *)asObj;
+- (FsApi)asObj;
 + (async void)runAll10;                                  // §5.10 入口（同步调 async void → blocking wrapper）
 @end
 
@@ -955,24 +955,24 @@ after:
 // 注意：本文件是三后端汇测，async 方法体内不放裸 @throw——legacy 模式下
 // throws 注解不随降级传入 tuzo_async_state_* 合成函数，checker 对账会报
 // escapes（checked 下 EH 改写先行所以无此问题）。真抛+传播钉在 golden/48。
-- (async int)load:(int)uid throws(FsNetErr *) {
+- (async int)load:(int)uid throws(FsNetErr) {
     return await [self decode:uid];
 }
-- (async FsApi *)box:(int)uid {
+- (async FsApi)box:(int)uid {
     (void)uid;
     return await [self asObj];
 }
 - (int)decode:(int)raw { return raw * 10; }
 - (int)wrap:(int)v { return v + 1; }
 - (int)value { return 7; }
-- (FsApi *)asObj { return self; }
+- (FsApi)asObj { return self; }
 
 // 入口走类方法 async void（与 5.7 同型、已验证路径；顶层 async 函数路径
 // 的两个既有缺口——static 修饰符不被认作 async、await 同步调用误驱动——
 // 不在本文件钉住范围）
 + (async void)runAll10 {
     printf("== §5.10 async throws / msg-await ==\n");
-    FsApi *api = [[FsApi alloc] init];
+    FsApi api = [[FsApi alloc] init];
     // 注解拼写（throws/throws(T)）在此钉住；失败 await 的传播语义不在
     // full_syntax 重复——@try 跨 await 与 async 体内裸 @throw 都只有
     // checked 后端支持（legacy sjlj 的 jmp_buf 活不过挂起点，且 throws
@@ -1026,7 +1026,7 @@ static int fs_c23_echo(typeof_unqual(const int) v) { return v; }
     struct FsC23Record _record;
 }
 - (int)score;
-- (int)isNull:(NPObject *)obj;
+- (int)isNull:(NPObject)obj;
 - (int)kindOf:(enum FsC23Kind)kind;
 @end
 
@@ -1047,7 +1047,7 @@ static int fs_c23_echo(typeof_unqual(const int) v) { return v; }
     total += ok ? binary + big : 0;
     return total + picked;
 }
-- (int)isNull:(NPObject *)obj {
+- (int)isNull:(NPObject)obj {
     return obj == nullptr ? 1 : 0;
 }
 - (int)kindOf:(enum FsC23Kind)kind {
@@ -1058,10 +1058,10 @@ static int fs_c23_echo(typeof_unqual(const int) v) { return v; }
 static void sec6_c23_mixed(void) {
     printf("== §6 C23 mixed ==\n");
 
-    FsC23Store *store = [[FsC23Store alloc] init];
+    FsC23Store store = [[FsC23Store alloc] init];
     // 路径形式的嵌套指定初始化器（`.packed.c`）：Tuzo 不接受嵌套花括号
     struct FsC23Record rec = { .serial = 9, .packed.c = 'z', .packed.i = 42, .active = true };
-    store->_record = rec;
+    store-> _record = rec;
 
     int score = [store score];
     int nullSelf = [store isNull:store];
@@ -1089,12 +1089,12 @@ static void sec6_c23_mixed(void) {
 @public
     T _value;
 }
-- (FsC23Box *)initWith:(T)v;
+- (FsC23Box)initWith:(T)v;
 - (T)value;
 @end
 
 @implementation FsC23Box<T>
-- (FsC23Box *)initWith:(T)v {
+- (FsC23Box)initWith:(T)v {
     self = [super init];
     if (self) { _value = v; }
     return self;
@@ -1105,21 +1105,21 @@ static void sec6_c23_mixed(void) {
 static void sec6_tuzo_advanced(void) {
     printf("== §6.10 Tuzo advanced ==\n");
 
-    FsC23Store *store = [[FsC23Store alloc] init];
+    FsC23Store store = [[FsC23Store alloc] init];
     store->_record.serial = 1;
     store->_record.active = true;
 
     // auto 推导 C23 常量与固定底层类型 enum
     auto slots = kFsSlots;
     auto kind = FS_C23_B;
-    FsC23Box<NPString *> *box = [[FsC23Box alloc] initWith:@"c23"];
+    FsC23Box<NPString> box = [[FsC23Box alloc] initWith:@"c23"];
     printf("6.10 auto %d %d %s\n", slots, (int)kind, [[box value] UTF8String]);
 
     // switch 模式绑定 + when 守卫（守卫读 C23 struct ivar）
-    NPObject *subject = store;
+    NPObject subject = store;
     int matched = 0;
     switch (subject) {
-        case FsC23Store *s when s->_record.active:
+        case FsC23Store s when s->_record.active:
             matched = 1'000;
             break;
         default:

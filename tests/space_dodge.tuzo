@@ -89,9 +89,9 @@ static int kbhit() {
     int _playerX;
     int _score;
     BOOL _gameOver;
-    Obstacle *_obs1;
-    Obstacle *_obs2;
-    Obstacle *_obs3;
+    Obstacle _obs1;
+    Obstacle _obs2;
+    Obstacle _obs3;
 }
 - (id)initWithWidth:(int)w height:(int)h;
 - (BOOL)gameOver;
@@ -237,7 +237,7 @@ int main() {
         printf("\033[2J\033[H");
         
         // 实例化一个 24 宽、16 高的星际战场
-        SpaceEngine *engine = [[SpaceEngine alloc] initWithWidth:24 height:16];
+        SpaceEngine engine = [[SpaceEngine alloc] initWithWidth:24 height:16];
         
         // 💥 测试你的 Block 闭包捕获：捕获外部倍率 5 倍
         int multiplier = 5;

@@ -5,15 +5,15 @@
 
 @implementation NPCountedSet
 
-+ (NPCountedSet *)countedSet {
++ (NPCountedSet)countedSet {
     return [[self alloc] initWithArray:NULL];
 }
 
-+ (NPCountedSet *)countedSetWithArray:(NPArray *)array {
++ (NPCountedSet)countedSetWithArray:(NPArray)array {
     return [[self alloc] initWithArray:array];
 }
 
-- (NPCountedSet *)initWithArray:(NPArray *)array {
+- (NPCountedSet)initWithArray:(NPArray)array {
     self = [super init];
     if (self) {
         // 计数表随 self dealloc（ARC 子对象）。
@@ -26,13 +26,13 @@
 }
 
 // 计数取值：未含成员为 0。
-static size_t npcs_count_of(NPCountedSet *self, id object) {
+static size_t npcs_count_of(NPCountedSet self, id object) {
     if (!object || !self->_counts) return 0;
-    NPNumber *n = [self->_counts objectForKey:object];
+    NPNumber n = [self->_counts objectForKey:object];
     return n ? (size_t)[n longLongValue] : 0;
 }
 
-static void npcs_set_count(NPCountedSet *self, id object, size_t n) {
+static void npcs_set_count(NPCountedSet self, id object, size_t n) {
     if (!self->_counts) return;
     if (n == 0) {
         [self->_counts removeObjectForKey:object];
@@ -83,12 +83,12 @@ static void npcs_set_count(NPCountedSet *self, id object, size_t n) {
     return npcs_count_of(self, object);
 }
 
-- (NPArray *)allObjects {
+- (NPArray)allObjects {
     return [super allObjects];
 }
 
-- (NPString *)description {
-    NPString *base = [super description];
+- (NPString)description {
+    NPString base = [super description];
     return [[NPString stringWithUTF8String:"{counts: "]
         stringByAppendingString:base];
 }

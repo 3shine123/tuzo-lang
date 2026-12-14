@@ -9,7 +9,7 @@
 @end
 
 int main() {
-    Board *b = [[Board alloc] init];
+    Board b = [[Board alloc] init];
     b.board[0] = 1;
     b.board[4] = 2;
     b.board[8] = 3;

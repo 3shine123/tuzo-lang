@@ -393,6 +393,9 @@
               "include": "#comments"
             },
             {
+              "include": "#preprocessor"
+            },
+            {
               "include": "#objc-at-property"
             },
             {
@@ -481,6 +484,9 @@
             },
             {
               "include": "#objc-at-exception"
+            },
+            {
+              "include": "#objc-at-autoreleasepool"
             },
             {
               "include": "#tuzo-at-defer"
@@ -682,7 +688,7 @@
     "objc-at-autoreleasepool": {
       "patterns": [
         {
-          "name": "keyword.control.autoreleasepool",
+          "name": "storage.type.objc",
           "match": "@autoreleasepool\\b"
         }
       ]
@@ -1161,7 +1167,7 @@
                   "name": "punctuation.definition.type.begin.objc"
                 }
               },
-              "end": "(\\))\\s*((?!(?:throws|when)\\b)\\w+\\b)?",
+              "end": "(\\))\\s*((?!(?:const|throws|when)\\b)\\w+\\b)?",
               "endCaptures": {
                 "1": {
                   "name": "punctuation.definition.type.end.objc"
@@ -1190,6 +1196,10 @@
                   "include": "#comments"
                 }
               ]
+            },
+            {
+              "name": "storage.modifier.tuzo",
+              "match": "\\bconst\\b(?!\\s*:)"
             },
             {
               "name": "storage.modifier.tuzo",

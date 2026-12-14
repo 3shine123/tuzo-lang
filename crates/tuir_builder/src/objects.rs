@@ -698,14 +698,18 @@ impl Builder<'_> {
 
     pub(crate) fn class_reference(&self, ty: &AstType) -> Option<String> {
         let model = self.objects.as_ref()?;
+        if ty
+            .subtype
+            .as_deref()
+            .is_some_and(|sub| sub.is_pointer || sub.is_array)
+        {
+            return None;
+        }
         if let Some(name) = ty.class_ref.as_ref().filter(|name| name.contains("$G")) {
             return model.classes.contains_key(name).then(|| name.clone());
         }
         let mut candidate = None;
         if let Some(sub) = ty.subtype.as_deref() {
-            if sub.is_pointer || sub.is_array {
-                return None;
-            }
             if !sub.is_struct {
                 candidate = sub.name.clone().or_else(|| sub.class_ref.clone());
             }
@@ -2683,10 +2687,14 @@ impl Builder<'_> {
             self.build_expr(function_id, function, receiver, names, locals)?
         };
         self.guard_call_arg(function_id, function, receiver, &cleanups, &mut failures)?;
-        let lowered_class = self
-            .module
-            .operand_type(&receive)
-            .and_then(|ty| self.class_of_type_id(ty));
+        let receive_type = self.module.operand_type(&receive);
+        if receive_type.is_some_and(|ty| {
+            matches!(self.module.types.get(ty), Some(Type::Pointer(pointee)) if self.is_object_pointer(*pointee))
+        }) {
+            self.error(expr.line, expr.col, "cannot send a message to an object reference slot pointer; dereference it with '*'");
+            return None;
+        }
+        let lowered_class = receive_type.and_then(|ty| self.class_of_type_id(ty));
         let Some(class) = self
             .receiver_class(receiver, names, locals)
             .or(lowered_class)
@@ -3058,11 +3066,28 @@ impl Builder<'_> {
             let callee =
                 self.load_virtual_callee(function_id, function, expr, selector, recv, &signature)?;
             if let Some(resolved) = resolved.as_ref().filter(|r| {
-                r.method.has_local_final_body()
-                    && self
-                        .objects
-                        .as_ref()
-                        .is_some_and(|model| model.owned.contains(&r.owner))
+                let known_number_getter = !self.emit_c
+                    && r.owner == "NPNumber"
+                    && r.method.selector == "intValue"
+                    && r.method.params.is_empty()
+                    && !r.method.has_variadic
+                    && !r.method.async_or_throwing
+                    && !r.method.category
+                    // Do not add a required linker reference to an imported getter.
+                    && r.method.has_body
+                    && matches!(self.module.types[result], Type::CInt)
+                    && matches!(&crate::without_parens(receiver).data,
+                        AstExprData::MsgSend { receiver, selector, args, is_class_method: true, is_super: false, .. }
+                            if selector == "numberWithInt:" && args.len() == 1
+                                && matches!(&crate::without_parens(receiver).data,
+                                    AstExprData::VarRef { name, .. } if name == "NPNumber"));
+                // Guard on the loaded slot: a factory, subclass or category may change dispatch.
+                known_number_getter
+                    || (r.method.has_local_final_body()
+                        && self
+                            .objects
+                            .as_ref()
+                            .is_some_and(|model| model.owned.contains(&r.owner)))
             }) {
                 let method_id = self.method_function(resolved)?;
                 let address = self.emit_fn_address(function_id, function, expr, method_id)?;

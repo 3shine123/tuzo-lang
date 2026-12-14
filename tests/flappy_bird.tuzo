@@ -117,8 +117,8 @@ static int kbhit() {
     int _height;
     int _score;
     BOOL _gameOver;
-    Bird *_bird;
-    Pipe *_pipe;
+    Bird _bird;
+    Pipe _pipe;
 }
 - (id)initWithWidth:(int)w height:(int)h;
 - (BOOL)gameOver;
@@ -241,7 +241,7 @@ int main() {
         // 只有开局时进行一次彻底的物理清屏
         printf("\033[2J\033[H"); 
         
-        FlappyEngine *engine = [[FlappyEngine alloc] initWithWidth:32 height:16];
+        FlappyEngine engine = [[FlappyEngine alloc] initWithWidth:32 height:16];
         
         int multiplier = 100;
         int (^arcadeScoreBlock)(int) = ^int(int rawScore) {

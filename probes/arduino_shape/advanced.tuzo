@@ -25,13 +25,13 @@ static int host_read(int pin) { return pin + 1; }
     int code;
 }
 + (id)alloc;
-- (ArdError *)initWithCode:(int)c;
+- (ArdError)initWithCode:(int)c;
 - (int)code;
 @end
 
 @implementation ArdError
 + (id)alloc { return tuzo_alloc(self); }
-- (ArdError *)initWithCode:(int)c { code = c; return self; }
+- (ArdError)initWithCode:(int)c { code = c; return self; }
 - (int)code { return code; }
 @end
 
@@ -49,14 +49,14 @@ static int host_read(int pin) { return pin + 1; }
     }
     @property int angle;
     + (id)alloc;
-    - (Servo *)initWithPin:(int)p;
+    - (Servo)initWithPin:(int)p;
     - (void)write:(int)deg;
     @end
 
     @implementation Servo
     @synthesize angle = _angle;
     + (id)alloc { return tuzo_alloc(self); }
-    - (Servo *)initWithPin:(int)p { _pin = p; _angle = 0; return self; }
+    - (Servo)initWithPin:(int)p { _pin = p; _angle = 0; return self; }
     - (void)write:(int)deg {
         if (deg < 0 || deg > 180) { @throw [[ArdError alloc] initWithCode:7]; }
         _angle = deg;
@@ -111,7 +111,7 @@ static int host_read(int pin) { return pin + 1; }
 static unsigned long long g_ticks = 0;
 static unsigned long long fake_clock(void) { return g_ticks; }
 
-static Board::Sweeper *g_sweeper = 0;
+static Board::Sweeper g_sweeper = 0;
 static int g_reported = 0;
 static int g_checks = 0;
 static int g_failed = 0;
@@ -136,14 +136,14 @@ void setup(void) {
     ard_serial_println("=== Tuzo advanced syntax, Arduino-shaped ===");
 
     // 1. @property + @synthesize + category method
-    Board::Servo *s = [[Board::Servo alloc] initWithPin:9];
+    Board::Servo s = [[Board::Servo alloc] initWithPin:9];
     s.angle = 45;
     check("property.read", s.angle, 45);
     [s center];                       // from the @category
     check("category.center", s.angle, 90);
 
     // 2. inheritance + [super] + protocol conformance
-    Board::Stepper *st = [[Board::Stepper alloc] initWithPin:10];
+    Board::Stepper st = [[Board::Stepper alloc] initWithPin:10];
     [st engage];
     check("super.write", [st angle], 90);
     // An inherited @property also resolves through dot syntax on the subclass
@@ -163,7 +163,7 @@ void setup(void) {
     int finally_ran = 0;
     @try {
         [s write:999];                // out of range -> @throw ArdError
-    } @catch (ArdError *e) {
+    } @catch (ArdError e) {
         caught = [e code];
     } @finally {
         finally_ran = 1;

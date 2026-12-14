@@ -34,7 +34,7 @@ int main(void) {
     // declared inside the block — blocks do not capture arbitrary locals,
     // a known v1 boundary.)
     long w = [NPTask blockOn:(async ^int (void) {
-        Api *api = [[Api alloc] init];
+        Api api = [[Api alloc] init];
         return await [api compute];
     })];
     printf("await=%ld\n", w);

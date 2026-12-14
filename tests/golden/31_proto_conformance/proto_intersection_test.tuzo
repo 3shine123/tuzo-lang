@@ -40,7 +40,7 @@ void render(id<Drawable & Serializable> item) {
 }
 
 int main() {
-    Canvas *c = [[Canvas alloc] init];
+    Canvas c = [[Canvas alloc] init];
     render(c);
     printf("prio=%d\n", [c renderPriority]);
     return 0;

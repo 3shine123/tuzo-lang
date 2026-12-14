@@ -5,7 +5,7 @@
 #import <Foundation/Foundation.htu>
 
 @protocol Greetable
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 // Bound syntax: does the parser accept `T : Greetable`?
@@ -32,13 +32,13 @@
 // Class that DOES declare <Greetable> (file scope — classes cannot be
 // declared inside a function body).
 @interface Dog : NPObject <Greetable>
-- (NPString *)greeting;
+- (NPString)greeting;
 @end
 
 int main() {
     // Bound-carrying instantiation: checker ignores bounds for now, so this
     // must compile cleanly and print via the protocol-free path.
-    Box<Dog *> *b = [[Box<Dog *> alloc] initWithValue:[[Dog alloc] init]];
+    Box<Dog> b = [[Box<Dog> alloc] initWithValue:[[Dog alloc] init]];
     [b value];
     return 0;
 }

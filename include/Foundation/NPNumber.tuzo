@@ -4,7 +4,7 @@
 
 @implementation NPNumber
 
-- (NPNumber *)initWithLongLong:(long long)value {
+- (NPNumber)initWithLongLong:(long long)value {
     self = [super init];
     if (self) {
         _isDouble = 0;
@@ -15,7 +15,7 @@
     return self;
 }
 
-- (NPNumber *)initWithDouble:(double)value {
+- (NPNumber)initWithDouble:(double)value {
     self = [super init];
     if (self) {
         _isDouble = 1;
@@ -26,7 +26,7 @@
     return self;
 }
 
-- (NPNumber *)initWithBool:(int)value {
+- (NPNumber)initWithBool:(int)value {
     self = [super init];
     if (self) {
         _isDouble = 0;
@@ -37,31 +37,31 @@
     return self;
 }
 
-+ (NPNumber *)numberWithInt:(int)value {
++ (NPNumber)numberWithInt:(int)value {
     @noarc {
         return [[[self alloc] initWithLongLong:(long long)value] autorelease];
     }
 }
 
-+ (NPNumber *)numberWithLongLong:(long long)value {
++ (NPNumber)numberWithLongLong:(long long)value {
     @noarc {
         return [[[self alloc] initWithLongLong:value] autorelease];
     }
 }
 
-+ (NPNumber *)numberWithDouble:(double)value {
++ (NPNumber)numberWithDouble:(double)value {
     @noarc {
         return [[[self alloc] initWithDouble:value] autorelease];
     }
 }
 
-+ (NPNumber *)numberWithBool:(int)value {
++ (NPNumber)numberWithBool:(int)value {
     @noarc {
         return [[[self alloc] initWithBool:(long long)(value ? 1 : 0)] autorelease];
     }
 }
 
-+ (NPNumber *)numberWithChar:(char)value {
++ (NPNumber)numberWithChar:(char)value {
     @noarc {
         return [[[self alloc] initWithLongLong:(long long)value] autorelease];
     }
@@ -73,7 +73,7 @@
 - (int)boolValue { return _isDouble ? (_doubleValue != 0.0) : (_intValue != 0); }
 - (char)charValue { return (char)_intValue; }
 
-- (NPString *)description {
+- (NPString)description {
     char buf[64];
     if (_isDouble) {
         snprintf(buf, sizeof(buf), "%g", _doubleValue);
@@ -84,15 +84,15 @@
 }
 
 - (BOOL)isEqual:(id)object {
-    if (self == (NPObject *)object) return YES;
+    if (self == (NPObject)object) return YES;
     if (!object) return NO;
     if ([object isKindOfClass:[NPNumber class]]) {
-        return [self isEqualToNumber:(NPNumber *)object];
+        return [self isEqualToNumber:(NPNumber)object];
     }
     return [super isEqual:object];
 }
 
-- (int)isEqualToNumber:(NPNumber *)other {
+- (int)isEqualToNumber:(NPNumber)other {
     if (!other) return 0;
     // Integer-vs-integer compares the exact 64-bit value: routing through
     // doubleValue loses precision above 2^53 and reports distinct integers
@@ -106,7 +106,7 @@
 
 // Three-way compare, same precision split as isEqualToNumber: exact 64-bit
 // ordering for integer-vs-integer, double path otherwise.
-- (int)compare:(NPNumber *)other {
+- (int)compare:(NPNumber)other {
     if (!other) return 1;
     if (!_isDouble && !other->_isDouble) {
         if (_intValue < other->_intValue) return -1;

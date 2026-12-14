@@ -101,26 +101,26 @@ static int np_df_parse_offset(const char **p, int *out) {
 
 @implementation NPDateFormatter
 
-+ (NPDateFormatter *)iso8601Formatter {
-    NPDateFormatter *f = [[NPDateFormatter alloc] init];
++ (NPDateFormatter)iso8601Formatter {
+    NPDateFormatter f = [[NPDateFormatter alloc] init];
     if (f) { f->_style = NP_DF_ISO8601; }
     return f;
 }
 
-+ (NPDateFormatter *)dateOnlyFormatter {
-    NPDateFormatter *f = [[NPDateFormatter alloc] init];
++ (NPDateFormatter)dateOnlyFormatter {
+    NPDateFormatter f = [[NPDateFormatter alloc] init];
     if (f) { f->_style = NP_DF_DATE_ONLY; }
     return f;
 }
 
-+ (NPDateFormatter *)timeOnlyFormatter {
-    NPDateFormatter *f = [[NPDateFormatter alloc] init];
++ (NPDateFormatter)timeOnlyFormatter {
+    NPDateFormatter f = [[NPDateFormatter alloc] init];
     if (f) { f->_style = NP_DF_TIME_ONLY; }
     return f;
 }
 
-+ (NPDateFormatter *)formatterWithPattern:(NPString *)pattern {
-    NPDateFormatter *f = [[NPDateFormatter alloc] init];
++ (NPDateFormatter)formatterWithPattern:(NPString)pattern {
+    NPDateFormatter f = [[NPDateFormatter alloc] init];
     if (!f) { return NULL; }
     const char *p = [pattern UTF8String];
     if (!p) { return NULL; }
@@ -139,7 +139,7 @@ static int np_df_parse_offset(const char **p, int *out) {
     return _utcOffsetMinutes;
 }
 
-- (NPString *)stringFromDate:(NPDate *)date {
+- (NPString)stringFromDate:(NPDate)date {
     if (!date) { return NULL; }
     long long total = (long long)[date timeIntervalSince1970] + (long long)_utcOffsetMinutes * 60;
     long long y = 0;
@@ -188,7 +188,7 @@ static int np_df_parse_offset(const char **p, int *out) {
     return [NPString stringWithUTF8String:buf];
 }
 
-- (NPDate *)dateFromString:(NPString *)str {
+- (NPDate)dateFromString:(NPString)str {
     if (!str) { return NULL; }
     const char *s = [str UTF8String];
     if (!s) { return NULL; }

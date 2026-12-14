@@ -33,11 +33,11 @@
     size_t _rcap;      // 区间表容量
 }
 // 空集。
-+ (NPIndexSet *)indexSet;
++ (NPIndexSet)indexSet;
 // 单索引集合。
-+ (NPIndexSet *)indexSetWithIndex:(size_t)index;
++ (NPIndexSet)indexSetWithIndex:(size_t)index;
 // 区间集合（半开 [range.location, range.location+range.length)）；length 0 = 空集。
-+ (NPIndexSet *)indexSetWithIndexesInRange:(NPRange)range;
++ (NPIndexSet)indexSetWithIndexesInRange:(NPRange)range;
 // 元素个数（区间长度之和，ObjC -count 对齐）。
 - (size_t)count;
 // 是否包含 index。

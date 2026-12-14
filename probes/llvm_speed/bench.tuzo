@@ -1,0 +1,74 @@
+#import <Foundation/Foundation.htu>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define SAMPLE_COUNT 1048576
+
+@interface StressBench : NPObject {
+#if defined(__APPLE__) && defined(__aarch64__) && !defined(BENCH_ORIGINAL_LAYOUT)
+    // Darwin arm64 calloc aligns the object to 16 bytes, but the first ivar starts at byte 12.
+    unsigned int vectorPadding;
+#endif
+    unsigned int samples[SAMPLE_COUNT];
+}
+- (unsigned int)chainWithSeed:(unsigned int)seed steps:(int)steps;
+- (void)prepareScanWithSeed:(unsigned int)seed;
+- (unsigned int)scanWithPasses:(int)passes;
+@end
+
+@implementation StressBench
+- (unsigned int)chainWithSeed:(unsigned int)seed steps:(int)steps direct {
+    auto value = seed;
+    for (auto i in 0..<steps) {
+        value ^= value << 13;
+        value ^= value >> 17;
+        value ^= value << 5;
+    }
+    return value;
+}
+
+- (void)prepareScanWithSeed:(unsigned int)seed direct {
+    for (auto i in 0..<SAMPLE_COUNT) {
+        samples[i] = seed + (unsigned int)i * 2654435761u;
+    }
+}
+
+- (unsigned int)scanWithPasses:(int)passes direct {
+    auto checksum = 0u;
+    for (auto pass in 0..<passes) {
+        for (auto i in 0..<SAMPLE_COUNT) {
+            auto value = samples[i];
+            value = (value ^ (value >> 16)) * 2246822519u;
+            samples[i] = value;
+            checksum += value;
+        }
+    }
+    return checksum;
+}
+@end
+
+static unsigned long long monotonicNanoseconds(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (unsigned long long)now.tv_sec * 1000000000ull + (unsigned long long)now.tv_nsec;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 4) return 2;
+    auto seed =  (unsigned int)strtoul(argv[2], 0, 10);
+    auto rounds = atoi(argv[3]);
+    if (rounds <= 0) return 2;
+
+    auto scan =  strcmp(argv[1], "scan") == 0;
+    if (!scan && strcmp(argv[1], "chain") != 0) return 2;
+
+    auto bench = [[StressBench alloc] init];
+    if (scan) [bench prepareScanWithSeed:seed];
+    auto start =  monotonicNanoseconds();
+    auto checksum = scan ? [bench scanWithPasses:rounds]
+                         : [bench chainWithSeed:seed steps:rounds];
+    auto elapsed = monotonicNanoseconds() - start;
+    NPPrintln(@"%u %llu", checksum, elapsed);
+    return 0;
+}

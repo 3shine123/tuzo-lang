@@ -11,17 +11,17 @@ static int destroyed;
 }
 @end
 
-__attribute__((np_returns_retained)) static Token *makeToken(void) {
-    Token *token = [[Token alloc] init];
+__attribute__((np_returns_retained)) static Token makeToken(void) {
+    Token token = [[Token alloc] init];
     return token;
 }
 
-__attribute__((np_returns_not_retained)) static Token *borrowToken(Token *token) {
+__attribute__((np_returns_not_retained)) static Token borrowToken(Token token) {
     return token;
 }
 
 static int exercise(void) {
-    Token *owner = makeToken();
+    Token owner = makeToken();
     owner = borrowToken(owner);
     makeToken();
     return destroyed;

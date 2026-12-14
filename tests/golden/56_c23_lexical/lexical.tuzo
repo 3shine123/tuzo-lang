@@ -3,7 +3,7 @@
 // `unsigned char`). All lower to C17-equivalent spellings in the generated C.
 //
 // Differential origin: crates/tuzoc/tests/c23_lexical.rs (same fixture, whose
-// output is compared against clang -std=c23 there).
+// output is compared against clang -std = c23 there).
 #include <stdio.h>
 
 int main(void) {

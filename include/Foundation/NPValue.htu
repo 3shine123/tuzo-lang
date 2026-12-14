@@ -23,16 +23,16 @@ typedef struct { size_t location, length; } NPValueRange;
     size_t      _range_location;
     size_t      _range_length;
 }
-+ (NPValue *)valueWithLongLong:(long long)value;
-+ (NPValue *)valueWithDouble:(double)value;
-+ (NPValue *)valueWithPointer:(void *)pointer;
-+ (NPValue *)valueWithRange:(NPValueRange)range;
++ (NPValue)valueWithLongLong:(long long)value;
++ (NPValue)valueWithDouble:(double)value;
++ (NPValue)valueWithPointer:(void *)pointer;
++ (NPValue)valueWithRange:(NPValueRange)range;
 - (long long)longLongValue;
 - (double)doubleValue;
 - (void *)pointerValue;
 - (NPValueRange)rangeValue;
 - (BOOL)isEqual:(id)object;
-- (NPString *)description;
+- (NPString)description;
 @end
 
 #endif

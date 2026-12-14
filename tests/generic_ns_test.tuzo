@@ -15,12 +15,12 @@
 
 @namespace Metal
 @interface Wrapped : NPObject
-+ (NPString *)unbox;
++ (NPString)unbox;
 @end
 
 @implementation Wrapped
-+ (NPString *)unbox {
-    Box<NPString *> *b = [[Box<NPString *> alloc] initWithValue:@"ns"];
++ (NPString)unbox {
+    Box<NPString> b = [[Box<NPString> alloc] initWithValue:@"ns"];
     return [b value];
 }
 @end
@@ -29,7 +29,7 @@
 int main() {
     NPLog(@"ns=%@", [Metal::Wrapped unbox]);
     // 顶层泛型（回归确认）
-    Box<NPString *> *sb = [[Box<NPString *> alloc] initWithValue:@"top"];
+    Box<NPString> sb = [[Box<NPString> alloc] initWithValue:@"top"];
     NPLog(@"top=%@", [sb value]);
     return 0;
 }

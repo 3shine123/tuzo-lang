@@ -14,20 +14,20 @@
 #include <stdio.h>
 #include <string.h>
 
-static NPString *S(const char *s) { return [NPString stringWithUTF8String:s]; }
+static NPString S(const char *s) { return [NPString stringWithUTF8String:s]; }
 
-static int s_eq(NPString *s, const char *want) {
+static int s_eq(NPString s, const char *want) {
     return s != NULL && strcmp([s UTF8String], want) == 0;
 }
 
-static int has_key(NPMutableAttributedString *as, const char *key, size_t index) {
+static int has_key(NPMutableAttributedString as, const char *key, size_t index) {
     return [as attribute:S(key) atIndex:index] != NULL;
 }
 
 int main(void) {
     @noarc {
         /* "ab中文cd" = 2 + 6 + 2 = 10 字节 */
-        NPMutableAttributedString *as =
+        NPMutableAttributedString as =
             [NPMutableAttributedString attributedStringWithString:S("ab中文cd")];
 
         /* F1：字节单位与单 run 基线 */
@@ -38,7 +38,7 @@ int main(void) {
         printf("F1 %s\n", f1 ? "ok" : "FAIL");
 
         /* F2：区间写属性切分 run */
-        NPMutableDictionary *bold = [NPMutableDictionary dictionary];
+        NPMutableDictionary bold = [NPMutableDictionary dictionary];
         [bold setObject:[NPNumber numberWithInt:1] forKey:S("bold")];
         [as setAttributes:bold range:(NPRange){ 2, 6 }];
         NPRange r2 = [as effectiveRangeAtIndex:3];
@@ -76,7 +76,7 @@ int main(void) {
         printf("F6 %s\n", f6 ? "ok" : "FAIL");
 
         /* F7：越界与空区间 */
-        NPMutableDictionary *none = [NPMutableDictionary dictionary];
+        NPMutableDictionary none = [NPMutableDictionary dictionary];
         [as setAttributes:none range:(NPRange){ 9, 5 }];     /* 起点越界 → no-op */
         [as setAttributes:none range:(NPRange){ 1, 0 }];     /* 空区间 → no-op */
         int f7 = [as runCount] == 3

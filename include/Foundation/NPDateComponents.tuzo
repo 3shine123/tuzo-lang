@@ -14,7 +14,7 @@
 
 @implementation NPDateComponents
 
-+ (NPDateComponents *)components {
++ (NPDateComponents)components {
     return [[NPDateComponents alloc] init];
 }
 

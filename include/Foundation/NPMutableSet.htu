@@ -15,14 +15,14 @@
     // ivars inherited from NPSet
 }
 
-+ (NPMutableSet *)set;
-+ (NPMutableSet *)setWithCapacity:(size_t)capacity;
-+ (NPMutableSet *)setWithObject:(id)object;
++ (NPMutableSet)set;
++ (NPMutableSet)setWithCapacity:(size_t)capacity;
++ (NPMutableSet)setWithObject:(id)object;
 
-- (NPMutableSet *)init;
-- (NPMutableSet *)initWithCapacity:(size_t)capacity;
-- (NPMutableSet *)initWithSet:(NPSet *)other;
-- (NPMutableSet *)initWithArray:(NPArray *)other;
+- (NPMutableSet)init;
+- (NPMutableSet)initWithCapacity:(size_t)capacity;
+- (NPMutableSet)initWithSet:(NPSet)other;
+- (NPMutableSet)initWithArray:(NPArray)other;
 
 // addObject:/addObjectsFromArray: are declared (and implemented) on NPSet —
 // see the note there. The mutable subclass only adds removal and batch init.

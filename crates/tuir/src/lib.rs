@@ -468,6 +468,12 @@ pub enum AtomicOrder {
     SeqCst,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AtomicFenceScope {
+    System,
+    SingleThread,
+}
+
 impl AtomicOrder {
     pub fn llvm_name(self) -> &'static str {
         match self {
@@ -595,6 +601,15 @@ pub enum Instruction {
         result: ValueId,
         ty: TypeId,
         value: String,
+        origin: Option<SourceOrigin>,
+    },
+    CheckedInt {
+        result: ValueId,
+        op: IntBinOp,
+        address: Operand,
+        lhs: Operand,
+        rhs: Operand,
+        volatile: bool,
         origin: Option<SourceOrigin>,
     },
     IntBin {
@@ -863,6 +878,7 @@ pub enum Instruction {
     /// atomic operation: the caller guarantees the object is not shared yet
     /// (C 7.17.2.1). `address` is `ptr<atomic<T>>`, `value` is `T`.
     AtomicInit {
+        volatile: bool,
         address: Operand,
         value: Operand,
         origin: Option<SourceOrigin>,
@@ -873,6 +889,11 @@ pub enum Instruction {
         order: AtomicOrder,
         result: ValueId,
         address: Operand,
+        origin: Option<SourceOrigin>,
+    },
+    AtomicFence {
+        order: AtomicOrder,
+        scope: AtomicFenceScope,
         origin: Option<SourceOrigin>,
     },
     /// Atomic write of an `_Atomic` object.
@@ -894,14 +915,13 @@ pub enum Instruction {
         value: Operand,
         origin: Option<SourceOrigin>,
     },
-    /// Sequentially consistent compare-exchange (C5c). `expected` points at a
-    /// plain `T` object; a failure writes the observed value back through it.
-    /// `strong` and `weak` each attempt exactly once (`weak` may fail
-    /// spuriously); the result is `bool`.
+    /// Compare-exchange; failure writes the observed value back through `expected`.
     AtomicCmpXchg {
         volatile: bool,
         result: ValueId,
         weak: bool,
+        success_order: AtomicOrder,
+        failure_order: AtomicOrder,
         address: Operand,
         expected: Operand,
         desired: Operand,
@@ -1336,15 +1356,6 @@ impl Module {
                                     field.name
                                 ),
                             });
-                        } else if matches!(field_ty, Type::Atomic(_)) {
-                            errors.push(VerifyError {
-                                function: None,
-                                block: None,
-                                message: format!(
-                                    "struct type {type_id} field `{}` cannot be atomic (C5c)",
-                                    field.name
-                                ),
-                            });
                         }
                         if let Some(width) = field.bit_width {
                             let max_width = match field_ty {
@@ -1473,13 +1484,7 @@ impl Module {
                                     "array type {type_id} cannot have an atomic element (C5c)"
                                 ),
                             }),
-                            Type::Function(_) => errors.push(VerifyError {
-                                function: None,
-                                block: None,
-                                message: format!(
-                                    "array type {type_id} cannot have a function element"
-                                ),
-                            }),
+                            // `Type::Function` is a storable function pointer in TUIR.
                             _ => {}
                         }
                     }
@@ -1825,6 +1830,7 @@ impl Module {
     }
 
     fn verify_global_item(&self, item: &GlobalItem, ty: usize) -> Result<(), String> {
+        let ty = self.atomic_element(ty).unwrap_or(ty);
         let Some(expected) = self.types.get(ty) else {
             return Err(format!("references missing type {ty}"));
         };
@@ -2272,6 +2278,7 @@ impl Module {
                         instruction,
                         Instruction::IntConst { .. }
                             | Instruction::FloatConst { .. }
+                            | Instruction::CheckedInt { .. }
                             | Instruction::IntBin { .. }
                             | Instruction::IntUn { .. }
                             | Instruction::IntCmp { .. }
@@ -2294,7 +2301,10 @@ impl Module {
         self.verify_types(&mut errors);
         self.verify_function_aggregate_signatures(&mut errors);
         self.verify_origins(&mut errors);
-        for (kind, entries) in [("constructor", &self.constructors), ("destructor", &self.destructors)] {
+        for (kind, entries) in [
+            ("constructor", &self.constructors),
+            ("destructor", &self.destructors),
+        ] {
             let mut seen = std::collections::HashSet::new();
             for &(id, _) in entries {
                 let message = if !seen.insert(id) {
@@ -2421,8 +2431,15 @@ impl Module {
                     Type::I8 => method_domain,
                     Type::Bool => c_domain || method_domain,
                     ref ty if method_domain => {
+                        // The backend shares aggregate return lowering, as in Clang Targets/AArch64.cpp AArch64ABIInfo::classifyReturnType.
                         ty.is_c_integer()
-                            || matches!(ty, Type::CFloat | Type::CDouble | Type::CLongDouble)
+                            || matches!(
+                                ty,
+                                Type::Struct { .. }
+                                    | Type::CFloat
+                                    | Type::CDouble
+                                    | Type::CLongDouble
+                            )
                     }
                     ref ty if c_domain => {
                         ty.is_c_integer()
@@ -2640,6 +2657,7 @@ impl Module {
                             matching_load = Some((*result, *slot));
                         }
                         Instruction::IntConst { .. }
+                        | Instruction::CheckedInt { .. }
                         | Instruction::IntBin { .. }
                         | Instruction::IntUn { .. }
                         | Instruction::IntCmp { .. }
@@ -3001,8 +3019,7 @@ impl Module {
         }
     }
 
-    /// True when `id` is produced by an `alloca` of atomic storage or by the
-    /// address of an atomic global, the only C5c-sanctioned sources.
+    /// True when `id` directly addresses typed atomic storage (C5c).
     fn atomic_address_origin(&self, id: ValueId) -> bool {
         let Some(value) = self.values.get(id) else {
             return false;
@@ -3032,13 +3049,13 @@ impl Module {
                 Some(GlobalData::Symbol(symbol))
                     if matches!(self.types.get(symbol.ty), Some(Type::Atomic(_)))
             ),
+            Instruction::FieldAddress { result, .. } => *result == id,
             _ => false,
         }
     }
 
-    /// C5c: an atomic object is reachable only through the `ptr<atomic<T>>`
-    /// produced by `alloca`/`global.address`, and that pointer may appear only
-    /// as the address of an atomic instruction. Copying it into a parameter,
+    /// C5c: a typed atomic storage address may appear only as the address of
+    /// an atomic instruction. Copying it into a parameter,
     /// block argument, call, store or cast would let plain accesses alias the
     /// object, so every other use is rejected.
     fn verify_atomic_ownership(
@@ -3463,6 +3480,35 @@ impl Module {
                 }
                 self.check_result(function_id, block_id, *result, *ty, errors);
             }
+            Instruction::CheckedInt {
+                result,
+                op,
+                address,
+                lhs,
+                rhs,
+                ..
+            } => {
+                let destination = match self.operand_type(address).and_then(|id| self.types.get(id))
+                {
+                    Some(Type::Pointer(element)) => self.types.get(*element),
+                    _ => None,
+                };
+                if !matches!(op, IntBinOp::Add | IntBinOp::Sub | IntBinOp::Mul)
+                    || !destination.is_some_and(|ty| ty.is_integer() || *ty == Type::Bool)
+                    || ![lhs, rhs].into_iter().all(|operand| {
+                        self.operand_type(operand)
+                            .and_then(|id| self.types.get(id))
+                            .is_some_and(|ty| ty.is_integer() || *ty == Type::Bool)
+                    })
+                {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "checked arithmetic requires add, sub or mul, two integers, and an integer destination pointer".into(),
+                    });
+                }
+                self.check_result(function_id, block_id, *result, self.bool_type(), errors);
+            }
             Instruction::IntBin {
                 result,
                 op,
@@ -3815,6 +3861,7 @@ impl Module {
                         Some(ty) => {
                             break ty.is_integer()
                                 || ty.is_float()
+                                || (base != *source && matches!(ty, Type::Function(_)))
                                 || matches!(
                                     ty,
                                     Type::Bool
@@ -4631,6 +4678,15 @@ impl Module {
                     );
                 }
             }
+            Instruction::AtomicFence { order, .. } => {
+                if *order == AtomicOrder::Relaxed {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "invalid atomic fence order".into(),
+                    });
+                }
+            }
             Instruction::AtomicInit { address, value, .. } => {
                 let Some(element) = self.atomic_pointer_element(address) else {
                     self.push_atomic_address_error(function_id, block_id, errors);
@@ -4678,7 +4734,6 @@ impl Module {
             }
             Instruction::AtomicRmw {
                 result,
-                order,
                 op,
                 address,
                 value,
@@ -4688,17 +4743,6 @@ impl Module {
                     self.push_atomic_address_error(function_id, block_id, errors);
                     return;
                 };
-                if matches!(
-                    (self.types.get(element), op),
-                    (Some(Type::Pointer(_)), AtomicRmwOp::Add | AtomicRmwOp::Sub)
-                ) && *order != AtomicOrder::SeqCst
-                {
-                    errors.push(VerifyError {
-                        function: Some(function_id),
-                        block: Some(block_id),
-                        message: "atomic pointer arithmetic requires seq_cst".into(),
-                    });
-                }
                 match (self.types.get(element), op) {
                     (Some(Type::Pointer(pointee)), AtomicRmwOp::Add | AtomicRmwOp::Sub) => {
                         if matches!(
@@ -4750,8 +4794,16 @@ impl Module {
                 address,
                 expected,
                 desired,
+                failure_order,
                 ..
             } => {
+                if matches!(failure_order, AtomicOrder::Release | AtomicOrder::AcqRel) {
+                    errors.push(VerifyError {
+                        function: Some(function_id),
+                        block: Some(block_id),
+                        message: "atomic.cmpxchg failure order cannot be release or acq_rel".into(),
+                    });
+                }
                 let Some(element) = self.atomic_pointer_element(address) else {
                     self.push_atomic_address_error(function_id, block_id, errors);
                     return;
@@ -5388,6 +5440,22 @@ impl Module {
             Instruction::FloatConst {
                 result, ty, value, ..
             } => format!("%{result} = float.const {} {value}", self.type_name(*ty)),
+            Instruction::CheckedInt {
+                result,
+                op,
+                address,
+                lhs,
+                rhs,
+                volatile,
+                ..
+            } => format!(
+                "%{result} = checked.{}{} {}, {}, {}",
+                op.opcode(),
+                if *volatile { ".volatile" } else { "" },
+                self.dump_operand(address),
+                self.dump_operand(lhs),
+                self.dump_operand(rhs),
+            ),
             Instruction::IntBin {
                 result,
                 op,
@@ -5747,14 +5815,23 @@ impl Module {
                     ),
                 }
             }
-            Instruction::AtomicInit { address, value, .. } => format!(
-                "atomic.init {}, {}",
+            Instruction::AtomicInit {
+                volatile,
+                address,
+                value,
+                ..
+            } => format!(
+                "atomic.init{} {}, {}",
+                if *volatile { ".volatile" } else { "" },
                 self.dump_operand(address),
                 self.dump_operand(value)
             ),
             Instruction::AtomicLoad {
                 result, address, ..
             } => format!("%{result} = atomic.load {}", self.dump_operand(address)),
+            Instruction::AtomicFence { order, scope, .. } => {
+                format!("atomic.fence {scope:?} order {}", order.llvm_name())
+            }
             Instruction::AtomicStore { address, value, .. } => format!(
                 "atomic.store {}, {}",
                 self.dump_operand(address),
@@ -5901,6 +5978,7 @@ pub fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {
         Instruction::IntConvert { origin, .. }
         | Instruction::IntConst { origin, .. }
         | Instruction::FloatConst { origin, .. }
+        | Instruction::CheckedInt { origin, .. }
         | Instruction::IntBin { origin, .. }
         | Instruction::IntUn { origin, .. }
         | Instruction::IntCmp { origin, .. }
@@ -5949,6 +6027,7 @@ pub fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {
         | Instruction::AtomicLoad { origin, .. }
         | Instruction::AtomicStore { origin, .. }
         | Instruction::AtomicRmw { origin, .. }
+        | Instruction::AtomicFence { origin, .. }
         | Instruction::AtomicCmpXchg { origin, .. } => origin.as_ref(),
     }
 }
@@ -5966,6 +6045,9 @@ fn instruction_value_operands(instruction: &Instruction) -> Vec<&ValueId> {
 pub fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
     match instruction {
         Instruction::IntConst { .. } | Instruction::FloatConst { .. } => Vec::new(),
+        Instruction::CheckedInt {
+            address, lhs, rhs, ..
+        } => vec![address, lhs, rhs],
         Instruction::IntBin { lhs, rhs, .. }
         | Instruction::IntCmp { lhs, rhs, .. }
         | Instruction::FloatBin { lhs, rhs, .. }
@@ -6024,6 +6106,7 @@ pub fn instruction_operands(instruction: &Instruction) -> Vec<&Operand> {
         Instruction::AtomicInit { address, value, .. }
         | Instruction::AtomicStore { address, value, .. }
         | Instruction::AtomicRmw { address, value, .. } => vec![address, value],
+        Instruction::AtomicFence { .. } => Vec::new(),
         Instruction::AtomicLoad { address, .. } => vec![address],
         Instruction::AtomicCmpXchg {
             address,
@@ -6047,6 +6130,7 @@ pub fn instruction_results(instruction: &Instruction) -> Vec<ValueId> {
         | Instruction::IntConvert { result, .. }
         | Instruction::IntConst { result, .. }
         | Instruction::FloatConst { result, .. }
+        | Instruction::CheckedInt { result, .. }
         | Instruction::IntBin { result, .. }
         | Instruction::IntUn { result, .. }
         | Instruction::IntCmp { result, .. }
@@ -6077,7 +6161,9 @@ pub fn instruction_results(instruction: &Instruction) -> Vec<ValueId> {
         | Instruction::ArcField { .. }
         | Instruction::Store { .. } => Vec::new(),
         Instruction::BitfieldStore { .. } => Vec::new(),
-        Instruction::AtomicInit { .. } | Instruction::AtomicStore { .. } => Vec::new(),
+        Instruction::AtomicInit { .. }
+        | Instruction::AtomicStore { .. }
+        | Instruction::AtomicFence { .. } => Vec::new(),
         Instruction::VaArg { result, .. } => vec![*result],
         Instruction::StackRestore { .. }
         | Instruction::VaStart { .. }

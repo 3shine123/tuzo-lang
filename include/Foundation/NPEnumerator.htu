@@ -11,16 +11,16 @@
 // "半途转手 / 存起来慢慢消费" 与字典键遍历的表达力。
 @interface NPEnumerator : NPObject {
 @public
-    NPArray *_items;   // 借用：构造时 retain，dealloc 释放
+    NPArray _items;   // 借用：构造时 retain，dealloc 释放
     size_t   _index;
 }
-+ (NPEnumerator *)enumeratorWithArray:(NPArray *)array;
-+ (NPEnumerator *)keyEnumeratorWithDictionary:(id)dictionary;   // allKeys
-+ (NPEnumerator *)objectEnumeratorWithDictionary:(id)dictionary; // allValues
-+ (NPEnumerator *)objectEnumeratorWithSet:(id)set;              // allObjects
-- (NPEnumerator *)initWithArray:(NPArray *)array;
++ (NPEnumerator)enumeratorWithArray:(NPArray)array;
++ (NPEnumerator)keyEnumeratorWithDictionary:(id)dictionary;   // allKeys
++ (NPEnumerator)objectEnumeratorWithDictionary:(id)dictionary; // allValues
++ (NPEnumerator)objectEnumeratorWithSet:(id)set;              // allObjects
+- (NPEnumerator)initWithArray:(NPArray)array;
 - (id)nextObject;    // 走完返回 nil
-- (NPArray *)allObjects;  // 剩余未消费部分（新数组）
+- (NPArray)allObjects;  // 剩余未消费部分（新数组）
 @end
 
 #endif

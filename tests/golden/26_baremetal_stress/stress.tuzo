@@ -120,8 +120,8 @@ extern void kputc(char c);
 
 @implementation DebugToken
 + (instancetype) token:(int)c {
-    DebugToken *t = [DebugToken alloc];
-    t->code = c;
+    DebugToken t = [DebugToken alloc];
+    t-> code = c;
     return t;
 }
 + (instancetype) alloc { return tuzo_alloc(self); }
@@ -142,22 +142,22 @@ unsigned rotl(unsigned x, unsigned n) {
 
 // ============ throws 声明标注（typed / bare / 本地 try 豁免） ============
 
-static void rethrow_token(DebugToken *t) throws(DebugToken *) {
+static void rethrow_token(DebugToken t) throws(DebugToken) {
     @throw t;                            // typed：抛出类型与声明一致
 }
 
-static void bare_rethrow_token(DebugToken *t) throws {
+static void bare_rethrow_token(DebugToken t) throws {
     @throw t;                            // bare：只声明"会抛"
 }
 
 // 未标注 + 本地 @try 捕获（不逃逸）→ checker 放行
-static int local_catch_token(int n, DebugToken *t) {
+static int local_catch_token(int n, DebugToken t) {
     @try {
         if (n < 0) {
             @throw t;
         }
         return n * 3;
-    } @catch (DebugToken *caught) {
+    } @catch (DebugToken caught) {
         return -1;
     }
 }
@@ -171,7 +171,7 @@ int main() {
 
     // ── 1. @namespace + @interface + 继承 ──
     total++;
-    Bio::Human *h = [[Bio::Human alloc] init];
+    Bio::Human h = [[Bio::Human alloc] init];
     int legs = [h legs];
     kputs("[1] Human legs="); kputdec(legs); kputs(" (expect 2)\n");
     if (legs == 2) passed++;
@@ -191,14 +191,14 @@ int main() {
 
     // ── 4. @public ivar ──
     total++;
-    int iq = h->iq;
+    int iq = h-> iq;
     kputs("[4] Human iq="); kputdec(iq); kputs(" (expect 100)\n");
     if (iq == 100) passed++;
 
     // ── 5. super 调用 ──
     total++;
     [h grow];
-    int v = h->vitality;
+    int v = h-> vitality;
     kputs("[5] vitality after grow="); kputdec(v); kputs(" (expect 110)\n");
     if (v == 110) passed++;
 
@@ -210,20 +210,20 @@ int main() {
 
     // ── 7. 类方法 ──
     total++;
-    Bio::Organism *o = [Bio::Organism create];
+    Bio::Organism o = [Bio::Organism create];
     [o init];
     kputs("[7] Organism created via class method\n");
     if (o != 0) passed++;
 
     // ── 8. @try/@catch 隔离（第一个 catch 匹配，后续不执行） ──
     total++;
-    DebugToken *tok = [DebugToken token:42];
+    DebugToken tok = [DebugToken token:42];
     int catch_idx = 0;
     @try {
         kputs("[8] try body, throwing...\n");
         @throw tok;
         kputs("    unreachable\n");
-    } @catch(Bio::Organism *e1) {
+    } @catch(Bio::Organism e1) {
         catch_idx = 1;
         kputs("    first catch matched (expected)\n");
     } @catch(id e2) {
@@ -264,7 +264,7 @@ int main() {
 
     // ── 13. ns2 多态 ──
     total++;
-    Bio::Animal *a = (Bio::Animal *)h;
+    Bio::Animal a = (Bio::Animal)h;
     int al = [a legs];
     kputs("[13] Animal-polymorphic legs="); kputdec(al); kputs(" (expect 2 via vtable)\n");
     if (al == 2) passed++;
@@ -281,13 +281,13 @@ int main() {
     int lc15 = local_catch_token(7, tok);          // 未标注 + 本地 @try（豁免）
     int hit15 = 0;
     @try {
-        rethrow_token(tok);                        // typed throws(DebugToken *)
-    } @catch (DebugToken *c15) {
+        rethrow_token(tok);                        // typed throws(DebugToken)
+    } @catch (DebugToken c15) {
         hit15 = hit15 + [c15 code];
     }
     @try {
         bare_rethrow_token(tok);                   // bare throws
-    } @catch (DebugToken *c15b) {
+    } @catch (DebugToken c15b) {
         hit15 = hit15 + [c15b code];
     }
     kputs("[15] throws local="); kputdec(lc15);

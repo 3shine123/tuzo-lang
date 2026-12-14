@@ -5,12 +5,12 @@
 #import <Foundation/Foundation.htu>
 
 @interface Logger : NPObject
-- (void)log:(NPString *)msg;
+- (void)log:(NPString)msg;
 @end
 
 @implementation Logger
-- (void)log:(NPString *)msg {
-    printf("log: %s\n", msg->_cstr);
+- (void)log:(NPString)msg {
+    printf("log: %s\n", msg-> _cstr);
 }
 @end
 
@@ -41,9 +41,9 @@
 
     // 5a full form, void return, param; IIFE with argument (statement position
     // → auto-drive in hosted mode, §5.1).
-    async void ^(NPString *userID) {
+    async void ^(NPString userID) {
         int r = await [self compute:21];
-        printf("5a got %d for %s\n", r, userID->_cstr);
+        printf("5a got %d for %s\n", r, userID-> _cstr);
     }([NPString stringWithUTF8String:"u1"]);
 
     // 5a full form, scalar return + scalar params; bare literal → created but
@@ -71,7 +71,7 @@
 @end
 
 int main(void) {
-    Worker *w = [[Worker alloc] init];
+    Worker w = [[Worker alloc] init];
     [w run];
     printf("main done\n");
     return 0;

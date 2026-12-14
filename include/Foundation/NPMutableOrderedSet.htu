@@ -20,13 +20,13 @@
     // ivars inherited from NPSet
 }
 
-+ (NPMutableOrderedSet *)orderedSet;
-+ (NPMutableOrderedSet *)orderedSetWithObject:(id)object;
-+ (NPMutableOrderedSet *)orderedSetWithArray:(NPArray *)array;
++ (NPMutableOrderedSet)orderedSet;
++ (NPMutableOrderedSet)orderedSetWithObject:(id)object;
++ (NPMutableOrderedSet)orderedSetWithArray:(NPArray)array;
 
-- (NPMutableOrderedSet *)init;
-- (NPMutableOrderedSet *)initWithCapacity:(size_t)capacity;
-- (NPMutableOrderedSet *)initWithArray:(NPArray *)other;
+- (NPMutableOrderedSet)init;
+- (NPMutableOrderedSet)initWithCapacity:(size_t)capacity;
+- (NPMutableOrderedSet)initWithArray:(NPArray)other;
 
 // addObject:/addObjectsFromArray: are declared (and implemented) on NPSet —
 // the vtable slots live there. The mutable subclass adds removal, positional

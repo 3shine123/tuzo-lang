@@ -41,8 +41,8 @@
 
 int main() {
     @autoreleasepool {
-        GamePlayer *p = [[GamePlayer alloc] initWithLevel:10];
-        UIHUD *h = [[UIHUD alloc] initWithValue:42];
+        GamePlayer p = [[GamePlayer alloc] initWithLevel:10];
+        UIHUD h = [[UIHUD alloc] initWithValue:42];
         printf("[alias] Player level=%d, HUD value=%d\n", p->level, h->value);
         [p release]; [h release];
     }

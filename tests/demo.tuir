@@ -1,0 +1,181 @@
+tuir 0.6
+module "tests/demo.tuzo"
+
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = bool
+  type %t3 = c_char
+  type %t4 = c_schar
+  type %t5 = c_uchar
+  type %t6 = c_short
+  type %t7 = c_ushort
+  type %t8 = c_int
+  type %t9 = c_uint
+  type %t10 = c_long
+  type %t11 = c_ulong
+  type %t12 = c_longlong
+  type %t13 = c_ulonglong
+  type %t14 = c_float
+  type %t15 = c_double
+  type %t16 = c_longdouble
+  type %t17 = i8
+  type %t18 = ptr<%t17>
+  type %t19 = i64
+  type %t20 = struct "NPClass" { "name": %t18, "superclass": %t18, "instance_size": %t19, "vtable": %t18, "class_vtable": %t18, "protocols": %t18, "protocol_count": %t1, "dealloc": %t18, "kvc_entries": %t18, "init_instance": %t18 }
+  type %t21 = ptr<%t3>
+  type %t22 = struct "tuzo_SEL" { "name": %t21, "hash": %t9 }
+  type %t23 = func() -> %t0
+  type %t24 = struct "tuzo_vtable" { "__sig": %t19, "__layout_sig": %t19, "__layout_text": %t18, "slot0": %t23, "slot1": %t23, "slot2": %t23, "slot3": %t23, "slot4": %t23, "slot5": %t23, "slot6": %t23, "slot7": %t23, "slot8": %t23, "slot9": %t23, "slot10": %t23, "slot11": %t23, "slot12": %t23, "slot13": %t23, "slot14": %t23, "slot15": %t23, "slot16": %t23, "slot17": %t23, "slot18": %t23, "slot19": %t23, "slot20": %t23, "slot21": %t23, "slot22": %t23, "slot23": %t23, "slot24": %t23, "slot25": %t23, "slot26": %t23, "slot27": %t23, "slot28": %t23, "slot29": %t23, "slot30": %t23, "slot31": %t23, "slot32": %t23, "slot33": %t23, "slot34": %t23, "slot35": %t23, "slot36": %t23, "slot37": %t23, "slot38": %t23, "slot39": %t23, "slot40": %t23, "slot41": %t23, "slot42": %t23, "slot43": %t23, "slot44": %t23, "slot45": %t23, "slot46": %t23, "slot47": %t23, "slot48": %t23, "slot49": %t23, "slot50": %t23, "slot51": %t23, "slot52": %t23, "slot53": %t23, "slot54": %t23, "slot55": %t23, "slot56": %t23, "slot57": %t23, "slot58": %t23, "slot59": %t23, "slot60": %t23, "slot61": %t23, "slot62": %t23, "slot63": %t23, "slot64": %t23, "slot65": %t23, "slot66": %t23, "slot67": %t23, "slot68": %t23, "slot69": %t23, "slot70": %t23, "slot71": %t23, "slot72": %t23, "slot73": %t23, "slot74": %t23, "slot75": %t23, "slot76": %t23, "slot77": %t23, "slot78": %t23, "slot79": %t23, "slot80": %t23, "slot81": %t23, "slot82": %t23, "slot83": %t23, "slot84": %t23, "slot85": %t23, "slot86": %t23, "slot87": %t23, "slot88": %t23, "slot89": %t23, "slot90": %t23, "slot91": %t23, "slot92": %t23, "slot93": %t23, "slot94": %t23, "slot95": %t23, "slot96": %t23, "slot97": %t23, "slot98": %t23, "slot99": %t23, "slot100": %t23, "slot101": %t23, "slot102": %t23, "slot103": %t23, "slot104": %t23, "slot105": %t23, "slot106": %t23, "slot107": %t23, "slot108": %t23, "slot109": %t23, "slot110": %t23, "slot111": %t23, "slot112": %t23, "slot113": %t23, "slot114": %t23, "slot115": %t23, "slot116": %t23, "slot117": %t23, "slot118": %t23, "slot119": %t23, "slot120": %t23, "slot121": %t23, "slot122": %t23, "slot123": %t23, "slot124": %t23, "slot125": %t23, "slot126": %t23, "slot127": %t23, "slot128": %t23, "slot129": %t23, "slot130": %t23, "slot131": %t23, "slot132": %t23, "slot133": %t23, "slot134": %t23, "slot135": %t23, "slot136": %t23, "slot137": %t23, "slot138": %t23, "slot139": %t23, "slot140": %t23, "slot141": %t23, "slot142": %t23, "slot143": %t23, "slot144": %t23, "slot145": %t23, "slot146": %t23, "slot147": %t23, "slot148": %t23, "slot149": %t23, "slot150": %t23, "slot151": %t23, "slot152": %t23, "slot153": %t23, "slot154": %t23, "slot155": %t23, "slot156": %t23, "slot157": %t23, "slot158": %t23, "slot159": %t23, "slot160": %t23, "slot161": %t23, "slot162": %t23, "slot163": %t23, "slot164": %t23, "slot165": %t23, "slot166": %t23, "slot167": %t23, "slot168": %t23, "slot169": %t23, "slot170": %t23, "slot171": %t23, "slot172": %t23, "slot173": %t23, "slot174": %t23, "slot175": %t23, "slot176": %t23, "slot177": %t23, "slot178": %t23, "slot179": %t23, "slot180": %t23, "slot181": %t23, "slot182": %t23, "slot183": %t23, "slot184": %t23, "slot185": %t23, "slot186": %t23, "slot187": %t23, "slot188": %t23, "slot189": %t23, "slot190": %t23, "slot191": %t23, "slot192": %t23, "slot193": %t23, "slot194": %t23, "slot195": %t23, "slot196": %t23, "slot197": %t23, "slot198": %t23, "slot199": %t23, "slot200": %t23, "slot201": %t23, "slot202": %t23, "slot203": %t23, "slot204": %t23, "slot205": %t23, "slot206": %t23, "slot207": %t23, "slot208": %t23, "slot209": %t23, "slot210": %t23, "slot211": %t23, "slot212": %t23, "slot213": %t23, "slot214": %t23, "slot215": %t23, "slot216": %t23, "slot217": %t23, "slot218": %t23, "slot219": %t23, "slot220": %t23, "slot221": %t23, "slot222": %t23, "slot223": %t23, "slot224": %t23, "slot225": %t23, "slot226": %t23, "slot227": %t23, "slot228": %t23, "slot229": %t23, "slot230": %t23, "slot231": %t23, "slot232": %t23, "slot233": %t23, "slot234": %t23, "slot235": %t23, "slot236": %t23, "slot237": %t23, "slot238": %t23, "slot239": %t23, "slot240": %t23, "slot241": %t23, "slot242": %t23, "slot243": %t23, "slot244": %t23, "slot245": %t23, "slot246": %t23, "slot247": %t23, "slot248": %t23, "slot249": %t23, "slot250": %t23, "slot251": %t23, "slot252": %t23, "slot253": %t23, "slot254": %t23, "slot255": %t23, "slot256": %t23, "slot257": %t23, "slot258": %t23, "slot259": %t23, "slot260": %t23, "slot261": %t23, "slot262": %t23, "slot263": %t23, "slot264": %t23, "slot265": %t23, "slot266": %t23, "slot267": %t23, "slot268": %t23, "slot269": %t23, "slot270": %t23, "slot271": %t23, "slot272": %t23, "slot273": %t23, "slot274": %t23, "slot275": %t23, "slot276": %t23, "slot277": %t23, "slot278": %t23, "slot279": %t23, "slot280": %t23, "slot281": %t23, "slot282": %t23, "slot283": %t23, "slot284": %t23, "slot285": %t23, "slot286": %t23, "slot287": %t23, "slot288": %t23, "slot289": %t23, "slot290": %t23, "slot291": %t23, "slot292": %t23, "slot293": %t23, "slot294": %t23, "slot295": %t23, "slot296": %t23, "slot297": %t23, "slot298": %t23, "slot299": %t23, "slot300": %t23, "slot301": %t23, "slot302": %t23, "slot303": %t23, "slot304": %t23, "slot305": %t23, "slot306": %t23, "slot307": %t23, "slot308": %t23, "slot309": %t23, "slot310": %t23, "slot311": %t23, "slot312": %t23, "slot313": %t23, "slot314": %t23, "slot315": %t23, "slot316": %t23, "slot317": %t23, "slot318": %t23, "slot319": %t23, "slot320": %t23, "slot321": %t23, "slot322": %t23, "slot323": %t23, "slot324": %t23, "slot325": %t23, "slot326": %t23, "slot327": %t23, "slot328": %t23 }
+  type %t25 = ptr<%t20>
+  type %t26 = struct "@class NPBigInteger" { "isa": %t25, "retain_count": %t1 }
+  type %t27 = ptr<%t26>
+  type %t28 = array<6, %t3>
+  type %t29 = ptr<%t28>
+  type %t30 = ptr<%t8>
+  type %t31 = ptr<%t2>
+  type %t32 = struct "@class NPString" { "isa": %t25, "retain_count": %t1 }
+  type %t33 = ptr<%t32>
+  type %t34 = struct "@class NPObject" { "isa": %t25, "retain_count": %t1 }
+  type %t35 = ptr<%t34>
+}
+data @g0 bytes [37, 51, 99, 0] origin "tests/demo.tuzo":11:21
+data @g1 bytes [10, 0] origin "tests/demo.tuzo":13:17
+
+declare @f0 "main" () -> %t8
+
+declare @f1 "tuzo_np_bigint_compare" (%t27, %t27) -> %t8 external "c" "tuzo_np_bigint_compare" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigNumber.htu":8:1
+
+declare @f2 "tuzo_np_bigint_multiply_small" (%t27, %t9) -> %t27 external "c" "tuzo_np_bigint_multiply_small" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigInteger.htu":26:1
+
+declare @f3 "__tuzo_NPPrintBytes" (%t21, ...) -> %t0 external "c" "__tuzo_NPPrintBytes" "c"
+
+declare @f4 "NPPrint" (%t33, ...) -> %t0 external "c" "NPPrint" "c"
+
+declare @f5 "tuzo_stringFromCstr" (%t21) -> %t35 external "c" "tuzo_stringFromCstr" "c"
+
+function @f0 "main" () -> %t8 origin "tests/demo.tuzo":6:1 {
+  block ^b0 origin "tests/demo.tuzo":6:16 {
+    %v0 = alloca %t28 origin "tests/demo.tuzo":7:5
+    %v1 = alloca %t8 origin "tests/demo.tuzo":8:5
+    %v2 = alloca %t8 origin "tests/demo.tuzo":8:12
+    %v3 = alloca %t8 origin "tests/demo.tuzo":9:12 synthetic
+    %v4 = alloca %t8 origin "tests/demo.tuzo":9:12 synthetic
+    %v5 = alloca %t8 origin "tests/demo.tuzo":10:16 synthetic
+    %v6 = alloca %t8 origin "tests/demo.tuzo":10:16 synthetic
+    %v7 = alloca %t8 origin "tests/demo.tuzo":10:16 synthetic
+    %v8 = alloca %t2 origin "tests/demo.tuzo":10:16 synthetic
+    %v9 = array.decay %v0 origin "tests/demo.tuzo":7:17
+    %v10 = ptr.offset %v9, 0 origin "tests/demo.tuzo":7:17
+    %v11 = int.const %t8, 65 origin "tests/demo.tuzo":7:18
+    %v12 = int.convert %v11 to %t3 origin "tests/demo.tuzo":7:18
+    store %v10, %v12 origin "tests/demo.tuzo":7:17
+    %v13 = ptr.offset %v9, 1 origin "tests/demo.tuzo":7:17
+    %v14 = int.const %t8, 66 origin "tests/demo.tuzo":7:23
+    %v15 = int.convert %v14 to %t3 origin "tests/demo.tuzo":7:23
+    store %v13, %v15 origin "tests/demo.tuzo":7:17
+    %v16 = ptr.offset %v9, 2 origin "tests/demo.tuzo":7:17
+    %v17 = int.const %t8, 67 origin "tests/demo.tuzo":7:28
+    %v18 = int.convert %v17 to %t3 origin "tests/demo.tuzo":7:28
+    store %v16, %v18 origin "tests/demo.tuzo":7:17
+    %v19 = ptr.offset %v9, 3 origin "tests/demo.tuzo":7:17
+    %v20 = int.const %t8, 68 origin "tests/demo.tuzo":7:33
+    %v21 = int.convert %v20 to %t3 origin "tests/demo.tuzo":7:33
+    store %v19, %v21 origin "tests/demo.tuzo":7:17
+    %v22 = ptr.offset %v9, 4 origin "tests/demo.tuzo":7:17
+    %v23 = int.const %t8, 69 origin "tests/demo.tuzo":7:38
+    %v24 = int.convert %v23 to %t3 origin "tests/demo.tuzo":7:38
+    store %v22, %v24 origin "tests/demo.tuzo":7:17
+    %v25 = ptr.offset %v9, 5 origin "tests/demo.tuzo":7:17
+    %v26 = int.const %t8, 70 origin "tests/demo.tuzo":7:43
+    %v27 = int.convert %v26 to %t3 origin "tests/demo.tuzo":7:43
+    store %v25, %v27 origin "tests/demo.tuzo":7:17
+    %v28 = int.const %t8, 0 origin "tests/demo.tuzo":9:15
+    store %v3, %v28 origin "tests/demo.tuzo":9:15
+    %v29 = int.const %t8, 6 origin "tests/demo.tuzo":9:19
+    store %v4, %v29 origin "tests/demo.tuzo":9:19
+    jump ^b1 origin "tests/demo.tuzo":9:12 synthetic
+  }
+  block ^b1 origin "tests/demo.tuzo":9:12 synthetic {
+    %v30 = load %v3 origin "tests/demo.tuzo":9:12 synthetic
+    %v31 = load %v4 origin "tests/demo.tuzo":9:12 synthetic
+    %v32 = cmp.slt %v30, %v31 : %t8 origin "tests/demo.tuzo":9:12 synthetic
+    branch %v32, ^b2, ^b4 origin "tests/demo.tuzo":9:12 synthetic
+  }
+  block ^b2 origin "tests/demo.tuzo":9:12 synthetic {
+    %v33 = load %v3 origin "tests/demo.tuzo":9:12 synthetic
+    store %v1, %v33 origin "tests/demo.tuzo":9:10
+    %v34 = int.const %t8, 0 origin "tests/demo.tuzo":10:19
+    store %v5, %v34 origin "tests/demo.tuzo":10:19
+    %v35 = load %v1 origin "tests/demo.tuzo":10:23
+    store %v6, %v35 origin "tests/demo.tuzo":10:23
+    %v36 = int.const %t8, 0 origin "tests/demo.tuzo":10:16 synthetic
+    store %v7, %v36 origin "tests/demo.tuzo":10:16 synthetic
+    jump ^b5 origin "tests/demo.tuzo":10:16 synthetic
+  }
+  block ^b3 origin "tests/demo.tuzo":9:12 synthetic {
+    %v37 = load %v3 origin "tests/demo.tuzo":9:12 synthetic
+    %v38 = int.const %t8, 1 origin "tests/demo.tuzo":9:12 synthetic
+    %v39 = add %v37, %v38 : %t8 origin "tests/demo.tuzo":9:12 synthetic
+    store %v3, %v39 origin "tests/demo.tuzo":9:12 synthetic
+    jump ^b1 origin "tests/demo.tuzo":9:12 synthetic
+  }
+  block ^b4 origin "tests/demo.tuzo":9:12 synthetic {
+    %v40 = int.const %t8, 0 origin "tests/demo.tuzo":15:12
+    return %v40 origin "tests/demo.tuzo":15:5
+  }
+  block ^b5 origin "tests/demo.tuzo":10:16 synthetic {
+    %v41 = load %v7 origin "tests/demo.tuzo":10:16 synthetic
+    %v42 = int.const %t8, 0 origin "tests/demo.tuzo":10:16 synthetic
+    %v43 = cmp.eq %v41, %v42 : %t8 origin "tests/demo.tuzo":10:16 synthetic
+    store %v8, %v43 origin "tests/demo.tuzo":10:16 synthetic
+    branch %v43, ^b9, ^b10 origin "tests/demo.tuzo":10:16 synthetic
+  }
+  block ^b6 origin "tests/demo.tuzo":10:16 synthetic {
+    %v44 = load %v5 origin "tests/demo.tuzo":10:16 synthetic
+    store %v2, %v44 origin "tests/demo.tuzo":10:14
+    %v45 = global.address @g0 origin "tests/demo.tuzo":11:21
+    %v46 = array.decay %v0 origin "tests/demo.tuzo":11:29
+    %v47 = load %v1 origin "tests/demo.tuzo":11:31
+    %v48 = int.convert %v47 to %t1 origin "tests/demo.tuzo":11:29
+    %v49 = ptr.offset %v46, %v48 origin "tests/demo.tuzo":11:29
+    %v50 = load %v49 origin "tests/demo.tuzo":11:29
+    %v51 = int.convert %v50 to %t8 origin "tests/demo.tuzo":11:29
+    call @f3(%v45, %v51) origin "tests/demo.tuzo":11:13
+    jump ^b7 origin "tests/demo.tuzo":10:16 synthetic
+  }
+  block ^b7 origin "tests/demo.tuzo":10:16 synthetic {
+    %v52 = load %v5 origin "tests/demo.tuzo":10:16 synthetic
+    %v53 = load %v6 origin "tests/demo.tuzo":10:16 synthetic
+    %v54 = cmp.eq %v52, %v53 : %t8 origin "tests/demo.tuzo":10:16 synthetic
+    %v55 = int.convert %v54 to %t8 origin "tests/demo.tuzo":10:16 synthetic
+    store %v7, %v55 origin "tests/demo.tuzo":10:16 synthetic
+    %v56 = load %v5 origin "tests/demo.tuzo":10:16 synthetic
+    %v57 = load %v7 origin "tests/demo.tuzo":10:16 synthetic
+    %v58 = int.const %t8, 0 origin "tests/demo.tuzo":10:16 synthetic
+    %v59 = cmp.eq %v57, %v58 : %t8 origin "tests/demo.tuzo":10:16 synthetic
+    %v60 = int.convert %v59 to %t8 origin "tests/demo.tuzo":10:16 synthetic
+    %v61 = add %v56, %v60 : %t8 origin "tests/demo.tuzo":10:16 synthetic
+    store %v5, %v61 origin "tests/demo.tuzo":10:16 synthetic
+    jump ^b5 origin "tests/demo.tuzo":10:16 synthetic
+  }
+  block ^b8 origin "tests/demo.tuzo":10:16 synthetic {
+    %v62 = global.address @g1 origin "tests/demo.tuzo":13:17
+    %v63 = call @f5(%v62) origin "tests/demo.tuzo":13:17
+    %v64 = ptr.cast %v63 to %t33 origin "tests/demo.tuzo":13:17
+    call @f4(%v64) origin "tests/demo.tuzo":13:9
+    jump ^b3 origin "tests/demo.tuzo":9:12 synthetic
+  }
+  block ^b9 origin "tests/demo.tuzo":10:16 synthetic {
+    %v65 = load %v5 origin "tests/demo.tuzo":10:16 synthetic
+    %v66 = load %v6 origin "tests/demo.tuzo":10:16 synthetic
+    %v67 = cmp.slt %v66, %v65 : %t8 origin "tests/demo.tuzo":10:16 synthetic
+    %v68 = cmp.eq %v67, false origin "tests/demo.tuzo":10:16 synthetic
+    store %v8, %v68 origin "tests/demo.tuzo":10:16 synthetic
+    jump ^b10 origin "tests/demo.tuzo":10:16 synthetic
+  }
+  block ^b10 origin "tests/demo.tuzo":10:16 synthetic {
+    %v69 = load %v8 origin "tests/demo.tuzo":10:16 synthetic
+    branch %v69, ^b6, ^b8 origin "tests/demo.tuzo":10:16 synthetic
+  }
+}

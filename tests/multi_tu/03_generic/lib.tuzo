@@ -21,7 +21,7 @@
 
 /* This body mentions Stack<int *>, which is what forces the specialisation. */
 int StackHelper(void) {
-    Stack<int *> *s = [[Stack<int *> alloc] init];
+    Stack<int *> s = [[Stack<int *> alloc] init];
     int v = 1234;
     [s push:&v];
     int *top = [s pop];

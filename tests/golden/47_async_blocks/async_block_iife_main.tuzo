@@ -2,7 +2,7 @@
 // v1 rule 2: a bare IIFE statement position was removed — invoking an async
 // block yields a task handle and MUST be awaited; sync `main` enters through
 // the blockOn bridge (rule 3). There is no `self` in scope in main; the
-// hidden capture argument is `(NPObject *)0` (a block body that actually
+// hidden capture argument is `(NPObject)0` (a block body that actually
 // uses `self` there is already a checker error). Expected:
 //   iife=42
 //   main done

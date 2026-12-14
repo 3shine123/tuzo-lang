@@ -16,6 +16,7 @@ fn every_input_tu_gets_a_sidecar() {
     std::fs::write(&lib, "int helper(int x) {\n    return x + 1;\n}\n").expect("write lib TU");
 
     let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .arg(&main)
         .arg(&lib)
         .args(["-pipeline", "legacy", "-g", "-np-map", "-o"])

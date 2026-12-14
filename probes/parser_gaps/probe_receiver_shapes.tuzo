@@ -1,7 +1,7 @@
 #import <Foundation/Foundation.tuzo>
 #include <stdio.h>
 
-static NPString *make_str(const char *s) {
+static NPString make_str(const char *s) {
     return [[NPString alloc] initWithUTF8String:s];
 }
 
@@ -11,8 +11,8 @@ int main(void) {
     // ② 链式发送接收者
     printf("b=%lu\n", [[make_str("abc") copy] length]);
     // ③ 下标接收者（数组对象）
-    NPString *elems[2] = { make_str("x"), make_str("y") };
-    NPArray *arr = [NPArray arrayWithObjects:elems count:2];
+    NPString elems[2] = { make_str("x"), make_str("y") };
+    NPArray arr = [NPArray arrayWithObjects:elems count:2];
     printf("c=%lu\n", [[arr objectAtIndex:0] length]);
     // ④ 括号表达式接收者
     printf("d=%lu\n", [(make_str("hey")) length]);

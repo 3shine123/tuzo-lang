@@ -7,8 +7,8 @@
 #import <Foundation/Foundation.htu>
 
 int main(void) {
-    NPString *s = @"hi";
-    NPNumber *n = @(s);   // error: illegal type 'NPString *' in a boxed expression
+    NPString s = @"hi";
+    NPNumber n = @(s);   // error: illegal type 'NPString ' in a boxed expression
     NPLog(@"%@", n);
     return 0;
 }

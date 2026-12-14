@@ -18,7 +18,7 @@
 @end
 
 int main() {
-    Dog *d = [[Dog alloc] init];
+    Dog d = [[Dog alloc] init];
     [d speak];
     return 0;
 }

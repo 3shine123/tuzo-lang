@@ -15,31 +15,31 @@
 @public
     // 无 ivar —— 每次调用直连 OS。
 }
-+ (NPFileManager *)fileManager;                     // 共享单例
++ (NPFileManager)fileManager;                     // 共享单例
 
 // 存在性与类型
-- (BOOL)fileExistsAtPath:(NPString *)path;
-- (BOOL)isDirectoryAtPath:(NPString *)path;
-- (BOOL)isReadableAtPath:(NPString *)path;
-- (BOOL)isWritableAtPath:(NPString *)path;
+- (BOOL)fileExistsAtPath:(NPString)path;
+- (BOOL)isDirectoryAtPath:(NPString)path;
+- (BOOL)isReadableAtPath:(NPString)path;
+- (BOOL)isWritableAtPath:(NPString)path;
 
 // 目录与创建/删除
-- (BOOL)createDirectoryAtPath:(NPString *)path;             // 不递归
-- (BOOL)createDirectoryAtPath:(NPString *)path withIntermediateDirectories:(BOOL)intermediates; // 可递归
-- (BOOL)removeItemAtPath:(NPString *)path;                  // 文件或空目录
-- (BOOL)copyItemAtPath:(NPString *)src toPath:(NPString *)dst;
-- (BOOL)moveItemAtPath:(NPString *)src toPath:(NPString *)dst;
+- (BOOL)createDirectoryAtPath:(NPString)path;             // 不递归
+- (BOOL)createDirectoryAtPath:(NPString)path withIntermediateDirectories:(BOOL)intermediates; // 可递归
+- (BOOL)removeItemAtPath:(NPString)path;                  // 文件或空目录
+- (BOOL)copyItemAtPath:(NPString)src toPath:(NPString)dst;
+- (BOOL)moveItemAtPath:(NPString)src toPath:(NPString)dst;
 
 // 当前目录
-- (NPString *)currentDirectoryPath;
-- (BOOL)changeCurrentDirectoryAtPath:(NPString *)path;
+- (NPString)currentDirectoryPath;
+- (BOOL)changeCurrentDirectoryAtPath:(NPString)path;
 
 // 目录内容（不递归；名字不含路径前缀；"." ".." 不含）
-- (NPArray *)contentsOfDirectoryAtPath:(NPString *)path;    // NPString * 数组，失败 nil
+- (NPArray)contentsOfDirectoryAtPath:(NPString)path;    // NPString * 数组，失败 nil
 
 // 便捷读写（内容走 NPData）
-- (NPData *)contentsAtPath:(NPString *)path;
-- (BOOL)createFileAtPath:(NPString *)path contents:(NPData *)data;
+- (NPData)contentsAtPath:(NPString)path;
+- (BOOL)createFileAtPath:(NPString)path contents:(NPData)data;
 @end
 
 #endif

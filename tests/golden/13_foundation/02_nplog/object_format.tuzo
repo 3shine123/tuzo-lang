@@ -11,7 +11,7 @@
 
 int main() {
     @autoreleasepool {
-        Foo *f = [[Foo alloc] init];
+        Foo f = [[Foo alloc] init];
         NPLog(@"obj: %@", f);
         NPLog(@"null: %@", (void *)0);
         [f release];

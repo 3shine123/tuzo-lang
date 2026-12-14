@@ -19,7 +19,7 @@
 @end
 
 int main() {
-    Secret *s = [[Secret alloc] init];
+    Secret s = [[Secret alloc] init];
     [s publicMethod];
     int val = [s privateMethod];
     printf("secret=%d\n", val);

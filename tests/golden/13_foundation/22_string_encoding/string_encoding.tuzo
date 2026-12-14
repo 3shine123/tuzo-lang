@@ -20,7 +20,7 @@
 #import <Foundation/Foundation.htu>
 #include <stdio.h>
 
-static void hex(const char *label, NPData *d) {
+static void hex(const char *label, NPData d) {
     printf("%s =", label);
     if (!d) { printf(" nil\n"); return; }
     const unsigned char *b = [d bytes];
@@ -29,7 +29,7 @@ static void hex(const char *label, NPData *d) {
     printf("\n");
 }
 
-static void hexstr(NPString *s) {
+static void hexstr(NPString s) {
     if (!s) { printf(" nil"); return; }
     const char *p = [s UTF8String];
     size_t i;
@@ -37,17 +37,17 @@ static void hexstr(NPString *s) {
 }
 
 /* 字节字面量 → NPData（解码方向用例的输入） */
-static NPData *mk(const unsigned char *bytes, size_t n) {
+static NPData mk(const unsigned char *bytes, size_t n) {
     return [NPData dataWithBytes:bytes length:n];
 }
 
 int main(void) {
     /* "Aé€"：U+0041 / U+00E9 / U+20AC */
-    NPString *s = [NPString stringWithUTF8String:"A\xC3\xA9\xE2\x82\xAC"];
+    NPString s = [NPString stringWithUTF8String:"A\xC3\xA9\xE2\x82\xAC"];
     /* U+1F600 —— UTF-16 需代理项对 */
-    NPString *astral = [NPString stringWithUTF8String:"\xF0\x9F\x98\x80"];
+    NPString astral = [NPString stringWithUTF8String:"\xF0\x9F\x98\x80"];
     /* "AB" —— 可被 ASCII / Latin-1 表示 */
-    NPString *plain = [NPString stringWithUTF8String:"AB"];
+    NPString plain = [NPString stringWithUTF8String:"AB"];
 
     printf("A1 utf8    ");  hex("", [s dataUsingEncoding:NPStringEncodingUTF8]);
     printf("A2 ascii   ");  hex("", [s dataUsingEncoding:NPStringEncodingASCII]);
@@ -73,8 +73,8 @@ int main(void) {
         [s canBeConvertedToEncoding:NPStringEncodingISOLatin1] ? 1 : 0,
         [s canBeConvertedToEncoding:NPStringEncodingUTF16] ? 1 : 0);
 
-    NPData *u16 = [s dataUsingEncoding:NPStringEncodingUTF16BigEndian];
-    NPString *back = [[NPString alloc] initWithData:u16 encoding:NPStringEncodingUTF16BigEndian];
+    NPData u16 = [s dataUsingEncoding:NPStringEncodingUTF16BigEndian];
+    NPString back = [[NPString alloc] initWithData:u16 encoding:NPStringEncodingUTF16BigEndian];
     const char *rt = [back UTF8String];
     printf("A9 roundtrip =");
     size_t ri;
@@ -85,10 +85,10 @@ int main(void) {
     unsigned char be16[]  = {0x00,0x41,0x00,0xE9,0x20,0xAC};
     unsigned char le16[]  = {0x41,0x00,0xE9,0x00,0xAC,0x20};
     unsigned char bom_le[] = {0xFF,0xFE,0x41,0x00,0xE9,0x00,0xAC,0x20};
-    NPString *d1 = [[NPString alloc] initWithData:mk(be16, sizeof be16) encoding:NPStringEncodingUTF16];
-    NPString *d2 = [[NPString alloc] initWithData:mk(le16, sizeof le16) encoding:NPStringEncodingUTF16];
-    NPString *d3 = [[NPString alloc] initWithData:mk(bom_le, sizeof bom_le) encoding:NPStringEncodingUTF16];
-    NPString *d4 = [[NPString alloc] initWithData:mk(bom_le, sizeof bom_le) encoding:NPStringEncodingUTF16BigEndian];
+    NPString d1 = [[NPString alloc] initWithData:mk(be16, sizeof be16) encoding:NPStringEncodingUTF16];
+    NPString d2 = [[NPString alloc] initWithData:mk(le16, sizeof le16) encoding:NPStringEncodingUTF16];
+    NPString d3 = [[NPString alloc] initWithData:mk(bom_le, sizeof bom_le) encoding:NPStringEncodingUTF16];
+    NPString d4 = [[NPString alloc] initWithData:mk(bom_le, sizeof bom_le) encoding:NPStringEncodingUTF16BigEndian];
     // 打印**字节**而不是字符：小端载荷被当大端解读时会解出 U+E900 等私用区码点，
     // 把不可见字符写进 .out 既脆弱又看不出内容，字节形式一眼可核对。
     printf("A10 nobom-be:");   hexstr(d1);
@@ -99,7 +99,7 @@ int main(void) {
 
     /* A11：非法 UTF-8（孤立续字节）→ nil */
     unsigned char bad[] = {0xFF,0x41};
-    NPString *d5 = [[NPString alloc] initWithData:mk(bad, sizeof bad) encoding:NPStringEncodingUTF8];
+    NPString d5 = [[NPString alloc] initWithData:mk(bad, sizeof bad) encoding:NPStringEncodingUTF8];
     printf("A11 invalid-utf8 = %s\n", d5 ? "not-nil" : "nil");
     return 0;
 }

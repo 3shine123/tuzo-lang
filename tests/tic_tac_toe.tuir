@@ -1,0 +1,1885 @@
+tuir 0.24
+module "tests/tic_tac_toe.tuzo"
+
+types {
+  type %t0 = void
+  type %t1 = i32
+  type %t2 = bool
+  type %t3 = c_char
+  type %t4 = c_schar
+  type %t5 = c_uchar
+  type %t6 = c_short
+  type %t7 = c_ushort
+  type %t8 = c_int
+  type %t9 = c_uint
+  type %t10 = c_long
+  type %t11 = c_ulong
+  type %t12 = c_longlong
+  type %t13 = c_ulonglong
+  type %t14 = c_float
+  type %t15 = c_double
+  type %t16 = c_longdouble
+  type %t17 = i8
+  type %t18 = ptr<%t17>
+  type %t19 = i64
+  type %t20 = struct "NPClass" { "name": %t18, "superclass": %t18, "instance_size": %t19, "vtable": %t18, "class_vtable": %t18, "protocols": %t18, "protocol_count": %t1, "dealloc": %t18, "kvc_entries": %t18, "init_instance": %t18 }
+  type %t21 = ptr<%t3>
+  type %t22 = struct "tuzo_SEL" { "name": %t21, "hash": %t9 }
+  type %t23 = func() -> %t0
+  type %t24 = struct "tuzo_vtable" { "__sig": %t19, "__layout_sig": %t19, "__layout_text": %t18, "slot0": %t23, "slot1": %t23, "slot2": %t23, "slot3": %t23, "slot4": %t23, "slot5": %t23, "slot6": %t23, "slot7": %t23, "slot8": %t23, "slot9": %t23, "slot10": %t23, "slot11": %t23, "slot12": %t23, "slot13": %t23, "slot14": %t23, "slot15": %t23, "slot16": %t23, "slot17": %t23, "slot18": %t23, "slot19": %t23, "slot20": %t23, "slot21": %t23, "slot22": %t23, "slot23": %t23, "slot24": %t23, "slot25": %t23, "slot26": %t23, "slot27": %t23, "slot28": %t23, "slot29": %t23, "slot30": %t23, "slot31": %t23, "slot32": %t23, "slot33": %t23, "slot34": %t23, "slot35": %t23, "slot36": %t23, "slot37": %t23, "slot38": %t23, "slot39": %t23, "slot40": %t23, "slot41": %t23, "slot42": %t23, "slot43": %t23, "slot44": %t23, "slot45": %t23, "slot46": %t23, "slot47": %t23, "slot48": %t23, "slot49": %t23, "slot50": %t23, "slot51": %t23, "slot52": %t23, "slot53": %t23, "slot54": %t23, "slot55": %t23, "slot56": %t23, "slot57": %t23, "slot58": %t23, "slot59": %t23, "slot60": %t23, "slot61": %t23, "slot62": %t23, "slot63": %t23, "slot64": %t23, "slot65": %t23, "slot66": %t23, "slot67": %t23, "slot68": %t23, "slot69": %t23, "slot70": %t23, "slot71": %t23, "slot72": %t23, "slot73": %t23, "slot74": %t23, "slot75": %t23, "slot76": %t23, "slot77": %t23, "slot78": %t23, "slot79": %t23, "slot80": %t23, "slot81": %t23, "slot82": %t23, "slot83": %t23, "slot84": %t23, "slot85": %t23, "slot86": %t23, "slot87": %t23, "slot88": %t23, "slot89": %t23, "slot90": %t23, "slot91": %t23, "slot92": %t23, "slot93": %t23, "slot94": %t23, "slot95": %t23, "slot96": %t23, "slot97": %t23, "slot98": %t23, "slot99": %t23, "slot100": %t23, "slot101": %t23, "slot102": %t23, "slot103": %t23, "slot104": %t23, "slot105": %t23, "slot106": %t23, "slot107": %t23, "slot108": %t23, "slot109": %t23, "slot110": %t23, "slot111": %t23, "slot112": %t23, "slot113": %t23, "slot114": %t23, "slot115": %t23, "slot116": %t23, "slot117": %t23, "slot118": %t23, "slot119": %t23, "slot120": %t23, "slot121": %t23, "slot122": %t23, "slot123": %t23, "slot124": %t23, "slot125": %t23, "slot126": %t23, "slot127": %t23, "slot128": %t23, "slot129": %t23, "slot130": %t23, "slot131": %t23, "slot132": %t23, "slot133": %t23, "slot134": %t23, "slot135": %t23, "slot136": %t23, "slot137": %t23, "slot138": %t23, "slot139": %t23, "slot140": %t23, "slot141": %t23, "slot142": %t23, "slot143": %t23, "slot144": %t23, "slot145": %t23, "slot146": %t23, "slot147": %t23, "slot148": %t23, "slot149": %t23, "slot150": %t23, "slot151": %t23, "slot152": %t23, "slot153": %t23, "slot154": %t23, "slot155": %t23, "slot156": %t23, "slot157": %t23, "slot158": %t23, "slot159": %t23, "slot160": %t23, "slot161": %t23, "slot162": %t23, "slot163": %t23, "slot164": %t23, "slot165": %t23, "slot166": %t23, "slot167": %t23, "slot168": %t23, "slot169": %t23, "slot170": %t23, "slot171": %t23, "slot172": %t23, "slot173": %t23, "slot174": %t23, "slot175": %t23, "slot176": %t23, "slot177": %t23, "slot178": %t23, "slot179": %t23, "slot180": %t23, "slot181": %t23, "slot182": %t23, "slot183": %t23, "slot184": %t23, "slot185": %t23, "slot186": %t23, "slot187": %t23, "slot188": %t23, "slot189": %t23, "slot190": %t23, "slot191": %t23, "slot192": %t23, "slot193": %t23, "slot194": %t23, "slot195": %t23, "slot196": %t23, "slot197": %t23, "slot198": %t23, "slot199": %t23, "slot200": %t23, "slot201": %t23, "slot202": %t23, "slot203": %t23, "slot204": %t23, "slot205": %t23, "slot206": %t23, "slot207": %t23, "slot208": %t23, "slot209": %t23, "slot210": %t23, "slot211": %t23, "slot212": %t23, "slot213": %t23, "slot214": %t23, "slot215": %t23, "slot216": %t23, "slot217": %t23, "slot218": %t23, "slot219": %t23, "slot220": %t23, "slot221": %t23, "slot222": %t23, "slot223": %t23, "slot224": %t23, "slot225": %t23, "slot226": %t23, "slot227": %t23, "slot228": %t23, "slot229": %t23, "slot230": %t23, "slot231": %t23, "slot232": %t23, "slot233": %t23, "slot234": %t23, "slot235": %t23, "slot236": %t23, "slot237": %t23, "slot238": %t23, "slot239": %t23, "slot240": %t23, "slot241": %t23, "slot242": %t23, "slot243": %t23, "slot244": %t23, "slot245": %t23, "slot246": %t23, "slot247": %t23, "slot248": %t23, "slot249": %t23, "slot250": %t23, "slot251": %t23, "slot252": %t23, "slot253": %t23, "slot254": %t23, "slot255": %t23, "slot256": %t23, "slot257": %t23, "slot258": %t23, "slot259": %t23, "slot260": %t23, "slot261": %t23, "slot262": %t23, "slot263": %t23, "slot264": %t23, "slot265": %t23, "slot266": %t23, "slot267": %t23, "slot268": %t23, "slot269": %t23, "slot270": %t23, "slot271": %t23, "slot272": %t23, "slot273": %t23, "slot274": %t23, "slot275": %t23, "slot276": %t23, "slot277": %t23, "slot278": %t23, "slot279": %t23, "slot280": %t23, "slot281": %t23, "slot282": %t23, "slot283": %t23, "slot284": %t23, "slot285": %t23, "slot286": %t23, "slot287": %t23, "slot288": %t23, "slot289": %t23, "slot290": %t23, "slot291": %t23, "slot292": %t23, "slot293": %t23, "slot294": %t23, "slot295": %t23, "slot296": %t23, "slot297": %t23, "slot298": %t23, "slot299": %t23, "slot300": %t23, "slot301": %t23, "slot302": %t23, "slot303": %t23, "slot304": %t23, "slot305": %t23, "slot306": %t23, "slot307": %t23, "slot308": %t23, "slot309": %t23, "slot310": %t23, "slot311": %t23, "slot312": %t23, "slot313": %t23, "slot314": %t23, "slot315": %t23, "slot316": %t23, "slot317": %t23, "slot318": %t23, "slot319": %t23, "slot320": %t23, "slot321": %t23, "slot322": %t23, "slot323": %t23, "slot324": %t23, "slot325": %t23, "slot326": %t23, "slot327": %t23, "slot328": %t23, "slot329": %t23, "slot330": %t23, "slot331": %t23, "slot332": %t23, "slot333": %t23 }
+  type %t25 = ptr<%t20>
+  type %t26 = struct "@class TicTacToeEngine" { "isa": %t25, "retain_count": %t1, "_board": %t27, "_cursorX": %t8, "_cursorY": %t8, "_currentTurn": %t3, "_gameOver": %t2, "_winner": %t3, "_logMessage": %t28 }
+  type %t27 = array<9, %t3>
+  type %t28 = array<64, %t3>
+  type %t29 = ptr<%t26>
+  type %t30 = struct "@class NPObject" { "isa": %t25, "retain_count": %t1 }
+  type %t31 = ptr<%t30>
+  type %t32 = block(%t3) -> %t0
+  type %t33 = struct "@class NPBigInteger" { "isa": %t25, "retain_count": %t1 }
+  type %t34 = ptr<%t33>
+  type %t35 = array<20, %t5>
+  type %t36 = struct "termios" { "c_iflag": %t11, "c_oflag": %t11, "c_cflag": %t11, "c_lflag": %t11, "c_cc": %t35, "c_ispeed": %t11, "c_ospeed": %t11 }
+  type %t37 = ptr<%t36>
+  type %t38 = ptr<%t5>
+  type %t39 = struct "__sbuf" { "_base": %t38, "_size": %t8 }
+  type %t40 = ptr<%t0>
+  type %t41 = func(%t40) -> %t8
+  type %t42 = func(%t40, %t21, %t8) -> %t8
+  type %t43 = func(%t40, %t12, %t8) -> %t12
+  type %t44 = opaque "__sFILEX"
+  type %t45 = ptr<%t44>
+  type %t46 = array<3, %t5>
+  type %t47 = array<1, %t5>
+  type %t48 = struct "__sFILE" { "_p": %t38, "_r": %t8, "_w": %t8, "_flags": %t6, "_file": %t6, "_bf": %t39, "_lbfsize": %t8, "_cookie": %t40, "_close": %t41, "_read": %t42, "_seek": %t43, "_write": %t42, "_ub": %t39, "_extra": %t45, "_ur": %t8, "_ubuf": %t46, "_nbuf": %t47, "_lb": %t39, "_blksize": %t8, "_offset": %t12 }
+  type %t49 = ptr<%t48>
+  type %t50 = ptr<%t49>
+  type %t51 = ptr<%t11>
+  type %t52 = struct "timeval" { "tv_sec": %t10, "tv_usec": %t8 }
+  type %t53 = ptr<%t52>
+  type %t54 = ptr<%t10>
+  type %t55 = ptr<%t8>
+  type %t56 = array<32, %t8>
+  type %t57 = struct "fd_set" { "fds_bits": %t56 }
+  type %t58 = ptr<%t57>
+  type %t59 = func(%t8, %t40, %t8) -> %t8
+  type %t60 = ptr<%t56>
+  type %t61 = opaque "tuzo_autoreleasepool"
+  type %t62 = ptr<%t61>
+  type %t63 = ptr<%t29>
+  type %t64 = ptr<%t22>
+  type %t65 = ptr<%t31>
+  type %t66 = ptr<%t25>
+  type %t67 = ptr<%t18>
+  type %t68 = ptr<%t24>
+  type %t69 = ptr<%t23>
+  type %t70 = func(%t29, %t22) -> %t31
+  type %t71 = ptr<%t32>
+  type %t72 = struct "__tuzo_block_descriptor" { "reserved": %t19, "size": %t19 }
+  type %t73 = struct "__tuzo_block_literal_0" { "isa": %t18, "flags": %t1, "reserved": %t1, "invoke": %t18, "descriptor": %t18, "capture0_matchId": %t8, "capture1_rewardScore": %t8 }
+  type %t74 = ptr<%t73>
+  type %t75 = ptr<%t1>
+  type %t76 = func(%t18, %t3) -> %t0
+  type %t77 = ptr<%t72>
+  type %t78 = func(%t29, %t22) -> %t0
+  type %t79 = ptr<%t2>
+  type %t80 = func(%t29, %t22, %t3) -> %t0
+  type %t81 = func(%t29, %t22, %t32) -> %t0
+  type %t82 = func(%t29, %t22) -> %t2
+  type %t83 = func(%t31, %t22) -> %t0
+  type %t84 = ptr<%t27>
+  type %t85 = ptr<%t28>
+  type %t86 = struct "@class tuzo_root" { "isa": %t25, "retain_count": %t1 }
+  type %t87 = ptr<%t86>
+}
+global @g0 internal %t36 "orig_termios" { zero } origin "tests/tic_tac_toe.tuzo":14:1
+data @g1 bytes [27, 91, 63, 50, 53, 104, 0] origin "tests/tic_tac_toe.tuzo":18:12
+extern @g2 %t49 "__stdoutp" origin "tests/tic_tac_toe.tuzo":19:12
+data @g3 bytes [27, 91, 63, 50, 53, 108, 0] origin "tests/tic_tac_toe.tuzo":29:12
+data @g4 bytes [27, 91, 50, 74, 27, 91, 72, 0] origin "tests/tic_tac_toe.tuzo":199:16
+global @g5 external %t20 "TUZO_CLASS_$_TicTacToeEngine" { address @g47, address @g48, i64 104, address @g46, zero, zero, zero, address @f32, zero, zero } origin "tests/tic_tac_toe.tuzo":44:1
+data @g6 bytes [97, 108, 108, 111, 99, 0] origin "tests/tic_tac_toe.tuzo":201:36
+global @g7 internal %t22 "__tuzo_sel_alloc" { address @g6, i32 -1162757354 } origin "tests/tic_tac_toe.tuzo":201:36
+data @g8 bytes [105, 110, 105, 116, 0] origin "tests/tic_tac_toe.tuzo":201:35
+global @g9 internal %t22 "__tuzo_sel_init" { address @g8, i32 380752755 } origin "tests/tic_tac_toe.tuzo":201:35
+data @g10 bytes [32, 227, 128, 144, 232, 181, 155, 228, 186, 139, 228, 184, 173, 229, 191, 131, 227, 128, 145, 230, 136, 152, 229, 177, 128, 32, 35, 37, 100, 32, 231, 187, 147, 230, 157, 159, 227, 128, 130, 229, 185, 179, 229, 177, 128, 230, 151, 160, 233, 162, 157, 229, 164, 150, 229, 165, 150, 229, 138, 177, 227, 128, 130, 229, 134, 141, 230, 142, 165, 229, 134, 141, 229, 142, 137, 239, 188, 129, 10, 0] origin "tests/tic_tac_toe.tuzo":210:24
+data @g11 bytes [32, 227, 128, 144, 232, 181, 155, 228, 186, 139, 228, 184, 173, 229, 191, 131, 227, 128, 145, 230, 136, 152, 229, 177, 128, 32, 35, 37, 100, 32, 229, 174, 140, 231, 190, 142, 233, 151, 173, 229, 185, 149, 239, 188, 129, 232, 131, 156, 229, 136, 169, 232, 128, 133, 229, 176, 134, 231, 139, 172, 228, 186, 171, 32, 37, 100, 32, 231, 130, 185, 229, 164, 169, 230, 162, 175, 231, 167, 175, 229, 136, 134, 239, 188, 129, 10, 0] origin "tests/tic_tac_toe.tuzo":212:24
+global @g12 internal %t72 "__tuzo_block_descriptor_0" { i64 0, i64 40 } origin "tests/tic_tac_toe.tuzo":207:42
+extern @g13 %t18 "_NSConcreteStackBlock" origin "tests/tic_tac_toe.tuzo":207:42
+data @g14 bytes [114, 101, 110, 100, 101, 114, 0] origin "tests/tic_tac_toe.tuzo":218:13
+global @g15 internal %t22 "__tuzo_sel_render" { address @g14, i32 -285640179 } origin "tests/tic_tac_toe.tuzo":218:13
+data @g16 bytes [112, 114, 111, 99, 101, 115, 115, 73, 110, 102, 117, 116, 58, 0] origin "tests/tic_tac_toe.tuzo":224:21
+global @g17 internal %t22 "__tuzo_sel_processInfut_" { address @g16, i32 -2000962562 } origin "tests/tic_tac_toe.tuzo":224:21
+data @g18 bytes [117, 112, 100, 97, 116, 101, 65, 110, 100, 67, 104, 101, 99, 107, 87, 105, 110, 87, 105, 116, 104, 66, 108, 111, 99, 107, 58, 0] origin "tests/tic_tac_toe.tuzo":229:13
+global @g19 internal %t22 "__tuzo_sel_updateAndCheckWinWithBlock_" { address @g18, i32 -1095013498 } origin "tests/tic_tac_toe.tuzo":229:13
+data @g20 bytes [103, 97, 109, 101, 79, 118, 101, 114, 0] origin "tests/tic_tac_toe.tuzo":217:17
+global @g21 internal %t22 "__tuzo_sel_gameOver" { address @g20, i32 -1870162115 } origin "tests/tic_tac_toe.tuzo":217:17
+data @g22 bytes [10, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 10, 0] origin "tests/tic_tac_toe.tuzo":237:16
+data @g23 bytes [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 84, 72, 65, 78, 75, 32, 89, 79, 85, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 10, 0] origin "tests/tic_tac_toe.tuzo":238:16
+data @g24 bytes [61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 61, 10, 0] origin "tests/tic_tac_toe.tuzo":239:16
+data @g25 bytes [32, 240, 159, 143, 129, 32, 231, 187, 136, 231, 171, 175, 230, 163, 139, 229, 177, 128, 231, 187, 147, 230, 157, 159, 227, 128, 130, 77, 105, 99, 114, 105, 116, 32, 232, 175, 173, 232, 168, 128, 233, 171, 152, 231, 186, 167, 233, 151, 173, 229, 140, 133, 228, 184, 142, 228, 184, 128, 231, 187, 180, 230, 152, 160, 229, 176, 132, 230, 181, 139, 232, 175, 149, 229, 174, 140, 230, 175, 149, 239, 188, 129, 10, 0] origin "tests/tic_tac_toe.tuzo":240:16
+data @g26 bytes [114, 101, 108, 101, 97, 115, 101, 0] origin "tests/tic_tac_toe.tuzo":243:21
+global @g27 internal %t22 "__tuzo_sel_release" { address @g26, i32 272019070 } origin "tests/tic_tac_toe.tuzo":243:21
+data @g28 bytes [230, 184, 184, 230, 136, 143, 229, 188, 128, 229, 167, 139, 239, 188, 129, 232, 175, 183, 228, 189, 191, 231, 148, 168, 32, 87, 65, 83, 68, 32, 231, 167, 187, 229, 138, 168, 229, 133, 137, 230, 160, 135, 239, 188, 140, 91, 231, 169, 186, 230, 160, 188, 233, 148, 174, 93, 232, 144, 189, 229, 173, 144, 227, 128, 130, 0] origin "tests/tic_tac_toe.tuzo":73:29
+data @g29 bytes [231, 142, 169, 229, 174, 182, 32, 37, 99, 32, 230, 136, 144, 229, 138, 159, 229, 156, 168, 230, 163, 139, 231, 155, 152, 32, 40, 37, 100, 44, 32, 37, 100, 41, 32, 232, 144, 189, 229, 173, 144, 239, 188, 129, 0] origin "tests/tic_tac_toe.tuzo":94:56
+data @g30 bytes [226, 154, 160, 239, 184, 143, 32, 232, 173, 166, 229, 145, 138, 239, 188, 154, 232, 175, 165, 228, 189, 141, 231, 189, 174, 229, 183, 178, 230, 156, 137, 230, 163, 139, 229, 173, 144, 239, 188, 140, 232, 175, 183, 231, 167, 187, 229, 138, 168, 229, 133, 137, 230, 160, 135, 229, 143, 166, 233, 128, 137, 230, 160, 188, 229, 173, 144, 239, 188, 129, 0] origin "tests/tic_tac_toe.tuzo":99:33
+data @g31 bytes [27, 91, 72, 0] origin "tests/tic_tac_toe.tuzo":150:12
+data @g32 bytes [32, 32, 32, 32, 32, 32, 32, 32, 32, 226, 157, 140, 32, 226, 173, 149, 32, 77, 73, 67, 82, 73, 84, 32, 231, 187, 136, 231, 171, 175, 230, 153, 186, 232, 131, 189, 228, 186, 149, 229, 173, 151, 230, 163, 139, 32, 40, 84, 105, 99, 45, 84, 97, 99, 45, 84, 111, 101, 41, 32, 32, 10, 0] origin "tests/tic_tac_toe.tuzo":152:12
+data @g33 bytes [32, 32, 230, 147, 141, 228, 189, 156, 232, 175, 180, 230, 152, 142, 58, 32, 87, 65, 83, 68, 32, 231, 167, 187, 229, 138, 168, 233, 128, 137, 228, 184, 173, 230, 161, 134, 32, 124, 32, 91, 231, 169, 186, 230, 160, 188, 233, 148, 174, 93, 32, 232, 144, 189, 229, 173, 144, 32, 124, 32, 81, 32, 233, 128, 128, 229, 135, 186, 32, 10, 10, 0] origin "tests/tic_tac_toe.tuzo":154:12
+data @g34 bytes [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 0] origin "tests/tic_tac_toe.tuzo":158:16
+data @g35 bytes [91, 37, 99, 93, 0] origin "tests/tic_tac_toe.tuzo":164:41
+data @g36 bytes [32, 46, 32, 0] origin "tests/tic_tac_toe.tuzo":167:41
+data @g37 bytes [32, 37, 99, 32, 0] origin "tests/tic_tac_toe.tuzo":168:29
+data @g38 bytes [124, 0] origin "tests/tic_tac_toe.tuzo":171:31
+data @g39 bytes [10, 0] origin "tests/tic_tac_toe.tuzo":173:16
+data @g40 bytes [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 45, 45, 45, 43, 45, 45, 45, 43, 45, 45, 45, 10, 0] origin "tests/tic_tac_toe.tuzo":174:27
+data @g41 bytes [10, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 45, 10, 0] origin "tests/tic_tac_toe.tuzo":177:12
+data @g42 bytes [32, 240, 159, 147, 162, 32, 229, 189, 147, 229, 137, 141, 230, 136, 152, 229, 177, 128, 239, 188, 154, 232, 189, 174, 229, 136, 176, 227, 128, 144, 32, 231, 142, 169, 229, 174, 182, 32, 37, 99, 32, 227, 128, 145, 232, 191, 144, 231, 173, 185, 229, 184, 183, 229, 185, 132, 239, 188, 129, 10, 0] origin "tests/tic_tac_toe.tuzo":179:16
+data @g43 bytes [32, 240, 159, 164, 157, 32, 230, 136, 152, 229, 177, 128, 231, 187, 147, 230, 158, 156, 239, 188, 154, 230, 163, 139, 233, 128, 162, 229, 175, 185, 230, 137, 139, 239, 188, 140, 228, 184, 141, 229, 136, 134, 228, 188, 175, 228, 187, 178, 239, 188, 129, 230, 156, 172, 229, 177, 128, 229, 185, 179, 229, 177, 128, 32, 40, 68, 114, 97, 119, 41, 239, 188, 129, 10, 0] origin "tests/tic_tac_toe.tuzo":182:20
+data @g44 bytes [32, 240, 159, 142, 137, 32, 230, 136, 152, 229, 177, 128, 231, 187, 147, 230, 158, 156, 239, 188, 154, 229, 164, 167, 232, 142, 183, 229, 133, 168, 232, 131, 156, 239, 188, 129, 230, 129, 173, 229, 150, 156, 227, 128, 144, 32, 231, 142, 169, 229, 174, 182, 32, 37, 99, 32, 227, 128, 145, 230, 150, 169, 232, 142, 183, 232, 131, 156, 229, 136, 169, 239, 188, 129, 10, 0] origin "tests/tic_tac_toe.tuzo":184:20
+data @g45 bytes [32, 240, 159, 147, 156, 32, 230, 163, 139, 229, 177, 128, 230, 146, 173, 230, 138, 165, 58, 32, 37, 115, 10, 0] origin "tests/tic_tac_toe.tuzo":187:12
+global @g46 external %t24 "TUZO_VTABLE_$_TicTacToeEngine" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f32, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f33, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f34, zero, zero, address @f35, address @f36, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f37, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f38, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f1, address @f3, address @f5, address @f4, address @f2 } origin "tests/tic_tac_toe.tuzo":44:1
+data @g47 bytes [84, 105, 99, 84, 97, 99, 84, 111, 101, 69, 110, 103, 105, 110, 101, 0] origin "tests/tic_tac_toe.tuzo":44:1
+extern @g48 %t20 "TUZO_CLASS_$_NPObject" origin "tests/tic_tac_toe.tuzo":44:1
+
+declare @f0 "T_TicTacToeEngine$IM_init$A_0" (%t29, %t22) -> %t31
+
+declare @f1 "T_TicTacToeEngine$IM_gameOver$A_0" (%t29, %t22) -> %t2
+
+declare @f2 "T_TicTacToeEngine$IM_winner$A_0" (%t29, %t22) -> %t3
+
+declare @f3 "T_TicTacToeEngine$IM_processInfut$A_1" (%t29, %t22, %t3) -> %t0
+
+declare @f4 "T_TicTacToeEngine$IM_updateAndCheckWinWithBlock$A_1" (%t29, %t22, %t32) -> %t0
+
+declare @f5 "T_TicTacToeEngine$IM_render$A_0" (%t29, %t22) -> %t0
+
+declare @f6 "disableRawMode" () -> %t0
+
+declare @f7 "enableRawMode" () -> %t0
+
+declare @f8 "kbhit" () -> %t8
+
+declare @f9 "main" () -> %t8
+
+declare @f10 "tuzo_np_bigint_compare" (%t34, %t34) -> %t8 external "c" "tuzo_np_bigint_compare" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigNumber.htu":8:1
+
+declare @f11 "tuzo_np_bigint_multiply_small" (%t34, %t9) -> %t34 external "c" "tuzo_np_bigint_multiply_small" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigInteger.htu":26:1
+
+declare @f12 "tcsetattr" (%t8, %t8, %t37) -> %t8 external "c" "tcsetattr" "c"
+
+declare @f13 "printf" (%t21, ...) -> %t8 external "c" "printf" "c"
+
+declare @f14 "fflush" (%t49) -> %t8 external "c" "fflush" "c"
+
+declare @f15 "tcgetattr" (%t8, %t37) -> %t8 external "c" "tcgetattr" "c"
+
+declare @f16 "atexit" (%t23) -> %t8 external "c" "atexit" "c"
+
+declare @f17 "llvm.memset.p0.i64" (%t40, %t17, %t11, %t2) -> %t0 external "c" "llvm.memset.p0.i64" "c"
+
+declare @f18 "__tuzo_header_inline.__darwin_fd_set" (%t8, %t58) -> %t0
+
+declare @f19 "__tuzo_header_inline.__darwin_check_fd_set" (%t8, %t40) -> %t8
+
+declare @f20 "__darwin_check_fd_set_overflow" (%t8, %t40, %t8) -> %t8 external "c" "__darwin_check_fd_set_overflow" "c"
+
+declare @f21 "select" (%t8, %t58, %t58, %t58, %t53) -> %t8 external "c" "select" "c"
+
+declare @f22 "tuzo_autoreleasepool_push" () -> %t62 external "c" "tuzo_autoreleasepool_push" "c"
+
+declare @f23 "tuzo_autoreleasepool_pop" (%t62) -> %t0 external "c" "tuzo_autoreleasepool_pop" "c"
+
+declare @f24 "srand" (%t9) -> %t0 external "c" "srand" "c"
+
+declare @f25 "time" (%t54) -> %t10 external "c" "time" "c"
+
+declare @f26 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t31 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+
+declare @f27 "__tuzo_block_invoke_0" (%t18, %t3) -> %t0
+
+declare @f28 "read" (%t8, %t40, %t11) -> %t10 external "c" "read" "c"
+
+declare @f29 "T_NPObject$IM_init$A_0" (%t31, %t22) -> %t31 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+
+declare @f30 "strcpy" (%t21, %t21) -> %t21 external "c" "strcpy" "c"
+
+declare @f31 "snprintf" (%t21, %t11, %t21, ...) -> %t8 external "c" "snprintf" "c"
+
+declare @f32 "T_NPObject$IM_dealloc$A_0" (%t31, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+
+declare @f33 "T_tuzo_root$IM_description$A_0" (%t87, %t22) -> %t31 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+
+declare @f34 "T_tuzo_root$IM_isEqual$A_1" (%t87, %t22, %t31) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+
+declare @f35 "T_tuzo_root$IM_isKindOfClass$A_1" (%t87, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+
+declare @f36 "T_tuzo_root$IM_isKindOf$A_1" (%t87, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+
+declare @f37 "T_NPObject$IM_release$A_0" (%t31, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+
+declare @f38 "T_NPObject$IM_retain$A_0" (%t31, %t22) -> %t31 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+
+function @f0 "T_TicTacToeEngine$IM_init$A_0" weak (%v0: %t29, %v1: %t22) -> %t31 origin "tests/tic_tac_toe.tuzo":62:1 debug_name "-[TicTacToeEngine init]" {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":62:12 {
+    %v2 = alloca %t29 origin "tests/tic_tac_toe.tuzo":62:1
+    %v3 = alloca %t8 origin "tests/tic_tac_toe.tuzo":65:14
+    store %v2, %v0 origin "tests/tic_tac_toe.tuzo":62:1
+    %v4 = load %v2 origin "tests/tic_tac_toe.tuzo":63:12
+    %v5 = ptr.cast %v4 to %t31 origin "tests/tic_tac_toe.tuzo":63:12
+    %v6 = global.address @g9 origin "tests/tic_tac_toe.tuzo":63:12
+    %v7 = load %v6 origin "tests/tic_tac_toe.tuzo":63:12
+    %v8 = call @f29(%v5, %v7) origin "tests/tic_tac_toe.tuzo":63:12
+    %v9 = ptr.cast %v8 to %t29 origin "tests/tic_tac_toe.tuzo":63:5
+    store %v2, %v9 origin "tests/tic_tac_toe.tuzo":63:5
+    %v10 = load %v2 origin "tests/tic_tac_toe.tuzo":64:9
+    %v11 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":64:9
+    %v12 = cmp.eq %v10, %v11 origin "tests/tic_tac_toe.tuzo":64:9
+    %v13 = cmp.eq %v12, false origin "tests/tic_tac_toe.tuzo":64:9
+    branch %v13, ^b1, ^b2 origin "tests/tic_tac_toe.tuzo":64:9
+  }
+  block ^b1 origin "tests/tic_tac_toe.tuzo":64:5 synthetic {
+    %v14 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":65:22
+    store %v3, %v14 origin "tests/tic_tac_toe.tuzo":65:22
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":65:9
+  }
+  block ^b2 origin "tests/tic_tac_toe.tuzo":64:5 synthetic {
+    jump ^b7 origin "tests/tic_tac_toe.tuzo":64:5 synthetic
+  }
+  block ^b3 origin "tests/tic_tac_toe.tuzo":65:9 synthetic {
+    %v15 = load %v3 origin "tests/tic_tac_toe.tuzo":65:25
+    %v16 = int.const %t8, 9 origin "tests/tic_tac_toe.tuzo":65:29
+    %v17 = cmp.slt %v15, %v16 : %t8 origin "tests/tic_tac_toe.tuzo":65:25
+    branch %v17, ^b4, ^b6 origin "tests/tic_tac_toe.tuzo":65:9
+  }
+  block ^b4 origin "tests/tic_tac_toe.tuzo":65:9 synthetic {
+    %v18 = load %v2 origin "tests/tic_tac_toe.tuzo":66:13
+    %v19 = field.address %v18, 2 origin "tests/tic_tac_toe.tuzo":66:13
+    %v20 = array.decay %v19 origin "tests/tic_tac_toe.tuzo":66:13
+    %v21 = load %v3 origin "tests/tic_tac_toe.tuzo":66:20
+    %v22 = int.convert %v21 to %t1 origin "tests/tic_tac_toe.tuzo":66:13
+    %v23 = ptr.offset %v20, %v22 origin "tests/tic_tac_toe.tuzo":66:13
+    %v24 = int.const %t8, 32 origin "tests/tic_tac_toe.tuzo":66:25
+    %v25 = int.convert %v24 to %t3 origin "tests/tic_tac_toe.tuzo":66:13
+    store %v23, %v25 origin "tests/tic_tac_toe.tuzo":66:13
+    jump ^b5 origin "tests/tic_tac_toe.tuzo":65:9
+  }
+  block ^b5 origin "tests/tic_tac_toe.tuzo":65:9 synthetic {
+    %v26 = load %v3 origin "tests/tic_tac_toe.tuzo":65:32
+    %v27 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":65:32
+    %v28 = add %v26, %v27 : %t8 origin "tests/tic_tac_toe.tuzo":65:32
+    store %v3, %v28 origin "tests/tic_tac_toe.tuzo":65:32
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":65:9
+  }
+  block ^b6 origin "tests/tic_tac_toe.tuzo":65:9 synthetic {
+    %v29 = load %v2 origin "tests/tic_tac_toe.tuzo":68:9
+    %v30 = field.address %v29, 3 origin "tests/tic_tac_toe.tuzo":68:9
+    %v31 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":68:20
+    store %v30, %v31 origin "tests/tic_tac_toe.tuzo":68:9
+    %v32 = load %v2 origin "tests/tic_tac_toe.tuzo":69:9
+    %v33 = field.address %v32, 4 origin "tests/tic_tac_toe.tuzo":69:9
+    %v34 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":69:20
+    store %v33, %v34 origin "tests/tic_tac_toe.tuzo":69:9
+    %v35 = load %v2 origin "tests/tic_tac_toe.tuzo":70:9
+    %v36 = field.address %v35, 5 origin "tests/tic_tac_toe.tuzo":70:9
+    %v37 = int.const %t8, 88 origin "tests/tic_tac_toe.tuzo":70:24
+    %v38 = int.convert %v37 to %t3 origin "tests/tic_tac_toe.tuzo":70:9
+    store %v36, %v38 origin "tests/tic_tac_toe.tuzo":70:9
+    %v39 = load %v2 origin "tests/tic_tac_toe.tuzo":71:9
+    %v40 = field.address %v39, 6 origin "tests/tic_tac_toe.tuzo":71:9
+    %v41 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":71:21
+    %v42 = int.convert %v41 to %t2 origin "tests/tic_tac_toe.tuzo":71:9
+    store %v40, %v42 origin "tests/tic_tac_toe.tuzo":71:9
+    %v43 = load %v2 origin "tests/tic_tac_toe.tuzo":72:9
+    %v44 = field.address %v43, 7 origin "tests/tic_tac_toe.tuzo":72:9
+    %v45 = int.const %t8, 32 origin "tests/tic_tac_toe.tuzo":72:19
+    %v46 = int.convert %v45 to %t3 origin "tests/tic_tac_toe.tuzo":72:9
+    store %v44, %v46 origin "tests/tic_tac_toe.tuzo":72:9
+    %v47 = load %v2 origin "tests/tic_tac_toe.tuzo":73:16
+    %v48 = field.address %v47, 8 origin "tests/tic_tac_toe.tuzo":73:16
+    %v49 = array.decay %v48 origin "tests/tic_tac_toe.tuzo":73:16
+    %v50 = global.address @g28 origin "tests/tic_tac_toe.tuzo":73:29
+    %v51 = call @f30(%v49, %v50) origin "tests/tic_tac_toe.tuzo":73:9
+    jump ^b7 origin "tests/tic_tac_toe.tuzo":64:5 synthetic
+  }
+  block ^b7 origin "tests/tic_tac_toe.tuzo":64:5 synthetic {
+    %v52 = load %v2 origin "tests/tic_tac_toe.tuzo":75:12
+    %v53 = ptr.cast %v52 to %t31 origin "tests/tic_tac_toe.tuzo":75:12
+    return %v53 origin "tests/tic_tac_toe.tuzo":75:5
+  }
+}
+
+function @f1 "T_TicTacToeEngine$IM_gameOver$A_0" weak (%v54: %t29, %v55: %t22) -> %t2 origin "tests/tic_tac_toe.tuzo":78:1 debug_name "-[TicTacToeEngine gameOver]" {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":78:18 {
+    %v56 = alloca %t29 origin "tests/tic_tac_toe.tuzo":78:1
+    store %v56, %v54 origin "tests/tic_tac_toe.tuzo":78:1
+    %v57 = load %v56 origin "tests/tic_tac_toe.tuzo":78:27
+    %v58 = field.address %v57, 6 origin "tests/tic_tac_toe.tuzo":78:27
+    %v59 = load %v58 origin "tests/tic_tac_toe.tuzo":78:27
+    return %v59 origin "tests/tic_tac_toe.tuzo":78:20
+  }
+}
+
+function @f2 "T_TicTacToeEngine$IM_winner$A_0" weak (%v60: %t29, %v61: %t22) -> %t3 origin "tests/tic_tac_toe.tuzo":79:1 debug_name "-[TicTacToeEngine winner]" {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":79:16 {
+    %v62 = alloca %t29 origin "tests/tic_tac_toe.tuzo":79:1
+    store %v62, %v60 origin "tests/tic_tac_toe.tuzo":79:1
+    %v63 = load %v62 origin "tests/tic_tac_toe.tuzo":79:25
+    %v64 = field.address %v63, 7 origin "tests/tic_tac_toe.tuzo":79:25
+    %v65 = load %v64 origin "tests/tic_tac_toe.tuzo":79:25
+    return %v65 origin "tests/tic_tac_toe.tuzo":79:18
+  }
+}
+
+function @f3 "T_TicTacToeEngine$IM_processInfut$A_1" weak (%v66: %t29, %v67: %t22, %v68: %t3) -> %t0 origin "tests/tic_tac_toe.tuzo":81:1 debug_name "-[TicTacToeEngine processInfut:]" {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":81:31 {
+    %v69 = alloca %t29 origin "tests/tic_tac_toe.tuzo":81:1
+    %v70 = alloca %t2 origin "tests/tic_tac_toe.tuzo":85:9
+    %v71 = alloca %t2 origin "tests/tic_tac_toe.tuzo":86:14
+    %v72 = alloca %t2 origin "tests/tic_tac_toe.tuzo":87:14
+    %v73 = alloca %t2 origin "tests/tic_tac_toe.tuzo":88:14
+    %v74 = alloca %t8 origin "tests/tic_tac_toe.tuzo":90:9
+    %v75 = alloca %t8 origin "tests/tic_tac_toe.tuzo":97:28
+    store %v69, %v66 origin "tests/tic_tac_toe.tuzo":81:1
+    %v76 = load %v69 origin "tests/tic_tac_toe.tuzo":82:9
+    %v77 = field.address %v76, 6 origin "tests/tic_tac_toe.tuzo":82:9
+    %v78 = load %v77 origin "tests/tic_tac_toe.tuzo":82:9
+    branch %v78, ^b1, ^b2 origin "tests/tic_tac_toe.tuzo":82:9
+  }
+  block ^b1 origin "tests/tic_tac_toe.tuzo":82:5 synthetic {
+    return origin "tests/tic_tac_toe.tuzo":82:20
+  }
+  block ^b2 origin "tests/tic_tac_toe.tuzo":82:5 synthetic {
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":82:5 synthetic
+  }
+  block ^b3 origin "tests/tic_tac_toe.tuzo":82:5 synthetic {
+    %v79 = int.const %t3, 119 origin "tests/tic_tac_toe.tuzo":85:15
+    %v80 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":85:9
+    %v81 = int.convert %v79 to %t8 origin "tests/tic_tac_toe.tuzo":85:9
+    %v82 = cmp.eq %v80, %v81 : %t8 origin "tests/tic_tac_toe.tuzo":85:9
+    store %v70, %v82 origin "tests/tic_tac_toe.tuzo":85:9
+    branch %v82, ^b5, ^b4 origin "tests/tic_tac_toe.tuzo":85:9
+  }
+  block ^b4 origin "tests/tic_tac_toe.tuzo":85:9 synthetic {
+    %v83 = int.const %t3, 87 origin "tests/tic_tac_toe.tuzo":85:28
+    %v84 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":85:22
+    %v85 = int.convert %v83 to %t8 origin "tests/tic_tac_toe.tuzo":85:22
+    %v86 = cmp.eq %v84, %v85 : %t8 origin "tests/tic_tac_toe.tuzo":85:22
+    store %v70, %v86 origin "tests/tic_tac_toe.tuzo":85:9
+    jump ^b5 origin "tests/tic_tac_toe.tuzo":85:9
+  }
+  block ^b5 origin "tests/tic_tac_toe.tuzo":85:9 synthetic {
+    %v87 = load %v70 origin "tests/tic_tac_toe.tuzo":85:9
+    branch %v87, ^b6, ^b7 origin "tests/tic_tac_toe.tuzo":85:9
+  }
+  block ^b6 origin "tests/tic_tac_toe.tuzo":85:5 synthetic {
+    %v88 = load %v69 origin "tests/tic_tac_toe.tuzo":85:39
+    %v89 = field.address %v88, 4 origin "tests/tic_tac_toe.tuzo":85:39
+    %v90 = load %v89 origin "tests/tic_tac_toe.tuzo":85:39
+    %v91 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":85:50
+    %v92 = cmp.slt %v91, %v90 : %t8 origin "tests/tic_tac_toe.tuzo":85:39
+    branch %v92, ^b8, ^b9 origin "tests/tic_tac_toe.tuzo":85:39
+  }
+  block ^b7 origin "tests/tic_tac_toe.tuzo":85:5 synthetic {
+    %v93 = int.const %t3, 115 origin "tests/tic_tac_toe.tuzo":86:20
+    %v94 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":86:14
+    %v95 = int.convert %v93 to %t8 origin "tests/tic_tac_toe.tuzo":86:14
+    %v96 = cmp.eq %v94, %v95 : %t8 origin "tests/tic_tac_toe.tuzo":86:14
+    store %v71, %v96 origin "tests/tic_tac_toe.tuzo":86:14
+    branch %v96, ^b12, ^b11 origin "tests/tic_tac_toe.tuzo":86:14
+  }
+  block ^b8 origin "tests/tic_tac_toe.tuzo":85:35 synthetic {
+    %v97 = load %v69 origin "tests/tic_tac_toe.tuzo":85:53
+    %v98 = field.address %v97, 4 origin "tests/tic_tac_toe.tuzo":85:53
+    %v99 = load %v98 origin "tests/tic_tac_toe.tuzo":85:53
+    %v100 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":85:53
+    %v101 = sub %v99, %v100 : %t8 origin "tests/tic_tac_toe.tuzo":85:53
+    store %v98, %v101 origin "tests/tic_tac_toe.tuzo":85:53
+    jump ^b10 origin "tests/tic_tac_toe.tuzo":85:35 synthetic
+  }
+  block ^b9 origin "tests/tic_tac_toe.tuzo":85:35 synthetic {
+    jump ^b10 origin "tests/tic_tac_toe.tuzo":85:35 synthetic
+  }
+  block ^b10 origin "tests/tic_tac_toe.tuzo":85:35 synthetic {
+    jump ^b44 origin "tests/tic_tac_toe.tuzo":85:5 synthetic
+  }
+  block ^b11 origin "tests/tic_tac_toe.tuzo":86:14 synthetic {
+    %v102 = int.const %t3, 83 origin "tests/tic_tac_toe.tuzo":86:33
+    %v103 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":86:27
+    %v104 = int.convert %v102 to %t8 origin "tests/tic_tac_toe.tuzo":86:27
+    %v105 = cmp.eq %v103, %v104 : %t8 origin "tests/tic_tac_toe.tuzo":86:27
+    store %v71, %v105 origin "tests/tic_tac_toe.tuzo":86:14
+    jump ^b12 origin "tests/tic_tac_toe.tuzo":86:14
+  }
+  block ^b12 origin "tests/tic_tac_toe.tuzo":86:14 synthetic {
+    %v106 = load %v71 origin "tests/tic_tac_toe.tuzo":86:14
+    branch %v106, ^b13, ^b14 origin "tests/tic_tac_toe.tuzo":86:14
+  }
+  block ^b13 origin "tests/tic_tac_toe.tuzo":86:10 synthetic {
+    %v107 = load %v69 origin "tests/tic_tac_toe.tuzo":86:44
+    %v108 = field.address %v107, 4 origin "tests/tic_tac_toe.tuzo":86:44
+    %v109 = load %v108 origin "tests/tic_tac_toe.tuzo":86:44
+    %v110 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":86:55
+    %v111 = cmp.slt %v109, %v110 : %t8 origin "tests/tic_tac_toe.tuzo":86:44
+    branch %v111, ^b15, ^b16 origin "tests/tic_tac_toe.tuzo":86:44
+  }
+  block ^b14 origin "tests/tic_tac_toe.tuzo":86:10 synthetic {
+    %v112 = int.const %t3, 97 origin "tests/tic_tac_toe.tuzo":87:20
+    %v113 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":87:14
+    %v114 = int.convert %v112 to %t8 origin "tests/tic_tac_toe.tuzo":87:14
+    %v115 = cmp.eq %v113, %v114 : %t8 origin "tests/tic_tac_toe.tuzo":87:14
+    store %v72, %v115 origin "tests/tic_tac_toe.tuzo":87:14
+    branch %v115, ^b19, ^b18 origin "tests/tic_tac_toe.tuzo":87:14
+  }
+  block ^b15 origin "tests/tic_tac_toe.tuzo":86:40 synthetic {
+    %v116 = load %v69 origin "tests/tic_tac_toe.tuzo":86:58
+    %v117 = field.address %v116, 4 origin "tests/tic_tac_toe.tuzo":86:58
+    %v118 = load %v117 origin "tests/tic_tac_toe.tuzo":86:58
+    %v119 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":86:58
+    %v120 = add %v118, %v119 : %t8 origin "tests/tic_tac_toe.tuzo":86:58
+    store %v117, %v120 origin "tests/tic_tac_toe.tuzo":86:58
+    jump ^b17 origin "tests/tic_tac_toe.tuzo":86:40 synthetic
+  }
+  block ^b16 origin "tests/tic_tac_toe.tuzo":86:40 synthetic {
+    jump ^b17 origin "tests/tic_tac_toe.tuzo":86:40 synthetic
+  }
+  block ^b17 origin "tests/tic_tac_toe.tuzo":86:40 synthetic {
+    jump ^b43 origin "tests/tic_tac_toe.tuzo":86:10 synthetic
+  }
+  block ^b18 origin "tests/tic_tac_toe.tuzo":87:14 synthetic {
+    %v121 = int.const %t3, 65 origin "tests/tic_tac_toe.tuzo":87:33
+    %v122 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":87:27
+    %v123 = int.convert %v121 to %t8 origin "tests/tic_tac_toe.tuzo":87:27
+    %v124 = cmp.eq %v122, %v123 : %t8 origin "tests/tic_tac_toe.tuzo":87:27
+    store %v72, %v124 origin "tests/tic_tac_toe.tuzo":87:14
+    jump ^b19 origin "tests/tic_tac_toe.tuzo":87:14
+  }
+  block ^b19 origin "tests/tic_tac_toe.tuzo":87:14 synthetic {
+    %v125 = load %v72 origin "tests/tic_tac_toe.tuzo":87:14
+    branch %v125, ^b20, ^b21 origin "tests/tic_tac_toe.tuzo":87:14
+  }
+  block ^b20 origin "tests/tic_tac_toe.tuzo":87:10 synthetic {
+    %v126 = load %v69 origin "tests/tic_tac_toe.tuzo":87:44
+    %v127 = field.address %v126, 3 origin "tests/tic_tac_toe.tuzo":87:44
+    %v128 = load %v127 origin "tests/tic_tac_toe.tuzo":87:44
+    %v129 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":87:55
+    %v130 = cmp.slt %v129, %v128 : %t8 origin "tests/tic_tac_toe.tuzo":87:44
+    branch %v130, ^b22, ^b23 origin "tests/tic_tac_toe.tuzo":87:44
+  }
+  block ^b21 origin "tests/tic_tac_toe.tuzo":87:10 synthetic {
+    %v131 = int.const %t3, 100 origin "tests/tic_tac_toe.tuzo":88:20
+    %v132 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":88:14
+    %v133 = int.convert %v131 to %t8 origin "tests/tic_tac_toe.tuzo":88:14
+    %v134 = cmp.eq %v132, %v133 : %t8 origin "tests/tic_tac_toe.tuzo":88:14
+    store %v73, %v134 origin "tests/tic_tac_toe.tuzo":88:14
+    branch %v134, ^b26, ^b25 origin "tests/tic_tac_toe.tuzo":88:14
+  }
+  block ^b22 origin "tests/tic_tac_toe.tuzo":87:40 synthetic {
+    %v135 = load %v69 origin "tests/tic_tac_toe.tuzo":87:58
+    %v136 = field.address %v135, 3 origin "tests/tic_tac_toe.tuzo":87:58
+    %v137 = load %v136 origin "tests/tic_tac_toe.tuzo":87:58
+    %v138 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":87:58
+    %v139 = sub %v137, %v138 : %t8 origin "tests/tic_tac_toe.tuzo":87:58
+    store %v136, %v139 origin "tests/tic_tac_toe.tuzo":87:58
+    jump ^b24 origin "tests/tic_tac_toe.tuzo":87:40 synthetic
+  }
+  block ^b23 origin "tests/tic_tac_toe.tuzo":87:40 synthetic {
+    jump ^b24 origin "tests/tic_tac_toe.tuzo":87:40 synthetic
+  }
+  block ^b24 origin "tests/tic_tac_toe.tuzo":87:40 synthetic {
+    jump ^b42 origin "tests/tic_tac_toe.tuzo":87:10 synthetic
+  }
+  block ^b25 origin "tests/tic_tac_toe.tuzo":88:14 synthetic {
+    %v140 = int.const %t3, 68 origin "tests/tic_tac_toe.tuzo":88:33
+    %v141 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":88:27
+    %v142 = int.convert %v140 to %t8 origin "tests/tic_tac_toe.tuzo":88:27
+    %v143 = cmp.eq %v141, %v142 : %t8 origin "tests/tic_tac_toe.tuzo":88:27
+    store %v73, %v143 origin "tests/tic_tac_toe.tuzo":88:14
+    jump ^b26 origin "tests/tic_tac_toe.tuzo":88:14
+  }
+  block ^b26 origin "tests/tic_tac_toe.tuzo":88:14 synthetic {
+    %v144 = load %v73 origin "tests/tic_tac_toe.tuzo":88:14
+    branch %v144, ^b27, ^b28 origin "tests/tic_tac_toe.tuzo":88:14
+  }
+  block ^b27 origin "tests/tic_tac_toe.tuzo":88:10 synthetic {
+    %v145 = load %v69 origin "tests/tic_tac_toe.tuzo":88:44
+    %v146 = field.address %v145, 3 origin "tests/tic_tac_toe.tuzo":88:44
+    %v147 = load %v146 origin "tests/tic_tac_toe.tuzo":88:44
+    %v148 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":88:55
+    %v149 = cmp.slt %v147, %v148 : %t8 origin "tests/tic_tac_toe.tuzo":88:44
+    branch %v149, ^b29, ^b30 origin "tests/tic_tac_toe.tuzo":88:44
+  }
+  block ^b28 origin "tests/tic_tac_toe.tuzo":88:10 synthetic {
+    %v150 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":89:20
+    %v151 = int.convert %v68 to %t8 origin "tests/tic_tac_toe.tuzo":89:14
+    %v152 = int.convert %v150 to %t8 origin "tests/tic_tac_toe.tuzo":89:14
+    %v153 = cmp.eq %v151, %v152 : %t8 origin "tests/tic_tac_toe.tuzo":89:14
+    branch %v153, ^b32, ^b33 origin "tests/tic_tac_toe.tuzo":89:14
+  }
+  block ^b29 origin "tests/tic_tac_toe.tuzo":88:40 synthetic {
+    %v154 = load %v69 origin "tests/tic_tac_toe.tuzo":88:58
+    %v155 = field.address %v154, 3 origin "tests/tic_tac_toe.tuzo":88:58
+    %v156 = load %v155 origin "tests/tic_tac_toe.tuzo":88:58
+    %v157 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":88:58
+    %v158 = add %v156, %v157 : %t8 origin "tests/tic_tac_toe.tuzo":88:58
+    store %v155, %v158 origin "tests/tic_tac_toe.tuzo":88:58
+    jump ^b31 origin "tests/tic_tac_toe.tuzo":88:40 synthetic
+  }
+  block ^b30 origin "tests/tic_tac_toe.tuzo":88:40 synthetic {
+    jump ^b31 origin "tests/tic_tac_toe.tuzo":88:40 synthetic
+  }
+  block ^b31 origin "tests/tic_tac_toe.tuzo":88:40 synthetic {
+    jump ^b41 origin "tests/tic_tac_toe.tuzo":88:10 synthetic
+  }
+  block ^b32 origin "tests/tic_tac_toe.tuzo":89:10 synthetic {
+    %v159 = load %v69 origin "tests/tic_tac_toe.tuzo":90:19
+    %v160 = field.address %v159, 4 origin "tests/tic_tac_toe.tuzo":90:19
+    %v161 = load %v160 origin "tests/tic_tac_toe.tuzo":90:19
+    %v162 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":90:30
+    %v163 = mul %v161, %v162 : %t8 origin "tests/tic_tac_toe.tuzo":90:19
+    %v164 = load %v69 origin "tests/tic_tac_toe.tuzo":90:34
+    %v165 = field.address %v164, 3 origin "tests/tic_tac_toe.tuzo":90:34
+    %v166 = load %v165 origin "tests/tic_tac_toe.tuzo":90:34
+    %v167 = add %v163, %v166 : %t8 origin "tests/tic_tac_toe.tuzo":90:19
+    store %v74, %v167 origin "tests/tic_tac_toe.tuzo":90:19
+    %v168 = load %v69 origin "tests/tic_tac_toe.tuzo":92:13
+    %v169 = field.address %v168, 2 origin "tests/tic_tac_toe.tuzo":92:13
+    %v170 = array.decay %v169 origin "tests/tic_tac_toe.tuzo":92:13
+    %v171 = load %v74 origin "tests/tic_tac_toe.tuzo":92:20
+    %v172 = int.convert %v171 to %t1 origin "tests/tic_tac_toe.tuzo":92:13
+    %v173 = ptr.offset %v170, %v172 origin "tests/tic_tac_toe.tuzo":92:13
+    %v174 = load %v173 origin "tests/tic_tac_toe.tuzo":92:13
+    %v175 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":92:28
+    %v176 = int.convert %v174 to %t8 origin "tests/tic_tac_toe.tuzo":92:13
+    %v177 = int.convert %v175 to %t8 origin "tests/tic_tac_toe.tuzo":92:13
+    %v178 = cmp.eq %v176, %v177 : %t8 origin "tests/tic_tac_toe.tuzo":92:13
+    branch %v178, ^b34, ^b35 origin "tests/tic_tac_toe.tuzo":92:13
+  }
+  block ^b33 origin "tests/tic_tac_toe.tuzo":89:10 synthetic {
+    jump ^b40 origin "tests/tic_tac_toe.tuzo":89:10 synthetic
+  }
+  block ^b34 origin "tests/tic_tac_toe.tuzo":92:9 synthetic {
+    %v179 = load %v69 origin "tests/tic_tac_toe.tuzo":93:13
+    %v180 = field.address %v179, 2 origin "tests/tic_tac_toe.tuzo":93:13
+    %v181 = array.decay %v180 origin "tests/tic_tac_toe.tuzo":93:13
+    %v182 = load %v74 origin "tests/tic_tac_toe.tuzo":93:20
+    %v183 = int.convert %v182 to %t1 origin "tests/tic_tac_toe.tuzo":93:13
+    %v184 = ptr.offset %v181, %v183 origin "tests/tic_tac_toe.tuzo":93:13
+    %v185 = load %v69 origin "tests/tic_tac_toe.tuzo":93:27
+    %v186 = field.address %v185, 5 origin "tests/tic_tac_toe.tuzo":93:27
+    %v187 = load %v186 origin "tests/tic_tac_toe.tuzo":93:27
+    store %v184, %v187 origin "tests/tic_tac_toe.tuzo":93:13
+    %v188 = load %v69 origin "tests/tic_tac_toe.tuzo":94:22
+    %v189 = field.address %v188, 8 origin "tests/tic_tac_toe.tuzo":94:22
+    %v190 = array.decay %v189 origin "tests/tic_tac_toe.tuzo":94:22
+    %v191 = size.of %t28 to %t11 origin "tests/tic_tac_toe.tuzo":94:35
+    %v192 = global.address @g29 origin "tests/tic_tac_toe.tuzo":94:56
+    %v193 = load %v69 origin "tests/tic_tac_toe.tuzo":94:104
+    %v194 = field.address %v193, 5 origin "tests/tic_tac_toe.tuzo":94:104
+    %v195 = load %v194 origin "tests/tic_tac_toe.tuzo":94:104
+    %v196 = int.convert %v195 to %t8 origin "tests/tic_tac_toe.tuzo":94:104
+    %v197 = load %v69 origin "tests/tic_tac_toe.tuzo":94:118
+    %v198 = field.address %v197, 3 origin "tests/tic_tac_toe.tuzo":94:118
+    %v199 = load %v198 origin "tests/tic_tac_toe.tuzo":94:118
+    %v200 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":94:129
+    %v201 = add %v199, %v200 : %t8 origin "tests/tic_tac_toe.tuzo":94:118
+    %v202 = load %v69 origin "tests/tic_tac_toe.tuzo":94:132
+    %v203 = field.address %v202, 4 origin "tests/tic_tac_toe.tuzo":94:132
+    %v204 = load %v203 origin "tests/tic_tac_toe.tuzo":94:132
+    %v205 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":94:143
+    %v206 = add %v204, %v205 : %t8 origin "tests/tic_tac_toe.tuzo":94:132
+    %v207 = call @f31(%v190, %v191, %v192, %v196, %v201, %v206) origin "tests/tic_tac_toe.tuzo":94:13
+    %v208 = load %v69 origin "tests/tic_tac_toe.tuzo":97:13
+    %v209 = field.address %v208, 5 origin "tests/tic_tac_toe.tuzo":97:13
+    %v210 = load %v69 origin "tests/tic_tac_toe.tuzo":97:29
+    %v211 = field.address %v210, 5 origin "tests/tic_tac_toe.tuzo":97:29
+    %v212 = load %v211 origin "tests/tic_tac_toe.tuzo":97:29
+    %v213 = int.const %t8, 88 origin "tests/tic_tac_toe.tuzo":97:45
+    %v214 = int.convert %v212 to %t8 origin "tests/tic_tac_toe.tuzo":97:29
+    %v215 = cmp.eq %v214, %v213 : %t8 origin "tests/tic_tac_toe.tuzo":97:29
+    branch %v215, ^b36, ^b37 origin "tests/tic_tac_toe.tuzo":97:29
+  }
+  block ^b35 origin "tests/tic_tac_toe.tuzo":92:9 synthetic {
+    %v216 = load %v69 origin "tests/tic_tac_toe.tuzo":99:20
+    %v217 = field.address %v216, 8 origin "tests/tic_tac_toe.tuzo":99:20
+    %v218 = array.decay %v217 origin "tests/tic_tac_toe.tuzo":99:20
+    %v219 = global.address @g30 origin "tests/tic_tac_toe.tuzo":99:33
+    %v220 = call @f30(%v218, %v219) origin "tests/tic_tac_toe.tuzo":99:13
+    jump ^b39 origin "tests/tic_tac_toe.tuzo":92:9 synthetic
+  }
+  block ^b36 origin "tests/tic_tac_toe.tuzo":97:28 synthetic {
+    %v221 = int.const %t8, 79 origin "tests/tic_tac_toe.tuzo":97:52
+    store %v75, %v221 origin "tests/tic_tac_toe.tuzo":97:28
+    jump ^b38 origin "tests/tic_tac_toe.tuzo":97:28
+  }
+  block ^b37 origin "tests/tic_tac_toe.tuzo":97:28 synthetic {
+    %v222 = int.const %t8, 88 origin "tests/tic_tac_toe.tuzo":97:58
+    store %v75, %v222 origin "tests/tic_tac_toe.tuzo":97:28
+    jump ^b38 origin "tests/tic_tac_toe.tuzo":97:28
+  }
+  block ^b38 origin "tests/tic_tac_toe.tuzo":97:28 synthetic {
+    %v223 = load %v75 origin "tests/tic_tac_toe.tuzo":97:28
+    %v224 = int.convert %v223 to %t3 origin "tests/tic_tac_toe.tuzo":97:13
+    store %v209, %v224 origin "tests/tic_tac_toe.tuzo":97:13
+    jump ^b39 origin "tests/tic_tac_toe.tuzo":92:9 synthetic
+  }
+  block ^b39 origin "tests/tic_tac_toe.tuzo":92:9 synthetic {
+    jump ^b40 origin "tests/tic_tac_toe.tuzo":89:10 synthetic
+  }
+  block ^b40 origin "tests/tic_tac_toe.tuzo":89:10 synthetic {
+    jump ^b41 origin "tests/tic_tac_toe.tuzo":88:10 synthetic
+  }
+  block ^b41 origin "tests/tic_tac_toe.tuzo":88:10 synthetic {
+    jump ^b42 origin "tests/tic_tac_toe.tuzo":87:10 synthetic
+  }
+  block ^b42 origin "tests/tic_tac_toe.tuzo":87:10 synthetic {
+    jump ^b43 origin "tests/tic_tac_toe.tuzo":86:10 synthetic
+  }
+  block ^b43 origin "tests/tic_tac_toe.tuzo":86:10 synthetic {
+    jump ^b44 origin "tests/tic_tac_toe.tuzo":85:5 synthetic
+  }
+  block ^b44 origin "tests/tic_tac_toe.tuzo":85:5 synthetic {
+    return origin "tests/tic_tac_toe.tuzo":81:31
+  }
+}
+
+function @f4 "T_TicTacToeEngine$IM_updateAndCheckWinWithBlock$A_1" weak (%v225: %t29, %v226: %t22, %v227: %t32) -> %t0 origin "tests/tic_tac_toe.tuzo":104:1 debug_name "-[TicTacToeEngine updateAndCheckWinWithBlock:]" {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":104:64 {
+    %v228 = alloca %t29 origin "tests/tic_tac_toe.tuzo":104:1
+    %v229 = alloca %t3 origin "tests/tic_tac_toe.tuzo":107:5
+    %v230 = alloca %t8 origin "tests/tic_tac_toe.tuzo":110:10
+    %v231 = alloca %t2 origin "tests/tic_tac_toe.tuzo":111:13
+    %v232 = alloca %t8 origin "tests/tic_tac_toe.tuzo":116:10
+    %v233 = alloca %t2 origin "tests/tic_tac_toe.tuzo":111:13
+    %v234 = alloca %t2 origin "tests/tic_tac_toe.tuzo":117:13
+    %v235 = alloca %t2 origin "tests/tic_tac_toe.tuzo":122:9
+    %v236 = alloca %t2 origin "tests/tic_tac_toe.tuzo":117:13
+    %v237 = alloca %t2 origin "tests/tic_tac_toe.tuzo":122:9
+    %v238 = alloca %t2 origin "tests/tic_tac_toe.tuzo":123:9
+    %v239 = alloca %t2 origin "tests/tic_tac_toe.tuzo":123:9
+    %v240 = alloca %t2 origin "tests/tic_tac_toe.tuzo":134:5
+    %v241 = alloca %t8 origin "tests/tic_tac_toe.tuzo":135:10
+    store %v228, %v225 origin "tests/tic_tac_toe.tuzo":104:1
+    %v242 = load %v228 origin "tests/tic_tac_toe.tuzo":105:9
+    %v243 = field.address %v242, 6 origin "tests/tic_tac_toe.tuzo":105:9
+    %v244 = load %v243 origin "tests/tic_tac_toe.tuzo":105:9
+    branch %v244, ^b1, ^b2 origin "tests/tic_tac_toe.tuzo":105:9
+  }
+  block ^b1 origin "tests/tic_tac_toe.tuzo":105:5 synthetic {
+    return origin "tests/tic_tac_toe.tuzo":105:20
+  }
+  block ^b2 origin "tests/tic_tac_toe.tuzo":105:5 synthetic {
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":105:5 synthetic
+  }
+  block ^b3 origin "tests/tic_tac_toe.tuzo":105:5 synthetic {
+    %v245 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":107:14
+    store %v229, %v245 origin "tests/tic_tac_toe.tuzo":107:14
+    %v246 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":110:18
+    store %v230, %v246 origin "tests/tic_tac_toe.tuzo":110:18
+    jump ^b4 origin "tests/tic_tac_toe.tuzo":110:5
+  }
+  block ^b4 origin "tests/tic_tac_toe.tuzo":110:5 synthetic {
+    %v247 = load %v230 origin "tests/tic_tac_toe.tuzo":110:21
+    %v248 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":110:25
+    %v249 = cmp.slt %v247, %v248 : %t8 origin "tests/tic_tac_toe.tuzo":110:21
+    branch %v249, ^b5, ^b7 origin "tests/tic_tac_toe.tuzo":110:5
+  }
+  block ^b5 origin "tests/tic_tac_toe.tuzo":110:5 synthetic {
+    %v250 = load %v228 origin "tests/tic_tac_toe.tuzo":111:13
+    %v251 = field.address %v250, 2 origin "tests/tic_tac_toe.tuzo":111:13
+    %v252 = array.decay %v251 origin "tests/tic_tac_toe.tuzo":111:13
+    %v253 = load %v230 origin "tests/tic_tac_toe.tuzo":111:20
+    %v254 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":111:22
+    %v255 = mul %v253, %v254 : %t8 origin "tests/tic_tac_toe.tuzo":111:20
+    %v256 = int.convert %v255 to %t1 origin "tests/tic_tac_toe.tuzo":111:13
+    %v257 = ptr.offset %v252, %v256 origin "tests/tic_tac_toe.tuzo":111:13
+    %v258 = load %v257 origin "tests/tic_tac_toe.tuzo":111:13
+    %v259 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":111:28
+    %v260 = int.convert %v258 to %t8 origin "tests/tic_tac_toe.tuzo":111:13
+    %v261 = int.convert %v259 to %t8 origin "tests/tic_tac_toe.tuzo":111:13
+    %v262 = cmp.eq %v260, %v261 : %t8 origin "tests/tic_tac_toe.tuzo":111:13
+    %v263 = cmp.eq %v262, false origin "tests/tic_tac_toe.tuzo":111:13
+    store %v231, %v263 origin "tests/tic_tac_toe.tuzo":111:13
+    branch %v263, ^b8, ^b9 origin "tests/tic_tac_toe.tuzo":111:13
+  }
+  block ^b6 origin "tests/tic_tac_toe.tuzo":110:5 synthetic {
+    %v264 = load %v230 origin "tests/tic_tac_toe.tuzo":110:28
+    %v265 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":110:28
+    %v266 = add %v264, %v265 : %t8 origin "tests/tic_tac_toe.tuzo":110:28
+    store %v230, %v266 origin "tests/tic_tac_toe.tuzo":110:28
+    jump ^b4 origin "tests/tic_tac_toe.tuzo":110:5
+  }
+  block ^b7 origin "tests/tic_tac_toe.tuzo":110:5 synthetic {
+    %v267 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":116:18
+    store %v232, %v267 origin "tests/tic_tac_toe.tuzo":116:18
+    jump ^b15 origin "tests/tic_tac_toe.tuzo":116:5
+  }
+  block ^b8 origin "tests/tic_tac_toe.tuzo":111:13 synthetic {
+    %v268 = load %v228 origin "tests/tic_tac_toe.tuzo":111:35
+    %v269 = field.address %v268, 2 origin "tests/tic_tac_toe.tuzo":111:35
+    %v270 = array.decay %v269 origin "tests/tic_tac_toe.tuzo":111:35
+    %v271 = load %v230 origin "tests/tic_tac_toe.tuzo":111:42
+    %v272 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":111:44
+    %v273 = mul %v271, %v272 : %t8 origin "tests/tic_tac_toe.tuzo":111:42
+    %v274 = int.convert %v273 to %t1 origin "tests/tic_tac_toe.tuzo":111:35
+    %v275 = ptr.offset %v270, %v274 origin "tests/tic_tac_toe.tuzo":111:35
+    %v276 = load %v275 origin "tests/tic_tac_toe.tuzo":111:35
+    %v277 = load %v228 origin "tests/tic_tac_toe.tuzo":111:50
+    %v278 = field.address %v277, 2 origin "tests/tic_tac_toe.tuzo":111:50
+    %v279 = array.decay %v278 origin "tests/tic_tac_toe.tuzo":111:50
+    %v280 = load %v230 origin "tests/tic_tac_toe.tuzo":111:57
+    %v281 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":111:59
+    %v282 = mul %v280, %v281 : %t8 origin "tests/tic_tac_toe.tuzo":111:57
+    %v283 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":111:61
+    %v284 = add %v282, %v283 : %t8 origin "tests/tic_tac_toe.tuzo":111:57
+    %v285 = int.convert %v284 to %t1 origin "tests/tic_tac_toe.tuzo":111:50
+    %v286 = ptr.offset %v279, %v285 origin "tests/tic_tac_toe.tuzo":111:50
+    %v287 = load %v286 origin "tests/tic_tac_toe.tuzo":111:50
+    %v288 = int.convert %v276 to %t8 origin "tests/tic_tac_toe.tuzo":111:35
+    %v289 = int.convert %v287 to %t8 origin "tests/tic_tac_toe.tuzo":111:35
+    %v290 = cmp.eq %v288, %v289 : %t8 origin "tests/tic_tac_toe.tuzo":111:35
+    store %v231, %v290 origin "tests/tic_tac_toe.tuzo":111:13
+    jump ^b9 origin "tests/tic_tac_toe.tuzo":111:13
+  }
+  block ^b9 origin "tests/tic_tac_toe.tuzo":111:13 synthetic {
+    %v291 = load %v231 origin "tests/tic_tac_toe.tuzo":111:13
+    store %v233, %v291 origin "tests/tic_tac_toe.tuzo":111:13
+    branch %v291, ^b10, ^b11 origin "tests/tic_tac_toe.tuzo":111:13
+  }
+  block ^b10 origin "tests/tic_tac_toe.tuzo":111:13 synthetic {
+    %v292 = load %v228 origin "tests/tic_tac_toe.tuzo":111:67
+    %v293 = field.address %v292, 2 origin "tests/tic_tac_toe.tuzo":111:67
+    %v294 = array.decay %v293 origin "tests/tic_tac_toe.tuzo":111:67
+    %v295 = load %v230 origin "tests/tic_tac_toe.tuzo":111:74
+    %v296 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":111:76
+    %v297 = mul %v295, %v296 : %t8 origin "tests/tic_tac_toe.tuzo":111:74
+    %v298 = int.convert %v297 to %t1 origin "tests/tic_tac_toe.tuzo":111:67
+    %v299 = ptr.offset %v294, %v298 origin "tests/tic_tac_toe.tuzo":111:67
+    %v300 = load %v299 origin "tests/tic_tac_toe.tuzo":111:67
+    %v301 = load %v228 origin "tests/tic_tac_toe.tuzo":111:82
+    %v302 = field.address %v301, 2 origin "tests/tic_tac_toe.tuzo":111:82
+    %v303 = array.decay %v302 origin "tests/tic_tac_toe.tuzo":111:82
+    %v304 = load %v230 origin "tests/tic_tac_toe.tuzo":111:89
+    %v305 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":111:91
+    %v306 = mul %v304, %v305 : %t8 origin "tests/tic_tac_toe.tuzo":111:89
+    %v307 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":111:93
+    %v308 = add %v306, %v307 : %t8 origin "tests/tic_tac_toe.tuzo":111:89
+    %v309 = int.convert %v308 to %t1 origin "tests/tic_tac_toe.tuzo":111:82
+    %v310 = ptr.offset %v303, %v309 origin "tests/tic_tac_toe.tuzo":111:82
+    %v311 = load %v310 origin "tests/tic_tac_toe.tuzo":111:82
+    %v312 = int.convert %v300 to %t8 origin "tests/tic_tac_toe.tuzo":111:67
+    %v313 = int.convert %v311 to %t8 origin "tests/tic_tac_toe.tuzo":111:67
+    %v314 = cmp.eq %v312, %v313 : %t8 origin "tests/tic_tac_toe.tuzo":111:67
+    store %v233, %v314 origin "tests/tic_tac_toe.tuzo":111:13
+    jump ^b11 origin "tests/tic_tac_toe.tuzo":111:13
+  }
+  block ^b11 origin "tests/tic_tac_toe.tuzo":111:13 synthetic {
+    %v315 = load %v233 origin "tests/tic_tac_toe.tuzo":111:13
+    branch %v315, ^b12, ^b13 origin "tests/tic_tac_toe.tuzo":111:13
+  }
+  block ^b12 origin "tests/tic_tac_toe.tuzo":111:9 synthetic {
+    %v316 = load %v228 origin "tests/tic_tac_toe.tuzo":112:17
+    %v317 = field.address %v316, 2 origin "tests/tic_tac_toe.tuzo":112:17
+    %v318 = array.decay %v317 origin "tests/tic_tac_toe.tuzo":112:17
+    %v319 = load %v230 origin "tests/tic_tac_toe.tuzo":112:24
+    %v320 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":112:26
+    %v321 = mul %v319, %v320 : %t8 origin "tests/tic_tac_toe.tuzo":112:24
+    %v322 = int.convert %v321 to %t1 origin "tests/tic_tac_toe.tuzo":112:17
+    %v323 = ptr.offset %v318, %v322 origin "tests/tic_tac_toe.tuzo":112:17
+    %v324 = load %v323 origin "tests/tic_tac_toe.tuzo":112:17
+    store %v229, %v324 origin "tests/tic_tac_toe.tuzo":112:13
+    jump ^b14 origin "tests/tic_tac_toe.tuzo":111:9 synthetic
+  }
+  block ^b13 origin "tests/tic_tac_toe.tuzo":111:9 synthetic {
+    jump ^b14 origin "tests/tic_tac_toe.tuzo":111:9 synthetic
+  }
+  block ^b14 origin "tests/tic_tac_toe.tuzo":111:9 synthetic {
+    jump ^b6 origin "tests/tic_tac_toe.tuzo":110:5
+  }
+  block ^b15 origin "tests/tic_tac_toe.tuzo":116:5 synthetic {
+    %v325 = load %v232 origin "tests/tic_tac_toe.tuzo":116:21
+    %v326 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":116:25
+    %v327 = cmp.slt %v325, %v326 : %t8 origin "tests/tic_tac_toe.tuzo":116:21
+    branch %v327, ^b16, ^b18 origin "tests/tic_tac_toe.tuzo":116:5
+  }
+  block ^b16 origin "tests/tic_tac_toe.tuzo":116:5 synthetic {
+    %v328 = load %v228 origin "tests/tic_tac_toe.tuzo":117:13
+    %v329 = field.address %v328, 2 origin "tests/tic_tac_toe.tuzo":117:13
+    %v330 = array.decay %v329 origin "tests/tic_tac_toe.tuzo":117:13
+    %v331 = load %v232 origin "tests/tic_tac_toe.tuzo":117:20
+    %v332 = int.convert %v331 to %t1 origin "tests/tic_tac_toe.tuzo":117:13
+    %v333 = ptr.offset %v330, %v332 origin "tests/tic_tac_toe.tuzo":117:13
+    %v334 = load %v333 origin "tests/tic_tac_toe.tuzo":117:13
+    %v335 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":117:26
+    %v336 = int.convert %v334 to %t8 origin "tests/tic_tac_toe.tuzo":117:13
+    %v337 = int.convert %v335 to %t8 origin "tests/tic_tac_toe.tuzo":117:13
+    %v338 = cmp.eq %v336, %v337 : %t8 origin "tests/tic_tac_toe.tuzo":117:13
+    %v339 = cmp.eq %v338, false origin "tests/tic_tac_toe.tuzo":117:13
+    store %v234, %v339 origin "tests/tic_tac_toe.tuzo":117:13
+    branch %v339, ^b19, ^b20 origin "tests/tic_tac_toe.tuzo":117:13
+  }
+  block ^b17 origin "tests/tic_tac_toe.tuzo":116:5 synthetic {
+    %v340 = load %v232 origin "tests/tic_tac_toe.tuzo":116:28
+    %v341 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":116:28
+    %v342 = add %v340, %v341 : %t8 origin "tests/tic_tac_toe.tuzo":116:28
+    store %v232, %v342 origin "tests/tic_tac_toe.tuzo":116:28
+    jump ^b15 origin "tests/tic_tac_toe.tuzo":116:5
+  }
+  block ^b18 origin "tests/tic_tac_toe.tuzo":116:5 synthetic {
+    %v343 = load %v228 origin "tests/tic_tac_toe.tuzo":122:9
+    %v344 = field.address %v343, 2 origin "tests/tic_tac_toe.tuzo":122:9
+    %v345 = array.decay %v344 origin "tests/tic_tac_toe.tuzo":122:9
+    %v346 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":122:16
+    %v347 = int.convert %v346 to %t1 origin "tests/tic_tac_toe.tuzo":122:9
+    %v348 = ptr.offset %v345, %v347 origin "tests/tic_tac_toe.tuzo":122:9
+    %v349 = load %v348 origin "tests/tic_tac_toe.tuzo":122:9
+    %v350 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":122:22
+    %v351 = int.convert %v349 to %t8 origin "tests/tic_tac_toe.tuzo":122:9
+    %v352 = int.convert %v350 to %t8 origin "tests/tic_tac_toe.tuzo":122:9
+    %v353 = cmp.eq %v351, %v352 : %t8 origin "tests/tic_tac_toe.tuzo":122:9
+    %v354 = cmp.eq %v353, false origin "tests/tic_tac_toe.tuzo":122:9
+    store %v235, %v354 origin "tests/tic_tac_toe.tuzo":122:9
+    branch %v354, ^b26, ^b27 origin "tests/tic_tac_toe.tuzo":122:9
+  }
+  block ^b19 origin "tests/tic_tac_toe.tuzo":117:13 synthetic {
+    %v355 = load %v228 origin "tests/tic_tac_toe.tuzo":117:33
+    %v356 = field.address %v355, 2 origin "tests/tic_tac_toe.tuzo":117:33
+    %v357 = array.decay %v356 origin "tests/tic_tac_toe.tuzo":117:33
+    %v358 = load %v232 origin "tests/tic_tac_toe.tuzo":117:40
+    %v359 = int.convert %v358 to %t1 origin "tests/tic_tac_toe.tuzo":117:33
+    %v360 = ptr.offset %v357, %v359 origin "tests/tic_tac_toe.tuzo":117:33
+    %v361 = load %v360 origin "tests/tic_tac_toe.tuzo":117:33
+    %v362 = load %v228 origin "tests/tic_tac_toe.tuzo":117:46
+    %v363 = field.address %v362, 2 origin "tests/tic_tac_toe.tuzo":117:46
+    %v364 = array.decay %v363 origin "tests/tic_tac_toe.tuzo":117:46
+    %v365 = load %v232 origin "tests/tic_tac_toe.tuzo":117:53
+    %v366 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":117:55
+    %v367 = add %v365, %v366 : %t8 origin "tests/tic_tac_toe.tuzo":117:53
+    %v368 = int.convert %v367 to %t1 origin "tests/tic_tac_toe.tuzo":117:46
+    %v369 = ptr.offset %v364, %v368 origin "tests/tic_tac_toe.tuzo":117:46
+    %v370 = load %v369 origin "tests/tic_tac_toe.tuzo":117:46
+    %v371 = int.convert %v361 to %t8 origin "tests/tic_tac_toe.tuzo":117:33
+    %v372 = int.convert %v370 to %t8 origin "tests/tic_tac_toe.tuzo":117:33
+    %v373 = cmp.eq %v371, %v372 : %t8 origin "tests/tic_tac_toe.tuzo":117:33
+    store %v234, %v373 origin "tests/tic_tac_toe.tuzo":117:13
+    jump ^b20 origin "tests/tic_tac_toe.tuzo":117:13
+  }
+  block ^b20 origin "tests/tic_tac_toe.tuzo":117:13 synthetic {
+    %v374 = load %v234 origin "tests/tic_tac_toe.tuzo":117:13
+    store %v236, %v374 origin "tests/tic_tac_toe.tuzo":117:13
+    branch %v374, ^b21, ^b22 origin "tests/tic_tac_toe.tuzo":117:13
+  }
+  block ^b21 origin "tests/tic_tac_toe.tuzo":117:13 synthetic {
+    %v375 = load %v228 origin "tests/tic_tac_toe.tuzo":117:61
+    %v376 = field.address %v375, 2 origin "tests/tic_tac_toe.tuzo":117:61
+    %v377 = array.decay %v376 origin "tests/tic_tac_toe.tuzo":117:61
+    %v378 = load %v232 origin "tests/tic_tac_toe.tuzo":117:68
+    %v379 = int.convert %v378 to %t1 origin "tests/tic_tac_toe.tuzo":117:61
+    %v380 = ptr.offset %v377, %v379 origin "tests/tic_tac_toe.tuzo":117:61
+    %v381 = load %v380 origin "tests/tic_tac_toe.tuzo":117:61
+    %v382 = load %v228 origin "tests/tic_tac_toe.tuzo":117:74
+    %v383 = field.address %v382, 2 origin "tests/tic_tac_toe.tuzo":117:74
+    %v384 = array.decay %v383 origin "tests/tic_tac_toe.tuzo":117:74
+    %v385 = load %v232 origin "tests/tic_tac_toe.tuzo":117:81
+    %v386 = int.const %t8, 6 origin "tests/tic_tac_toe.tuzo":117:83
+    %v387 = add %v385, %v386 : %t8 origin "tests/tic_tac_toe.tuzo":117:81
+    %v388 = int.convert %v387 to %t1 origin "tests/tic_tac_toe.tuzo":117:74
+    %v389 = ptr.offset %v384, %v388 origin "tests/tic_tac_toe.tuzo":117:74
+    %v390 = load %v389 origin "tests/tic_tac_toe.tuzo":117:74
+    %v391 = int.convert %v381 to %t8 origin "tests/tic_tac_toe.tuzo":117:61
+    %v392 = int.convert %v390 to %t8 origin "tests/tic_tac_toe.tuzo":117:61
+    %v393 = cmp.eq %v391, %v392 : %t8 origin "tests/tic_tac_toe.tuzo":117:61
+    store %v236, %v393 origin "tests/tic_tac_toe.tuzo":117:13
+    jump ^b22 origin "tests/tic_tac_toe.tuzo":117:13
+  }
+  block ^b22 origin "tests/tic_tac_toe.tuzo":117:13 synthetic {
+    %v394 = load %v236 origin "tests/tic_tac_toe.tuzo":117:13
+    branch %v394, ^b23, ^b24 origin "tests/tic_tac_toe.tuzo":117:13
+  }
+  block ^b23 origin "tests/tic_tac_toe.tuzo":117:9 synthetic {
+    %v395 = load %v228 origin "tests/tic_tac_toe.tuzo":118:17
+    %v396 = field.address %v395, 2 origin "tests/tic_tac_toe.tuzo":118:17
+    %v397 = array.decay %v396 origin "tests/tic_tac_toe.tuzo":118:17
+    %v398 = load %v232 origin "tests/tic_tac_toe.tuzo":118:24
+    %v399 = int.convert %v398 to %t1 origin "tests/tic_tac_toe.tuzo":118:17
+    %v400 = ptr.offset %v397, %v399 origin "tests/tic_tac_toe.tuzo":118:17
+    %v401 = load %v400 origin "tests/tic_tac_toe.tuzo":118:17
+    store %v229, %v401 origin "tests/tic_tac_toe.tuzo":118:13
+    jump ^b25 origin "tests/tic_tac_toe.tuzo":117:9 synthetic
+  }
+  block ^b24 origin "tests/tic_tac_toe.tuzo":117:9 synthetic {
+    jump ^b25 origin "tests/tic_tac_toe.tuzo":117:9 synthetic
+  }
+  block ^b25 origin "tests/tic_tac_toe.tuzo":117:9 synthetic {
+    jump ^b17 origin "tests/tic_tac_toe.tuzo":116:5
+  }
+  block ^b26 origin "tests/tic_tac_toe.tuzo":122:9 synthetic {
+    %v402 = load %v228 origin "tests/tic_tac_toe.tuzo":122:29
+    %v403 = field.address %v402, 2 origin "tests/tic_tac_toe.tuzo":122:29
+    %v404 = array.decay %v403 origin "tests/tic_tac_toe.tuzo":122:29
+    %v405 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":122:36
+    %v406 = int.convert %v405 to %t1 origin "tests/tic_tac_toe.tuzo":122:29
+    %v407 = ptr.offset %v404, %v406 origin "tests/tic_tac_toe.tuzo":122:29
+    %v408 = load %v407 origin "tests/tic_tac_toe.tuzo":122:29
+    %v409 = load %v228 origin "tests/tic_tac_toe.tuzo":122:42
+    %v410 = field.address %v409, 2 origin "tests/tic_tac_toe.tuzo":122:42
+    %v411 = array.decay %v410 origin "tests/tic_tac_toe.tuzo":122:42
+    %v412 = int.const %t8, 4 origin "tests/tic_tac_toe.tuzo":122:49
+    %v413 = int.convert %v412 to %t1 origin "tests/tic_tac_toe.tuzo":122:42
+    %v414 = ptr.offset %v411, %v413 origin "tests/tic_tac_toe.tuzo":122:42
+    %v415 = load %v414 origin "tests/tic_tac_toe.tuzo":122:42
+    %v416 = int.convert %v408 to %t8 origin "tests/tic_tac_toe.tuzo":122:29
+    %v417 = int.convert %v415 to %t8 origin "tests/tic_tac_toe.tuzo":122:29
+    %v418 = cmp.eq %v416, %v417 : %t8 origin "tests/tic_tac_toe.tuzo":122:29
+    store %v235, %v418 origin "tests/tic_tac_toe.tuzo":122:9
+    jump ^b27 origin "tests/tic_tac_toe.tuzo":122:9
+  }
+  block ^b27 origin "tests/tic_tac_toe.tuzo":122:9 synthetic {
+    %v419 = load %v235 origin "tests/tic_tac_toe.tuzo":122:9
+    store %v237, %v419 origin "tests/tic_tac_toe.tuzo":122:9
+    branch %v419, ^b28, ^b29 origin "tests/tic_tac_toe.tuzo":122:9
+  }
+  block ^b28 origin "tests/tic_tac_toe.tuzo":122:9 synthetic {
+    %v420 = load %v228 origin "tests/tic_tac_toe.tuzo":122:55
+    %v421 = field.address %v420, 2 origin "tests/tic_tac_toe.tuzo":122:55
+    %v422 = array.decay %v421 origin "tests/tic_tac_toe.tuzo":122:55
+    %v423 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":122:62
+    %v424 = int.convert %v423 to %t1 origin "tests/tic_tac_toe.tuzo":122:55
+    %v425 = ptr.offset %v422, %v424 origin "tests/tic_tac_toe.tuzo":122:55
+    %v426 = load %v425 origin "tests/tic_tac_toe.tuzo":122:55
+    %v427 = load %v228 origin "tests/tic_tac_toe.tuzo":122:68
+    %v428 = field.address %v427, 2 origin "tests/tic_tac_toe.tuzo":122:68
+    %v429 = array.decay %v428 origin "tests/tic_tac_toe.tuzo":122:68
+    %v430 = int.const %t8, 8 origin "tests/tic_tac_toe.tuzo":122:75
+    %v431 = int.convert %v430 to %t1 origin "tests/tic_tac_toe.tuzo":122:68
+    %v432 = ptr.offset %v429, %v431 origin "tests/tic_tac_toe.tuzo":122:68
+    %v433 = load %v432 origin "tests/tic_tac_toe.tuzo":122:68
+    %v434 = int.convert %v426 to %t8 origin "tests/tic_tac_toe.tuzo":122:55
+    %v435 = int.convert %v433 to %t8 origin "tests/tic_tac_toe.tuzo":122:55
+    %v436 = cmp.eq %v434, %v435 : %t8 origin "tests/tic_tac_toe.tuzo":122:55
+    store %v237, %v436 origin "tests/tic_tac_toe.tuzo":122:9
+    jump ^b29 origin "tests/tic_tac_toe.tuzo":122:9
+  }
+  block ^b29 origin "tests/tic_tac_toe.tuzo":122:9 synthetic {
+    %v437 = load %v237 origin "tests/tic_tac_toe.tuzo":122:9
+    branch %v437, ^b30, ^b31 origin "tests/tic_tac_toe.tuzo":122:9
+  }
+  block ^b30 origin "tests/tic_tac_toe.tuzo":122:5 synthetic {
+    %v438 = load %v228 origin "tests/tic_tac_toe.tuzo":122:83
+    %v439 = field.address %v438, 2 origin "tests/tic_tac_toe.tuzo":122:83
+    %v440 = array.decay %v439 origin "tests/tic_tac_toe.tuzo":122:83
+    %v441 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":122:90
+    %v442 = int.convert %v441 to %t1 origin "tests/tic_tac_toe.tuzo":122:83
+    %v443 = ptr.offset %v440, %v442 origin "tests/tic_tac_toe.tuzo":122:83
+    %v444 = load %v443 origin "tests/tic_tac_toe.tuzo":122:83
+    store %v229, %v444 origin "tests/tic_tac_toe.tuzo":122:79
+    jump ^b32 origin "tests/tic_tac_toe.tuzo":122:5 synthetic
+  }
+  block ^b31 origin "tests/tic_tac_toe.tuzo":122:5 synthetic {
+    jump ^b32 origin "tests/tic_tac_toe.tuzo":122:5 synthetic
+  }
+  block ^b32 origin "tests/tic_tac_toe.tuzo":122:5 synthetic {
+    %v445 = load %v228 origin "tests/tic_tac_toe.tuzo":123:9
+    %v446 = field.address %v445, 2 origin "tests/tic_tac_toe.tuzo":123:9
+    %v447 = array.decay %v446 origin "tests/tic_tac_toe.tuzo":123:9
+    %v448 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":123:16
+    %v449 = int.convert %v448 to %t1 origin "tests/tic_tac_toe.tuzo":123:9
+    %v450 = ptr.offset %v447, %v449 origin "tests/tic_tac_toe.tuzo":123:9
+    %v451 = load %v450 origin "tests/tic_tac_toe.tuzo":123:9
+    %v452 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":123:22
+    %v453 = int.convert %v451 to %t8 origin "tests/tic_tac_toe.tuzo":123:9
+    %v454 = int.convert %v452 to %t8 origin "tests/tic_tac_toe.tuzo":123:9
+    %v455 = cmp.eq %v453, %v454 : %t8 origin "tests/tic_tac_toe.tuzo":123:9
+    %v456 = cmp.eq %v455, false origin "tests/tic_tac_toe.tuzo":123:9
+    store %v238, %v456 origin "tests/tic_tac_toe.tuzo":123:9
+    branch %v456, ^b33, ^b34 origin "tests/tic_tac_toe.tuzo":123:9
+  }
+  block ^b33 origin "tests/tic_tac_toe.tuzo":123:9 synthetic {
+    %v457 = load %v228 origin "tests/tic_tac_toe.tuzo":123:29
+    %v458 = field.address %v457, 2 origin "tests/tic_tac_toe.tuzo":123:29
+    %v459 = array.decay %v458 origin "tests/tic_tac_toe.tuzo":123:29
+    %v460 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":123:36
+    %v461 = int.convert %v460 to %t1 origin "tests/tic_tac_toe.tuzo":123:29
+    %v462 = ptr.offset %v459, %v461 origin "tests/tic_tac_toe.tuzo":123:29
+    %v463 = load %v462 origin "tests/tic_tac_toe.tuzo":123:29
+    %v464 = load %v228 origin "tests/tic_tac_toe.tuzo":123:42
+    %v465 = field.address %v464, 2 origin "tests/tic_tac_toe.tuzo":123:42
+    %v466 = array.decay %v465 origin "tests/tic_tac_toe.tuzo":123:42
+    %v467 = int.const %t8, 4 origin "tests/tic_tac_toe.tuzo":123:49
+    %v468 = int.convert %v467 to %t1 origin "tests/tic_tac_toe.tuzo":123:42
+    %v469 = ptr.offset %v466, %v468 origin "tests/tic_tac_toe.tuzo":123:42
+    %v470 = load %v469 origin "tests/tic_tac_toe.tuzo":123:42
+    %v471 = int.convert %v463 to %t8 origin "tests/tic_tac_toe.tuzo":123:29
+    %v472 = int.convert %v470 to %t8 origin "tests/tic_tac_toe.tuzo":123:29
+    %v473 = cmp.eq %v471, %v472 : %t8 origin "tests/tic_tac_toe.tuzo":123:29
+    store %v238, %v473 origin "tests/tic_tac_toe.tuzo":123:9
+    jump ^b34 origin "tests/tic_tac_toe.tuzo":123:9
+  }
+  block ^b34 origin "tests/tic_tac_toe.tuzo":123:9 synthetic {
+    %v474 = load %v238 origin "tests/tic_tac_toe.tuzo":123:9
+    store %v239, %v474 origin "tests/tic_tac_toe.tuzo":123:9
+    branch %v474, ^b35, ^b36 origin "tests/tic_tac_toe.tuzo":123:9
+  }
+  block ^b35 origin "tests/tic_tac_toe.tuzo":123:9 synthetic {
+    %v475 = load %v228 origin "tests/tic_tac_toe.tuzo":123:55
+    %v476 = field.address %v475, 2 origin "tests/tic_tac_toe.tuzo":123:55
+    %v477 = array.decay %v476 origin "tests/tic_tac_toe.tuzo":123:55
+    %v478 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":123:62
+    %v479 = int.convert %v478 to %t1 origin "tests/tic_tac_toe.tuzo":123:55
+    %v480 = ptr.offset %v477, %v479 origin "tests/tic_tac_toe.tuzo":123:55
+    %v481 = load %v480 origin "tests/tic_tac_toe.tuzo":123:55
+    %v482 = load %v228 origin "tests/tic_tac_toe.tuzo":123:68
+    %v483 = field.address %v482, 2 origin "tests/tic_tac_toe.tuzo":123:68
+    %v484 = array.decay %v483 origin "tests/tic_tac_toe.tuzo":123:68
+    %v485 = int.const %t8, 6 origin "tests/tic_tac_toe.tuzo":123:75
+    %v486 = int.convert %v485 to %t1 origin "tests/tic_tac_toe.tuzo":123:68
+    %v487 = ptr.offset %v484, %v486 origin "tests/tic_tac_toe.tuzo":123:68
+    %v488 = load %v487 origin "tests/tic_tac_toe.tuzo":123:68
+    %v489 = int.convert %v481 to %t8 origin "tests/tic_tac_toe.tuzo":123:55
+    %v490 = int.convert %v488 to %t8 origin "tests/tic_tac_toe.tuzo":123:55
+    %v491 = cmp.eq %v489, %v490 : %t8 origin "tests/tic_tac_toe.tuzo":123:55
+    store %v239, %v491 origin "tests/tic_tac_toe.tuzo":123:9
+    jump ^b36 origin "tests/tic_tac_toe.tuzo":123:9
+  }
+  block ^b36 origin "tests/tic_tac_toe.tuzo":123:9 synthetic {
+    %v492 = load %v239 origin "tests/tic_tac_toe.tuzo":123:9
+    branch %v492, ^b37, ^b38 origin "tests/tic_tac_toe.tuzo":123:9
+  }
+  block ^b37 origin "tests/tic_tac_toe.tuzo":123:5 synthetic {
+    %v493 = load %v228 origin "tests/tic_tac_toe.tuzo":123:83
+    %v494 = field.address %v493, 2 origin "tests/tic_tac_toe.tuzo":123:83
+    %v495 = array.decay %v494 origin "tests/tic_tac_toe.tuzo":123:83
+    %v496 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":123:90
+    %v497 = int.convert %v496 to %t1 origin "tests/tic_tac_toe.tuzo":123:83
+    %v498 = ptr.offset %v495, %v497 origin "tests/tic_tac_toe.tuzo":123:83
+    %v499 = load %v498 origin "tests/tic_tac_toe.tuzo":123:83
+    store %v229, %v499 origin "tests/tic_tac_toe.tuzo":123:79
+    jump ^b39 origin "tests/tic_tac_toe.tuzo":123:5 synthetic
+  }
+  block ^b38 origin "tests/tic_tac_toe.tuzo":123:5 synthetic {
+    jump ^b39 origin "tests/tic_tac_toe.tuzo":123:5 synthetic
+  }
+  block ^b39 origin "tests/tic_tac_toe.tuzo":123:5 synthetic {
+    %v500 = load %v229 origin "tests/tic_tac_toe.tuzo":126:9
+    %v501 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":126:14
+    %v502 = int.convert %v500 to %t8 origin "tests/tic_tac_toe.tuzo":126:9
+    %v503 = int.convert %v501 to %t8 origin "tests/tic_tac_toe.tuzo":126:9
+    %v504 = cmp.eq %v502, %v503 : %t8 origin "tests/tic_tac_toe.tuzo":126:9
+    %v505 = cmp.eq %v504, false origin "tests/tic_tac_toe.tuzo":126:9
+    branch %v505, ^b40, ^b41 origin "tests/tic_tac_toe.tuzo":126:9
+  }
+  block ^b40 origin "tests/tic_tac_toe.tuzo":126:5 synthetic {
+    %v506 = load %v228 origin "tests/tic_tac_toe.tuzo":127:9
+    %v507 = field.address %v506, 7 origin "tests/tic_tac_toe.tuzo":127:9
+    %v508 = load %v229 origin "tests/tic_tac_toe.tuzo":127:19
+    store %v507, %v508 origin "tests/tic_tac_toe.tuzo":127:9
+    %v509 = load %v228 origin "tests/tic_tac_toe.tuzo":128:9
+    %v510 = field.address %v509, 6 origin "tests/tic_tac_toe.tuzo":128:9
+    %v511 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":128:21
+    %v512 = int.convert %v511 to %t2 origin "tests/tic_tac_toe.tuzo":128:9
+    store %v510, %v512 origin "tests/tic_tac_toe.tuzo":128:9
+    %v513 = load %v228 origin "tests/tic_tac_toe.tuzo":129:21
+    %v514 = field.address %v513, 7 origin "tests/tic_tac_toe.tuzo":129:21
+    %v515 = load %v514 origin "tests/tic_tac_toe.tuzo":129:21
+    call.block %v227(%v515) origin "tests/tic_tac_toe.tuzo":129:9
+    return origin "tests/tic_tac_toe.tuzo":130:9
+  }
+  block ^b41 origin "tests/tic_tac_toe.tuzo":126:5 synthetic {
+    jump ^b42 origin "tests/tic_tac_toe.tuzo":126:5 synthetic
+  }
+  block ^b42 origin "tests/tic_tac_toe.tuzo":126:5 synthetic {
+    %v516 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":134:19
+    %v517 = int.convert %v516 to %t2 origin "tests/tic_tac_toe.tuzo":134:19
+    store %v240, %v517 origin "tests/tic_tac_toe.tuzo":134:19
+    %v518 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":135:18
+    store %v241, %v518 origin "tests/tic_tac_toe.tuzo":135:18
+    jump ^b43 origin "tests/tic_tac_toe.tuzo":135:5
+  }
+  block ^b43 origin "tests/tic_tac_toe.tuzo":135:5 synthetic {
+    %v519 = load %v241 origin "tests/tic_tac_toe.tuzo":135:21
+    %v520 = int.const %t8, 9 origin "tests/tic_tac_toe.tuzo":135:25
+    %v521 = cmp.slt %v519, %v520 : %t8 origin "tests/tic_tac_toe.tuzo":135:21
+    branch %v521, ^b44, ^b46 origin "tests/tic_tac_toe.tuzo":135:5
+  }
+  block ^b44 origin "tests/tic_tac_toe.tuzo":135:5 synthetic {
+    %v522 = load %v228 origin "tests/tic_tac_toe.tuzo":136:13
+    %v523 = field.address %v522, 2 origin "tests/tic_tac_toe.tuzo":136:13
+    %v524 = array.decay %v523 origin "tests/tic_tac_toe.tuzo":136:13
+    %v525 = load %v241 origin "tests/tic_tac_toe.tuzo":136:20
+    %v526 = int.convert %v525 to %t1 origin "tests/tic_tac_toe.tuzo":136:13
+    %v527 = ptr.offset %v524, %v526 origin "tests/tic_tac_toe.tuzo":136:13
+    %v528 = load %v527 origin "tests/tic_tac_toe.tuzo":136:13
+    %v529 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":136:26
+    %v530 = int.convert %v528 to %t8 origin "tests/tic_tac_toe.tuzo":136:13
+    %v531 = int.convert %v529 to %t8 origin "tests/tic_tac_toe.tuzo":136:13
+    %v532 = cmp.eq %v530, %v531 : %t8 origin "tests/tic_tac_toe.tuzo":136:13
+    branch %v532, ^b47, ^b48 origin "tests/tic_tac_toe.tuzo":136:13
+  }
+  block ^b45 origin "tests/tic_tac_toe.tuzo":135:5 synthetic {
+    %v533 = load %v241 origin "tests/tic_tac_toe.tuzo":135:28
+    %v534 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":135:28
+    %v535 = add %v533, %v534 : %t8 origin "tests/tic_tac_toe.tuzo":135:28
+    store %v241, %v535 origin "tests/tic_tac_toe.tuzo":135:28
+    jump ^b43 origin "tests/tic_tac_toe.tuzo":135:5
+  }
+  block ^b46 origin "tests/tic_tac_toe.tuzo":135:5 synthetic {
+    %v536 = load %v240 origin "tests/tic_tac_toe.tuzo":142:9
+    branch %v536, ^b50, ^b51 origin "tests/tic_tac_toe.tuzo":142:9
+  }
+  block ^b47 origin "tests/tic_tac_toe.tuzo":136:9 synthetic {
+    %v537 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":137:22
+    %v538 = int.convert %v537 to %t2 origin "tests/tic_tac_toe.tuzo":137:13
+    store %v240, %v538 origin "tests/tic_tac_toe.tuzo":137:13
+    jump ^b46 origin "tests/tic_tac_toe.tuzo":138:13
+  }
+  block ^b48 origin "tests/tic_tac_toe.tuzo":136:9 synthetic {
+    jump ^b49 origin "tests/tic_tac_toe.tuzo":136:9 synthetic
+  }
+  block ^b49 origin "tests/tic_tac_toe.tuzo":136:9 synthetic {
+    jump ^b45 origin "tests/tic_tac_toe.tuzo":135:5
+  }
+  block ^b50 origin "tests/tic_tac_toe.tuzo":142:5 synthetic {
+    %v539 = load %v228 origin "tests/tic_tac_toe.tuzo":143:9
+    %v540 = field.address %v539, 7 origin "tests/tic_tac_toe.tuzo":143:9
+    %v541 = int.const %t8, 68 origin "tests/tic_tac_toe.tuzo":143:19
+    %v542 = int.convert %v541 to %t3 origin "tests/tic_tac_toe.tuzo":143:9
+    store %v540, %v542 origin "tests/tic_tac_toe.tuzo":143:9
+    %v543 = load %v228 origin "tests/tic_tac_toe.tuzo":144:9
+    %v544 = field.address %v543, 6 origin "tests/tic_tac_toe.tuzo":144:9
+    %v545 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":144:21
+    %v546 = int.convert %v545 to %t2 origin "tests/tic_tac_toe.tuzo":144:9
+    store %v544, %v546 origin "tests/tic_tac_toe.tuzo":144:9
+    %v547 = load %v228 origin "tests/tic_tac_toe.tuzo":145:21
+    %v548 = field.address %v547, 7 origin "tests/tic_tac_toe.tuzo":145:21
+    %v549 = load %v548 origin "tests/tic_tac_toe.tuzo":145:21
+    call.block %v227(%v549) origin "tests/tic_tac_toe.tuzo":145:9
+    jump ^b52 origin "tests/tic_tac_toe.tuzo":142:5 synthetic
+  }
+  block ^b51 origin "tests/tic_tac_toe.tuzo":142:5 synthetic {
+    jump ^b52 origin "tests/tic_tac_toe.tuzo":142:5 synthetic
+  }
+  block ^b52 origin "tests/tic_tac_toe.tuzo":142:5 synthetic {
+    return origin "tests/tic_tac_toe.tuzo":104:64
+  }
+}
+
+function @f5 "T_TicTacToeEngine$IM_render$A_0" weak (%v550: %t29, %v551: %t22) -> %t0 origin "tests/tic_tac_toe.tuzo":149:1 debug_name "-[TicTacToeEngine render]" {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":149:16 {
+    %v552 = alloca %t29 origin "tests/tic_tac_toe.tuzo":149:1
+    %v553 = alloca %t8 origin "tests/tic_tac_toe.tuzo":157:10
+    %v554 = alloca %t8 origin "tests/tic_tac_toe.tuzo":159:14
+    %v555 = alloca %t3 origin "tests/tic_tac_toe.tuzo":160:13
+    %v556 = alloca %t2 origin "tests/tic_tac_toe.tuzo":163:17
+    store %v552, %v550 origin "tests/tic_tac_toe.tuzo":149:1
+    %v557 = global.address @g31 origin "tests/tic_tac_toe.tuzo":150:12
+    %v558 = call @f13(%v557) origin "tests/tic_tac_toe.tuzo":150:5
+    %v559 = global.address @g24 origin "tests/tic_tac_toe.tuzo":151:12
+    %v560 = call @f13(%v559) origin "tests/tic_tac_toe.tuzo":151:5
+    %v561 = global.address @g32 origin "tests/tic_tac_toe.tuzo":152:12
+    %v562 = call @f13(%v561) origin "tests/tic_tac_toe.tuzo":152:5
+    %v563 = global.address @g24 origin "tests/tic_tac_toe.tuzo":153:12
+    %v564 = call @f13(%v563) origin "tests/tic_tac_toe.tuzo":153:5
+    %v565 = global.address @g33 origin "tests/tic_tac_toe.tuzo":154:12
+    %v566 = call @f13(%v565) origin "tests/tic_tac_toe.tuzo":154:5
+    %v567 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":157:18
+    store %v553, %v567 origin "tests/tic_tac_toe.tuzo":157:18
+    jump ^b1 origin "tests/tic_tac_toe.tuzo":157:5
+  }
+  block ^b1 origin "tests/tic_tac_toe.tuzo":157:5 synthetic {
+    %v568 = load %v553 origin "tests/tic_tac_toe.tuzo":157:21
+    %v569 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":157:25
+    %v570 = cmp.slt %v568, %v569 : %t8 origin "tests/tic_tac_toe.tuzo":157:21
+    branch %v570, ^b2, ^b4 origin "tests/tic_tac_toe.tuzo":157:5
+  }
+  block ^b2 origin "tests/tic_tac_toe.tuzo":157:5 synthetic {
+    %v571 = global.address @g34 origin "tests/tic_tac_toe.tuzo":158:16
+    %v572 = call @f13(%v571) origin "tests/tic_tac_toe.tuzo":158:9
+    %v573 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":159:22
+    store %v554, %v573 origin "tests/tic_tac_toe.tuzo":159:22
+    jump ^b5 origin "tests/tic_tac_toe.tuzo":159:9
+  }
+  block ^b3 origin "tests/tic_tac_toe.tuzo":157:5 synthetic {
+    %v574 = load %v553 origin "tests/tic_tac_toe.tuzo":157:28
+    %v575 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":157:28
+    %v576 = add %v574, %v575 : %t8 origin "tests/tic_tac_toe.tuzo":157:28
+    store %v553, %v576 origin "tests/tic_tac_toe.tuzo":157:28
+    jump ^b1 origin "tests/tic_tac_toe.tuzo":157:5
+  }
+  block ^b4 origin "tests/tic_tac_toe.tuzo":157:5 synthetic {
+    %v577 = global.address @g41 origin "tests/tic_tac_toe.tuzo":177:12
+    %v578 = call @f13(%v577) origin "tests/tic_tac_toe.tuzo":177:5
+    %v579 = load %v552 origin "tests/tic_tac_toe.tuzo":178:10
+    %v580 = field.address %v579, 6 origin "tests/tic_tac_toe.tuzo":178:10
+    %v581 = load %v580 origin "tests/tic_tac_toe.tuzo":178:10
+    %v582 = cmp.eq %v581, false origin "tests/tic_tac_toe.tuzo":178:9
+    branch %v582, ^b26, ^b27 origin "tests/tic_tac_toe.tuzo":178:9
+  }
+  block ^b5 origin "tests/tic_tac_toe.tuzo":159:9 synthetic {
+    %v583 = load %v554 origin "tests/tic_tac_toe.tuzo":159:25
+    %v584 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":159:29
+    %v585 = cmp.slt %v583, %v584 : %t8 origin "tests/tic_tac_toe.tuzo":159:25
+    branch %v585, ^b6, ^b8 origin "tests/tic_tac_toe.tuzo":159:9
+  }
+  block ^b6 origin "tests/tic_tac_toe.tuzo":159:9 synthetic {
+    %v586 = load %v552 origin "tests/tic_tac_toe.tuzo":160:25
+    %v587 = field.address %v586, 2 origin "tests/tic_tac_toe.tuzo":160:25
+    %v588 = array.decay %v587 origin "tests/tic_tac_toe.tuzo":160:25
+    %v589 = load %v553 origin "tests/tic_tac_toe.tuzo":160:32
+    %v590 = int.const %t8, 3 origin "tests/tic_tac_toe.tuzo":160:36
+    %v591 = mul %v589, %v590 : %t8 origin "tests/tic_tac_toe.tuzo":160:32
+    %v592 = load %v554 origin "tests/tic_tac_toe.tuzo":160:40
+    %v593 = add %v591, %v592 : %t8 origin "tests/tic_tac_toe.tuzo":160:32
+    %v594 = int.convert %v593 to %t1 origin "tests/tic_tac_toe.tuzo":160:25
+    %v595 = ptr.offset %v588, %v594 origin "tests/tic_tac_toe.tuzo":160:25
+    %v596 = load %v595 origin "tests/tic_tac_toe.tuzo":160:25
+    store %v555, %v596 origin "tests/tic_tac_toe.tuzo":160:25
+    %v597 = load %v553 origin "tests/tic_tac_toe.tuzo":163:17
+    %v598 = load %v552 origin "tests/tic_tac_toe.tuzo":163:22
+    %v599 = field.address %v598, 4 origin "tests/tic_tac_toe.tuzo":163:22
+    %v600 = load %v599 origin "tests/tic_tac_toe.tuzo":163:22
+    %v601 = cmp.eq %v597, %v600 : %t8 origin "tests/tic_tac_toe.tuzo":163:17
+    store %v556, %v601 origin "tests/tic_tac_toe.tuzo":163:17
+    branch %v601, ^b9, ^b10 origin "tests/tic_tac_toe.tuzo":163:17
+  }
+  block ^b7 origin "tests/tic_tac_toe.tuzo":159:9 synthetic {
+    %v602 = load %v554 origin "tests/tic_tac_toe.tuzo":159:32
+    %v603 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":159:32
+    %v604 = add %v602, %v603 : %t8 origin "tests/tic_tac_toe.tuzo":159:32
+    store %v554, %v604 origin "tests/tic_tac_toe.tuzo":159:32
+    jump ^b5 origin "tests/tic_tac_toe.tuzo":159:9
+  }
+  block ^b8 origin "tests/tic_tac_toe.tuzo":159:9 synthetic {
+    %v605 = global.address @g39 origin "tests/tic_tac_toe.tuzo":173:16
+    %v606 = call @f13(%v605) origin "tests/tic_tac_toe.tuzo":173:9
+    %v607 = load %v553 origin "tests/tic_tac_toe.tuzo":174:13
+    %v608 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":174:17
+    %v609 = cmp.slt %v607, %v608 : %t8 origin "tests/tic_tac_toe.tuzo":174:13
+    branch %v609, ^b23, ^b24 origin "tests/tic_tac_toe.tuzo":174:13
+  }
+  block ^b9 origin "tests/tic_tac_toe.tuzo":163:17 synthetic {
+    %v610 = load %v554 origin "tests/tic_tac_toe.tuzo":163:34
+    %v611 = load %v552 origin "tests/tic_tac_toe.tuzo":163:39
+    %v612 = field.address %v611, 3 origin "tests/tic_tac_toe.tuzo":163:39
+    %v613 = load %v612 origin "tests/tic_tac_toe.tuzo":163:39
+    %v614 = cmp.eq %v610, %v613 : %t8 origin "tests/tic_tac_toe.tuzo":163:34
+    store %v556, %v614 origin "tests/tic_tac_toe.tuzo":163:17
+    jump ^b10 origin "tests/tic_tac_toe.tuzo":163:17
+  }
+  block ^b10 origin "tests/tic_tac_toe.tuzo":163:17 synthetic {
+    %v615 = load %v556 origin "tests/tic_tac_toe.tuzo":163:17
+    branch %v615, ^b11, ^b12 origin "tests/tic_tac_toe.tuzo":163:17
+  }
+  block ^b11 origin "tests/tic_tac_toe.tuzo":163:13 synthetic {
+    %v616 = load %v555 origin "tests/tic_tac_toe.tuzo":164:21
+    %v617 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":164:29
+    %v618 = int.convert %v616 to %t8 origin "tests/tic_tac_toe.tuzo":164:21
+    %v619 = int.convert %v617 to %t8 origin "tests/tic_tac_toe.tuzo":164:21
+    %v620 = cmp.eq %v618, %v619 : %t8 origin "tests/tic_tac_toe.tuzo":164:21
+    branch %v620, ^b13, ^b14 origin "tests/tic_tac_toe.tuzo":164:21
+  }
+  block ^b12 origin "tests/tic_tac_toe.tuzo":163:13 synthetic {
+    %v621 = load %v555 origin "tests/tic_tac_toe.tuzo":167:21
+    %v622 = int.const %t3, 32 origin "tests/tic_tac_toe.tuzo":167:29
+    %v623 = int.convert %v621 to %t8 origin "tests/tic_tac_toe.tuzo":167:21
+    %v624 = int.convert %v622 to %t8 origin "tests/tic_tac_toe.tuzo":167:21
+    %v625 = cmp.eq %v623, %v624 : %t8 origin "tests/tic_tac_toe.tuzo":167:21
+    branch %v625, ^b16, ^b17 origin "tests/tic_tac_toe.tuzo":167:21
+  }
+  block ^b13 origin "tests/tic_tac_toe.tuzo":164:17 synthetic {
+    %v626 = global.address @g35 origin "tests/tic_tac_toe.tuzo":164:41
+    %v627 = int.const %t3, 95 origin "tests/tic_tac_toe.tuzo":164:49
+    %v628 = int.convert %v627 to %t8 origin "tests/tic_tac_toe.tuzo":164:49
+    %v629 = call @f13(%v626, %v628) origin "tests/tic_tac_toe.tuzo":164:34
+    jump ^b15 origin "tests/tic_tac_toe.tuzo":164:17 synthetic
+  }
+  block ^b14 origin "tests/tic_tac_toe.tuzo":164:17 synthetic {
+    %v630 = global.address @g35 origin "tests/tic_tac_toe.tuzo":165:29
+    %v631 = load %v555 origin "tests/tic_tac_toe.tuzo":165:37
+    %v632 = int.convert %v631 to %t8 origin "tests/tic_tac_toe.tuzo":165:37
+    %v633 = call @f13(%v630, %v632) origin "tests/tic_tac_toe.tuzo":165:22
+    jump ^b15 origin "tests/tic_tac_toe.tuzo":164:17 synthetic
+  }
+  block ^b15 origin "tests/tic_tac_toe.tuzo":164:17 synthetic {
+    jump ^b19 origin "tests/tic_tac_toe.tuzo":163:13 synthetic
+  }
+  block ^b16 origin "tests/tic_tac_toe.tuzo":167:17 synthetic {
+    %v634 = global.address @g36 origin "tests/tic_tac_toe.tuzo":167:41
+    %v635 = call @f13(%v634) origin "tests/tic_tac_toe.tuzo":167:34
+    jump ^b18 origin "tests/tic_tac_toe.tuzo":167:17 synthetic
+  }
+  block ^b17 origin "tests/tic_tac_toe.tuzo":167:17 synthetic {
+    %v636 = global.address @g37 origin "tests/tic_tac_toe.tuzo":168:29
+    %v637 = load %v555 origin "tests/tic_tac_toe.tuzo":168:37
+    %v638 = int.convert %v637 to %t8 origin "tests/tic_tac_toe.tuzo":168:37
+    %v639 = call @f13(%v636, %v638) origin "tests/tic_tac_toe.tuzo":168:22
+    jump ^b18 origin "tests/tic_tac_toe.tuzo":167:17 synthetic
+  }
+  block ^b18 origin "tests/tic_tac_toe.tuzo":167:17 synthetic {
+    jump ^b19 origin "tests/tic_tac_toe.tuzo":163:13 synthetic
+  }
+  block ^b19 origin "tests/tic_tac_toe.tuzo":163:13 synthetic {
+    %v640 = load %v554 origin "tests/tic_tac_toe.tuzo":171:17
+    %v641 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":171:21
+    %v642 = cmp.slt %v640, %v641 : %t8 origin "tests/tic_tac_toe.tuzo":171:17
+    branch %v642, ^b20, ^b21 origin "tests/tic_tac_toe.tuzo":171:17
+  }
+  block ^b20 origin "tests/tic_tac_toe.tuzo":171:13 synthetic {
+    %v643 = global.address @g38 origin "tests/tic_tac_toe.tuzo":171:31
+    %v644 = call @f13(%v643) origin "tests/tic_tac_toe.tuzo":171:24
+    jump ^b22 origin "tests/tic_tac_toe.tuzo":171:13 synthetic
+  }
+  block ^b21 origin "tests/tic_tac_toe.tuzo":171:13 synthetic {
+    jump ^b22 origin "tests/tic_tac_toe.tuzo":171:13 synthetic
+  }
+  block ^b22 origin "tests/tic_tac_toe.tuzo":171:13 synthetic {
+    jump ^b7 origin "tests/tic_tac_toe.tuzo":159:9
+  }
+  block ^b23 origin "tests/tic_tac_toe.tuzo":174:9 synthetic {
+    %v645 = global.address @g40 origin "tests/tic_tac_toe.tuzo":174:27
+    %v646 = call @f13(%v645) origin "tests/tic_tac_toe.tuzo":174:20
+    jump ^b25 origin "tests/tic_tac_toe.tuzo":174:9 synthetic
+  }
+  block ^b24 origin "tests/tic_tac_toe.tuzo":174:9 synthetic {
+    jump ^b25 origin "tests/tic_tac_toe.tuzo":174:9 synthetic
+  }
+  block ^b25 origin "tests/tic_tac_toe.tuzo":174:9 synthetic {
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":157:5
+  }
+  block ^b26 origin "tests/tic_tac_toe.tuzo":178:5 synthetic {
+    %v647 = global.address @g42 origin "tests/tic_tac_toe.tuzo":179:16
+    %v648 = load %v552 origin "tests/tic_tac_toe.tuzo":179:81
+    %v649 = field.address %v648, 5 origin "tests/tic_tac_toe.tuzo":179:81
+    %v650 = load %v649 origin "tests/tic_tac_toe.tuzo":179:81
+    %v651 = int.convert %v650 to %t8 origin "tests/tic_tac_toe.tuzo":179:81
+    %v652 = call @f13(%v647, %v651) origin "tests/tic_tac_toe.tuzo":179:9
+    jump ^b31 origin "tests/tic_tac_toe.tuzo":178:5 synthetic
+  }
+  block ^b27 origin "tests/tic_tac_toe.tuzo":178:5 synthetic {
+    %v653 = load %v552 origin "tests/tic_tac_toe.tuzo":181:13
+    %v654 = field.address %v653, 7 origin "tests/tic_tac_toe.tuzo":181:13
+    %v655 = load %v654 origin "tests/tic_tac_toe.tuzo":181:13
+    %v656 = int.const %t3, 68 origin "tests/tic_tac_toe.tuzo":181:24
+    %v657 = int.convert %v655 to %t8 origin "tests/tic_tac_toe.tuzo":181:13
+    %v658 = int.convert %v656 to %t8 origin "tests/tic_tac_toe.tuzo":181:13
+    %v659 = cmp.eq %v657, %v658 : %t8 origin "tests/tic_tac_toe.tuzo":181:13
+    branch %v659, ^b28, ^b29 origin "tests/tic_tac_toe.tuzo":181:13
+  }
+  block ^b28 origin "tests/tic_tac_toe.tuzo":181:9 synthetic {
+    %v660 = global.address @g43 origin "tests/tic_tac_toe.tuzo":182:20
+    %v661 = call @f13(%v660) origin "tests/tic_tac_toe.tuzo":182:13
+    jump ^b30 origin "tests/tic_tac_toe.tuzo":181:9 synthetic
+  }
+  block ^b29 origin "tests/tic_tac_toe.tuzo":181:9 synthetic {
+    %v662 = global.address @g44 origin "tests/tic_tac_toe.tuzo":184:20
+    %v663 = load %v552 origin "tests/tic_tac_toe.tuzo":184:100
+    %v664 = field.address %v663, 7 origin "tests/tic_tac_toe.tuzo":184:100
+    %v665 = load %v664 origin "tests/tic_tac_toe.tuzo":184:100
+    %v666 = int.convert %v665 to %t8 origin "tests/tic_tac_toe.tuzo":184:100
+    %v667 = call @f13(%v662, %v666) origin "tests/tic_tac_toe.tuzo":184:13
+    jump ^b30 origin "tests/tic_tac_toe.tuzo":181:9 synthetic
+  }
+  block ^b30 origin "tests/tic_tac_toe.tuzo":181:9 synthetic {
+    jump ^b31 origin "tests/tic_tac_toe.tuzo":178:5 synthetic
+  }
+  block ^b31 origin "tests/tic_tac_toe.tuzo":178:5 synthetic {
+    %v668 = global.address @g45 origin "tests/tic_tac_toe.tuzo":187:12
+    %v669 = load %v552 origin "tests/tic_tac_toe.tuzo":187:40
+    %v670 = field.address %v669, 8 origin "tests/tic_tac_toe.tuzo":187:40
+    %v671 = array.decay %v670 origin "tests/tic_tac_toe.tuzo":187:40
+    %v672 = call @f13(%v668, %v671) origin "tests/tic_tac_toe.tuzo":187:5
+    %v673 = global.address @g24 origin "tests/tic_tac_toe.tuzo":188:12
+    %v674 = call @f13(%v673) origin "tests/tic_tac_toe.tuzo":188:5
+    return origin "tests/tic_tac_toe.tuzo":149:16
+  }
+}
+
+function @f6 "disableRawMode" internal () -> %t0 origin "tests/tic_tac_toe.tuzo":16:1 {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":16:30 {
+    %v675 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":17:15
+    %v676 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":17:29
+    %v677 = global.address @g0 origin "tests/tic_tac_toe.tuzo":17:41
+    %v678 = call @f12(%v675, %v676, %v677) origin "tests/tic_tac_toe.tuzo":17:5
+    %v679 = global.address @g1 origin "tests/tic_tac_toe.tuzo":18:12
+    %v680 = call @f13(%v679) origin "tests/tic_tac_toe.tuzo":18:5
+    %v681 = global.address @g2 origin "tests/tic_tac_toe.tuzo":19:12
+    %v682 = load %v681 origin "tests/tic_tac_toe.tuzo":19:12
+    %v683 = call @f14(%v682) origin "tests/tic_tac_toe.tuzo":19:5
+    return origin "tests/tic_tac_toe.tuzo":16:30 synthetic
+  }
+}
+
+function @f7 "enableRawMode" internal () -> %t0 origin "tests/tic_tac_toe.tuzo":22:1 {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":22:29 {
+    %v684 = alloca %t36 origin "tests/tic_tac_toe.tuzo":26:5
+    %v685 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":23:15
+    %v686 = global.address @g0 origin "tests/tic_tac_toe.tuzo":23:30
+    %v687 = call @f15(%v685, %v686) origin "tests/tic_tac_toe.tuzo":23:5
+    %v688 = fn.address @f6 origin "tests/tic_tac_toe.tuzo":24:12
+    %v689 = call @f16(%v688) origin "tests/tic_tac_toe.tuzo":24:5
+    %v690 = global.address @g0 origin "tests/tic_tac_toe.tuzo":26:26
+    %v691 = load %v690 origin "tests/tic_tac_toe.tuzo":26:26
+    store %v684, %v691 origin "tests/tic_tac_toe.tuzo":26:26
+    %v692 = field.address %v684, 3 origin "tests/tic_tac_toe.tuzo":27:5
+    %v693 = load %v692 origin "tests/tic_tac_toe.tuzo":27:5
+    %v694 = int.const %t8, 8 origin "tests/tic_tac_toe.tuzo":27:22
+    %v695 = int.const %t8, 256 origin "tests/tic_tac_toe.tuzo":27:29
+    %v696 = or %v694, %v695 : %t8 origin "tests/tic_tac_toe.tuzo":27:22
+    %v697 = not %v696 : %t8 origin "tests/tic_tac_toe.tuzo":27:20
+    %v698 = int.convert %v697 to %t11 origin "tests/tic_tac_toe.tuzo":27:5
+    %v699 = and %v693, %v698 : %t11 origin "tests/tic_tac_toe.tuzo":27:5
+    store %v692, %v699 origin "tests/tic_tac_toe.tuzo":27:5
+    %v700 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":28:15
+    %v701 = int.const %t8, 2 origin "tests/tic_tac_toe.tuzo":28:29
+    %v702 = call @f12(%v700, %v701, %v684) origin "tests/tic_tac_toe.tuzo":28:5
+    %v703 = global.address @g3 origin "tests/tic_tac_toe.tuzo":29:12
+    %v704 = call @f13(%v703) origin "tests/tic_tac_toe.tuzo":29:5
+    %v705 = global.address @g2 origin "tests/tic_tac_toe.tuzo":30:12
+    %v706 = load %v705 origin "tests/tic_tac_toe.tuzo":30:12
+    %v707 = call @f14(%v706) origin "tests/tic_tac_toe.tuzo":30:5
+    return origin "tests/tic_tac_toe.tuzo":22:29 synthetic
+  }
+}
+
+function @f8 "kbhit" internal () -> %t8 origin "tests/tic_tac_toe.tuzo":33:1 {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":33:20 {
+    %v708 = alloca %t52 origin "tests/tic_tac_toe.tuzo":34:5
+    %v709 = alloca %t57 origin "tests/tic_tac_toe.tuzo":35:5
+    %v710 = field.address %v708, 0 origin "tests/tic_tac_toe.tuzo":34:25
+    %v711 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":34:26
+    %v712 = int.convert %v711 to %t10 origin "tests/tic_tac_toe.tuzo":34:26
+    store %v710, %v712 origin "tests/tic_tac_toe.tuzo":34:25
+    %v713 = field.address %v708, 1 origin "tests/tic_tac_toe.tuzo":34:25
+    %v714 = int.const %t8, 100000 origin "tests/tic_tac_toe.tuzo":34:29
+    store %v713, %v714 origin "tests/tic_tac_toe.tuzo":34:25
+    %v715 = ptr.cast %v709 to %t40 origin "tests/tic_tac_toe.tuzo":36:5
+    %v716 = size.of %t57 to %t11 origin "tests/tic_tac_toe.tuzo":36:5
+    %v717 = int.convert 0 to %t17 origin "tests/tic_tac_toe.tuzo":36:5
+    call @f17(%v715, %v717, %v716, false) origin "tests/tic_tac_toe.tuzo":36:5
+    %v718 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":37:5
+    call @f18(%v718, %v709) origin "tests/tic_tac_toe.tuzo":37:5
+    %v719 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":38:19
+    %v720 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":38:34
+    %v721 = add %v719, %v720 : %t8 origin "tests/tic_tac_toe.tuzo":38:19
+    %v722 = null.ptr %t58 origin "tests/tic_tac_toe.tuzo":38:43
+    %v723 = null.ptr %t58 origin "tests/tic_tac_toe.tuzo":38:49
+    %v724 = call @f21(%v721, %v709, %v722, %v723, %v708) origin "tests/tic_tac_toe.tuzo":38:12
+    return %v724 origin "tests/tic_tac_toe.tuzo":38:5
+  }
+}
+
+function @f9 "main" () -> %t8 origin "tests/tic_tac_toe.tuzo":195:1 {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":195:12 {
+    %v725 = alloca %t29 origin "tests/tic_tac_toe.tuzo":201:9
+    %v726 = alloca %t31 origin "tests/tic_tac_toe.tuzo":201:35
+    %v727 = alloca %t8 origin "tests/tic_tac_toe.tuzo":204:9
+    %v728 = alloca %t8 origin "tests/tic_tac_toe.tuzo":205:9
+    %v729 = alloca %t32 origin "tests/tic_tac_toe.tuzo":207:9
+    %v730 = alloca %t73 origin "tests/tic_tac_toe.tuzo":207:42
+    %v731 = alloca %t2 origin "tests/tic_tac_toe.tuzo":217:17
+    %v732 = alloca %t3 origin "tests/tic_tac_toe.tuzo":221:17
+    %v733 = alloca %t2 origin "tests/tic_tac_toe.tuzo":223:25
+    %v734 = call @f22() origin "tests/tic_tac_toe.tuzo":196:5 synthetic
+    %v735 = null.ptr %t54 origin "tests/tic_tac_toe.tuzo":197:20
+    %v736 = call @f25(%v735) origin "tests/tic_tac_toe.tuzo":197:15
+    %v737 = int.convert %v736 to %t9 origin "tests/tic_tac_toe.tuzo":197:15
+    call @f24(%v737) origin "tests/tic_tac_toe.tuzo":197:9
+    call @f7() origin "tests/tic_tac_toe.tuzo":198:9
+    %v738 = global.address @g4 origin "tests/tic_tac_toe.tuzo":199:16
+    %v739 = call @f13(%v738) origin "tests/tic_tac_toe.tuzo":199:9
+    %v740 = global.address @g5 origin "tests/tic_tac_toe.tuzo":201:36
+    %v741 = global.address @g7 origin "tests/tic_tac_toe.tuzo":201:36
+    %v742 = load %v741 origin "tests/tic_tac_toe.tuzo":201:36
+    %v743 = call @f26(%v740, %v742) origin "tests/tic_tac_toe.tuzo":201:36
+    %v744 = ptr.cast %v743 to %t29 origin "tests/tic_tac_toe.tuzo":201:36
+    %v745 = null.ptr %t31 origin "tests/tic_tac_toe.tuzo":201:35
+    %v746 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":201:35
+    %v747 = cmp.eq %v744, %v746 origin "tests/tic_tac_toe.tuzo":201:35
+    branch %v747, ^b2, ^b1 origin "tests/tic_tac_toe.tuzo":201:35
+  }
+  block ^b1 origin "tests/tic_tac_toe.tuzo":201:35 synthetic {
+    %v748 = global.address @g9 origin "tests/tic_tac_toe.tuzo":201:35
+    %v749 = load %v748 origin "tests/tic_tac_toe.tuzo":201:35
+    %v750 = field.address %v744, 0 origin "tests/tic_tac_toe.tuzo":201:35
+    %v751 = load %v750 origin "tests/tic_tac_toe.tuzo":201:35
+    %v752 = field.address %v751, 3 origin "tests/tic_tac_toe.tuzo":201:35
+    %v753 = load %v752 origin "tests/tic_tac_toe.tuzo":201:35
+    %v754 = ptr.cast %v753 to %t68 origin "tests/tic_tac_toe.tuzo":201:35
+    %v755 = field.address %v754, 125 origin "tests/tic_tac_toe.tuzo":201:35
+    %v756 = load %v755 origin "tests/tic_tac_toe.tuzo":201:35
+    %v757 = ptr.cast %v756 to %t70 origin "tests/tic_tac_toe.tuzo":201:35
+    %v758 = call.indirect %v757(%v744, %v749) origin "tests/tic_tac_toe.tuzo":201:35
+    store %v726, %v758 origin "tests/tic_tac_toe.tuzo":201:35
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":201:35
+  }
+  block ^b2 origin "tests/tic_tac_toe.tuzo":201:35 synthetic {
+    store %v726, %v745 origin "tests/tic_tac_toe.tuzo":201:35
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":201:35
+  }
+  block ^b3 origin "tests/tic_tac_toe.tuzo":201:35 synthetic {
+    %v759 = load %v726 origin "tests/tic_tac_toe.tuzo":201:35
+    %v760 = ptr.cast %v759 to %t29 origin "tests/tic_tac_toe.tuzo":201:35
+    arc.acquire %v760 origin "tests/tic_tac_toe.tuzo":201:9 synthetic
+    arc.slot.init %v725, %v760 origin "tests/tic_tac_toe.tuzo":201:9 synthetic
+    %v761 = int.const %t8, 101 origin "tests/tic_tac_toe.tuzo":204:23
+    store %v727, %v761 origin "tests/tic_tac_toe.tuzo":204:23
+    %v762 = int.const %t8, 500 origin "tests/tic_tac_toe.tuzo":205:27
+    store %v728, %v762 origin "tests/tic_tac_toe.tuzo":205:27
+    %v763 = load %v727 origin "tests/tic_tac_toe.tuzo":207:42
+    %v764 = load %v728 origin "tests/tic_tac_toe.tuzo":207:42
+    %v765 = global.address @g13 origin "tests/tic_tac_toe.tuzo":207:42
+    %v766 = ptr.cast %v765 to %t18 origin "tests/tic_tac_toe.tuzo":207:42
+    %v767 = field.address %v730, 0 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v767, %v766 origin "tests/tic_tac_toe.tuzo":207:42
+    %v768 = field.address %v730, 1 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v768, 0 origin "tests/tic_tac_toe.tuzo":207:42
+    %v769 = field.address %v730, 2 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v769, 0 origin "tests/tic_tac_toe.tuzo":207:42
+    %v770 = fn.address @f27 origin "tests/tic_tac_toe.tuzo":207:42
+    %v771 = ptr.cast %v770 to %t18 origin "tests/tic_tac_toe.tuzo":207:42
+    %v772 = field.address %v730, 3 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v772, %v771 origin "tests/tic_tac_toe.tuzo":207:42
+    %v773 = global.address @g12 origin "tests/tic_tac_toe.tuzo":207:42
+    %v774 = ptr.cast %v773 to %t18 origin "tests/tic_tac_toe.tuzo":207:42
+    %v775 = field.address %v730, 4 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v775, %v774 origin "tests/tic_tac_toe.tuzo":207:42
+    %v776 = field.address %v730, 5 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v776, %v763 origin "tests/tic_tac_toe.tuzo":207:42
+    %v777 = field.address %v730, 6 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v777, %v764 origin "tests/tic_tac_toe.tuzo":207:42
+    %v778 = ptr.cast %v730 to %t32 origin "tests/tic_tac_toe.tuzo":207:42
+    store %v729, %v778 origin "tests/tic_tac_toe.tuzo":207:42
+    jump ^b4 origin "tests/tic_tac_toe.tuzo":217:9
+  }
+  block ^b4 origin "tests/tic_tac_toe.tuzo":217:9 synthetic {
+    %v779 = load %v725 origin "tests/tic_tac_toe.tuzo":217:18
+    %v780 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":217:17
+    %v781 = cmp.eq %v779, %v780 origin "tests/tic_tac_toe.tuzo":217:17
+    branch %v781, ^b29, ^b28 origin "tests/tic_tac_toe.tuzo":217:17
+  }
+  block ^b5 origin "tests/tic_tac_toe.tuzo":217:9 synthetic {
+    %v782 = load %v725 origin "tests/tic_tac_toe.tuzo":218:14
+    %v783 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":218:13
+    %v784 = cmp.eq %v782, %v783 origin "tests/tic_tac_toe.tuzo":218:13
+    branch %v784, ^b9, ^b8 origin "tests/tic_tac_toe.tuzo":218:13
+  }
+  block ^b6 origin "tests/tic_tac_toe.tuzo":217:9 synthetic {
+    unreachable origin "tests/tic_tac_toe.tuzo":217:9 synthetic
+  }
+  block ^b7 origin "tests/tic_tac_toe.tuzo":217:9 synthetic {
+    %v785 = load %v725 origin "tests/tic_tac_toe.tuzo":233:10
+    %v786 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":233:9
+    %v787 = cmp.eq %v785, %v786 origin "tests/tic_tac_toe.tuzo":233:9
+    branch %v787, ^b32, ^b31 origin "tests/tic_tac_toe.tuzo":233:9
+  }
+  block ^b8 origin "tests/tic_tac_toe.tuzo":218:13 synthetic {
+    %v788 = global.address @g15 origin "tests/tic_tac_toe.tuzo":218:13
+    %v789 = load %v788 origin "tests/tic_tac_toe.tuzo":218:13
+    %v790 = field.address %v782, 0 origin "tests/tic_tac_toe.tuzo":218:13
+    %v791 = load %v790 origin "tests/tic_tac_toe.tuzo":218:13
+    %v792 = field.address %v791, 3 origin "tests/tic_tac_toe.tuzo":218:13
+    %v793 = load %v792 origin "tests/tic_tac_toe.tuzo":218:13
+    %v794 = ptr.cast %v793 to %t68 origin "tests/tic_tac_toe.tuzo":218:13
+    %v795 = field.address %v794, 334 origin "tests/tic_tac_toe.tuzo":218:13
+    %v796 = load %v795 origin "tests/tic_tac_toe.tuzo":218:13
+    %v797 = ptr.cast %v796 to %t78 origin "tests/tic_tac_toe.tuzo":218:13
+    call.indirect %v797(%v782, %v789) origin "tests/tic_tac_toe.tuzo":218:13
+    jump ^b10 origin "tests/tic_tac_toe.tuzo":218:13
+  }
+  block ^b9 origin "tests/tic_tac_toe.tuzo":218:13 synthetic {
+    jump ^b10 origin "tests/tic_tac_toe.tuzo":218:13
+  }
+  block ^b10 origin "tests/tic_tac_toe.tuzo":218:13 synthetic {
+    %v798 = call @f8() origin "tests/tic_tac_toe.tuzo":220:17
+    %v799 = int.convert %v798 to %t2 origin "tests/tic_tac_toe.tuzo":220:17
+    branch %v799, ^b11, ^b12 origin "tests/tic_tac_toe.tuzo":220:17
+  }
+  block ^b11 origin "tests/tic_tac_toe.tuzo":220:13 synthetic {
+    %v800 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":222:26
+    %v801 = ptr.cast %v732 to %t40 origin "tests/tic_tac_toe.tuzo":222:40
+    %v802 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":222:45
+    %v803 = int.convert %v802 to %t11 origin "tests/tic_tac_toe.tuzo":222:45
+    %v804 = call @f28(%v800, %v801, %v803) origin "tests/tic_tac_toe.tuzo":222:21
+    %v805 = int.const %t8, 1 origin "tests/tic_tac_toe.tuzo":222:51
+    %v806 = int.convert %v805 to %t10 origin "tests/tic_tac_toe.tuzo":222:21
+    %v807 = cmp.eq %v804, %v806 : %t10 origin "tests/tic_tac_toe.tuzo":222:21
+    branch %v807, ^b13, ^b14 origin "tests/tic_tac_toe.tuzo":222:21
+  }
+  block ^b12 origin "tests/tic_tac_toe.tuzo":220:13 synthetic {
+    jump ^b24 origin "tests/tic_tac_toe.tuzo":220:13 synthetic
+  }
+  block ^b13 origin "tests/tic_tac_toe.tuzo":222:17 synthetic {
+    %v808 = load %v732 origin "tests/tic_tac_toe.tuzo":223:25
+    %v809 = int.const %t3, 113 origin "tests/tic_tac_toe.tuzo":223:31
+    %v810 = int.convert %v808 to %t8 origin "tests/tic_tac_toe.tuzo":223:25
+    %v811 = int.convert %v809 to %t8 origin "tests/tic_tac_toe.tuzo":223:25
+    %v812 = cmp.eq %v810, %v811 : %t8 origin "tests/tic_tac_toe.tuzo":223:25
+    store %v733, %v812 origin "tests/tic_tac_toe.tuzo":223:25
+    branch %v812, ^b16, ^b15 origin "tests/tic_tac_toe.tuzo":223:25
+  }
+  block ^b14 origin "tests/tic_tac_toe.tuzo":222:17 synthetic {
+    jump ^b23 origin "tests/tic_tac_toe.tuzo":222:17 synthetic
+  }
+  block ^b15 origin "tests/tic_tac_toe.tuzo":223:25 synthetic {
+    %v813 = load %v732 origin "tests/tic_tac_toe.tuzo":223:38
+    %v814 = int.const %t3, 81 origin "tests/tic_tac_toe.tuzo":223:44
+    %v815 = int.convert %v813 to %t8 origin "tests/tic_tac_toe.tuzo":223:38
+    %v816 = int.convert %v814 to %t8 origin "tests/tic_tac_toe.tuzo":223:38
+    %v817 = cmp.eq %v815, %v816 : %t8 origin "tests/tic_tac_toe.tuzo":223:38
+    store %v733, %v817 origin "tests/tic_tac_toe.tuzo":223:25
+    jump ^b16 origin "tests/tic_tac_toe.tuzo":223:25
+  }
+  block ^b16 origin "tests/tic_tac_toe.tuzo":223:25 synthetic {
+    %v818 = load %v733 origin "tests/tic_tac_toe.tuzo":223:25
+    branch %v818, ^b17, ^b18 origin "tests/tic_tac_toe.tuzo":223:25
+  }
+  block ^b17 origin "tests/tic_tac_toe.tuzo":223:21 synthetic {
+    jump ^b7 origin "tests/tic_tac_toe.tuzo":223:49
+  }
+  block ^b18 origin "tests/tic_tac_toe.tuzo":223:21 synthetic {
+    jump ^b19 origin "tests/tic_tac_toe.tuzo":223:21 synthetic
+  }
+  block ^b19 origin "tests/tic_tac_toe.tuzo":223:21 synthetic {
+    %v819 = load %v725 origin "tests/tic_tac_toe.tuzo":224:22
+    %v820 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":224:21
+    %v821 = cmp.eq %v819, %v820 origin "tests/tic_tac_toe.tuzo":224:21
+    branch %v821, ^b21, ^b20 origin "tests/tic_tac_toe.tuzo":224:21
+  }
+  block ^b20 origin "tests/tic_tac_toe.tuzo":224:21 synthetic {
+    %v822 = global.address @g17 origin "tests/tic_tac_toe.tuzo":224:21
+    %v823 = load %v822 origin "tests/tic_tac_toe.tuzo":224:21
+    %v824 = load %v732 origin "tests/tic_tac_toe.tuzo":224:42
+    %v825 = field.address %v819, 0 origin "tests/tic_tac_toe.tuzo":224:21
+    %v826 = load %v825 origin "tests/tic_tac_toe.tuzo":224:21
+    %v827 = field.address %v826, 3 origin "tests/tic_tac_toe.tuzo":224:21
+    %v828 = load %v827 origin "tests/tic_tac_toe.tuzo":224:21
+    %v829 = ptr.cast %v828 to %t68 origin "tests/tic_tac_toe.tuzo":224:21
+    %v830 = field.address %v829, 333 origin "tests/tic_tac_toe.tuzo":224:21
+    %v831 = load %v830 origin "tests/tic_tac_toe.tuzo":224:21
+    %v832 = ptr.cast %v831 to %t80 origin "tests/tic_tac_toe.tuzo":224:21
+    call.indirect %v832(%v819, %v823, %v824) origin "tests/tic_tac_toe.tuzo":224:21
+    jump ^b22 origin "tests/tic_tac_toe.tuzo":224:21
+  }
+  block ^b21 origin "tests/tic_tac_toe.tuzo":224:21 synthetic {
+    jump ^b22 origin "tests/tic_tac_toe.tuzo":224:21
+  }
+  block ^b22 origin "tests/tic_tac_toe.tuzo":224:21 synthetic {
+    jump ^b23 origin "tests/tic_tac_toe.tuzo":222:17 synthetic
+  }
+  block ^b23 origin "tests/tic_tac_toe.tuzo":222:17 synthetic {
+    jump ^b24 origin "tests/tic_tac_toe.tuzo":220:13 synthetic
+  }
+  block ^b24 origin "tests/tic_tac_toe.tuzo":220:13 synthetic {
+    %v833 = load %v725 origin "tests/tic_tac_toe.tuzo":229:14
+    %v834 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":229:13
+    %v835 = cmp.eq %v833, %v834 origin "tests/tic_tac_toe.tuzo":229:13
+    branch %v835, ^b26, ^b25 origin "tests/tic_tac_toe.tuzo":229:13
+  }
+  block ^b25 origin "tests/tic_tac_toe.tuzo":229:13 synthetic {
+    %v836 = global.address @g19 origin "tests/tic_tac_toe.tuzo":229:13
+    %v837 = load %v836 origin "tests/tic_tac_toe.tuzo":229:13
+    %v838 = load %v729 origin "tests/tic_tac_toe.tuzo":229:48
+    %v839 = field.address %v833, 0 origin "tests/tic_tac_toe.tuzo":229:13
+    %v840 = load %v839 origin "tests/tic_tac_toe.tuzo":229:13
+    %v841 = field.address %v840, 3 origin "tests/tic_tac_toe.tuzo":229:13
+    %v842 = load %v841 origin "tests/tic_tac_toe.tuzo":229:13
+    %v843 = ptr.cast %v842 to %t68 origin "tests/tic_tac_toe.tuzo":229:13
+    %v844 = field.address %v843, 335 origin "tests/tic_tac_toe.tuzo":229:13
+    %v845 = load %v844 origin "tests/tic_tac_toe.tuzo":229:13
+    %v846 = ptr.cast %v845 to %t81 origin "tests/tic_tac_toe.tuzo":229:13
+    call.indirect %v846(%v833, %v837, %v838) origin "tests/tic_tac_toe.tuzo":229:13
+    jump ^b27 origin "tests/tic_tac_toe.tuzo":229:13
+  }
+  block ^b26 origin "tests/tic_tac_toe.tuzo":229:13 synthetic {
+    jump ^b27 origin "tests/tic_tac_toe.tuzo":229:13
+  }
+  block ^b27 origin "tests/tic_tac_toe.tuzo":229:13 synthetic {
+    jump ^b4 origin "tests/tic_tac_toe.tuzo":217:9
+  }
+  block ^b28 origin "tests/tic_tac_toe.tuzo":217:17 synthetic {
+    %v847 = global.address @g21 origin "tests/tic_tac_toe.tuzo":217:17
+    %v848 = load %v847 origin "tests/tic_tac_toe.tuzo":217:17
+    %v849 = field.address %v779, 0 origin "tests/tic_tac_toe.tuzo":217:17
+    %v850 = load %v849 origin "tests/tic_tac_toe.tuzo":217:17
+    %v851 = field.address %v850, 3 origin "tests/tic_tac_toe.tuzo":217:17
+    %v852 = load %v851 origin "tests/tic_tac_toe.tuzo":217:17
+    %v853 = ptr.cast %v852 to %t68 origin "tests/tic_tac_toe.tuzo":217:17
+    %v854 = field.address %v853, 332 origin "tests/tic_tac_toe.tuzo":217:17
+    %v855 = load %v854 origin "tests/tic_tac_toe.tuzo":217:17
+    %v856 = ptr.cast %v855 to %t82 origin "tests/tic_tac_toe.tuzo":217:17
+    %v857 = call.indirect %v856(%v779, %v848) origin "tests/tic_tac_toe.tuzo":217:17
+    store %v731, %v857 origin "tests/tic_tac_toe.tuzo":217:17
+    jump ^b30 origin "tests/tic_tac_toe.tuzo":217:17
+  }
+  block ^b29 origin "tests/tic_tac_toe.tuzo":217:17 synthetic {
+    store %v731, false origin "tests/tic_tac_toe.tuzo":217:17
+    jump ^b30 origin "tests/tic_tac_toe.tuzo":217:17
+  }
+  block ^b30 origin "tests/tic_tac_toe.tuzo":217:17 synthetic {
+    %v858 = load %v731 origin "tests/tic_tac_toe.tuzo":217:17
+    %v859 = cmp.eq %v858, false origin "tests/tic_tac_toe.tuzo":217:16
+    branch %v859, ^b5, ^b7 origin "tests/tic_tac_toe.tuzo":217:9
+  }
+  block ^b31 origin "tests/tic_tac_toe.tuzo":233:9 synthetic {
+    %v860 = global.address @g15 origin "tests/tic_tac_toe.tuzo":233:9
+    %v861 = load %v860 origin "tests/tic_tac_toe.tuzo":233:9
+    %v862 = field.address %v785, 0 origin "tests/tic_tac_toe.tuzo":233:9
+    %v863 = load %v862 origin "tests/tic_tac_toe.tuzo":233:9
+    %v864 = field.address %v863, 3 origin "tests/tic_tac_toe.tuzo":233:9
+    %v865 = load %v864 origin "tests/tic_tac_toe.tuzo":233:9
+    %v866 = ptr.cast %v865 to %t68 origin "tests/tic_tac_toe.tuzo":233:9
+    %v867 = field.address %v866, 334 origin "tests/tic_tac_toe.tuzo":233:9
+    %v868 = load %v867 origin "tests/tic_tac_toe.tuzo":233:9
+    %v869 = ptr.cast %v868 to %t78 origin "tests/tic_tac_toe.tuzo":233:9
+    call.indirect %v869(%v785, %v861) origin "tests/tic_tac_toe.tuzo":233:9
+    jump ^b33 origin "tests/tic_tac_toe.tuzo":233:9
+  }
+  block ^b32 origin "tests/tic_tac_toe.tuzo":233:9 synthetic {
+    jump ^b33 origin "tests/tic_tac_toe.tuzo":233:9
+  }
+  block ^b33 origin "tests/tic_tac_toe.tuzo":233:9 synthetic {
+    call @f6() origin "tests/tic_tac_toe.tuzo":235:9
+    %v870 = global.address @g22 origin "tests/tic_tac_toe.tuzo":237:16
+    %v871 = call @f13(%v870) origin "tests/tic_tac_toe.tuzo":237:9
+    %v872 = global.address @g23 origin "tests/tic_tac_toe.tuzo":238:16
+    %v873 = call @f13(%v872) origin "tests/tic_tac_toe.tuzo":238:9
+    %v874 = global.address @g24 origin "tests/tic_tac_toe.tuzo":239:16
+    %v875 = call @f13(%v874) origin "tests/tic_tac_toe.tuzo":239:9
+    %v876 = global.address @g25 origin "tests/tic_tac_toe.tuzo":240:16
+    %v877 = call @f13(%v876) origin "tests/tic_tac_toe.tuzo":240:9
+    %v878 = global.address @g24 origin "tests/tic_tac_toe.tuzo":241:16
+    %v879 = call @f13(%v878) origin "tests/tic_tac_toe.tuzo":241:9
+    %v880 = load %v725 origin "tests/tic_tac_toe.tuzo":243:13
+    %v881 = null.ptr %t29 origin "tests/tic_tac_toe.tuzo":243:13
+    %v882 = cmp.eq %v880, %v881 origin "tests/tic_tac_toe.tuzo":243:13
+    %v883 = cmp.eq %v882, false origin "tests/tic_tac_toe.tuzo":243:13
+    branch %v883, ^b34, ^b35 origin "tests/tic_tac_toe.tuzo":243:13
+  }
+  block ^b34 origin "tests/tic_tac_toe.tuzo":243:9 synthetic {
+    %v884 = load %v725 origin "tests/tic_tac_toe.tuzo":243:38
+    %v885 = ptr.cast %v884 to %t31 origin "tests/tic_tac_toe.tuzo":243:38
+    %v886 = null.ptr %t31 origin "tests/tic_tac_toe.tuzo":243:21
+    %v887 = cmp.eq %v885, %v886 origin "tests/tic_tac_toe.tuzo":243:21
+    branch %v887, ^b37, ^b36 origin "tests/tic_tac_toe.tuzo":243:21
+  }
+  block ^b35 origin "tests/tic_tac_toe.tuzo":243:9 synthetic {
+    jump ^b39 origin "tests/tic_tac_toe.tuzo":243:9 synthetic
+  }
+  block ^b36 origin "tests/tic_tac_toe.tuzo":243:21 synthetic {
+    %v888 = global.address @g27 origin "tests/tic_tac_toe.tuzo":243:21
+    %v889 = load %v888 origin "tests/tic_tac_toe.tuzo":243:21
+    %v890 = field.address %v885, 0 origin "tests/tic_tac_toe.tuzo":243:21
+    %v891 = load %v890 origin "tests/tic_tac_toe.tuzo":243:21
+    %v892 = field.address %v891, 3 origin "tests/tic_tac_toe.tuzo":243:21
+    %v893 = load %v892 origin "tests/tic_tac_toe.tuzo":243:21
+    %v894 = ptr.cast %v893 to %t68 origin "tests/tic_tac_toe.tuzo":243:21
+    %v895 = field.address %v894, 232 origin "tests/tic_tac_toe.tuzo":243:21
+    %v896 = load %v895 origin "tests/tic_tac_toe.tuzo":243:21
+    %v897 = ptr.cast %v896 to %t83 origin "tests/tic_tac_toe.tuzo":243:21
+    call.indirect %v897(%v885, %v889) origin "tests/tic_tac_toe.tuzo":243:21
+    jump ^b38 origin "tests/tic_tac_toe.tuzo":243:21
+  }
+  block ^b37 origin "tests/tic_tac_toe.tuzo":243:21 synthetic {
+    jump ^b38 origin "tests/tic_tac_toe.tuzo":243:21
+  }
+  block ^b38 origin "tests/tic_tac_toe.tuzo":243:21 synthetic {
+    jump ^b39 origin "tests/tic_tac_toe.tuzo":243:9 synthetic
+  }
+  block ^b39 origin "tests/tic_tac_toe.tuzo":243:9 synthetic {
+    arc.slot.drop %v725 origin "tests/tic_tac_toe.tuzo":196:22 synthetic
+    call @f23(%v734) origin "tests/tic_tac_toe.tuzo":196:5 synthetic
+    %v898 = int.const %t8, 0 origin "tests/tic_tac_toe.tuzo":245:12
+    return %v898 origin "tests/tic_tac_toe.tuzo":245:5
+  }
+}
+
+function @f18 "__tuzo_header_inline.__darwin_fd_set" internal (%v899: %t8, %v900: %t58) -> %t0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":89:1 {
+  block ^b0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":91:1 {
+    %v901 = ptr.cast %v900 to %t40 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:33
+    %v902 = call @f19(%v899, %v901) origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:6
+    %v903 = int.convert %v902 to %t2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:6
+    branch %v903, ^b1, ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:6
+  }
+  block ^b1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic {
+    %v904 = field.address %v900, 0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v905 = array.decay %v904 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v906 = int.convert %v899 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:17
+    %v907 = size.of %t8 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v908 = int.const %t8, 8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v909 = int.convert %v908 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v910 = mul %v907, %v909 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:38
+    %v911 = udiv %v906, %v910 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:17
+    %v912 = int.convert %v911 to %t1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v913 = ptr.offset %v905, %v912 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v914 = load %v913 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    %v915 = int.const %t8, 1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:88
+    %v916 = int.convert %v915 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:73
+    %v917 = int.convert %v899 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:95
+    %v918 = size.of %t8 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v919 = int.const %t8, 8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v920 = int.convert %v919 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v921 = mul %v918, %v920 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:116
+    %v922 = urem %v917, %v921 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:95
+    %v923 = shl %v916, %v922 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:72
+    %v924 = int.convert %v923 to %t8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:60
+    %v925 = or %v914, %v924 : %t8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    store %v913, %v925 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":93:4
+    jump ^b3 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic
+  }
+  block ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic {
+    jump ^b3 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic
+  }
+  block ^b3 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":92:2 synthetic {
+    return origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":91:1 synthetic
+  }
+}
+
+function @f19 "__tuzo_header_inline.__darwin_check_fd_set" internal (%v926: %t8, %v927: %t40) -> %t8 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":57:1 {
+  block ^b0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":59:1 {
+    %v928 = fn.address @f20 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:17
+    %v929 = ptr.int.cast %v928 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+    %v930 = int.const %t8, 0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:64
+    %v931 = int.convert %v930 to %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:52
+    %v932 = cmp.eq %v929, %v931 : %t11 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+    %v933 = cmp.eq %v932, false origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+    branch %v933, ^b1, ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:6
+  }
+  block ^b1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:2 synthetic {
+    %v934 = int.const %t8, 0 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":68:49
+    %v935 = call @f20(%v926, %v927, %v934) origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":68:10
+    return %v935 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":68:3
+  }
+  block ^b2 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":64:2 synthetic {
+    %v936 = int.const %t8, 1 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":71:10
+    return %v936 origin "/Library/Developer/CommandLineTools/SDKs/MacOSX27.sdk/usr/include/sys/_types/_fd_def.h":71:3
+  }
+}
+
+function @f27 "__tuzo_block_invoke_0" internal (%v937: %t18, %v938: %t3) -> %t0 origin "tests/tic_tac_toe.tuzo":207:42 {
+  block ^b0 origin "tests/tic_tac_toe.tuzo":207:42 {
+    %v939 = int.const %t8, 68 origin "tests/tic_tac_toe.tuzo":209:32
+    %v940 = int.convert %v938 to %t8 origin "tests/tic_tac_toe.tuzo":209:17
+    %v941 = cmp.eq %v940, %v939 : %t8 origin "tests/tic_tac_toe.tuzo":209:17
+    branch %v941, ^b1, ^b2 origin "tests/tic_tac_toe.tuzo":209:17
+  }
+  block ^b1 origin "tests/tic_tac_toe.tuzo":209:13 synthetic {
+    %v942 = global.address @g10 origin "tests/tic_tac_toe.tuzo":210:24
+    %v943 = ptr.offset %v937, 32 origin "tests/tic_tac_toe.tuzo":210:108
+    %v944 = ptr.cast %v943 to %t55 origin "tests/tic_tac_toe.tuzo":210:108
+    %v945 = load %v944 origin "tests/tic_tac_toe.tuzo":210:108
+    %v946 = call @f13(%v942, %v945) origin "tests/tic_tac_toe.tuzo":210:17
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":209:13 synthetic
+  }
+  block ^b2 origin "tests/tic_tac_toe.tuzo":209:13 synthetic {
+    %v947 = global.address @g11 origin "tests/tic_tac_toe.tuzo":212:24
+    %v948 = ptr.offset %v937, 32 origin "tests/tic_tac_toe.tuzo":212:115
+    %v949 = ptr.cast %v948 to %t55 origin "tests/tic_tac_toe.tuzo":212:115
+    %v950 = load %v949 origin "tests/tic_tac_toe.tuzo":212:115
+    %v951 = ptr.offset %v937, 36 origin "tests/tic_tac_toe.tuzo":212:124
+    %v952 = ptr.cast %v951 to %t55 origin "tests/tic_tac_toe.tuzo":212:124
+    %v953 = load %v952 origin "tests/tic_tac_toe.tuzo":212:124
+    %v954 = call @f13(%v947, %v950, %v953) origin "tests/tic_tac_toe.tuzo":212:17
+    jump ^b3 origin "tests/tic_tac_toe.tuzo":209:13 synthetic
+  }
+  block ^b3 origin "tests/tic_tac_toe.tuzo":209:13 synthetic {
+    return origin "tests/tic_tac_toe.tuzo":207:42 synthetic
+  }
+}

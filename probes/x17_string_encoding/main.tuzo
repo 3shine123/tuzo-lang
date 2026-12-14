@@ -11,7 +11,7 @@
 #import <Foundation/Foundation.htu>
 #include <stdio.h>
 
-static void dump(const char *label, NPData *d) {
+static void dump(const char *label, NPData d) {
     if (!d) { printf("%-10s nil\n", label); return; }
     printf("%-10s len=%2lu :", label, (unsigned long)[d length]);
     const unsigned char *b = [d bytes];
@@ -22,9 +22,9 @@ static void dump(const char *label, NPData *d) {
 
 int main(void) {
     /* U+0041 'A', U+00E9 'é', U+20AC '€' */
-    NPString *s = [NPString stringWithUTF8String:"A\xC3\xA9\xE2\x82\xAC"];
+    NPString s = [NPString stringWithUTF8String:"A\xC3\xA9\xE2\x82\xAC"];
     /* U+1F600 — UTF-16 需代理项对 */
-    NPString *astral = [NPString stringWithUTF8String:"\xF0\x9F\x98\x80"];
+    NPString astral = [NPString stringWithUTF8String:"\xF0\x9F\x98\x80"];
 
     dump("UTF8",    [s dataUsingEncoding:NPStringEncodingUTF8]);
     dump("ASCII",   [s dataUsingEncoding:NPStringEncodingASCII]);
@@ -48,8 +48,8 @@ int main(void) {
         [s canBeConvertedToEncoding:NPStringEncodingISOLatin1] ? 1 : 0,
         [s canBeConvertedToEncoding:NPStringEncodingUTF16] ? 1 : 0);
 
-    NPData *u16 = [s dataUsingEncoding:NPStringEncodingUTF16BigEndian];
-    NPString *back = [[NPString alloc] initWithData:u16 encoding:NPStringEncodingUTF16BigEndian];
+    NPData u16 = [s dataUsingEncoding:NPStringEncodingUTF16BigEndian];
+    NPString back = [[NPString alloc] initWithData:u16 encoding:NPStringEncodingUTF16BigEndian];
     // 比往返后的 **UTF-8 字节**，不比 `-length`：ObjC 的 length 是 UTF-16 码元
     // 数，NPString 的是 UTF-8 字节数 —— 那是 NPString 既有的 length 语义分歧
     // （独立问题），不该混进编码转换的闸门。

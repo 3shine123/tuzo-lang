@@ -14,10 +14,10 @@ static void thrower(void) {
 
 int main(void) {
     /* E1：活局部跨 @throw 存活 → catch 后作用域末释放 → freed */
-    Err *live = [[Err alloc] init];
+    Err live = [[Err alloc] init];
     @try {
         @throw [[Err alloc] init];
-    } @catch (Err *e) {
+    } @catch (Err e) {
         printf("caught\n");
     }
     (void)live;
@@ -26,7 +26,7 @@ int main(void) {
     for (int i = 0; i < 2; i++) {
         @try {
             @throw [[Err alloc] init];
-        } @catch (Err *e) {
+        } @catch (Err e) {
             printf("loop %d\n", i);
         }
     }

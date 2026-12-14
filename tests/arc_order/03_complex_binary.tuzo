@@ -5,9 +5,9 @@
 
 @interface AO03Holder : NPObject {
 @public
-    NPString *_s;
+    NPString _s;
 }
-- (NPString *)text;
+- (NPString)text;
 - (int)offset;
 @end
 
@@ -22,11 +22,11 @@
     NPLog(@"ao03 dealloc");
     [super dealloc];
 }
-- (NPString *)text { return _s; }
+- (NPString)text { return _s; }
 - (int)offset { return 2; }
 @end
 
 int main() {
-    AO03Holder *h = [[AO03Holder alloc] init];
+    AO03Holder h = [[AO03Holder alloc] init];
     return (int)[[h text] length] + [h offset] - 7;
 }

@@ -4,7 +4,7 @@
 int main() {
     @autoreleasepool {
         // 1. initWithUTF8String
-        NPMutableString *m = [NPMutableString stringWithUTF8String:"Hello"];
+        NPMutableString m = [NPMutableString stringWithUTF8String:"Hello"];
         printf("1 initial: %s\n", [m UTF8String]);
 
         // 2. appendUTF8String
@@ -12,12 +12,12 @@ int main() {
         printf("2 append: %s (len %zu)\n", [m UTF8String], [m length]);
 
         // 3. appendString
-        NPMutableString *suffix = [NPMutableString stringWithUTF8String:"! again"];
+        NPMutableString suffix = [NPMutableString stringWithUTF8String:"! again"];
         [m appendString:suffix];
         printf("3 appendString: %s\n", [m UTF8String]);
 
         // 4. insertString:atIndex:
-        NPMutableString *ins = [NPMutableString stringWithUTF8String:"BIG "];
+        NPMutableString ins = [NPMutableString stringWithUTF8String:"BIG "];
         [m insertString:ins atIndex:6];
         printf("4 insert: %s\n", [m UTF8String]);
 
@@ -26,7 +26,7 @@ int main() {
         printf("5 delete: %s\n", [m UTF8String]);
 
         // 6. replaceCharactersInRange:withString:
-        NPMutableString *rep = [NPMutableString stringWithUTF8String:"HELLO"];
+        NPMutableString rep = [NPMutableString stringWithUTF8String:"HELLO"];
         [m replaceCharactersInRange:(NPRange){0, 5} withString:rep];
         printf("6 replace: %s\n", [m UTF8String]);
 
@@ -40,11 +40,11 @@ int main() {
 
         // 9. mutable append then inherited substring
         [m appendUTF8String:"-done"];
-        NPString *sub = [m substringFromIndex:5];
+        NPString sub = [m substringFromIndex:5];
         printf("9 substring: %s\n", [sub UTF8String]);
 
         // 10. empty initial
-        NPMutableString *empty = [NPMutableString stringWithUTF8String:""];
+        NPMutableString empty = [NPMutableString stringWithUTF8String:""];
         [empty appendUTF8String:"filled"];
         printf("10 empty->: %s\n", [empty UTF8String]);
     }

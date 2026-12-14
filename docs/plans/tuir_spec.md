@@ -2,7 +2,7 @@
 
 <!-- status: core design decisions frozen; schema and complete semantic model remain open -->
 
-> 本文件记录已冻结的核心设计决议、已实现的实验切片以及仍在设计中的完整 schema。实验文本 reader 支持 `tuir 0.1` 至 `0.15`，printer 按 module 用到的能力选择版本。各切片的冻结契约见 §8，稳定交换格式仍待设计。
+> 本文件记录已冻结的核心设计决议、已实现的实验切片以及仍在设计中的完整 schema。实验文本 reader 支持 `tuir 0.1` 至 `0.35`，printer 按 module 用到的能力选择版本。各切片的冻结契约见 §8，稳定交换格式仍待设计。
 >
 > TUIR（Tuzo IR）是 Tuzo 前端语义与后端之间的 typed、可验证边界，不是 LLVM IR 包装，也不是生成 C 的字符串容器。它必须保留 Tuzo/Objective-C 风格语言的静态派发、类/协议元数据、Block 闭包、ARC 和异常语义，直到各语义被显式 lowering。
 
@@ -1071,6 +1071,8 @@ C1 新增/扩展以下指令（`%tN` 为操作数及结果的公共类型；`cmp
 - `size.of`/`align.of` 的操作数是类型引用，不是 value；C1 的 `%tSrc` 只开放 C 标量、机器标量与指针（`struct`/`union`/数组的布局属 C3），且不得为 `void`、函数类型、不完整类型或 VLA；`%tSize` 必须是 target `size_t` 的底层无符号整数类型。它们 target-aware 折叠为常量，不产生运行期调用。C 的 `sizeof`/`_Alignof` 操作数不求值（VLA 除外，C1 不支持 VLA）；builder 只能使用其类型，不得发射操作数副作用。
 - 现有 `load`/`store`/`call`/`call.block`/`call.indirect`/`fn.address`/`global.address`/`field.address`/`null.ptr`/`ptr.cast`/`ptr.offset`/`int.convert`（旧形式）保持原语义。C1 的类型迁移允许这些既有形式使用迁移后的 C 标量 pointee（例如 `ptr<c_int>` 的 `load`/`store`/`ptr.offset`、C 字符串的 `ptr<c_char>`）；这继承既有指针切片的能力，不新增 pointer diff、`void *` 算术、指针 ↔ 整数或新的指针关系比较。`ptr.offset` 的 element 仍不得是 `bool`、浮点或不完整类型。
 
+`tuir 0.32` 新增 `%v = checked.add|sub|mul[.volatile] %address, %lhs, %rhs`。两个输入独立保留整数或 `bool` 类型和符号性。通过目标指针的类型确定结果可表示范围，返回 `bool` 溢出标记，并始终把结果低位写入目标。`.volatile` 要求该写入为 volatile 访问。LLVM 后端实现这些指令。
+
 #### 8.10.6 转换语义
 
 | 转换 | 语义（target-aware 展开） |
@@ -1300,11 +1302,11 @@ LP64 Darwin 的冻结映射：
 
 - **布局建模**：主 TU 与头文件导入都允许函数指针字段：`int (*fn)(void)`、typedef 链（`alloc_func`）以及 `(void)` 空参数表（C 6.7.6.3p10：`(void)` 是“无参数”，绝不保留 `void` 形参）。字段类型仍须引用更早类型（§8.16 规则不变）。
 - **仅布局**：任何字段访问（读、写、取址、调用 `s.fn(...)`）在 builder 报 `function-pointer struct fields are layout-only: reading, writing or calling them is outside the TUIR slice`，不产出 `.tuir`。含函数指针字段的 struct 仍可局部声明并按字段读写其它标量，布局与 clang 一致。
-- **array-of-fnptr 边界**：`int (*fns[2])(void)` 这类声明在 AST 上把 `is_array` 与 `is_fn_ptr` 放在同一节点（`subtype` 是函数返回类型而非下一维）；builder 的 `field_type_id` 将其还原为 `array<N, func<...>>` 用于检测，struct 字段、局部对象、形参与头文件导入分别报具名错误（`arrays of function pointers are outside the TUIR struct slice` / `... TUIR slice` / `field ... is an array of function pointers`），不再静默退化成 `array<N, int>`。
+- **函数指针数组**：`int (*fns[2])(void)` 在 AST 上把 `is_array` 与 `is_fn_ptr` 放在同一节点，`subtype` 记录函数返回类型。LLVM 路径将固定长度的文件作用域和局部数组表示为 `array<N, func<...>>`，支持初始化、从初始化列表推导长度以及通过下标选取函数指针调用。变长函数指针数组、函数指针数组形参和主 TU 的函数指针数组结构体字段仍有显式诊断。
 - **头文件聚合**：`unmodelable_header_field` 不再以“函数指针”为由把聚合降级为 opaque；`struct __sFILE` 因此完整导入（20 字段，含 `_close`/`_read`/`_seek`/`_write`），`FILE *` 指向真实布局；`struct __sFILEX` 仍为 opaque（仅指针使用）。union、位域、柔性/符号长度数组、函数指针数组仍走 C2d identity-only 规则。
 - **验收**：
   - `fnptr_struct_fields_layout_matches_clang`：头文件 `struct Ctx { int id; alloc_func alloc; free_func free_fn; int (*noargs)(void); long tail; }`；O0/O2 与 clang C23 参照一致（exit/stdout/stderr）；`-emit-tuir` 中三个字段均为 `Type::Function`（`(void)` 形参为空）、按 TUIR 类型表计算的 `sizeof`/`offsetof(id|alloc|tail)` 与 clang `sizeof`/`offsetof` 逐一相等；roundtrip 与 verifier 通过；C 后端显式拒绝。
-  - `fnptr_struct_field_rejections_are_explicit`：字段读/写/调用、头文件函数指针数组字段、局部与形参的函数指针数组各自报具名错误且不产出 `.tuir`。
+  - `fnptr_struct_field_rejections_are_explicit` 与 `fnptr_array_rejections_are_explicit` 覆盖字段访问、数组字段、变长数组和形参的诊断。`fnptr_array_initializers_and_indirect_calls` 验证固定数组的 TUIR 表示与 `-O0`、`-O2` 下的执行行为。
   - C2d 更新：`c2d_external_objects_and_opaque_streams_match_clang_c` 断言 `__sFILE` 为真实 struct、`_close` 为 `Type::Function`、`__sFILEX` 仍为 opaque；`c2d_opaque_and_macro_rejections_are_explicit` 改用 `__sFILEX` 覆盖 opaque 路径，并加入函数指针字段访问的 layout-only 负例。
 
 ### 8.19 C3c 静态存储对象与初始化器契约（已实现）
@@ -1505,7 +1507,10 @@ LP64 Darwin 的冻结映射：
   - Schema 复用既有 `Function.linkage: Linkage` 及名称后的链接后缀 `function @fN "name" internal ...`。当前 printer 对 internal 定义选用 `0.10`。verifier 要求 internal 定义不得携带 external 信息。重名由现有 link-name 唯一性检查拒绝。internal 函数不进入跨 TU 符号表，TUIR→C 后端显式拒绝 internal 定义。
   - 文本兼容性（2026-11-19 修复）。`internal` 定义后缀早于 C5b 存在（`tuir 0.1` 的 Block thunk 已使用），因此 reader 在任何版本都接受该后缀，不再设 `0.10` 门槛；printer 仍对含 internal 定义的模块输出 `0.10`。旧 fixture 作为回归测试。
 
-- **C5c — `_Atomic` 标量 seq_cst 子集（2026-11-19 冻结，专项用例通过）**
+- **C5c — `_Atomic` 标量和 SDK 内存序（2026-12-11 扩展）**
+  - **内存序扩展。** 默认 LLVM 支持 SDK 加载、存储、交换、fetch、强/弱 CAS 和 `atomic_flag` 的常量及运行时内存序。`relaxed` 对应 LLVM `monotonic`，`consume` 和 `acquire` 对应 `acquire`，其余对应 `release`、`acq_rel`、`seq_cst`。常量加载拒绝 release/acq_rel，常量存储拒绝 consume/acquire/acq_rel，CAS 失败序拒绝 release/acq_rel。遵循 Clang 的缺陷修正解释，失败序可强于成功序。运行时参数求值一次并分派到静态有序指令，非法运行时值使用 relaxed 默认分支。直接语言原子访问仍为 seq_cst。
+  - **文本扩展。** `tuir 0.34` 增加 CAS 后缀 `order <success> <failure>` 和非 seq_cst 指针 add/sub。省略 CAS 后缀仍表示 seq_cst/seq_cst，旧文本保持可读。verifier 拒绝 release/acq_rel 失败序。指针 RMW 的初始读取和失败探测在非 seq_cst 下为 monotonic，成功 CAS 使用指定序。`tuir 0.33` 增加 `atomic.init.volatile`，初始化写使用普通 volatile 存储。原子字段地址沿用携带类型和源位置的字段地址操作。
+  - **当前边界。** 支持静态和自动 volatile 原子对象、SDK `atomic_flag` 的初始化及操作、带类型的原子字段地址和参数间接访问。两种 fence、lock-free 查询、原子聚合及浮点类型仍具名拒绝。下文保留首验的 seq_cst 操作模型和当时的范围记录，上述扩展覆盖其中对应限制。
   - Darwin arm64 上已验证 TUIR 0.11、LLVM lowering、真实 `<stdatomic.h>` 的默认与显式 API、调用点宏绑定及具名拒绝用例。独立 Clang C 对照在 `-O0` 和 `-O2` 下运行原子操作并得到相同结果，跨 TU 的四线程计数均为 400000。工作区和 multi-TU 回归通过。全量脚本唯一非预期失败是自动发现的未跟踪 `tests/stats.tuzo` 在无 stdin 时返回 1。
   - **目标和类型。** 首验为 Darwin arm64 LP64，LLVM 对其余目标具名拒绝。`Type::Atomic(TypeId)` 文本为 `atomic<%tN>`。T 限 `_Bool`、已建模 C 字符/整数、枚举底层整数、普通对象指针和 `void *`。本目标下大小和自然对齐等于 T。`_Bool` 的 SSA 值为 bool，存储为 i8（0/1）。支持自动局部和本 TU 静态存储期对象（含函数内 `static`），以及不触发读取的 `sizeof`/`_Alignof`。原子按值签名、数组元素、聚合成员、TLS、外部原子对象声明、额外带 `const`/`volatile` 的原子对象、嵌套原子、原子聚合/浮点/复数/函数指针均具名拒绝。
   - **文本和操作数。** 出现原子类型或原子指令时 printer 选 `tuir 0.11`，reader 在更早版本拒绝这些记录。复用现有 operand 和 `origin` 语法。`addr` 为 `ptr<atomic<T>>`，`value` 和 `desired` 为 T，指针位移例外见表。
@@ -1700,9 +1705,9 @@ M3 lowering 需要完整保存任务独立的 EH 状态与 autorelease pool，�
 
 ### 9.9 CLI 与产物契约
 
-普通编译和 `run` 默认使用 TUIR → LLVM。可执行文件构建支持多个 Tuzo 源文件以及已有 `.o`/`.a`。`-emit-llvm` 输出 LLVM IR，`-c` 输出对象，`-emit-c` 选择受限的 TUIR → C 适配器。`-emit-tuir --header-report` 同时生成 TUIR 文本和 JSON 头文件声明报告。`-pipeline legacy` 选择生成 C 路径，`-rewrite-tuzo` 直接输出该路径的 C。LLVM 路径支持有限的 `-g`，当前仍拒绝 `-np-map`、freestanding 和 legacy EH。默认构建使用配置工具链的 native triple，并由外部 Clang 消费 LLVM IR。可执行文件仍由 Clang 驱动链接。下表描述完整 CLI 目标。
+普通编译和 `run` 默认使用 TUIR → LLVM。可执行文件构建支持多个 Tuzo 源文件以及已有 `.o`/`.a`。`-emit-llvm` 输出 LLVM IR，`-c` 输出对象，`-emit-c` 选择受限的 TUIR → C 适配器。`-emit-tuir --header-report` 同时生成 TUIR 文本和 JSON 头文件声明报告。`-pipeline legacy` 选择生成 C 路径，`-rewrite-tuzo` 直接输出该路径的 C。LLVM 路径支持有限的 `-g`，当前仍拒绝 `-np-map`、freestanding 和 legacy EH。外部驱动构建使用配置工具链的 native triple，由 Clang 消费 LLVM IR 并驱动链接。下表描述完整 CLI 目标。
 
-macOS arm64 上可用 `LLVM_CONFIG=/path/to/llvm-config cargo build -p tuzoc --features in-process-llvm` 启用进程内 `-tuir-backend llvm -c`。构建需要 LLVM 23 的共享库，运行时也需要能加载该库。`LLVM_CONFIG` 未设置时从 `PATH` 查找 `llvm-config`。对象发射使用 LLVM 默认 triple，也接受显式的 `arm64-apple-darwin` 或 `aarch64-apple-darwin` triple 及其数字版本后缀。优化使用 LLVM 默认 pass pipeline，`-Og` 映射到 `-O1`，`-Ofast` 映射到 `-O3`。前端的 C typedef 探测仍可调用配置的编译器。对无需该探测的源码，可设置 `TUZO_NO_CTYPE_PROBE=1`。
+macOS arm64 上，`cargo build` 默认将 LLVM 23 静态链接进 `tuzoc`。从源码构建需要 LLVM 的头文件和组件静态库。构建脚本优先使用 `LLVM_CONFIG`，其次查找 Homebrew 的 `llvm@23`，最后在 `PATH` 中查找 `llvm-config`。Homebrew 构建还通过 `pkg-config` 查找 zstd 静态库。默认本机编译使用进程内 LLVM 发射对象文件，由 Tuzo 提供目标预定义宏并预处理 `.S`，使用 Apple 系统链接器。使用已构建的 `tuzoc` 无需另装 LLVM。对象发射使用 LLVM 默认 triple，也接受显式的 `arm64-apple-darwin` 或 `aarch64-apple-darwin` triple 及其数字版本后缀。优化使用 LLVM 默认 pass pipeline，`-Og` 映射到 `-O1`，`-Ofast` 映射到 `-O3`。
 
 建议使用以下独立选择。既有 `-backend clang|ptuzoble|gcc` 保持 C 工具链选择职责，不复用为 TUIR selector。
 

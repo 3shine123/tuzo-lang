@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # run_arc_intern_test.sh — regression guard for the ARC intern-table UAF.
 #
 # The failure is a heap-use-after-free that is invisible in a plain build

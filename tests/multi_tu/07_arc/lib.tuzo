@@ -5,7 +5,7 @@
 @end
 
 /* Convenience-style return: the caller does NOT own it. */
-NPString *VaultToken(void) {
+NPString VaultToken(void) {
     return [NPString stringWithUTF8String:"s3cret"];
 }
 

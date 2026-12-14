@@ -99,7 +99,7 @@
     - (void)loadFile;
     - (void)saveFile;
     - (void)refresh;
-    - (int)handleCommand:(const char *)cmd current:(Table **)current;
+    - (int)handleCommand:(const char *)cmd current:(Table)current;
     @end
 
     // Category: 给 Table 添加调试能力

@@ -9,30 +9,30 @@
 
 @interface ProbeAttrString : NPObject {
 @public
-    NPString       *_text;
-    NPMutableArray *_starts;   // run 起点（升序，首项恒为 0）
-    NPMutableArray *_attrs;    // 每 run 的属性字典（与 _starts 等长）
+    NPString _text;
+    NPMutableArray _starts;   // run 起点（升序，首项恒为 0）
+    NPMutableArray _attrs;    // 每 run 的属性字典（与 _starts 等长）
 }
-+ (ProbeAttrString *)attributedStringWithString:(NPString *)s;
-- (ProbeAttrString *)initWithString:(NPString *)s;
++ (ProbeAttrString)attributedStringWithString:(NPString)s;
+- (ProbeAttrString)initWithString:(NPString)s;
 - (size_t)length;
 - (size_t)runCount;
 - (size_t)startOfRun:(size_t)i;
-- (NPDictionary *)attrsOfRun:(size_t)i;
+- (NPDictionary)attrsOfRun:(size_t)i;
 - (size_t)runIndexAt:(size_t)index;
-- (NPDictionary *)attributesAtIndex:(size_t)index;
+- (NPDictionary)attributesAtIndex:(size_t)index;
 - (size_t)effectiveRangeLengthAtIndex:(size_t)index;
 @end
 
 @implementation ProbeAttrString
 
-+ (ProbeAttrString *)attributedStringWithString:(NPString *)s {
++ (ProbeAttrString)attributedStringWithString:(NPString)s {
     @noarc {
         return [[[self alloc] initWithString:s] autorelease];
     }
 }
 
-- (ProbeAttrString *)initWithString:(NPString *)s {
+- (ProbeAttrString)initWithString:(NPString)s {
     self = [super init];
     if (!self) { return NULL; }
     _text = s ? [s copy] : NULL;
@@ -55,8 +55,8 @@
     return (size_t)[[_starts objectAtIndex:i] longLongValue];
 }
 
-- (NPDictionary *)attrsOfRun:(size_t)i {
-    return (NPDictionary *)[_attrs objectAtIndex:i];
+- (NPDictionary)attrsOfRun:(size_t)i {
+    return (NPDictionary)[_attrs objectAtIndex:i];
 }
 
 // 找到包含 index 的 run（线性扫，run 数量少；边界从后往前收敛）。
@@ -69,7 +69,7 @@
     return found;
 }
 
-- (NPDictionary *)attributesAtIndex:(size_t)index {
+- (NPDictionary)attributesAtIndex:(size_t)index {
     if (index >= [self length]) { return NULL; }
     return [[self attrsOfRun:[self runIndexAt:index]] copy];
 }
@@ -87,8 +87,8 @@
 // 可变子类：区间写属性（setAttributes:range: 的算法底座）。
 @interface ProbeMutableAttrString : ProbeAttrString
 - (void)splitAt:(size_t)pos;
-- (void)setAttributes:(NPDictionary *)attrs range:(NPRange)range;
-- (void)replaceCharactersInRange:(NPRange)range withString:(NPString *)replacement;
+- (void)setAttributes:(NPDictionary)attrs range:(NPRange)range;
+- (void)replaceCharactersInRange:(NPRange)range withString:(NPString)replacement;
 @end
 
 @implementation ProbeMutableAttrString
@@ -100,11 +100,11 @@
     size_t i = [self runIndexAt:pos];
     if ([self startOfRun:i] == pos) { return; }
     [_starts insertObject:[NPNumber numberWithLongLong:(long long)pos] atIndex:i + 1];
-    NPDictionary *inherited = [[_attrs objectAtIndex:i] copy];
+    NPDictionary inherited = [[_attrs objectAtIndex:i] copy];
     [_attrs insertObject:inherited atIndex:i + 1];
 }
 
-- (void)setAttributes:(NPDictionary *)attrs range:(NPRange)range {
+- (void)setAttributes:(NPDictionary)attrs range:(NPRange)range {
     size_t len = [self length];
     if (range.length == 0 || range.location >= len) { return; }
     size_t end = range.location + range.length;
@@ -115,26 +115,26 @@
     for (size_t i = 0; i < n; i++) {
         size_t st = [self startOfRun:i];
         if (st >= range.location && st < end) {
-            NPDictionary *copy = attrs ? [attrs copy] : [NPMutableDictionary dictionary];
+            NPDictionary copy = attrs ? [attrs copy] : [NPMutableDictionary dictionary];
             [_attrs replaceObjectAtIndex:i withObject:copy];
         }
     }
 }
 
 // 区间替换：文本用子串拼接重建；run 起点整体平移（被触及的 run 归并到起点）。
-- (void)replaceCharactersInRange:(NPRange)range withString:(NPString *)replacement {
+- (void)replaceCharactersInRange:(NPRange)range withString:(NPString)replacement {
     size_t len = [self length];
     if (range.location >= len) { return; }
     size_t end = range.location + range.length;
     if (end > len) { end = len; }
     size_t repLen = replacement ? [replacement length] : 0;
-    NPString *head = [self length] > 0 && range.location > 0
+    NPString head = [self length]> 0 && range.location> 0
         ? [_text substringWithRange:(NPRange){ 0, range.location }]
         : NULL;
-    NPString *tail = end < len
+    NPString tail = end < len
         ? [_text substringWithRange:(NPRange){ end, len - end }]
         : NULL;
-    NPString *built = head ? [head copy] : [NPString stringWithUTF8String:""];
+    NPString built = head ? [head copy] : [NPString stringWithUTF8String:""];
     if (replacement) { built = [built stringByAppendingString:replacement]; }
     if (tail) { built = [built stringByAppendingString:tail]; }
     if (_text) { tuzo_release(_text); }
@@ -168,13 +168,13 @@ static void check(int cond, const char *what) {
 
 int main(void) {
     @noarc {
-        NPString *text = [NPString stringWithUTF8String:"ab中文cd"];
-        ProbeMutableAttrString *s = [[ProbeMutableAttrString alloc] initWithString:text];
+        NPString text = [NPString stringWithUTF8String:"ab中文cd"];
+        ProbeMutableAttrString s = [[ProbeMutableAttrString alloc] initWithString:text];
         check([s length] == 10, "UTF-8 length counts bytes (ab=2 + 中文=6 + cd=2)");
         check([s runCount] == 1, "fresh string has exactly one run");
         check([s effectiveRangeLengthAtIndex:0] == 10, "single run covers whole string");
 
-        NPMutableDictionary *bold = [NPMutableDictionary dictionary];
+        NPMutableDictionary bold = [NPMutableDictionary dictionary];
         [bold setObject:[NPNumber numberWithInt:1] forKey:@".bold"];
         [s setAttributes:bold range:(NPRange){ 2, 6 }];
         check([s runCount] == 3, "range write splits into three runs");
@@ -192,7 +192,7 @@ int main(void) {
               "mutating the source dictionary does not leak into the run");
 
         // 叠加一层更窄的区间。
-        NPMutableDictionary *italic = [NPMutableDictionary dictionary];
+        NPMutableDictionary italic = [NPMutableDictionary dictionary];
         [italic setObject:[NPNumber numberWithInt:1] forKey:@".italic"];
         [s setAttributes:italic range:(NPRange){ 5, 3 }];
         check([s startOfRun:2] == 5, "narrower range adds a boundary at 5");

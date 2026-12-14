@@ -24,8 +24,8 @@
     [super dealloc];
 }
 
-+ (NPNotificationCenter *)defaultCenter {
-    static NPNotificationCenter *shared = NULL;
++ (NPNotificationCenter)defaultCenter {
+    static NPNotificationCenter shared = NULL;
     if (!shared) {
         shared = [[self alloc] init];
         tuzo_retain(shared); // 常驻：单例永不释放
@@ -37,13 +37,13 @@
 - (void)npc_reserve {
     if (_count < _capacity) return;
     size_t next = _capacity ? _capacity * 2 : 16;
-    NPObject **o2 = (NPObject **)realloc(_observers, next * sizeof(NPObject *));
+    NPObject *o2 = (NPObject *)realloc(_observers, next * sizeof(NPObject));
     if (!o2) return;
     _observers = o2;
-    NPString **n2 = (NPString **)realloc(_names, next * sizeof(NPString *));
+    NPString *n2 = (NPString *)realloc(_names, next * sizeof(NPString));
     if (!n2) return;
     _names = n2;
-    NPObject **j2 = (NPObject **)realloc(_objects, next * sizeof(NPObject *));
+    NPObject *j2 = (NPObject *)realloc(_objects, next * sizeof(NPObject));
     if (!j2) return;
     _objects = j2;
     void **b2 = (void **)realloc(_blocks, next * sizeof(void *));
@@ -52,8 +52,8 @@
     _capacity = next;
 }
 
-- (void)addObserver:(id)observer forName:(NPString *)name object:(id)object
-              usingBlock:(void (^)(NPNotification *notification))block {
+- (void)addObserver:(id)observer forName:(NPString)name object:(id)object
+              usingBlock:(void (^)(NPNotification notification))block {
     if (!block) return;
     [self npc_reserve];
     if (_count >= _capacity) return;   // 扩容失败：放弃注册
@@ -61,14 +61,14 @@
     void *copy = _Block_copy((const void *)block);
     if (!copy) return;
     _observers[_count] = observer;
-    _names[_count] = name ? (NPString *)tuzo_retain(name) : NULL;
-    _objects[_count] = object ? (NPObject *)tuzo_retain(object) : NULL;
+    _names[_count] = name ? (NPString)tuzo_retain(name) : NULL;
+    _objects[_count] = object ? (NPObject)tuzo_retain(object) : NULL;
     _blocks[_count] = copy;
     _count++;
 }
 
-static void npnc_remove_matching(NPNotificationCenter *self, id observer,
-                                 NPString *name) {
+static void npnc_remove_matching(NPNotificationCenter self, id observer,
+                                 NPString name) {
     for (size_t i = 0; i < self->_count; i++) {
         BOOL obs_match = (self->_observers[i] == observer)
             || (observer == NULL && self->_observers[i] == NULL);
@@ -92,15 +92,15 @@ static void npnc_remove_matching(NPNotificationCenter *self, id observer,
     npnc_remove_matching(self, observer, NULL);
 }
 
-- (void)removeObserver:(id)observer forName:(NPString *)name {
+- (void)removeObserver:(id)observer forName:(NPString)name {
     npnc_remove_matching(self, observer, name);
 }
 
 // 三个投递入口最终都走这里：构造 NPNotification 后按 (name, object) 匹配投递。
 // 匹配规则对齐 ObjC —— 注册名 NULL = 通配该维；object 维按指针身份比较。
-- (void)postNotification:(NPNotification *)notification {
+- (void)postNotification:(NPNotification)notification {
     if (!notification) return;
-    NPString *name = [notification name];
+    NPString name = [notification name];
     if (!name) return;                       // ObjC 同规则：name 不可为 nil
     id object = [notification object];
     // 倒序遍历：块内 removeObserver 安全（ObjC 同款保证）。
@@ -114,18 +114,18 @@ static void npnc_remove_matching(NPNotificationCenter *self, id observer,
         void *copy = _Block_copy(_blocks[idx]);
         if (!copy) continue;
         @defer { _Block_release(copy); }
-        void (^blk)(NPNotification *) = (void (^)(NPNotification *))copy;
+        void (^blk)(NPNotification) = (void (^)(NPNotification))copy;
         blk(notification);
     }
 }
 
-- (void)postNotificationName:(NPString *)name object:(id)object {
+- (void)postNotificationName:(NPString)name object:(id)object {
     [self postNotificationName:name object:object userInfo:NULL];
 }
 
-- (void)postNotificationName:(NPString *)name object:(id)object userInfo:(NPDictionary *)userInfo {
+- (void)postNotificationName:(NPString)name object:(id)object userInfo:(NPDictionary)userInfo {
     if (!name) return;
-    NPNotification *note = [NPNotification notificationWithName:name object:object userInfo:userInfo];
+    NPNotification note = [NPNotification notificationWithName:name object:object userInfo:userInfo];
     [self postNotification:note];
 }
 

@@ -4,8 +4,8 @@
 
 @implementation NPNull
 
-+ (NPNull *)null {
-    static NPNull *shared = NULL;
++ (NPNull)null {
+    static NPNull shared = NULL;
     if (!shared) {
         shared = [[NPNull alloc] init];
         tuzo_retain(shared); // 常驻：单例永不释放

@@ -176,7 +176,7 @@ void soma_class_demo(void) {
     kputs("\n");
 }
 
-void soma_instance_demo(SomaCore::Calculator *acc) {
+void soma_instance_demo(SomaCore::Calculator acc) {
     kputs("[tuzo] instance methods on C-created obj: add:7 -> ");
     kputdec([acc add:7]);
     kputs(", add:35 -> ");
@@ -204,7 +204,7 @@ void soma_exc_demo(id err) {
 }
 
 void soma_heap_demo(void) {
-    SomaCore::HeapCounter *c = [[SomaCore::HeapCounter alloc] init];
+    SomaCore::HeapCounter c = [[SomaCore::HeapCounter alloc] init];
     kputs("[tuzo] alloc+init (bump allocator):\n");
     kputs("       [c add:10]=");
     kputdec([c add:10]);
@@ -217,8 +217,8 @@ void soma_heap_demo(void) {
 
 void soma_advanced_demo(void) {
     kputs("[tuzo] @protocol + @property + @synthesize + @public:\n");
-    SomaCore::SchedulerTask *t;
-    t = (SomaCore::SchedulerTask *)[SomaCore::SchedulerTask new];
+    SomaCore::SchedulerTask t;
+    t = (SomaCore::SchedulerTask)[SomaCore::SchedulerTask new];
     [t setId:7];              /* @public ivar via setter */
     [t setPriority:3];        /* @property setter */
     kputs("       priority = ");
@@ -226,7 +226,7 @@ void soma_advanced_demo(void) {
     kputs(", id = ");
     kputdec([t getId]);          /* explicit getter */
     kputs("\n");
-    [t run];                  /* protocol method */
+    [t run];                  /* protocol method /
 }
 
 void soma_kbd_demo(void) {

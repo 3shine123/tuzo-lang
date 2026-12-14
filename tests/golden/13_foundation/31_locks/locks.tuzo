@@ -16,7 +16,7 @@
 
 int main(void) {
     // E1：NPLock 基本语义
-    NPLock *l = [[NPLock alloc] init];
+    NPLock l = [[NPLock alloc] init];
     int e1 = ![l isLocked]
           && [l tryLock] && [l isLocked]
           && ![l tryLock]            // 已持有 → 失败
@@ -28,7 +28,7 @@ int main(void) {
     printf("%s\n", e1 ? "E1 ok" : "E1 FAIL");
 
     // E2：NPRecursiveLock 重入与深度
-    NPRecursiveLock *r = [[NPRecursiveLock alloc] init];
+    NPRecursiveLock r = [[NPRecursiveLock alloc] init];
     [r lock];
     [r lock];
     [r lock];
@@ -41,7 +41,7 @@ int main(void) {
     printf("%s\n", e2 ? "E2 ok" : "E2 FAIL");
 
     // E3：两态一致性（空闲可 tryLock；持有不可）
-    NPLock *l3 = [[NPLock alloc] init];
+    NPLock l3 = [[NPLock alloc] init];
     [l3 lock];
     int busy = [l3 isLocked] && ![l3 tryLock];
     [l3 unlock];

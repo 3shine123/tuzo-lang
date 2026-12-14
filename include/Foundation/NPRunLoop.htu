@@ -39,7 +39,7 @@
     void *_mu;                   // tuzo_mutex_t*（hosted；freestanding 为 NULL）
 }
 // 主线程的 run loop（进程级单例）。
-+ (NPRunLoop *)mainRunLoop;
++ (NPRunLoop)mainRunLoop;
 // 阻塞驱动：触发到期 timer、清空就绪队列，两者全空即返回。
 // hosted 下在 deadline 之间睡眠；-ffreestanding 无此实现（主循环自泵）。
 - (void)run;

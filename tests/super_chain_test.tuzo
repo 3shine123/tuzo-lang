@@ -37,7 +37,7 @@
 
 int main() {
     @autoreleasepool {
-        Child *c = [[Child alloc] init];
+        Child c = [[Child alloc] init];
         [c describe];
     }
     return 0;

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # tests/golden/25_freestanding/build.sh
 # Transpile + compile + run the bare-metal golden test on the HOST.
 # The transpiled code uses -ffreestanding for codegen, but we compile it on

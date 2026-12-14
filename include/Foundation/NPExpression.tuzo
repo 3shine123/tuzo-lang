@@ -6,7 +6,7 @@
 
 @implementation NPExpression
 
-- (NPExpression *)initExpressionWithType:(NPExpressionType)type constant:(id)constant name:(NPString *)name {
+- (NPExpression)initExpressionWithType:(NPExpressionType)type constant:(id)constant name:(NPString)name {
     self = [super init];
     if (self) {
         _type = type;
@@ -39,25 +39,25 @@
     [super dealloc];
 }
 
-+ (NPExpression *)expressionForConstantValue:(id)object {
++ (NPExpression)expressionForConstantValue:(id)object {
     @noarc {
         return [[[self alloc] initExpressionWithType:NPConstantValueExpressionType constant:object name:nil] autorelease];
     }
 }
 
-+ (NPExpression *)expressionForEvaluatedObject {
++ (NPExpression)expressionForEvaluatedObject {
     @noarc {
         return [[[self alloc] initExpressionWithType:NPEvaluatedObjectExpressionType constant:nil name:nil] autorelease];
     }
 }
 
-+ (NPExpression *)expressionForVariable:(NPString *)name {
++ (NPExpression)expressionForVariable:(NPString)name {
     @noarc {
         return [[[self alloc] initExpressionWithType:NPVariableExpressionType constant:nil name:name] autorelease];
     }
 }
 
-+ (NPExpression *)expressionForKeyPath:(NPString *)keyPath {
++ (NPExpression)expressionForKeyPath:(NPString)keyPath {
     @noarc {
         return [[[self alloc] initExpressionWithType:NPKeyPathExpressionType constant:nil name:keyPath] autorelease];
     }
@@ -71,18 +71,18 @@
     return _constant;
 }
 
-- (NPString *)keyPath {
+- (NPString)keyPath {
     return _keyPath;
 }
 
-- (NPString *)variable {
+- (NPString)variable {
     return _variable;
 }
 
 // 求值。键路径走与 NPPredicate 同一套编译期 KVC 表；键不满足 KVC 时响亮中止，
 // 与 NPPredicate 同款取舍 —— 静态派发下没有可注入异常的运行期，静默返回 nil
 // 会把「键写错」变成难以察觉的空值。
-- (id)expressionValueWithObject:(id)object context:(NPDictionary *)context {
+- (id)expressionValueWithObject:(id)object context:(NPDictionary)context {
     if (_type == NPConstantValueExpressionType) {
         return _constant;
     }
@@ -109,7 +109,7 @@
 
 // 可解析文本形式（对应 ObjC 的 predicateFormat）。字符串常量带单引号，与
 // NPPredicate 的格式 DSL 一致；其余常量用 description。
-- (NPString *)predicateFormat {
+- (NPString)predicateFormat {
     if (_type == NPKeyPathExpressionType) {
         return _keyPath ? _keyPath : [NPString stringWithUTF8String:"<nil keyPath>"];
     }
@@ -123,7 +123,7 @@
         buf[0] = '$';
         size_t i;
         for (i = 0; i <= len; i++) buf[i + 1] = n[i];
-        NPString *s = [NPString stringWithUTF8String:buf];
+        NPString s = [NPString stringWithUTF8String:buf];
         free(buf);
         return s;
     }
@@ -136,7 +136,7 @@
         // 先落到局部 `id` 再转：直接对 ivar 写强转会触发
         // "cast from smaller integer type 'int'" 警告（局部 id 不会）。
         id cv = _constant;
-        const char *c = [(NPString *)cv UTF8String];
+        const char *c = [(NPString)cv UTF8String];
         size_t len = 0;
         while (c[len] != '\0') len++;
         char *buf = (char *)malloc(len + 3);
@@ -146,7 +146,7 @@
         for (i = 0; i <= len; i++) buf[i + 1] = c[i];
         buf[len + 1] = '\'';
         buf[len + 2] = '\0';
-        NPString *s = [NPString stringWithUTF8String:buf];
+        NPString s = [NPString stringWithUTF8String:buf];
         free(buf);
         return s;
     }

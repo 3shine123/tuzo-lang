@@ -52,17 +52,17 @@ static int echo(typeof_unqual(const int) v) { return v; }
     total += aligned + tagged + local + (int)small + tentative;
     return total;
 }
-- (int)isNull:(NPObject *)obj {
+- (int)isNull:(NPObject)obj {
     return obj == nullptr ? 1 : 0;
 }
 @end
 
 int main(int argc, const char **argv) {
     // Nested message send: `[[InteropBox alloc] init]`, not an attribute list.
-    InteropBox *box = [[InteropBox alloc] init];
-    box->aligned = 1;
-    box->tagged = 2;
-    box->mirror = 3;
+    InteropBox box = [[InteropBox alloc] init];
+    box-> aligned = 1;
+    box-> tagged = 2;
+    box-> mirror = 3;
 
     int score = [box score];
     int nullSelf = [box isNull:box];

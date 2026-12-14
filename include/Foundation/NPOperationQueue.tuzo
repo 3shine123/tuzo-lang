@@ -15,7 +15,7 @@
 
 // 工作线程主循环。self 由 addOperation 补建线程时 retain，退出时 release。
 static void *np_oq_worker(void *arg) {
-    NPOperationQueue *q = (NPOperationQueue *)arg;
+    NPOperationQueue q = (NPOperationQueue)arg;
     for (;;) {
         tuzo_mutex_lock((tuzo_mutex_t *)q->_mu);
         // 睡到「有活且未暂停」或退出。谓词用 while：假唤醒安全。
@@ -118,8 +118,8 @@ static void *np_oq_worker(void *arg) {
     [super dealloc];
 }
 
-+ (NPOperationQueue *)mainQueue {
-    static NPOperationQueue *q = NULL;
++ (NPOperationQueue)mainQueue {
+    static NPOperationQueue q = NULL;
     if (!q) {
         q = [[NPOperationQueue alloc] init];
         if (q) { q->_maxConcurrent = 1; }
@@ -127,7 +127,7 @@ static void *np_oq_worker(void *arg) {
     return q;
 }
 
-+ (NPOperationQueue *)queue {
++ (NPOperationQueue)queue {
     return [[NPOperationQueue alloc] init];   // 默认 maxConcurrent = 4
 }
 

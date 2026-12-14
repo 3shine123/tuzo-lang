@@ -5,7 +5,7 @@
 // 探针：用真实 API（NPAttributedString 区间 run + NPMutableAttributedString）
 // 自包含编译运行，确认实现与 checker 都通过；入 golden 前先在这里实证。
 
-static NPString *S(const char *s) { return [NPString stringWithUTF8String:s]; }
+static NPString S(const char *s) { return [NPString stringWithUTF8String:s]; }
 static int fails = 0;
 static void ck(int cond, const char *what) {
     printf("%s %s\n", cond ? "PASS" : "FAIL", what);
@@ -14,15 +14,15 @@ static void ck(int cond, const char *what) {
 
 int main(void) {
     @noarc {
-        // 字节单位：ab=2 + 中文=6 + cd=2 = 10
-        NPString *text = S("ab中文cd");
-        NPMutableAttributedString *s = [NPMutableAttributedString attributedStringWithString:text];
+        // 字节单位：ab = 2 + 中文=6 + cd = 2 = 10
+        NPString text = S("ab中文cd");
+        NPMutableAttributedString s = [NPMutableAttributedString attributedStringWithString:text];
         ck([s length] == 10, "length counts UTF-8 bytes");
         ck([s runCount] == 1, "fresh string has one run");
         ck([s attributesAtIndex:0] == NULL, "no attributes -> nil (v1 semantics)");
         ck([s effectiveRangeLengthAtIndex:0] == 10, "single run covers the string");
 
-        NPMutableDictionary *bold = [NPMutableDictionary dictionary];
+        NPMutableDictionary bold = [NPMutableDictionary dictionary];
         [bold setObject:[NPNumber numberWithInt:1] forKey:S("bold")];
         [s setAttributes:bold range:(NPRange){ 2, 6 }];
         ck([s runCount] == 3, "range write splits into three runs");
@@ -38,7 +38,7 @@ int main(void) {
            "source dictionary mutation does not leak into runs");
 
         // 叠加更窄区间
-        NPMutableDictionary *it = [NPMutableDictionary dictionary];
+        NPMutableDictionary it = [NPMutableDictionary dictionary];
         [it setObject:S("yes") forKey:S("italic")];
         [s addAttribute:S("italic") value:S("yes") range:(NPRange){ 5, 3 }];
         ck([s effectiveRangeLengthAtIndex:5] == 3, "narrower range narrows the run");

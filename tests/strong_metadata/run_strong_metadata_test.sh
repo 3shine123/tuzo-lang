@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+export LC_ALL=C
 # run_strong_metadata_test.sh — protection tests for class-metadata linkage.
 #
 # Guards the precompiled-library (P3) contract from docs/plans/stable_slots_plan.md §8
@@ -58,7 +59,7 @@ cat > "$client" <<'EOF'
 #include <stdio.h>
 int main() {
     @autoreleasepool {
-        NPString *s = [NPString stringWithUTF8String:"hello"];
+        NPString s = [NPString stringWithUTF8String:"hello"];
         printf("len=%zu s=%s\n", [s length], [s UTF8String]);
     }
     return 0;
@@ -127,7 +128,7 @@ cat > "$work/lib_b.tuzo" <<'EOF'
 EOF
 cat > "$work/driver.tuzo" <<'EOF'
 #import "model.htu"
-int main() { Widget *w = 0; if (w) { [w show]; } return 0; }
+int main() { Widget w = 0; if (w) { [w show]; } return 0; }
 EOF
 if "$tuzoc" -rewrite-tuzo "$work/lib_a.tuzo" -I "$work" -I include -o "$work/a.c" > "$work/a.log" 2>&1 \
    && "$tuzoc" -rewrite-tuzo "$work/lib_b.tuzo" -I "$work" -I include -o "$work/b.c" > "$work/b.log" 2>&1 \

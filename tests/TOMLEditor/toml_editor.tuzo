@@ -251,7 +251,7 @@ static void trim_leading(const char **p) {
         printf("]");
     }
     - (id)copyValue {
-        Array *c = [[Array alloc] init];
+        Array c = [[Array alloc] init];
         for (int i = 0; i < _count; i++) {
             id v = [_items[i] copyValue];
             [c add:v];
@@ -333,7 +333,7 @@ static void trim_leading(const char **p) {
     - (const char *)typeName { return "table"; }
     - (void)printOn:(int)indent { printf("<table %d keys>", _count); }
     - (id)copyValue {
-        Table *c = [[Table alloc] init];
+        Table c = [[Table alloc] init];
         for (int i = 0; i < _count; i++) {
             id v = [_values[i] copyValue];
             [c set:v forKey:_keys[i]];
@@ -410,8 +410,8 @@ static void trim_leading(const char **p) {
     // Forward static decls
     static id parse_value(const char **p);
 
-    static void THROW(const char *msg) throws(ParseError *) {
-        ParseError *e = [[ParseError alloc] initWithMessage:msg];
+    static void THROW(const char *msg) throws(ParseError) {
+        ParseError e = [[ParseError alloc] initWithMessage:msg];
         @throw e;
     }
 
@@ -579,7 +579,7 @@ static void trim_leading(const char **p) {
         // Inline table
         if (*p == '{') {
             p++;
-            Table *t = [[Table alloc] init];
+            Table t = [[Table alloc] init];
             while (*p && *p != '}') {
                 char *key = [Parser parseKey:&p];
                 if (!key) break;
@@ -606,7 +606,7 @@ static void trim_leading(const char **p) {
         // Inline array
         if (*p == '[') {
             p++;
-            Array *a = [[Array alloc] init];
+            Array a = [[Array alloc] init];
             while (*p && *p != ']') {
                 trim_leading(&p);
                 if (*p == ']' || *p == '\0') break;
@@ -634,11 +634,11 @@ static void trim_leading(const char **p) {
     }
 
     + (id)parse:(const char *)input {
-        Table *root = [[Table alloc] init];
+        Table root = [[Table alloc] init];
         char *buf = strdup(input ? input : "");
         if (!buf) return root;
 
-        Table *currentTable = root;
+        Table currentTable = root;
         char *line = buf;
 
         while (line && *line) {
@@ -664,7 +664,7 @@ static void trim_leading(const char **p) {
                 if (starts_with(trimmed, "[[")) {
                     const char *p = trimmed + 2;
                     int first = 1;
-                    Table *target = root;
+                    Table target = root;
                     while (*p && *p != ']') {
                         trim_leading(&p);
                         if (*p == ']') break;
@@ -682,8 +682,8 @@ static void trim_leading(const char **p) {
                                 [target set:existing forKey:part];
                                 [existing release];
                             }
-                            Array *arr = (Array *)existing;
-                            Table *newTable = [[Table alloc] init];
+                            Array arr = (Array)existing;
+                            Table newTable = [[Table alloc] init];
                             [arr add:newTable];
                             [newTable release];
                             target = newTable;
@@ -695,7 +695,7 @@ static void trim_leading(const char **p) {
                                 [target set:existing forKey:part];
                                 [existing release];
                             }
-                            target = (Table *)existing;
+                            target = (Table)existing;
                         }
                         free(part);
                     }
@@ -707,7 +707,7 @@ static void trim_leading(const char **p) {
                 // Table: [...]
                 if (*trimmed == '[') {
                     const char *p = trimmed + 1;
-                    Table *target = root;
+                    Table target = root;
                     while (*p && *p != ']') {
                         trim_leading(&p);
                         if (*p == ']') break;
@@ -724,7 +724,7 @@ static void trim_leading(const char **p) {
                             [target set:existing forKey:part];
                             [existing release];
                         }
-                        target = (Table *)existing;
+                        target = (Table)existing;
                         free(part);
                     }
                     currentTable = target;
@@ -815,7 +815,7 @@ static void trim_leading(const char **p) {
                     free(key);
                 }
 
-            } @catch (ParseError *e) {
+            } @catch (ParseError e) {
                 printf("  \xe2\x9a\xa0 Parse warning at line: %s\n", [e message]);
                 printf("  Skipping: %s\n", line);
             }
@@ -831,7 +831,7 @@ static void trim_leading(const char **p) {
 
     static int emit_value(id val, int isArrayElement, char *buf, int size);
 
-    static int emit_table_kvs(Table *t, char *buf, int size, int depth) {
+    static int emit_table_kvs(Table t, char *buf, int size, int depth) {
         int pos = 0;
         for (int i = 0; i < [t count]; i++) {
             const char *key = [t atKey:i];
@@ -872,7 +872,7 @@ static void trim_leading(const char **p) {
                 int subPos = emit_table_kvs(val, buf + pos, size - pos, depth + 1);
                 pos += subPos;
             } else if ([val isKindOf:[Array class]]) {
-                Array *arr = (Array *)val;
+                Array arr = (Array)val;
                 if ([arr count] > 0 && [[arr at:0] isKindOf:[Table class]]) {
                     for (int j = 0; j < [arr count]; j++) {
                         if (pos < size-1) {
@@ -903,7 +903,7 @@ static void trim_leading(const char **p) {
                         buf[pos] = '\0';
                         buf[pos++] = '\n';
                         buf[pos] = '\0';
-                        int subPos = emit_table_kvs((Table *)[arr at:j], buf + pos, size - pos, 0);
+                        int subPos = emit_table_kvs((Table)[arr at:j], buf + pos, size - pos, 0);
                         pos += subPos;
                     }
                 } else {
@@ -937,7 +937,7 @@ static void trim_leading(const char **p) {
     static int emit_value(id val, int isArrayElement, char *buf, int size) {
         int pos = 0;
         if ([val isKindOf:[String class]]) {
-            const char *s = [(String *)val value];
+            const char *s = [(String)val value];
             if (strchr(s, '\n') || strlen(s) > 80) {
                 buf[pos++] = '"';
                 buf[pos++] = '"';
@@ -976,7 +976,7 @@ static void trim_leading(const char **p) {
             }
         } else if ([val isKindOf:[Integer class]]) {
             char tmp[32];
-            snprintf(tmp, sizeof(tmp), "%lld", [(Integer *)val value]);
+            snprintf(tmp, sizeof(tmp), "%lld", [(Integer)val value]);
             for (char *c = tmp; *c; c++) {
                 if (pos < size-1) {
                     buf[pos++] = *c;
@@ -985,7 +985,7 @@ static void trim_leading(const char **p) {
             }
         } else if ([val isKindOf:[Float class]]) {
             char tmp[32];
-            snprintf(tmp, sizeof(tmp), "%g", [(Float *)val value]);
+            snprintf(tmp, sizeof(tmp), "%g", [(Float)val value]);
             for (char *c = tmp; *c; c++) {
                 if (pos < size-1) {
                     buf[pos++] = *c;
@@ -993,7 +993,7 @@ static void trim_leading(const char **p) {
                 }
             }
         } else if ([val isKindOf:[Bool class]]) {
-            const char *s = [(Bool *)val value] ? "true" : "false";
+            const char *s = [(Bool)val value] ? "true" : "false";
             for (const char *c = s; *c; c++) {
                 if (pos < size-1) {
                     buf[pos++] = *c;
@@ -1001,7 +1001,7 @@ static void trim_leading(const char **p) {
                 }
             }
         } else if ([val isKindOf:[Array class]]) {
-            Array *arr = (Array *)val;
+            Array arr = (Array)val;
             buf[pos++] = '[';
             buf[pos] = '\0';
             for (int i = 0; i < [arr count]; i++) {
@@ -1017,7 +1017,7 @@ static void trim_leading(const char **p) {
         } else if ([val isKindOf:[Table class]]) {
             buf[pos++] = '{';
             buf[pos] = '\0';
-            Table *t = (Table *)val;
+            Table t = (Table)val;
             for (int i = 0; i < [t count]; i++) {
                 if (i > 0) {
                     buf[pos++] = ',';
@@ -1047,7 +1047,7 @@ static void trim_leading(const char **p) {
         buf[0] = '\0';
         int pos = 0;
         if ([root isKindOf:[Table class]]) {
-            pos += emit_table_kvs((Table *)root, buf, size, 0);
+            pos += emit_table_kvs((Table)root, buf, size, 0);
         } else {
             pos += emit_value(root, 0, buf + pos, size - pos);
         }
@@ -1145,14 +1145,14 @@ static void trim_leading(const char **p) {
         printf("╚══════════════════════════════════════════════╝\n");
 
         if (_root && [_root isKindOf:[Table class]]) {
-            Table *t = (Table *)_root;
+            Table t = (Table)_root;
             for (int i = 0; i < [t count]; i++) {
                 const char *key = [t atKey:i];
                 id val = [t atVal:i];
                 if ([val isKindOf:[Table class]]) {
                     printf("  [%s]\n", key);
                 } else if ([val isKindOf:[Array class]]) {
-                    Array *arr = (Array *)val;
+                    Array arr = (Array)val;
                     if ([arr count] > 0 && [[arr at:0] isKindOf:[Table class]]) {
                         printf("  [[%s]]  %d entries\n", key, [arr count]);
                     } else {
@@ -1177,7 +1177,7 @@ static void trim_leading(const char **p) {
         fflush(stdout);
     }
 
-    - (int)handleCommand:(const char *)cmd current:(Table **)current {
+    - (int)handleCommand:(const char *)cmd current:(Table)current {
         while (*cmd == ' ' || *cmd == '\t') cmd++;
         if (!*cmd) return 0;
 
@@ -1211,16 +1211,16 @@ static void trim_leading(const char **p) {
         if (starts_with(cmd, "get ")) {
             const char *key = cmd + 4;
             while (*key == ' ' || *key == '\t') key++;
-            id val = [*current get:key];
+            id val = [current get:key];
             if (val) {
                 printf("  ");
                 [val printOn:0];
                 printf("\n");
                 if ([val isKindOf:[Table class]]) {
-                    Table *sub = (Table *)val;
+                    Table sub = (Table)val;
                     printf("  (%d keys)\n", [sub count]);
                 } else if ([val isKindOf:[Array class]]) {
-                    printf("  (%d elements)\n", [(Array *)val count]);
+                    printf("  (%d elements)\n", [(Array)val count]);
                 }
             } else {
                 printf("  \xe2\x9c\x97 No key \"%s\"\n", key);
@@ -1232,8 +1232,8 @@ static void trim_leading(const char **p) {
         if (starts_with(cmd, "rm ")) {
             const char *key = cmd + 3;
             while (*key == ' ' || *key == '\t') key++;
-            if ([*current get:key]) {
-                [*current remove:key];
+            if ([current get:key]) {
+                [current remove:key];
                 printf("  \xe2\x9c\x93 Removed \"%s\"\n", key);
             } else {
                 printf("  \xe2\x9c\x97 No key \"%s\"\n", key);
@@ -1257,7 +1257,7 @@ static void trim_leading(const char **p) {
             }
             id val = [Parser parseValue:p];
             if (val) {
-                [*current set:val forKey:key];
+                [current set:val forKey:key];
                 printf("  \xe2\x9c\x93 Set %s to ", key);
                 [val printOn:0];
                 printf("\n");
@@ -1291,7 +1291,7 @@ static void trim_leading(const char **p) {
                 }
                 raw[len] = '\0';
                 id s = [[String alloc] initWithString:raw];
-                [*current set:s forKey:key];
+                [current set:s forKey:key];
                 printf("  \xe2\x9c\x93 Set %s = \"%s\"\n", key, raw);
                 [s release];
                 free(raw);
@@ -1334,8 +1334,8 @@ static void trim_leading(const char **p) {
             }
             int result;
             @autoreleasepool {
-                Table *current = (Table *)_root;
-                result = [self handleCommand:_inputBuf current:&current];
+                Table current = (Table)_root;
+                result = [self handleCommand:_inputBuf current:current];
             }
             if (result == 1) {
                 _running = NO;
@@ -1395,7 +1395,7 @@ int main(int argc, const char **argv) {
     if (argc > 1) path = argv[1];
 
     if (isatty(STDOUT_FILENO)) printf("\033[2J\033[H");
-    printf("═══ TOML Editor ═══════════════════════════════════════════════\n");
+    printf("═══ TOMLEditor ═══════════════════════════════════════════════\n");
     if (path) printf("  File: %s\n", path);
     else      printf("  Usage: %s <file.toml>\n", argc > 0 ? argv[0] : "toml_editor");
     printf("  Features: @namespace @protocol @category @selector\n");
@@ -1403,7 +1403,7 @@ int main(int argc, const char **argv) {
     printf("═══════════════════════════════════════════════════════════════\n\n");
 
     @autoreleasepool {
-        TOML::Editor *ed = [[TOML::Editor alloc] initWithPath:path];
+        TOML::Editor ed = [[TOML::Editor alloc] initWithPath:path];
         [ed run];
         [ed release];
     }

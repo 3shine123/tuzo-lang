@@ -32,11 +32,11 @@
 - (async void)runAll {
     int x = await [self compute:21];   // 42
     @try {                               // does not span the await above
-        EhBoom *b = [[EhBoom alloc] init];
+        EhBoom b = [[EhBoom alloc] init];
         [b fire];
         NPLog(@"never runs");
     }
-    @catch (NPString *e) {
+    @catch (NPString e) {
         NPLog(@"caught: %@", e);
     }
     @finally {
@@ -49,7 +49,7 @@
 int main() {
     // v1 rule 2/3: blockOn: is the only sync→async bridge.
     [NPTask blockOn:async ^ void {
-        EhFetcher *f = [[EhFetcher alloc] init];
+        EhFetcher f = [[EhFetcher alloc] init];
         await [f runAll];
     }];
     return 0;

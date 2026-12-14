@@ -43,8 +43,8 @@
     void *_cv;                     // tuzo_cond_t*（工作线程等操作 / waitUntilAll）
     void *_threads[NP_OQ_MAX_THREADS];
 }
-+ (NPOperationQueue *)mainQueue;          // 串行（maxConcurrent = 1）
-+ (NPOperationQueue *)queue;              // 默认并发（maxConcurrent = 4）
++ (NPOperationQueue)mainQueue;          // 串行（maxConcurrent = 1）
++ (NPOperationQueue)queue;              // 默认并发（maxConcurrent = 4）
 - (instancetype)init;
 - (void)dealloc;
 - (void)setMaxConcurrentOperationCount:(int)count;   // 运行中可调（不缩已建池）

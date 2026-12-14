@@ -9,18 +9,18 @@
 //   main done
 //
 // The service is passed as a PARAMETER: `self->ivar` access inside an async
-// body hits the async-frame self-typing gap (frame `self_obj` is `NPObject *`
+// body hits the async-frame self-typing gap (frame `self_obj` is `NPObject `
 // — delegated separately, predates B′). A typed local/param receiver is the
 // supported path.
 #import <Foundation/Foundation.htu>
 #import <stdio.h>
 
 @interface UserService : NPObject
-- (async int)fetchUser:(int)uid throws(NPString *);
+- (async int)fetchUser:(int)uid throws(NPString);
 @end
 
 @implementation UserService
-- (async int)fetchUser:(int)uid throws(NPString *) {
+- (async int)fetchUser:(int)uid throws(NPString) {
     // Suspension point first, then failure — proves a suspended await does
     // not fire @finally, but a FAILED one does. The IIFE captures
     // nothing (async-block capture of enclosing locals is still open).
@@ -33,18 +33,18 @@
 @end
 
 @interface Controller : NPObject
-- (async void)buttonActionWithService:(UserService *)svc;
+- (async void)buttonActionWithService:(UserService)svc;
 @end
 
 @implementation Controller
-- (async void)buttonActionWithService:(UserService *)svc {
+- (async void)buttonActionWithService:(UserService)svc {
     @try {
         int ok = await [svc fetchUser:1001];
         printf("ok=%d\n", ok);
         int bad = await [svc fetchUser:999];
         printf("unreachable %d\n", bad);
     }
-    @catch (NPString *e) {
+    @catch (NPString e) {
         printf("caught\n");
     }
     @finally {
@@ -54,8 +54,8 @@
 @end
 
 int main(void) {
-    UserService *svc = [[UserService alloc] init];
-    Controller *c = [[Controller alloc] init];
+    UserService svc = [[UserService alloc] init];
+    Controller c = [[Controller alloc] init];
     // Statement-position async call = auto-drive (hosted).
     [c buttonActionWithService:svc];
     printf("main done\n");

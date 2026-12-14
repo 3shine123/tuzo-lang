@@ -18,7 +18,7 @@
 
 int main() {
     @noarc {
-        Item *a = [Item new];
+        Item a = [Item new];
         [a retain];
         [a retain];
         [a retain];

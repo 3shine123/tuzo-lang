@@ -20,10 +20,10 @@ int main() {
     @noarc {
         @autoreleasepool {
             @autoreleasepool {
-                Item *inner = [Item new];
+                Item inner = [Item new];
                 [inner autorelease];
             }
-            Item *outer = [Item new];
+            Item outer = [Item new];
             [outer autorelease];
         }
     }

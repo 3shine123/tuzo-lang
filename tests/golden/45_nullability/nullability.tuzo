@@ -7,34 +7,34 @@
 
 @interface Port : NPObject
 // Unannotated → unspecified, accepts anything (progressive adoption).
-- (void)loose:(NPString *)s;
+- (void)loose:(NPString)s;
 // Annotated both spellings.
-- (void)wantNonnull:(nonnull NPString *)s;
-- (void)wantNullable:(nullable NPString *)s;
+- (void)wantNonnull:(nonnull NPString)s;
+- (void)wantNullable:(nullable NPString)s;
 // C-pointer spelling, same meaning.
-- (void)wantNonnullC:(NPString * _Nonnull)s;
-- (void)wantNullableC:(_Nullable NPString *)s;
+- (void)wantNonnullC:(NPString _Nonnull)s;
+- (void)wantNullableC:(_Nullable NPString)s;
 // Return position, both spellings.
-- (nullable NPString *)maybe;
-- (nonnull NPString *)sure;
-- (NPString * _Nullable)maybeC;
+- (nullable NPString)maybe;
+- (nonnull NPString)sure;
+- (NPString _Nullable)maybeC;
 @end
 
 @implementation Port
-- (void)loose:(NPString *)s { NPLog(@"loose %s", s ? [s UTF8String] : "(nil)"); }
-- (void)wantNonnull:(nonnull NPString *)s { NPLog(@"nonnull %s", [s UTF8String]); }
-- (void)wantNullable:(nullable NPString *)s { NPLog(@"nullable %s", s ? [s UTF8String] : "(nil)"); }
-- (void)wantNonnullC:(NPString * _Nonnull)s { NPLog(@"nonnullC %s", [s UTF8String]); }
-- (void)wantNullableC:(_Nullable NPString *)s { NPLog(@"nullableC %s", s ? [s UTF8String] : "(nil)"); }
-- (nullable NPString *)maybe { return nil; }
-- (nonnull NPString *)sure { return @"sure"; }
-- (NPString * _Nullable)maybeC { return @"maybeC"; }
+- (void)loose:(NPString)s { NPLog(@"loose %s", s ? [s UTF8String] : "(nil)"); }
+- (void)wantNonnull:(nonnull NPString)s { NPLog(@"nonnull %s", [s UTF8String]); }
+- (void)wantNullable:(nullable NPString)s { NPLog(@"nullable %s", s ? [s UTF8String] : "(nil)"); }
+- (void)wantNonnullC:(NPString _Nonnull)s { NPLog(@"nonnullC %s", [s UTF8String]); }
+- (void)wantNullableC:(_Nullable NPString)s { NPLog(@"nullableC %s", s ? [s UTF8String] : "(nil)"); }
+- (nullable NPString)maybe { return nil; }
+- (nonnull NPString)sure { return @"sure"; }
+- (NPString _Nullable)maybeC { return @"maybeC"; }
 @end
 
 // Property attributes: `(nullable)` / `(nonnull)` land on the property's type.
 @interface Holder : NPObject
-@property (nonatomic, copy, nullable) NPString *title;
-@property (nonatomic, nonnull) NPString *tag;
+@property (nonatomic, copy, nullable) NPString title;
+@property (nonatomic, nonnull) NPString tag;
 @end
 
 @implementation Holder
@@ -46,27 +46,27 @@
 // explicit `nullable` opts out, and a non-pointer is left alone.
 NP_ASSUME_NONNULL_BEGIN
 @interface Region : NPObject
-- (void)need:(NPString *)s;
-- (void)opt:(nullable NPString *)s;
+- (void)need:(NPString)s;
+- (void)opt:(nullable NPString)s;
 - (void)scalar:(int)n;
-- (void)optOut:(_Null_unspecified NPString *)s;
+- (void)optOut:(_Null_unspecified NPString)s;
 @end
 NP_ASSUME_NONNULL_END
 
 @implementation Region
-- (void)need:(NPString *)s { NPLog(@"region need %s", [s UTF8String]); }
-- (void)opt:(nullable NPString *)s { NPLog(@"region opt %s", s ? [s UTF8String] : "(nil)"); }
+- (void)need:(NPString)s { NPLog(@"region need %s", [s UTF8String]); }
+- (void)opt:(nullable NPString)s { NPLog(@"region opt %s", s ? [s UTF8String] : "(nil)"); }
 - (void)scalar:(int)n { NPLog(@"region scalar %d", n); }
-- (void)optOut:(_Null_unspecified NPString *)s { NPLog(@"region optOut %s", s ? [s UTF8String] : "(nil)"); }
+- (void)optOut:(_Null_unspecified NPString)s { NPLog(@"region optOut %s", s ? [s UTF8String] : "(nil)"); }
 @end
 
 // Top-level function: return + parameter positions.
-static nullable NPString *fn_maybe(void) { return nil; }
-static void fn_take(nonnull NPString *s) { NPLog(@"fn %s", [s UTF8String]); }
+static nullable NPString fn_maybe(void) { return nil; }
+static void fn_take(nonnull NPString s) { NPLog(@"fn %s", [s UTF8String]); }
 
 // Flow-sensitive narrowing: every `wantNonnull:` call below is guarded, so the
 // nullable→nonnull diagnostic must stay silent for all of them.
-static void guarded(Port *p, nullable NPString *s) {
+static void guarded(Port p, nullable NPString s) {
     if (s) {
         [p wantNonnull:s];              // narrowed in then-arm
     }
@@ -93,18 +93,18 @@ static void guarded(Port *p, nullable NPString *s) {
 // A nullable RETURN flows into a nonnull local — allowed (the diagnostic only
 // guards the nonnull-parameter direction), and this must still run.
 static void nullableReturn(void) {
-    NPString *m = fn_maybe();
-    Port *p = (Port *)0;
+    NPString m = fn_maybe();
+    Port p = (Port)0;
     (void)p;
     NPLog(@"ret %s", m ? [m UTF8String] : "(nil)");
 }
 
 // --- NPError + out-param: the middle level of a double pointer is annotated
-// (`NPError * _Nullable *`) — the error object may be nil, the out-pointer
+// (`NPError _Nullable *`) — the error object may be nil, the out-pointer
 // itself is always valid because the callee writes through it. A prefix
 // annotation on a double pointer is REJECTED (clang does the same — it refuses
 // to guess the level), so the postfix spelling is the only way to say it.
-static BOOL parseNum(NPString *text, int *outVal, NPError * _Nullable * outErr) {
+static BOOL parseNum(NPString text, int *outVal, NPError _Nullable * outErr) {
     if (text == nil) {
         *outErr = [NPError parseErrorWithMessage:@"empty input"];
         return NO;
@@ -116,12 +116,12 @@ static BOOL parseNum(NPString *text, int *outVal, NPError * _Nullable * outErr) 
 // --- Blocks: parameters and return type accept both spellings, and the
 // checker enforces them at the invocation site — including through a typedef
 // (the form essentially all real block code uses).
-typedef void (^SinkBlock)(nonnull NPString *s);
-typedef nullable NPString * (^GetterBlock)(void);
+typedef void (^SinkBlock)(nonnull NPString s);
+typedef nullable NPString  (^GetterBlock)(void);
 
 static void call_blocks(void) {
-    SinkBlock sink = ^(nonnull NPString *v) { NPLog(@"block sink %s", [v UTF8String]); };
-    GetterBlock get = ^nullable NPString * { return nil; };
+    SinkBlock sink = ^(nonnull NPString v) { NPLog(@"block sink %s", [v UTF8String]); };
+    GetterBlock get = ^nullable NPString  { return nil; };
     sink(@"from-block");
     NPLog(@"block get=%s", get() ? "non-nil" : "nil");
 }
@@ -132,7 +132,7 @@ static void call_blocks(void) {
 // unenforceable rather than a compile error for every ARC program.
 static void arc_nullable_release(void) {
     @noarc {
-        nullable NPObject *o = [[NPObject alloc] init];
+        nullable NPObject o = [[NPObject alloc] init];
         tuzo_release(o);
         tuzo_release(nil);
         NPLog(@"arc released");
@@ -140,7 +140,7 @@ static void arc_nullable_release(void) {
 }
 
 int main(void) {
-    Port *p = [Port new];
+    Port p = [Port new];
     [p loose:nil];
     [p wantNonnull:@"a"];
     [p wantNullable:nil];
@@ -151,14 +151,14 @@ int main(void) {
           [[p sure] UTF8String],
           [[p maybeC] UTF8String]);
 
-    Holder *h = [Holder new];
+    Holder h = [Holder new];
     h.title = nil;
     h.tag = @"t";
     NPLog(@"prop title=%s tag=%s",
           h.title ? [h.title UTF8String] : "(nil)",
           [h.tag UTF8String]);
 
-    Region *r = [Region new];
+    Region r = [Region new];
     [r need:@"n"];
     [r opt:nil];
     [r scalar:5];
@@ -170,9 +170,9 @@ int main(void) {
     nullableReturn();
 
     int v = 0;
-    NPError *err = nil;
+    NPError err = nil;
     NPLog(@"parse ok=%d v=%d err=%s", parseNum(@"abc", &v, &err), v, err ? "set" : "nil");
-    NPError *err2 = nil;
+    NPError err2 = nil;
     BOOL ok2 = parseNum(nil, &v, &err2);
     NPLog(@"parse ok=%d err=%s", ok2,
           err2 ? [[err2 localizedDescription] UTF8String] : "nil");

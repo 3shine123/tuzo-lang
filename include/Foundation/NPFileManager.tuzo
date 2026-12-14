@@ -12,8 +12,8 @@
 
 @implementation NPFileManager
 
-+ (NPFileManager *)fileManager {
-    static NPFileManager *shared = NULL;
++ (NPFileManager)fileManager {
+    static NPFileManager shared = NULL;
     if (!shared) {
         shared = [[NPFileManager alloc] init];
         tuzo_retain(shared); // 常驻：单例永不释放
@@ -21,34 +21,34 @@
     return shared;
 }
 
-- (BOOL)fileExistsAtPath:(NPString *)path {
+- (BOOL)fileExistsAtPath:(NPString)path {
     if (!path) return NO;
     struct stat st;
     return stat([path UTF8String], &st) == 0;
 }
 
-- (BOOL)isDirectoryAtPath:(NPString *)path {
+- (BOOL)isDirectoryAtPath:(NPString)path {
     if (!path) return NO;
     struct stat st;
     if (stat([path UTF8String], &st) != 0) return NO;
     return S_ISDIR(st.st_mode) ? YES : NO;
 }
 
-- (BOOL)isReadableAtPath:(NPString *)path {
+- (BOOL)isReadableAtPath:(NPString)path {
     if (!path) return NO;
     return access([path UTF8String], R_OK) == 0 ? YES : NO;
 }
 
-- (BOOL)isWritableAtPath:(NPString *)path {
+- (BOOL)isWritableAtPath:(NPString)path {
     if (!path) return NO;
     return access([path UTF8String], W_OK) == 0 ? YES : NO;
 }
 
-- (BOOL)createDirectoryAtPath:(NPString *)path {
+- (BOOL)createDirectoryAtPath:(NPString)path {
     return [self createDirectoryAtPath:path withIntermediateDirectories:NO];
 }
 
-- (BOOL)createDirectoryAtPath:(NPString *)path withIntermediateDirectories:(BOOL)intermediates {
+- (BOOL)createDirectoryAtPath:(NPString)path withIntermediateDirectories:(BOOL)intermediates {
     if (!path) return NO;
     const char *p = [path UTF8String];
     if (!intermediates) {
@@ -75,7 +75,7 @@
     return ok;
 }
 
-- (BOOL)removeItemAtPath:(NPString *)path {
+- (BOOL)removeItemAtPath:(NPString)path {
     if (!path) return NO;
     const char *p = [path UTF8String];
     struct stat st;
@@ -86,7 +86,7 @@
     return unlink(p) == 0 ? YES : NO;
 }
 
-- (BOOL)copyItemAtPath:(NPString *)src toPath:(NPString *)dst {
+- (BOOL)copyItemAtPath:(NPString)src toPath:(NPString)dst {
     if (!src || !dst) return NO;
     // 走 stdio 双缓冲拷贝：文件与目录内容一视同仁地拒绝（目录用 rename 族）。
     FILE *in = fopen([src UTF8String], "rb");
@@ -112,7 +112,7 @@
     return ok;
 }
 
-- (BOOL)moveItemAtPath:(NPString *)src toPath:(NPString *)dst {
+- (BOOL)moveItemAtPath:(NPString)src toPath:(NPString)dst {
     if (!src || !dst) return NO;
     if (rename([src UTF8String], [dst UTF8String]) == 0) return YES;
     // 跨设备 rename 失败：回退到拷贝+删除。
@@ -123,25 +123,25 @@
     return NO;
 }
 
-- (NPString *)currentDirectoryPath {
+- (NPString)currentDirectoryPath {
     char buf[4096];
     if (!getcwd(buf, sizeof(buf))) return nil;
     return [NPString stringWithUTF8String:buf];
 }
 
-- (BOOL)changeCurrentDirectoryAtPath:(NPString *)path {
+- (BOOL)changeCurrentDirectoryAtPath:(NPString)path {
     if (!path) return NO;
     return chdir([path UTF8String]) == 0 ? YES : NO;
 }
 
-- (NPArray *)contentsOfDirectoryAtPath:(NPString *)path {
+- (NPArray)contentsOfDirectoryAtPath:(NPString)path {
     if (!path) return nil;
     DIR *dir = opendir([path UTF8String]);
     if (!dir) return nil;
     // 先收集到 C 数组，再经 arrayWithObjects:（autoreleased，符合
     // 非 init 方法的 +0 返回约定）。直接返回 [[alloc] init] 的 +1 对象
     // 会撞 ARC 返回约定——探针实证 listing 变 nil。
-    NPObject **buf = (NPObject **)malloc(64 * sizeof(NPObject *));
+    NPObject *buf = (NPObject *)malloc(64 * sizeof(NPObject));
     if (!buf) {
         closedir(dir);
         return nil;
@@ -155,21 +155,21 @@
         }
         if (stored == cap) {
             size_t next = cap * 2;
-            NPObject **grown = (NPObject **)realloc(buf, next * sizeof(NPObject *));
+            NPObject *grown = (NPObject *)realloc(buf, next * sizeof(NPObject));
             if (!grown) break;
             buf = grown;
             cap = next;
         }
-        buf[stored] = (NPObject *)[NPString stringWithUTF8String:ent->d_name];
+        buf[stored] = (NPObject)[NPString stringWithUTF8String:ent->d_name];
         stored++;
     }
     closedir(dir);
-    NPArray *result = [NPArray arrayWithObjects:buf count:stored];
+    NPArray result = [NPArray arrayWithObjects:buf count:stored];
     free(buf);
     return result;
 }
 
-- (NPData *)contentsAtPath:(NPString *)path {
+- (NPData)contentsAtPath:(NPString)path {
     if (!path) return nil;
     // 纯 C 读入（见 NPData.tuzo npdata_read_file 的说明：伞内避免
     // [[NPMutableData alloc] init] 嵌套消息链）。
@@ -204,12 +204,12 @@
         free(acc);
         return nil;
     }
-    NPData *result = [NPData dataWithBytes:acc length:len];
+    NPData result = [NPData dataWithBytes:acc length:len];
     free(acc);
     return result;
 }
 
-- (BOOL)createFileAtPath:(NPString *)path contents:(NPData *)data {
+- (BOOL)createFileAtPath:(NPString)path contents:(NPData)data {
     if (!path) return NO;
     FILE *f = fopen([path UTF8String], "wb");
     if (!f) return NO;

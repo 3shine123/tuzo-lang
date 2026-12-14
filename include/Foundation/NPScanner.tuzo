@@ -4,25 +4,25 @@
 
 @implementation NPScanner
 
-- (id)initWithString:(NPString *)str {
+- (id)initWithString:(NPString)str {
     self = [super init];
     if (self) {
 #ifdef __TUZO_ARC_STRONG_IVARS__
         _scanString = str;
 #else
-        _scanString = (NPString *)tuzo_retain(str);
+        _scanString = (NPString)tuzo_retain(str);
 #endif
         _scanLocation = 0;
         _skipSet = [[NPMutableCharacterSet alloc] init];
-        [(NPMutableCharacterSet *)_skipSet addCharactersInString:@" \t\n\r"];
+        [(NPMutableCharacterSet)_skipSet addCharactersInString:@" \t\n\r"];
     }
     return self;
 }
 
 - (void)dealloc {
 #ifndef __TUZO_ARC_STRONG_IVARS__
-    NPString *string = _scanString;
-    NPCharacterSet *skipSet = _skipSet;
+    NPString string = _scanString;
+    NPCharacterSet skipSet = _skipSet;
 #endif
     _scanString = NULL;
     _skipSet = NULL;
@@ -33,11 +33,11 @@
     [super dealloc];
 }
 
-+ (NPScanner *)scannerWithString:(NPString *)str {
++ (NPScanner)scannerWithString:(NPString)str {
     return [[self alloc] initWithString:str];
 }
 
-- (NPString *)string {
+- (NPString)string {
     return _scanString;
 }
 
@@ -50,13 +50,13 @@
     _scanLocation = loc <= n ? loc : n;
 }
 
-- (void)setCharactersToBeSkipped:(NPCharacterSet *)set {
+- (void)setCharactersToBeSkipped:(NPCharacterSet)set {
 #ifdef __TUZO_ARC_STRONG_IVARS__
     _skipSet = set;
 #else
     // Like Clang CGObjC.cpp EmitARCStoreStrong, hold the replacement before releasing the old value.
-    NPCharacterSet *previous = _skipSet;
-    _skipSet = (NPCharacterSet *)tuzo_retain(set);
+    NPCharacterSet previous = _skipSet;
+    _skipSet = (NPCharacterSet)tuzo_retain(set);
     tuzo_release(previous);
 #endif
 }
@@ -155,7 +155,7 @@
     return 1;
 }
 
-- (BOOL)scanCharactersFromSet:(NPCharacterSet *)set intoString:(NPString **)out {
+- (BOOL)scanCharactersFromSet:(NPCharacterSet)set intoString:(NPString *)out {
     [self np_skip];
     if (!set || !_scanString) return 0;
     size_t n = [_scanString length];
@@ -176,7 +176,7 @@
     return 1;
 }
 
-- (BOOL)scanUpToCharactersFromSet:(NPCharacterSet *)set intoString:(NPString **)out {
+- (BOOL)scanUpToCharactersFromSet:(NPCharacterSet)set intoString:(NPString *)out {
     [self np_skip];
     if (!set || !_scanString) return 0;
     size_t n = [_scanString length];
@@ -196,7 +196,7 @@
     return 1;
 }
 
-- (BOOL)scanUpToString:(NPString *)stop intoString:(NPString **)out {
+- (BOOL)scanUpToString:(NPString)stop intoString:(NPString *)out {
     [self np_skip];
     if (!stop || !_scanString) return 0;
     // v1 needle search: byte-wise (n, m are small in scanner workloads).
@@ -234,7 +234,7 @@
     return 1;
 }
 
-- (BOOL)scanString:(NPString *)literal intoString:(NPString **)out {
+- (BOOL)scanString:(NPString)literal intoString:(NPString *)out {
     [self np_skip];
     if (!literal || !_scanString) return 0;
     size_t m = [literal length];

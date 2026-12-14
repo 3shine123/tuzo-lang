@@ -17,7 +17,7 @@
     typeof_unqual(const int) mirror;
 }
 - (int)score;
-- (int)isNull:(NPObject *)obj;
+- (int)isNull:(NPObject)obj;
 @end
 #elifdef __STDC_VERSION__
 /* Plain C sees only the opaque forward declaration. */

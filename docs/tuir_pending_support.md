@@ -45,7 +45,7 @@ target/debug/tuzoc -pipeline legacy -std=c23 -O"$O" probe.c -o probe-legacy && .
 | `_Generic` 与 VLA 操作数下标 | [原探针](#generic_vla_member_size) 两套参考通过，Tuzo 两条路径报 `expected ';' after return statement`。确认组合复现，尚未定位到具体语法产生式。 |
 | `_Generic` 与 bit-precise 类型组合 | `int main(void){return _Generic(127wb,_BitInt(8):0,default:1);}`。两套参考通过，两条 Tuzo 路径报 `_Generic` 中缺逗号；尚未隔离是 `wb` 字面量还是关联中的 `_BitInt(8)` 类型语法。 |
 | 带存储类的复合字面量 | [块内 `(static int){7}`](#compound_static) 和 `static_assert((constexpr int){4}==4); int main(void){return 0;}`：GCC 通过，实测 Clang 和两条 Tuzo 路径均拒绝。WG14 N3220 §6.5.3.6 将这两种存储类纳入复合字面量语义。 |
-| `#line` 文件名及源码续行 | 下方 `__FILE__` 探针：LLVM 报未知值，legacy 构建成功但返回 1。下方续行探针：两套参考通过，Tuzo 两条路径都把 `return` 和 `__LINE__` 拼成一个标识符。普通行号宏通过不代表源码续行已完整。 |
+| `#line` 文件名及源码续行 | **默认 LLVM 已修复下方两个探针。** `__FILE__` 使用宏展开位置的文件名，支持 `#line`、文件名转义和头文件切换。普通源码续行按标记所在行展开 `__LINE__`。预处理指令操作数中的续行位置仍待覆盖。 |
 
 ```c
 /* Each line below is a separate translation unit. */
@@ -74,13 +74,13 @@ int main(void){return \
 |---|---|
 | 文件作用域数组界限折叠 | **已修复。** `constexpr`、枚举常量和常量表达式均可用于文件作用域数组界限。Clang 与默认 LLVM 在 `-O0`、`-O2` 均通过，覆盖多维数组和由初始化器推断外层长度；非常量与零长度界限仍被拒绝。枚举初始化中引用 `constexpr` 是独立缺口。 |
 | `nullptr` 作为可变实参 | **已修复。** 保留 `nullptr_t` 类型并复用 LLVM 指针 ABI。Darwin arm64 的 Clang/Tuzo 双向链接在 `-O0`、`-O2` 均通过，覆盖 `va_arg(ap, nullptr_t)`、`va_arg(ap, void *)` 和后续整数参数。 |
-| `constexpr` 复数初始化 | `constexpr double _Complex z=3; int main(void){return z!=3;}`。LLVM 误入聚合初始化检查。该用例不依赖 GNU `__real__`。 |
-| `volatile` 位域 | `struct S{unsigned x:3;}; int main(void){volatile struct S s={0};s.x=5;return s.x!=5;}`。LLVM 明确拒绝 volatile 位域访问，不是普通标量 volatile 缺口。 |
-| 原子类型及操作覆盖 | 下方 `_Atomic(struct S)`、`atomic_flag` 和 `_Atomic(float)` 均被 LLVM 拒绝。GCC 的浮点复合赋值观察是链接失败；`_Atomic(int*)` 简单加载通过。 |
-| `<stdckdint.h>` | `#include <stdckdint.h>` 后用 `int main(void){int x;return ckd_add(&x,2,3)\|\|x!=5;}`。当前头文件展开所需的 `__builtin_add_overflow` 被 TUIR 能力门禁拒绝，属于标准库接入缺口。 |
-| 块内独立标签声明 | `int main(void){struct S{int x;};struct S s={3};return s.x!=3;}`。独立标签触发 `only scalar local variables are supported`。将标签移至文件作用域后，`struct S{char a[4];};` 配合 `.a="abc", .a[1]='z'` 的部分覆盖通过。 |
+| `constexpr` 复数初始化 | **已支持实数常量初始化。** 覆盖文件作用域、复数数组和两种局部存储期，虚部初始化为零。`==`、`!=` 也已按实部和虚部分别比较。含复数字段的结构体和复数常量表达式求值仍待支持。 |
+| `volatile` 位域 | **默认 LLVM 已支持符合 Darwin 存储单元约束的位域。** 专项回归覆盖嵌套聚合的花括号初始化、读写和复合赋值。不支持的布局及整聚合表达式复制仍会报错。 |
+| 原子类型及操作覆盖 | **Darwin arm64 默认 LLVM 支持 SDK 标量原子的常量和运行时内存序。** 覆盖加载、存储、交换、fetch、强/弱 CAS 和 `volatile atomic_flag`。`consume` 降为 `acquire`；直接读写 `_Atomic` 对象仍用 `seq_cst`。`ATOMIC_FLAG_INIT` 的自动初始化保留 `volatile`，不施加原子内存序。`atomic_thread_fence` 和 `atomic_signal_fence` 支持常量及运行时内存序；后者只约束同一线程与信号处理程序。`atomic_is_lock_free` 支持已覆盖的标量原子类型。SDK 宏按 `sizeof` 规则处理参数，固定大小的对象指针表达式不求值。直接使用内建函数查询运行时大小时调用 Darwin 的 `__atomic_is_lock_free`。原子聚合和浮点类型仍待支持。 |
+| `<stdckdint.h>` | **默认 LLVM 已接入。** Darwin arm64 SDK 的 `ckd_add`、`ckd_sub`、`ckd_mul` 可运行。在 `-O0`、`-O2` 与 Clang 对照验证了混合符号、窄目标类型、溢出后写回及单次求值。通用内建函数另支持 `bool` 目标并按一位结果写回。宏展开后的调用目前沿用通用内建函数的类型检查，C23 宏专属的类型诊断仍待支持。 |
+| 块内独立标签声明 | **默认 LLVM 已支持独立的 `struct` / `union` 标签声明。** 回归覆盖前向声明后补全、嵌套遮蔽、文件作用域类型保持原有布局，以及同一作用域的标签种类冲突。此项不代表已覆盖所有内联标签定义或标签引用形式。 |
 | `_BitInt` 后端宽度覆盖 | `int main(void){unsigned _BitInt(128) x=1;x<<=100;return (x>>100)!=1;}` 被 TUIR C5 门禁拒绝；与 129 位超出目标前端限制不同。较窄位宽已有通过用例。 |
-| 预定义标识符 | `int main(void){return __func__[0]!='m';}` 报未知值；`int main(void){return sizeof __FILE__<2;}` 仍报 `sizeof` 操作数不受支持。普通窄字符串字面量的 `sizeof` 已在默认 LLVM 路径支持，并于 Darwin arm64 的 `-O0`、`-O2` 对照 Clang 验证，覆盖相邻拼接、空串和转义字节。 |
+| 预定义标识符 | **默认 LLVM 已支持。** Darwin arm64 在 `-O0`、`-O2` 对照 Clang 验证了 `__func__` 下标访问、`sizeof __func__` 和 `sizeof __FILE__`。普通窄字符串字面量的 `sizeof` 回归也覆盖相邻拼接、空串和转义字节。 |
 
 ```c
 #include <stdarg.h>
@@ -103,7 +103,7 @@ int main(void){x=1;x+=2;return x!=3;}
 
 ### 负向诊断、legacy 和环境边界
 
-- **负向诊断**：首轮所选 15 个负向用例均未被默认 LLVM 接受；复测新增的 `enum E{}; int main(void){return 0;}` 却成功构建，两套参考及 legacy 拒绝。`int main(void){const int x=1;int *p=&x;return *p;}` 被两套严格参考拒绝，但两条 Tuzo 路径均完成构建；尚未确认是否已有非致命告警。对 `constexpr` 对象赋值则被两条路径拒绝。首轮至少一个 legacy 负向用例触发 CLI 选项冲突，不计为语义诊断通过。
+- **负向诊断**：首轮所选 15 个负向用例均未被默认 LLVM 接受；新增的空枚举探针曾被默认 LLVM 接受，现已在共享解析器修复。C17、C23 和 GNU23 的普通空枚举，以及 C23 和 GNU23 的固定底层类型空枚举，均在右花括号处报错。`int main(void){const int x=1;int *p=&x;return *p;}` 被两套严格参考拒绝，但两条 Tuzo 路径均完成构建；尚未确认是否已有非致命告警。对 `constexpr` 对象赋值则被两条路径拒绝。首轮至少一个 legacy 负向用例触发 CLI 选项冲突，不计为语义诊断通过。
 - **legacy 独有**：`auto p=nullptr` 的 `_Generic` 类型检查返回 1；无固定形参的变参入口、`va_start(ap)`、`__STDC_VERSION__`、`__has_c_attribute(nodiscard)` 和一例 `#if` 续行中的 `__LINE__` 探针失败，默认 LLVM 均通过。
 - **SDK 或目标限制**：两套参考都找不到 `<stdbit.h>`；`printf("%w16d", ...)` 四条路径均未达到预期运行结果，尚不能归因给编译器。Clang 和 Tuzo 此目标的 `_BitInt` 上限为 128 位，不把 129 位拒绝列为缺陷。十进制浮点 `_Decimal64 x=0.1dd;` 仅 GCC 通过，单列为未覆盖的可选能力。
 - **尚不定性**：两套参考拒绝的 `constexpr` 指针／数组静态断言中，有些被 Tuzo 接受，需拆分核对约束。两套参考也拒绝了实测 `auto *p=...`、`_BitInt` 枚举底层类型及限定式／命名转义，不计为已证实的正向缺口。`auto` 多声明器仅 Clang 接受；历史 VLA 求值和位域布局也有参考差异。
@@ -468,7 +468,7 @@ public func update(_ width: Int32, _ a: UnsafeMutablePointer<Int32>,
 ```
 
 ```sh
-tuzoc -emit-llvm update.tuzo -o tuzo.raw.ll
+tuzoc -S -emit-llvm update.tuzo -o tuzo.raw.ll
 clang -S -emit-llvm -O2 tuzo.raw.ll -o tuzo.O2.ll
 clang -std=c23 -pedantic-errors -S -emit-llvm -O2 update.c -o c.O2.ll
 clang++ -std=c++23 -pedantic-errors -S -emit-llvm -O2 update.cpp -o cpp.O2.ll
@@ -488,7 +488,7 @@ swiftc -parse-as-library -emit-ir -O update.swift -o swift.O.ll
 | Clang C++23 | 两次 `mul nsw` 和一次扁平元素 GEP | 两项乘积合并为一次乘法，末尾再偏移 `-4` 字节 |
 | Swift | 检查 64 位乘法和加减法溢出，按扁平元素索引 | 乘法的溢出检查消除，加减法的检查仍保留 |
 
-Tuzo 的 `-emit-llvm` 在这个用例的 `-O0` 和 `-O2` 输出相同的函数体。表里的 Tuzo 优化结果来自 `clang -O2 -S -emit-llvm` 重处理导出文件。运行验证另用 `tuzoc -O0` 和 `tuzoc -O2` 各自构建可执行文件。
+Tuzo 的 `-S -emit-llvm` 在这个用例的 `-O0` 和 `-O2` 输出相同的函数体。表里的 Tuzo 优化结果来自 `clang -O2 -S -emit-llvm` 重处理导出文件。运行验证另用 `tuzoc -O0` 和 `tuzoc -O2` 各自构建可执行文件。
 
 ## 复现
 
@@ -497,12 +497,12 @@ Tuzo 的 `-emit-llvm` 在这个用例的 `-O0` 和 `-O2` 输出相同的函数�
 ```sh
 clang -std=c23 -pedantic-errors -O0 p.c -o oracle && ./oracle
 /path/to/tuzoc -pipeline legacy -O0 p.tuzo -o via-c && ./via-c
-/path/to/tuzoc -pipeline tuir -tuir-backend llvm -O0 p.tuzo -o via-llvm && ./via-llvm
+/path/to/tuzoc -O0 p.tuzo -o via-llvm && ./via-llvm
 /path/to/tuzoc -rewrite-tuzo p.tuzo -o generated.c
-/path/to/tuzoc -emit-llvm p.tuzo -o generated.ll
+/path/to/tuzoc -S -emit-llvm p.tuzo -o generated.ll
 ```
 
-阶段按可见的命令边界判定。C 生成前失败表示 `-rewrite-tuzo` 失败，生成 C 后失败表示可导出 C 但无法构建。LLVM IR 生成前失败表示 `-emit-llvm` 也失败。共享诊断表示两种导出复现同一诊断。`invalid_*` 是应当被拒绝的负向用例。
+阶段按可见的命令边界判定。C 生成前失败表示 `-rewrite-tuzo` 失败，生成 C 后失败表示可导出 C 但无法构建。LLVM IR 生成前失败表示 `-S -emit-llvm` 也失败。共享诊断表示两种导出复现同一诊断。`invalid_*` 是应当被拒绝的负向用例。
 
 ## 实测结果
 

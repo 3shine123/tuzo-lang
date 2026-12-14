@@ -31,7 +31,7 @@ int main() {
         return p == 0 ? 100 : 200;
     };
 
-    BVDemo *d = [[BVDemo alloc] init];
+    BVDemo d = [[BVDemo alloc] init];
     int viaMsg = [d callIntBlock:^int(void) {
         return 1;
     }];

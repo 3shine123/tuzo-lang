@@ -22,8 +22,8 @@
 @end
 
 int main(void) {
-    ChildCounter *counter = [[ChildCounter alloc] init];
-    Counter *absent = (Counter *)0;
+    ChildCounter counter = [[ChildCounter alloc] init];
+    Counter absent = (Counter)0;
     int calls = 0;
     int skipped = [absent advanceBy:++calls];
     int advanced = [counter advanceBy:++calls];

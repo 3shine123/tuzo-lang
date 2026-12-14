@@ -191,8 +191,8 @@ static const char *np_urls_find_ci(const char *hay, size_t hay_len, const char *
 
 @implementation NPURLSession
 
-+ (NPURLSession *)sharedSession {
-    static NPURLSession *shared = NULL;
++ (NPURLSession)sharedSession {
+    static NPURLSession shared = NULL;
     if (!shared) {
         shared = [[NPURLSession alloc] init];
         if (shared) { shared->_timeoutSeconds = NP_URLS_DEFAULT_TIMEOUT; }
@@ -208,20 +208,20 @@ static const char *np_urls_find_ci(const char *hay, size_t hay_len, const char *
     return _timeoutSeconds > 0 ? _timeoutSeconds : NP_URLS_DEFAULT_TIMEOUT;
 }
 
-- (NPData *)dataWithContentsOfURL:(NPURL *)url {
+- (NPData)dataWithContentsOfURL:(NPURL)url {
 #ifndef __TUZO_FREESTANDING
     if (!url) { return NULL; }
-    NPString *scheme = [url scheme];
+    NPString scheme = [url scheme];
     if (!scheme || strcmp([scheme UTF8String], "http") != 0) {
         return NULL;            // 只有 http://（https 不静默降级）
     }
-    NPString *host = [url host];
+    NPString host = [url host];
     if (!host) { return NULL; }
     const char *host_s = [host UTF8String];
     if (!host_s || host_s[0] == '\0') { return NULL; }
 
     char port_s[16];
-    NPNumber *port = [url port];
+    NPNumber port = [url port];
     if (port && [port intValue] > 0) {
         snprintf(port_s, sizeof port_s, "%d", [port intValue]);
     } else {
@@ -229,8 +229,8 @@ static const char *np_urls_find_ci(const char *hay, size_t hay_len, const char *
     }
 
     // 请求目标 = path[?query]
-    NPString *path = [url path];
-    NPString *query = [url query];
+    NPString path = [url path];
+    NPString query = [url query];
     char target[2048];
     const char *path_s = path ? [path UTF8String] : NULL;
     if (!path_s || path_s[0] == '\0') { path_s = "/"; }
@@ -274,7 +274,7 @@ static const char *np_urls_find_ci(const char *hay, size_t hay_len, const char *
     }
 
     size_t hdr_len = (size_t)(body - raw);
-    NPData *result = NULL;
+    NPData result = NULL;
     const char *te = np_urls_find_ci(raw, hdr_len, "transfer-encoding:");
     const char *cl = np_urls_find_ci(raw, hdr_len, "content-length:");
     if (te && np_urls_find_ci(te, 64, "chunked")) {
@@ -299,8 +299,8 @@ static const char *np_urls_find_ci(const char *hay, size_t hay_len, const char *
 #endif
 }
 
-- (NPString *)stringWithContentsOfURL:(NPURL *)url {
-    NPData *d = [self dataWithContentsOfURL:url];
+- (NPString)stringWithContentsOfURL:(NPURL)url {
+    NPData d = [self dataWithContentsOfURL:url];
     if (!d) { return NULL; }
     size_t n = [d length];
     return [NPString stringWithUTF8String:(const char *)[d bytes]];   // 体以 NUL 结尾

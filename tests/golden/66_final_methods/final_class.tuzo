@@ -17,8 +17,8 @@
 @end
 
 int main(void) {
-    FinalBase *object = [[FinalChild alloc] init];
-    FinalBase *absent = nil;
+    FinalBase object = [[FinalChild alloc] init];
+    FinalBase absent = nil;
     int class_value = [FinalChild classValue];
     int instance_value = [object value];
     int nil_value = [absent value];

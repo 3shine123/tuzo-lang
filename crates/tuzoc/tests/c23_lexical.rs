@@ -169,6 +169,7 @@ fn c23_literals_run_matches_clang() {
     assert!(expected.status.success(), "clang fixture failed");
 
     let run = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .env("LC_ALL", "C")
         .args(["-std=c23", "run"])
         .arg(&tuzo)
         .output()

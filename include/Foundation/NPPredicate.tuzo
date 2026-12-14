@@ -33,7 +33,7 @@ typedef struct tuzo_pred_node {
     int a;          // child index (left / inner / list); -1 = none
     int b;          // child index (right); -1 = none
     char *text;     // KEY keypath (owned)
-    NPObject *val;  // LIT payload (retained)
+    NPObject val;  // LIT payload (retained)
 } tuzo_pred_node;
 
 // Parser cursor. Lives across the recursive descent; owns the growing pool.
@@ -73,7 +73,7 @@ static size_t pred_push_lit_str(PredP *p, const char *begin, size_t len) {
     if (!p->nodes[idx].text) { p->failed = 1; return idx; }
     memcpy(p->nodes[idx].text, begin, len);
     // Real NPString so isEqual: value semantics apply at comparison time.
-    p->nodes[idx].val = (NPObject *)[NPString stringWithUTF8String:p->nodes[idx].text];
+    p->nodes[idx].val = (NPObject)[NPString stringWithUTF8String:p->nodes[idx].text];
     if (p->nodes[idx].val) tuzo_retain(p->nodes[idx].val);
     return idx;
 }
@@ -81,7 +81,7 @@ static size_t pred_push_lit_str(PredP *p, const char *begin, size_t len) {
 // Quoted string literal → NPString (borrowed +0 convenience-ctor result, NULL
 // with p->failed set on error). One escape implementation for both a primary
 // literal and an aggregate element: a doubled quote is a literal quote.
-static NPString *pred_str_lit(PredP *p) {
+static NPString pred_str_lit(PredP *p) {
     if (*p->s != '\'') return NULL;
     p->s++;
     char *tmp = (char *)calloc(strlen(p->s) + 1, 1);
@@ -93,7 +93,7 @@ static NPString *pred_str_lit(PredP *p) {
     }
     if (*p->s != '\'') { free(tmp); pred_fail(p, "unterminated string"); return NULL; }
     p->s++;
-    NPString *out = [NPString stringWithUTF8String:tmp];
+    NPString out = [NPString stringWithUTF8String:tmp];
     free(tmp);
     return out;
 }
@@ -101,7 +101,7 @@ static NPString *pred_str_lit(PredP *p) {
 static size_t pred_push_lit_num(PredP *p, double d) {
     size_t idx = pred_push(p, 8, 0, -1, -1);
     if (p->failed) return idx;
-    p->nodes[idx].val = (NPObject *)[NPNumber numberWithDouble:d];
+    p->nodes[idx].val = (NPObject)[NPNumber numberWithDouble:d];
     if (p->nodes[idx].val) tuzo_retain(p->nodes[idx].val);
     return idx;
 }
@@ -150,7 +150,7 @@ static size_t pred_cmp_rest(PredP *p, size_t left);
 // retain is needed.
 static size_t pred_agg_lit(PredP *p) {
     p->s++;   // '{'
-    NPObject *elems[16];
+    NPObject elems[16];
     size_t n = 0;
     for (;;) {
         pred_skipws(p);
@@ -158,9 +158,9 @@ static size_t pred_agg_lit(PredP *p) {
         if (!*p->s) { pred_fail(p, "unterminated aggregate"); break; }
         if (*p->s == ',') { p->s++; continue; }
         if (*p->s == '\'') {
-            NPString *sv = pred_str_lit(p);
+            NPString sv = pred_str_lit(p);
             if (!sv) break;                              // pred_str_lit set the error
-            if (n < sizeof(elems) / sizeof(elems[0])) elems[n++] = (NPObject *)sv;
+            if (n < sizeof(elems) / sizeof(elems[0])) elems[n++] = (NPObject)sv;
             continue;
         }
         char *end = NULL;
@@ -168,12 +168,12 @@ static size_t pred_agg_lit(PredP *p) {
         if (end == p->s) { pred_fail(p, "expected number in aggregate"); break; }
         p->s = end;
         if (n < sizeof(elems) / sizeof(elems[0])) {
-            elems[n++] = (NPObject *)[NPNumber numberWithDouble:d];
+            elems[n++] = (NPObject)[NPNumber numberWithDouble:d];
         }
     }
     size_t idx = pred_push(p, 8, 0, -1, -1);
     if (p->failed) return idx;
-    p->nodes[idx].val = (NPObject *)[NPArray arrayWithObjects:elems count:n];
+    p->nodes[idx].val = (NPObject)[NPArray arrayWithObjects:elems count:n];
     if (p->nodes[idx].val) tuzo_retain(p->nodes[idx].val);
     return idx;
 }
@@ -191,7 +191,7 @@ static size_t pred_primary(PredP *p) {
         return inner;
     }
     if (*p->s == '\'') {
-        NPString *sv = pred_str_lit(p);
+        NPString sv = pred_str_lit(p);
         if (!sv) return 0;
         const char *bytes = [sv UTF8String];
         return pred_push_lit_str(p, bytes, bytes ? strlen(bytes) : 0);
@@ -383,16 +383,16 @@ static int pred_parse(const char *src, tuzo_pred_node **out_nodes,
     [super dealloc];
 }
 
-+ (NPPredicate *)predicateWithFormat:(NPString *)format {
++ (NPPredicate)predicateWithFormat:(NPString)format {
     return [[self alloc] initWithFormat:format args:NULL count:0];
 }
 
-+ (NPPredicate *)predicateWithFormat:(NPString *)format object:(id)arg {
++ (NPPredicate)predicateWithFormat:(NPString)format object:(id)arg {
     id args[2] = { arg, NULL };
     return [[self alloc] initWithFormat:format args:args count:1];
 }
 
-- (NPPredicate *)initWithFormat:(NPString *)format args:(id *)args count:(size_t)n {
+- (NPPredicate)initWithFormat:(NPString)format args:(id *)args count:(size_t)n {
     self = [super init];
     if (!self) return nil;
     _nodes = NULL;
@@ -405,7 +405,7 @@ static int pred_parse(const char *src, tuzo_pred_node **out_nodes,
     // (strings) so the lexer sees literals. ObjC renders numbers unquoted;
     // the lexer accepts either since a quoted number is a string literal
     // and comparisons fall back to numeric coercion of the description.
-    NPString *expanded = [self _expandFormat:format args:args count:n];
+    NPString expanded = [self _expandFormat:format args:args count:n];
     // expanded is +0 borrowed (convenience ctor); _format owns its copy.
     _format = [expanded copy];
 
@@ -424,7 +424,7 @@ static int pred_parse(const char *src, tuzo_pred_node **out_nodes,
 }
 
 // One arg per %@. Objects render via description; nil renders as nil.
-- (NPString *)_expandFormat:(NPString *)format args:(id *)args count:(size_t)n {
+- (NPString)_expandFormat:(NPString)format args:(id *)args count:(size_t)n {
     const char *src = [format UTF8String];
     if (!src) src = "";
     size_t cap = strlen(src) * 2 + 64;
@@ -433,7 +433,7 @@ static int pred_parse(const char *src, tuzo_pred_node **out_nodes,
     size_t w = 0, used = 0;
     for (size_t i = 0; src[i]; i++) {
         if (src[i] == '%' && src[i + 1] == '@') {
-            NPString *desc = NULL;
+            NPString desc = NULL;
             const char *rep = "nil";
             if (used < n && args[used]) {
                 desc = [args[used] description];
@@ -456,17 +456,17 @@ static int pred_parse(const char *src, tuzo_pred_node **out_nodes,
         }
     }
     buf[w] = '\0';
-    NPString *result = [NPString stringWithUTF8String:buf];
+    NPString result = [NPString stringWithUTF8String:buf];
     free(buf);
     return result;
 }
 
-- (NPString *)predicateFormat {
+- (NPString)predicateFormat {
     return _format;
 }
 
 // valueForKey: — ObjC KVC entry point over the compile-time tables.
-- (id)valueForKey:(NPString *)key {
+- (id)valueForKey:(NPString)key {
     id v = tuzo_kvc_value(self, [key UTF8String]);
     if (!v) {
         fprintf(stderr, "*** NPPredicate: key '%s' is not key-value coding "
@@ -528,7 +528,7 @@ static int pred_is_nparray(id v) {
 }
 
 static double pred_num(id v) {
-    return [(NPNumber *)v doubleValue];
+    return [(NPNumber)v doubleValue];
 }
 
 // Value comparison. Numeric when both sides are NPNumber (or one side is a
@@ -545,8 +545,8 @@ static int pred_compare(id a, id b, int op) {
         || (pred_is_npnumber(a) && pred_is_npstring(b))
         || (pred_is_npstring(a) && pred_is_npnumber(b));
     if (numeric) {
-        double x = pred_is_npnumber(a) ? pred_num(a) : strtod([(NPString *)a UTF8String], NULL);
-        double y = pred_is_npnumber(b) ? pred_num(b) : strtod([(NPString *)b UTF8String], NULL);
+        double x = pred_is_npnumber(a) ? pred_num(a) : strtod([(NPString)a UTF8String], NULL);
+        double y = pred_is_npnumber(b) ? pred_num(b) : strtod([(NPString)b UTF8String], NULL);
         switch (op) {
             case 0: return x == y;
             case 1: return x != y;
@@ -559,7 +559,7 @@ static int pred_compare(id a, id b, int op) {
     }
     // Object path: equality only (ordering of arbitrary objects is undefined,
     // as in ObjC without comparators).
-    int eq = [(NPObject *)a isEqual:b] ? 1 : 0;
+    int eq = [(NPObject)a isEqual:b] ? 1 : 0;
     if (op == 0) return eq;
     if (op == 1) return !eq;
     return 0;
@@ -809,8 +809,8 @@ static int pred_strop(tuzo_pred_node *nodes, int idx, id object) {
     id r = pred_leaf(nodes, n->b, object);
     if (!l || !r) return 0;
     if (!pred_is_npstring(l) || !pred_is_npstring(r)) return 0;
-    const char *s = [(NPString *)l UTF8String];
-    const char *pat = [(NPString *)r UTF8String];
+    const char *s = [(NPString)l UTF8String];
+    const char *pat = [(NPString)r UTF8String];
     if (!s || !pat) return 0;
     int ci = n->op & 16;
     switch (n->op & 15) {
@@ -834,9 +834,9 @@ static int pred_in(tuzo_pred_node *nodes, int idx, id object) {
     id l = pred_leaf(nodes, n->a, object);
     id r = pred_leaf(nodes, n->b, object);
     if (!l || !r || !pred_is_nparray(r)) return 0;
-    size_t cnt = [(NPArray *)r count];
+    size_t cnt = [(NPArray)r count];
     for (size_t i = 0; i < cnt; i++) {
-        if (pred_compare(l, [(NPArray *)r objectAtIndex:i], 0)) return 1;
+        if (pred_compare(l, [(NPArray)r objectAtIndex:i], 0)) return 1;
     }
     return 0;
 }
@@ -847,9 +847,9 @@ static int pred_between(tuzo_pred_node *nodes, int idx, id object) {
     id l = pred_leaf(nodes, n->a, object);
     id r = pred_leaf(nodes, n->b, object);
     if (!l || !r || !pred_is_nparray(r)) return 0;
-    if ([(NPArray *)r count] != 2) return 0;
-    id lo = [(NPArray *)r objectAtIndex:0];
-    id hi = [(NPArray *)r objectAtIndex:1];
+    if ([(NPArray)r count] != 2) return 0;
+    id lo = [(NPArray)r objectAtIndex:0];
+    id hi = [(NPArray)r objectAtIndex:1];
     return pred_compare(l, lo, 4) && pred_compare(l, hi, 3);
 }
 
@@ -858,10 +858,10 @@ static int pred_quant(tuzo_pred_node *nodes, int idx, id object) {
     tuzo_pred_node *n = &nodes[idx];
     id coll = pred_leaf(nodes, n->a, object);
     if (!coll || !pred_is_nparray(coll)) return n->op == 2;   // NONE over nil: vacuous
-    size_t cnt = [(NPArray *)coll count];
+    size_t cnt = [(NPArray)coll count];
     int any = 0, all = 1;
     for (size_t i = 0; i < cnt; i++) {
-        if (pred_eval_idx(nodes, n->b, [(NPArray *)coll objectAtIndex:i])) any = 1;
+        if (pred_eval_idx(nodes, n->b, [(NPArray)coll objectAtIndex:i])) any = 1;
         else all = 0;
     }
     if (n->op == 0) return any;

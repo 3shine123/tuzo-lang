@@ -20,7 +20,7 @@
 
 int main() {
     tuzo_meta_init();
-    Widget *w = [[Widget alloc] init];
+    Widget w = [[Widget alloc] init];
     [w addTo:9 times:0];
     // TAG is #undef'd: expand nothing; write the send directly.
     printf("%d\n", [w tag]);

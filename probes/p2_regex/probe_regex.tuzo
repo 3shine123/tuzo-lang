@@ -1,10 +1,10 @@
 #import <Foundation/Foundation.htu>
 #include <stdio.h>
 
-static NPString *S(const char *s) { return [NPString stringWithUTF8String:s]; }
+static NPString S(const char *s) { return [NPString stringWithUTF8String:s]; }
 
 static void m(const char *pat, const char *txt) {
-    NPRegularExpression *re = [NPRegularExpression regularExpressionWithPattern:S(pat)];
+    NPRegularExpression re = [NPRegularExpression regularExpressionWithPattern:S(pat)];
     if (!re) { printf("  /%s/ 编译失败\n", pat); return; }
     int loc = [re firstMatchLocationInString:S(txt)];
     int len = [re firstMatchLengthInString:S(txt)];
@@ -14,7 +14,7 @@ static void m(const char *pat, const char *txt) {
 }
 
 static void bad(const char *pat) {
-    NPRegularExpression *re = [NPRegularExpression regularExpressionWithPattern:S(pat)];
+    NPRegularExpression re = [NPRegularExpression regularExpressionWithPattern:S(pat)];
     printf("  /%s/ -> %s\n", pat, re ? "接受(非预期)" : "nil");
 }
 
@@ -27,7 +27,7 @@ int main(void) {
     printf("--- 转义类 ---\n");
     m("\\d+", "ab123cd");
     m("\\w+", "  hi_1  ");
-    m("\\s", "a b");
+    m("\\s", "ab");
     printf("--- 锚点 ---\n");
     m("^abc", "abcx");
     m("^abc", "xabc");

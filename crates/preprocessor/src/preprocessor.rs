@@ -13,6 +13,18 @@ struct SourceLine {
     file: String,
     physical: u32,
     presumed: u32,
+    presumed_file: std::sync::Arc<str>,
+    splices: Vec<(usize, u32)>,
+}
+
+impl SourceLine {
+    fn presumed_site(&self) -> cpp::PresumedLine<'_> {
+        cpp::PresumedLine {
+            number: self.presumed,
+            file: &self.presumed_file,
+            splices: &self.splices,
+        }
+    }
 }
 
 struct OrderedMacros<'a> {
@@ -31,13 +43,14 @@ impl OrderedMacros<'_> {
         macros: &HashMap<String, MacroDef>,
     ) -> Result<(), String> {
         let pending = &text[self.offset..];
-        if !pending.is_empty() && (!macros.is_empty() || pending.contains("__LINE__")) {
+        if !pending.is_empty()
+            && (!macros.is_empty() || pending.contains("__LINE__") || pending.contains("__FILE__"))
+        {
             let source_lines: Vec<_> = lines[self.line_offset..]
                 .iter()
-                .map(|line| line.presumed)
+                .map(SourceLine::presumed_site)
                 .collect();
-            let (expanded, mapping) =
-                cpp::expand_mapped_with_lines(pending, macros, &source_lines)?;
+            let (expanded, mapping) = cpp::expand_mapped_at_sites(pending, macros, &source_lines)?;
             self.columns
                 .extend(column_regions_from(&mapping, self.line_offset as u32));
             let mapped: Vec<_> = mapping
@@ -285,45 +298,39 @@ fn resolve_source(
         .unwrap_or(".")
         .to_string();
 
-    // Join backslash continuations into logical lines first: each logical
-    // line keeps the (file, line) of its FIRST physical line. A trailing `\`
-    // splices the next line's text (stripped) onto this one.
-    let mut logical: Vec<(String, u32)> = Vec::new();
+    // ISO C translation phase 2 removes the escape and newline, not surrounding whitespace.
+    // See Clang clang/lib/Lex/Lexer.cpp, Lexer::getEscapedNewLineSize.
+    let mut logical = Vec::new();
     {
-        let mut pending: Option<(String, u32)> = None;
+        let mut pending = None;
+        let mut splices = Vec::new();
         for (line_idx, raw) in content.lines().enumerate() {
             let src_line = (line_idx + 1) as u32;
-            match pending.take() {
-                Some((mut acc, first)) => {
-                    let raw = raw.trim();
-                    if raw.ends_with('\\') {
-                        acc.push_str(raw.trim_end_matches('\\').trim_end());
-                        pending = Some((acc, first));
-                    } else {
-                        acc.push_str(raw);
-                        logical.push((acc, first));
-                    }
+            let (mut acc, first): (String, u32) = match pending.take() {
+                Some((acc, first)) => {
+                    splices.push((String::len(&acc), src_line));
+                    (acc, first)
                 }
-                None => {
-                    let t = raw.trim_end();
-                    if t.ends_with('\\') {
-                        pending = Some((t.trim_end_matches('\\').trim_end().to_string(), src_line));
-                    } else {
-                        logical.push((raw.to_string(), src_line));
-                    }
-                }
+                None => (String::new(), src_line),
+            };
+            if let Some(prefix) = raw.trim_end().strip_suffix('\\') {
+                acc.push_str(prefix);
+                pending = Some((acc, first));
+            } else {
+                acc.push_str(raw);
+                logical.push((acc, first, std::mem::take(&mut splices)));
             }
         }
         // Unterminated continuation: flush what we have.
         if let Some((acc, first)) = pending {
-            logical.push((acc, first));
+            logical.push((acc, first, std::mem::take(&mut splices)));
         }
     }
 
     let embed_directives = if content.contains("embed") || content.contains("@import") {
         let joined = logical
             .iter()
-            .map(|(line, _)| line.as_str())
+            .map(|(line, _, _)| line.as_str())
             .collect::<Vec<_>>()
             .join("\n");
         crate::c_headers::normalize_header(&joined).ok()
@@ -334,7 +341,8 @@ fn resolve_source(
         .as_deref()
         .map_or_else(Vec::new, |text| text.split('\n').collect());
     let mut line_delta = 0;
-    for (index, (line, src_line)) in logical.iter().enumerate() {
+    let mut presumed_file: std::sync::Arc<str> = file_path.into();
+    for (index, (line, src_line, splices)) in logical.iter().enumerate() {
         let line = line.as_str();
         let embed_command = embed_lines
             .get(index)
@@ -350,6 +358,10 @@ fn resolve_source(
             file: file_path.to_string(),
             physical: src_line,
             presumed: presumed_line,
+            presumed_file: presumed_file.clone(),
+            splices: splices.iter().map(|&(byte, physical)| {
+                (byte, (i64::from(physical) + line_delta) as u32)
+            }).collect(),
         };
         let trimmed = line.trim();
         // `active` = all blocks (including current) are emitting code.
@@ -402,6 +414,7 @@ fn resolve_source(
                         file_path,
                         src_line,
                         presumed_line,
+                        &presumed_file,
                         search_dirs,
                     )?;
                 cond_stack.push(CondFrame {
@@ -446,6 +459,7 @@ fn resolve_source(
                             file_path,
                             src_line,
                             presumed_line,
+                            &presumed_file,
                             search_dirs,
                         )?
                     } else {
@@ -761,10 +775,13 @@ fn resolve_source(
                 line_map.push(source_line());
             } else if let Some((operand, expand)) = line_control(&directive[1..]) {
                 poison_top_guard(cond_stack, c_out);
-                let marker = read_line_control(operand, expand, tuzo_macros, presumed_line)
+                let marker = read_line_control(operand, expand, tuzo_macros, presumed_line, &presumed_file)
                     .map_err(|error| format!("{file_path}:{src_line}: {error}"))?;
-                if let Some((number, _)) = marker {
+                if let Some((number, filename)) = marker {
                     line_delta = line_control_delta(number, src_line);
+                    if let Some(filename) = filename {
+                        presumed_file = filename.into();
+                    }
                 }
                 // Keep line markers out of the generated C prelude. Tuzo's
                 // source map still points at the actual input buffer.
@@ -810,7 +827,7 @@ fn predefined_macro(name: &str) -> bool {
     matches!(
         name,
         "__APPLE__" | "__MACH__" | "__LP64__" | "__x86_64__" | "__aarch64__" | "__amd64__"
-    ) || matches!(name, "__has_embed" | "__LINE__")
+    ) || matches!(name, "__has_embed" | "__LINE__" | "__FILE__")
         || (name == "_WIN32" && (cfg!(windows) || std::env::var_os("TUZOC_WINDOWS").is_some()))
 }
 
@@ -866,12 +883,14 @@ pub(crate) fn read_line_control(
     expand: bool,
     macros: &HashMap<String, MacroDef>,
     presumed_line: u32,
+    presumed_file: &str,
 ) -> Result<Option<(u32, Option<String>)>, String> {
     if expand {
         Ok(parse_line_marker(&expand_at_line(
             operand,
             macros,
             presumed_line,
+            presumed_file,
         )?))
     } else {
         Ok(parse_line_marker(operand))
@@ -891,8 +910,10 @@ fn expand_at_line(
     text: &str,
     macros: &HashMap<String, MacroDef>,
     presumed_line: u32,
+    presumed_file: &str,
 ) -> Result<String, String> {
-    cpp::expand_mapped_with_lines(text, macros, &[presumed_line]).map(|(text, _)| text)
+    let site = cpp::PresumedLine { number: presumed_line, file: presumed_file, splices: &[] };
+    cpp::expand_mapped_at_sites(text, macros, &[site]).map(|(text, _)| text)
 }
 
 pub(crate) fn eval_header_condition(
@@ -901,12 +922,13 @@ pub(crate) fn eval_header_condition(
     source: &Path,
     dirs: &[String],
     presumed_line: u32,
+    presumed_file: &str,
 ) -> Result<bool, String> {
     let defined = |name: &str| {
-        name == "__LINE__" || macros.contains_key(name) || BUILTIN_OPERATORS.contains(&name)
+        matches!(name, "__LINE__" | "__FILE__") || macros.contains_key(name) || BUILTIN_OPERATORS.contains(&name)
     };
     let shielded = resolve_defined_in(expr, &defined);
-    let expanded = expand_at_line(&shielded, macros, presumed_line)?;
+    let expanded = expand_at_line(&shielded, macros, presumed_line, presumed_file)?;
     // A macro body may itself contain `defined(...)`
     // (`__is_modern_darwin` in Apple's `secure/_string.h` does): the operator
     // is only recognized once the invocation is replaced, so resolve again on
@@ -923,10 +945,11 @@ fn eval_source_condition(
     file: &str,
     line: u32,
     presumed_line: u32,
+    presumed_file: &str,
     dirs: &[String],
 ) -> Result<bool, String> {
     let shielded = resolve_defined(expr, defined);
-    let expanded = expand_at_line(&shielded, macros, presumed_line).unwrap_or(shielded);
+    let expanded = expand_at_line(&shielded, macros, presumed_line, presumed_file).unwrap_or(shielded);
     if !expanded.contains("__has_embed") {
         return Ok(eval_if_expr_inner(&expanded, defined));
     }
@@ -1471,12 +1494,12 @@ impl Preprocessor {
         let (tuzo_out, line_map, columns) = if let Some(mut ordered) = ordered {
             ordered.flush(&mut tuzo_out, &mut line_map, &tuzo_macros)?;
             (tuzo_out, line_map, ordered.columns)
-        } else if tuzo_macros.is_empty() && !tuzo_out.contains("__LINE__") {
+        } else if tuzo_macros.is_empty() && !tuzo_out.contains("__LINE__") && !tuzo_out.contains("__FILE__") {
             (tuzo_out, line_map, Vec::new())
         } else {
-            let presumed: Vec<_> = line_map.iter().map(|line| line.presumed).collect();
+            let presumed: Vec<_> = line_map.iter().map(SourceLine::presumed_site).collect();
             let (text, expanded) =
-                cpp::expand_mapped_with_lines(&tuzo_out, &tuzo_macros, &presumed)
+                cpp::expand_mapped_at_sites(&tuzo_out, &tuzo_macros, &presumed)
                     .map_err(|e| format!("Macro expansion failed:\n[cpp] {}", e))?;
             let mapped = expanded
                 .iter()
@@ -1571,7 +1594,7 @@ mod if_eval_tests {
     fn eval(expr: &str, table: &[(&str, &str)], defined: &[&str]) -> bool {
         let macros: HashMap<String, MacroDef> = table.iter().map(|(n, b)| obj(n, b)).collect();
         let def: HashSet<String> = defined.iter().map(|s| s.to_string()).collect();
-        eval_source_condition(expr, &def, &macros, "test.c", 1, 1, &[]).unwrap()
+        eval_source_condition(expr, &def, &macros, "test.c", 1, 1, "test.c", &[]).unwrap()
     }
 
     #[test]
@@ -1699,6 +1722,17 @@ mod directive_tests {
             );
             assert_eq!(result.source_map.locate(2), ("physical.tuzo".into(), 10));
         }
+    }
+
+    #[test]
+    fn presumed_filename_expansion_preserves_physical_source_location() {
+        let source = r#"#line 100 "virtual.c"
+#line 200
+const char *file = __FILE__;
+"#;
+        let result = Preprocessor::process(source, "physical.tuzo", &[], &[]).unwrap();
+        assert_eq!(result.resolved_tuzo, "const char *file = \"virtual.c\";\n");
+        assert_eq!(result.source_map.locate(1), ("physical.tuzo".into(), 3));
     }
 
     #[test]

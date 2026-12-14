@@ -15,7 +15,7 @@ int main(void) {
     int i = 41;
 
     // 1. multi-entry literal + count
-    NPDictionary *d = @{ @"a": @1, @"b": @2, @"c": @3 };
+    NPDictionary d = @{ @"a": @1, @"b": @2, @"c": @3 };
     printf("1 count: %lu\n", (unsigned long)[d count]);
 
     // 2. lookup with a fresh key literal (string literals are interned —
@@ -27,14 +27,14 @@ int main(void) {
            [d objectForKey:@"missing"] ? "found" : "nil");
 
     // 3. empty dictionary — `@{}` is a dictionary, not an empty array
-    NPDictionary *e = @{};
+    NPDictionary e = @{};
     printf("3 empty: %lu %s\n",
            (unsigned long)[e count],
            [e objectForKey:@"a"] ? "found" : "nil");
 
     // 4. allKeys / allValues (insertion order)
-    NPArray *ks = [d allKeys];
-    NPArray *vs = [d allValues];
+    NPArray ks = [d allKeys];
+    NPArray vs = [d allValues];
     printf("4 keys: %s %s %s\n",
            [[ks objectAtIndex:0] UTF8String],
            [[ks objectAtIndex:1] UTF8String],
@@ -45,21 +45,21 @@ int main(void) {
            [[vs objectAtIndex:2] intValue]);
 
     // 5. boxed-expression values and number keys (value semantics on NPNumber)
-    NPDictionary *n = @{ @1: @"one", @(i + 1): @"two" };
+    NPDictionary n = @{ @1: @"one", @(i + 1): @"two" };
     printf("5 numbers: %lu %s %s\n",
            (unsigned long)[n count],
            [[n objectForKey:@1] UTF8String],
            [[n objectForKey:@42] UTF8String]);
 
     // 6. nested literal inside an array literal
-    NPArray *mixed = @[ @{ @"k": @"v" }, @[ @1, @2 ] ];
-    NPDictionary *inner = [mixed objectAtIndex:0];
+    NPArray mixed = @[ @{ @"k": @"v" }, @[ @1, @2]];
+    NPDictionary inner = [mixed objectAtIndex:0];
     printf("6 nested: %s %d\n",
            [[inner objectForKey:@"k"] UTF8String],
            (int)[[mixed objectAtIndex:1] count]);
 
     // 7. mutable dictionary: insert / replace / remove, value-based
-    NPMutableDictionary *m = [NPMutableDictionary dictionary];
+    NPMutableDictionary m = [NPMutableDictionary dictionary];
     [m setObject:@10 forKey:@"x"];
     [m setObject:@20 forKey:@"y"];
     [m setObject:@11 forKey:@"x"];   // equal key → replaced, not appended
@@ -70,7 +70,7 @@ int main(void) {
            [m objectForKey:@"x"] ? "found" : "nil");
 
     // 8. copy is immutable and value-equal
-    NPDictionary *c = [d copy];
+    NPDictionary c = [d copy];
     printf("8 copy: %d %lu\n", [c isEqual:d], (unsigned long)[c count]);
 
     // 9. description

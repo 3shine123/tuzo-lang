@@ -13,9 +13,9 @@
 @implementation NetErr @end
 
 @interface Api : NPObject
-- (async int)load:(int)uid throws(NetErr *);
+- (async int)load:(int)uid throws(NetErr);
 - (async int)probe:(int)uid throws;
-- (async Api *)box:(int)uid;
+- (async Api)box:(int)uid;
 - (int)decode:(int)raw;
 - (int)wrap:(int)v;
 - (int)value;
@@ -23,7 +23,7 @@
 @end
 
 @implementation Api
-- (async int)load:(int)uid throws(NetErr *) {
+- (async int)load:(int)uid throws(NetErr) {
     if (uid < 0) { @throw [[NetErr alloc] init]; }
     // decode: is a plain sync method — no await (v1 rule 1: an async body
     // MAY have zero suspension points; the old fake-await scaffolding is
@@ -36,13 +36,13 @@
     return [self wrap:uid];
 }
 
-- (async Api *)box:(int)uid {
+- (async Api)box:(int)uid {
     (void)uid;
     // asObj is sync — v1 rule 1: no fake await on a non-async call.
     return [self asObj];
 }
 
-- (Api *)asObj { return self; }
+- (Api)asObj { return self; }
 
 - (int)decode:(int)raw { return raw * 10; }
 
@@ -54,13 +54,13 @@
     @try {
         printf("ok=%d\n", await [self load:3]);
     }
-    @catch (NetErr *e) {
+    @catch (NetErr e) {
         printf("caught\n");
     }
     @try {
         printf("fail=%d\n", await [self load:-1]);
     }
-    @catch (NetErr *e) {
+    @catch (NetErr e) {
         printf("caught-neg\n");
     }
     printf("msgarg=%d\n", [self wrap:(await [self load:4])]);
@@ -68,13 +68,13 @@
     @try {
         printf("probe=%d\n", await [self probe:1]);
     }
-    @catch (NetErr *e) {
+    @catch (NetErr e) {
         printf("nope\n");
     }
     @try {
         printf("fail99=%d\n", await [self probe:99]);
     }
-    @catch (NetErr *e) {
+    @catch (NetErr e) {
         printf("caught-99\n");
     }
 }
@@ -83,7 +83,7 @@
 int main(void) {
     // v1 rule 2/3: blockOn: is the only sync→async bridge.
     [NPTask blockOn:async ^void {
-        Api *api = [[Api alloc] init];
+        Api api = [[Api alloc] init];
         await [api run];
     }];
     return 0;

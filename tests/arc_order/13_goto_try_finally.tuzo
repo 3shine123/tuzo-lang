@@ -17,7 +17,7 @@
 int main() {
     @try {
         {
-            AO13Item *x = [[AO13Item alloc] init];
+            AO13Item x = [[AO13Item alloc] init];
             goto inside;
         }
     inside:

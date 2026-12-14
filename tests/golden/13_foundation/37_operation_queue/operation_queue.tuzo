@@ -29,7 +29,7 @@ int main(void) {
     g_mu = tuzo_mutex_create();
 
     // K1：串行 FIFO + waitUntilAll
-    NPOperationQueue *serial = [NPOperationQueue mainQueue];
+    NPOperationQueue serial = [NPOperationQueue mainQueue];
     int k1 = [serial maxConcurrentOperationCount] == 1;
     for (int i = 0; i < 10; i++) {
         [serial addOperationWithBlock:^{ add1(); }];
@@ -39,7 +39,7 @@ int main(void) {
     printf("%s\n", k1 ? "K1 ok" : "K1 FAIL");
 
     // K2：并发队列全部完成
-    NPOperationQueue *conc = [[NPOperationQueue alloc] init];
+    NPOperationQueue conc = [[NPOperationQueue alloc] init];
     [conc setMaxConcurrentOperationCount:4];
     int k2 = [conc maxConcurrentOperationCount] == 4;
     for (int i = 0; i < 100; i++) {
@@ -51,7 +51,7 @@ int main(void) {
 
     // K3：FIFO 顺序（单 worker 串行 → 日志恰为 0..7）
     g_logn = 0;
-    NPOperationQueue *fifo = [[NPOperationQueue alloc] init];
+    NPOperationQueue fifo = [[NPOperationQueue alloc] init];
     [fifo setMaxConcurrentOperationCount:1];
     for (int i = 0; i < 8; i++) {
         long v = i;   // 标量按值捕获：每迭代独立
@@ -69,7 +69,7 @@ int main(void) {
     printf("%s\n", ordered ? "K3 ok" : "K3 FAIL");
 
     // K4：暂停门控
-    NPOperationQueue *q3 = [[NPOperationQueue alloc] init];
+    NPOperationQueue q3 = [[NPOperationQueue alloc] init];
     [q3 setMaxConcurrentOperationCount:1];
     [q3 setSuspended:YES];
     int susp = [q3 isSuspended];
@@ -86,7 +86,7 @@ int main(void) {
     }
 
     // K5：取消清空未开始的
-    NPOperationQueue *q4 = [[NPOperationQueue alloc] init];
+    NPOperationQueue q4 = [[NPOperationQueue alloc] init];
     [q4 setMaxConcurrentOperationCount:1];
     [q4 setSuspended:YES];
     for (int i = 0; i < 5; i++) {

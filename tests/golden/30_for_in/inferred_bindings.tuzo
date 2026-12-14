@@ -1,0 +1,30 @@
+#import <Foundation/Foundation.htu>
+
+int main(void) {
+    int closed = 0;
+    for (auto i in 1...4) {
+        closed = closed * 10 + i;
+    }
+
+    int halfOpen = 0;
+    for (auto i in 1..<4) {
+        halfOpen = halfOpen * 10 + i;
+    }
+
+    int stepped =  0;
+    for (auto i in [NPStride from:6 through:0 by:-2]) {
+        stepped =  stepped * 10 + i;
+    }
+
+    NPArray<NPNumber> numbers = @[@10, @20, @30];
+    int sum =  0;
+    for (auto number in numbers) {
+        if (!_Generic(number, NPNumber: 1, default: 0)) return 1;
+        sum += [number intValue];
+    }
+
+    NPPrintln(@"ranges: %d %d", closed, halfOpen);
+    NPPrintln(@"stride: %d", stepped);
+    NPPrintln(@"collection sum: %d", sum);
+    return 0;
+}

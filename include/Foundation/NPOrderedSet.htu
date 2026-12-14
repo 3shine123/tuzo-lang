@@ -18,13 +18,13 @@
     // ivars inherited from NPSet
 }
 
-+ (NPOrderedSet *)orderedSet;
-+ (NPOrderedSet *)orderedSetWithObject:(id)object;
-+ (NPOrderedSet *)orderedSetWithArray:(NPArray *)array;
-+ (NPOrderedSet *)orderedSetWithOrderedSet:(NPOrderedSet *)other;
++ (NPOrderedSet)orderedSet;
++ (NPOrderedSet)orderedSetWithObject:(id)object;
++ (NPOrderedSet)orderedSetWithArray:(NPArray)array;
++ (NPOrderedSet)orderedSetWithOrderedSet:(NPOrderedSet)other;
 
-- (NPOrderedSet *)initWithArray:(NPArray *)other;
-- (NPOrderedSet *)initWithSet:(NPSet *)other;
+- (NPOrderedSet)initWithArray:(NPArray)other;
+- (NPOrderedSet)initWithSet:(NPSet)other;
 
 - (id)objectAtIndex:(size_t)index;
 - (id)firstObject;

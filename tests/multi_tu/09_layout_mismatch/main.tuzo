@@ -11,7 +11,7 @@
 @end
 
 int main() {
-    Widget *w = [[Widget alloc] init];
+    Widget w = [[Widget alloc] init];
     [w show];
     printf("onlyInClient=%d\n", [w onlyInClient]);
     return 0;

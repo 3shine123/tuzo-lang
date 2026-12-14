@@ -14,13 +14,13 @@ void nk_disk_info(unsigned long long *used, unsigned long long *total);
 
 int main() {
     @autoreleasepool {
-        Terminal::Ncurses::Screen *scr = [Terminal::Ncurses::Screen screen];
+        Terminal::Ncurses::Screen scr = [Terminal::Ncurses::Screen screen];
         int cols = [scr cols], rows = [scr rows];
 
-        Terminal::Ncurses::Window *win = [[Terminal::Ncurses::Window alloc]
+        Terminal::Ncurses::Window win = [[Terminal::Ncurses::Window alloc]
             initWithRect:0 y:0 w:cols h:rows];
 
-        Terminal::Ncurses::Button *quitBtn = [[Terminal::Ncurses::Button alloc]
+        Terminal::Ncurses::Button quitBtn = [[Terminal::Ncurses::Button alloc]
             initWithWindow:win x:2 y:rows-2 w:10 text:@" Quit "];
 
         int running = 1;

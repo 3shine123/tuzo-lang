@@ -90,8 +90,8 @@ extern void ard_delay(unsigned ms);
 @endns
 
 // ── 3. Entry points: the Arduino core calls setup() once, then loop() ──────
-static Board::Led *g_led = 0;
-static Board::Button *g_button = 0;
+static Board::Led g_led = 0;
+static Board::Button g_button = 0;
 
 void setup(void) {
     // Class metadata is statically initialized; this is the idempotent backfill

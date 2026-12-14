@@ -11,12 +11,12 @@
 
 @implementation NPKeyedUnarchiver
 
-+ (id)unarchiveObjectWithData:(NPData *)data {
++ (id)unarchiveObjectWithData:(NPData)data {
     if (!data) { return NULL; }
     return [NPJSONSerialization JSONObjectWithData:data];
 }
 
-- (NPKeyedUnarchiver *)initForReadingWithData:(NPData *)data {
+- (NPKeyedUnarchiver)initForReadingWithData:(NPData)data {
     self = [super init];
     if (!self) { return NULL; }
     id root = [NPJSONSerialization JSONObjectWithData:data];
@@ -25,10 +25,10 @@
         return NULL;
     }
 #ifdef __TUZO_ARC_STRONG_IVARS__
-    NPDictionary *dictionary = (NPDictionary *)root;
+    NPDictionary dictionary = (NPDictionary)root;
     _root = dictionary;
 #else
-    _root = (NPDictionary *)tuzo_retain(root);
+    _root = (NPDictionary)tuzo_retain(root);
 #endif
     return self;
 }
@@ -41,30 +41,30 @@
     [super dealloc];
 }
 
-- (id)decodeObjectForKey:(NPString *)key {
+- (id)decodeObjectForKey:(NPString)key {
     if (!_root || !key) { return NULL; }
     return [_root objectForKey:key];
 }
 
-- (int)decodeIntForKey:(NPString *)key {
+- (int)decodeIntForKey:(NPString)key {
     id v = [self decodeObjectForKey:key];
     if (!v || ![v isKindOfClass:[NPNumber class]]) { return 0; }
-    return [(NPNumber *)v intValue];
+    return [(NPNumber)v intValue];
 }
 
-- (double)decodeDoubleForKey:(NPString *)key {
+- (double)decodeDoubleForKey:(NPString)key {
     id v = [self decodeObjectForKey:key];
     if (!v || ![v isKindOfClass:[NPNumber class]]) { return 0.0; }
-    return [(NPNumber *)v doubleValue];
+    return [(NPNumber)v doubleValue];
 }
 
-- (BOOL)decodeBoolForKey:(NPString *)key {
+- (BOOL)decodeBoolForKey:(NPString)key {
     id v = [self decodeObjectForKey:key];
     if (!v || ![v isKindOfClass:[NPNumber class]]) { return 0; }
-    return (BOOL)([(NPNumber *)v boolValue] != 0);
+    return (BOOL)([(NPNumber)v boolValue] != 0);
 }
 
-- (BOOL)containsValueForKey:(NPString *)key {
+- (BOOL)containsValueForKey:(NPString)key {
     return (BOOL)([self decodeObjectForKey:key] != NULL);
 }
 

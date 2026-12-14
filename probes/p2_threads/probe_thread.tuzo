@@ -3,12 +3,12 @@
 
 static tuzo_mutex_t *g_mu = NULL;
 static int g_counter = 0;
-static NPThread *g_worker = NULL;
+static NPThread g_worker = NULL;
 
 int main(void) {
     // 1) join 语义：线程体对共享计数 +1000（带锁），join 后读值确定
     g_mu = tuzo_mutex_create();
-    NPThread *t = [[NPThread alloc] initWithBlock:^{
+    NPThread t = [[NPThread alloc] initWithBlock:^{
         for (int i = 0; i < 1000; i++) {
             tuzo_mutex_lock(g_mu);
             g_counter++;

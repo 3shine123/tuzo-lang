@@ -38,8 +38,8 @@
 
 int main() {
     @autoreleasepool {
-        Player *p = [[Player alloc] initWithId:7];
-        Enemy *e = [[Enemy alloc] initWithHP:80];
+        Player p = [[Player alloc] initWithId:7];
+        Enemy e = [[Enemy alloc] initWithHP:80];
         printf("[using_ns] Player id=%d, Enemy hp=%d\n", p->id, e->hp);
         [p release]; [e release];
     }

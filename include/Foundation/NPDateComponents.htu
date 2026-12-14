@@ -25,7 +25,7 @@
     int _has;      // 位掩码：1 年 / 2 月 / 4 日 / 8 时 / 16 分 / 32 秒 / 64 周几
 }
 // 全部分量未设置的空对象。
-+ (NPDateComponents *)components;
++ (NPDateComponents)components;
 - (void)setYear:(int)value;
 - (void)setMonth:(int)value;
 - (void)setDay:(int)value;

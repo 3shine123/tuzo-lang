@@ -10,14 +10,14 @@
 @public
     // 布局完全继承 NPData（_bytes/_length/_capacity）。
 }
-+ (NPMutableData *)dataWithCapacity:(size_t)capacity;
-- (NPMutableData *)initWithCapacity:(size_t)capacity;
++ (NPMutableData)dataWithCapacity:(size_t)capacity;
+- (NPMutableData)initWithCapacity:(size_t)capacity;
 - (unsigned char *)mutableBytes;
 - (void)appendBytes:(const void *)bytes length:(size_t)length;
-- (void)appendData:(NPData *)other;
+- (void)appendData:(NPData)other;
 - (void)replaceBytesInRange:(NPRange)range withBytes:(const void *)bytes length:(size_t)length;
 - (void)deleteBytesInRange:(NPRange)range;
-- (void)setData:(NPData *)other;
+- (void)setData:(NPData)other;
 - (void)setLength:(size_t)length;                // 缩小截断，扩大补零
 @end
 

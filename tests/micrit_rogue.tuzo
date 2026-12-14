@@ -176,9 +176,9 @@ static int kbhit() {
     int _height;
     int _dungeonFloor;
     BOOL _gameOver;
-    Player *_player;
-    Monster *_m1;
-    Monster *_m2;
+    Player _player;
+    Monster _m1;
+    Monster _m2;
     int _potionX;
     int _potionY;
     int _stairsX;
@@ -379,7 +379,7 @@ int main() {
         printf("\033[2J\033[H"); // 开局大洗屏
         
         // 构建 32宽 x 12高 的随机暗黑地牢
-        DungeonEngine *engine = [[DungeonEngine alloc] initWithWidth:32 height:12];
+        DungeonEngine engine = [[DungeonEngine alloc] initWithWidth:32 height:12];
         
         // 💥 高阶压力测试闭包：每一帧用于处理复杂的暴击几率运算
         int (^critBlock)(int) = ^int(int baseAtk) {

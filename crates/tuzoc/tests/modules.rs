@@ -65,6 +65,7 @@ int main(void) {
     let c = root.join("client.c");
     successful(
         Command::new(compiler)
+            .env("LC_ALL", "C")
             .args(["-rewrite-tuzo"])
             .arg(&client)
             .arg("-o")
@@ -100,6 +101,7 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     let executable = root.join("app");
     successful(
         Command::new(compiler)
+            .env("LC_ALL", "C")
             .args([&client, &module, &dependency, &object])
             .arg("-o")
             .arg(&executable)
@@ -108,7 +110,7 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     );
     successful(Command::new(executable).output().unwrap());
 
-    let llvm = ["-pipeline", "tuir", "-tuir-backend", "llvm"];
+    let llvm = ["-tuir-backend", "llvm"];
     let multi = root.join("llvm-multi-app");
     let archive = root.join("liboracle.a");
     successful(
@@ -122,6 +124,7 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     for binary_input in [&object, &archive] {
         successful(
             Command::new(compiler)
+                .env("LC_ALL", "C")
                 .args(llvm)
                 .args([&client, &module, &dependency, binary_input])
                 .arg("-o")
@@ -141,7 +144,8 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
         .output()
         .unwrap();
     assert!(!failed.status.success());
-    assert!(String::from_utf8_lossy(&failed.stderr).contains("TUIR toolchain compilation failed"));
+    let stderr = String::from_utf8_lossy(&failed.stderr);
+    assert!(stderr.contains("error: linking failed"), "{stderr}");
     assert_eq!(fs::read(&multi).unwrap(), original);
 
     let llvm_module = root.join("world.llvm.o");
@@ -149,6 +153,7 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     for (source, output) in [(&module, &llvm_module), (&dependency, &llvm_dependency)] {
         successful(
             Command::new(compiler)
+                .env("LC_ALL", "C")
                 .args(llvm)
                 .arg("-c")
                 .arg(source)
@@ -161,6 +166,7 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     let executable = root.join("llvm-app");
     successful(
         Command::new(compiler)
+            .env("LC_ALL", "C")
             .args(llvm)
             .args([&client, &llvm_module, &llvm_dependency, &object])
             .arg("-o")
@@ -173,6 +179,7 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     let executable = root.join("mixed-app");
     successful(
         Command::new(compiler)
+            .env("LC_ALL", "C")
             .args([&client, &llvm_module, &dependency, &object])
             .arg("-o")
             .arg(&executable)
@@ -184,7 +191,8 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     let ir = root.join("client.tuir");
     successful(
         Command::new(compiler)
-            .arg("-emit-tuir")
+            .env("LC_ALL", "C")
+            .args(["-S", "-emit-tuir"])
             .arg(&client)
             .arg("-o")
             .arg(&ir)
@@ -197,7 +205,8 @@ int c_calls_tuzo(void) { return tuzo_twice(21); }
     assert!(!ir.contains("F_hidden"), "{ir}");
 
     let result = Command::new(compiler)
-        .args(["-pipeline", "tuir", "-tuir-backend", "c", "-emit-c"])
+        .env("LC_ALL", "C")
+        .args(["-tuir-backend", "c", "-emit-c"])
         .arg(&client)
         .output()
         .unwrap();
@@ -229,7 +238,7 @@ fn foundation_module_preserves_header_context() {
 #import <Foundation/Foundation.htu>
 int main(void) {
     NPStringEncoding encoding = NPStringEncodingUTF8;
-    NPString *string = [NPString stringWithUTF8String:"hello"];
+    NPString string = [NPString stringWithUTF8String:"hello"];
     NPAssert([string length] == 5, "length");
     return encoding != 4;
 }
@@ -259,6 +268,7 @@ int main(void) {
         let executable = dir.join("app");
         successful(
             Command::new(compiler)
+                .env("LC_ALL", "C")
                 .env("TUZO_HOME", &root)
                 .arg(&client)
                 .arg("-o")
@@ -271,6 +281,7 @@ int main(void) {
         fs::write(&client, module_only).unwrap();
         successful(
             Command::new(compiler)
+                .env("LC_ALL", "C")
                 .env("TUZO_HOME", &root)
                 .arg(&client)
                 .arg("-o")
@@ -407,7 +418,7 @@ fn exported_namespace_shares_class_layout_and_nested_functions() {
 #import <Foundation/Foundation.htu>
 @import GameEngine;
 int main(void) {
-    Game::Player *player = [[Game::Player alloc] init];
+    Game::Player player = [[Game::Player alloc] init];
     return [player healthValue] != 42 || Game::calculateScore(40) != 42
         || Game::Scoring::bonus() != 2;
 }
@@ -416,6 +427,7 @@ int main(void) {
     let executable = dir.join("app");
     successful(
         Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .env("LC_ALL", "C")
             .args([&client, &module])
             .arg("-o")
             .arg(&executable)

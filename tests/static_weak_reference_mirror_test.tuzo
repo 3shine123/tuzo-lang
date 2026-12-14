@@ -17,11 +17,11 @@
     @public
     int _carrierId;
     const char* _fleetCode;
-    TacticalMechEntity* _assignedMech; // 强引用机甲
+    TacticalMechEntity _assignedMech; // 强引用机甲
 }
 @property int carrierId;
 @property (readonly) const char* fleetCode;
-@property (nonatomic, retain) TacticalMechEntity* assignedMech;
+@property (nonatomic, retain) TacticalMechEntity assignedMech;
 
 - (id)initWithId:(int)cid fleet:(const char*)code;
 - (void)shutdownCarrierShields;
@@ -36,10 +36,10 @@
     int _mechId;
     // 关键压测点 1：__weak 关键字修饰成员变量
     // 测试转译器是否能在全新的符号类中，静态将其注册到母舰的析构销毁锚点上
-    __weak CarrierCommandCenter* _masterCarrier; 
+    __weak CarrierCommandCenter _masterCarrier;
 }
 @property int mechId;
-@property (nonatomic, weak) CarrierCommandCenter* masterCarrier;
+@property (nonatomic, weak) CarrierCommandCenter masterCarrier;
 
 - (id)initWithMechId:(int)mid;
 - (void)queryTacticalUplink;
@@ -123,8 +123,8 @@ int main(int argc, const char* argv[])
         // 测试点 1：建立强弱引用环路
         printf("--- 1. 建立指挥母舰与战术机甲的交叉强弱引用 ---\n");
         
-        CarrierCommandCenter* alphaCarrier = [[CarrierCommandCenter alloc] initWithId:8008 fleet:"Hyperion-XII"];
-        TacticalMechEntity* gundamMech = [[TacticalMechEntity alloc] initWithMechId:03];
+        CarrierCommandCenter alphaCarrier = [[CarrierCommandCenter alloc] initWithId:8008 fleet:"Hyperion-XII"];
+        TacticalMechEntity gundamMech = [[TacticalMechEntity alloc] initWithMechId:03];
         
         // 强弱错综绑定
         [alphaCarrier setAssignedMech:gundamMech];
@@ -138,8 +138,8 @@ int main(int argc, const char* argv[])
         printf("\n--- 2. 验证多个局部 __weak 指针同时指向同一个强对象 ---\n");
         
         // 声明两个全新的局部弱引用指针，监控 alphaCarrier
-        __weak CarrierCommandCenter* tacticalMonitor1 = alphaCarrier;
-        __weak CarrierCommandCenter* tacticalMonitor2 = alphaCarrier;
+        __weak CarrierCommandCenter tacticalMonitor1 = alphaCarrier;
+        __weak CarrierCommandCenter tacticalMonitor2 = alphaCarrier;
 
         printf("[初始弱指针快照]：\n");
         printf("          -> tacticalMonitor1 状态: %s\n", tacticalMonitor1 ? "有效指针" : "nil");
@@ -171,7 +171,7 @@ int main(int argc, const char* argv[])
         [alphaCarrier shutdownCarrierShields];
         
         // 强制销毁强引用对象
-        // 转译器此时必须静态发挥作用，将 gundamMech->_masterCarrier, tacticalMonitor1, tacticalMonitor2 全部在底层重置为 NULL！
+        // 转译器此时必须静态发挥作用，将 gundamMech-> _masterCarrier, tacticalMonitor1, tacticalMonitor2 全部在底层重置为 NULL！
         // 注意：alphaCarrier 的 dealloc 会释放 _assignedMech（gundamMech），
         // 所以 gundamMech 需要先 retain 才能在线程中存活。
         [gundamMech retain];

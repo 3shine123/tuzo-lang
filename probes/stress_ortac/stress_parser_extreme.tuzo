@@ -56,7 +56,7 @@ typedef binop (*binop_factory)(int);
 
 static int add(int a, int b) { return a + b; }
 static int sub(int a, int b) { return a - b; }
-static binop pick(int which) { return which ? sub : add; }
+static binop pick(int which) { return which ? sub: add; }
 static binop_factory factory_of(int unused) { (void)unused; return pick; }
 
 // NOTE: `int (*row)[4]`（指向数组的指针参数）被 checker 拒绝，见 repro
@@ -90,7 +90,7 @@ enum Color { RED = 1, GREEN = 2, BLUE = 4, ALL = RED | GREEN | BLUE };
 
 typedef struct Node {
     int value;
-    struct Node *next;
+    struct Node next;
 } Node;
 
 // ── 4. 指定初始化：乱序 + 嵌套 + 数组下标 ──────────────────────────────────
@@ -237,10 +237,10 @@ static int comments_everywhere(void) {
 }
 
 // ── 14. 链表 + 递归 + 指针算术 ─────────────────────────────────────────────
-static int list_sum(const Node *head) {
-    const Node *p = head;
+static int list_sum(const Node head) {
+    const Node p = head;
     int s = 0;
-    while (p != 0) { s = s + p->value; p = p->next; }
+    while (p != 0) { s = s + p-> value; p = p-> next; }
     return s;
 }
 

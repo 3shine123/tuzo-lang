@@ -22,10 +22,10 @@
 
 + (id)arrayWithObjects:(id *)objs count:(size_t)n {
     @noarc {
-        NPArray *arr = [[self alloc] init];
+        NPArray arr = [[self alloc] init];
         if (!arr) return nil;
         if (n > 0) {
-            arr->_items = (NPObject **)malloc(n * sizeof(NPObject *));
+            arr->_items = (NPObject *)malloc(n * sizeof(NPObject));
             if (arr->_items) {
                 for (size_t i = 0; i < n; i++) {
                     arr->_items[i] = objs[i] ? tuzo_retain(objs[i]) : NULL;
@@ -87,14 +87,14 @@
 // calls it per element. Hits are collected as *borrowed* element pointers and
 // handed to arrayWithObjects:, which retains them — so the failure paths below
 // need no refcount bookkeeping.
-- (NPArray *)filteredArrayUsingPredicate:(NPPredicate *)pred {
+- (NPArray)filteredArrayUsingPredicate:(NPPredicate)pred {
     if (!pred) {
         return [NPArray arrayWithObjects:_items count:_count];
     }
     if (_count == 0) {
         return [NPArray arrayWithObjects:NULL count:0];
     }
-    NPObject **hits = (NPObject **)malloc(_count * sizeof(NPObject *));
+    NPObject *hits = (NPObject *)malloc(_count * sizeof(NPObject));
     if (!hits) {
         return [NPArray arrayWithObjects:NULL count:0];
     }
@@ -105,13 +105,13 @@
             hit_count++;
         }
     }
-    NPArray *result = [NPArray arrayWithObjects:hits count:hit_count];
+    NPArray result = [NPArray arrayWithObjects:hits count:hit_count];
     free(hits);
     return result;
 }
 
 // (size_t)-1 = no match, matching indexOfObject:'s not-found spelling.
-- (size_t)indexOfObjectMatchingPredicate:(NPPredicate *)pred {
+- (size_t)indexOfObjectMatchingPredicate:(NPPredicate)pred {
     if (!pred) return (size_t)-1;
     for (size_t i = 0; i < _count; i++) {
         if (_items[i] && [pred evaluateWithObject:_items[i]]) {
@@ -123,16 +123,16 @@
 
 // `-copy` honors the ObjC convention: the caller owns the result (+1).
 // Returns an immutable NPArray even when invoked on a mutable subclass.
-- (NPArray *)sortedArrayUsingDescriptors:(NPArray *)descriptors {
+- (NPArray)sortedArrayUsingDescriptors:(NPArray)descriptors {
     // Nil/empty → unsorted copy (the container API's nil-tolerant stance).
     if (!descriptors || [descriptors count] == 0) {
         return [NPArray arrayWithObjects:_items count:_count];
     }
-    NPArray *out = [NPArray arrayWithObjects:_items count:_count];
+    NPArray out = [NPArray arrayWithObjects:_items count:_count];
     if (!out || out->_count < 2) { return out; }
     size_t n = out->_count;
-    NPObject **buf = out->_items;
-    NPObject **scratch = (NPObject **)malloc(n * sizeof(NPObject *));
+    NPObject *buf = out->_items;
+    NPObject *scratch = (NPObject *)malloc(n * sizeof(NPObject));
     if (!scratch) { return out; }
     // Same iterative bottom-up merge as sortedArrayUsingComparator:, but the
     // comparison walks the descriptor array: first descriptor with a nonzero
@@ -145,7 +145,7 @@
             while (i < mid && j < hi) {
                 int r = 0;
                 for (size_t di = 0; di < [descriptors count]; di++) {
-                    NPSortDescriptor *sd = [descriptors objectAtIndex:di];
+                    NPSortDescriptor sd = [descriptors objectAtIndex:di];
                     r = [sd compareObject:buf[i] toObject:buf[j]];
                     if (r != 0) { break; }
                 }
@@ -166,43 +166,65 @@
     return tuzo_retain([NPArray arrayWithObjects:_items count:_count]);
 }
 
-- (NPArray *)sortedArrayUsingComparator:(int (^)(id, id))cmp {
+- (NPArray)sortedArrayUsingComparator:(int (^)(id, id))cmp {
     // Nil-tolerant: no comparator, no sort — an unsorted copy.
     if (!cmp) {
         return [NPArray arrayWithObjects:_items count:_count];
     }
-    NPArray *out = [NPArray arrayWithObjects:_items count:_count];
+    NPArray out = [NPArray arrayWithObjects:_items count:_count];
     if (!out || out->_count < 2) { return out; }
     size_t n = out->_count;
-    NPObject **buf = out->_items;
-    NPObject **scratch = (NPObject **)malloc(n * sizeof(NPObject *));
+    NPObject *buf = out->_items;
+    NPObject *scratch = (NPObject *)malloc(n * sizeof(NPObject));
     if (!scratch) { return out; }
     // Bottom-up stable merge, iterative — the whole sort lives in the method
     // body because a file-scope C helper's BLOCK parameter is dropped by the
     // file-level function emitter (the block-ivar drop's sibling); method
     // bodies call block parameters fine (NPTimer precedent).
-    for (size_t width = 1; width < n; width *= 2) {
-        for (size_t lo = 0; lo < n; lo += 2 * width) {
-            size_t mid = lo + width < n ? lo + width : n;
-            size_t hi = lo + 2 * width < n ? lo + 2 * width : n;
-            size_t i = lo, j = mid, k = lo;
-            while (i < mid && j < hi) {
-                // Left-first on ties keeps the sort stable.
-                if (cmp(buf[i], buf[j]) <= 0) { scratch[k++] = buf[i++]; }
-                else { scratch[k++] = buf[j++]; }
-            }
-            while (i < mid) { scratch[k++] = buf[i++]; }
-            while (j < hi) { scratch[k++] = buf[j++]; }
+    @try {
+        // Keep the original comparator order and finish the pass before writing back.
+        for (size_t k = 0; k + 1 < n; k += 2) {
+            BOOL leftFirst = cmp(buf[k], buf[k + 1]) <= 0;
+            scratch[k] = buf[k + !leftFirst];
+            scratch[k + 1] = buf[k + leftFirst];
         }
+        if (n & 1) { scratch[n - 1] = buf[n - 1]; }
         for (size_t t = 0; t < n; t++) { buf[t] = scratch[t]; }
+        for (size_t width = 2; width < n; width *= 2) {
+            for (size_t lo = 0; lo < n; lo += 2 * width) {
+                size_t mid = lo + width < n ? lo + width : n;
+                size_t hi = lo + 2 * width < n ? lo + 2 * width : n;
+                NPObject *left = buf + lo;
+                NPObject *leftEnd = buf + mid;
+                NPObject *right = leftEnd;
+                NPObject *rightEnd = buf + hi;
+                NPObject *dest = scratch + lo;
+                if (right < rightEnd) {
+                    while (1) {
+                        // Left-first on ties; only the run we advanced can be exhausted.
+                        if (cmp(*left, *right) <= 0) {
+                            *dest++ = *left++;
+                            if (left == leftEnd) { break; }
+                        } else {
+                            *dest++ = *right++;
+                            if (right == rightEnd) { break; }
+                        }
+                    }
+                }
+                while (left < leftEnd) { *dest++ = *left++; }
+                while (right < rightEnd) { *dest++ = *right++; }
+            }
+            for (size_t t = 0; t < n; t++) { buf[t] = scratch[t]; }
+        }
+    } @finally {
+        free(scratch);
     }
-    free(scratch);
     return out;
 }
 
-- (NPString *)description {
+- (NPString)description {
     // ObjC NSArray description 形态：`(a, b)`（圆括号包裹）。
-    NPString *result = [NPString stringWithUTF8String:"("];
+    NPString result = [NPString stringWithUTF8String:"("];
     for (size_t i = 0; i < _count; i++) {
         if (i > 0) {
             result = [result stringByAppendingUTF8String:", "];

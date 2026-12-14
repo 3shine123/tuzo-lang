@@ -14,7 +14,7 @@
  * `void *`), and this file turns it into plain ObjC-style classes. Every
  * piece of C glue lives *here*, never at a call site:
  *
- *   • the raw `struct uiControl *` ivar lives on the Control base class
+ *   • the raw `struct uiControl ` ivar lives on the Control base class
  *     and is private to this file;
  *   • libui's `void (*)(control, void *)` callbacks are adapted by
  *     file-local C trampolines that re-fire a heap-copied Tuzo block;
@@ -27,84 +27,84 @@
 
 /* ══════════════════════ libui C API (file-local) ══════════════════════ */
 
-extern void uiControlShow(void *c);
-extern void uiControlHide(void *c);
-extern void uiControlEnable(void *c);
-extern void uiControlDisable(void *c);
-extern int uiControlEnabled(void *c);
-extern void *uiNewWindow(const char *title, int w, int h, int hasMenubar);
-extern void uiWindowSetTitle(void *w, const char *title);
-extern void uiWindowSetChild(void *w, void *child);
-extern void uiWindowSetMargined(void *w, int margined);
-extern void uiWindowOnClosing(void *w, int (*cb)(void *, void *), void *data);
+extern "C" void uiControlShow(void *c);
+extern "C" void uiControlHide(void *c);
+extern "C" void uiControlEnable(void *c);
+extern "C" void uiControlDisable(void *c);
+extern "C" int uiControlEnabled(void *c);
+extern "C" void *uiNewWindow(const char *title, int w, int h, int hasMenubar);
+extern "C" void uiWindowSetTitle(void *w, const char *title);
+extern "C" void uiWindowSetChild(void *w, void *child);
+extern "C" void uiWindowSetMargined(void *w, int margined);
+extern "C" void uiWindowOnClosing(void *w, int (*cb)(void *, void *), void *data);
 
-extern void *uiNewVerticalBox(void);
-extern void *uiNewHorizontalBox(void);
-extern void uiBoxAppend(void *b, void *child, int stretch);
-extern void uiBoxSetPadded(void *b, int padded);
+extern "C" void *uiNewVerticalBox(void);
+extern "C" void *uiNewHorizontalBox(void);
+extern "C" void uiBoxAppend(void *b, void *child, int stretch);
+extern "C" void uiBoxSetPadded(void *b, int padded);
 
-extern void *uiNewButton(const char *text);
-extern void uiButtonSetText(void *b, const char *text);
-extern const char *uiButtonText(void *b);
-extern void uiButtonOnClicked(void *b, void (*cb)(void *, void *), void *data);
+extern "C" void *uiNewButton(const char *text);
+extern "C" void uiButtonSetText(void *b, const char *text);
+extern "C" const char *uiButtonText(void *b);
+extern "C" void uiButtonOnClicked(void *b, void (*cb)(void *, void *), void *data);
 
-extern void *uiNewLabel(const char *text);
-extern void uiLabelSetText(void *l, const char *text);
-extern const char *uiLabelText(void *l);
+extern "C" void *uiNewLabel(const char *text);
+extern "C" void uiLabelSetText(void *l, const char *text);
+extern "C" const char *uiLabelText(void *l);
 
-extern void *uiNewEntry(void);
-extern void *uiNewPasswordEntry(void);
-extern void *uiNewSearchEntry(void);
-extern const char *uiEntryText(void *e);
-extern void uiEntrySetText(void *e, const char *text);
-extern void uiEntryOnChanged(void *e, void (*cb)(void *, void *), void *data);
-extern void uiEntrySetReadOnly(void *e, int readonly);
+extern "C" void *uiNewEntry(void);
+extern "C" void *uiNewPasswordEntry(void);
+extern "C" void *uiNewSearchEntry(void);
+extern "C" const char *uiEntryText(void *e);
+extern "C" void uiEntrySetText(void *e, const char *text);
+extern "C" void uiEntryOnChanged(void *e, void (*cb)(void *, void *), void *data);
+extern "C" void uiEntrySetReadOnly(void *e, int readonly);
 
-extern void *uiNewMultilineEntry(void);
-extern void *uiNewNonWrappingMultilineEntry(void);
-extern const char *uiMultilineEntryText(void *m);
-extern void uiMultilineEntrySetText(void *m, const char *text);
-extern void uiMultilineEntryAppend(void *m, const char *text);
-extern void uiMultilineEntryOnChanged(void *m, void (*cb)(void *, void *), void *data);
-extern void uiMultilineEntrySetReadOnly(void *m, int readonly);
+extern "C" void *uiNewMultilineEntry(void);
+extern "C" void *uiNewNonWrappingMultilineEntry(void);
+extern "C" const char *uiMultilineEntryText(void *m);
+extern "C" void uiMultilineEntrySetText(void *m, const char *text);
+extern "C" void uiMultilineEntryAppend(void *m, const char *text);
+extern "C" void uiMultilineEntryOnChanged(void *m, void (*cb)(void *, void *), void *data);
+extern "C" void uiMultilineEntrySetReadOnly(void *m, int readonly);
 
-extern void *uiNewCheckbox(const char *text);
-extern const char *uiCheckboxText(void *c);
-extern void uiCheckboxSetText(void *c, const char *text);
-extern int uiCheckboxChecked(void *c);
-extern void uiCheckboxSetChecked(void *c, int state);
-extern void uiCheckboxOnToggled(void *c, void (*cb)(void *, void *), void *data);
+extern "C" void *uiNewCheckbox(const char *text);
+extern "C" const char *uiCheckboxText(void *c);
+extern "C" void uiCheckboxSetText(void *c, const char *text);
+extern "C" int uiCheckboxChecked(void *c);
+extern "C" void uiCheckboxSetChecked(void *c, int state);
+extern "C" void uiCheckboxOnToggled(void *c, void (*cb)(void *, void *), void *data);
 
-extern void *uiNewSlider(int min, int max);
-extern int uiSliderValue(void *s);
-extern void uiSliderSetValue(void *s, int value);
-extern void uiSliderOnChanged(void *s, void (*cb)(void *, void *), void *data);
+extern "C" void *uiNewSlider(int min, int max);
+extern "C" int uiSliderValue(void *s);
+extern "C" void uiSliderSetValue(void *s, int value);
+extern "C" void uiSliderOnChanged(void *s, void (*cb)(void *, void *), void *data);
 
-extern void *uiNewProgressBar(void);
-extern int uiProgressBarValue(void *p);
-extern void uiProgressBarSetValue(void *p, int value);
+extern "C" void *uiNewProgressBar(void);
+extern "C" int uiProgressBarValue(void *p);
+extern "C" void uiProgressBarSetValue(void *p, int value);
 
-extern void *uiNewHorizontalSeparator(void);
-extern void *uiNewVerticalSeparator(void);
+extern "C" void *uiNewHorizontalSeparator(void);
+extern "C" void *uiNewVerticalSeparator(void);
 
-extern void *uiNewGroup(const char *title);
-extern void uiGroupSetChild(void *g, void *child);
-extern void uiGroupSetMargined(void *g, int margined);
+extern "C" void *uiNewGroup(const char *title);
+extern "C" void uiGroupSetChild(void *g, void *child);
+extern "C" void uiGroupSetMargined(void *g, int margined);
 
-extern void *uiNewTab(void);
-extern void uiTabAppend(void *t, const char *name, void *child);
-extern void uiTabSetMargined(void *t, int index, int margined);
+extern "C" void *uiNewTab(void);
+extern "C" void uiTabAppend(void *t, const char *name, void *child);
+extern "C" void uiTabSetMargined(void *t, int index, int margined);
 
 /* uiInit dereferences its options pointer unconditionally — pass a real
  * zeroed uiInitOptions, never NULL (ui.h: `uiprivOptions = *o;`). */
-extern const char *uiInit(void *options);
-extern void uiMain(void);
-extern void uiQuit(void);
-extern void uiUninit(void);
+extern "C" const char *uiInit(void *options);
+extern "C" void uiMain(void);
+extern "C" void uiQuit(void);
+extern "C" void uiUninit(void);
 
 /* Blocks passed to libui must outlive the stack frame that created them;
  * libui has no unregister API, so the copy is owned by the callback slot. */
-extern void *_Block_copy(const void *src);
+extern "C" void *_Block_copy(const void *src);
 
 /* ── libui is libui: callbacks arrive as void (*)(control, void *). ──
  * Generic trampolines re-fire a copied Tuzo block of the right shape. */
@@ -133,13 +133,13 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═══════════════════════════════ Window ═══════════════════════════════ */
 
 @implementation Window : Control
-+ (Window *)windowWithTitle:(const char *)title width:(int)w height:(int)h {
-    Window *self = [[Window alloc] init];
++ (Window)windowWithTitle:(const char *)title width:(int)w height:(int)h {
+    Window self = [[Window alloc] init];
     if (self) _handle = uiNewWindow(title, w, h, 0);
     return self;
 }
 - (void)setTitle:(const char *)title { uiWindowSetTitle(_handle, title); }
-- (void)setContent:(Control *)view { uiWindowSetChild(_handle, view->_handle); }
+- (void)setContent:(Control)view { uiWindowSetChild(_handle, view->_handle); }
 - (void)setMargined:(int)margined { uiWindowSetMargined(_handle, margined); }
 - (void)onClosing:(int (^)(void))handler {
     uiWindowOnClosing(_handle, nk_fire_win_close, _Block_copy((const void *)handler));
@@ -150,18 +150,18 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ════════════════════════════════ Box ════════════════════════════════ */
 
 @implementation Box : Control
-+ (Box *)verticalBox {
-    Box *self = [[Box alloc] init];
++ (Box)verticalBox {
+    Box self = [[Box alloc] init];
     if (self) _handle = uiNewVerticalBox();
     return self;
 }
-+ (Box *)horizontalBox {
-    Box *self = [[Box alloc] init];
++ (Box)horizontalBox {
+    Box self = [[Box alloc] init];
     if (self) _handle = uiNewHorizontalBox();
     return self;
 }
-- (void)append:(Control *)child stretch:(int)stretch {
-    uiBoxAppend(_handle, child->_handle, stretch);
+- (void)append:(Control)child stretch:(int)stretch {
+    uiBoxAppend(_handle, child-> _handle, stretch);
 }
 - (void)setPadded:(int)padded { uiBoxSetPadded(_handle, padded); }
 @end
@@ -169,8 +169,8 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═══════════════════════════════ Button ═══════════════════════════════ */
 
 @implementation Button : Control
-+ (Button *)buttonWithTitle:(const char *)title {
-    Button *self = [[Button alloc] init];
++ (Button)buttonWithTitle:(const char *)title {
+    Button self = [[Button alloc] init];
     if (self) _handle = uiNewButton(title);
     return self;
 }
@@ -184,8 +184,8 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═══════════════════════════════ Label ═══════════════════════════════ */
 
 @implementation Label : Control
-+ (Label *)labelWithText:(const char *)text {
-    Label *self = [[Label alloc] init];
++ (Label)labelWithText:(const char *)text {
+    Label self = [[Label alloc] init];
     if (self) _handle = uiNewLabel(text);
     return self;
 }
@@ -196,18 +196,18 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═══════════════════════════════ Entry ═══════════════════════════════ */
 
 @implementation Entry : Control
-+ (Entry *)entry {
-    Entry *self = [[Entry alloc] init];
++ (Entry)entry {
+    Entry self = [[Entry alloc] init];
     if (self) _handle = uiNewEntry();
     return self;
 }
-+ (Entry *)passwordEntry {
-    Entry *self = [[Entry alloc] init];
++ (Entry)passwordEntry {
+    Entry self = [[Entry alloc] init];
     if (self) _handle = uiNewPasswordEntry();
     return self;
 }
-+ (Entry *)searchEntry {
-    Entry *self = [[Entry alloc] init];
++ (Entry)searchEntry {
+    Entry self = [[Entry alloc] init];
     if (self) _handle = uiNewSearchEntry();
     return self;
 }
@@ -222,13 +222,13 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═══════════════════════════ MultilineEntry ═══════════════════════════ */
 
 @implementation MultilineEntry : Control
-+ (MultilineEntry *)multilineEntry {
-    MultilineEntry *self = [[MultilineEntry alloc] init];
++ (MultilineEntry)multilineEntry {
+    MultilineEntry self = [[MultilineEntry alloc] init];
     if (self) _handle = uiNewMultilineEntry();
     return self;
 }
-+ (MultilineEntry *)nonWrappingMultilineEntry {
-    MultilineEntry *self = [[MultilineEntry alloc] init];
++ (MultilineEntry)nonWrappingMultilineEntry {
+    MultilineEntry self = [[MultilineEntry alloc] init];
     if (self) _handle = uiNewNonWrappingMultilineEntry();
     return self;
 }
@@ -244,8 +244,8 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ══════════════════════════════ Checkbox ══════════════════════════════ */
 
 @implementation Checkbox : Control
-+ (Checkbox *)checkboxWithTitle:(const char *)title {
-    Checkbox *self = [[Checkbox alloc] init];
++ (Checkbox)checkboxWithTitle:(const char *)title {
+    Checkbox self = [[Checkbox alloc] init];
     if (self) _handle = uiNewCheckbox(title);
     return self;
 }
@@ -261,8 +261,8 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═══════════════════════════════ Slider ═══════════════════════════════ */
 
 @implementation Slider : Control
-+ (Slider *)sliderWithMin:(int)min max:(int)max {
-    Slider *self = [[Slider alloc] init];
++ (Slider)sliderWithMin:(int)min max:(int)max {
+    Slider self = [[Slider alloc] init];
     if (self) _handle = uiNewSlider(min, max);
     return self;
 }
@@ -276,8 +276,8 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ══════════════════════════════ Progress ══════════════════════════════ */
 
 @implementation Progress : Control
-+ (Progress *)progressBar {
-    Progress *self = [[Progress alloc] init];
++ (Progress)progressBar {
+    Progress self = [[Progress alloc] init];
     if (self) _handle = uiNewProgressBar();
     return self;
 }
@@ -288,13 +288,13 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═════════════════════════════ Separator ═════════════════════════════ */
 
 @implementation Separator : Control
-+ (Separator *)horizontalSeparator {
-    Separator *self = [[Separator alloc] init];
++ (Separator)horizontalSeparator {
+    Separator self = [[Separator alloc] init];
     if (self) _handle = uiNewHorizontalSeparator();
     return self;
 }
-+ (Separator *)verticalSeparator {
-    Separator *self = [[Separator alloc] init];
++ (Separator)verticalSeparator {
+    Separator self = [[Separator alloc] init];
     if (self) _handle = uiNewVerticalSeparator();
     return self;
 }
@@ -303,25 +303,25 @@ static int nk_fire_win_close(void *w, void *data) {
 /* ═══════════════════════════════ Group ═══════════════════════════════ */
 
 @implementation Group : Control
-+ (Group *)groupWithTitle:(const char *)title {
-    Group *self = [[Group alloc] init];
++ (Group)groupWithTitle:(const char *)title {
+    Group self = [[Group alloc] init];
     if (self) _handle = uiNewGroup(title);
     return self;
 }
-- (void)setChild:(Control *)child { uiGroupSetChild(_handle, child->_handle); }
+- (void)setChild:(Control)child { uiGroupSetChild(_handle, child->_handle); }
 - (void)setMargined:(int)margined { uiGroupSetMargined(_handle, margined); }
 @end
 
 /* ════════════════════════════════ Tab ════════════════════════════════ */
 
 @implementation Tab : Control
-+ (Tab *)tab {
-    Tab *self = [[Tab alloc] init];
++ (Tab)tab {
+    Tab self = [[Tab alloc] init];
     if (self) _handle = uiNewTab();
     return self;
 }
-- (void)append:(const char *)title child:(Control *)child {
-    uiTabAppend(_handle, title, child->_handle);
+- (void)append:(const char *)title child:(Control)child {
+    uiTabAppend(_handle, title, child-> _handle);
 }
 - (void)setMargined:(int)index margined:(int)margined {
     uiTabSetMargined(_handle, index, margined);

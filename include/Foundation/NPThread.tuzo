@@ -9,7 +9,7 @@
 // 线程入口：跑块 → 置 finished → 释放块与 self。
 // self 由 -start 额外 retain 一次，这里负责配平。
 static void *np_thread_trampoline(void *arg) {
-    NPThread *t = (NPThread *)arg;
+    NPThread t = (NPThread)arg;
     void (^body)(void) = (void (^)(void))t->_body;
     if (body) { body(); }
     tuzo_mutex_lock((tuzo_mutex_t *)t->_mu);
@@ -172,7 +172,7 @@ static void *np_thread_trampoline(void *arg) {
     // 跑用户的 ARC）：没有它，`[t release]` 被 checker 拒，且 ARC 还会对 t 插
     // 一次 scope-end release → 与 trampoline 的释放叠加成过度释放/UAF。
     @noarc {
-        NPThread *t = [[NPThread alloc] initWithBlock:block];
+        NPThread t = [[NPThread alloc] initWithBlock:block];
         if (t) {
             [t startDetached];
             [t release];                      // trampoline 持有，运行期自回收

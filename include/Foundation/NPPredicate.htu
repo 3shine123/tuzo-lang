@@ -36,15 +36,15 @@
     size_t _node_cap;
     size_t _root;        // root node index in the pool
     // Normalized format string (parser round-trip), retained.
-    NPString *_format;
+    NPString _format;
 }
 
-+ (NPPredicate *)predicateWithFormat:(NPString *)format;
-+ (NPPredicate *)predicateWithFormat:(NPString *)format object:(id)arg;
-- (NPPredicate *)initWithFormat:(NPString *)format args:(id *)args count:(size_t)n;
++ (NPPredicate)predicateWithFormat:(NPString)format;
++ (NPPredicate)predicateWithFormat:(NPString)format object:(id)arg;
+- (NPPredicate)initWithFormat:(NPString)format args:(id *)args count:(size_t)n;
 
 - (BOOL)evaluateWithObject:(id)object;
-- (NPString *)predicateFormat;
+- (NPString)predicateFormat;
 
 @end
 

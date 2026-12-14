@@ -21,7 +21,7 @@
     @property int width;
 
     - (id)initWithId:(int)tId width:(int)w height:(int)h;
-    - (TextureHandle*)applyFilter;
+    - (TextureHandle)applyFilter;
     - (int)getNativeHandle;
     @end
 
@@ -39,7 +39,7 @@
         return self;
     }
 
-    - (TextureHandle*)applyFilter {
+    - (TextureHandle)applyFilter {
         printf("[TextureHandle] 纹理 (ID=%d) 应用图像滤镜。\n", _textureId);
         return self;
     }
@@ -95,20 +95,20 @@
 
     @interface RenderPipeline : NPObject {
         @public
-        Extreme::Engine::Graphics::TextureHandle* _activeTexture;
+        Extreme::Engine::Graphics::TextureHandle _activeTexture;
     }
 
     // 🌟 压测点 1：返回类型带多级命名空间限定 - (Xxx::Yyy::Zzz *)
-    - (Extreme::Engine::Graphics::TextureHandle *)createDefaultTexture;
+    - (Extreme::Engine::Graphics::TextureHandle)createDefaultTexture;
 
     // 🌟 压测点 2：参数类型带命名空间限定，且方法选择器包含多段单冒号
     // 考察 Parser 区分双冒号 :: (命名空间) 与单冒号 : (选择器) 的精度！
-    - (BOOL)bindTexture:(Extreme::Engine::Graphics::TextureHandle *)texture
+    - (BOOL)bindTexture:(Extreme::Engine::Graphics::TextureHandle)texture
             withChannel:(int)channel
-            andPipeline:(Extreme::Engine::RenderPipeline *)pipeline;
+            andPipeline:(Extreme::Engine::RenderPipeline)pipeline;
 
-    // 🌟 压测点 3：返回类型为带命名空间限定的泛型容器 - (Xxx::Yyy::List<A::B::C *> *)
-    - (Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle *> *)createTextureListWithWidth:(int)w;
+    // 🌟 压测点 3：返回类型为带命名空间限定的泛型容器 - (Xxx::Yyy::List<A::B::C *>)
+    - (Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle>)createTextureListWithWidth:(int)w;
 
     @end
 
@@ -124,16 +124,16 @@
     }
 
     // 实现 1：- (Xxx::Yyy::Zzz *) 返回类型解析
-    - (Extreme::Engine::Graphics::TextureHandle *)createDefaultTexture {
-        Extreme::Engine::Graphics::TextureHandle* tex = 
+    - (Extreme::Engine::Graphics::TextureHandle)createDefaultTexture {
+        Extreme::Engine::Graphics::TextureHandle tex =
             [[Extreme::Engine::Graphics::TextureHandle alloc] initWithId:888 width:1920 height:1080];
         return [tex autorelease];
     }
 
     // 实现 2：多段带 :: 命名空间的参数解析
-    - (BOOL)bindTexture:(Extreme::Engine::Graphics::TextureHandle *)texture
+    - (BOOL)bindTexture:(Extreme::Engine::Graphics::TextureHandle)texture
             withChannel:(int)channel
-            andPipeline:(Extreme::Engine::RenderPipeline *)pipeline {
+            andPipeline:(Extreme::Engine::RenderPipeline)pipeline {
         
         if (texture && pipeline) {
             if (_activeTexture) [_activeTexture release];
@@ -146,13 +146,13 @@
     }
 
     // 实现 3：带命名空间限定的泛型返回类型解析
-    - (Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle *> *)createTextureListWithWidth:(int)w {
+    - (Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle>)createTextureListWithWidth:(int)w {
         
-        Extreme::Engine::Graphics::TextureHandle* tex = 
+        Extreme::Engine::Graphics::TextureHandle tex =
             [[Extreme::Engine::Graphics::TextureHandle alloc] initWithId:999 width:w height:720];
 
-        Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle *>* list = 
-            [[Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle *> alloc] init];
+        Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle> list =
+            [[Extreme::Container::List<Extreme::Engine::Graphics::TextureHandle> alloc] init];
 
         [list add:tex];
         [tex release]; // 容器已 retain，本地安全 release
@@ -184,10 +184,10 @@ int main(int argc, const char* argv[])
         // 压测 1：直接使用带多级命名空间类型的变量声明与初始化
         printf("--- 1. 测试命名空间限定类型变量声明与实例化 ---\n");
         
-        Extreme::Engine::RenderPipeline* pipeline = [[Extreme::Engine::RenderPipeline alloc] init];
+        Extreme::Engine::RenderPipeline pipeline = [[Extreme::Engine::RenderPipeline alloc] init];
         
-        // 调用返回 - (Extreme::Engine::Graphics::TextureHandle *) 的方法
-        Extreme::Engine::Graphics::TextureHandle* tex1 = [pipeline createDefaultTexture];
+        // 调用返回 - (Extreme::Engine::Graphics::TextureHandle) 的方法
+        Extreme::Engine::Graphics::TextureHandle tex1 = [pipeline createDefaultTexture];
         printf("[返回值校验] 抓取到纹理 ID: %d | 宽度: %d px\n", [tex1 textureId], [tex1 width]);
 
         // ----------------------------------------------------
@@ -214,8 +214,8 @@ int main(int argc, const char* argv[])
         // 压测 4：显式类型转换中的 (Xxx::Yyy::Zzz *) 解析
         printf("\n--- 4. 压测项：显式类型转换中的 (Xxx::Yyy::Zzz *) 解析 ---\n");
 
-        NPObject* rawObj = tex1;
-        Extreme::Engine::Graphics::TextureHandle* castedTex = (Extreme::Engine::Graphics::TextureHandle*)rawObj;
+        NPObject rawObj = tex1;
+        Extreme::Engine::Graphics::TextureHandle castedTex = (Extreme::Engine::Graphics::TextureHandle)rawObj;
         printf("[类型转换校验] 转换后纹理 ID: %d\n", [castedTex textureId]);
 
         // ----------------------------------------------------

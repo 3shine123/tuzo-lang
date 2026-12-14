@@ -18,11 +18,11 @@
 
 int main(void) {
     /* A1 构造 */
-    NPIndexSet *empty = [NPIndexSet indexSet];
-    NPIndexSet *single = [NPIndexSet indexSetWithIndex:7];
+    NPIndexSet empty = [NPIndexSet indexSet];
+    NPIndexSet single = [NPIndexSet indexSetWithIndex:7];
     NPRange r05;
     r05.location = 0; r05.length = 5;
-    NPIndexSet *rng = [NPIndexSet indexSetWithIndexesInRange:r05];
+    NPIndexSet rng = [NPIndexSet indexSetWithIndexesInRange:r05];
     int a1 = [empty count] == 0 && [empty firstIndex] == NPNotFound && [empty lastIndex] == NPNotFound
           && [single count] == 1 && [single firstIndex] == 7 && [single lastIndex] == 7
           && [rng count] == 5 && [rng firstIndex] == 0 && [rng lastIndex] == 4;
@@ -33,7 +33,7 @@ int main(void) {
     printf("A2 %s\n", a2 ? "ok" : "FAIL");
 
     /* A3 相邻合并 */
-    NPMutableIndexSet *m = [[NPMutableIndexSet alloc] init];
+    NPMutableIndexSet m = [[NPMutableIndexSet alloc] init];
     NPRange r03, r35, r10_12;
     r03.location = 0; r03.length = 3;
     r35.location = 3; r35.length = 2;
@@ -57,7 +57,7 @@ int main(void) {
     /* A5 枚举升序 */
     NPRange r10;
     r10.location = 10; r10.length = 1;
-    NPMutableIndexSet *em = [[NPMutableIndexSet alloc] init];
+    NPMutableIndexSet em = [[NPMutableIndexSet alloc] init];
     [em addIndexesInRange:r03];
     [em addIndexesInRange:r10];          // {0,1,2,10}
     __block int seq_ok = 1;
@@ -73,14 +73,14 @@ int main(void) {
     /* A6 isEqual */
     NPRange r02;
     r02.location = 0; r02.length = 2;
-    NPIndexSet *s1 = [NPIndexSet indexSetWithIndexesInRange:r02];
-    NPMutableIndexSet *s2 = [[NPMutableIndexSet alloc] init];
+    NPIndexSet s1 = [NPIndexSet indexSetWithIndexesInRange:r02];
+    NPMutableIndexSet s2 = [[NPMutableIndexSet alloc] init];
     [s2 addIndex:0];
     [s2 addIndex:1];
-    NPMutableIndexSet *s3 = [[NPMutableIndexSet alloc] init];
+    NPMutableIndexSet s3 = [[NPMutableIndexSet alloc] init];
     [s3 addIndex:0];
     [s3 addIndex:2];
-    int a6 = [s1 isEqual:s2] && (NPObject *)s1 != (NPObject *)s2 && ![s1 isEqual:s3] && ![s1 isEqual:rng];
+    int a6 = [s1 isEqual:s2] && (NPObject)s1 != (NPObject)s2 && ![s1 isEqual:s3] && ![s1 isEqual:rng];
     printf("A6 %s\n", a6 ? "ok" : "FAIL");
 
     /* A7 intersects */
@@ -88,7 +88,7 @@ int main(void) {
     r20_22.location = 20; r20_22.length = 2;   // {20,21}
     r22_24.location = 22; r22_24.length = 2;   // {22,23} 相邻不相交
     r30_32.location = 30; r30_32.length = 0;   // 空
-    NPIndexSet *i1 = [NPIndexSet indexSetWithIndexesInRange:r20_22];
+    NPIndexSet i1 = [NPIndexSet indexSetWithIndexesInRange:r20_22];
     int a7 = [i1 intersectsIndexesInRange:r20_22] && ![i1 intersectsIndexesInRange:r22_24] && ![i1 intersectsIndexesInRange:r30_32];
     printf("A7 %s\n", a7 ? "ok" : "FAIL");
     return 0;

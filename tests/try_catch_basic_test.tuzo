@@ -18,7 +18,7 @@
 
 int main() {
     @autoreleasepool {
-        ExceptionThrower *t = [[ExceptionThrower alloc] init];
+        ExceptionThrower t = [[ExceptionThrower alloc] init];
         printf("Test 1: positive value\n");
         @try {
             [t throwIfNegative:5];

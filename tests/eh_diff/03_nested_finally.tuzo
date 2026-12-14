@@ -11,7 +11,7 @@ int main() {
             NPLog(@"inner finally");
         }
     }
-    @catch (NPString *e) {
+    @catch (NPString e) {
         NPLog(@"outer caught");
     }
     @finally {
