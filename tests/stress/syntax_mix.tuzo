@@ -15,7 +15,7 @@ struct EventRing {
     unsigned count;
 };
 
-@implementation EventRing for EventRing
+@implementation EventRing
 + (EventRing)emptyRing { return (EventRing){0}; }
 - (unsigned)size const { return self-> count; }
 - (bool)push:(unsigned)value {

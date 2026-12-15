@@ -7,7 +7,7 @@ struct Scorer {
     U64 state;
 };
 
-@implementation Scorer for Scorer
+@implementation Scorer
 - (unsigned)nextScore {
     U64 state =  self->state;
     state ^= state << 13;

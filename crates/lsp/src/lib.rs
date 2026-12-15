@@ -5685,7 +5685,7 @@ int main(void) { return 0; }
         let src = "\
 @namespace People
 struct Person { int age; };
-@implementation Person for Person
+@implementation Person
 @end
 @namespace Inner
 Person inside;
@@ -6613,18 +6613,18 @@ int main(void) { return 0; }
         let src = "\
 struct Ring { int count; };
 struct Other { int count; };
-@interface RingValue for Ring
+@interface Ring
 - (int)size const;
 - (void)put:(int)value at:(int)index;
 @end
-@implementation RingValue
+@implementation Ring
 - (int)size const { return self->count; }
 - (void)put:(int)value at:(int)index { self->count = value + index; }
 @end
-@interface OtherValue for Other
+@interface Other
 - (int)size const;
 @end
-@implementation OtherValue
+@implementation Other
 - (int)size const { return self->count; }
 @end
 @interface Widget : tuzo_root
@@ -6738,7 +6738,7 @@ int example(RingAlias ring, const RingAlias readonly, Widget object) {
     fn same_name_value_interface_editor_requests_use_source_spelling() {
         let src = "\
 struct Ring { int count; };
-@implementation Ring for Ring
+@implementation Ring
 + (Ring)empty { Ring ring = {0}; return ring; }
 - (int)size const { return self->count; }
 @end

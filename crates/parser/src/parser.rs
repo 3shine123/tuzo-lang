@@ -190,6 +190,7 @@ pub struct Parser<'a> {
     saw_non_module_declaration: bool,
     namespace_depth: usize,
     enum_namespace: String,
+    value_struct_tags: std::collections::HashSet<String>,
     block_depth: usize,
     function_name_uses: Vec<Option<(usize, usize)>>,
 }
@@ -328,6 +329,7 @@ impl<'a> Parser<'a> {
             saw_non_module_declaration: false,
             namespace_depth: 0,
             enum_namespace: String::new(),
+            value_struct_tags: std::collections::HashSet::new(),
             block_depth: 0,
             function_name_uses: Vec::new(),
         }
@@ -9009,6 +9011,7 @@ impl<'a> Parser<'a> {
                         }
                     } else {
                         self.advance();
+                        self.register_value_struct_tag(&name, is_union);
                         return Some(CstDecl {
                             kind: CstDeclKind::Struct,
                             line: decl_line,
@@ -9030,6 +9033,7 @@ impl<'a> Parser<'a> {
                 }
                 if self.check(TokenKind::Semicolon) {
                     self.advance();
+                    self.register_value_struct_tag(&name, is_union);
                     return Some(CstDecl {
                         kind: CstDeclKind::Struct,
                         line: decl_line,
@@ -11674,6 +11678,32 @@ impl<'a> Parser<'a> {
 
     // ─── @interface / @implementation / @protocol parsing ──────────────
 
+    fn value_struct_name(&self, name: &str) -> String {
+        if name.contains("::") || self.enum_namespace.is_empty() {
+            name.to_owned()
+        } else {
+            format!("{}::{name}", self.enum_namespace)
+        }
+    }
+
+    fn register_value_struct_tag(&mut self, name: &str, is_union: bool) {
+        if !is_union && self.block_depth == 0 {
+            self.value_struct_tags.insert(self.value_struct_name(name));
+        }
+    }
+
+    fn parse_value_receiver(&mut self, name: &str) -> Option<String> {
+        if self.check_keyword(KeywordKind::For) {
+            self.error("'for' is no longer supported here; use the struct name directly");
+            self.advance();
+            if self.current.kind == TokenKind::Identifier {
+                self.parse_qualified_name();
+            }
+        }
+        let name = self.value_struct_name(name);
+        self.value_struct_tags.contains(&name).then_some(name)
+    }
+
     fn parse_class_interface(&mut self) -> Option<CstDecl> {
         let (ci_line, ci_col) = (self.current.line, self.current.column);
         self.advance(); // consume @interface
@@ -11830,15 +11860,7 @@ impl<'a> Parser<'a> {
             }
         }
 
-        let value_receiver = if self.match_keyword(KeywordKind::For) {
-            if self.current.kind != TokenKind::Identifier {
-                self.error("expected a struct name after 'for'");
-                return None;
-            }
-            self.parse_qualified_name()
-        } else {
-            None
-        };
+        let value_receiver = self.parse_value_receiver(&name);
 
         // Protocols after superclass: `@interface X : Super <Proto1, Proto2>`
         // (merged with any protocol list parsed before the colon).
@@ -12322,15 +12344,7 @@ impl<'a> Parser<'a> {
                 superclass = self.parse_qualified_name();
             }
         }
-        let value_receiver = if self.match_keyword(KeywordKind::For) {
-            if self.current.kind != TokenKind::Identifier {
-                self.error("expected a struct name after 'for'");
-                return None;
-            }
-            self.parse_qualified_name()
-        } else {
-            None
-        };
+        let value_receiver = self.parse_value_receiver(&name);
         // Clang ParseObjc.cpp, ParseObjCClassInstanceVariables: both class forms share ivar parsing.
         let ivars = if category_name.is_none() {
             self.parse_ivar_block()
@@ -12369,6 +12383,9 @@ impl<'a> Parser<'a> {
                     || self.current.keyword == KeywordKind::AtSynthesize
                     || self.current.keyword == KeywordKind::AtDynamic)
             {
+                if value_receiver.is_some() {
+                    self.error("a value implementation cannot declare or synthesize properties");
+                }
                 self.advance();
                 // Skip property/synthesize/dynamic in @implementation
                 if self.current.kind == TokenKind::LParen {

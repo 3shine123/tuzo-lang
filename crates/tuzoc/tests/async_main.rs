@@ -91,11 +91,11 @@ fn async_method_resolves_value_receivers_across_await() {
 struct Stats { int units; };
 struct Load { struct Stats stats; };
 
-@interface StatsValue for Stats
+@interface Stats
 - (void)addUnits:(int)units;
 - (int)total const;
 @end
-@implementation StatsValue
+@implementation Stats
 - (void)addUnits:(int)units { self->units += units; }
 - (int)total const { return self->units; }
 @end
@@ -138,7 +138,7 @@ fn legacy_async_free_function_resolves_namespaced_value_receivers() {
 
 @namespace Stress
 struct Counter { int count; };
-@implementation Counter for Counter
+@implementation Counter
 + (Counter)empty { return (Counter){0}; }
 - (void)add:(int)value { self->count += value; }
 - (int)take { return self->count--; }

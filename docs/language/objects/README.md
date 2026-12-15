@@ -88,7 +88,7 @@ Apply the same rule to class references in fields, parameters, return types, and
 
 ## Value semantics and class methods for values
 
-A `struct` defines data that copies by value. In a single file, use `@implementation Type for Type` to define its `-` value methods and its `+` factories. For cross-TU calls, declare the public methods in the shared `.htu` with `@interface Type for Type` and define them with `@implementation Type`.
+A `struct` defines data that copies by value. After declaring `struct Type`, use `@implementation Type` to define its `-` value methods and its `+` factories. For cross-TU calls, put the struct layout in the shared `.htu` and follow it with `@interface Type` to declare the public methods and define them with `@implementation Type`.
 
 ### Value methods: in-place updates and read-only snapshots
 
@@ -101,7 +101,7 @@ struct EventRing {
     unsigned count;
 };
 
-@implementation EventRing for EventRing
+@implementation EventRing
 + (EventRing)emptyRing {
     EventRing ring = {0};
     return ring;
@@ -157,7 +157,7 @@ struct Person {
     int age;
 };
 
-@implementation Person for Person
+@implementation Person
 + (Person)personWithName:(const char *)name age:(int)age {
     Person result;
     result.name = name;
@@ -189,7 +189,7 @@ Alice 30
 ```
 
 - `struct Person { ... };` defines a struct. The example uses the shorthand type name `Person`, without a separate `typedef`. `Person alice` holds a struct value; `Person *p` is a pointer to a struct. `Counter counter` above is an object reference, distinct from both.
-- `@implementation Person for Person` binds the methods to `struct Person` without a separate interface. The `+` methods are called on the type name `Person`; they do not create an object instance.
+- `@implementation Person` binds the methods to `struct Person` without a separate interface. The `+` methods are called on the type name `Person`; they do not create an object instance.
 - In `[Person person:alice settingAge:30]`, `Person` is the type receiver and `person:settingAge:` is the full selector. `alice` is passed by value as an explicit argument, and `+ (Person)` returns a `Person` by value. To send a message to the value itself (`[alice ...]`), define a corresponding `-` method.
 - Struct assignment, passing by value, and returning by value all copy the value of the struct. `settingAge:` constructs a new result, so `alice.age` remains `20`. The language does not make the struct immutable; `alice.age = 25;` is still possible. Copying a pointer field copies only the address, not the data at that address.
 - The `*` in `const char *name` belongs to the field type, not to `Person alice`. `"Alice"` is a C string literal with static storage duration, not a `@"Alice"` string object. Likewise, `20` is an ordinary integer, not a boxed `@(20)`. If you borrow a different buffer, it must remain valid whenever any copy uses it. Copying the struct neither extends the buffer's lifetime nor isolates changes to shared data.
@@ -202,7 +202,7 @@ struct Point {
     int y;
 };
 
-@implementation Point for Point
+@implementation Point
 + (Point)pointWithX:(int)x y:(int)y {
     Point result;
     result.x = x;

@@ -8,7 +8,7 @@ struct RunQueue {
     unsigned count;
 };
 
-@implementation RunQueue for RunQueue
+@implementation RunQueue
 + (RunQueue)empty { return (RunQueue){0}; }
 - (unsigned)size const { return self-> count; }
 - (bool)push:(unsigned)tid {

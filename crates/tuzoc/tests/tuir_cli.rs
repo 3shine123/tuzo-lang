@@ -139,13 +139,13 @@ struct EventRing {
     unsigned count;
 };
 
-@interface EventRingValue for EventRing
+@interface EventRing
 + (EventRing)emptyRing;
 - (unsigned)size const;
 - (bool)pushEvent:(unsigned)event;
 @end
 
-@implementation EventRingValue
+@implementation EventRing
 + (EventRing)emptyRing {
     EventRing ring = {0};
     return ring;
@@ -173,7 +173,7 @@ fn llvm_struct_value_messages_mutate_original_storage() {
             r#"
 int main(void) {
     EventRing rings[2] = {0};
-    rings[0] = [EventRingValue emptyRing];
+    rings[0] = [EventRing emptyRing];
     int i = 0;
     if (![rings[i++] pushEvent:42]) return 1;
     const EventRing snapshot = rings[0];
@@ -205,8 +205,7 @@ int main(void) {
 #[test]
 fn llvm_same_name_value_interface_across_translation_units() {
     let dir = temp_dir();
-    let source = VALUE_RING.replace("EventRingValue", "EventRing");
-    let (header, implementation) = source.split_once("@implementation").unwrap();
+    let (header, implementation) = VALUE_RING.split_once("@implementation").unwrap();
     fs::write(dir.join("ring.htu"), header).unwrap();
     fs::write(
         dir.join("ring.tuzo"),
@@ -252,12 +251,16 @@ int main(void) {
             "object forward declaration 'EventRing' conflicts with its value interface",
         ),
         (
-            "@interface EventRing\n@end",
-            "object interface 'EventRing' conflicts with its value interface",
+            "@interface EventRing : tuzo_root\n@end",
+            "a value interface cannot have a superclass",
         ),
         (
             "@interface AnotherRing for EventRing\n@end",
-            "conflicting value interface for 'EventRing'",
+            "'for' is no longer supported here; use the struct name directly",
+        ),
+        (
+            "@implementation EventRing for EventRing\n@end",
+            "'for' is no longer supported here; use the struct name directly",
         ),
     ] {
         fs::write(
@@ -285,13 +288,13 @@ fn same_name_value_interface_uses_qualified_struct_identity() {
     let input = dir.join("ring.tuzo");
     let (layout, methods) = VALUE_RING.split_once("@interface").unwrap();
     let (_, implementation) = methods
-        .split_once("@implementation EventRingValue")
+        .split_once("@implementation EventRing")
         .unwrap();
     let implementation = implementation.replace(
         "EventRing ring = {0};\n    return ring;",
         "return (EventRing){0};",
     );
-    let ring = format!("{layout}@implementation EventRing for EventRing{implementation}");
+    let ring = format!("{layout}@implementation EventRing{implementation}");
     fs::write(
         &input,
         format!(
@@ -383,7 +386,7 @@ fn llvm_struct_value_messages_diagnose_pointer_receivers() {
 fn llvm_struct_value_messages_reject_unwritable_receivers() {
     let dir = temp_dir();
     let input = dir.join("ring.tuzo");
-    for receiver in ["snapshot", "[EventRingValue emptyRing]"] {
+    for receiver in ["snapshot", "[EventRing emptyRing]"] {
         fs::write(
             &input,
             format!(

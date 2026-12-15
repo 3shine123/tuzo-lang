@@ -3013,7 +3013,7 @@ impl Elaborator {
                 if decl.attributes.iter().any(|attribute| {
                     attribute
                         .strip_prefix("__tuzo_value_receiver=")
-                        .is_some_and(|tag| tag == owner || self.decl_name(tag) == owner)
+                        .is_some_and(|tag| tag == owner)
                 }) {
                     let encoded: String = owner.bytes().map(|byte| format!("{byte:02x}")).collect();
                     self.same_name_value_interfaces
@@ -3025,7 +3025,6 @@ impl Elaborator {
 
     fn lower_value_methods(&mut self, decls: &mut Vec<AstDecl>) {
         let mut receivers = std::collections::HashMap::new();
-        let mut owners = std::collections::HashMap::new();
         let is_struct_tag = |name: &str| {
             decls.iter().any(|decl| {
                 decl.name.as_deref() == Some(name)
@@ -3047,32 +3046,14 @@ impl Elaborator {
             else {
                 continue;
             };
-            let scoped = owner
-                .rsplit_once("::")
-                .map(|(ns, _)| format!("{ns}::{receiver}"));
-            let tag = scoped
-                .filter(|name| is_struct_tag(name))
-                .unwrap_or_else(|| receiver.to_owned());
-            if !is_struct_tag(&tag) {
+            if !is_struct_tag(receiver) {
                 self.has_error = true;
                 self.err_msg = format!(
                     "{}:{}: value interface requires a declared struct tag, found '{receiver}'",
                     decl.line, decl.col
                 );
             }
-            if owners
-                .insert(tag.clone(), owner.clone())
-                .is_some_and(|previous| previous != *owner)
-                || receivers
-                    .insert(owner.clone(), tag.clone())
-                    .is_some_and(|previous| previous != tag)
-            {
-                self.has_error = true;
-                self.err_msg = format!(
-                    "{}:{}: conflicting value interface for '{tag}'",
-                    decl.line, decl.col
-                );
-            }
+            receivers.insert(owner.clone(), receiver.to_owned());
         }
         let mut lowered = Vec::new();
         for mut decl in std::mem::take(decls) {

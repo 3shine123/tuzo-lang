@@ -90,7 +90,7 @@ int addThroughSlot(Counter counter) {
 
 ## 值语义与值类方法
 
-`struct` 定义按值复制的数据。单文件可以用 `@implementation Type for Type` 直接定义 `-` 值实例方法和 `+` 工厂方法。需要跨编译单元调用时，在共享 `.htu` 中用 `@interface Type for Type` 声明公开方法，再用 `@implementation Type` 定义。
+`struct` 定义按值复制的数据。声明 `struct Type` 后，可以用 `@implementation Type` 直接定义 `-` 值实例方法和 `+` 工厂方法。需要跨编译单元调用时，在共享 `.htu` 中先定义结构体布局，再用 `@interface Type` 声明公开方法，再用 `@implementation Type` 定义。
 
 ### 值实例方法：原地修改与只读快照
 
@@ -103,7 +103,7 @@ struct EventRing {
     unsigned count;
 };
 
-@implementation EventRing for EventRing
+@implementation EventRing
 + (EventRing)emptyRing {
     EventRing ring = {0};
     return ring;
@@ -159,7 +159,7 @@ struct Person {
     int age;
 };
 
-@implementation Person for Person
+@implementation Person
 + (Person)personWithName:(const char *)name age:(int)age {
     Person result;
     result.name = name;
@@ -191,7 +191,7 @@ Alice 30
 ```
 
 - `struct Person { ... };` 定义结构体；这里用简写 `Person` 作为类型名，不另写 `typedef`。`Person alice` 存的是结构体值；`Person *p` 才是指向结构体的指针。上面的 `Counter counter` 则是对象引用，和这两者不同。
-- `@implementation Person for Person` 将方法绑定到 `struct Person`，无需单独声明接口。`+` 方法通过类型名 `Person` 调用，不创建对象实例。
+- `@implementation Person` 将方法绑定到 `struct Person`，无需单独声明接口。`+` 方法通过类型名 `Person` 调用，不创建对象实例。
 - `[Person person:alice settingAge:30]` 以类型名 `Person` 为接收者，完整选择子是 `person:settingAge:`。`alice` 作为显式参数按值传入，`+ (Person)` 表示按值返回 `Person`。要给值本身发送消息（`[alice ...]`），需定义对应的 `-` 方法。
 - 结构体赋值、按值传参和按值返回都复制结构体的值。`settingAge:` 构造一个新结果，所以 `alice.age` 仍为 `20`；这不是语言强制的不可变性，仍可直接写 `alice.age = 25;`。如果字段是指针，复制的只是地址，不是地址指向的数据。
 - `const char *name` 里的 `*` 属于字段类型，不属于 `Person alice`。`"Alice"` 是具有静态存储期的 C 字符串字面量，不是 `@"Alice"` 字符串对象；`20` 也是普通整数，不是装箱值 `@(20)`。若改为借用其他缓冲区，调用者必须保证缓冲区在每次通过任一副本访问时都有效；复制结构体不会延长缓冲区寿命，也不会隔离对共享数据的修改。
@@ -204,7 +204,7 @@ struct Point {
     int y;
 };
 
-@implementation Point for Point
+@implementation Point
 + (Point)pointWithX:(int)x y:(int)y {
     Point result;
     result.x = x;

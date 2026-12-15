@@ -28,7 +28,7 @@ struct Round {
     unsigned target;
 };
 
-@implementation Round for Round
+@implementation Round
 + (Round)start:(unsigned)seed {
     return (Round){ .target = 1u + seed % 100u };
 }

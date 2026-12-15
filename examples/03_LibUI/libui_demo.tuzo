@@ -47,7 +47,7 @@ struct LoadStats {
     int units;
 };
 
-@implementation LoadStats for LoadStats
+@implementation LoadStats
 - (void)addUnits:(int)units { self->units += units; }
 - (int)total const { return self-> units; }
 @end

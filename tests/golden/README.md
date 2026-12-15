@@ -77,7 +77,7 @@
 | --- | --- | --- |
 | 普通限定名函数 | [event_ring.tuzo](01_basics/event_ring.tuzo) | 定义 `EventRing::size` 等函数，显式传入 `&ring` |
 | 值类型工厂 | [value_factory.tuzo](67_value_methods/value_factory.tuzo) | 用 `+` 类方法构造和更新 `Person` 值，原值保持独立 |
-| struct 接收者（实验） | [value_receiver.tuzo](67_value_methods/value_receiver.tuzo) | `@implementation EventRing for EventRing`、只读 `const` 方法、修改消息和快照复制 |
+| struct 接收者（实验） | [value_receiver.tuzo](67_value_methods/value_receiver.tuzo) | `@implementation EventRing`、只读 `const` 方法、修改消息和快照复制 |
 | `for-in` 遍历 | [for_in_test.tuzo](30_for_in/for_in_test.tuzo)、[inferred_bindings.tuzo](30_for_in/inferred_bindings.tuzo) | 显式类型、已有变量和 `auto` 绑定，覆盖 `...`、`..<`、`NPStride` 和集合 |
 | 模块 | [modules.tuzo](64_modules/modules.tuzo)、[Gameplay.tuzom](64_modules/GameEngine/Gameplay.tuzom) | `@module`、`@export`、点分 `@import`、命名空间访问及 C 互操作 |
 | 对象方法修饰符 | [methods.tuzo](65_llvm_methods/methods.tuzo)、[final_class.tuzo](66_final_methods/final_class.tuzo) | `direct` 方法、`final` 类方法与实例方法 |

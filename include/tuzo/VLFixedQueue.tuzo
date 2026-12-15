@@ -6,7 +6,7 @@ struct VLFixedQueue {
     unsigned count;
 };
 
-@implementation VLFixedQueue for VLFixedQueue
+@implementation VLFixedQueue
 + (VLFixedQueue)empty {
     VLFixedQueue queue = {0};
     return queue;

@@ -6,7 +6,7 @@ struct Person {
     int age;
 };
 
-@implementation Person for Person
+@implementation Person
 
 + (Person)personWithName:(const char *)name age:(int)age {
     Person result;
