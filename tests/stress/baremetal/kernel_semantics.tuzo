@@ -8,7 +8,7 @@ struct RunQueue {
     unsigned count;
 };
 
-@implementation RunQueue
+@implementation struct RunQueue
 + (RunQueue)empty { return (RunQueue){0}; }
 - (unsigned)size const { return self-> count; }
 - (bool)push:(unsigned)tid {
@@ -43,19 +43,19 @@ struct RunQueue {
 + (id)alloc { return tuzo_alloc(self); }
 #endif
 - (bool)push:(unsigned)tid {
-    RunQueue slot =  &self-> queue;
+    RunQueue *slot = &self->queue;
     return [*slot push:tid];
 }
 - (unsigned)pop {
-    RunQueue slot =  &self-> queue;
+    RunQueue *slot = &self->queue;
     return [*slot pop];
 }
 - (unsigned)size {
-    const RunQueue slot =  &self-> queue;
+    const RunQueue *slot = &self->queue;
     return [*slot size];
 }
 - (RunQueue)snapshot {
-    const RunQueue slot =  &self-> queue;
+    const RunQueue *slot = &self->queue;
     return *slot;
 }
 @end
@@ -69,7 +69,7 @@ static int run_value(unsigned seed, unsigned *completed) {
         if (![queue push:seed + (unsigned)i]) return 1;
     }
     Kernel::RunQueue saved =  queue;
-    Kernel::RunQueue borrowed =  &queue;
+    Kernel::RunQueue *borrowed = &queue;
     if ([*borrowed push:99] || [*borrowed pop] != seed) return 2;
     if (![queue push:seed + Capacity] || [saved pop] != seed) return 3;
     for (auto i in 1...Capacity) {

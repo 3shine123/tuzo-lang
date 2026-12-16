@@ -530,7 +530,12 @@ impl Pipeline {
             return (Vec::new(), false, Vec::new(), None, Vec::new(), None);
         }
         let header_source = headers.join("\n");
-        let (search_dirs, prelude) = self.c_header_environment();
+        let (search_dirs, mut prelude) = self.c_header_environment();
+        if self.ordered_c_macros && self.no_libc {
+            // Index the same runtime ABI as the freestanding TUIR lowering.
+            // Clang CodeGenModule.cpp:setTLSMode gives hosted __thread symbols a distinct ABI.
+            prelude.push("#define __TUZO_FREESTANDING 1".into());
+        }
         let native = crate::header_index::parse_included_headers_with_prelude(
             &header_source,
             filename,
@@ -983,8 +988,9 @@ impl Pipeline {
 
         // Step 2: Bind names
         let mut binder = Binder::new(SymbolTable::new());
-        if binder.bind(&mut cst) != 0 {
-            diags.extend(binding_diagnostics(&binder, &sm, filename));
+        let bind_result = binder.bind(&mut cst);
+        diags.extend(binding_diagnostics(&binder, &sm, filename));
+        if bind_result != 0 {
             return Self::stopped(diags, sm);
         }
         // Step 3: Elaborate CST → AST
@@ -1286,8 +1292,9 @@ impl Pipeline {
         }
         let symtab = SymbolTable::new();
         let mut binder = Binder::new(symtab);
-        if binder.bind(&mut cst) != 0 {
-            diagnostics.extend(binding_diagnostics(&binder, &pre.source_map, filename));
+        let bind_result = binder.bind(&mut cst);
+        diagnostics.extend(binding_diagnostics(&binder, &pre.source_map, filename));
+        if bind_result != 0 {
             return Err("Binding failed:".into());
         }
 

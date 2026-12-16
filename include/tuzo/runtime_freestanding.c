@@ -714,7 +714,19 @@ void tuzo_release(NPObject *obj) {
         // dealloc's own `[super dealloc]` calls the parent's dealloc directly
         // (not tuzo_release), so no double-free.
         if (obj->isa && obj->isa->dealloc) {
+            int pending = __tuzo_eh_flag;
+            tuzo_id_t exception = pending ? __tuzo_eh_val : NULL;
+            // The callback must run outside the caller's checked unwind.
+            if (pending) {
+                __tuzo_eh_flag = 0;
+                __tuzo_eh_val = NULL;
+            }
             obj->isa->dealloc(obj, (tuzo_SEL){ .name = "dealloc", .hash = 0xD9929EB3 });
+            if (pending) {
+                if (__tuzo_eh_flag) tuzo_eh_uncaught();
+                __tuzo_eh_val = exception;
+                __tuzo_eh_flag = pending;
+            }
         }
         tuzo_free(obj);
     }

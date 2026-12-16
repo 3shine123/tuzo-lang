@@ -8,4 +8,6 @@ license = "Apache-2.0"
 lexer = { package = "tuzo-lexer", path = "../lexer" }
 cst = { package = "tuzo-cst", path = "../cst" }
 [dev-dependencies]
+binder = { package = "tuzo-binder", path = "../binder" }
+symbol = { package = "tuzo-symbol", path = "../symbol" }
 preprocessor = { package = "tuzo-preprocessor", path = "../preprocessor" }

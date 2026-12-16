@@ -1,1 +1,2 @@
 take=from-lib filled=1
+bare=erased filled=1

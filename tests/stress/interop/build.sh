@@ -1,36 +1,28 @@
 #!/usr/bin/env bash
 export LC_ALL=C
 # tests/stress/interop/build.sh
-# Three-way interop: Tuzo (lib.tuzo → lib.c + bridge lib.h) + plain C
-# (caller.c, helper.c) + ARM64 assembly (asm_lib.s) + tuzo runtime.c,
-# all linked into one binary by clang.
+# Link a native Tuzo object, a C caller using the generated bridge header,
+# a C helper, ARM64 assembly, and the Tuzo runtime.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-TUZOC=../../../target/debug/tuzoc
-BUILD=build
+TUZOC=${TUZOC:-../../../target/debug/tuzoc}
+BUILD=${BUILD:-../../../target/stress/interop}
+INCLUDE=../../../include
 mkdir -p "$BUILD"
 
-echo "== transpile tuzo → C + bridge header =="
-"$TUZOC" -rewrite-tuzo lib.tuzo -o "$BUILD/lib.c" -emit-bridge-header "$BUILD/lib.h"
+echo "== compile Tuzo with LLVM and emit the C bridge header =="
+"$TUZOC" --tuir-backend=llvm -c lib.tuzo -o "$BUILD/lib.o" -emit-bridge-header "$BUILD/lib.h"
 
-echo "== assemble (separate step — never mix .s into the C compile) =="
+echo "== compile C and assembly separately =="
+clang -I"$INCLUDE" -I"$BUILD" -c caller.c -o "$BUILD/caller.o"
+clang -c helper.c -o "$BUILD/helper.o"
 clang -c asm_lib.s -o "$BUILD/asm.o"
+clang -I"$INCLUDE" -Wno-deprecated-declarations -c "$INCLUDE/tuzo/runtime.c" -o "$BUILD/runtime.o"
 
-echo "== compile + link: C caller + tuzo C + helpers + asm.o + runtime =="
-# Generated lib.c is hosted-mode: it does NOT include the runtime header
-# itself, so inject it with -include (same as the freestanding stress does).
-# -I build lets caller.c's `#include "lib.h"` resolve to the bridge header.
-# The .s is pre-assembled because -include tuzo/runtime.h must not be
-# applied to assembly files (forced C headers break .s parsing).
-clang -I../../../include -I"$BUILD" -include tuzo/runtime.h \
-    -Wno-unused-variable \
-    "$BUILD/lib.c" \
-    caller.c \
-    helper.c \
-    "$BUILD/asm.o" \
-    ../../../include/tuzo/runtime.c \
-    -o "$BUILD/interop_test"
+echo "== link interop objects =="
+clang "$BUILD/lib.o" "$BUILD/caller.o" "$BUILD/helper.o" "$BUILD/asm.o" \
+    "$BUILD/runtime.o" -o "$BUILD/interop_test"
 
 echo "== run =="
 "$BUILD/interop_test"

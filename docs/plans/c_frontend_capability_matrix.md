@@ -24,7 +24,7 @@
 | `__block` | 是 | 部分；未见独立 byref 语义检查 | 是 | 否 | 否 | 否 | 同 `09_blocks.tuzo`；现有四个 `tests/block_*.tuzo` 均可转译 |
 | `typeof` / `__auto_type` | 部分/形状回退 | 部分/无 | 原拼写透传给 C | 否 | 否 | 部分 | `08_typeof.tuzo` 运行成功；生成 `__typeof__(x) y`，类型语义未进入 tuzoc |
 | `auto` 类型推导 | Tuzo 各方言支持；纯 C 只在 C23 启用对象推导；显式类型的 `auto` 仍是存储类别 | 共享 checker 在 ARC 前推导并写回 AST；Tuzo 另支持函数和实例/类方法结果；尚未完成 C23 一致性验证 | 已有生成显式类型的回归覆盖 | 使用前端推导后的类型 | LLVM 模式矩阵已有运行测试 | 否（非透传） | `crates/tuzoc/tests/autotype.rs` 的 `llvm_auto_language_modes`；模式矩阵见 `docs/plans/autotype_design.md` |
-| `_Generic` | 是；CST/AST 保留控制表达式与关联列表（`type-name : expr` / `default : expr`），关联类型支持指针、struct/union 与函数指针 | 部分；按 Clang 同文拒绝重复 `default` 与完全相同类型名的关联；完整 C 类型兼容性（typedef 别名、`signed int` 与 `int`）交由生成 C 的编译器判定 | 是，`_Generic(...)` 原样发射，控制表达式不求值（6.5.1p3）由 C 语义保证 | 否 | 否 | 是（C11 语法透传） | `crates/parser/tests/generic_selection.rs` 5 项、`crates/tuzoc/tests/generic_selection.rs` 4 项通过；`tests/generic_selection_test.tuzo` 运行输出 `int long double other char` / `10 42 0` / `1 2` |
+| `_Generic` | 是；CST/AST 保留控制表达式与关联列表（`type-name : expr` / `default : expr`），关联类型支持指针、struct/union 与函数指针 | 部分；按 Clang 同文拒绝重复 `default` 与完全相同类型名的关联；完整 C 类型兼容性（typedef 别名、`signed int` 与 `int`）交由生成 C 的编译器判定 | 是，`_Generic(...)` 原样发射，控制表达式不求值（6.5.1p3）由 C 语义保证 | 否 | 否 | 是（C11 语法透传） | `crates/parser/tests/generic_selection.rs` 5 项、`crates/tuzoc/tests/generic_selection.rs` 4 项通过；`tests/standalone/generic_selection_test.tuzo` 运行输出 `int long double other char` / `10 42 0` / `1 2` |
 | `restrict` | 是，CST/AST 各指针层有 `is_restrict`；参数数组括号内限定符按 C99 6.7.5.2 退化为限定指针 | 是，按 C99 6.7.3p2 只允许指针类型，并拒绝函数指针与数组 typedef（参照 Clang 探针）；括号限定符只允许最外层 | 是，合法拼写透传（`int * restrict`、`int (*restrict a)[3]`） | 否 | 否 | 是 | `07_restrict.tuzo` run 成功；`crates/tuzoc/tests/restrict_qualifiers.rs` 覆盖指针接受、非指针/函数指针拒绝、数组参数接受与原型外/非最外层拒绝；`crates/parser/tests/restrict_types.rs` 覆盖层级；`crates/parser/tests/restrict_array_params.rs` 覆盖 `[restrict]`、`[static restrict N]`、`[restrict static N]`、`[restrict][N]`、`[restrict *]` |
 | `_Alignas` / `_Alignof` | 是；`_Alignas(type-name\|constant-expression)` 作为声明说明符在基类型前/后及 struct 字段解析；指针星号后的声明符位置报语法错误；`_Alignof` 复用 `Alignof` 关键字 | 部分；拒绝 typedef、函数、参数、bit-field、`register` 组合；支持整型常量表达式子集、枚举常量与 typedef type-name；检查非零对齐为正 2 的幂、不得弱于已知自然对齐；自然对齐目前使用 checker 内置类型规则，尚非完整 target-aware ABI 查询 | 是，降级为既有 attribute 管线（`aligned(N)` / `aligned(__alignof__(T))`）；`_Alignas(0)` 不生成 attribute | 否 | 否 | 否 | `crates/parser/tests/alignas.rs` 覆盖指针后语法错误；`crates/tuzoc/tests/alignas.rs` 13 项覆盖常量表达式、枚举/type-name、字段、逗号声明符及约束；与 Clang C11 对照仍需扩展跨 target ABI fixture |
 | C23 标准属性 `[[...]]` | 是；CST 结构化 attribute group → attribute → namespace → 参数 token tree，并解析为封闭语义集合（`StdAttrKind`：`deprecated`/`nodiscard`/`fallthrough`/`noreturn`/`nonnull`/`likely`/`unlikely`/`unsequenced`/`reproducible`/`packed`/`aligned`/`gnu`/`clang`/未知）；声明前、函数后、声明符后、语句起始位置（`[[fallthrough]];`、`[[likely]] if (...)`、`[[maybe_unused]] label:`）均可解析；GNU `__attribute__` 保持独立路径 | 部分；语义分类完成，`packed`/`aligned` 已进入 layout 计算；诊断类语义（deprecated 使用告警、nodiscard、nonnull、fallthrough 位置检查）由 checker 后续实现，当前不解释 | 条件 C23：每个属性先解析为 `StdAttrKind`，再由语义重新生成规范 C23 `[[...]]`（参数规范化，例如 `aligned(N)` 输出解析后的整数），既不做 GNU 文本替换也不透传源 token；使用属性时生成 C 需要 C23，无属性的翻译单元仍输出 C99；布局属性同时进入 tuzoc layout 计算；tag 属性置于 tag 关键字后，其余置于声明/标签前缀 | 否 | 否 | 否（结构化 + 语义化，不是 RawLine） | `crates/attrs/src/std_attr.rs` 单测；`crates/layout/src/lib.rs` 的 C23 packed/aligned 布局单测；`crates/parser/tests/c23_attributes.rs` 13 项；`crates/tuzoc/tests/c23_attributes.rs` 覆盖语义解析后规范 C23 输出（含语句/标签属性与 `[[gnu::packed]]`）；golden `tests/golden/54_c23_attributes/` |
@@ -65,7 +65,7 @@
 
 - Parser/AST 对 block literal、block pointer type、block 参数/返回类型有专门表示。`__block` 进入变量标志；codegen 使用 byref struct 及名字导向的文本改写。捕获集合、逃逸分类、copy/dispose 不是一个完整且后端中立的语义模型。
 - codegen 有 ptuzoble Blocks 与 clang Blocks 输出路径；本次 `-rewrite-tuzo` 产物使用 clang 原生 `^`，所以普通捕获由 clang 实现。Blocks ABI/捕获/生命周期需要强模型审查并补探针后才能判定完整性。
-- 四个已有 `tests/block_capture_scope_test.tuzo`、`tests/block_mutation_test.tuzo`、`tests/block_return_test.tuzo`、`tests/block_void_params_test.tuzo` 均通过 `-rewrite-tuzo`；本次只额外执行了 `09_blocks.tuzo` 的简单运行探针。
+- 四个已有 `tests/standalone/block_capture_scope_test.tuzo`、`tests/standalone/block_mutation_test.tuzo`、`tests/standalone/block_return_test.tuzo`、`tests/standalone/block_void_params_test.tuzo` 均通过 `-rewrite-tuzo`；本次只额外执行了 `09_blocks.tuzo` 的简单运行探针。
 
 ### AST、RawLine 与后端边界
 
@@ -104,7 +104,7 @@
 | `06_generic.tuzo` run | 已支持：`_Generic` 结构化解析并原样发射；重复 `default`/重复类型名按 Clang 同文诊断 |
 | `generic_selection.rs`（parser） | `cargo test -p tuzo-parser --test generic_selection`：5 项通过；关联顺序、指针/函数指针类型名、重复 default、重复类型名、缺右括号 |
 | `generic_selection.rs`（tuzoc） | `cargo test -p tuzoc --test generic_selection`：4 项通过；标量/默认、struct/指针/函数指针接受，重复 default 与重复类型名拒绝 |
-| `tests/generic_selection_test.tuzo` run | 退出码 0；宏内 `_Generic`、struct/指针/函数指针类型名、控制表达式不求值（`calls == 0`）均覆盖 |
+| `tests/standalone/generic_selection_test.tuzo` run | 退出码 0；宏内 `_Generic`、struct/指针/函数指针类型名、控制表达式不求值（`calls == 0`）均覆盖 |
 | `07_restrict.tuzo` run | 退出码 0；生成 C 保留 `int *restrict` 并经 Clang C11 通过；非指针/函数指针位置被 checker 拒绝 |
 | `08_typeof.tuzo` run | 退出码 0；`__typeof__(x)` 原样输出 |
 | `09_blocks.tuzo` run | 退出码 0；byref `__block` + clang `^` 捕获 |

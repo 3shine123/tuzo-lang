@@ -33,7 +33,6 @@
 @end
 
 int main() {
-    tuzo_meta_init();
     Widget w = [[Widget alloc] init];
     [w addTo:7 times:0];
 

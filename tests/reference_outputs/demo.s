@@ -77,7 +77,7 @@ LBB0_6:                                 ; %bb6
 	str	x8, [x9]
 	adrp	x0, l_.g0@PAGE
 	add	x0, x0, l_.g0@PAGEOFF
-	bl	___tuzo_NPPrintBytes
+	bl	___tuzo_NPPrintfBytes
 	b	LBB0_7
 LBB0_7:                                 ; %bb7
                                         ;   in Loop: Header=BB0_5 Depth=2
@@ -97,7 +97,7 @@ LBB0_8:                                 ; %bb8
 	adrp	x0, l_.g1@PAGE
 	add	x0, x0, l_.g1@PAGEOFF
 	bl	_tuzo_stringFromCstr
-	bl	_NPPrint
+	bl	_NPPrintf
 	b	LBB0_3
 LBB0_9:                                 ; %bb9
                                         ;   in Loop: Header=BB0_5 Depth=2

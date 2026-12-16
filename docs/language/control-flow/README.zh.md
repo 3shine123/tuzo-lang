@@ -8,10 +8,10 @@ Tuzo 保留 C 的控制流，并提供枚举、区间和 `switch` 模式。`for 
 
 ```tuzo
 for (int i in 1...3) {                 // 1, 2, 3
-    NPPrintln(@"%d", i);
+    NPPrintln(@"{}", i);
 }
 for (int i in [NPStride from:6 through:0 by:-2]) {  // 6, 4, 2, 0
-    NPPrintln(@"%d", i);
+    NPPrintln(@"{}", i);
 }
 ```
 

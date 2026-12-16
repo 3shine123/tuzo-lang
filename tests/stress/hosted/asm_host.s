@@ -16,5 +16,5 @@ _asm_add3:
 // unsigned asm_rotr32(unsigned v, unsigned r)
 .globl _asm_rotr32
 _asm_rotr32:
-    ror     w0, w0, w2
+    ror     w0, w0, w1
     ret

@@ -55,6 +55,16 @@ extern "C" const char *uiLabelText(void *l);
 extern "C" void *uiNewEntry(void);
 extern "C" void *uiNewPasswordEntry(void);
 extern "C" void *uiNewSearchEntry(void);
+extern "C" void *uiNewCombobox(void);
+extern "C" void uiComboboxAppend(void *c, const char *text);
+extern "C" int uiComboboxSelected(void *c);
+extern "C" void uiComboboxSetSelected(void *c, int index);
+extern "C" void uiComboboxOnSelected(void *c, void (*cb)(void *, void *), void *data);
+extern "C" void *uiNewRadioButtons(void);
+extern "C" void uiRadioButtonsAppend(void *r, const char *text);
+extern "C" int uiRadioButtonsSelected(void *r);
+extern "C" void uiRadioButtonsSetSelected(void *r, int index);
+extern "C" void uiRadioButtonsOnSelected(void *r, void (*cb)(void *, void *), void *data);
 extern "C" const char *uiEntryText(void *e);
 extern "C" void uiEntrySetText(void *e, const char *text);
 extern "C" void uiEntryOnChanged(void *e, void (*cb)(void *, void *), void *data);
@@ -123,7 +133,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ══════════════════════════════ Control ══════════════════════════════ */
 
-@implementation Control : NPObject
+@implementation Control
 - (void)show { uiControlShow(_handle); }
 - (void)hide { uiControlHide(_handle); }
 - (void)setEnabled:(int)enabled { if (enabled) uiControlEnable(_handle); else uiControlDisable(_handle); }
@@ -132,7 +142,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ═══════════════════════════════ Window ═══════════════════════════════ */
 
-@implementation Window : Control
+@implementation Window
 + (Window)windowWithTitle:(const char *)title width:(int)w height:(int)h {
     Window self = [[Window alloc] init];
     if (self) _handle = uiNewWindow(title, w, h, 0);
@@ -149,7 +159,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ════════════════════════════════ Box ════════════════════════════════ */
 
-@implementation Box : Control
+@implementation Box
 + (Box)verticalBox {
     Box self = [[Box alloc] init];
     if (self) _handle = uiNewVerticalBox();
@@ -168,7 +178,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ═══════════════════════════════ Button ═══════════════════════════════ */
 
-@implementation Button : Control
+@implementation Button
 + (Button)buttonWithTitle:(const char *)title {
     Button self = [[Button alloc] init];
     if (self) _handle = uiNewButton(title);
@@ -183,7 +193,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ═══════════════════════════════ Label ═══════════════════════════════ */
 
-@implementation Label : Control
+@implementation Label
 + (Label)labelWithText:(const char *)text {
     Label self = [[Label alloc] init];
     if (self) _handle = uiNewLabel(text);
@@ -195,7 +205,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ═══════════════════════════════ Entry ═══════════════════════════════ */
 
-@implementation Entry : Control
+@implementation Entry
 + (Entry)entry {
     Entry self = [[Entry alloc] init];
     if (self) _handle = uiNewEntry();
@@ -219,9 +229,41 @@ static int nk_fire_win_close(void *w, void *data) {
 - (void)setReadOnly:(int)readonly { uiEntrySetReadOnly(_handle, readonly); }
 @end
 
+/* ═════════════════════════════ Combobox ═══════════════════════════════ */
+
+@implementation Combobox
++ (Combobox)combobox {
+    Combobox self = [[Combobox alloc] init];
+    if (self) _handle = uiNewCombobox();
+    return self;
+}
+- (void)append:(const char *)item { uiComboboxAppend(_handle, item); }
+- (int)selected { return uiComboboxSelected(_handle); }
+- (void)setSelected:(int)index { uiComboboxSetSelected(_handle, index); }
+- (void)onSelected:(void (^)(void))handler {
+    uiComboboxOnSelected(_handle, nk_fire_void, _Block_copy((const void *)handler));
+}
+@end
+
+/* ═══════════════════════════ RadioButtons ═════════════════════════════ */
+
+@implementation RadioButtons
++ (RadioButtons)radioButtons {
+    RadioButtons self = [[RadioButtons alloc] init];
+    if (self) _handle = uiNewRadioButtons();
+    return self;
+}
+- (void)append:(const char *)item { uiRadioButtonsAppend(_handle, item); }
+- (int)selected { return uiRadioButtonsSelected(_handle); }
+- (void)setSelected:(int)index { uiRadioButtonsSetSelected(_handle, index); }
+- (void)onSelected:(void (^)(void))handler {
+    uiRadioButtonsOnSelected(_handle, nk_fire_void, _Block_copy((const void *)handler));
+}
+@end
+
 /* ═══════════════════════════ MultilineEntry ═══════════════════════════ */
 
-@implementation MultilineEntry : Control
+@implementation MultilineEntry
 + (MultilineEntry)multilineEntry {
     MultilineEntry self = [[MultilineEntry alloc] init];
     if (self) _handle = uiNewMultilineEntry();
@@ -243,7 +285,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ══════════════════════════════ Checkbox ══════════════════════════════ */
 
-@implementation Checkbox : Control
+@implementation Checkbox
 + (Checkbox)checkboxWithTitle:(const char *)title {
     Checkbox self = [[Checkbox alloc] init];
     if (self) _handle = uiNewCheckbox(title);
@@ -260,7 +302,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ═══════════════════════════════ Slider ═══════════════════════════════ */
 
-@implementation Slider : Control
+@implementation Slider
 + (Slider)sliderWithMin:(int)min max:(int)max {
     Slider self = [[Slider alloc] init];
     if (self) _handle = uiNewSlider(min, max);
@@ -275,7 +317,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ══════════════════════════════ Progress ══════════════════════════════ */
 
-@implementation Progress : Control
+@implementation Progress
 + (Progress)progressBar {
     Progress self = [[Progress alloc] init];
     if (self) _handle = uiNewProgressBar();
@@ -287,7 +329,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ═════════════════════════════ Separator ═════════════════════════════ */
 
-@implementation Separator : Control
+@implementation Separator
 + (Separator)horizontalSeparator {
     Separator self = [[Separator alloc] init];
     if (self) _handle = uiNewHorizontalSeparator();
@@ -302,7 +344,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ═══════════════════════════════ Group ═══════════════════════════════ */
 
-@implementation Group : Control
+@implementation Group
 + (Group)groupWithTitle:(const char *)title {
     Group self = [[Group alloc] init];
     if (self) _handle = uiNewGroup(title);
@@ -314,7 +356,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 /* ════════════════════════════════ Tab ════════════════════════════════ */
 
-@implementation Tab : Control
+@implementation Tab
 + (Tab)tab {
     Tab self = [[Tab alloc] init];
     if (self) _handle = uiNewTab();
@@ -332,7 +374,7 @@ static int nk_fire_win_close(void *w, void *data) {
 
 static unsigned long nk_ui_init_options[2] = {0, 0};   /* uiInitOptions {Size} */
 
-@implementation App : NPObject
+@implementation App
 + (void)start {
     const char *err = uiInit(nk_ui_init_options);
     if (err) {

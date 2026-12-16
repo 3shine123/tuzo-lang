@@ -6,7 +6,7 @@
 //       C23 混编（§6：constexpr·typeof_unqual·_BitInt·nullptr·[[属性]]·固定底层 enum）
 //       Tuzo 高级语法（§6.10：auto·泛型·switch 模式绑定/@defer 与 C23 同处）
 //
-// 配套 tests/full_syntax_test.s（ARM64 外部汇编，test_all 自动链接同名 .s）。
+// 配套 tests/standalone/full_syntax_test.s（ARM64 外部汇编，test_all 自动链接同名 .s）。
 // 预期：exit = 0，输出确定（无地址/无时序依赖）。
 #import <Foundation/Foundation.htu>
 #include <stdio.h>
@@ -50,7 +50,7 @@ typedef enum FsMode {
 struct FsPacked { char c; int v; } __attribute__((packed));
 static int fs_format_fn(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
-// extern 汇编符号（tests/full_syntax_test.s，ARM64）
+// extern 汇编符号（tests/standalone/full_syntax_test.s，ARM64）
 extern int fs_asm_square(int x);
 extern int fs_asm_add3(int a, int b, int c);
 
@@ -172,7 +172,7 @@ static void sec1_c_superset(void) {
     time_t tt = 0;
     printf("1.18 xx_t %d\n", (int)(t0 >= (clock_t)0) + (int)(tt == 0));
 
-    // 外部汇编（tests/full_syntax_test.s）
+    // 外部汇编（tests/standalone/full_syntax_test.s）
     printf("1.19 asm %d %d\n", fs_asm_square(9), fs_asm_add3(1, 2, 3));
 
     // `in` 作标识符（上下文关键词，不进 KW_TABLE）

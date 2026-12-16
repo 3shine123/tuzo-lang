@@ -1,7 +1,14 @@
 #import <Foundation/Foundation.tuzo>
 
-@protocol Tagged
+@protocol BaseTag
 - (int)taggedValue;
+@end
+
+@protocol Tagged <BaseTag>
+@end
+
+@protocol UnrelatedTag
+- (int)unrelatedValue;
 @end
 
 @interface Widget : NPObject

@@ -6,7 +6,18 @@ struct VLFixedQueue {
     unsigned count;
 };
 
-@implementation VLFixedQueue
+@interface struct VLFixedQueue
++ (VLFixedQueue)empty;
+- (bool)tryPush:(int)value;
+- (bool)tryPop:(int *)out;
+- (bool)tryPeek:(int *)out const;
+- (unsigned)size const;
+- (unsigned)capacity const;
+- (bool)isEmpty const;
+- (bool)isFull const;
+@end
+
+@implementation struct VLFixedQueue
 + (VLFixedQueue)empty {
     VLFixedQueue queue = {0};
     return queue;

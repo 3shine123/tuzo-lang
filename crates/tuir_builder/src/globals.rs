@@ -599,7 +599,7 @@ impl<'a> Builder<'a> {
     ) -> Option<u64> {
         match &init.data {
             AstExprData::String(value) if allow_string && self.is_char_like(element) => {
-                Some(Self::decode_string_bytes(value).len() as u64 + 1)
+                Some(ast::decode_string_bytes(value).len() as u64 + 1)
             }
             AstExprData::InitList(items) => {
                 // C11 6.7.9p14: a character string literal, optionally in one
@@ -621,7 +621,7 @@ impl<'a> Builder<'a> {
                             item = inner;
                         }
                         if let AstExprData::String(value) = &item.data {
-                            return Some(Self::decode_string_bytes(value).len() as u64 + 1);
+                            return Some(ast::decode_string_bytes(value).len() as u64 + 1);
                         }
                     }
                 }
@@ -905,7 +905,7 @@ impl<'a> Builder<'a> {
             );
             return None;
         }
-        let bytes = Self::decode_string_bytes(value);
+        let bytes = ast::decode_string_bytes(value);
         if bytes.len() as u64 > length {
             self.error(line, col, cst::i18n::tuir_initializer_string_length());
             return None;
@@ -2041,7 +2041,7 @@ impl<'a> Builder<'a> {
     }
 
     pub(crate) fn intern_bytes_global(&mut self, value: &str, expr: &AstExpr) -> usize {
-        let mut bytes = Self::decode_string_bytes(value);
+        let mut bytes = ast::decode_string_bytes(value);
         bytes.push(0);
         if let Some(id) = self
             .module

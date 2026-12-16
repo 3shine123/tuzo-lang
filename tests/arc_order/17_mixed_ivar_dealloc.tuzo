@@ -1,0 +1,57 @@
+#import <Foundation/Foundation.htu>
+
+@interface AO17Token : NPObject {
+@public
+    int number;
+}
+@end
+@implementation AO17Token
+- (void)dealloc {
+    NPLog(@"release %d", number);
+    [super dealloc];
+}
+@end
+
+@interface AO17Base : NPObject {
+@public
+    AO17Token first;
+    AO17Token second;
+}
+@end
+@implementation AO17Base
+@end
+
+@interface AO17Middle : AO17Base {
+@public
+    AO17Token manual;
+}
+@end
+@implementation AO17Middle
+- (void)dealloc {
+    NPLog(@"manual dealloc");
+    NPObject_release(manual);
+    [super dealloc];
+}
+@end
+
+@interface AO17Leaf : AO17Middle {
+@public
+    AO17Token last;
+}
+@end
+@implementation AO17Leaf
+@end
+
+int main(void) {
+    AO17Leaf owner = [[AO17Leaf alloc] init];
+    owner->first = [[AO17Token alloc] init];
+    owner->first->number = 1;
+    owner->second = [[AO17Token alloc] init];
+    owner->second->number = 2;
+    owner->manual = [[AO17Token alloc] init];
+    owner->manual->number = 3;
+    owner->last = [[AO17Token alloc] init];
+    owner->last->number = 4;
+    NPLog(@"done using");
+    return 0;
+}

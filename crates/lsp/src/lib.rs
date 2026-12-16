@@ -4568,7 +4568,7 @@ int helper(int value) { return value; }
 
     #[test]
     fn ordinary_foundation_client_reports_unused_locals() {
-        let source = include_str!("../../../tests/tiny_generic_test.tuzo")
+        let source = include_str!("../../../tests/standalone/tiny_generic_test.tuzo")
             .replace("int main() {", "int main() {\n    int unused_client_probe;");
         let options = AnalysisOptions {
             search_dirs: vec![concat!(env!("CARGO_MANIFEST_DIR"), "/../../include").into()],
@@ -4577,7 +4577,7 @@ int helper(int value) { return value; }
         let analyzed = analyze_for_editor(
             concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../tests/tiny_generic_test.tuzo"
+                "/../../tests/standalone/tiny_generic_test.tuzo"
             ),
             &source,
             &options,
@@ -4595,7 +4595,7 @@ int helper(int value) { return value; }
 
     #[test]
     fn full_syntax_runtime_body_reports_unused_locals() {
-        let source = include_str!("../../../tests/full_syntax_test.tuzo").replace(
+        let source = include_str!("../../../tests/standalone/full_syntax_test.tuzo").replace(
             "static void sec4_control_runtime(void) {",
             "static void sec4_control_runtime(void) {\n    int unused_runtime_a, unused_runtime_b;",
         );
@@ -4606,7 +4606,7 @@ int helper(int value) { return value; }
         let analyzed = analyze_for_editor(
             concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../tests/full_syntax_test.tuzo"
+                "/../../tests/standalone/full_syntax_test.tuzo"
             ),
             &source,
             &options,
@@ -5685,7 +5685,7 @@ int main(void) { return 0; }
         let src = "\
 @namespace People
 struct Person { int age; };
-@implementation Person
+@implementation struct Person
 @end
 @namespace Inner
 Person inside;
@@ -6509,10 +6509,10 @@ int main(void) { return 0; }
     NPString s = @"tuzo";
     NPString escaped = @"\u4e2d\n\1234";
     int n = 0;
-    NPPrint(@"prompt");
-    NPPrintln((@"value=%?"), n);
-    NPInput(@"%d", &n);
-    NPPrintln(@"%@", @"object argument");
+    NPPrintf(@"prompt");
+    NPPrintln((@"value={}"), n);
+    NPScanf(@"%d", &n);
+    NPPrintln(@"{}", @"object argument");
     NPLog(@"log text");
     char c = 'x';
     return 0;
@@ -6578,7 +6578,7 @@ int main(void) { return 0; }
             ("@\"tuzo\"", 4, false),
             (r#"@"\u4e2d\n\1234""#, 6, false),
             ("@\"prompt\"", 6, true),
-            ("@\"value=%?\"", 8, true),
+            ("@\"value={}\"", 8, true),
             ("@\"%d\"", 2, true),
             ("@\"object argument\"", 15, false),
             ("@\"log text\"", 8, false),
@@ -6613,18 +6613,18 @@ int main(void) { return 0; }
         let src = "\
 struct Ring { int count; };
 struct Other { int count; };
-@interface Ring
+@interface struct Ring
 - (int)size const;
 - (void)put:(int)value at:(int)index;
 @end
-@implementation Ring
+@implementation struct Ring
 - (int)size const { return self->count; }
 - (void)put:(int)value at:(int)index { self->count = value + index; }
 @end
-@interface Other
+@interface struct Other
 - (int)size const;
 @end
-@implementation Other
+@implementation struct Other
 - (int)size const { return self->count; }
 @end
 @interface Widget : tuzo_root
@@ -6738,7 +6738,11 @@ int example(RingAlias ring, const RingAlias readonly, Widget object) {
     fn same_name_value_interface_editor_requests_use_source_spelling() {
         let src = "\
 struct Ring { int count; };
-@implementation Ring
+@interface struct Ring
++ (Ring)empty;
+- (int)size const;
+@end
+@implementation struct Ring
 + (Ring)empty { Ring ring = {0}; return ring; }
 - (int)size const { return self->count; }
 @end

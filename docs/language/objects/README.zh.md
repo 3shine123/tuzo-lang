@@ -4,7 +4,7 @@
 
 ## 对象和消息
 
-用 `@interface` 声明类，用 `@implementation` 定义方法。`-` 声明实例方法，`+` 声明类方法；参数标签参与组成选择子。`[counter add:2]` 这样的消息发送在编译期确定虚表槽位。`id` 引用也使用统一的虚表布局发送消息。
+用 `@interface` 声明类，用 `@implementation` 定义方法。`-` 声明实例方法，向已有实例发送消息来调用，例如 `[counter add:2]`；`+` 声明类方法，通过类名调用，例如 `[Counter alloc]`，无需先创建实例。`+` 消息仍以类对象为接收者。参数标签参与组成选择子；`[counter add:2]` 这样的消息发送在编译期确定虚表槽位。`id` 引用也使用统一的虚表布局发送消息。
 
 ```tuzo
 #import <Foundation/Foundation.htu>
@@ -24,7 +24,7 @@
 
 int main(void) {
     Counter counter = [[Counter alloc] init];
-    NPPrintln(@"%d", [counter add:2]);
+    NPPrintln(@"{}", [counter add:2]);
     return 0;
 }
 ```
@@ -90,12 +90,14 @@ int addThroughSlot(Counter counter) {
 
 ## 值语义与值类方法
 
-`struct` 定义按值复制的数据。声明 `struct Type` 后，可以用 `@implementation Type` 直接定义 `-` 值实例方法和 `+` 工厂方法。需要跨编译单元调用时，在共享 `.htu` 中先定义结构体布局，再用 `@interface Type` 声明公开方法，再用 `@implementation Type` 定义。
+先用 `struct Type` 定义按值复制的数据，再用 `@implementation struct Type` 定义 `-` 值实例方法和 `+` 工厂方法。`+` 方法通过类型名调用，例如 `[EventRing emptyRing]`；`-` 方法则通过已有且可取地址的值调用，例如 `[ring pushEvent:42]`。`+` 工厂可以直接返回结构体值，不必分配对象。需要跨编译单元调用时，把结构体布局和 `@interface struct Type` 的公开方法声明放在共享 `.htu` 中，由 `.tuzo` 实现文件导入头文件并定义方法。仅在实现中出现的方法只供当前编译单元调用。所有方法都只在当前编译单元使用时，可以省略接口，但编译器在实现之前没看到对应接口时会发出警告。对象类也遵循同样的警告规则。值方法的两个指令都要写 `struct`，并使用已声明的结构体名。
+
+迁移旧代码时，在值类型的 `@interface` 和 `@implementation` 后加上 `struct`。如果旧写法带有 `for` 子句，删去该子句，并在指令中直接使用结构体名。
 
 ### 值实例方法：原地修改与只读快照
 
 ```tuzo
-#include <stdio.h>
+#import <tuzo/runtime.h>
 
 struct EventRing {
     unsigned slots[4];
@@ -103,7 +105,13 @@ struct EventRing {
     unsigned count;
 };
 
-@implementation EventRing
+@interface struct EventRing
++ (EventRing)emptyRing;
+- (unsigned)size const;
+- (bool)pushEvent:(unsigned)event;
+@end
+
+@implementation struct EventRing
 + (EventRing)emptyRing {
     EventRing ring = {0};
     return ring;
@@ -127,7 +135,7 @@ int main(void) {
     if (![ring pushEvent:42]) return 1;
     const EventRing snapshot = ring;
     if (![ring pushEvent:99]) return 1;
-    printf("ring: %u, snapshot: %u\n", [ring size], [snapshot size]);
+    NPPrintln(@"ring: {}, snapshot: {}", [ring size], [snapshot size]);
     return 0;
 }
 ```
@@ -152,14 +160,19 @@ int main(void) {
 ### 构造值，返回修改后的副本
 
 ```tuzo
-#include <stdio.h>
+#import <tuzo/runtime.h>
 
 struct Person {
     const char *name;
     int age;
 };
 
-@implementation Person
+@interface struct Person
++ (Person)personWithName:(const char *)name age:(int)age;
++ (Person)person:(Person)person settingAge:(int)age;
+@end
+
+@implementation struct Person
 + (Person)personWithName:(const char *)name age:(int)age {
     Person result;
     result.name = name;
@@ -178,12 +191,13 @@ struct Person {
 int main(void) {
     Person alice = [Person personWithName:"Alice" age:20];
     Person olderAlice = [Person person:alice settingAge:30];
-    printf("%s %d\n%s %d\n", alice.name, alice.age, olderAlice.name, olderAlice.age);
+    NPPrintln(@"{} {}", alice.name, alice.age);
+    NPPrintln(@"{} {}", olderAlice.name, olderAlice.age);
     return 0;
 }
 ```
 
-保存为 `person.tuzo`，以默认的 TUIR → LLVM 路径运行 `tuzoc run person.tuzo`。不需要构建 Foundation；这里的 `printf` 只用于显示结果。输出为：
+保存为 `person.tuzo`，以默认的 TUIR → LLVM 路径运行 `tuzoc run person.tuzo`。不需要构建 Foundation；这里的 `NPPrintln` 只用于显示结果。输出为：
 
 ```text
 Alice 20
@@ -191,7 +205,7 @@ Alice 30
 ```
 
 - `struct Person { ... };` 定义结构体；这里用简写 `Person` 作为类型名，不另写 `typedef`。`Person alice` 存的是结构体值；`Person *p` 才是指向结构体的指针。上面的 `Counter counter` 则是对象引用，和这两者不同。
-- `@implementation Person` 将方法绑定到 `struct Person`，无需单独声明接口。`+` 方法通过类型名 `Person` 调用，不创建对象实例。
+- `@interface struct Person` 声明两个工厂方法，`@implementation struct Person` 提供实现。向类型名 `Person` 发送 `+` 消息来构造值。
 - `[Person person:alice settingAge:30]` 以类型名 `Person` 为接收者，完整选择子是 `person:settingAge:`。`alice` 作为显式参数按值传入，`+ (Person)` 表示按值返回 `Person`。要给值本身发送消息（`[alice ...]`），需定义对应的 `-` 方法。
 - 结构体赋值、按值传参和按值返回都复制结构体的值。`settingAge:` 构造一个新结果，所以 `alice.age` 仍为 `20`；这不是语言强制的不可变性，仍可直接写 `alice.age = 25;`。如果字段是指针，复制的只是地址，不是地址指向的数据。
 - `const char *name` 里的 `*` 属于字段类型，不属于 `Person alice`。`"Alice"` 是具有静态存储期的 C 字符串字面量，不是 `@"Alice"` 字符串对象；`20` 也是普通整数，不是装箱值 `@(20)`。若改为借用其他缓冲区，调用者必须保证缓冲区在每次通过任一副本访问时都有效；复制结构体不会延长缓冲区寿命，也不会隔离对共享数据的修改。
@@ -204,7 +218,7 @@ struct Point {
     int y;
 };
 
-@implementation Point
+@implementation struct Point
 + (Point)pointWithX:(int)x y:(int)y {
     Point result;
     result.x = x;

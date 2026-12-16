@@ -19,3 +19,6 @@
 }
 
 @end
+
+// Export the erased ABI alongside the shipped concrete template.
+typedef Bin BinErasedABI;

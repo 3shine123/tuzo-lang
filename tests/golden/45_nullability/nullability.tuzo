@@ -169,13 +169,17 @@ int main(void) {
     fn_take(@"f");
     nullableReturn();
 
-    int v = 0;
-    NPError err = nil;
-    NPLog(@"parse ok=%d v=%d err=%s", parseNum(@"abc", &v, &err), v, err ? "set" : "nil");
-    NPError err2 = nil;
-    BOOL ok2 = parseNum(nil, &v, &err2);
-    NPLog(@"parse ok=%d err=%s", ok2,
-          err2 ? [[err2 localizedDescription] UTF8String] : "nil");
+    // These out parameters write borrowed references through raw pointer slots.
+    @noarc {
+        int v = 0;
+        NPError err = nil;
+        BOOL ok = parseNum(@"abc", &v, &err);
+        NPLog(@"parse ok=%d v=%d err=%s", ok, v, err ? "set" : "nil");
+        NPError err2 = nil;
+        BOOL ok2 = parseNum(nil, &v, &err2);
+        NPLog(@"parse ok=%d err=%s", ok2,
+              err2 ? [[err2 localizedDescription] UTF8String] : "nil");
+    }
 
     call_blocks();
     arc_nullable_release();

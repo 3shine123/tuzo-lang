@@ -3,6 +3,7 @@
 #import <Foundation/NPObject.tuzo>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // NPDecimalNumber 实现：128 位无符号有效数字 + 十进制指数 + 符号/状态位。

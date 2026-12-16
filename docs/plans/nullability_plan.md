@@ -190,7 +190,7 @@ for (kstr, kw) in KW_TABLE { if *kstr == s { return *kw; } }
 | 负例 | `tests/negative/null_to_nonnull.tuzo` | nullable → nonnull 传参，报错 |
 | 负例 | `tests/negative/nonnull_on_int.tuzo` | `nonnull int` 误用 |
 | 负例 | `tests/negative/assume_unclosed.tuzo` | 区域未闭合就 `#import` |
-| C 标识符兼容 | `tests/nullable_c_superset_test.tuzo` | `int nullable = 5;` / `int nonnull = 6;` / `struct { int nullable; }` 均保持可用（守护本特性的上下文识别决策） |
+| C 标识符兼容 | `tests/standalone/nullable_c_superset_test.tuzo` | `int nullable = 5;` / `int nonnull = 6;` / `struct { int nullable; }` 均保持可用（守护本特性的上下文识别决策） |
 | 回归 | — | `cargo test` + `test_all` + multi_tu + stress 四套基线 |
 
 ## 8. 实施切分

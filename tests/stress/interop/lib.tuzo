@@ -1,8 +1,5 @@
-// lib.tuzo — library TU for three-way interop: Tuzo C + plain C + assembly.
-// NO main (library-style; linked into a C host program). Build (build.sh):
-//   tuzoc -rewrite-tuzo lib.tuzo -o lib.c -emit-bridge-header lib.h
-// The C caller (caller.c) includes lib.h and links lib.c + helper.c +
-// asm_lib.s + runtime.c. Caller's main() must call tuzo_metaInit() first.
+// Library TU for three-way interop between native Tuzo, C, and assembly.
+// build.sh emits lib.o and lib.h, then links against the C host and runtime.
 
 // real ARM64 assembly (asm_lib.s)
 extern int asm_square(int v);

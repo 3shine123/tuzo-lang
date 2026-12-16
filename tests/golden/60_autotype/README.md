@@ -17,7 +17,7 @@
   不反向猜测运行时类，保持 `id`。
 - 函数指示符按 C17 6.7.6.3p7 调整形状：`int sum3(int a[3])` 推导为
   `int (*)(int *)`。生成的 C 不应残留 `autotype`。
-- 与 `NPPrint`/`%?` 的衔接：推导出的局部标量、`_Bool`、枚举、`size_t`、对象指针
+- 与 `NPPrintf`/`%?` 的衔接：推导出的局部标量、`_Bool`、枚举、`size_t`、对象指针
   和 autotype 方法返回类型都参与转换选择（`%d %g %s %c %zu`），`%b` 也拿到收窄后
   的无符号宽度。若某处类型没落到表达式上，这组输出会暴露成 `%p`/指针地址。
 
@@ -29,4 +29,4 @@ declarator、缺少 initializer 的字段和无定义的接口方法都要求显
 动态类型推断，也不会替换 ARC/Block 已有规则。
 
 规范与负例见 `docs/plans/autotype_design.md` 和 `crates/tuzoc/tests/autotype.rs`；更广的
-ARC、泛型和作用域集成见 `tests/autotype_test.tuzo`。
+ARC、泛型和作用域集成见 `tests/standalone/autotype_test.tuzo`。

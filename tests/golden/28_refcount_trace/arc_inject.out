@@ -1,0 +1,17 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/arc_inject.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+  arc_inject.tuzo:20:14       [Item new]                      Item#1: 1
+  arc_inject.tuzo:21:14       [Item new]                      Item#2: 1
+  arc_inject.tuzo:22:14       [Item new]                      Item#3: 1
+  0:0                         tuzo_release                    Item#3: 0
+  0:0                         tuzo_release                    Item#2: 0
+  0:0                         tuzo_release                    Item#1: 0
+
+== Summary ==
+  Item#1 (allocated arc_inject.tuzo:20:14) — 0 (freed)
+  Item#2 (allocated arc_inject.tuzo:21:14) — 0 (freed)
+  Item#3 (allocated arc_inject.tuzo:22:14) — 0 (freed)
+  no live objects — all freed

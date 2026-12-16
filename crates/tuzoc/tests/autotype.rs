@@ -7,7 +7,7 @@
 //! Generated-C checks go through the CLI: codegen initializes process-global
 //! metadata (`METHOD_METADATA`), so one process can emit only once.
 //!
-//! Object/ARC/generic behavior is covered by `tests/autotype_test.tuzo` (the
+//! Object/ARC/generic behavior is covered by `tests/standalone/autotype_test.tuzo` (the
 //! integration runner) because it needs the Foundation library.
 
 use std::process::Command;
@@ -329,7 +329,7 @@ fn object_initializers_deduce_their_static_type() {
     // `instancetype` resolves against the known receiver class, so the
     // deduced variable keeps typed dispatch; a string literal deduces the
     // model's erased object type (`id`), never a guessed concrete class.
-    assert!(c.contains("Counter c = "), "{c}");
+    assert!(c.contains("Counter * c = "), "{c}");
     assert!(c.contains("Box_NPString_ptr * gb = "), "{c}");
     assert!(c.contains("NPObject * s = "), "{c}");
     // The deduced `s` is a class value; taking its address preserves a real

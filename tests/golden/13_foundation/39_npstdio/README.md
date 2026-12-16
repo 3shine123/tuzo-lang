@@ -1,9 +1,11 @@
-# 39 — 标准 I/O：NPPrint / NPPrintln / NPInput
+# 39 — 标准 I/O：NPPrintf / NPPrintln / NPScanf
 
-`NPPrint` / `NPPrintln` / `NPInput` 是 `printf` / `vfscanf` 的薄封装，额外提供
-编译期格式推导：
+`NPPrintln` 对字面量格式串使用受 C++ 启发的花括号语法，`NPPrintln()` 输出空行。`{}` 和 `{0}` 分别使用自动编号和显式索引，不能在同一次调用中混用。`{{`、`}}` 输出字面花括号，`%` 是普通字符。结构体默认按声明顺序输出字段，与 `NPPrintf` 的 `%v` 一致。
+
+`NPPrintf` 和 `NPScanf` 保留百分号转换，并支持编译期格式推导：
 
 - `%?` 按实参的**静态类型**选择转换（不查运行时类型）；
+- `NPPrintf` 的 `%v` 按声明顺序输出结构体字段（`{42 7}`），`%+v` 同时输出字段名（`{x:42 y:7}`）；
 - `%@` 与对象实参上的 `%?` 展开为
   `arg ? [[arg description] UTF8String] : "(null)"`；
 - 普通转换（`%d`、`%15s`、`%*d`、`%%` …）原样保留；
@@ -13,8 +15,8 @@
 
 | 文件 | 期望 |
 |------|------|
-| `npstdio_print.tuzo` | stdout 见 `npstdio_print.out` |
-| `npstdio_input.tuzo` | stdout 见 `npstdio_input.out` |
+| `npstdio_print.tuzo` | 对照 `npstdio_print.out`：百分号输出，以及空行、花括号转义、索引重排与重复、浮点精度、整数宽度、结构体和对象输出 |
+| `npstdio_input.tuzo` | 对照 `npstdio_input.out`：用 `NPScanf` 读取，再用 `NPPrintln` 输出 |
 
 ```bash
 ./target/debug/tuzoc run tests/golden/13_foundation/39_npstdio/npstdio_print.tuzo
@@ -24,9 +26,9 @@
 ## 展开结果（`-rewrite-tuzo` 可见）
 
 ```c
-__tuzo_NPPrintlnBytes("int=%d d=%g bool=%s char=%c s=%s color=%d",
+__tuzo_NPPrintfBytes("int=%d d=%g bool=%s char=%c s=%s color=%d\n",
                       42, 2.5, ok ? "true" : "false", 'Z', "tuzo", c);
-__tuzo_NPInputBytes("%*s %d %hd %lf %c %15s %d", &n, &sh, &d, &ch, word, (int *)&c);
+__tuzo_NPScanfBytes("%*s %d %hd %lf %c %15s %d", &n, &sh, &d, &ch, word, (int *)&c);
 ```
 
 宽度、精度、动态宽度只替换转换字符：`[%5?] [%-8?] [%.3?] [%*?]` →
@@ -39,11 +41,11 @@ C23 给 `printf` 增加了 `%b`/`%B`，但 libc 实现并不齐：glibc 2.35+ �
 `%b` 直接交给 libc，而是在编译期降级：
 
 ```tuzo
-NPPrintln(@"bin [%b] [%#B] [%08b] [%.*b]", 37u, 37u, 37u, 6, 5u);
+NPPrintf(@"bin [%b] [%#B] [%08b] [%.*b]\n", 37u, 37u, 37u, 6, 5u);
 ```
 
 ```c
-__tuzo_NPPrintlnBytes("bin [%s] [%s] [%s] [%s]",
+__tuzo_NPPrintfBytes("bin [%s] [%s] [%s] [%s]\n",
           tuzo_np_bin((unsigned long long)(unsigned int)37U, 0, -1, 0, 0),
           tuzo_np_bin((unsigned long long)(unsigned int)37U, 0, -1, 1, 1),
           tuzo_np_bin((unsigned long long)(unsigned int)37U, 8, -1, 4, 0),
@@ -57,7 +59,7 @@ helper 按 C23 语义自行完成补零/补空格、`#` 前缀（仅非零值）
 `%lb` / `%llb` / `%zb` / `%tb` / `%jb` / `%qb` 各自对应本机宽度。
 返回的字符串放在每线程的轮转缓冲区里，同一次调用中的多个 `%b` 互不覆盖。
 
-`NPInput` **不支持** `%b`（scanf 的二进制输入同样不可移植），checker 会报错。
+`NPScanf` **不支持** `%b`（scanf 的二进制输入同样不可移植），checker 会报错。
 
 ## 覆盖
 
@@ -65,7 +67,7 @@ helper 按 C23 语义自行完成补零/补空格、`#` 前缀（仅非零值）
 |----|------|
 | A1 | 输出：`int` / `double` / `bool`（打印 `true`/`false`）/ `char` / C 字符串 / 枚举 |
 | A2 | 输出：`%@`、对象上的 `%?`、nil 对象 → `"(null)"` |
-| A3 | 输出：宽度、左对齐、精度、动态宽度、`%%`、`NPPrint` 不追加换行 |
+| A3 | 输出：宽度、左对齐、精度、动态宽度、`%%`、`NPPrintf` 不追加换行 |
 | A4 | 输出：普通转换与 `size_t`（`%zu`）原样通过 |
 | A4b | 输出：`%b`/`%B`（宽度、补零、`#` 前缀、精度、动态宽度/精度、长度修饰符） |
 | A5 | 句子里的普通 `?` 是文本，不消耗实参；`%%?` 输出字面 `%?` |
@@ -77,7 +79,7 @@ helper 按 C23 语义自行完成补零/补空格、`#` 前缀（仅非零值）
 
 ## 为什么输入用例自己写文件再 `freopen`
 
-`NPInput` 读 `stdin`。若直接等终端输入，golden 会阻塞到超时，只能退化成
+`NPScanf` 读 `stdin`。若直接等终端输入，golden 会阻塞到超时，只能退化成
 「编译链接通过」的 CANCELED 判定。用例先 `fopen`/`fprintf`/`fclose` 写一份
 临时输入，再用 `freopen(path, "r", stdin)` 接上，程序始终非交互、输出确定。
 

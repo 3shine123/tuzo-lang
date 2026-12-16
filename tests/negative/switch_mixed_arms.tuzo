@@ -9,7 +9,7 @@
 //   "switch mixes a plain constant 'case' arm (e.g. 'case 1:') with a
 //    type-binding or object-literal arm"
 // (Plain constant + dangling-comparison arms on a SCALAR subject are legal —
-// see tests/switch_pat_test.tuzo cases 8-9.)
+// see tests/standalone/switch_pat_test.tuzo cases 8-9.)
 int main(void) {
     NPObject o = @42;
     int r = 0;

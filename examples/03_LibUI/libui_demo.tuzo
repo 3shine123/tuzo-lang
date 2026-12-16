@@ -13,7 +13,7 @@
  *   • boxing        — @8, @16, … produce real NPNumber objects
  * ───────────────────────────────────────────────────────────────────────── */
 
-#import <Foundation/Foundation.htu>
+@import Foundation;
 #import <LibUI.htu>
 /* Single-TU build: the wrapper's implementation is inlined into this same
  * translation unit. (tuzoc's uniform-vtable layout is currently per-TU, so
@@ -36,7 +36,7 @@
 - (void)reset;
 @end
 
-@implementation Counter : NPObject
+@implementation Counter
 - (int)value { return _value; }
 - (void)increment { _value = _value + 1; }
 - (void)decrement { _value = _value - 1; }
@@ -47,9 +47,14 @@ struct LoadStats {
     int units;
 };
 
-@implementation LoadStats
+@interface struct LoadStats
+- (void)addUnits:(int)units;
+- (int)total const;
+@end
+
+@implementation struct LoadStats
 - (void)addUnits:(int)units { self->units += units; }
-- (int)total const { return self-> units; }
+- (int)total const { return self->units; }
 @end
 
 /* The button enters the async loader through [NPTask blockOn:async ^...]. */
@@ -59,7 +64,7 @@ struct LoadStats {
 - (void)saveReport:(const char *)text;
 @end
 
-@implementation Loader : NPObject
+@implementation Loader
 - (async int)fetchChunk:(int)n {
     int raw = await n;                    /* a real suspension point */
     return raw * 2;                       /* body returns T, not a task */
@@ -144,7 +149,7 @@ int main() {
     @autoreleasepool {
         [App start];
 
-        Window win = [Window windowWithTitle:"Tuzo + libui-ng" width:600 height:440];
+        Window win = [Window windowWithTitle:"Tuzo + libui-ng" width:600 height:620];
         [win onClosing:^int {
             [App quit];
             return 1;
@@ -237,9 +242,31 @@ int main() {
 
         [controls append:g_progress stretch:0];
 
-        /* ── Tab 2: About — editable log, checkbox ── */
+        /* ── Tab 2: About — grouped password/search inputs and editable log ── */
         Box about = [Box verticalBox];
         [about setPadded:1];
+
+        Group account = [Group groupWithTitle:"Account inputs"];
+        [account setMargined:1];
+        Box accountFields = [Box verticalBox];
+        [accountFields setPadded:1];
+        [accountFields append:[Label labelWithText:"Password:"] stretch:0];
+        Entry password = [Entry passwordEntry];
+        [accountFields append:password stretch:0];
+        [accountFields append:[Label labelWithText:"Search:"] stretch:0];
+        Entry search = [Entry searchEntry];
+        [accountFields append:search stretch:0];
+        Label searchStatus = [Label labelWithText:"Type to preview a search"];
+        [accountFields append:searchStatus stretch:0];
+        [search onChanged:^{
+            const char *query = [search text];
+            if (query && query[0])
+                [searchStatus setText:query];
+            else
+                [searchStatus setText:"Type to preview a search"];
+        }];
+        [account setChild:accountFields];
+        [about append:account stretch:0];
 
         MultilineEntry log = [MultilineEntry multilineEntry];
         [log setText:"Tuzo + libui-ng\n\n- Every widget is a class.\n- Every callback is a block.\n- async/await drives the loader.\n- switch patterns, @defer, for-in, boxing everywhere."];
@@ -255,10 +282,54 @@ int main() {
 
         [about append:[Label labelWithText:"(the log mirrors this file — every construct compiles)"] stretch:0];
 
+        /* ── Tab 3: Choices — combobox and mutually exclusive options ── */
+        Box choices = [Box verticalBox];
+        [choices setPadded:1];
+
+        [choices append:[Label labelWithText:"Theme:"] stretch:0];
+        Combobox theme = [Combobox combobox];
+        [theme append:"Light"];
+        [theme append:"System"];
+        [theme append:"Dark"];
+        [theme setSelected:0];
+        Label themeStatus = [Label labelWithText:"Selected theme: Light"];
+        [theme onSelected:^{
+            int selected = [theme selected];
+            if (selected == 0)
+                [themeStatus setText:"Selected theme: Light"];
+            else if (selected == 1)
+                [themeStatus setText:"Selected theme: System"];
+            else if (selected == 2)
+                [themeStatus setText:"Selected theme: Dark"];
+        }];
+        [choices append:theme stretch:0];
+        [choices append:themeStatus stretch:0];
+
+        [choices append:[Separator horizontalSeparator] stretch:0];
+        [choices append:[Label labelWithText:"Layout:"] stretch:0];
+        RadioButtons layout = [RadioButtons radioButtons];
+        [layout append:"Comfortable"];
+        [layout append:"Compact"];
+        [layout append:"Spacious"];
+        [layout setSelected:1];
+        Label layoutStatus = [Label labelWithText:"Selected layout: Compact"];
+        [layout onSelected:^{
+            int selected = [layout selected];
+            if (selected == 0)
+                [layoutStatus setText:"Selected layout: Comfortable"];
+            else if (selected == 1)
+                [layoutStatus setText:"Selected layout: Compact"];
+            else if (selected == 2)
+                [layoutStatus setText:"Selected layout: Spacious"];
+        }];
+        [choices append:layout stretch:0];
+        [choices append:layoutStatus stretch:0];
+
         /* ── Assemble ── */
         Tab tabs = [Tab tab];
         [tabs append:"Controls" child:controls];
         [tabs append:"About" child:about];
+        [tabs append:"Choices" child:choices];
 
         [win setContent:tabs];
         [win setMargined:1];

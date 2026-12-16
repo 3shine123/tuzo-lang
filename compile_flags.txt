@@ -7,7 +7,7 @@
 # with an MRC retry — `test_all.py` compiles with ARC and, if the checker
 # rejects manual retain/release, retries with `-fno-tuzo-arc` (39 of 218 files
 # take that path). The editor only ever sees one mode, so legacy fixtures like
-# `tests/tt.tuzo` show "explicit 'release' not allowed in ARC mode" for code
+# `tests/standalone/tt.tuzo` show "explicit 'release' not allowed in ARC mode" for code
 # that builds.
 
 # Uncomment the line below to analyze the whole tree in MRC mode, which matches

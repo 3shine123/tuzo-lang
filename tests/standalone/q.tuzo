@@ -7,7 +7,7 @@
 
 @implementation MyClass
 - (void)printMessage {
-    NPPrint(@"Hello from MyClass!\n");
+    NPPrintf(@"Hello from MyClass!\n");
 }
 @end
 

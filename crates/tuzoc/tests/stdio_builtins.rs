@@ -1,7 +1,54 @@
-//! Tuzo standard I/O builtins: `NPPrint`/`NPPrintln`/`NPInput` resolve `%?`
-//! from the argument's static type and `%@` from the object description at
-//! compile time; the runtime only ever sees ordinary printf/scanf
-//! conversions.
+//! Tuzo standard I/O builtins lower checked source formats to libc conversions.
+
+#[test]
+fn println_rejects_invalid_brace_formats() {
+    for (call, expected) in [
+        (r#"NPPrintln(@"x=%d", 1)"#, "unused arguments"),
+        (r#"NPPrintln(@"{} {1}", 1, 2)"#, "cannot mix"),
+        (r#"NPPrintln(@"{1}", 1)"#, "out of range"),
+        (r#"NPPrintln(@"{00}", 1)"#, "without leading zeros"),
+        (r#"NPPrintln(@"{")"#, "unterminated replacement field"),
+        (r#"NPPrintln(@"}")"#, "unmatched '}'"),
+        (r#"NPPrintln(@"{:.2f}", 1)"#, "unsupported for this argument type"),
+        (r#"NPPrintln(@"{:\303\251}", 1)"#, "unsupported for this argument type"),
+        (r#"NPPrintln(fmt, 1)"#, "requires an NPString * format literal"),
+        (r#"(void)&NPPrintln"#, "must be called directly"),
+    ] {
+        let errors = messages(&format!("{PROTOS}\nvoid demo(NPString *fmt) {{ {call}; }}"));
+        assert!(errors.iter().any(|error| error.contains(expected)), "{call}: {errors:?}");
+    }
+}
+
+#[test]
+fn println_brace_formats_preserve_values_and_evaluation() {
+    let dir = temp_dir();
+    let input = dir.join("println.tuzo");
+    fs::write(&input, r#"
+#import <tuzo/runtime.h>
+struct Point { int x; int y; };
+int next(int *p) { return (*p)++; }
+int main(void) {
+    struct Point p = {42, 7};
+    int n = 0;
+    NPPrintln();
+    NPPrintln(@"{{}} 100% {1}/{0}/{1}", next(&n), next(&n));
+    NPPrintln(@"point={} pi={:.2f} n={:>5d}", p, 3.14159, n);
+    NPPrintln(@"caf\303\251 %d");
+    return 0;
+}
+"#).unwrap();
+    for (pipeline, opt) in [("tuir", "-O0"), ("tuir", "-O2"), ("legacy", "-O0")] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_tuzoc"));
+        command.env("LC_ALL", "C").arg("run");
+        if pipeline == "legacy" {
+            command.args(["-pipeline", "legacy"]);
+        }
+        let run = command.arg(opt).arg(&input).output().unwrap();
+        assert!(run.status.success(), "{pipeline} {opt}: {}", String::from_utf8_lossy(&run.stderr));
+        assert_eq!(run.stdout, "\n{} 100% 1/0/1\npoint={42 7} pi=3.14 n=    2\ncafé %d\n".as_bytes(), "{pipeline} {opt}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
 
 use std::fs;
 use std::io::Write;
@@ -22,9 +69,9 @@ fn temp_dir() -> PathBuf {
 
 const PROTOS: &str = "\
 typedef struct NPString NPString;
-void NPPrint(NPString *format, ...);
+void NPPrintf(NPString *format, ...);
 void NPPrintln(NPString *format, ...);
-int NPInput(NPString *format, ...);
+int NPScanf(NPString *format, ...);
 ";
 
 fn diagnostics(src: &str) -> Vec<cst::Diagnostic> {
@@ -55,9 +102,9 @@ int main(void) {{
     char *s = \"str\";
     bool b = true;
     size_t z = 10;
-    NPPrintln(@\"%? %? %? %? %? %? %? %? %? %? %? %? %? %?\", sh, us, n, u, l, ul, ll, ull, f, d, c, s, b, z);
-    NPInput(@\"%? %? %? %? %? %? %? %? %? %? %?\", &sh, &us, &n, &u, &l, &ul, &ll, &ull, &f, &d, &c);
-    NPPrintln(@\"%d %.2f %zu %%\", n, d, z);
+    NPPrintf(@\"%? %? %? %? %? %? %? %? %? %? %? %? %? %?\\n\", sh, us, n, u, l, ul, ll, ull, f, d, c, s, b, z);
+    NPScanf(@\"%? %? %? %? %? %? %? %? %? %? %?\", &sh, &us, &n, &u, &l, &ul, &ll, &ull, &f, &d, &c);
+    NPPrintf(@\"%d %.2f %zu %%\\n\", n, d, z);
     return 0;
 }}
 "
@@ -66,19 +113,19 @@ int main(void) {{
     let c = pipeline.transpile(&src, "stdio.tuzo").expect("transpile");
     assert!(
         c.contains(
-            "__tuzo_NPPrintlnBytes(\"%hd %hu %d %u %ld %lu %lld %llu %g %g %c %s %s %zu\", sh, us, n, u, l, ul, ll, ull, f, d, c, s, b ? \"true\" : \"false\", z);"
+            "__tuzo_NPPrintfBytes(\"%hd %hu %d %u %ld %lu %lld %llu %g %g %c %s %s %zu\\n\", sh, us, n, u, l, ul, ll, ull, f, d, c, s, b ? \"true\" : \"false\", z);"
         ),
         "output conversions:\n{c}"
     );
     assert!(
         c.contains(
-            "__tuzo_NPInputBytes(\"%hd %hu %d %u %ld %lu %lld %llu %f %lf %c\", &sh, &us, &n, &u, &l, &ul, &ll, &ull, &f, &d, &c);"
+            "__tuzo_NPScanfBytes(\"%hd %hu %d %u %ld %lu %lld %llu %f %lf %c\", &sh, &us, &n, &u, &l, &ul, &ll, &ull, &f, &d, &c);"
         ),
         "input conversions:\n{c}"
     );
     // Ordinary conversions keep their flags/width/precision verbatim.
     assert!(
-        c.contains("__tuzo_NPPrintlnBytes(\"%d %.2f %zu %%\", n, d, z);"),
+        c.contains("__tuzo_NPPrintfBytes(\"%d %.2f %zu %%\\n\", n, d, z);"),
         "ordinary conversions must pass through unchanged:\n{c}"
     );
 }
@@ -101,7 +148,7 @@ fn object_conversions_use_the_compile_time_description() {
 @end
 int main(void) {{
     Foo f = 0;
-    NPPrintln(@\"%? / %@\", f, f);
+    NPPrintf(@\"%? / %@\\n\", f, f);
     return 0;
 }}
 "
@@ -126,7 +173,7 @@ int main(void) {{
     );
     let c = fs::read_to_string(&output).unwrap();
     assert!(
-        c.contains("__tuzo_NPPrintlnBytes(\"%s / %s\", f ? "),
+        c.contains("__tuzo_NPPrintfBytes(\"%s / %s\\n\", f ? "),
         "object conversions lower to %s:\n{c}"
     );
     assert!(
@@ -149,15 +196,15 @@ fn formats_round_trip_through_real_stdin_and_stdout() {
              char c = 0;\n\
              char word[16] = {0};\n\
              bool b = false;\n\
-             int got = NPInput(@\"%? %? %? %15s\", &n, &d, &c, word);\n\
-             NPPrintln(@\"n=%? d=%? c=%? w=%? b=%?\", n, d, c, word, b);\n\
+             int got = NPScanf(@\"%? %? %? %15s\", &n, &d, &c, word);\n\
+             NPPrintf(@\"n=%? d=%? c=%? w=%? b=%?\\n\", n, d, c, word, b);\n\
              return got == 4 && n == 42 && d == 2.5 && c == 'Z' && word[0] == 'h' && !b ? 0 : 1;\n\
          }\n",
     )
     .unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
         .env("LC_ALL", "C")
-        .args(["-pipeline", "legacy", "run"])
+        .args(["run", "-tuir-backend", "llvm"])
         .arg(&input)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -184,6 +231,75 @@ fn formats_round_trip_through_real_stdin_and_stdout() {
 }
 
 #[test]
+fn printf_values_expand_structs_and_evaluate_each_once() {
+    let dir = temp_dir();
+    let input = dir.join("stdio_values.tuzo");
+    fs::write(
+        &input,
+        r#"
+#import <tuzo/runtime.h>
+struct Point { int x; int y; };
+struct Box { struct Point point; int count; };
+int calls;
+struct Point make(void) {
+    ++calls;
+    struct Point p = {42, 7};
+    return p;
+}
+int main(void) {
+    struct Box b = {{42, 7}, 9};
+    NPPrintf(@"\045d | %v | %+v | \045v | %*d | \045%v | %d", calls, make(), b, 5, 3, 4, calls);
+    NPPrintln(@"{}", '!');
+    return calls != 1;
+}
+"#,
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .env("LC_ALL", "C")
+            .args(["run", "-tuir-backend", "llvm", opt])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{opt}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(
+            out.stdout,
+            b"0 | {42 7} | {point:{x:42 y:7} count:9} | 5 |   4 | %v | 1!\n"
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn printf_values_reject_unsupported_formats_and_types() {
+    for (format, argument, expected) in [
+        ("%5v", ", 1", "accepts only %v or %+v"),
+        ("\\045m %v", ", 1", "unsupported conversions"),
+        ("%1$d %v", ", 1, 2", "positional arguments"),
+        ("%m %v", ", 1", "unsupported conversions"),
+        ("%+v", "", "more conversions than arguments"),
+        ("%v", ", value", "struct with printable fields"),
+    ] {
+        let src = format!(
+            "{PROTOS} union Value {{ int n; double d; }};\n\
+             void test(void) {{ union Value value; NPPrintf(@\"{format}\"{argument}); }}"
+        );
+        let diagnostics = diagnostics(&src);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|d| d.severity == cst::Severity::Error && d.message.contains(expected)),
+            "{format}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
 fn dynamic_npstring_formats_round_trip() {
     let dir = temp_dir();
     let input = dir.join("stdio_dynamic.tuzo");
@@ -195,9 +311,10 @@ int main(void) {
     NPString input = @"%d";
     NPString output = @"dynamic=%d";
     int n = 0;
-    if (NPInput(input, &n) != 1) return 1;
-    NPPrintln(output, n);
-    NPPrint((@"literal=%?\n"), n);
+    if (NPScanf(input, &n) != 1) return 1;
+    NPPrintf(output, n);
+    NPPrintf((@" literal=%?"), n);
+    NPPrintln(@" done");
     return 0;
 }
 "#,
@@ -205,7 +322,7 @@ int main(void) {
     .unwrap();
     let mut child = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
         .env("LC_ALL", "C")
-        .args(["-pipeline", "legacy", "run"])
+        .args(["run", "-tuir-backend", "llvm"])
         .arg(&input)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -219,7 +336,7 @@ int main(void) {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    assert_eq!(out.stdout, b"dynamic=42\nliteral=42\n");
+    assert_eq!(out.stdout, b"dynamic=42 literal=42 done\n");
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -227,35 +344,35 @@ int main(void) {
 fn unprintable_and_unscannable_targets_are_rejected() {
     let cases: &[(&str, &str)] = &[
         (
-            "struct P { int x; }; int main(void) { struct P p = {1}; NPPrintln(@\"%?\", p); return 0; }",
+            "struct P { int x; }; int main(void) { struct P p = {1}; NPPrintf(@\"%?\\n\", p); return 0; }",
             "cannot print struct P",
         ),
         (
-            "int main(void) { int x = 1; NPInput(@\"%?\", x); return 0; }",
+            "int main(void) { int x = 1; NPScanf(@\"%?\", x); return 0; }",
             "needs the address of a storage location (&target)",
         ),
         (
-            "int main(void) { const int c = 1; NPInput(@\"%?\", &c); return 0; }",
+            "int main(void) { const int c = 1; NPScanf(@\"%?\", &c); return 0; }",
             "cannot write into const storage",
         ),
         (
-            "int main(void) { bool b = true; NPInput(@\"%?\", &b); return 0; }",
+            "int main(void) { bool b = true; NPScanf(@\"%?\", &b); return 0; }",
             "cannot read bool",
         ),
         (
-            "int main(void) { char *s = \"x\"; NPInput(@\"%?\", &s); return 0; }",
+            "int main(void) { char *s = \"x\"; NPScanf(@\"%?\", &s); return 0; }",
             "cannot read char *",
         ),
         (
-            "int main(void) { int x = 1; NPInput(@\"%@\", &x); return 0; }",
+            "int main(void) { int x = 1; NPScanf(@\"%@\", &x); return 0; }",
             "does not support %@",
         ),
         (
-            "int main(void) { int x = 1; NPInput(@\"%b\", &x); return 0; }",
+            "int main(void) { int x = 1; NPScanf(@\"%b\", &x); return 0; }",
             "does not support %b",
         ),
         (
-            "int main(void) { int x = 1; NPPrintln(@\"%n\", &x); return 0; }",
+            "int main(void) { int x = 1; NPPrintf(@\"%n\\n\", &x); return 0; }",
             "does not support %n",
         ),
         (
@@ -263,7 +380,7 @@ fn unprintable_and_unscannable_targets_are_rejected() {
             "requires an NPString * format",
         ),
         (
-            "int main(void) { NPString *p = 0; NPPrint(p); return 0; }",
+            "int main(void) { NPString *p = 0; NPPrintf(&p); return 0; }",
             "requires an NPString * format",
         ),
     ];
@@ -272,7 +389,7 @@ fn unprintable_and_unscannable_targets_are_rejected() {
         let msgs = messages(&src);
         assert!(
             msgs.iter().any(|m| m.contains(expected)),
-            "missing `{expected}` in {msgs:?}"
+            "missing `{expected}` in {msgs:?} for {body}"
         );
     }
 }
@@ -280,7 +397,7 @@ fn unprintable_and_unscannable_targets_are_rejected() {
 #[test]
 fn specifier_count_mismatches_stay_warnings() {
     let src =
-        format!("{PROTOS}int main(void) {{ int x = 1; NPPrintln(@\"%? %?\", x); return 0; }}\n");
+        format!("{PROTOS}int main(void) {{ int x = 1; NPPrintf(@\"%? %?\\n\", x); return 0; }}\n");
     let diags = diagnostics(&src);
     assert!(
         diags.iter().any(|d| d.severity == cst::Severity::Warning
@@ -301,7 +418,7 @@ fn binary_conversions_lower_to_the_portable_helper() {
         "{PROTOS}
 int main(void) {{
     unsigned n = 37;
-    NPPrintln(@\"[%b] [%#B] [%012b] [%.*b] [%hhb]\", n, n, n, 8, n, n);
+    NPPrintf(@\"[%b] [%#B] [%012b] [%.*b] [%hhb]\\n\", n, n, n, 8, n, n);
     return 0;
 }}
 "
@@ -324,7 +441,7 @@ int main(void) {{
     );
     let c = fs::read_to_string(&output).unwrap();
     assert!(
-        c.contains("__tuzo_NPPrintlnBytes(\"[%s] [%s] [%s] [%s] [%s]\", tuzo_np_bin("),
+        c.contains("__tuzo_NPPrintfBytes(\"[%s] [%s] [%s] [%s] [%s]\\n\", tuzo_np_bin("),
         "binary conversions lower to %s + tuzo_np_bin:\n{c}"
     );
     for want in [
@@ -347,16 +464,16 @@ fn binary_output_matches_c23_formatting() {
         &input,
         "#import <tuzo/runtime.h>\n\
          int main(void) {\n\
-             NPPrintln(@\"[%b] [%5b] [%05b] [%#b] [%#B]\", 5u, 5u, 5u, 5u, 5u);\n\
-             NPPrintln(@\"[%.8b] [%-6b] [%.0b] [%#.0b]\", 5u, 5u, 0u, 0u);\n\
-             NPPrintln(@\"[%hhb] [%hb] [%llb]\", -1, -1, 37ULL);\n\
+             NPPrintf(@\"[%b] [%5b] [%05b] [%#b] [%#B]\\n\", 5u, 5u, 5u, 5u, 5u);\n\
+             NPPrintf(@\"[%.8b] [%-6b] [%.0b] [%#.0b]\\n\", 5u, 5u, 0u, 0u);\n\
+             NPPrintf(@\"[%hhb] [%hb] [%llb]\\n\", -1, -1, 37ULL);\n\
              return 0;\n\
          }\n",
     )
     .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
         .env("LC_ALL", "C")
-        .args(["-pipeline", "legacy", "run"])
+        .args(["run", "-tuir-backend", "llvm"])
         .arg(&input)
         .output()
         .unwrap();
@@ -399,8 +516,8 @@ int main(void) {{
     auto pages = page;
     auto s = [NPString stringWithUTF8String:\"hi\"];
     auto mask = 0xF0u;
-    NPPrintln(@\"%? %? %? %? %? %? %?\", n, d, ok, ch, mode, pages, s);
-    NPPrintln(@\"%b\", mask);
+    NPPrintf(@\"%? %? %? %? %? %? %?\\n\", n, d, ok, ch, mode, pages, s);
+    NPPrintf(@\"%b\\n\", mask);
     return 0;
 }}
 "
@@ -424,12 +541,12 @@ int main(void) {{
     let c = fs::read_to_string(&output).unwrap();
     assert!(
         c.contains(
-            "__tuzo_NPPrintlnBytes(\"%d %g %s %c %d %zu %s\", n, d, ok ? \"true\" : \"false\", ch, mode, pages, s ? "
+            "__tuzo_NPPrintfBytes(\"%d %g %s %c %d %zu %s\\n\", n, d, ok ? \"true\" : \"false\", ch, mode, pages, s ? "
         ),
         "auto deductions must survive into %? lowering:\n{c}"
     );
     assert!(
-        c.contains("__tuzo_NPPrintlnBytes(\"%s\", tuzo_np_bin((unsigned long long)(unsigned int)mask, 0, -1, 0, 0));"),
+        c.contains("__tuzo_NPPrintfBytes(\"%s\\n\", tuzo_np_bin((unsigned long long)(unsigned int)mask, 0, -1, 0, 0));"),
         "auto integer keeps its width through %b:\n{c}"
     );
     assert!(
@@ -449,9 +566,9 @@ fn plain_question_marks_stay_text() {
 int main(void) {
     int n = 0;
     NPPrintln(@"ready? no placeholder");
-    NPPrintln(@"ready? value=%?", n);
-    NPPrintln(@"100%%? literal");
-    NPInput(@" value? %?", &n);
+    NPPrintln(@"ready? value={}", n);
+    NPPrintln(@"100%? literal");
+    NPScanf(@" value? %?", &n);
     return n;
 }
 "#;
@@ -475,7 +592,7 @@ int main(void) {
         "__tuzo_NPPrintlnBytes(\"ready? no placeholder\");",
         "__tuzo_NPPrintlnBytes(\"ready? value=%d\", n);",
         "__tuzo_NPPrintlnBytes(\"100%%? literal\");",
-        "__tuzo_NPInputBytes(\" value? %d\", &n);",
+        "__tuzo_NPScanfBytes(\" value? %d\", &n);",
     ] {
         assert!(c.contains(want), "missing {want}:\n{c}");
     }

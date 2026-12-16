@@ -68,7 +68,7 @@
 64_modules/         模块声明、点分导入、命名空间导出与 C 互操作
 65_llvm_methods/    对象方法 direct 派发和返回值所有权
 66_final_methods/   final 类方法与实例方法
-67_value_methods/   按值传递的类方法、实验性 struct 接收者方法
+67_value_methods/   值语义 struct 工厂与接收者消息
 ```
 
 ### 新语法示例
@@ -76,8 +76,9 @@
 | 分类 | 示例 | 演示内容 |
 | --- | --- | --- |
 | 普通限定名函数 | [event_ring.tuzo](01_basics/event_ring.tuzo) | 定义 `EventRing::size` 等函数，显式传入 `&ring` |
-| 值类型工厂 | [value_factory.tuzo](67_value_methods/value_factory.tuzo) | 用 `+` 类方法构造和更新 `Person` 值，原值保持独立 |
-| struct 接收者（实验） | [value_receiver.tuzo](67_value_methods/value_receiver.tuzo) | `@implementation EventRing`、只读 `const` 方法、修改消息和快照复制 |
+| 值类型工厂 | [value_factory.tuzo](67_value_methods/value_factory.tuzo) | 用 `@interface struct Person` 声明工厂，用 `+` 方法构造和更新 `Person` 值 |
+| struct 接收者 | [value_receiver.tuzo](67_value_methods/value_receiver.tuzo) | `@interface struct` 与 `@implementation struct`、只读 `const` 方法、原地修改和快照复制 |
+| 固定容量队列 | [fixed_queue.tuzo](67_value_methods/fixed_queue.tuzo) | 导入 `VLFixedQueue`，验证 FIFO 回绕和副本独立性 |
 | `for-in` 遍历 | [for_in_test.tuzo](30_for_in/for_in_test.tuzo)、[inferred_bindings.tuzo](30_for_in/inferred_bindings.tuzo) | 显式类型、已有变量和 `auto` 绑定，覆盖 `...`、`..<`、`NPStride` 和集合 |
 | 模块 | [modules.tuzo](64_modules/modules.tuzo)、[Gameplay.tuzom](64_modules/GameEngine/Gameplay.tuzom) | `@module`、`@export`、点分 `@import`、命名空间访问及 C 互操作 |
 | 对象方法修饰符 | [methods.tuzo](65_llvm_methods/methods.tuzo)、[final_class.tuzo](66_final_methods/final_class.tuzo) | `direct` 方法、`final` 类方法与实例方法 |

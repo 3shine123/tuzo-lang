@@ -4,6 +4,10 @@
 
 本文件记录本仓库所分发代码与其他项目源码的关系。仅作参考、对照测试或实现兼容行为，本身不足以认定 Tuzo 文件是该项目的衍生作品。
 
+## `NPPrintln` 花括号格式子集
+
+为 Tuzo 受 C++ 启发的 `NPPrintln` 格式子集，参考了 LLVM 修订 `8e8d8275f59dfb334be9b67d9929b92e09f4b1c1` 的 `libcxx/include/__format/format_functions.h`（`__vformat_to`、`__handle_replacement_field`）和 `libcxx/include/__format/format_parse_context.h`（`next_arg_id`、`check_arg_id`）。这些实现用于理解替换字段、实参索引及禁止混用自动和显式索引的行为。Tuzo 独立实现文档描述的子集，包括转义花括号和经检查的格式说明，不涵盖完整 C++ 格式化 API。独立 Homebrew Clang 23.1.5 C++23 语法探针以 `arm64-apple-darwin27.3.0` 为目标，接受索引字段、转义花括号和精度示例。所参考的 libc++ 文件采用 Apache-2.0 WITH LLVM-exception。仅参考行为；未复制、翻译或改编上游源码或测试。
+
 ## 第三方参考
 
 | 范围 | 参考来源 | 关系 | 状态 |

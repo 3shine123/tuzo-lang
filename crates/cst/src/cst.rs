@@ -222,6 +222,8 @@ pub struct CstType {
     /// compile-time checker input — codegen never reads it, so the annotation
     /// costs zero at runtime (same contract as ObjC's).
     pub nulls: Nullability,
+    pub assume_nonnull_on_object_reference: bool,
+    pub nullability_prefix_position: Option<(usize, usize)>,
     /// Anonymous inline struct/union body, as raw source text (`{ … }`), for a
     /// type spelled `struct { … }` / `union { … }` directly in a declaration
     /// (C99 6.7.2.1). `name` is `None` on this path. Codegen re-emits the text
@@ -298,6 +300,8 @@ impl CstType {
             adjusted_param_array_bound: None,
             param_array_suffix: None,
             nulls: Nullability::Unspecified,
+            assume_nonnull_on_object_reference: false,
+            nullability_prefix_position: None,
             anon_struct_body: None,
             anon_struct_fields: Vec::new(),
             anon_struct_attributes: Vec::new(),

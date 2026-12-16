@@ -91,7 +91,7 @@ bb6:
   %v38 = getelementptr inbounds i8, ptr %v35, i32 %v37
   %v39 = load i8, ptr %v38, align 1
   %v40 = sext i8 %v39 to i32
-  call void (ptr, ...) @__tuzo_NPPrintBytes(ptr %v34, i32 %v40)
+  call void (ptr, ...) @__tuzo_NPPrintfBytes(ptr %v34, i32 %v40)
   br label %bb7
 bb7:
   %v41 = load i32, ptr %v27, align 4
@@ -111,7 +111,7 @@ bb8:
   %v60 = getelementptr inbounds [2 x i8], ptr @.g1, i64 0, i64 0
   %v61 = call ptr @tuzo_stringFromCstr(ptr %v60)
   %v62 = bitcast ptr %v61 to ptr
-  call void (ptr, ...) @NPPrint(ptr %v62)
+  call void (ptr, ...) @NPPrintf(ptr %v62)
   br label %bb3
 bb9:
   %v55 = load i32, ptr %v27, align 4
@@ -127,6 +127,6 @@ bb10:
 
 declare i32 @tuzo_np_bigint_compare(ptr, ptr)
 declare ptr @tuzo_np_bigint_multiply_small(ptr, i32)
-declare void @__tuzo_NPPrintBytes(ptr, ...)
-declare void @NPPrint(ptr, ...)
+declare void @__tuzo_NPPrintfBytes(ptr, ...)
+declare void @NPPrintf(ptr, ...)
 declare ptr @tuzo_stringFromCstr(ptr)

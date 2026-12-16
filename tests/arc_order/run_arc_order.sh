@@ -11,8 +11,8 @@ export LC_ALL=C
 # still be released (skipping it is a leak).
 #
 # Each case is `NN_name.tuzo` + `NN_name.out` (expected stdout under ARC).
-# Six combinations are exercised per case:
-#   {default, -eh checked, -eh legacy} x {ARC, MRC}
+# Four LLVM combinations are exercised per case:
+#   {default, -eh checked} x {ARC, MRC}
 #
 #   ARC: stdout must match the .out AND the process must exit 0.
 #   MRC: ARC injects nothing (manual memory management), so only exit 0 is
@@ -26,7 +26,7 @@ cd "$ROOT"
 
 TUZOC="${TUZOC:-}"
 if [[ -z "$TUZOC" ]]; then
-    for c in target/release/tuzoc target/debug/tuzoc; do
+    for c in target/debug/tuzoc target/release/tuzoc; do
         if [[ -x "$c" ]]; then TUZOC="$c"; break; fi
     done
 fi
@@ -45,16 +45,14 @@ WORK="${TMPDIR:-/tmp}/tuzo_arc_order.$$"
 mkdir -p "$WORK"
 trap 'rm -rf "$WORK"' EXIT
 
-MODES=(arc-default arc-checked arc-legacy mrc-default mrc-checked mrc-legacy)
+MODES=(arc-default arc-checked mrc-default mrc-checked)
 
 mode_flags() {
     case "$1" in
         arc-default) printf '' ;;
         arc-checked) printf -- '-eh checked' ;;
-        arc-legacy)  printf -- '-eh legacy' ;;
         mrc-default) printf -- '-fno-tuzo-arc' ;;
         mrc-checked) printf -- '-fno-tuzo-arc -eh checked' ;;
-        mrc-legacy)  printf -- '-fno-tuzo-arc -eh legacy' ;;
     esac
 }
 
@@ -80,7 +78,7 @@ for np in "$SCRIPT_DIR"/[0-9][0-9]_*.tuzo; do
         # NPLog writes to stderr (runtime.c), so merge the streams: for these
         # cases the program's observable output *is* the stderr transcript.
         log="$WORK/$name.$m.log"
-        "$TUZOC" -pipeline legacy run -o "$WORK/$name.$m.bin" ${ff[@]+"${ff[@]}"} "$np" >"$log" 2>&1
+        "$TUZOC" -tuir-backend llvm run -o "$WORK/$name.$m.bin" ${ff[@]+"${ff[@]}"} "$np" >"$log" 2>&1
         rc=$?
         ok=1
         note=""

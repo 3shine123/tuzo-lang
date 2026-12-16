@@ -1,5 +1,5 @@
 // hosted_test.tuzo — FULL-syntax stress test against the standard library
-// (Foundation). Runs via:  tuzoc run hosted_test.tuzo -asm asm_host.s
+// (Foundation). Run build.sh to check native LLVM at -O0 and -O2.
 // Companion to the freestanding stress (tests/stress/baremetal) — this one
 // uses Foundation + ARC + await, everything the bare-metal build can't.
 
@@ -47,7 +47,7 @@ static int c_add(int a, int b) { return a + b; }
 static void check_struct_eq(void) {
     struct Point p1; p1.x = 1; p1.y = 2;
     struct Point p2; p2.x = 1; p2.y = 2;
-    struct Point pp = &p1;
+    struct Point *pp = &p1;
     printf("[C1] Point ==: %d  !=: %d  ptr==&obj: %d\n",
            p1 == p2, p1 != p2, pp == &p1);
 
@@ -122,7 +122,7 @@ static void check_struct_eq(void) {
     - (BOOL) isDog { return NO; }
     @end
 
-    @interface Dog : Animal
+    @interface Dog : Animal <Speaker>
     - (id) init;
     - (void) speak;
     - (int) serialize;
@@ -238,7 +238,21 @@ static int local_throw_catch(int n) {
     }
 }
 
-int main() {
+// Keep the by-reference capture in an ordinary automatic local, not an async frame.
+static void check_blocks(void) {
+    __block int mul = 2;
+    IntBin mix = ^int(int x, int y) {
+        mul = mul + x;
+        return x * y + mul;
+    };
+    int mixed = mix(2, 3);
+    printf("[B1] block(2,3)=%d mul-after=%d\n", mixed, mul);
+
+    Pred isEven = ^BOOL(int v) { return (v % 2) == 0; };
+    printf("[B2] pred(4)=%d pred(5)=%d\n", isEven(4), isEven(5));
+}
+
+async int main(void) {
     printf("=== hosted stress ===\n");
 
     // ── 1. C layer ──
@@ -305,7 +319,7 @@ int main() {
             printf(" cat");
             [(Stress::Cat)item draw];
         } else if ([item respondsToSelector:@selector(serialize)]) {
-            printf(" robot(%x)", [(id<Stress::Serializable>)item serialize]);
+            printf(" robot(%x)", [(id<Serializable>)item serialize]);
         }
     }
     printf("\n");
@@ -315,9 +329,9 @@ int main() {
 
     // ── 5. P & Q intersection receiver ──
     // robot conforms to Renderable = Drawable & Serializable (composed)
-    [(id<Stress::Renderable>)robot draw];
+    [(id<Renderable>)robot draw];
     printf("[P1] composed proto serialize=%x\n",
-           [(id<Stress::Renderable>)robot serialize]);
+           [(id<Renderable>)robot serialize]);
 
     // ── 6. generics: two specializations ──
     Box<NPString> sb = [[Box alloc] init];
@@ -330,15 +344,7 @@ int main() {
     printf("[G2] box<int*> = %d\n", *(int *)[ib value]);
 
     // ── 7. blocks: explicit ret type + __block + typedef fn-ptr ──
-    __block int mul = 2;
-    IntBin mix = ^int(int x, int y) {
-        mul = mul + x;
-        return x * y + mul;
-    };
-    printf("[B1] block(2,3)=%d mul-after=%d\n", mix(2, 3), mul);
-
-    Pred isEven = ^BOOL(int v) { return (v % 2) == 0; };
-    printf("[B2] pred(4)=%d pred(5)=%d\n", isEven(4), isEven(5));
+    check_blocks();
 
     IntFn fp = &asm_square;
     printf("[B3] fnptr→asm square(9)=%d add3(1,2,3)=%d rotr=%x\n",
@@ -425,7 +431,7 @@ int main() {
 
     // ── 12. async/await ──
     Fetcher f2 = [[Fetcher alloc] init];
-    [f2 runAll];                     // async void entry — blocks to completion
+    await [f2 runAll];
 
     // ── 13. misc: nil messaging, static fn, chained sends ──
     Stress::Animal gone = nil;

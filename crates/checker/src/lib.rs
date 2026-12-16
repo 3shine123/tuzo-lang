@@ -2591,7 +2591,7 @@ impl Checker {
                 || name.starts_with("tuzo_")
                 || matches!(
                     name.as_str(),
-                    "NPLog" | "__NPLogv" | "NPPrint" | "NPPrintln" | "NPInput"
+                    "NPLog" | "__NPLogv" | "NPPrintf" | "NPPrintln" | "NPScanf"
                 )
                 || Self::c_stdlib_declares(self, &name)
                 || self
@@ -4921,6 +4921,18 @@ impl Checker {
     /// Length modifiers and widths are skipped; scanf assignment suppression
     /// consumes no argument, and scansets are consumed as one conversion.
     fn format_specifiers(fmt: &str, scanf: bool) -> Vec<char> {
+        Self::format_conversions(fmt, scanf)
+            .into_iter()
+            .flat_map(|(_, _, stars, spec)| std::iter::repeat('d').take(stars).chain([spec]))
+            .collect()
+    }
+
+    fn format_conversions(fmt: &str, scanf: bool) -> Vec<(usize, usize, usize, char)> {
+        let offsets: Vec<usize> = fmt
+            .char_indices()
+            .map(|(i, _)| i)
+            .chain([fmt.len()])
+            .collect();
         let chars: Vec<char> = fmt.chars().collect();
         let mut specs = Vec::new();
         let mut i = 0;
@@ -4929,6 +4941,7 @@ impl Checker {
                 i += 1;
                 continue;
             }
+            let start = i;
             i += 1;
             if i >= chars.len() {
                 break;
@@ -4948,7 +4961,7 @@ impl Checker {
             while i < chars.len()
                 && matches!(
                     chars[i],
-                    '-' | '+' | ' ' | '#' | '\'' | '.' | '*' | '0'..='9'
+                    '-' | '+' | ' ' | '#' | '\'' | '.' | '*' | '0'..='9' | '$'
                 )
             {
                 if !scanf && chars[i] == '*' {
@@ -4963,9 +4976,6 @@ impl Checker {
                 break;
             }
             let spec = chars[i];
-            if !scanf {
-                specs.extend(std::iter::repeat('d').take(dynamic_args));
-            }
             if scanf && spec == '[' {
                 i += 1;
                 if i < chars.len() && chars[i] == '^' {
@@ -4981,13 +4991,13 @@ impl Checker {
                     i += 1;
                 }
                 if !assignment_suppressed {
-                    specs.push('[');
+                    specs.push((offsets[start], offsets[i], 0, '['));
                 }
             } else {
-                if !assignment_suppressed {
-                    specs.push(spec);
-                }
                 i += 1;
+                if !assignment_suppressed {
+                    specs.push((offsets[start], offsets[i], dynamic_args, spec));
+                }
             }
         }
         specs
@@ -5270,14 +5280,14 @@ impl Checker {
         }
     }
 
-    /// `NPPrint`/`NPPrintln`/`NPInput` are the standard-I/O builtins: the
+    /// `NPPrintf`/`NPPrintln`/`NPScanf` are the standard-I/O builtins: the
     /// format is an NPString whose literal `%?` conversions are resolved at
     /// compile time from the static argument type (no runtime type query),
     /// and input `%?` requires `&target` so the storage type is known.
     /// Ordinary printf/scanf conversions keep their usual meaning and stay
     /// under `check_format_specs`.
     fn check_tuzo_io_call(&mut self, name: &str, args: &[AstExpr], line: usize, col: usize) {
-        let input = name == "NPInput";
+        let input = name == "NPScanf";
         let Some(fmt_expr) = args.first() else {
             self.check_error(line, col, &format!("{name} requires an NPString * format"));
             return;
@@ -5315,7 +5325,13 @@ impl Checker {
             }
             return;
         };
-        let specs = Self::format_specifiers(fmt, input);
+        let mut specs = Self::format_specifiers(fmt, input);
+        if name == "NPPrintf" && fmt.contains('\\') {
+            let decoded = Self::format_specifiers(&Self::printf_format_text(fmt), false);
+            if decoded.contains(&'v') {
+                specs = decoded;
+            }
+        }
         let args = &args[1..];
         self.check_format_specs(args, line, col, name, input, specs.clone());
         if specs.len() != args.len() {
@@ -5375,6 +5391,442 @@ impl Checker {
                 _ => {}
             }
         }
+    }
+
+    fn printf_format_text(raw: &str) -> String {
+        decode_string_bytes(raw)
+            .into_iter()
+            .take_while(|&byte| byte != 0)
+            .map(char::from)
+            .collect()
+    }
+
+    fn format_literal_spelling(format: &str) -> String {
+        let mut spelling = String::new();
+        for byte in format.chars().map(|ch| ch as u8) {
+            match byte {
+                b' '..=b'~' if !matches!(byte, b'"' | b'\\') => spelling.push(char::from(byte)),
+                _ => spelling.push_str(&format!("\\{byte:03o}")),
+            }
+        }
+        spelling
+    }
+
+    fn lower_println(&mut self, call: &mut AstExpr) {
+        let AstExprData::FuncCall { name, args, callee: None, .. } = &call.data else {
+            return;
+        };
+        if name != "NPPrintln" || self.lookup_scope_var_type(name).is_some() {
+            return;
+        }
+        let mut literal = args.first().unwrap_or(call);
+        while let AstExprData::Paren(inner) = &literal.data {
+            literal = inner;
+        }
+        let bytes = match &literal.data {
+            AstExprData::AtString(text) => decode_string_bytes(text),
+            _ if args.is_empty() => Vec::new(),
+            _ => {
+                self.check_error_over(literal.line, literal.col, literal.end_line, literal.end_col,
+                    "NPPrintln requires an NPString * format literal (@\"...\"); use NPPrintf for a runtime format");
+                return;
+            }
+        };
+        let fail = |this: &mut Self, message: &str| {
+            this.check_error_over(literal.line, literal.col, literal.end_line, literal.end_col, message);
+        };
+        let values = args.get(1..).unwrap_or_default();
+        let (text, fields) = match Self::parse_println(&bytes, values.len()) {
+            Ok(plan) => plan,
+            Err(message) => {
+                fail(self, message);
+                return;
+            }
+        };
+        let mut declarations = Vec::new();
+        let mut format_arg = literal.clone();
+        if args.is_empty() {
+            format_arg.line = 0;
+            format_arg.col = 0;
+            format_arg.end_line = 0;
+            format_arg.end_col = 0;
+        }
+        let mut lowered = vec![format_arg];
+        let mut saved = Vec::new();
+        if fields.iter().map(|(_, index, _)| *index).ne(0..values.len())
+            || values.iter().any(|arg| arg.expr_type.as_deref().is_some_and(|ty| ty.auto_output_conv().is_none()))
+        {
+            for arg in values {
+                let Some(reference) = Self::capture_printf_arg(arg, &mut declarations) else {
+                    fail(self, "NPPrintln cannot infer the argument type");
+                    return;
+                };
+                saved.push(reference);
+            }
+        }
+        let mut format = String::new();
+        let mut start = 0;
+        for (end, index, spec) in fields {
+            format.push_str(&text[start..end]);
+            start = end;
+            let arg = saved.get(index).unwrap_or(&values[index]);
+            let Some(ty) = arg.expr_type.as_deref() else {
+                fail(self, "NPPrintln cannot infer the argument type");
+                return;
+            };
+            let conversion = ty.auto_output_conv();
+            if spec.is_empty() && conversion.is_none() {
+                if self.expand_printf_record(arg.clone(), ty, false, &mut format, &mut lowered, 0) {
+                    continue;
+                }
+            } else if let Some(conversion) = Self::println_conversion(&spec, conversion) {
+                format.push_str(&conversion);
+                lowered.push(arg.clone());
+                continue;
+            }
+            self.check_error_over(arg.line, arg.col, arg.end_line, arg.end_col,
+                "NPPrintln format specifier is unsupported for this argument type");
+            return;
+        }
+        format.push_str(&text[start..]);
+        lowered[0].kind = AstExprKind::AtString;
+        lowered[0].data = AstExprData::AtString(Self::format_literal_spelling(&format));
+        let mut inner = call.clone();
+        if let AstExprData::FuncCall { name, args, .. } = &mut inner.data {
+            *name = "__tuzo_println_format".into();
+            *args = lowered;
+        }
+        if declarations.is_empty() {
+            *call = inner;
+        } else {
+            declarations.push(AstStmt {
+                kind: AstStmtKind::Expr,
+                line: call.line, col: call.col, end_line: call.end_line, end_col: call.end_col,
+                data: AstStmtData::Expr(inner),
+            });
+            call.kind = AstExprKind::StmtExpr;
+            call.data = AstExprData::StmtExpr(declarations);
+        }
+    }
+
+    // libcxx/include/__format/format_functions.h (__vformat_to): doubled braces are literal, not replacement fields.
+    fn parse_println(bytes: &[u8], count: usize) -> Result<(String, Vec<(usize, usize, String)>), &'static str> {
+        let mut text = String::new();
+        let mut fields = Vec::new();
+        let mut used = vec![false; count];
+        let mut manual = None;
+        let mut i = 0;
+        while i < bytes.len() {
+            match bytes[i] {
+                0 => return Err("NPPrintln format cannot contain an embedded NUL"),
+                brace @ (b'{' | b'}') if bytes.get(i + 1) == Some(&brace) => {
+                    text.push(char::from(brace));
+                    i += 1;
+                }
+                b'}' => return Err("NPPrintln has an unmatched '}'; use '}}' for a literal brace"),
+                b'{' => {
+                    let rest = &bytes[i + 1..];
+                    let Some(end) = rest.iter().position(|&b| b == b'}') else {
+                        return Err("NPPrintln has an unterminated replacement field");
+                    };
+                    let field = std::str::from_utf8(&rest[..end]).map_err(|_| "NPPrintln has an invalid replacement field")?;
+                    let (id, spec) = field.split_once(':').unwrap_or((field, ""));
+                    let explicit = !id.is_empty();
+                    if manual.is_some_and(|prev| prev != explicit) {
+                        return Err("NPPrintln cannot mix automatic and explicit argument indices");
+                    }
+                    manual = Some(explicit);
+                    let index = if explicit {
+                        if !id.bytes().all(|b| b.is_ascii_digit()) || (id.len() > 1 && id.starts_with('0')) {
+                            return Err("NPPrintln argument index must be a nonnegative decimal integer without leading zeros");
+                        }
+                        id.parse::<usize>().map_err(|_| "NPPrintln argument index is out of range")?
+                    } else {
+                        fields.len()
+                    };
+                    *used.get_mut(index).ok_or("NPPrintln argument index is out of range")? = true;
+                    fields.push((text.len(), index, spec.to_owned()));
+                    i += end + 1;
+                }
+                b'%' => text.push_str("%%"),
+                b => text.push(char::from(b)),
+            }
+            i += 1;
+        }
+        if used.contains(&false) {
+            return Err("NPPrintln has unused arguments; use {} placeholders or keep percent formatting in NPPrintf");
+        }
+        Ok((text, fields))
+    }
+
+    fn println_conversion(spec: &str, ty: Option<AutoConv>) -> Option<String> {
+        let ty = ty?;
+        if spec.is_empty() {
+            return Some("%?".into());
+        }
+        let (presentation, body) = spec.as_bytes().split_last()?;
+        if !presentation.is_ascii() {
+            return None;
+        }
+        let body = std::str::from_utf8(body).ok()?;
+        let (width, precision) = body.split_once('.').map_or((body, None), |(w, p)| (w, Some(p)));
+        let width_digits = width.strip_prefix('>').unwrap_or(width);
+        if width.starts_with('>') && (width_digits.is_empty() || width_digits.starts_with('0')) {
+            return None;
+        }
+        if !width_digits.bytes().all(|b| b.is_ascii_digit())
+            || (!width_digits.is_empty() && width_digits.parse::<i32>().is_err())
+            || precision.is_some_and(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<i32>().is_err())
+        {
+            return None;
+        }
+        let (len, conv) = match (ty, presentation) {
+            (AutoConv::Scalar { len, conv: 'g' }, c @ (b'f' | b'F' | b'e' | b'E' | b'g' | b'G')) => (len, *c as char),
+            (AutoConv::Scalar { len, conv: 'd' | 'u' }, b'd') if precision.is_none() => {
+                let AutoConv::Scalar { conv, .. } = ty else { unreachable!() };
+                (len, conv)
+            }
+            (AutoConv::Enum, b'd') if precision.is_none() => ("", '?'),
+            _ => return None,
+        };
+        Some(format!("%{width_digits}{}{len}{conv}", precision.map_or(String::new(), |p| format!(".{p}"))))
+    }
+
+    fn lower_printf_values(&mut self, call: &mut AstExpr) {
+        let AstExprData::FuncCall {
+            name,
+            args,
+            callee: None,
+            ..
+        } = &call.data
+        else {
+            return;
+        };
+        if name != "NPPrintf" {
+            return;
+        }
+        let Some(mut literal) = args.first() else {
+            return;
+        };
+        while let AstExprData::Paren(inner) = &literal.data {
+            literal = inner;
+        }
+        let AstExprData::AtString(fmt) = &literal.data else {
+            return;
+        };
+        let fmt = Self::printf_format_text(fmt);
+        let conversions = Self::format_conversions(&fmt, false);
+        if !conversions.iter().any(|entry| entry.3 == 'v') {
+            return;
+        }
+        let fail = |this: &mut Self, message: &str| {
+            this.check_error_over(
+                literal.line,
+                literal.col,
+                literal.end_line,
+                literal.end_col,
+                message,
+            );
+        };
+        if conversions
+            .iter()
+            .any(|&(start, end, _, _)| fmt[start..end].contains('$'))
+        {
+            fail(
+                self,
+                "NPPrintf %v cannot be mixed with positional arguments",
+            );
+            return;
+        }
+        if conversions.iter().any(|entry| {
+            !matches!(entry.3, 'v' | '?') && Self::format_arg_kind(entry.3).is_none()
+        }) {
+            fail(self, "NPPrintf %v cannot be mixed with unsupported conversions");
+            return;
+        }
+        if conversions.iter().map(|entry| entry.2 + 1).sum::<usize>() >= args.len() {
+            fail(self, "NPPrintf format has more conversions than arguments");
+            return;
+        }
+        let mut format = String::new();
+        let mut lowered = vec![literal.clone()];
+        let mut declarations = Vec::new();
+        let mut captured = 1;
+        let mut index = 1;
+        let mut offset = 0;
+        for (start, end, stars, spec) in conversions {
+            format.push_str(&fmt[offset..start]);
+            offset = end;
+            if spec != 'v' {
+                format.push_str(&fmt[start..end]);
+                lowered.extend_from_slice(&args[index..index + stars + 1]);
+                index += stars + 1;
+                continue;
+            }
+            let names = match &fmt[start..end] {
+                "%v" => false,
+                "%+v" => true,
+                _ => {
+                    fail(self, "NPPrintf value formatting accepts only %v or %+v");
+                    return;
+                }
+            };
+            let arg = &args[index];
+            index += 1;
+            let Some(ty) = arg.expr_type.as_deref() else {
+                fail(self, "NPPrintf %v cannot infer the argument type");
+                return;
+            };
+            if ty.auto_output_conv().is_some() {
+                format.push_str("%?");
+                lowered.push(arg.clone());
+                continue;
+            }
+            for (position, earlier) in lowered.iter_mut().enumerate().skip(1) {
+                if position < captured {
+                    continue;
+                }
+                let Some(reference) = Self::capture_printf_arg(earlier, &mut declarations) else {
+                    fail(self, "NPPrintf %v cannot infer a preceding argument type");
+                    return;
+                };
+                *earlier = reference;
+            }
+            let Some(base) = Self::capture_printf_arg(arg, &mut declarations) else {
+                return;
+            };
+            if !self.expand_printf_record(base, ty, names, &mut format, &mut lowered, 0) {
+                self.check_error_over(
+                    arg.line, arg.col, arg.end_line, arg.end_col,
+                    "NPPrintf %v requires a printable value or a struct with printable fields",
+                );
+                return;
+            }
+            captured = lowered.len();
+        }
+        format.push_str(&fmt[offset..]);
+        // The AST stores literal spelling, not decoded bytes; fixed-width octal
+        // escapes cannot absorb following digits or change a conversion boundary.
+        lowered[0].data = AstExprData::AtString(Self::format_literal_spelling(&format));
+        lowered.extend_from_slice(&args[index..]);
+        let mut inner = call.clone();
+        if let AstExprData::FuncCall { args, .. } = &mut inner.data {
+            *args = lowered;
+        }
+        if declarations.is_empty() {
+            *call = inner;
+        } else {
+            // clang/lib/CodeGen/CGExprAgg.cpp (AggExprEmitter::VisitStmtExpr) uses the compound statement's scope for aggregate temporaries.
+            declarations.push(AstStmt {
+                kind: AstStmtKind::Expr,
+                line: call.line,
+                col: call.col,
+                end_line: call.end_line,
+                end_col: call.end_col,
+                data: AstStmtData::Expr(inner),
+            });
+            call.kind = AstExprKind::StmtExpr;
+            call.data = AstExprData::StmtExpr(declarations);
+        }
+    }
+
+    fn capture_printf_arg(arg: &AstExpr, declarations: &mut Vec<AstStmt>) -> Option<AstExpr> {
+        let name = format!("__tuzo_printf_value_{}", declarations.len());
+        let ty = Self::decay_autotype(arg.expr_type.as_deref()?.clone());
+        let (line, col) = (arg.line, arg.col);
+        declarations.push(AstStmt {
+            kind: AstStmtKind::Decl,
+            line,
+            col,
+            end_line: 0,
+            end_col: 0,
+            data: AstStmtData::Decl(AstDecl {
+                kind: AstDeclKind::Variable,
+                name: Some(name.clone()),
+                line,
+                col,
+                end_line: 0,
+                end_col: 0,
+                attributes: Vec::new(),
+                std_attributes: Vec::new(),
+                data: AstDeclData::Variable {
+                    name_span: None,
+                    var_type: Some(Box::new(ty.clone())),
+                    init: Some(Box::new(arg.clone())),
+                    is_static: false,
+                    is_extern: false,
+                    is_const: false,
+                    is_constexpr: false,
+                    is_block_qual: false,
+                    is_weak: false,
+                    next: None,
+                },
+            }),
+        });
+        Some(AstExpr {
+            kind: AstExprKind::VarRef,
+            expr_type: Some(Box::new(ty)),
+            data: AstExprData::VarRef { sym: None, name },
+            ..arg.clone()
+        })
+    }
+
+    fn expand_printf_record(
+        &self,
+        base: AstExpr,
+        ty: &AstType,
+        names: bool,
+        format: &mut String,
+        args: &mut Vec<AstExpr>,
+        depth: usize,
+    ) -> bool {
+        if ty.tag == TagKind::Union || depth >= 64 {
+            return false;
+        }
+        let fields = self.aggregate_fields(ty).or_else(|| {
+            let tag = self.value_method_receiver_tag(ty)?;
+            self.aggregate_field_scopes.iter().rev().find_map(|scope| {
+                scope
+                    .get(&(false, tag.clone()))
+                    .map(|fields| fields.as_slice().into())
+            })
+        });
+        let Some(fields) = fields.filter(|fields| !fields.is_empty()) else {
+            return false;
+        };
+        format.push('{');
+        for (index, (name, ty)) in fields.iter().enumerate() {
+            if name.is_empty() || ty.is_array {
+                return false;
+            }
+            if index != 0 {
+                format.push(' ');
+            }
+            if names {
+                format.extend(name.bytes().map(char::from));
+                format.push(':');
+            }
+            let member = AstExpr {
+                kind: AstExprKind::PropRef,
+                expr_type: Some(Box::new(ty.clone())),
+                data: AstExprData::PropRef {
+                    prop: None,
+                    cls: None,
+                    obj: Box::new(base.clone()),
+                    name: name.clone(),
+                    is_arrow: false,
+                },
+                ..base.clone()
+            };
+            if ty.auto_output_conv().is_some() {
+                format.push_str("%?");
+                args.push(member);
+            } else if !self.expand_printf_record(member, ty, names, format, args, depth + 1) {
+                return false;
+            }
+        }
+        format.push('}');
+        true
     }
 
     fn check_auto_input_arg(&mut self, a: &AstExpr, name: &str, n: usize) {
@@ -6173,6 +6625,8 @@ impl Checker {
             return Some(new_ty);
         }
         self.maybe_rewrite_struct_eq(e);
+        self.lower_println(e);
+        self.lower_printf_values(e);
         result
     }
 
@@ -7017,6 +7471,11 @@ impl Checker {
                             return Some(vtype.clone());
                         }
                     }
+                }
+                if name == "NPPrintln" {
+                    self.check_error_over(e.line, e.col, e.end_line, e.end_col,
+                        "NPPrintln must be called directly with a checked format; use NPPrintf as a function value");
+                    return None;
                 }
                 if name.starts_with("__") {
                     return Some(AstType::new(TypePrim::Int));
@@ -7916,8 +8375,8 @@ impl Checker {
                 }
                 // `%?` needs the argument types, so this runs after the loop
                 // above stamped them.
-                let tuzo_io = matches!(name.as_str(), "NPPrint" | "NPPrintln" | "NPInput");
-                if tuzo_io {
+                let tuzo_io = matches!(name.as_str(), "NPPrintf" | "NPPrintln" | "NPScanf");
+                if matches!(name.as_str(), "NPPrintf" | "NPScanf") {
                     self.check_tuzo_io_call(name, args, e.line, e.col);
                 }
                 // `_Block_copy`/`_Block_release` take a block and nothing else,

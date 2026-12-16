@@ -50,7 +50,7 @@ return __tuzo_arc_ret_N;                                 /* 或 @throw __tuzo_ar
 | 16 | `@finally` 内**再次 throw** | 向**外**传播，不重入本层 catch |
 | 17 | `@finally` 内 `return` | 覆盖 try 的返回值；finally 先跑，局部释放一次 |
 
-（编号 12 未使用；`^int(void)` 的 parser 回归在 `tests/block_void_params_test.tuzo`。）
+（编号 12 未使用；`^int(void)` 的 parser 回归在 `tests/standalone/block_void_params_test.tuzo`。）
 
 组合：`{default, -eh checked, -eh legacy} × {ARC, MRC}`。
 

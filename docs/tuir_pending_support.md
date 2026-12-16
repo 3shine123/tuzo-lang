@@ -4,7 +4,7 @@
 
 ## legacy 生成 C 重编译（Darwin arm64）
 
-以 `tests/snake_game.tuzo` 经 `tuzoc -rewrite-tuzo` 生成的 C 为复现输入，再用默认 TUIR → LLVM 编译。历史 `tests/snake_game.c` 的 KVC wrapper 使用了未声明的 `id`。当前生成器使用运行时 ABI 类型 `tuzo_id_t` 和 `tuzo_SEL`，纯 C 仍可自行声明 `id` 和 `SEL`。
+以 `tests/standalone/snake_game.tuzo` 经 `tuzoc -rewrite-tuzo` 生成的 C 为复现输入，再用默认 TUIR → LLVM 编译。历史 `tests/reference_outputs/snake_game.c` 的 KVC wrapper 使用了未声明的 `id`。当前生成器使用运行时 ABI 类型 `tuzo_id_t` 和 `tuzo_SEL`，纯 C 仍可自行声明 `id` 和 `SEL`。
 
 - [x] 外部 C 函数的 `_Bool` 参数和返回值，Darwin ABI 使用 `zeroext i1`。
 - [x] 保留字段及间接调用的返回类型、支持静态回调表和显式函数指针转换。
@@ -12,7 +12,7 @@
 - [x] 新生成的 Snake C 通过 TUIR → LLVM 在 `-O0` 和 `-O2` 下编译运行。独立 `.c` 没有原 Tuzo 的 Foundation 导入信息，需显式链接静态库：
 
   ```sh
-  target/debug/tuzoc -rewrite-tuzo tests/snake_game.tuzo -o /tmp/snake-regenerated.c
+  target/debug/tuzoc -rewrite-tuzo tests/standalone/snake_game.tuzo -o /tmp/snake-regenerated.c
   target/debug/tuzoc -O2 /tmp/snake-regenerated.c -ltuzofoundation -o /tmp/snake-regenerated
   printf q | /tmp/snake-regenerated
   ```

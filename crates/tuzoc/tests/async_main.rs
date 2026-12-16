@@ -83,6 +83,41 @@ async int main(void) { int v = await middle(); return v + 1; }
 }
 
 #[test]
+fn async_method_and_main_await_inside_autorelease_pools() {
+    let dir = temp_dir();
+    let source = r#"
+#import <Foundation/NPObject.tuzo>
+
+async int leaf(int value) { return value; }
+
+@interface Worker : NPObject
+- (async int)compute:(int)value;
+- (int)offset;
+@end
+
+@implementation Worker
+- (int)offset { return 3; }
+- (async int)compute:(int)value {
+    @autoreleasepool {
+        int result = await leaf(value);
+        return result + [self offset];
+    }
+}
+@end
+
+async int main(void) {
+    @autoreleasepool {
+        Worker worker = [[Worker alloc] init];
+        return await [worker compute:39];
+    }
+}
+"#;
+    for level in ["-O0", "-O2"] {
+        assert_eq!(build_and_run(&dir, source, &[], level), 42, "{level}");
+    }
+}
+
+#[test]
 fn async_method_resolves_value_receivers_across_await() {
     let dir = temp_dir();
     let source = r#"
@@ -91,11 +126,11 @@ fn async_method_resolves_value_receivers_across_await() {
 struct Stats { int units; };
 struct Load { struct Stats stats; };
 
-@interface Stats
+@interface struct Stats
 - (void)addUnits:(int)units;
 - (int)total const;
 @end
-@implementation Stats
+@implementation struct Stats
 - (void)addUnits:(int)units { self->units += units; }
 - (int)total const { return self->units; }
 @end
@@ -138,7 +173,7 @@ fn legacy_async_free_function_resolves_namespaced_value_receivers() {
 
 @namespace Stress
 struct Counter { int count; };
-@implementation Counter
+@implementation struct Counter
 + (Counter)empty { return (Counter){0}; }
 - (void)add:(int)value { self->count += value; }
 - (int)take { return self->count--; }

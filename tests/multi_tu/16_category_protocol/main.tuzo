@@ -5,7 +5,11 @@ int main(void) {
     Widget w = [[Widget alloc] init];
     id obj = w;
     int ok = [obj conformsToProtocol:@protocol(Tagged)];
+    int inherited = [obj conformsToProtocol:@protocol(BaseTag)];
+    int unrelated = [obj conformsToProtocol:@protocol(UnrelatedTag)];
+    id absent = nil;
+    int nil_result = [absent conformsToProtocol:@protocol(Tagged)];
     printf("conforms=%d tag=%d\n", ok, [w tag]);
     tuzo_release(w);
-    return ok == 1 ? 0 : 1;
+    return ok == 1 && inherited == 1 && !unrelated && !nil_result ? 0 : 1;
 }

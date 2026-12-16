@@ -64,6 +64,22 @@
         - (void)setReadOnly:(int)readonly;
     @end
 
+    @interface Combobox : Control
+        + (Combobox)combobox;
+        - (void)append:(const char *)item;
+        - (int)selected;
+        - (void)setSelected:(int)index;
+        - (void)onSelected:(void (^)(void))handler;
+    @end
+
+    @interface RadioButtons : Control
+        + (RadioButtons)radioButtons;
+        - (void)append:(const char *)item;
+        - (int)selected;
+        - (void)setSelected:(int)index;
+        - (void)onSelected:(void (^)(void))handler;
+    @end
+
     @interface MultilineEntry : Control
         + (MultilineEntry)multilineEntry;
         + (MultilineEntry)nonWrappingMultilineEntry;

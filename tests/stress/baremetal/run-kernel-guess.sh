@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export LC_ALL=C
+
+check=false
+case ${1:-} in
+    '') ;;
+    --check) check=true ;;
+    *) printf 'Usage: %s [--check]\n' "$0" >&2; exit 2 ;;
+esac
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
@@ -25,7 +33,7 @@ if [[ ! -x $tuzoc ]]; then
     (cd "$root" && cargo build -p tuzoc)
 fi
 build=$(mktemp -d "${TMPDIR:-/tmp}/tuzo-kernel-guess.XXXXXX")
-trap 'rm -f -- "$build/boot.S" "$build/kernel.ld" "$build/guess.c" "$build/boot.o" "$build/guess.o" "$build/runtime.o" "$build/kernel.elf"; rmdir -- "$build"' EXIT
+trap 'rm -rf -- "$build"' EXIT
 
 cat > "$build/boot.S" <<'ASM'
 .section .text.boot,"ax"
@@ -96,11 +104,41 @@ SECTIONS {
 }
 LD
 
-"$tuzoc" -rewrite-tuzo -ffreestanding "$here/kernel_guess.tuzo" -o "$build/guess.c"
 flags=(--target=aarch64-none-elf -D__TUZO_FREESTANDING -ffreestanding -mstrict-align -mgeneral-regs-only -std=c23 -O2 -I "$root/include")
+if [[ $check == true ]]; then
+    llvm_error="$build/llvm.err"
+    # Isolate target validation from the interactive fixture's legacy features.
+    printf 'int main(void) { return 0; }\n' > "$build/target_probe.tuzo"
+    if "$tuzoc" -tuir-backend llvm -target aarch64-none-elf -ffreestanding -c \
+        "$build/target_probe.tuzo" -o "$build/target_probe.o" 2>"$llvm_error"; then
+        printf 'Expected native LLVM to reject cross-target aarch64-none-elf, but it succeeded.\n' >&2
+        exit 1
+    fi
+    if [[ -e $build/target_probe.o ]] ||
+        ! grep -Fxq 'error: unsupported TUIR scalar target aarch64-none-elf' "$llvm_error"; then
+        cat "$llvm_error" >&2
+        exit 1
+    fi
+    printf 'PASS LLVM cross-target boundary: aarch64-none-elf is not the Darwin LP64 host target.\n'
+fi
+
+"$tuzoc" -rewrite-tuzo -ffreestanding "$here/kernel_guess.tuzo" -o "$build/guess.c"
 "$cc" --target=aarch64-none-elf -c "$build/boot.S" -o "$build/boot.o"
 "$cc" "${flags[@]}" -include tuzo/runtime.h -c "$build/guess.c" -o "$build/guess.o"
 "$cc" "${flags[@]}" -c "$root/include/tuzo/runtime_freestanding.c" -o "$build/runtime.o"
 "$ld" -T "$build/kernel.ld" "$build/boot.o" "$build/guess.o" "$build/runtime.o" -o "$build/kernel.elf"
-"$qemu" -M virt -cpu cortex-a57 -display none -monitor none -serial stdio \
-    -semihosting-config enable=on,target=native -kernel "$build/kernel.elf"
+qemu_args=(-M virt -cpu cortex-a57 -display none -monitor none -serial stdio
+    -semihosting-config enable=on,target=native -kernel "$build/kernel.elf")
+if [[ $check == false ]]; then
+    "$qemu" "${qemu_args[@]}"
+else
+    printf 'x\nq\n' > "$build/input"
+    # Bound the check even if a broken kernel stops consuming UART input.
+    perl -e 'alarm 30; exec @ARGV or die $!' "$qemu" "${qemu_args[@]}" < "$build/input" > "$build/output"
+    tr -d '\r' < "$build/output" | tee "$build/transcript"
+    grep -Fxq 'Tuzo ARM64 kernel: boot OK' "$build/transcript"
+    grep -Fxq 'Value and reference queue self-tests passed.' "$build/transcript"
+    grep -Fxq 'Enter a number from 1 to 100, or q.' "$build/transcript"
+    grep -Fxq 'Bye!' "$build/transcript"
+    printf 'PASS legacy AArch64 ELF kernel under QEMU\n'
+fi

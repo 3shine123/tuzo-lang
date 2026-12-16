@@ -5,7 +5,10 @@ set -u
 cd "$(dirname "$0")"
 ROOT="$(cd ../.. && pwd)"
 TUZOC="${TUZOC:-$ROOT/target/debug/tuzoc}"
-EH_FLAG="${EH_FLAG:--eh checked}"
+case "${EH_FLAG:--eh checked}" in
+    '-eh checked') ;;
+    *) echo 'error: LLVM differential tests require checked EH' >&2; exit 2 ;;
+esac
 OBJCC="${OBJCC:-clang}"
 WORK="${TMPDIR:-/tmp}/tuzo_eh_diff"
 mkdir -p "$WORK"
@@ -36,7 +39,7 @@ for np in *.tuzo; do
     "$bin" 2>"$WORK/$stem.objc.out"; objc_rc=$?
 
     tuzo_bin="$WORK/$stem.tuzo"
-    if ! "$TUZOC" -pipeline legacy "$np" $EH_FLAG -o "$tuzo_bin" >"$WORK/$stem.tuzo.cc" 2>&1; then
+    if ! "$TUZOC" -tuir-backend llvm -eh checked "$np" -o "$tuzo_bin" >"$WORK/$stem.tuzo.cc" 2>&1; then
         echo "FAIL   $stem (Tuzo build failed)"
         cat "$WORK/$stem.tuzo.cc"
         FAIL=$((FAIL+1)); FAILED_CASES="$FAILED_CASES $stem"

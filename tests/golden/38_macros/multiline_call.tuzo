@@ -25,7 +25,6 @@
 @end
 
 int main() {
-    tuzo_meta_init();
     Widget w = [[Widget alloc] init];
 
     // Arguments spread over three lines.

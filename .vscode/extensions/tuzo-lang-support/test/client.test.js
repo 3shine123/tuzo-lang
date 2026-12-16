@@ -165,7 +165,7 @@ async function main() {
     client.closeDocument(matrixUri);
     console.log('ok  inlayHints → multidimensional initializer advances to the next row');
 
-    const literal = '@"\u8f93\u5165 %?"';
+    const literal = '@"\u8f93\u5165 {}"';
     const call = `    NPPrintln(${literal}, 42);`;
     const formatProgram = `int main(void) {\n${call}\n    return 0;\n}\n`;
     const formatUri = pathToFileURL(path.join(dir, 'format.tuzo')).toString();
@@ -173,15 +173,20 @@ async function main() {
     await feed.waitFor(formatUri, (diagnostics) => diagnostics.length === 0);
     const formatStart = call.indexOf(literal);
     const formatHover = await client.hover(formatUri, { line: 1, character: formatStart + 3 });
-    assert.match(formatHover?.contents?.value, /Type: NPString \*/);
+    assert.match(formatHover?.contents?.value, /Type: NPString\n/);
     assert.match(formatHover.contents.value, /Literal content: 9 bytes/);
     assert.match(formatHover.contents.value, /static C format string/);
     assert.deepStrictEqual(formatHover.range, {
       start: { line: 1, character: formatStart },
       end: { line: 1, character: formatStart + literal.length },
     });
-    client.closeDocument(formatUri);
     console.log('ok  hover → NPString literal and static format path');
+    client.changeDocument(formatUri, [{ text: formatProgram.replace(literal, '@"value=%d"') }]);
+    await feed.waitFor(formatUri, (diagnostics) => diagnostics.some(
+      (diagnostic) => diagnostic.severity === 1 && /unused arguments/.test(diagnostic.message),
+    ));
+    client.closeDocument(formatUri);
+    console.log('ok  didChange → obsolete NPPrintln format rejected');
 
     // semanticTokens → the compiler's coloring: `main` classifies as a
     // function (type 4 in the legend), keywords stay grammar-colored.

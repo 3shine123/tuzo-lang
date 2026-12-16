@@ -1,14 +1,14 @@
 /*
  * Probe: is the raw-tier gap a LANGUAGE cost or a TRANSLATION-UNIT cost?
  *
- * Same maze, same noise, same raw BFS as tests/tuzo_foundation_bfs_benchmark.tuzo
+ * Same maze, same noise, same raw BFS as tests/benchmarks/tuzo_foundation_bfs_benchmark.tuzo
  * — but WITHOUT `#import <Foundation/Foundation.htu>`, so the generated
  * translation unit holds only this program instead of this program plus the
  * declarations of all 51 Foundation classes.
  *
  *   tuzoc probes/bfs_pure_c/bfs_pure_c.tuzo -o /tmp/bfs_pure_c -O2
  *
- * If this lands near the C++ baseline (tests/tuzo_foundation_bfs_benchmark.cpp)
+ * If this lands near the C++ baseline (tests/benchmarks/tuzo_foundation_bfs_benchmark.cpp)
  * while the Foundation-importing build stays ~1.6x slower, the gap is the
  * client TU's size, not the language.
  */

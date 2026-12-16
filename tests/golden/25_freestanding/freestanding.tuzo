@@ -58,8 +58,6 @@ extern BareMetal::NPIoError create_error(int code);
 @endns
 
 int main() {
-    tuzo_meta_init();
-
     kputs("=== freestanding golden test ===\n");
 
     // ── 1. @namespace + @interface (implicit root) ──

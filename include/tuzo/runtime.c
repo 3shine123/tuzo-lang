@@ -566,7 +566,19 @@ void tuzo_release(NPObject *obj) {
         // Call dealloc so ivar cleanup runs. dealloc's `[super dealloc]` calls
         // the parent's dealloc directly (not tuzo_release), so no double-free.
         if (obj->isa && obj->isa->dealloc) {
+            int pending = __tuzo_eh_flag;
+            tuzo_id_t exception = pending ? __tuzo_eh_val : NULL;
+            // The callback must run outside the caller's checked unwind.
+            if (pending) {
+                __tuzo_eh_flag = 0;
+                __tuzo_eh_val = NULL;
+            }
             obj->isa->dealloc(obj, (tuzo_SEL){ .name = "dealloc", .hash = 0xD9929EB3 });
+            if (pending) {
+                if (__tuzo_eh_flag) tuzo_eh_uncaught();
+                __tuzo_eh_val = exception;
+                __tuzo_eh_flag = pending;
+            }
         }
         free(obj);
     }
@@ -1221,7 +1233,7 @@ void __NPLogv(NPString *format, va_list args) {
 
 // ─── Standard I/O ───────────────────────────────────────────────────────────
 
-// C23 `%b`/`%B` for NPPrint/NPPrintln. libc support is still uneven (glibc
+// C23 `%b`/`%B` for NPPrintf/NPPrintln. libc support is still uneven (glibc
 // 2.35+ has it; macOS libc prints a literal "b"), so codegen lowers those
 // conversions to `%s` plus a call here. All padding is done in this helper:
 // flags are 1 = `#`, 2 = `-`, 4 = `0`; precision < 0 means "omitted".
@@ -1295,7 +1307,7 @@ static const char *np_stdio_format(NPString *format) {
     return format ? ((struct __tuzo_npstring_layout *)format)->_cstr : NULL;
 }
 
-void NPPrint(NPString *format, ...) {
+void NPPrintf(NPString *format, ...) {
     const char *bytes = np_stdio_format(format);
     va_list args;
     va_start(args, format);
@@ -1312,7 +1324,7 @@ void NPPrintln(NPString *format, ...) {
     fputc('\n', stdout);
 }
 
-int NPInput(NPString *format, ...) {
+int NPScanf(NPString *format, ...) {
     const char *bytes = np_stdio_format(format);
     if (!bytes) return EOF;
     va_list args;
@@ -1322,7 +1334,7 @@ int NPInput(NPString *format, ...) {
     return assigned;
 }
 
-void __tuzo_NPPrintBytes(const char *format, ...) {
+void __tuzo_NPPrintfBytes(const char *format, ...) {
     va_list args;
     va_start(args, format);
     vfprintf(stdout, format, args);
@@ -1337,7 +1349,7 @@ void __tuzo_NPPrintlnBytes(const char *format, ...) {
     fputc('\n', stdout);
 }
 
-int __tuzo_NPInputBytes(const char *format, ...) {
+int __tuzo_NPScanfBytes(const char *format, ...) {
     va_list args;
     va_start(args, format);
     int assigned = vfscanf(stdin, format, args);

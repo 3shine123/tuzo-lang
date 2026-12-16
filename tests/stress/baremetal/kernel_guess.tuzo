@@ -24,19 +24,19 @@ static void say(const char *text) {
 }
 
 @namespace Game
-struct Round {
-    unsigned target;
-};
+    struct Round {
+        unsigned target;
+    };
 
-@implementation Round
-+ (Round)start:(unsigned)seed {
-    return (Round){ .target = 1u + seed % 100u };
-}
-- (int)compare:(unsigned)guess const {
-    if (guess < self-> target) return -1;
-    return guess == self->target ? 0 : 1;
-}
-@end
+    @implementation struct Round
+    + (Round)start:(unsigned)seed {
+        return (Round){ .target = 1u + seed % 100u };
+    }
+    - (int)compare:(unsigned)guess const {
+        if (guess < self-> target) return -1;
+        return guess == self->target ? 0 : 1;
+    }
+    @end
 @endns
 
 static int read_guess(void) {

@@ -4808,7 +4808,7 @@ impl BodyWalk<'_> {
                 }
                 if let Some(range) = self.expr_range(expr) {
                     let static_c_format = if callee.is_none()
-                        && matches!(name.as_str(), "NPPrint" | "NPPrintln" | "NPInput")
+                        && matches!(name.as_str(), "NPPrintf" | "__tuzo_println_format" | "NPScanf")
                     {
                         args.first().and_then(|mut literal| {
                             while let AstExprData::Paren(inner) = &literal.data {
@@ -4824,7 +4824,7 @@ impl BodyWalk<'_> {
                     };
                     self.calls.push(CallSite {
                         call: range,
-                        name: name.clone(),
+                        name: if name == "__tuzo_println_format" { "NPPrintln".into() } else { name.clone() },
                         args: args.iter().filter_map(|arg| self.expr_range(arg)).collect(),
                         static_c_format,
                     });

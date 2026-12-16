@@ -8,9 +8,9 @@ int main(void) {
     int i, j;
     for (i in 0..<6) {
         for (j in 0...i) {
-            NPPrint(@"%3?", a[i]);
+            NPPrintf(@"%3?", a[i]);
         }
-        NPPrint(@"\n");
+        NPPrintf(@"\n");
     }
     return 0;
 }

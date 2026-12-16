@@ -163,7 +163,6 @@ static int local_catch_token(int n, DebugToken t) {
 }
 
 int main() {
-    tuzo_meta_init();
 
     kputs("========== BARE-METAL STRESS TEST ==========\n");
     int passed = 0;

@@ -1,18 +1,13 @@
 // caller.c — plain C host for three-way interop:
-//   C (this file) → Tuzo (lib.c, via bridge header lib.h) → asm (asm_lib.s)
-//   and Tuzo → C (helper.c) / Tuzo → asm directly.
-// Build: see build.sh. main() must call tuzo_metaInit() first.
+//   C calls native Tuzo methods through lib.h, and Tuzo calls C and ARM64 assembly.
+// Native class metadata is initialized statically.
 #include <stdio.h>
 #include "lib.h"
 
-// Free functions and class metadata are not bridged — declare manually;
-// method wrappers use the full segmented symbol plus `_bridge`.
+// The bridge header declares method wrappers and class metadata.
 extern int tuzo_add(int a, int b);
-extern NPClass TUZO_CLASS_$_Calc;
-extern NPClass TUZO_CLASS_$_DerivedCalc;
 
 int main(void) {
-    tuzo_metaInit();   // required before any class use
 
     // ── 1. C → Tuzo free function (which links ARM64 asm) ──
     printf("[X1] tuzo_add(20,22) = %d (expect 42)\n", tuzo_add(20, 22));

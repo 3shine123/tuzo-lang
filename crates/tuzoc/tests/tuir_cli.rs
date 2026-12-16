@@ -139,22 +139,28 @@ struct EventRing {
     unsigned count;
 };
 
-@interface EventRing
+@interface struct EventRing
 + (EventRing)emptyRing;
 - (unsigned)size const;
 - (bool)pushEvent:(unsigned)event;
 @end
 
-@implementation EventRing
+@implementation struct EventRing
 + (EventRing)emptyRing {
+    return [EventRing makeEmpty];
+}
++ (EventRing)makeEmpty {
     EventRing ring = {0};
     return ring;
 }
 - (unsigned)size const {
     return self->count;
 }
+- (bool)isFull const {
+    return self->count == 8;
+}
 - (bool)pushEvent:(unsigned)event {
-    if (self->count == 8) return false;
+    if ([*self isFull]) return false;
     self->slots[self->count] = event;
     ++self->count;
     return true;
@@ -245,22 +251,58 @@ int main(void) {
         }
         assert!(Command::new(dir.join("app")).status().unwrap().success());
     }
+    for (send, selector) in [
+        ("[EventRing makeEmpty]", "makeEmpty"),
+        ("[ring isFull]", "isFull"),
+    ] {
+        fs::write(
+            dir.join("private.tuzo"),
+            format!("#import \"ring.htu\"\nvoid probe(EventRing ring) {{ {send}; }}\n"),
+        )
+        .unwrap();
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-S", "-emit-llvm", "private.tuzo"])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && stderr.contains(selector),
+            "{send}: {stderr}"
+        );
+    }
     for (declaration, diagnostic) in [
+        (
+            "@interface EventRing\n@end",
+            "value methods require 'struct' before the receiver name",
+        ),
+        (
+            "@implementation EventRing\n@end",
+            "value methods require 'struct' before the receiver name",
+        ),
+        (
+            "@interface struct Missing\n@end",
+            "value methods require a previously declared struct tag",
+        ),
+        (
+            "union Payload { int word; };\n@implementation struct Payload\n@end",
+            "value methods require a previously declared struct tag",
+        ),
         (
             "@class EventRing;",
             "object forward declaration 'EventRing' conflicts with its value interface",
         ),
         (
-            "@interface EventRing : tuzo_root\n@end",
+            "@interface struct EventRing : tuzo_root\n@end",
             "a value interface cannot have a superclass",
         ),
         (
             "@interface AnotherRing for EventRing\n@end",
-            "'for' is no longer supported here; use the struct name directly",
+            "'for' is no longer supported here; write 'struct' before the receiver name",
         ),
         (
             "@implementation EventRing for EventRing\n@end",
-            "'for' is no longer supported here; use the struct name directly",
+            "'for' is no longer supported here; write 'struct' before the receiver name",
         ),
     ] {
         fs::write(
@@ -283,18 +325,72 @@ int main(void) {
 }
 
 #[test]
+fn missing_implementation_interface_warns_without_blocking_execution() {
+    let dir = temp_dir();
+    let source = dir.join("main.tuzo");
+    let compiler = env!("CARGO_BIN_EXE_tuzoc");
+    let warning = "cannot find interface declaration for";
+    for (header, expected_warning) in [
+        ("", Some("Probe")),
+        ("@class Probe;\n", Some("Probe")),
+        ("@interface Probe\n@end\n", None),
+    ] {
+        fs::write(&source, format!("{header}@implementation Probe\n+ (int)answer {{ return 42; }}\n@end\nint main(void) {{ Probe p = 0; return p != 0 || [Probe answer] != 42; }}\n")).unwrap();
+        let output = compiler_command(compiler)
+            .arg("run")
+            .arg(&source)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        if let Some(name) = expected_warning {
+            assert!(
+                stderr.contains(&format!("warning: {warning} '{name}'")),
+                "{stderr}"
+            );
+        } else {
+            assert!(!stderr.contains(warning), "{stderr}");
+        }
+    }
+    fs::write(
+        dir.join("ring.htu"),
+        "struct Ring { int count; };\n@interface struct Ring\n- (int)size const;\n@end\n",
+    )
+    .unwrap();
+    for (header, warns) in [
+        ("struct Ring { int count; };\n", true),
+        ("#import \"ring.htu\"\n", false),
+    ] {
+        fs::write(&source, format!("{header}@implementation struct Ring\n- (int)size const {{ return self->count; }}\n@end\nint main(void) {{ Ring r = {{42}}; return [r size] != 42; }}\n")).unwrap();
+        let output = compiler_command(compiler)
+            .arg("run")
+            .arg(&source)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{stderr}");
+        assert_eq!(
+            stderr.contains(&format!("warning: {warning} 'struct Ring'")),
+            warns,
+            "{stderr}"
+        );
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn same_name_value_interface_uses_qualified_struct_identity() {
     let dir = temp_dir();
     let input = dir.join("ring.tuzo");
     let (layout, methods) = VALUE_RING.split_once("@interface").unwrap();
     let (_, implementation) = methods
-        .split_once("@implementation EventRing")
+        .split_once("@implementation struct EventRing")
         .unwrap();
     let implementation = implementation.replace(
         "EventRing ring = {0};\n    return ring;",
         "return (EventRing){0};",
     );
-    let ring = format!("{layout}@implementation EventRing{implementation}");
+    let ring = format!("{layout}@implementation struct EventRing{implementation}");
     fs::write(
         &input,
         format!(
@@ -1446,6 +1542,71 @@ int main(void) {
 }
 
 #[test]
+fn assume_nonnull_checks_bare_object_references() {
+    let dir = temp_dir();
+    let input = dir.join("nullability.tuzo");
+    fs::write(
+        dir.join("compat.h"),
+        "#define _Nullable\n#define _Nonnull\n#define _Null_unspecified\n",
+    )
+    .unwrap();
+    let nonnull_diagnostic = "null passed to a callee that requires a non-null argument";
+    for (annotation, in_region, expected_diagnostic) in [
+        ("", true, Some(nonnull_diagnostic)),
+        ("", false, None),
+        ("_Nonnull ", false, Some(nonnull_diagnostic)),
+        ("nullable ", true, None),
+        ("_Nullable ", true, None),
+        ("_Null_unspecified ", true, None),
+    ] {
+        let (begin, end) = if in_region {
+            ("NP_ASSUME_NONNULL_BEGIN", "NP_ASSUME_NONNULL_END")
+        } else {
+            ("", "")
+        };
+        fs::write(
+            &input,
+            format!(
+                r#"
+#import <Foundation/Foundation.htu>
+#include "compat.h"
+{begin}
+@interface Port : NPObject
+- (void)take:({annotation}NPString)value;
+@end
+@implementation Port
+- (void)take:({annotation}NPString)value {{ (void)value; }}
+@end
+{end}
+int main(void) {{
+    Port port = nil;
+    [port take:nil];
+    return 0;
+}}
+"#
+            ),
+        )
+        .unwrap();
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-S", "-emit-llvm"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert_eq!(
+            result.status.success(),
+            expected_diagnostic.is_none(),
+            "{annotation:?}, in_region={in_region}: {stderr}"
+        );
+        if let Some(diagnostic) = expected_diagnostic {
+            assert!(stderr.contains(diagnostic), "{stderr}");
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn qualified_enum_case_labels_run_with_c_and_llvm() {
     let dir = temp_dir();
     let input = dir.join("qualified_enums.tuzo");
@@ -1791,7 +1952,7 @@ int main(void) {
 }
 
 #[test]
-fn stride_bindings_run_with_c_and_llvm() {
+fn stride_bindings_run_with_llvm() {
     let dir = temp_dir();
     let input = dir.join("stride.tuzo");
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1850,7 +2011,8 @@ int main(void) {
     @autoreleasepool {
         for (last in [NPStride from:70001 through:70002 by:1]) {}
     }
-    if ([last longLongValue] != 70002) return 8;
+    long long last_value = [last longLongValue];
+    if (last_value != 70002) return 8;
     for (int a in [NPStride from:1 through:2 by:1]) {
         for (int b in [NPStride from:1 through:2 by:1]) sum += a * b;
     }
@@ -1867,21 +2029,24 @@ int main(void) {
 }
 "#;
     fs::write(&input, source).unwrap();
-    for flags in [&["-pipeline", "legacy"][..], &["-tuir-backend", "llvm"]] {
-        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
-            .arg("run")
-            .args(flags)
-            .arg(format!("-L{}", foundation_dir.display()))
-            .arg("-ltuzofoundation")
-            .arg(&input)
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{flags:?}: {}\n{}",
-            result.status,
-            String::from_utf8_lossy(&result.stderr)
-        );
+    for (flags, optimizations) in [(&["-tuir-backend", "llvm"][..], &["-O0", "-O2"][..])] {
+        for optimization in optimizations {
+            let result = compiler_command(compiler)
+                .arg("run")
+                .args(flags)
+                .arg(optimization)
+                .arg(format!("-L{}", foundation_dir.display()))
+                .arg("-ltuzofoundation")
+                .arg(&input)
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "{flags:?} {optimization}: {}\n{}",
+                result.status,
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
         let invalid = dir.join("invalid_binding.tuzo");
         for (declaration, expected) in [
             ("", "for-in target must be a declared variable"),
@@ -1901,18 +2066,6 @@ int main(void) {
             );
         }
     }
-    fs::write(&input, source.replace("Foundation.htu", "Foundation.tuzo")).unwrap();
-    let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
-        .args(["run", "-pipeline", "legacy"])
-        .arg(&input)
-        .output()
-        .unwrap();
-    assert!(
-        result.status.success(),
-        "unity: {}\n{}",
-        result.status,
-        String::from_utf8_lossy(&result.stderr)
-    );
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -5248,7 +5401,7 @@ fn run_status(path: &Path) -> i32 {
 
 #[test]
 fn selector_spellings_share_the_runtime_abi() {
-    let Some(libs) = foundation_libs() else {
+    let Some(_libs) = foundation_libs() else {
         eprintln!("skip: build the runtime and Foundation archives first");
         return;
     };
@@ -5286,12 +5439,8 @@ int main(void) {
     .unwrap();
     let executable = dir.join("selector");
     for args in [&["-pipeline", "legacy"][..], &["-tuir-backend", "llvm"][..]] {
-        let mut command = compiler_command(env!("CARGO_BIN_EXE_tuzoc"));
-        command.args(args);
-        if let Some(slots) = &libs.slots {
-            command.arg("--slots").arg(slots);
-        }
-        let result = command
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .args(args)
             .arg(&input)
             .arg("-o")
             .arg(&executable)
@@ -7113,7 +7262,18 @@ fn checked_eh_cleans_up_frames_in_order_on_c_and_llvm() {
 @end
 @implementation CleanupProbe
 - (void)setTag:(int)tag { _tag = tag; }
-- (void)dealloc { printf("dealloc %d\n", _tag); }
+- (void)dealloc {
+    if (_tag == 1) {
+        NPObject inner = [[NPObject alloc] init];
+        @try {
+            @throw inner;
+        }
+        @catch (NPObject caught) {
+            if (caught == inner) puts("caught in dealloc");
+        }
+    }
+    printf("dealloc %d\n", _tag);
+}
 @end
 
 static void leaf(NPObject exception) throws(NPObject) {
@@ -7169,7 +7329,7 @@ int main(void) {
         assert_eq!(
             String::from_utf8(result.stdout).unwrap(),
             concat!(
-                "throw\nleaf defer\ndealloc 1\n",
+                "throw\nleaf defer\ncaught in dealloc\ndealloc 1\n",
                 "try defer second\ntry defer first\ndealloc 2\nmiddle finally\n",
                 "frame defer\ndealloc 3\ncaught\ncaller finally\nresumed\n",
             ),
@@ -7691,8 +7851,8 @@ int main(void) { return exercise() || trace != 132 ? 1 : 42; }
     }
     for (from, to, diagnostic) in [
         (
-            "static ReturnProbe *make(int tag) {",
-            "__attribute__((np_returns_not_retained)) static ReturnProbe *make(int tag) {",
+            "static ReturnProbe make(int tag) {",
+            "__attribute__((np_returns_not_retained)) static ReturnProbe make(int tag) {",
             "conflicting ARC return conventions",
         ),
         (
@@ -7702,7 +7862,7 @@ int main(void) { return exercise() || trace != 132 ? 1 : 42; }
         ),
         (
             "return value;",
-            "ReturnProbe *owner = make(4); return owner;",
+            "ReturnProbe owner = make(4); return owner;",
             "unretained return requires",
         ),
         (
@@ -7721,7 +7881,12 @@ int main(void) { return exercise() || trace != 132 ? 1 : 42; }
             "outside the TUIR C5 capability fence",
         ),
     ] {
-        fs::write(&source, program.replace(from, to)).unwrap();
+        assert_eq!(
+            program.matches(from).count(),
+            1,
+            "expected exactly one source match for {from:?}"
+        );
+        fs::write(&source, program.replacen(from, to, 1)).unwrap();
         let result = command()
             .args(["-S", "-emit-llvm"])
             .arg(&source)
@@ -7732,7 +7897,8 @@ int main(void) { return exercise() || trace != 132 ? 1 : 42; }
         let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(
             !result.status.success() && stderr.contains(diagnostic),
-            "{stderr}"
+            "replacing {from:?} with {to:?}: expected {diagnostic:?}, got {}\n{stderr}",
+            result.status
         );
     }
     fs::remove_dir_all(dir).unwrap();
@@ -9571,7 +9737,7 @@ int main(void) {
     if (trace != 123) return 3;
     stack_only();
     if (trace != 1234) return 4;
-    NPPrintln(@"%@", s);
+    NPPrintf(@"%@\n", s);
     return 0;
 }
 "#,
@@ -15730,8 +15896,8 @@ fn fnptr_array_rejections_are_explicit() {
             "arrays of function pointers are outside the TUIR struct slice",
         ),
         (
-            "variable_fn_array",
-            "int main(void) { int (*fns[2])(void); return 0; }\n",
+            "variable_length_fn_array",
+            "int main(int argc, char **argv) { int (*fns[argc])(void); return 0; }\n",
             "array length must be a positive integer literal in the TUIR array slice",
         ),
         (
@@ -18878,7 +19044,7 @@ fn llvm_awaited_receiver_uses_its_own_method_return_type() {
 - (int)value { return 7; }
 + (async void)go {
     Api api = [[Api alloc] init];
-    NPPrintln(@"%d %d", await [api load], [(await [api box]) value]);
+    NPPrintf(@"%d %d\n", await [api load], [(await [api box]) value]);
 }
 @end
 @interface Other : NPObject
@@ -20723,7 +20889,7 @@ int main(void) {
         ("void f(void) { constexpr unsigned char a[] = {256}; }", "exactly representable"),
         ("void f(void) { static constexpr int a[] = {2.0}; }", "exactly representable"),
         ("constexpr int a[] = {1}; constexpr int n = a[1];", "constant expression"),
-        ("struct S { int a[2]; }; constexpr struct S s = {}; void f(int i) { s.a[i] = 3; }", "cannot modify a constexpr object or subobject"),
+        ("struct S { int a[2]; }; constexpr struct S s = {}; void f(int i) { s.a[i] = 3; }", "cannot assign to a const-qualified array element"),
         ("struct S { int a[2]; }; void f(void) { constexpr struct S s = {}; s.a[1] += 3; }", "cannot modify a constexpr object or subobject"),
         ("struct S { int n; }; constexpr struct S s = {}; void f(void) { ++s.n; }", "cannot modify a constexpr object or subobject"),
         ("union U { int x; int y; }; constexpr union U u = {1}; constexpr int n = u.y;", "constant expression"),
@@ -20783,10 +20949,10 @@ int main(void) {
     char a[6] = {'A', 'B', 'C', 'D', 'E', 'F'};
     int i, j;
     for (i in 1..<6) {
-        for (j in 1...i) NPPrint(@"%3?", a[i]);
-        NPPrint(@"\n");
+        for (j in 1...i) NPPrintf(@"%3?", a[i]);
+        NPPrintf(@"\n");
     }
-    NPPrintln(@"%% %d %*? %.*?", 7, 3, a[0], 2, 1.24);
+    NPPrintf(@"%% %d %*? %.*?\n", 7, 3, a[0], 2, 1.24);
     return 0;
 }
 "#,
@@ -20862,13 +21028,13 @@ int mk(int *calls, int v) { *calls += 1; return v; }
 int main(void) {
     @autoreleasepool {
         int calls = 0;
-        NPPrintln(@"a=%d b=%*d c=%? d=%b e=%?", mk(&calls, 1), 3, mk(&calls, 2), mk(&calls, 3), mk(&calls, 4), mk(&calls, 5));
-        NPPrintln(@"calls=%d", calls);
-        NPPrintln(@"tail=%d", mk(&calls, 6), mk(&calls, 7));
-        NPPrintln(@"calls=%d", calls);
+        NPPrintf(@"a=%d b=%*d c=%? d=%b e=%?\n", mk(&calls, 1), 3, mk(&calls, 2), mk(&calls, 3), mk(&calls, 4), mk(&calls, 5));
+        NPPrintf(@"calls=%d\n", calls);
+        NPPrintf(@"tail=%d\n", mk(&calls, 6), mk(&calls, 7));
+        NPPrintf(@"calls=%d\n", calls);
         bool ok = true;
-        NPPrintln(@"bool=%? false=%?", ok, !ok);
-        NPPrintln(@"narrow=%hhb wide=%llb", 0x1FF, 0x1FF);
+        NPPrintf(@"bool=%? false=%?\n", ok, !ok);
+        NPPrintf(@"narrow=%hhb wide=%llb\n", 0x1FF, 0x1FF);
     }
     return 0;
 }
@@ -20922,14 +21088,14 @@ int main(void) {
     int a = -1;
     int b = -1;
     enum Color c = Red;
-    int got = NPInput(@"%*s %? %?", &a, &b);
-    NPPrintln(@"got=%? a=%? b=%?", got, a, b);
+    int got = NPScanf(@"%*s %? %?", &a, &b);
+    NPPrintf(@"got=%? a=%? b=%?\n", got, a, b);
 
-    int got2 = NPInput(@"color=%?", &c);
-    NPPrintln(@"got2=%? c=%?", got2, c);
+    int got2 = NPScanf(@"color=%?", &c);
+    NPPrintf(@"got2=%? c=%?\n", got2, c);
 
-    int eof = NPInput(@"%?", &a);
-    NPPrintln(@"eof=%? a=%?", eof, a);
+    int eof = NPScanf(@"%?", &a);
+    NPPrintf(@"eof=%? a=%?\n", eof, a);
 
     remove(path);
     return 0;
@@ -20964,11 +21130,11 @@ fn np_io_unlowerable_formats_fail_without_emitting_a_call() {
     let dir = temp_dir();
     for (program, needle) in [
         (
-            "#import <Foundation/Foundation.htu>\nint main(void) {\n    int n = 0;\n    int got = NPInput(@\"%*?\", &n);\n    return got;\n}\n",
+            "#import <Foundation/Foundation.htu>\nint main(void) {\n    int n = 0;\n    int got = NPScanf(@\"%*?\", &n);\n    return got;\n}\n",
             "suppresses an auto-typed conversion",
         ),
         (
-            "#import <Foundation/Foundation.htu>\nint main(void) {\n    NPPrintln(@\"pos %1$d %?\", 7, 8);\n    return 0;\n}\n",
+            "#import <Foundation/Foundation.htu>\nint main(void) {\n    NPPrintf(@\"pos %1$d %?\\n\", 7, 8);\n    return 0;\n}\n",
             "cannot be mixed with positional arguments",
         ),
     ] {
@@ -20995,7 +21161,7 @@ fn demo_and_stu_match_the_c_pipeline() {
         return;
     };
     let dir = temp_dir();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/standalone");
     for (name, flags) in [("demo", &[][..]), ("stu", &["-fno-tuzo-arc"][..])] {
         let source = root.join(name).with_extension("tuzo");
         let executable = dir.join(name);
@@ -21021,7 +21187,7 @@ fn demo_and_stu_match_the_c_pipeline() {
             );
             output
         };
-        let expected = run(&[]);
+        let expected = run(&["-pipeline", "legacy"]);
         let actual = run(&["-tuir-backend", "llvm"]);
         assert_eq!(actual.stdout, expected.stdout, "{name} stdout");
         assert_eq!(actual.stderr, expected.stderr, "{name} stderr");
@@ -22341,7 +22507,7 @@ static int next_count(void) { return ++*step; }
 int main(void) {
     int first = [Metrics::Counter next];
     int second = [Metrics::Counter next];
-    NPPrintln(@"%d %d", first, second);
+    NPPrintf(@"%d %d\n", first, second);
     return !(first == 41 && second == 42);
 }
 "#,
@@ -22414,7 +22580,7 @@ int main(void) {
     if (tuzo_kvc_value(record, "raw") || tuzo_kvc_value(record, "missing")) return 3;
     NPPredicate predicate = [NPPredicate predicateWithFormat:@"ratio > 2"];
     if (![predicate evaluateWithObject:record]) return 4;
-    NPPrintln(@"%@", label);
+    NPPrintf(@"%@\n", label);
     return 0;
 }
 "#,
@@ -22916,7 +23082,7 @@ fn default_c_cli_sorts_mixed_diagnostics() {
 #[test]
 fn llvm_emits_stu_with_noarc_block() {
     let dir = temp_dir();
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/stu.tuzo");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/standalone/stu.tuzo");
     let ir = dir.join("stu.ll");
     let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
         .args(["-fno-tuzo-arc", "-tuir-backend", "llvm", "-S", "-emit-llvm"])

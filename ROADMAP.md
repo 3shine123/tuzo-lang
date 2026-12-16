@@ -20,7 +20,7 @@ Scope accepted from the "modern language capabilities" review, in execution orde
    `docs/plans/source_locations_debug_lsp_plan.md`).
 3. [x] **Structured concurrency (v1 scope)** — the `await` task+frame leak is
    fixed (`tuzo_task_await_consume` for fresh handles, verified by
-   `tests/async_task_ownership_test.tuzo`), and `+[NPTask spawn:<async block>]`
+   `tests/standalone/async_task_ownership_test.tuzo`), and `+[NPTask spawn:<async block>]`
    is in: spawn enqueues the task, records the creating task as `parent`
    (identity only), and returns the handle. Ownership is explicit — a held
    handle may be awaited repeatedly and is released with `tuzo_task_dispose`;
@@ -85,8 +85,7 @@ libraries, and linker.
 
 ## Language / compiler gaps
 
-- [ ] **值语义消息语法** — 新方向及 `Person` 示例见[架构文档 §2.1](docs/plans/architecture.md#21-值语义-struct-与-objective-c-风格消息设计中尚未实现)。支持 `[Type factorySelector]` 按值创建聚合，以及 `[value selector]` 复制更新或原地操作；保留 C 布局和既有 Objective-C 对象语义。旧的 C++ 式 struct 成员方法提案已废弃。
-
+- [x] **值语义消息语法** — 用 `@interface struct Type` 声明跨编译单元可用的方法，用 `@implementation struct Type` 定义方法。参见[架构文档 §2.1](docs/plans/architecture.md#21-值语义-struct-与-objective-c-风格消息)和 [`Person` 示例](examples/person_value.tuzo)。
 
 - [ ] **C23 frontend** — semantic and implementation contract frozen in
   `docs/plans/c23_frontend_contract.md`; observed support is tracked in
@@ -201,7 +200,7 @@ libraries, and linker.
   accessor tables (`TUZO_KVC_$_X`, see `docs/plans/architecture.md` §12) and the host
   filtering API (`filteredArrayUsingPredicate:` /
   `indexOfObjectMatchingPredicate:` / `filterUsingPredicate:`; a `nil`
-  predicate is the identity). Covered by `tests/predicate_filter_test.tuzo` and
+  predicate is the identity). Covered by `tests/standalone/predicate_filter_test.tuzo` and
   `tests/multi_tu/13_kvc_predicate`. Block-based filtering
   (`indexesOfObjectsPassingTest:`) stays a valid alternative for one-off tests.
 - [ ] **Variadic convenience constructors** — only `arrayWithObjects:count:`-style signatures exist; the variadic `initWithObjects:..., nil` form is not declared. Related known quirk: `[NPMutableArray arrayWithObjects:...]` desugars to the immutable array path.

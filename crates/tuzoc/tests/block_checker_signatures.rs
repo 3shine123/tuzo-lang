@@ -80,7 +80,7 @@ fn real_source_rejects_typedef_block_arity() {
 #[test]
 fn real_source_accepts_scalar_conversion_and_block_return_subtype() {
     with_project_root(|| {
-        let src = project_file("block_checker_signature_test.tuzo");
+        let src = project_file("standalone/block_checker_signature_test.tuzo");
         let errors = error_messages(&src, "block_checker_signature_test.tuzo");
         assert!(errors.is_empty(), "unexpected diagnostics: {errors:?}");
 

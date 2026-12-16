@@ -7,6 +7,7 @@
 //     属性门禁由 tuzoc 的 -backend gcc 校验。
 
 #include <stdio.h>
+#include <stdlib.h>
 
 // ── gcc-only __attribute__（clang 容忍为 no-op 的子集） ──
 __attribute__((noclone, noinline, noplt))
@@ -45,7 +46,11 @@ __attribute__((always_inline, gnu_inline))
 static inline int ginl(int v) { return v + 1; }
 
 __attribute__((alloc_size(1)))
-static int *alloc_n(int n) { return (int *)__builtin_alloca((size_t)n * 4); }
+static int *alloc_n(size_t bytes) {
+    int *result = malloc(bytes);
+    if (!result) abort();
+    return result;
+}
 
 // ── struct 属性 ──
 __attribute__((aligned(32)))
@@ -66,8 +71,8 @@ static __const int gc4 = 4;
 static __const__ int gc5 = 5;
 static __signed int gs6 = 6;
 static __signed__ int gs7 = 7;
-static __restrict int *grp;
-static __restrict__ int *grp2;
+static int *__restrict grp;
+static int *__restrict__ grp2;
 
 int main(void) {
     __typeof__(int) t1 = 1;
@@ -85,7 +90,7 @@ int main(void) {
     int pc = __builtin_popcount(0xF0F0F0F0);
     long long pc64 = __builtin_popcountll(0xF0F0F0F0F0F0F0F0);
     void *ra = __builtin_return_address(0);
-    int *tmp = alloc_n(2);
+    int *tmp = alloc_n(2 * sizeof(int));
     tmp[0] = 55;
     int thru = ginl(41);
 
@@ -97,6 +102,7 @@ int main(void) {
            v.x, v.y, v.z, v.w, r.rid, r.score, r.name,
            gcc_opt1(1), cold_fn(2), flat_fn(3), noreorder_fn(4), unseq_fn(5), repro_fn(6),
            opt_o3(7), noundef_fn(8), noipa_fn(9), ginl2(1), ginl3(1), gc4, gc5, gs6, gs7);
+    free(tmp);
     return 0;
 }
 

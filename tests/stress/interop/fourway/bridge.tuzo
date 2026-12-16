@@ -109,7 +109,7 @@ extern "C" int tuzo_advanced(int value) {
         }
         return outcome * 10 + cleanup;
     }];
-    NPPrintln(@"Tuzo async: input=%? result=%?", value, result + scopeCleanup);
+    NPPrintf(@"Tuzo async: input=%? result=%?\n", value, result + scopeCleanup);
     return result + scopeCleanup;
 }
 
@@ -123,7 +123,7 @@ extern "C" int tuzo_foundation(void) {
     NPNumber readback = [stats objectForKey:@"length"];
     const char *text = [stored UTF8String];
     NPData bytes = [NPData dataWithBytes:text length:[stored length]];
-    NPPrintln(@"Tuzo Foundation: text=%? length=%? bytes=%?", stored, [readback intValue], [bytes length]);
+    NPPrintf(@"Tuzo Foundation: text=%? length=%? bytes=%?\n", stored, [readback intValue], [bytes length]);
     return [messages count] == 1 && [stats count] == 1 && [readback intValue] == 15
         && [bytes length] == 15 && [stored isEqual:@"Tuzo Foundation"];
 }

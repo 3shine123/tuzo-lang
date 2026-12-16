@@ -2,6 +2,22 @@ use parser::Parser;
 use tuzo_binder::Binder;
 
 #[test]
+fn standalone_implementations_warn_but_still_bind() {
+    for (source, expected) in [
+        ("@implementation Foo\n@end", "Foo"),
+        ("struct Ring { int count; };\n@implementation struct Ring\n@end", "struct Ring"),
+    ] {
+        let mut parser = Parser::new(source);
+        let mut unit = parser.parse_translation_unit().expect("parse");
+        let mut binder = Binder::new(symbol::SymbolTable::new());
+        assert_eq!(binder.bind(&mut unit), 0, "{}", binder.last_error());
+        assert_eq!(binder.diagnostics().len(), 1);
+        assert_eq!(binder.diagnostics()[0].severity, cst::Severity::Warning);
+        assert!(binder.diagnostics()[0].message.contains(expected));
+    }
+}
+
+#[test]
 fn subclass_impl_after_empty_base_impl_is_found() {
     let src = r#"
 @interface Base : NPObject

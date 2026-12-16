@@ -100,8 +100,19 @@ for (const patterns of [grammar.patterns, rules('objc-at-implementation')[0].pat
 
 const conditional = rules('preprocessor').find((rule) => rule.name === 'keyword.control.directive');
 for (const context of ['objc-at-interface', 'objc-at-implementation']) {
-  const patterns = rules(context)[0].patterns;
-  assert(patterns.some((rule) => rule.include === '#preprocessor'), `${context} must highlight preprocessor directives`);
+  const [rule] = rules(context);
+  assert(rule.patterns.some((p) => p.include === '#preprocessor'), `${context} must highlight preprocessor directives`);
+  const directive = context.replace('objc-at-', '@');
+  const begin = new RegExp(rule.begin);
+  const value = begin.exec(`${directive} struct Logs::EventRing`);
+  assert.deepStrictEqual(value.slice(1, 4), [directive, 'struct', 'Logs::EventRing']);
+  assert.strictEqual(rule.beginCaptures[2].name, 'storage.type.struct.objc');
+  assert.strictEqual(rule.beginCaptures[3].name, 'entity.name.type');
+  const object = begin.exec(`${directive} Counter : NPObject`);
+  assert.strictEqual(object[2], undefined);
+  assert.strictEqual(object[3], 'Counter');
+  assert.strictEqual(object[5], 'NPObject');
+  assert.strictEqual(rule.beginCaptures[5].name, 'entity.other.inherited-class');
 }
 for (const directive of ['#ifdef KERNEL_LEGACY', '  #ifndef KERNEL_LEGACY', '#else', '#endif']) {
   assert(new RegExp(conditional.match).test(directive), `${directive} must use the directive scope`);

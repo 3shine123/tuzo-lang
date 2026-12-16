@@ -8,7 +8,14 @@ struct EventRing {
     unsigned count;
 };
 
-@implementation EventRing
+@interface struct EventRing
++ (EventRing)emptyRing;
+- (unsigned)size const;
+- (bool)pushEvent:(unsigned)event;
+- (bool)popEvent:(unsigned *)event;
+@end
+
+@implementation struct EventRing
 + (EventRing)emptyRing {
     EventRing ring = {0};
     return ring;
@@ -48,12 +55,12 @@ int main(void) {
     if (![ring pushEvent:99]) {
         return 2;
     }
-    NPPrintln(@"ring size: %u", [ring size]);
-    NPPrintln(@"snapshot size: %u", [snapshot size]);
+    NPPrintln(@"ring size: {}", [ring size]);
+    NPPrintln(@"snapshot size: {}", [snapshot size]);
 
     unsigned event = 0;
     while ([ring popEvent:&event]) {
-        NPPrintln(@"event: %u", event);
+        NPPrintln(@"event: {}", event);
     }
     return 0;
 }

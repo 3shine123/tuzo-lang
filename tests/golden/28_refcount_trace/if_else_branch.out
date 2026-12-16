@@ -1,0 +1,16 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/if_else_branch.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+  if_else_branch.tuzo:22:23   [Item new]                      Item#1: 1
+── if ──
+  if_else_branch.tuzo:24:13   retain                          Item#1: 2
+  if_else_branch.tuzo:25:13   release                         Item#1: 1
+  if_else_branch.tuzo:26:13   release                         Item#1: 0
+── else ──
+  if_else_branch.tuzo:28:13   release                         Item#1: 0
+
+== Summary ==
+  Item#1 (allocated if_else_branch.tuzo:22:23) — 0 (freed)
+  no live objects — all freed

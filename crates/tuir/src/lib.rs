@@ -1158,6 +1158,18 @@ impl Module {
         }
     }
 
+    fn is_arc_pointer_type(&self, ty: TypeId) -> bool {
+        let Some(Type::Pointer(pointee)) = self.types.get(ty) else {
+            return false;
+        };
+        // Clang CGObjC.cpp EmitARCRetain needs an object reference, not a complete class layout.
+        match self.types.get(*pointee) {
+            Some(Type::Struct { .. }) => true,
+            Some(Type::Opaque(name)) => name.starts_with("class "),
+            _ => false,
+        }
+    }
+
     pub fn add_type(&mut self, ty: Type) -> TypeId {
         let id = self.types.len();
         self.types.push(ty);
@@ -4043,7 +4055,7 @@ impl Module {
                         Some(Type::Pointer(element)) => Some(*element),
                         _ => None,
                     });
-                let valid = matches!(element.and_then(|ty| self.types.get(ty)), Some(Type::Pointer(pointee)) if matches!(self.types.get(*pointee), Some(Type::Struct { .. })))
+                let valid = element.is_some_and(|ty| self.is_arc_pointer_type(ty))
                     && matches!(address, Operand::Value(id) if self.values.get(*id).is_some_and(|v| {
                         matches!(v.kind, ValueKind::Instruction { function, block, index } if function == function_id
                             && matches!(self.functions.get(function).and_then(|f| f.blocks.get(block)).and_then(|b| b.instructions.get(index)), Some(Instruction::FieldAddress { result, .. }) if result == id))
@@ -4067,7 +4079,7 @@ impl Module {
                         Some(Type::Pointer(element)) => Some(*element),
                         _ => None,
                     });
-                let valid = matches!(element.and_then(|ty| self.types.get(ty)), Some(Type::Pointer(pointee)) if matches!(self.types.get(*pointee), Some(Type::Struct { .. })))
+                let valid = element.is_some_and(|ty| self.is_arc_pointer_type(ty))
                     && matches!(address, Operand::Value(id) if self.values.get(*id).is_some_and(|v| {
                         matches!(v.kind, ValueKind::Instruction { function, block, index } if function == function_id
                             && matches!(self.functions.get(function).and_then(|f| f.blocks.get(block)).and_then(|b| b.instructions.get(index)), Some(Instruction::Alloca { result, .. }) if result == id))
@@ -4084,7 +4096,7 @@ impl Module {
             }
             Instruction::ArcLocal { value, .. } => {
                 if !matches!(value, Operand::Value(_))
-                    || !matches!(self.operand_type(value).and_then(|ty| self.types.get(ty)), Some(Type::Pointer(pointee)) if matches!(self.types.get(*pointee), Some(Type::Struct { .. })))
+                    || !self.operand_type(value).is_some_and(|ty| self.is_arc_pointer_type(ty))
                 {
                     errors.push(VerifyError {
                         function: Some(function_id),

@@ -15,6 +15,7 @@ use tuir::{
 };
 
 mod generics;
+pub use generics::specialize_translation_units;
 mod globals;
 mod objects;
 use globals::{ConstantScope, ConstantValue, GlobalEntry, PendingGlobalInit};
@@ -143,6 +144,64 @@ pub fn build_module_and_header_report(
     let (unit, options) = specialized
         .as_ref()
         .map_or((unit, options), |(unit, options)| (unit, options));
+    build_specialized_module_and_header_report(
+        unit,
+        source_map,
+        header_source_map,
+        options,
+        header,
+        macros,
+        c23,
+        report,
+    )
+    .map(|(module, _)| module)
+}
+
+/// A native bridge signature, paired with its generated function by link name.
+pub struct BridgeMethod {
+    pub name: String,
+    pub class: String,
+    pub is_class: bool,
+    pub result: Option<AstType>,
+    pub params: Vec<(AstType, Option<String>)>,
+}
+
+#[derive(Default)]
+pub struct BridgeSurface {
+    pub classes: Vec<String>,
+    pub metadata: Vec<String>,
+    pub methods: Vec<BridgeMethod>,
+}
+
+/// Lower a TU after specialization has been resolved across the link's inputs.
+#[allow(clippy::too_many_arguments)]
+pub fn build_specialized_module_and_header_report(
+    unit: &ast::AstUnit,
+    source_map: &SourceMap,
+    header_source_map: Option<&SourceMap>,
+    options: &ObjectOptions,
+    header: Option<&ast::AstUnit>,
+    macros: &[(String, String)],
+    c23: bool,
+    report: Option<&mut Vec<HeaderEntry>>,
+) -> Result<(Module, Vec<String>), Vec<BuildError>> {
+    build_specialized_module_with_bridge(
+        unit, source_map, header_source_map, options, header, macros, c23, report, None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn build_specialized_module_with_bridge(
+    unit: &ast::AstUnit,
+    source_map: &SourceMap,
+    header_source_map: Option<&SourceMap>,
+    options: &ObjectOptions,
+    header: Option<&ast::AstUnit>,
+    macros: &[(String, String)],
+    c23: bool,
+    report: Option<&mut Vec<HeaderEntry>>,
+    bridge: Option<&mut BridgeSurface>,
+) -> Result<(Module, Vec<String>), Vec<BuildError>> {
     // Clang ParseObjc.cpp, ParseObjCAtImplementationDeclaration: C type declarations enter file scope.
     let type_declarations = || {
         unit.decls.iter().flat_map(|decl| {
@@ -808,6 +867,11 @@ pub fn build_module_and_header_report(
         builder.with_header_definition(decl, |builder| builder.build_function(decl));
     }
     builder.build_method_bodies(unit);
+    if let Some(bridge) = bridge {
+        if builder.errors.is_empty() {
+            builder.emit_bridge(bridge);
+        }
+    }
     builder.emit_object_metadata();
 
     if builder.errors.is_empty() {
@@ -823,7 +887,8 @@ pub fn build_module_and_header_report(
                 })
                 .collect::<Vec<_>>()
         })?;
-        Ok(builder.module)
+        let slots = builder.objects.take().map_or_else(Vec::new, |model| model.slots);
+        Ok((builder.module, slots))
     } else {
         Err(builder.errors)
     }
@@ -1029,8 +1094,8 @@ enum CallResultUse {
     ConsumeOwned,
 }
 
-/// One consumed C variadic argument of a lowered `NPPrint`/`NPPrintln`/
-/// `NPInput` literal format, in source order.
+/// One consumed C variadic argument of a lowered `NPPrintf`/`NPPrintln`/
+/// `NPScanf` literal format, in source order.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NpIoArg {
     /// Passed through with default vararg promotion.
@@ -5366,8 +5431,19 @@ impl Builder<'_> {
             } else {
                 None
             };
+            // A null-initialized object slot must own later replacements too.
+            // Clang CGObjC.cpp EmitARCStoreStrong retains the new value before
+            // releasing the old one. Swift SILGenLValue.cpp emitSemanticStore
+            // distinguishes initialization from assignment. Reuse our slot lifecycle
+            // for nil while preserving borrowed variable-initializer alias semantics.
+            let arc_nil_initializer = arc_object
+                && matches!(
+                    without_parens(init).kind,
+                    ast::AstExprKind::Nil | ast::AstExprKind::Null | ast::AstExprKind::Nullptr
+                );
             if arc_object
-                && (property.is_some()
+                && (arc_nil_initializer
+                    || property.is_some()
                     || ownership::ownership_for_expr(init) == ownership::Ownership::Retained
                     || self.arc_call_ownership(init, names, locals)
                         == Some(ResultOwnership::Retained))
@@ -6872,7 +6948,7 @@ impl Builder<'_> {
                 }
             }
         }
-        let decoded = String::from_utf8(Self::decode_string_bytes(template)).ok();
+        let decoded = String::from_utf8(ast::decode_string_bytes(template)).ok();
         let extended = operand_count != 0 || *is_goto || !clobbers.is_empty();
         let template = decoded
             .filter(|text| !text.contains('\0'))
@@ -9585,88 +9661,6 @@ impl Builder<'_> {
         Some((lhs, lhs_ty, rhs, rhs_ty))
     }
 
-    /// The AST keeps C string literals in their source spelling (the C backend
-    /// re-emits them verbatim); byte-oriented backends need the decoded bytes.
-    fn decode_string_bytes(value: &str) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(value.len());
-        let mut chars = value.chars().peekable();
-        while let Some(ch) = chars.next() {
-            if ch != '\\' {
-                let mut buf = [0u8; 4];
-                bytes.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
-                continue;
-            }
-            let Some(esc) = chars.next() else { break };
-            match esc {
-                'a' => bytes.push(7),
-                'b' => bytes.push(8),
-                'f' => bytes.push(12),
-                'n' => bytes.push(10),
-                'r' => bytes.push(13),
-                't' => bytes.push(9),
-                'v' => bytes.push(11),
-                '\\' | '\'' | '"' | '?' => bytes.push(esc as u8),
-                'x' => {
-                    let mut value = 0u32;
-                    let mut digits = 0;
-                    while let Some(digit) = chars.peek().and_then(|c| c.to_digit(16)) {
-                        chars.next();
-                        value = value.wrapping_mul(16).wrapping_add(digit);
-                        digits += 1;
-                    }
-                    if digits == 0 {
-                        bytes.push(b'x');
-                    } else {
-                        bytes.push(value as u8);
-                    }
-                }
-                '0'..='7' => {
-                    let mut value = esc.to_digit(8).unwrap();
-                    for _ in 0..2 {
-                        match chars.peek().and_then(|c| c.to_digit(8)) {
-                            Some(digit) => {
-                                chars.next();
-                                value = value * 8 + digit;
-                            }
-                            None => break,
-                        }
-                    }
-                    bytes.push(value as u8);
-                }
-                'u' | 'U' => {
-                    let width = if esc == 'u' { 4 } else { 8 };
-                    let mut value = 0u32;
-                    let mut taken = 0;
-                    while taken < width {
-                        match chars.peek().and_then(|c| c.to_digit(16)) {
-                            Some(digit) => {
-                                chars.next();
-                                value = value.wrapping_mul(16).wrapping_add(digit);
-                                taken += 1;
-                            }
-                            None => break,
-                        }
-                    }
-                    match char::from_u32(value).filter(|_| taken > 0) {
-                        Some(ch) => {
-                            let mut buf = [0u8; 4];
-                            bytes.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
-                        }
-                        None => {
-                            bytes.push(b'\\');
-                            bytes.push(esc as u8);
-                        }
-                    }
-                }
-                other => {
-                    let mut buf = [0u8; 4];
-                    bytes.extend_from_slice(other.encode_utf8(&mut buf).as_bytes());
-                }
-            }
-        }
-        bytes
-    }
-
     fn build_string(
         &mut self,
         function_id: usize,
@@ -9678,7 +9672,7 @@ impl Builder<'_> {
             function_id,
             function,
             expr,
-            Self::decode_string_bytes(value),
+            ast::decode_string_bytes(value),
         )
     }
 
@@ -12354,8 +12348,8 @@ impl Builder<'_> {
                             self.error(target.line, target.col, "assignment to a Block ivar inside ARC @noarc is outside the TUIR slice");
                             return None;
                         }
-                        let byte = self.i8_type()?;
-                        let pointer = self.pointer_type(byte);
+                        // Darwin Block.h declares _Block_copy as void *(const void *).
+                        let pointer = self.pointer_type(0);
                         let copy =
                             self.declare_external_call("_Block_copy", vec![pointer], pointer);
                         let origin =
@@ -14959,7 +14953,7 @@ impl Builder<'_> {
             self.error(expr.line, expr.col, "CFSTR requires a string literal; use CFStringCreateWithCString for runtime strings");
             return None;
         };
-        let Ok(text) = String::from_utf8(Self::decode_string_bytes(value)) else {
+        let Ok(text) = String::from_utf8(ast::decode_string_bytes(value)) else {
             self.error(
                 expr.line,
                 expr.col,
@@ -14982,7 +14976,7 @@ impl Builder<'_> {
         Some((global, pointer))
     }
 
-    /// Compile-time scan of a literal `NPPrint`/`NPPrintln` format. Rewrites
+    /// Compile-time scan of a literal `NPPrintf`/`NPPrintln` format. Rewrites
     /// the conversions this feature owns (`%?` from the argument's static
     /// type, `%@` to the object description, `%b`/`%B` to a `tuzo_np_bin()`
     /// string) and keeps every other conversion byte-for-byte. Dynamic width
@@ -14995,8 +14989,9 @@ impl Builder<'_> {
         text: &str,
         args: &[AstExpr],
         call: &AstExpr,
+        force_bytes: bool,
     ) -> Option<Option<NpIoPlan>> {
-        let bytes = Self::decode_string_bytes(text);
+        let bytes = ast::decode_string_bytes(text);
         let has_npstring = self
             .objects
             .as_ref()
@@ -15118,7 +15113,7 @@ impl Builder<'_> {
                         self.error(
                             call.line,
                             call.col,
-                            "NPPrint `%?` requires a supported scalar, C string, pointer, or object argument",
+                            "NPPrintf `%?` requires a supported scalar, C string, pointer, or object argument",
                         );
                         return None;
                     };
@@ -15259,18 +15254,18 @@ impl Builder<'_> {
             self.error(
                 call.line,
                 call.col,
-                "NPPrint `%?`/`%@`/`%b` cannot be mixed with positional arguments",
+                "NPPrintf `%?`/`%@`/`%b` cannot be mixed with positional arguments",
             );
             return None;
         }
-        Some(changed.then_some(NpIoPlan {
+        Some((changed || force_bytes).then_some(NpIoPlan {
             format,
             steps,
             slots,
         }))
     }
 
-    /// Compile-time scan of a literal `NPInput` format. `%?` is rewritten from
+    /// Compile-time scan of a literal `NPScanf` format. `%?` is rewritten from
     /// the pointee of its `&target` argument (enum -> `%d`, unknown -> `%p`);
     /// `%*` is scanf assignment suppression and consumes no argument; every
     /// explicit conversion is copied verbatim. Returns `Some(None)` when the
@@ -15281,7 +15276,7 @@ impl Builder<'_> {
         args: &[AstExpr],
         call: &AstExpr,
     ) -> Option<Option<NpIoPlan>> {
-        let bytes = Self::decode_string_bytes(text);
+        let bytes = ast::decode_string_bytes(text);
         let mut format = Vec::with_capacity(bytes.len() + 8);
         let mut steps: Vec<NpIoArg> = Vec::new();
         let mut changed = false;
@@ -15480,7 +15475,7 @@ impl Builder<'_> {
         None
     }
 
-    /// Pointee storage type of an `NPInput` `%?` argument: the target of an
+    /// Pointee storage type of an `NPScanf` `%?` argument: the target of an
     /// `&target` (or the pointer's own subtype). The checker has already
     /// accepted it; this only selects the conversion.
     fn np_input_pointee(arg: &AstExpr) -> Option<&AstType> {
@@ -15520,7 +15515,7 @@ impl Builder<'_> {
         text: &str,
         call: &AstExpr,
     ) -> Option<Option<(Vec<u8>, Vec<bool>)>> {
-        let bytes = Self::decode_string_bytes(text);
+        let bytes = ast::decode_string_bytes(text);
         // `@` anywhere means the format may carry Tuzo's object conversion
         // (`%@`, including the rejectable `%10@`); only then does the strict
         // scan run. Formats without it keep the ordinary call path.
@@ -15813,7 +15808,7 @@ impl Builder<'_> {
         )
     }
 
-    /// Literal `NPPrint`/`NPPrintln`/`NPInput` call built from a rewritten
+    /// Literal `NPPrintf`/`NPPrintln`/`NPScanf` call built from a rewritten
     /// format. Arguments are evaluated once in source order; `Object` steps
     /// reuse the NPLog description lowering, `BoolText` picks a literal, and a
     /// `Binary` step folds its dynamic width/precision and value into a
@@ -16669,7 +16664,7 @@ impl Builder<'_> {
                 Some((size, size))
             }
             AstExprData::String(text) => {
-                let size = (Self::decode_string_bytes(text).len() + 1) as u64;
+                let size = (ast::decode_string_bytes(text).len() + 1) as u64;
                 Some((size, size))
             }
             AstExprData::Cast { expr, .. } if !address => {
@@ -17020,21 +17015,21 @@ impl Builder<'_> {
                 }
             }
         }
-        if !self.emit_c && matches!(name, "NPPrint" | "NPPrintln" | "NPInput") {
+        if !self.emit_c && matches!(name, "NPPrintf" | "__tuzo_println_format" | "NPScanf") {
             if let Some(AstExpr {
                 data: AstExprData::AtString(text),
                 ..
             }) = args.first().map(without_parens)
             {
                 let plan = match name {
-                    "NPInput" => self.lower_np_input_format(text, args, expr)?,
-                    _ => self.lower_auto_output_format(text, args, expr)?,
+                    "NPScanf" => self.lower_np_input_format(text, args, expr)?,
+                    _ => self.lower_auto_output_format(text, args, expr, name == "__tuzo_println_format")?,
                 };
                 if let Some(plan) = plan {
                     let symbol = match name {
-                        "NPPrint" => "__tuzo_NPPrintBytes",
-                        "NPPrintln" => "__tuzo_NPPrintlnBytes",
-                        _ => "__tuzo_NPInputBytes",
+                        "NPPrintf" => "__tuzo_NPPrintfBytes",
+                        "__tuzo_println_format" => "__tuzo_NPPrintlnBytes",
+                        _ => "__tuzo_NPScanfBytes",
                     };
                     return self.build_np_io_literal_call(
                         function_id,
@@ -18198,7 +18193,7 @@ impl Builder<'_> {
         if let AstExprData::String(text) = &direct.data {
             // clang/lib/AST/ASTContext.cpp, getStringLiteralArrayType: include the terminating NUL.
             let element = self.intern_type(Type::CChar);
-            let length = Self::decode_string_bytes(text).len() as u64 + 1;
+            let length = ast::decode_string_bytes(text).len() as u64 + 1;
             return Some(self.intern_type(Type::Array { element, length }));
         }
         if let AstExprData::VarRef { name, .. } = &direct.data {

@@ -1,4 +1,4 @@
-// Rust mirror of tests/tuzo_foundation_bfs_benchmark.tuzo.
+// Rust mirror of tests/benchmarks/tuzo_foundation_bfs_benchmark.tuzo.
 //
 // Same maze, same noise formula, same BFS, same modes, same seeds and the same
 // timed region — only the container spelling differs. Three container tiers are
@@ -12,7 +12,7 @@
 //
 // Build (matching the -O2 the other clients use):
 //   rustc -C opt-level=2 -C debug-assertions=off -C overflow-checks=off \
-//       tests/tuzo_foundation_bfs_benchmark.rs -o /tmp/bench/rust_bfs
+//       tests/benchmarks/tuzo_foundation_bfs_benchmark.rs -o /tmp/bench/rust_bfs
 //
 // The noise function must wrap exactly like C's `unsigned int` arithmetic, so
 // every operation is spelled wrapping_* rather than relying on release-mode

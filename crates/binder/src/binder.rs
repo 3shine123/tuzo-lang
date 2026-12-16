@@ -33,6 +33,7 @@ pub struct Binder {
     pub ns_prefix: String,
     statement_decl_depth: usize,
     reference_classes: std::collections::HashSet<String>,
+    seen_interfaces: std::collections::HashSet<(String, bool)>,
 }
 
 impl Binder {
@@ -47,6 +48,7 @@ impl Binder {
             ns_prefix: String::new(),
             statement_decl_depth: 0,
             reference_classes: Default::default(),
+            seen_interfaces: Default::default(),
         };
         // Register built-in implicit root class tuzo_root
         binder
@@ -198,6 +200,17 @@ impl Binder {
         for field in &mut ct.anon_struct_fields {
             self.bind_decl(field);
         }
+        if let Some((line, column)) = ct.nullability_prefix_position.take() {
+            if ct.subtype.as_ref().is_some_and(|base| base.is_pointer) {
+                // Clang SemaType.cpp, CheckNullabilityTypeSpecifier: contextual nullability requires one pointer level.
+                self.error(
+                    line,
+                    column,
+                    "nullability specifier cannot be applied to a multi-level pointer with the prefix spelling; annotate the intended level after the object type or '*'".into(),
+                );
+            }
+        }
+        let assume_nonnull = std::mem::take(&mut ct.assume_nonnull_on_object_reference);
         if std::mem::take(&mut ct.resolve_object_reference) && ct.subtype.is_none() {
             if let Some(name) = &ct.name {
                 let scoped = self.decl_name(name);
@@ -221,6 +234,9 @@ impl Binder {
                     // Clang ASTContext.cpp, getObjCObjectPointerType: an object reference wraps the named object type.
                     ct.name = Some(class);
                     ct.is_pointer = true;
+                    if assume_nonnull && ct.nulls == Nullability::Unspecified {
+                        ct.nulls = Nullability::Nonnull;
+                    }
                     let mut base = CstType::new(TypePrim::Named);
                     base.name = ct.name.clone();
                     base.type_args = ct.type_args.clone();
@@ -625,6 +641,10 @@ impl Binder {
                 let old_class = self.current_class.clone();
 
                 let is_category = matches!(d.data, CstDeclData::Class { ref category_name, .. } if category_name.is_some());
+                if !is_category {
+                    let is_value = d.attributes.iter().any(|a| a.starts_with("__tuzo_value_receiver="));
+                    self.seen_interfaces.insert((cls_name.clone(), is_value));
+                }
                 // Capture superclass from the CST so the elaborator's ivar resolver
                 // can walk the superclass chain (subclass methods referencing an
                 // ivar declared in the parent, e.g. `_nodeType` declared in
@@ -804,15 +824,30 @@ impl Binder {
                 } else {
                     self.ns_fqn(written)
                 };
-                if value_implementation && self.symtab.find_class(&cls_name).is_none() {
-                    self.symtab
-                        .declare(Symbol::new(SymbolKind::Class, &cls_name));
-                }
-                let old_class = self.current_class.clone();
-                if self.symtab.find_class(&cls_name).is_none() {
+                if kind == CstDeclKind::ClassImplementation {
+                    // Clang SemaDeclObjC.cpp, ActOnStartClassImplementation: warn and allow an implicit class.
+                    if !self.seen_interfaces.contains(&(cls_name.clone(), value_implementation)) {
+                        let name = if value_implementation {
+                            format!("struct {cls_name}")
+                        } else {
+                            cls_name.clone()
+                        };
+                        self.diagnostics.push(Diagnostic::new(
+                            Severity::Warning, "", d.line, d.column,
+                            i18n::missing_implementation_interface(name),
+                        ));
+                    }
+                    if !value_implementation {
+                        self.reference_classes.insert(cls_name.clone());
+                    }
+                    if self.symtab.find_class(&cls_name).is_none() {
+                        self.symtab.declare(Symbol::new(SymbolKind::Class, &cls_name));
+                    }
+                } else if self.symtab.find_class(&cls_name).is_none() {
                     self.error(d.line, d.column, i18n::cannot_find_class(cls_name));
                     return;
                 }
+                let old_class = self.current_class.clone();
                 if let CstDeclData::Class { ivars, .. } = &d.data {
                     if let Some(symbol) =
                         self.symtab.global.symbols.iter_mut().find(|symbol| {

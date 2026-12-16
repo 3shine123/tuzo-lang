@@ -6,7 +6,7 @@ fn main() {
         ".".into(),
         "include/Foundation".into(),
     ];
-    let pre = Preprocessor::process_file("tests/static_generics_template_test.tuzo", &search_dirs).unwrap();
+    let pre = Preprocessor::process_file("tests/standalone/static_generics_template_test.tuzo", &search_dirs).unwrap();
     let lines: Vec<&str> = pre.resolved_tuzo.lines().collect();
     eprintln!("Total lines: {}", lines.len());
     for (i, line) in lines.iter().enumerate() {

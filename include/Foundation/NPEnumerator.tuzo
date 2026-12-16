@@ -2,6 +2,7 @@
 #import <Foundation/NPDictionary.htu>
 #import <Foundation/NPSet.htu>
 #import <Foundation/NPObject.tuzo>
+#include <stdlib.h>
 
 @implementation NPEnumerator
 

@@ -11,6 +11,7 @@
     "Programming Languages",
     "Linters"
   ],
+  "icon": "tuzo_tree_rings.png",
   "main": "./extension.js",
   "activationEvents": [
     "onLanguage:tuzo"
@@ -29,7 +30,11 @@
           ".htu",
           ".tuzom"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./tuzo_tree_rings_vscode.svg",
+          "dark": "./tuzo_tree_rings_vscode.svg"
+        }
       }
     ],
     "grammars": [

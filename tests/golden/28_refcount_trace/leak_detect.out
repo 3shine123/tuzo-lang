@@ -1,0 +1,12 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/leak_detect.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+  leak_detect.tuzo:21:21      [Item new]                      Item#1: 1
+  leak_detect.tuzo:22:19      [Item new]                      Item#2: 1
+  leak_detect.tuzo:23:9       release                         Item#2: 0
+
+== Summary ==
+  Item#1 (allocated leak_detect.tuzo:21:21) — 1 (leaked — alive on every path)
+  Item#2 (allocated leak_detect.tuzo:22:19) — 0 (freed)

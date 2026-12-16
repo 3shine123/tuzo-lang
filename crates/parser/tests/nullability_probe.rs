@@ -3,11 +3,21 @@
 // the annotation is being lost somewhere between parser and checker. Assert at
 // the earliest point to bisect the pipeline.
 use ::cst::*;
+use binder::Binder;
+use symbol::SymbolTable;
 use tuzo_parser::Parser;
 
+fn bound_unit(src: &str) -> TranslationUnit {
+    let mut parser = Parser::new(src);
+    let mut unit = parser.parse_translation_unit().expect("unit");
+    assert!(!parser.has_error(), "{}", parser.last_error());
+    let mut binder = Binder::new(SymbolTable::new());
+    assert_eq!(binder.bind(&mut unit), 0, "{}", binder.last_error());
+    unit
+}
+
 fn methods_of(src: &str) -> Vec<(Option<Nullability>, Vec<(String, Nullability)>)> {
-    let mut p = Parser::new(src);
-    let unit = p.parse_translation_unit().expect("unit");
+    let unit = bound_unit(&format!("@class NPString;\n{src}"));
     let mut out = Vec::new();
     for d in &unit.decls {
         if let CstDeclData::Class { methods, .. } = &d.data {
@@ -324,12 +334,8 @@ fn block_literal_return_annotation_is_recorded() {
 
 #[test]
 fn double_ptr_postfix_annotates_middle_level() {
-    // `NPError _Nullable * out` — the postfix word follows the FIRST star, so
-    // it annotates that (middle) level; the outer stays unannotated. This is
-    // the out-param shape: the error object is nullable, the out-pointer is
-    // always valid because the callee writes through it.
-    let mut p = Parser::new("void f(NPError _Nullable * out);\n");
-    let unit = p.parse_translation_unit().expect("unit");
+    // The postfix word annotates the object reference inside the slot pointer.
+    let unit = bound_unit("@class NPError;\nvoid f(NPError _Nullable * out);\n");
     let mut found = None;
     for d in &unit.decls {
         if let CstDeclData::Function { params, .. } = &d.data {
@@ -357,22 +363,16 @@ fn double_ptr_postfix_annotates_middle_level() {
 
 #[test]
 fn double_ptr_prefix_is_rejected_like_clang() {
-    // `nullable NPError *` — which level did the author mean? clang refuses
-    // to guess ("nullability specifier cannot be applied to non-pointer type
-    // 'Widget'", verified against the host SDK); tuzo matches that and points
-    // at the postfix spelling that annotates a chosen level.
-    let mut p = Parser::new("void f(nullable NPError * out);\n");
-    p.parse_translation_unit();
-    assert!(
-        p.has_error(),
-        "prefix nullability on a double pointer must be rejected"
-    );
-    assert!(
-        p.last_error()
-            .contains("cannot be applied to non-pointer type"),
-        "wrong message: {}",
-        p.last_error()
-    );
+    let mut parser = Parser::new("@class NPError;\nvoid f(nullable NPError * out);\n");
+    let mut unit = parser.parse_translation_unit().expect("unit");
+    assert!(!parser.has_error(), "{}", parser.last_error());
+    let mut binder = Binder::new(SymbolTable::new());
+    assert_ne!(binder.bind(&mut unit), 0);
+    let [diagnostic] = binder.diagnostics() else {
+        panic!("{}", binder.last_error());
+    };
+    assert!(diagnostic.message.contains("multi-level pointer"));
+    assert_eq!((diagnostic.line, diagnostic.col), (2, 8));
 }
 
 #[test]
@@ -393,6 +393,10 @@ fn annotation_word_as_a_declarator_name_still_parses() {
 fn ivars_of(src: &str) -> (Vec<(String, Nullability)>, bool, String) {
     let mut p = Parser::new(src);
     let unit = p.parse_translation_unit().expect("unit");
+    (ivar_nullability(&unit), p.has_error(), p.last_error().to_string())
+}
+
+fn ivar_nullability(unit: &TranslationUnit) -> Vec<(String, Nullability)> {
     let mut out = Vec::new();
     for d in &unit.decls {
         if let CstDeclData::Class { ivars, .. } = &d.data {
@@ -409,7 +413,7 @@ fn ivars_of(src: &str) -> (Vec<(String, Nullability)>, bool, String) {
             }
         }
     }
-    (out, p.has_error(), p.last_error().to_string())
+    out
 }
 
 #[test]
@@ -484,21 +488,22 @@ fn ivar_prefix_underscore_is_rejected() {
 fn ivar_region_default_still_applies() {
     // The region's unannotated-pointer default must keep working for ivars —
     // the rejection only targets EXPLICIT prefix annotations.
-    let (got, err, msg) = ivars_of(
-        "NP_ASSUME_NONNULL_BEGIN\n\
+    let unit = bound_unit(
+        "@class NPString;\n\
+         NP_ASSUME_NONNULL_BEGIN\n\
          @interface R : NPObject {\n\
          NPString x;\n\
+         NPString _Null_unspecified y;\n\
          }\n\
          @end\n\
          NP_ASSUME_NONNULL_END\n",
     );
-    println!("ivar region default -> {:?} err={}", got, err);
-    assert!(!err, "region default broke ivar parsing: {}", msg);
     assert_eq!(
-        got,
-        vec![("x".into(), Nullability::Nonnull)],
-        "region default NOT applied to ivar: {:?}",
-        got
+        ivar_nullability(&unit),
+        vec![
+            ("x".into(), Nullability::Nonnull),
+            ("y".into(), Nullability::NullUnspecified),
+        ]
     );
 }
 

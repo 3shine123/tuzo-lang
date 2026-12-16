@@ -8,7 +8,7 @@ Tuzo combines C interoperability with Objective-C-style message syntax, its own 
 
 1. [Files, imports, and compilation](language/getting-started/README.md)
 2. [Objects, type deduction, and generics](language/objects/README.md) · [Unified value and reference declarations](language/objects/README.md#object-references-and-value-types) · [Value semantics and class methods for values](language/objects/README.md#value-semantics-and-class-methods-for-values)
-3. [Foundation and standard I/O](language/foundation/README.md)
+3. [Foundation and standard I/O](language/foundation/README.md) · [Output formatting](language/foundation/README.md#standard-io) · [NPScanf](language/foundation/README.md#reading-standard-input-with-npscanf) · [NPScanner](language/foundation/README.md#parsing-a-string-with-npscanner)
 4. [Control flow](language/control-flow/README.md)
 5. [ARC, exceptions, and async](language/runtime/README.md)
 6. [Namespaces, modules, and C linkage](language/interop/README.md)

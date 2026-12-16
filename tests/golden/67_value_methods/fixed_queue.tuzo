@@ -63,7 +63,7 @@ int main(void) {
         return 11;
     }
 #if __STDC_HOSTED__
-    NPPrintln(@"VLFixedQueue: capacity %u, FIFO wraparound and independent copies", [snapshot capacity]);
+    NPPrintln(@"VLFixedQueue: capacity {}, FIFO wraparound and independent copies", [snapshot capacity]);
 #endif
     return 0;
 }

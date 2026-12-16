@@ -1,0 +1,13 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/alias_shared.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+  alias_shared.tuzo:21:23     [Item new]                      Item#1: 1
+  alias_shared.tuzo:23:9      retain                          Item#1: 2
+  alias_shared.tuzo:24:9      release                         Item#1: 1
+  alias_shared.tuzo:25:9      release                         Item#1: 0
+
+== Summary ==
+  Item#1 (allocated alias_shared.tuzo:21:23) — 0 (freed)
+  no live objects — all freed

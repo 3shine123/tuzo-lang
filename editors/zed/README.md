@@ -45,7 +45,7 @@ editors/zed/
 ```sh
 cd grammar
 tree-sitter generate          # 重新生成 parser
-tree-sitter parse ../../tests/demo.tuzo   # 冒烟
+tree-sitter parse ../../tests/standalone/demo.tuzo   # 冒烟
 git add -A && git commit -m "..."         # Zed 按 commit SHA 取用
 # 把新 SHA 填进 extension.toml，再在 Zed 里 rebuild dev extension
 ```

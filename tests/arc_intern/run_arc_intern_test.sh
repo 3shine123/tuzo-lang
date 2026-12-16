@@ -33,11 +33,40 @@ src="tests/arc_intern/arc_intern_uaf.tuzo"
 bin="$work/repro"
 log="$work/asan.log"
 
-# Force the sanitizer through tuzoc's C-compiler override.
-TUZO_CC="${TUZO_CC:-clang -fsanitize=address -g -O0}" \
-    "$tuzoc" "$src" -I include -o "$bin" > "$work/build.log" 2>&1 || {
-        echo "FAIL: build failed"; sed 's/^/  /' "$work/build.log" | tail -20; exit 1;
-    }
+tuir="$work/repro.tuir"
+llvm_ir="$work/repro.ll"
+marked_ir="$work/repro.asan-input.ll"
+asan_ir="$work/repro.asan.ll"
+asan_object="$work/repro.o"
+
+"$tuzoc" -tuir-backend llvm -O0 -S -emit-tuir "$src" -o "$tuir" > "$work/build.log" 2>&1 || {
+    echo "FAIL: TUIR emission failed"; sed 's/^/  /' "$work/build.log" | tail -20; exit 1;
+}
+"$tuzoc" -tuir-backend llvm -O0 -S -emit-llvm "$src" -o "$llvm_ir" >> "$work/build.log" 2>&1 || {
+    echo "FAIL: LLVM IR emission failed"; sed 's/^/  /' "$work/build.log" | tail -20; exit 1;
+}
+
+# Mark every emitted function for LLVM's native ASan pass before lowering to an object.
+python3 - "$llvm_ir" "$marked_ir" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+source = Path(sys.argv[1]).read_text()
+instrumented, count = re.subn(r"^(define\b.*?)( \{$)", r"\1 sanitize_address\2", source, flags=re.MULTILINE)
+if count == 0:
+    raise SystemExit("LLVM IR contains no function definitions to instrument")
+Path(sys.argv[2]).write_text(instrumented)
+PY
+"${OPT:-opt}" -passes=asan -S "$marked_ir" -o "$asan_ir"
+if ! grep -Eq 'call void @__asan_report_(load|store)' "$asan_ir"; then
+    echo "FAIL: LLVM IR has no ASan memory access checks"
+    exit 1
+fi
+"${CLANG:-clang}" -c "$asan_ir" -o "$asan_object"
+"${CLANG:-clang}" -fsanitize=address -g -O0 -fblocks -I include "$asan_object" include/tuzo/runtime.c -o "$bin" > "$work/link.log" 2>&1 || {
+    echo "FAIL: ASan link failed"; sed 's/^/  /' "$work/link.log" | tail -20; exit 1;
+}
 
 rc=0
 "$bin" > "$log" 2>&1 || rc=$?

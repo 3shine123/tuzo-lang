@@ -1,9 +1,7 @@
 // baremetal_test.tuzo — freestanding FULL-syntax stress test.
-// Compiled with `tuzoc -rewrite-tuzo -fno-libc` (no Foundation, no libc includes
-// in generated C), then built on the host per golden/25 methodology:
-//   clang -include tuzo/runtime.h  (libc setjmp available)
-//   + runtime_freestanding.c (bump allocator, exception globals, pool)
-//   + helpers.c (console) + asm_ext.s (real ARM64 assembly)
+// build.sh compiles this fixture with `tuzoc -tuir-backend llvm -ffreestanding`.
+// The host harness links runtime_freestanding.c, helpers.c (console), and
+// asm_ext.s (ARM64 assembly).
 // Exercises every language feature usable without Foundation.
 // NOTE: await IS exercised — runtime_freestanding.c provides the
 // NPTask API. I/O (NPLog etc.) is intentionally absent: bare metal has no
@@ -592,7 +590,7 @@ skip_hit:
 
     // ── 14. nil messaging + forward-declared class + respondsToSelector ──
     Metal::Ghost ghost = (Metal::Ghost)0;
-    int dead = [ghost tag];              // nil guard → 0
+    int dead = [(Metal::Widget)ghost tag];  // visible method, nil guard → 0
     kputs("[N8b] msg to nil →"); kputdec(dead); kputs("\n");
     // respondsToSelector: is a compiler pseudo-method (no slot, no declaration)
     kputs("[N8c] w resp tag=");

@@ -446,9 +446,11 @@ dependencies = [
 name = "tuzo-parser"
 version = "0.1.0"
 dependencies = [
+ "tuzo-binder",
  "tuzo-cst",
  "tuzo-lexer",
  "tuzo-preprocessor",
+ "tuzo-symbol",
 ]
 
 [[package]]

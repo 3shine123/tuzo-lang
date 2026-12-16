@@ -112,6 +112,8 @@ struct ClassInfo {
     properties: Vec<(AstDecl, bool)>,
     synthesized_methods: Vec<(String, AstStmt)>,
     implemented_here: bool,
+    protocols: Vec<String>,
+    has_category_impl: bool,
     imported_interface: bool,
     implementation_ivar: Option<(usize, usize)>,
     /// Declared in this TU's main file without an `@implementation`. Such a
@@ -120,6 +122,12 @@ struct ClassInfo {
     foundation: bool,
     line: usize,
     col: usize,
+}
+
+enum InstanceIntrospection<'a> {
+    Class,
+    RespondsToSelector(&'a str),
+    ConformsToProtocol(&'a str),
 }
 
 /// A method resolved along a receiver's superclass chain.
@@ -152,7 +160,7 @@ pub(crate) struct ObjectModel {
     protocols: HashMap<String, AstDecl>,
     /// Class names in inheritance-depth order (parents before children).
     order: Vec<String>,
-    slots: Vec<String>,
+    pub(super) slots: Vec<String>,
     slot_of: HashMap<String, usize>,
     class_structs: HashMap<String, usize>,
     forward_classes: HashSet<String>,
@@ -163,6 +171,7 @@ pub(crate) struct ObjectModel {
     vtable_struct: Option<usize>,
     void_function: Option<usize>,
     class_globals: HashMap<String, usize>,
+    protocol_globals: HashMap<String, usize>,
     vtable_globals: HashMap<String, usize>,
     method_fns: HashMap<String, usize>,
     owned: HashSet<String>,
@@ -262,6 +271,8 @@ impl Builder<'_> {
                     properties: Vec::new(),
                     synthesized_methods: Vec::new(),
                     implemented_here: false,
+                    protocols: Vec::new(),
+                    has_category_impl: false,
                     imported_interface: false,
                     implementation_ivar: None,
                     local_declaration: true,
@@ -454,6 +465,7 @@ impl Builder<'_> {
             vtable_struct: None,
             void_function: None,
             class_globals: HashMap::new(),
+            protocol_globals: HashMap::new(),
             vtable_globals: HashMap::new(),
             method_fns: HashMap::new(),
             strong_ivars: HashSet::new(),
@@ -1062,8 +1074,8 @@ impl Builder<'_> {
         value: Operand,
         expr: &AstExpr,
     ) -> Option<()> {
-        let byte = self.i8_type()?;
-        let pointer = self.pointer_type(byte);
+        // Darwin Block.h declares _Block_release with a const void * argument.
+        let pointer = self.pointer_type(0);
         let release = self.declare_external_call("_Block_release", vec![pointer], 0);
         let value = self.emit_ptr_cast(function_id, function, value, pointer, expr)?;
         let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
@@ -1498,6 +1510,263 @@ impl Builder<'_> {
         let mut bytes = text.as_bytes().to_vec();
         bytes.push(0);
         self.bytes_global(bytes, origin)
+    }
+
+    fn protocol_name(&self, name: &str) -> Option<String> {
+        let model = self.objects.as_ref()?;
+        if model.protocols.contains_key(name) {
+            return Some(name.to_string());
+        }
+        let short = name.rsplit("::").next()?;
+        model.protocols.contains_key(short).then(|| short.to_string())
+    }
+
+    // runtime.h's NPProtocol ABI, shared with the generated-C metadata tables.
+    fn protocol_global(&mut self, name: &str, expr: &AstExpr) -> Option<usize> {
+        let Some(name) = self.protocol_name(name) else {
+            self.error(expr.line, expr.col, format!("unknown protocol `{name}`"));
+            return None;
+        };
+        if let Some(&id) = self.objects.as_ref()?.protocol_globals.get(&name) {
+            return Some(id);
+        }
+        let decl = self.objects.as_ref()?.protocols.get(&name)?.clone();
+        let AstDeclData::Protocol {
+            parents,
+            required_methods,
+            optional_methods,
+            ..
+        } = decl.data else {
+            return None;
+        };
+        let pointer = self.pointer_type(0);
+        let fields = [
+            ("name", pointer),
+            ("parents", pointer),
+            ("parent_count", 1),
+            ("required_methods", pointer),
+            ("required_count", 1),
+            ("optional_methods", pointer),
+            ("optional_count", 1),
+        ].into_iter().map(|(name, ty)| StructField {
+            name: name.into(), ty, bit_width: None, align: None,
+        }).collect();
+        let ty = self.intern_type(Type::Struct {
+            name: "NPProtocol".into(), is_union: false, packed: false, align: None, fields,
+        });
+        let origin = Some(self.origin(decl.line, decl.col));
+        let id = self.module.globals.len();
+        self.module.globals.push(Global {
+            data: GlobalData::Symbol(GlobalSymbol {
+                name: format!("TUZO_PROTO_$_{}", name_flat(&name)),
+                ty, linkage: Linkage::Weak, thread_local: false, align: None,
+                init: vec![GlobalItem::Zero; 7],
+            }),
+            origin: origin.clone(),
+        });
+        // Cache before walking parents so references share the same static object.
+        self.objects.as_mut()?.protocol_globals.insert(name.clone(), id);
+        let text = self.c_string_global(&name, origin.clone());
+        let mut parent_items = Vec::new();
+        for parent in parents {
+            // Class parents carry methods through the class vtable, as in codegen.
+            if self.protocol_name(&parent).is_some() {
+                let parent = self.protocol_global(&parent, expr)?;
+                parent_items.push(GlobalItem::Address(GlobalRef::Global(parent)));
+            }
+        }
+        let parent_count = parent_items.len();
+        let parents = self.protocol_array(
+            format!("__tuzo_protocol_parents.{name}"), pointer, parent_items, origin.clone(),
+        );
+        let required = self.protocol_methods(&name, "required", &required_methods, origin.clone())?;
+        let optional = self.protocol_methods(&name, "optional", &optional_methods, origin)?;
+        if let GlobalData::Symbol(symbol) = &mut self.module.globals[id].data {
+            symbol.init = vec![
+                GlobalItem::Address(GlobalRef::Global(text)),
+                parents,
+                GlobalItem::I32(parent_count as i32),
+                required,
+                GlobalItem::I32(required_methods.len() as i32),
+                optional,
+                GlobalItem::I32(optional_methods.len() as i32),
+            ];
+        }
+        Some(id)
+    }
+
+    fn protocol_array(
+        &mut self,
+        name: String,
+        element: usize,
+        items: Vec<GlobalItem>,
+        origin: Option<SourceOrigin>,
+    ) -> GlobalItem {
+        if items.is_empty() {
+            return GlobalItem::Zero;
+        }
+        let ty = self.intern_type(Type::Array { element, length: items.len() as u64 });
+        let id = self.module.globals.len();
+        self.module.globals.push(Global {
+            data: GlobalData::Symbol(GlobalSymbol {
+                name, ty, linkage: Linkage::Internal, thread_local: false, align: None, init: items,
+            }),
+            origin,
+        });
+        GlobalItem::Address(GlobalRef::Global(id))
+    }
+
+    fn protocol_methods(
+        &mut self,
+        name: &str,
+        kind: &str,
+        methods: &[String],
+        origin: Option<SourceOrigin>,
+    ) -> Option<GlobalItem> {
+        if methods.is_empty() {
+            return Some(GlobalItem::Zero);
+        }
+        let pointer = self.pointer_type(0);
+        let ty = self.intern_type(Type::Struct {
+            name: "NPProtocolMethod".into(), is_union: false, packed: false, align: None,
+            fields: ["name", "encoding"].into_iter().map(|name| StructField {
+                name: name.into(), ty: pointer, bit_width: None, align: None,
+            }).collect(),
+        });
+        let encoding = self.c_string_global("", origin.clone());
+        let mut items = Vec::new();
+        for method in methods {
+            let text = self.c_string_global(&method.replace(':', ""), origin.clone());
+            items.push(GlobalItem::Aggregate(vec![
+                GlobalItem::Address(GlobalRef::Global(text)),
+                GlobalItem::Address(GlobalRef::Global(encoding)),
+            ]));
+        }
+        Some(self.protocol_array(format!("__tuzo_protocol_{kind}.{name}"), ty, items, origin))
+    }
+
+    fn class_protocols(&mut self, info: &ClassInfo) -> Option<(GlobalItem, usize)> {
+        self.protocols_for_class(info, format!("TUZO_PROTOS_$_{}", name_flat(&info.name)))
+    }
+
+    fn protocols_for_class(
+        &mut self,
+        info: &ClassInfo,
+        symbol: String,
+    ) -> Option<(GlobalItem, usize)> {
+        let expr = AstExpr {
+            kind: AstExprKind::Selector, data: AstExprData::Selector(String::new()), expr_type: None,
+            line: info.line, col: info.col, end_line: info.line, end_col: info.col,
+        };
+        let mut items = Vec::new();
+        for name in &info.protocols {
+            // Generic parameters can share the AST's protocol-name list.
+            if self.protocol_name(name).is_some() {
+                let id = self.protocol_global(name, &expr)?;
+                let item = GlobalItem::Address(GlobalRef::Global(id));
+                if !items.contains(&item) {
+                    items.push(item);
+                }
+            }
+        }
+        let count = items.len();
+        let pointer = self.pointer_type(0);
+        let origin = Some(self.synthetic_origin(info.line, info.col));
+        let table = self.protocol_array(symbol, pointer, items, origin);
+        Some((table, count))
+    }
+
+    // Clang CGObjCGNU.cpp GenerateCategory associates conformance with the category TU; Tuzo uses a runtime constructor instead of ObjC metadata.
+    fn emit_category_protocol_registration(&mut self, info: &ClassInfo) {
+        if !info.has_category_impl || self.objects.as_ref().is_some_and(|model| model.owned.contains(&info.name)) {
+            return;
+        }
+        let line = info.line;
+        let col = info.col;
+        let Some((protocols, count)) = self.protocols_for_class(
+            info,
+            format!("__tuzo_category_protocols.{}", name_flat(&info.name)),
+        ) else {
+            return;
+        };
+        if count == 0 {
+            return;
+        }
+        let Some(class_global) = self.class_global(&info.name, line, col) else {
+            return;
+        };
+        let Some(npclass) = self.npclass_struct_type() else {
+            return;
+        };
+        let protocols_global = match protocols {
+            GlobalItem::Address(GlobalRef::Global(id)) => id,
+            _ => return,
+        };
+        let npclass_pointer = self.pointer_type(npclass);
+        let GlobalData::Symbol(table) = &self.module.globals[protocols_global].data else {
+            unreachable!("protocol table must be a symbol");
+        };
+        let table_ty = table.ty;
+        let Type::Array { element, .. } = self.module.types[table_ty] else {
+            unreachable!("protocol table must be an array");
+        };
+        let table_pointer = self.pointer_type(table_ty);
+        let protocols_pointer = self.pointer_type(element);
+        let register = self.declare_external_call(
+            "tuzo_register_category_protocols",
+            vec![npclass_pointer, protocols_pointer, 1],
+            0,
+        );
+        let id = self.module.functions.len();
+        let origin = self.synthetic_origin(line, col);
+        let expr_origin = Some(origin.clone());
+        let mut function = Function {
+            external: None, linkage: Linkage::Internal,
+            name: format!("__tuzo_register_category_protocols.{}", name_flat(&info.name)),
+            signature: FunctionType {
+                params: Vec::new(), result: 0,
+                result_ownership: tuir::ResultOwnership::Unspecified, variadic: false,
+            },
+            params: Vec::new(),
+            blocks: vec![tuir::Block {
+                name: "entry".into(), params: Vec::new(), instructions: Vec::new(),
+                terminator: Some(Terminator::Return(None)),
+                origin: expr_origin.clone(), terminator_origin: expr_origin.clone(),
+            }],
+            origin: expr_origin.clone(),
+        };
+        let class_address = self.module.add_value(Value {
+            ty: npclass_pointer,
+            kind: ValueKind::Instruction { function: id, block: 0, index: 0 },
+            origin: expr_origin.clone(),
+        });
+        function.blocks[0].instructions.push(Instruction::GlobalAddress {
+            result: class_address, global: class_global, origin: expr_origin.clone(),
+        });
+        let table_address = self.module.add_value(Value {
+            ty: table_pointer,
+            kind: ValueKind::Instruction { function: id, block: 0, index: 1 },
+            origin: expr_origin.clone(),
+        });
+        function.blocks[0].instructions.push(Instruction::GlobalAddress {
+            result: table_address, global: protocols_global, origin: expr_origin.clone(),
+        });
+        let protocol_address = self.module.add_value(Value {
+            ty: protocols_pointer,
+            kind: ValueKind::Instruction { function: id, block: 0, index: 2 },
+            origin: expr_origin.clone(),
+        });
+        function.blocks[0].instructions.push(Instruction::PtrCast {
+            result: protocol_address, value: Operand::Value(table_address),
+            target: protocols_pointer, origin: expr_origin.clone(),
+        });
+        function.blocks[0].instructions.push(Instruction::Call {
+            result: None, function: register,
+            args: vec![Operand::Value(class_address), Operand::Value(protocol_address), Operand::I32(count as i32)],
+            origin: expr_origin,
+        });
+        self.module.functions.push(function);
+        self.module.constructors.push((id, 65535));
     }
 
     pub(crate) fn checked_class_address(
@@ -2621,6 +2890,9 @@ impl Builder<'_> {
                 ("respondsToSelector:", [arg]) if matches!(arg.data, AstExprData::Selector(_)) => {
                     return Some(self.bool_type_id());
                 }
+                ("conformsToProtocol:", [arg]) if matches!(arg.data, AstExprData::Selector(_)) => {
+                    return Some(1);
+                }
                 _ => {}
             }
         }
@@ -2708,9 +2980,13 @@ impl Builder<'_> {
         };
         if !self.emit_c {
             let probe = match (selector, args) {
-                ("class", []) => Some(None),
+                ("class", []) => Some(InstanceIntrospection::Class),
                 ("respondsToSelector:", [arg]) => match &arg.data {
-                    AstExprData::Selector(name) => Some(Some(name.as_str())),
+                    AstExprData::Selector(name) => Some(InstanceIntrospection::RespondsToSelector(name)),
+                    _ => None,
+                },
+                ("conformsToProtocol:", [arg]) => match &arg.data {
+                    AstExprData::Selector(name) => Some(InstanceIntrospection::ConformsToProtocol(name)),
                     _ => None,
                 },
                 _ => None,
@@ -2846,13 +3122,13 @@ impl Builder<'_> {
         function: &mut Function,
         expr: &AstExpr,
         receiver: Operand,
-        selector: Option<&str>,
+        selector: InstanceIntrospection<'_>,
         want_value: bool,
     ) -> Option<Option<Operand>> {
         if !want_value {
             return Some(None);
         }
-        let slot_index = if let Some(selector) = selector {
+        let slot_index = if let InstanceIntrospection::RespondsToSelector(selector) = selector {
             let key = sanitize_selector(selector);
             let Some(index) = self.objects.as_ref()?.slot_of.get(&key).copied() else {
                 return Some(Some(Operand::Bool(false)));
@@ -2861,8 +3137,13 @@ impl Builder<'_> {
         } else {
             None
         };
+        let protocol = if let InstanceIntrospection::ConformsToProtocol(name) = selector {
+            Some(self.protocol_global(name, expr)?)
+        } else {
+            None
+        };
         let class_ty = self.npclass_pointer_type()?;
-        let result_ty = if slot_index.is_some() {
+        let result_ty = if protocol.is_some() || slot_index.is_some() {
             self.bool_type_id()
         } else {
             class_ty
@@ -2906,6 +3187,27 @@ impl Builder<'_> {
             let null = self.emit_null_pointer(function_id, function, ty, expr)?;
             let missing = self.compare(function_id, function, callee, null, false, expr)?;
             self.invert_bool(function_id, function, missing, expr)?
+        } else if let Some(protocol) = protocol {
+            let GlobalData::Symbol(symbol) = &self.module.globals[protocol].data else {
+                return None;
+            };
+            let protocol_pointer = self.pointer_type(symbol.ty);
+            let protocol = self.emit_global_address(
+                function_id,
+                function,
+                protocol,
+                protocol_pointer,
+                expr,
+            )?;
+            let c_int = self.intern_type(Type::CInt);
+            let conforms = self.declare_external_call(
+                "tuzo_class_conformsToProtocol",
+                vec![class_ty, protocol_pointer],
+                c_int,
+            );
+            let call_origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
+            let result = self.emit_call(function_id, function, conforms, vec![isa, protocol], call_origin)?;
+            self.to_bool(function_id, function, result, expr)?
         } else {
             isa
         };
@@ -3546,6 +3848,207 @@ impl Builder<'_> {
         Some((address, field_ty))
     }
 
+    pub(super) fn emit_bridge(&mut self, surface: &mut crate::BridgeSurface) {
+        let Some(model) = &self.objects else { return };
+        surface.classes.extend(model.order.iter().chain(&model.forward_classes)
+            .filter(|class| class.as_str() != "tuzo_root")
+            .map(|class| name_flat(class)));
+        surface.metadata.extend(model.order.iter()
+            .filter(|class| model.owned.contains(*class))
+            .map(|class| name_flat(class)));
+        let methods: Vec<_> = model.order.iter()
+            .filter(|class| class.as_str() != "tuzo_root" && model.has_implementation(class))
+            .flat_map(|class| {
+                model.classes[class].methods.iter()
+                    .filter(|method| method.has_body && !method.has_variadic)
+                    .cloned()
+                    .map(|method| ResolvedMethod { owner: class.clone(), method })
+            })
+            .collect();
+        for resolved in methods {
+            let method = &resolved.method;
+            let name = format!("{}_bridge", Self::method_symbol_for(&resolved));
+            if self.module.functions.iter().any(|f| f.link_name() == name)
+                || self.module.globals.iter().any(|g| match &g.data {
+                    GlobalData::Symbol(symbol) => symbol.name == name,
+                    GlobalData::Extern(symbol) => symbol.name == name,
+                    _ => false,
+                })
+            {
+                self.error(method.line, method.col, format!("C bridge symbol conflict: `{name}`"));
+                continue;
+            }
+            let error_count = self.errors.len();
+            let Some(function) = self.build_bridge_function(&resolved, &name) else {
+                if error_count == self.errors.len() {
+                    self.error(method.line, method.col, format!("cannot lower C bridge `{name}`"));
+                }
+                continue;
+            };
+            self.module.functions[function.0] = function.1;
+            surface.methods.push(crate::BridgeMethod {
+                name,
+                class: name_flat(&resolved.owner),
+                is_class: method.is_class,
+                result: method.return_type.clone(),
+                params: method.params.clone(),
+            });
+        }
+    }
+
+    fn build_bridge_function(
+        &mut self,
+        resolved: &ResolvedMethod,
+        name: &str,
+    ) -> Option<(usize, Function)> {
+        let method = &resolved.method;
+        let (line, col) = (method.line, method.col);
+        let expr = AstExpr {
+            kind: ast::AstExprKind::VarRef,
+            data: AstExprData::VarRef { name: name.into(), sym: None },
+            expr_type: None,
+            line,
+            col,
+            end_line: method.end_line,
+            end_col: method.end_col,
+        };
+        let origin = Some(self.synthetic_origin(line, col));
+        let callee = self.method_function(resolved)?;
+        let signature = self.module.functions[callee].signature.clone();
+        let mut bridge_signature = signature.clone();
+        // Clang Targets/AArch64.cpp, classifyArgumentType and classifyReturnType:
+        // the public signature is classified separately from the method call.
+        // Both use normal C ABI lowering, including narrow integer extension.
+        bridge_signature.params.drain(..2);
+        if !method.is_class {
+            bridge_signature.params.insert(0, signature.params[0]);
+        }
+        let function_id = self.module.functions.len();
+        let mut function = Function {
+            external: None,
+            linkage: Linkage::External,
+            name: name.into(),
+            params: bridge_signature.params.iter().enumerate().map(|(index, &ty)| {
+                self.module.add_value(Value {
+                    ty,
+                    kind: ValueKind::Parameter { function: function_id, index, noalias: false },
+                    origin: origin.clone(),
+                })
+            }).collect(),
+            signature: bridge_signature,
+            blocks: vec![self.new_block("entry", line, col)],
+            origin: origin.clone(),
+        };
+        // Reserve the index before declaring any runtime functions from the body.
+        self.module.functions.push(function.clone());
+        self.current_block = 0;
+        let receiver = if method.is_class {
+            let class = self.class_global(&resolved.owner, line, col)?;
+            self.emit_global_address(function_id, &mut function, class, signature.params[0], &expr)?
+        } else {
+            let receiver = Operand::Value(function.params[0]);
+            let null = self.emit_null_pointer(function_id, &mut function, signature.params[0], &expr)?;
+            let is_nil = self.compare(function_id, &mut function, receiver.clone(), null, false, &expr)?;
+            function.blocks.push(self.new_block("bridge.nil", line, col));
+            function.blocks.push(self.new_block("bridge.dispatch", line, col));
+            function.blocks[0].terminator = Some(Terminator::Branch {
+                condition: is_nil,
+                then_block: 1,
+                then_args: Vec::new(),
+                else_block: 2,
+                else_args: Vec::new(),
+            });
+            function.blocks[0].terminator_origin = origin.clone();
+            self.current_block = 1;
+            let zero = if signature.result == 0 {
+                None
+            } else if self.is_struct_value(signature.result) {
+                let slot = self.emit_alloca(function_id, &mut function, signature.result, &expr)?;
+                if !self.zero_aggregate_slot(function_id, &mut function, &slot, signature.result, &expr) {
+                    return None;
+                }
+                Some(self.emit_load(function_id, &mut function, slot, signature.result, &expr)?)
+            } else {
+                Some(self.zero_value(function_id, &mut function, signature.result, &expr)?)
+            };
+            function.blocks[1].terminator = Some(Terminator::Return(zero));
+            function.blocks[1].terminator_origin = origin.clone();
+            self.current_block = 2;
+            receiver
+        };
+        let selector = self.sel_value(function_id, &mut function, &method.selector, &expr)?;
+        let mut args = vec![receiver.clone(), selector];
+        args.extend(function.params.iter().skip(usize::from(!method.is_class)).map(|&p| Operand::Value(p)));
+        // Native class sends use the statically selected implementation with
+        // its class metadata receiver. Instance sends share the normal slot ABI.
+        let result = if method.is_class || method.direct {
+            self.emit_method_call(function_id, &mut function, resolved, args, signature.result, &expr)?
+        } else {
+            let target = self.load_virtual_callee(
+                function_id, &mut function, &expr, &method.selector, receiver, &signature,
+            )?;
+            self.emit_call_indirect(function_id, &mut function, target, args, signature.result, &expr)?
+        };
+        if self.checked_eh {
+            let flag = self.build_bridge_eh_flag(function_id, &mut function, &expr)?;
+            let failure = function.blocks.len();
+            let success = failure + 1;
+            function.blocks.push(self.new_block("bridge.uncaught", line, col));
+            function.blocks.push(self.new_block("bridge.return", line, col));
+            let dispatch = &mut function.blocks[self.current_block];
+            dispatch.terminator = Some(Terminator::Branch {
+                condition: flag,
+                then_block: failure,
+                then_args: Vec::new(),
+                else_block: success,
+                else_args: Vec::new(),
+            });
+            dispatch.terminator_origin = origin.clone();
+            self.current_block = failure;
+            let uncaught = self.declare_external_call("tuzo_eh_uncaught", vec![], 0);
+            self.emit_call(function_id, &mut function, uncaught, vec![], origin.clone()?);
+            function.blocks[failure].terminator = Some(Terminator::Unreachable);
+            function.blocks[failure].terminator_origin = origin.clone();
+            self.current_block = success;
+        }
+        let block = &mut function.blocks[self.current_block];
+        block.terminator = Some(Terminator::Return(result));
+        block.terminator_origin = origin;
+        Some((function_id, function))
+    }
+
+    fn build_bridge_eh_flag(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+    ) -> Option<Operand> {
+        let name = "__tuzo_eh_flag";
+        let existing = self.module.globals.iter().position(|global| match &global.data {
+            GlobalData::Extern(symbol) => symbol.name == name,
+            GlobalData::Symbol(symbol) => symbol.name == name,
+            _ => false,
+        });
+        let ty = self.intern_type(Type::CInt);
+        let global = existing.unwrap_or_else(|| {
+            let index = self.module.globals.len();
+            self.module.globals.push(Global {
+                data: GlobalData::Extern(tuir::ExternGlobal {
+                    name: name.into(),
+                    ty,
+                    weak: false,
+                    thread_local: !self.freestanding,
+                }),
+                origin: None,
+            });
+            index
+        });
+        let pointer = self.pointer_type(ty);
+        let address = self.emit_global_address(function_id, function, global, pointer, expr)?;
+        let value = self.emit_load(function_id, function, address, ty, expr)?;
+        self.to_bool(function_id, function, value, expr)
+    }
+
     // ── method bodies ──────────────────────────────────────────────────────
 
     pub(crate) fn build_method_bodies(&mut self, unit: &ast::AstUnit) {
@@ -3844,6 +4347,15 @@ impl Builder<'_> {
         for class in classes {
             self.emit_class_metadata(&class);
         }
+        if !self.emit_c {
+            let categories: Vec<_> = self.objects.as_ref().map(|model| {
+                model.order.iter().filter_map(|name| model.classes.get(name))
+                    .filter(|info| info.has_category_impl).cloned().collect()
+            }).unwrap_or_default();
+            for info in &categories {
+                self.emit_category_protocol_registration(info);
+            }
+        }
     }
 
     fn ivar_dealloc(
@@ -3856,6 +4368,38 @@ impl Builder<'_> {
         let layout = self.class_struct_id(class, line, col)?;
         let Type::Struct { fields, .. } = &self.module.types[layout] else {
             return dealloc;
+        };
+        let strong_fields: Vec<_> = if self.local_arc && !self.emit_c {
+            let model = self.objects.as_ref()?;
+            let mut owners = Vec::new();
+            let mut current = Some(class);
+            while let Some(name) = current {
+                let owner = model.classes.get(name)?;
+                current = owner.super_name.as_deref();
+                owners.push(owner);
+            }
+            let mut offset = 2;
+            let mut owned = Vec::new();
+            // Swift SILGenDestructor.cpp, emitClassMemberDestruction scopes cleanup to each declaring class.
+            // Clang CGObjC.cpp, emitCXXDestructMethod destroys ivars in reverse declaration order.
+            for owner in owners.into_iter().rev() {
+                let end = offset + owner.ivars.len();
+                let manual = owner.methods.iter().any(|method| {
+                    !method.is_class && method.selector == "dealloc"
+                        && (method.has_body || !model.defines_metadata(&owner.name))
+                });
+                if !manual {
+                    for index in (offset..end).rev() {
+                        if model.strong_ivars.contains(&(layout, index)) {
+                            owned.push((index, fields[index].ty));
+                        }
+                    }
+                }
+                offset = end;
+            }
+            owned
+        } else {
+            Vec::new()
         };
         let weak_fields: Vec<_> = fields
             .iter()
@@ -3876,7 +4420,7 @@ impl Builder<'_> {
             .filter(|_| self.local_arc && !self.emit_c)
             .filter_map(|(index, field)| Some((index, field.ty, self.block_field_type(field.ty)?)))
             .collect();
-        if weak_fields.is_empty() && block_fields.is_empty() {
+        if strong_fields.is_empty() && weak_fields.is_empty() && block_fields.is_empty() {
             return dealloc;
         }
         let receiver_ty = self.pointer_type(layout);
@@ -3941,6 +4485,17 @@ impl Builder<'_> {
                 vec![this, selector],
                 origin.clone(),
             );
+        }
+        if !strong_fields.is_empty() {
+            let object = self.object_pointer_type(line, col)?;
+            let release = self.declare_external_call("tuzo_release", vec![object], 0);
+            for (index, ty) in strong_fields {
+                let address =
+                    self.emit_field_address(id, &mut function, receiver.clone(), index, ty, &expr)?;
+                let value = self.emit_load(id, &mut function, address, ty, &expr)?;
+                let value = self.emit_ptr_cast(id, &mut function, value, object, &expr)?;
+                self.emit_call(id, &mut function, release, vec![value], origin.clone());
+            }
         }
         for (index, ty) in weak_fields {
             let address =
@@ -4364,8 +4919,17 @@ impl Builder<'_> {
             };
             init.push(GlobalItem::I64(size as u64));
             init.push(GlobalItem::Address(GlobalRef::Global(vtable_global)));
+            let (protocols, protocol_count) = if self.emit_c {
+                (GlobalItem::Zero, 0)
+            } else {
+                self.class_protocols(&info).unwrap_or((GlobalItem::Zero, 0))
+            };
             while init.len() < field_count {
-                let item = if init.len() == 7 {
+                let item = if init.len() == 5 {
+                    protocols.clone()
+                } else if init.len() == 6 {
+                    GlobalItem::I32(protocol_count as i32)
+                } else if init.len() == 7 {
                     let dealloc =
                         self.resolve_method_key(class, "dealloc")
                             .filter(|resolved| {
@@ -4477,6 +5041,7 @@ fn collect_classes(
                 ivars,
                 properties,
                 impl_vars,
+                protocols,
                 is_implementation,
                 is_category,
                 ..
@@ -4536,6 +5101,8 @@ fn collect_classes(
                     properties: Vec::new(),
                     synthesized_methods: Vec::new(),
                     implemented_here: false,
+                    protocols: Vec::new(),
+                    has_category_impl: false,
                     imported_interface: false,
                     implementation_ivar: None,
                     local_declaration: false,
@@ -4551,6 +5118,12 @@ fn collect_classes(
                 }
                 if *is_implementation && !*is_category {
                     entry.implemented_here = true;
+                }
+                entry.has_category_impl |= *is_implementation && *is_category;
+                for protocol in protocols {
+                    if !entry.protocols.contains(protocol) {
+                        entry.protocols.push(protocol.clone());
+                    }
                 }
                 let imported_declaration = !*is_implementation
                     && !file.is_empty()

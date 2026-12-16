@@ -48,9 +48,9 @@ declare @f1 "tuzo_np_bigint_compare" (%t27, %t27) -> %t8 external "c" "tuzo_np_b
 
 declare @f2 "tuzo_np_bigint_multiply_small" (%t27, %t9) -> %t27 external "c" "tuzo_np_bigint_multiply_small" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigInteger.htu":26:1
 
-declare @f3 "__tuzo_NPPrintBytes" (%t21, ...) -> %t0 external "c" "__tuzo_NPPrintBytes" "c"
+declare @f3 "__tuzo_NPPrintfBytes" (%t21, ...) -> %t0 external "c" "__tuzo_NPPrintfBytes" "c"
 
-declare @f4 "NPPrint" (%t33, ...) -> %t0 external "c" "NPPrint" "c"
+declare @f4 "NPPrintf" (%t33, ...) -> %t0 external "c" "NPPrintf" "c"
 
 declare @f5 "tuzo_stringFromCstr" (%t21) -> %t35 external "c" "tuzo_stringFromCstr" "c"
 

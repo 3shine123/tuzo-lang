@@ -22,8 +22,7 @@ use ast::{AstDecl, AstDeclData, AstExpr, AstExprData, AstStmt, AstStmtData, AstS
 use cfg::cfg_build;
 use cst::source_map::SourceMap;
 use cst::{CstParam, CstType, TypePrim};
-use std::collections::HashMap;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 const GREEN: &str = "\x1b[32m";
 const BLUE: &str = "\x1b[34m";
@@ -56,10 +55,11 @@ struct TraceObj {
     /// Alive-count ceiling across the paths joined so far (`count` IS the
     /// ceiling after a join, and the exact value while tracing one path).
     count: i32,
-    /// Alive-count floor across the paths joined so far. `count > 0` with
-    /// `min_count <= 0` means "alive on some paths only" — the distinction
-    /// between a definite and a possible leak.
+    /// Count floor across the paths on which this object exists.
     min_count: i32,
+    /// Some incoming path never executed this site. A ref-op can only change
+    /// the count on paths where the object exists.
+    maybe_absent: bool,
     last_count: Option<i32>,
     line: usize,
     col: usize,
@@ -69,8 +69,8 @@ struct TraceObj {
 
 #[derive(Clone, PartialEq)]
 struct SimState {
-    objects: Vec<TraceObj>,
-    class_counters: HashMap<String, usize>,
+    // A path may reach only a subset of the sites discovered by the tracer.
+    objects: BTreeMap<usize, TraceObj>,
     bindings: Vec<HashMap<String, usize>>,
     pools: Vec<Vec<usize>>,
 }
@@ -78,8 +78,7 @@ struct SimState {
 impl SimState {
     fn new() -> Self {
         SimState {
-            objects: Vec::new(),
-            class_counters: HashMap::new(),
+            objects: BTreeMap::new(),
             bindings: vec![HashMap::new()],
             pools: Vec::new(),
         }
@@ -124,13 +123,12 @@ pub struct Tracer<'a> {
     /// state: bookkeeping continues, printing stops, so the fixpoint never
     /// duplicates events (P2-3).
     mute: bool,
-    /// Allocation-site abstraction (P2-3): one abstract object per
-    /// (line, col, class) creation site. The CFG fixpoint re-runs loop bodies
-    /// — without this memo every silent pass minted a fresh `Cat#N` phantom
-    /// and the state never converged. Object identity per SITE is also the
-    /// semantically right model: loop iterations share one abstract object,
-    /// so "released every iteration" comes out freed, not [0, N].
-    site_objects: HashMap<(usize, usize, String), usize>,
+    /// Revisited AST nodes share an identity across paths and loop iterations.
+    /// These addresses are used as keys only while the body or its CFG is live.
+    site_objects: HashMap<*const AstExpr, (usize, usize)>,
+    catch_objects: HashMap<*const CstParam, usize>,
+    next_object_id: usize,
+    class_counters: HashMap<String, usize>,
 }
 
 impl<'a> Tracer<'a> {
@@ -146,6 +144,9 @@ impl<'a> Tracer<'a> {
             captured: Vec::new(),
             mute: false,
             site_objects: HashMap::new(),
+            catch_objects: HashMap::new(),
+            next_object_id: 0,
+            class_counters: HashMap::new(),
         }
     }
 
@@ -209,6 +210,8 @@ impl<'a> Tracer<'a> {
         self.bind_params(params);
         if let Some(b) = body {
             self.trace_body_cfg(b);
+            self.site_objects.clear();
+            self.catch_objects.clear();
         }
         self.st.bindings.pop();
         self.captured = saved;
@@ -334,18 +337,23 @@ impl<'a> Tracer<'a> {
                         .as_ref()
                         .and_then(|t| t.name.clone())
                         .unwrap_or_else(|| "id".into());
-                    let id = self.st.objects.len();
-                    self.st.objects.push(TraceObj {
-                        label: format!("{} (param)", class),
-                        count: 1,
-                        min_count: 1,
-                        last_count: None,
-                        line: 0,
-                        col: 0,
-                        is_param: true,
-                        escaped: false,
-                    });
-                    self.st.bind(&name.clone(), id);
+                    let id = self.next_object_id;
+                    self.next_object_id += 1;
+                    self.st.objects.insert(
+                        id,
+                        TraceObj {
+                            label: format!("{} (param)", class),
+                            count: 1,
+                            min_count: 1,
+                            maybe_absent: false,
+                            last_count: None,
+                            line: 0,
+                            col: 0,
+                            is_param: true,
+                            escaped: false,
+                        },
+                    );
+                    self.st.bind(name, id);
                 }
             }
             p = cp.next.as_deref();
@@ -496,9 +504,7 @@ impl<'a> Tracer<'a> {
             _ => None,
         };
         if let Some(id) = produced {
-            if id < self.st.objects.len() {
-                self.st.objects[id].escaped = true;
-            }
+            self.st.objects.get_mut(&id).unwrap().escaped = true;
         }
     }
 
@@ -510,17 +516,25 @@ impl<'a> Tracer<'a> {
                     .as_ref()
                     .and_then(|t| t.name.clone())
                     .unwrap_or_else(|| "id".into());
-                let id = self.st.objects.len();
-                self.st.objects.push(TraceObj {
-                    label: format!("{} (catch)", class),
-                    count: 1,
-                    min_count: 1,
-                    last_count: None,
-                    line: 0,
-                    col: 0,
-                    is_param: true,
-                    escaped: true,
+                let id = *self.catch_objects.entry(param).or_insert_with(|| {
+                    let id = self.next_object_id;
+                    self.next_object_id += 1;
+                    id
                 });
+                self.st.objects.insert(
+                    id,
+                    TraceObj {
+                        label: format!("{} (catch)", class),
+                        count: 1,
+                        min_count: 1,
+                        maybe_absent: false,
+                        last_count: None,
+                        line: 0,
+                        col: 0,
+                        is_param: true,
+                        escaped: true,
+                    },
+                );
                 self.st.bind(name, id);
             }
         }
@@ -561,9 +575,7 @@ impl<'a> Tracer<'a> {
                     if *is_static {
                         // `static` singletons live for the whole process; their
                         // owner is the global state, not this scope.
-                        if id < self.st.objects.len() {
-                            self.st.objects[id].escaped = true;
-                        }
+                        self.st.objects.get_mut(&id).unwrap().escaped = true;
                     }
                     if let Some(n) = &cd.name {
                         self.bind_var(n, id);
@@ -598,7 +610,7 @@ impl<'a> Tracer<'a> {
     fn bind_var(&mut self, name: &str, id: usize) {
         self.st.bind(name, id);
         if self.captured.iter().any(|c| c == name) {
-            if let Some(o) = self.st.objects.get_mut(id) {
+            if let Some(o) = self.st.objects.get_mut(&id) {
                 o.escaped = true;
             }
         }
@@ -737,9 +749,10 @@ impl<'a> Tracer<'a> {
     }
 
     fn apply_release(&mut self, line: usize, col: usize, id: usize, action: &str) {
-        self.st.objects[id].count -= 1;
-        self.st.objects[id].min_count -= 1;
-        if self.st.objects[id].count < 0 {
+        let obj = self.st.objects.get_mut(&id).unwrap();
+        obj.count -= 1;
+        obj.min_count -= 1;
+        if obj.count < 0 {
             // Every negative count is shown inline in red (double-release /
             // over-release), not just the final value in the summary.
             let red = if self.opts.color { RED } else { "" };
@@ -748,7 +761,7 @@ impl<'a> Tracer<'a> {
             if !self.mute {
                 self.out.push_str(&format!(
                     "  {:<26}  ! {}double-release / over-released {}: {}{}\n",
-                    pos, red, self.st.objects[id].label, self.st.objects[id].count, reset
+                    pos, red, self.st.objects[&id].label, self.st.objects[&id].count, reset
                 ));
             }
             return;
@@ -757,8 +770,9 @@ impl<'a> Tracer<'a> {
     }
 
     fn apply_retain(&mut self, line: usize, col: usize, id: usize, action: &str) {
-        self.st.objects[id].count += 1;
-        self.st.objects[id].min_count += 1;
+        let obj = self.st.objects.get_mut(&id).unwrap();
+        obj.count += 1;
+        obj.min_count += 1;
         self.emit(line, col, id, action);
     }
 
@@ -773,7 +787,7 @@ impl<'a> Tracer<'a> {
                 // No active pool: the implicit main pool owns the value (the
                 // runtime drains it at exit). Mark escaped so the method's own
                 // trace doesn't flag its ARC-balanced return as a leak.
-                if let Some(o) = self.st.objects.get_mut(id) {
+                if let Some(o) = self.st.objects.get_mut(&id) {
                     o.escaped = true;
                 }
             }
@@ -795,28 +809,29 @@ impl<'a> Tracer<'a> {
     // ─── creation ───────────────────────────────────────────────────────────
 
     fn push_obj(&mut self, class: &str, e: &AstExpr, escaped: bool) -> usize {
-        // Allocation-site memo (see the field doc): the same source creation
-        // site always denotes the same abstract object, so a fixpoint revisit
-        // of a loop body reuses it instead of minting a phantom.
-        let site = (e.line, e.col, class.to_string());
-        if let Some(&id) = self.site_objects.get(&site) {
-            return id;
-        }
-        let counter = self.st.class_counters.entry(class.to_string()).or_insert(0);
-        *counter += 1;
-        let n = *counter;
-        let id = self.st.objects.len();
-        self.site_objects.insert(site, id);
-        self.st.objects.push(TraceObj {
-            label: format!("{}#{}", class, n),
-            count: 1,
-            min_count: 1,
-            last_count: None,
-            line: e.line,
-            col: e.col,
-            is_param: false,
-            escaped,
+        let (id, n) = *self.site_objects.entry(e).or_insert_with(|| {
+            let counter = self.class_counters.entry(class.to_string()).or_insert(0);
+            *counter += 1;
+            let id = self.next_object_id;
+            self.next_object_id += 1;
+            (id, *counter)
         });
+        // The site ID survives a revisit, but executing the allocation creates
+        // a fresh instance. Its count and escape status start over.
+        self.st.objects.insert(
+            id,
+            TraceObj {
+                label: format!("{}#{}", class, n),
+                count: 1,
+                min_count: 1,
+                maybe_absent: false,
+                last_count: None,
+                line: e.line,
+                col: e.col,
+                is_param: false,
+                escaped,
+            },
+        );
         id
     }
 
@@ -857,10 +872,10 @@ impl<'a> Tracer<'a> {
     }
 
     fn emit(&mut self, line: usize, col: usize, id: usize, action: &str) {
-        let count = self.st.objects[id].count;
+        let count = self.st.objects[&id].count;
         let color = self.count_color(id);
         let reset = if self.opts.color { RESET } else { "" };
-        let label = self.st.objects[id].label.clone();
+        let label = self.st.objects[&id].label.clone();
         let pos = self.pos(line, col);
         if !self.mute {
             self.out.push_str(&format!(
@@ -868,14 +883,14 @@ impl<'a> Tracer<'a> {
                 pos, action, label, color, count, reset
             ));
         }
-        self.st.objects[id].last_count = Some(count);
+        self.st.objects.get_mut(&id).unwrap().last_count = Some(count);
     }
 
     fn count_color(&self, id: usize) -> &'static str {
         if !self.opts.color {
             return "";
         }
-        let o = &self.st.objects[id];
+        let o = &self.st.objects[&id];
         match o.last_count {
             None => "",                                     // first print: plain
             Some(prev) if o.count > prev => GREEN,          // increased
@@ -912,36 +927,48 @@ impl<'a> Tracer<'a> {
         self.out
             .push_str(&format!("{}== Summary =={}\n", dim, reset));
         let mut problems = 0;
-        for o in &self.st.objects {
+        for o in self.st.objects.values() {
             if o.is_param || o.escaped {
                 continue;
             }
             let err = if self.opts.color { RED } else { "" };
             let reset_c = if self.opts.color { RESET } else { "" };
-            let val = if o.min_count == o.count {
-                format!("{}", o.count)
+            let (min, max) = if o.maybe_absent {
+                (o.min_count.min(0), o.count.max(0))
             } else {
-                format!("[{}, {}]", o.min_count, o.count)
+                (o.min_count, o.count)
             };
-            if o.count > 0 && o.min_count > 0 {
+            let val = if min == max {
+                format!("{}", max)
+            } else {
+                format!("[{}, {}]", min, max)
+            };
+            if min > 0 {
                 problems += 1;
                 let pos = self.pos(o.line, o.col);
                 self.out.push_str(&format!(
                     "  {}{} (allocated {}) — {} (leaked — alive on every path){}\n",
                     err, o.label, pos, val, reset_c
                 ));
-            } else if o.count > 0 {
+            } else if max > 0 {
                 problems += 1;
                 let pos = self.pos(o.line, o.col);
                 self.out.push_str(&format!(
                     "  {}{} (allocated {}) — {} (possibly leaked — alive on some path){}\n",
                     err, o.label, pos, val, reset_c
                 ));
-            } else if o.count < 0 {
+            } else if max < 0 {
                 problems += 1;
                 let pos = self.pos(o.line, o.col);
                 self.out.push_str(&format!(
                     "  {}{} (allocated {}) — {} (over-released — count negative){}\n",
+                    err, o.label, pos, val, reset_c
+                ));
+            } else if min < 0 {
+                problems += 1;
+                let pos = self.pos(o.line, o.col);
+                self.out.push_str(&format!(
+                    "  {}{} (allocated {}) — {} (possibly over-released — count negative on some path){}\n",
                     err, o.label, pos, val, reset_c
                 ));
             } else {
@@ -982,30 +1009,21 @@ pub fn trace_refcounts(unit: &AstUnit, opts: &TraceOptions, sm: Option<&SourceMa
 /// `Tracer` in hand; the structured walker reaches it via
 /// `Tracer::merge_from`.
 fn merge_states(cur: &mut SimState, other: &SimState) {
-    // Objects that exist only on the sibling path (created after the paths
-    // split): append them with a 0 floor — they were never alive here. The
-    // old in-place merge silently dropped them, so a leak that existed only
-    // on the first-traced branch vanished at the join.
-    while cur.objects.len() < other.objects.len() {
-        let mut o = other.objects[cur.objects.len()].clone();
-        o.min_count = o.min_count.min(0);
-        cur.objects.push(o);
-    }
-    for id in 0..cur.objects.len() {
-        match other.objects.get(id) {
-            Some(b) => {
-                let o = &mut cur.objects[id];
-                o.min_count = o.min_count.min(b.min_count);
-                o.count = o.count.max(b.count);
-                o.escaped |= b.escaped;
-            }
-            None => {
-                // Exists only on the current path (created inside the
-                // branch/loop body): on the sibling path it was never
-                // alive, so the interval floor is 0.
-                cur.objects[id].min_count = cur.objects[id].min_count.min(0);
-            }
+    for (id, a) in &mut cur.objects {
+        if let Some(b) = other.objects.get(id) {
+            a.min_count = a.min_count.min(b.min_count);
+            a.count = a.count.max(b.count);
+            a.maybe_absent |= b.maybe_absent;
+            a.escaped |= b.escaped;
+        } else {
+            a.maybe_absent = true;
         }
+    }
+    for (&id, b) in &other.objects {
+        cur.objects.entry(id).or_insert_with(|| TraceObj {
+            maybe_absent: true,
+            ..b.clone()
+        });
     }
     // Rebind names only the sibling path bound, so a later release on the
     // joined path still resolves instead of printing "untracked".
@@ -1680,11 +1698,41 @@ mod tests {
     }
 
     #[test]
+    fn loop_body_allocation_is_not_cumulatively_reused() {
+        let out = trace(vec![AstStmt {
+            kind: AstStmtKind::For,
+            line: 1,
+            col: 1,
+            data: AstStmtData::For {
+                init: None,
+                cond: None,
+                incr: None,
+                body: Box::new(AstStmt {
+                    kind: AstStmtKind::Compound,
+                    line: 1,
+                    col: 1,
+                    data: AstStmtData::Compound(vec![
+                        decl_stmt(decl("c", alloc_init())),
+                        expr_stmt(func_call("tuzo_retain", vec![var_ref("c")])),
+                    ]),
+                    end_line: 0,
+                    end_col: 0,
+                }),
+            },
+            end_line: 0,
+            end_col: 0,
+        }]);
+        assert!(
+            out.contains("Cat#1 (allocated 1:1) — [0, 2] (possibly leaked"),
+            "out:\n{}",
+            out
+        );
+    }
+
+    #[test]
     fn loop_body_create_and_release_comes_out_freed() {
-        // One pass of the body is traced and joined with the entry state: an
-        // object created AND released inside the loop is freed, and no phantom
-        // second-iteration identity appears (the old snapshot-restore model
-        // re-created Cat#N every iteration while discarding the release).
+        // The CFG revisits the body silently. Each execution must allocate
+        // at +1 so its matching release always leaves the site at zero.
         let out = trace(vec![AstStmt {
             kind: AstStmtKind::For,
             line: 1,
@@ -1715,10 +1763,12 @@ mod tests {
             out
         );
         assert!(
-            out.contains("freed"),
-            "created+released in the body must be freed\nout:\n{}",
+            out.contains("Cat#1 (allocated 1:1) — 0 (freed)"),
+            "out:\n{}",
             out
         );
+        assert_eq!(out.matches("Cat#1: 1").count(), 1, "out:\n{}", out);
+        assert_eq!(out.matches("Cat#1: 0").count(), 1, "out:\n{}", out);
     }
 
     fn ret_stmt(e: AstExpr) -> AstStmt {
@@ -1874,6 +1924,37 @@ mod tests {
     }
 
     #[test]
+    fn sibling_allocations_keep_distinct_ids_at_join() {
+        // The fixture gives both allocations the same source position. Only
+        // the AST node distinguishes them (as with macro-expanded sites).
+        let branch = AstStmt {
+            kind: AstStmtKind::If,
+            line: 1,
+            col: 1,
+            data: AstStmtData::If {
+                cond: Box::new(var_ref("x")),
+                then: Box::new(decl_stmt(decl("a", alloc_init()))),
+                else_: Some(Box::new(decl_stmt(decl("b", alloc_init())))),
+            },
+            end_line: 0,
+            end_col: 0,
+        };
+        let release = expr_stmt(func_call("tuzo_release", vec![var_ref("a")]));
+        let out = trace(vec![branch, release]);
+        assert!(
+            out.contains("Cat#1 (allocated 1:1) — 0 (freed)"),
+            "out:\n{}",
+            out
+        );
+        assert!(
+            out.contains("Cat#2 (allocated 1:1) — [0, 1] (possibly leaked"),
+            "out:\n{}",
+            out
+        );
+        assert!(!out.contains("over-released"), "out:\n{}", out);
+    }
+
+    #[test]
     fn cfg_branch_join_counts_both_paths() {
         // The CFG worklist joins branch states at the merge point: an object
         // released on BOTH branches is freed, one released on a single branch
@@ -1899,9 +1980,7 @@ mod tests {
             end_line: 0,
             end_col: 0,
         };
-        // Distinct source positions for the two creation sites: the
-        // allocation-site memo keys on (line, col, class), and real code
-        // never puts two sites at one position.
+        // Distinct positions make the two sites easy to identify in traces.
         let mut a_init = alloc_init();
         a_init.line = 3;
         let mut b_init = alloc_init();

@@ -24,3 +24,85 @@ pub fn free_function_link_name(name: &str, c_linkage: bool) -> String {
         None => name.to_owned(),
     }
 }
+
+/// The AST keeps C string literals in their source spelling (the C backend
+/// re-emits them verbatim); byte-oriented backends need the decoded bytes.
+pub fn decode_string_bytes(value: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            let mut buf = [0u8; 4];
+            bytes.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+            continue;
+        }
+        let Some(esc) = chars.next() else { break };
+        match esc {
+            'a' => bytes.push(7),
+            'b' => bytes.push(8),
+            'f' => bytes.push(12),
+            'n' => bytes.push(10),
+            'r' => bytes.push(13),
+            't' => bytes.push(9),
+            'v' => bytes.push(11),
+            '\\' | '\'' | '"' | '?' => bytes.push(esc as u8),
+            'x' => {
+                let mut value = 0u32;
+                let mut digits = 0;
+                while let Some(digit) = chars.peek().and_then(|c| c.to_digit(16)) {
+                    chars.next();
+                    value = value.wrapping_mul(16).wrapping_add(digit);
+                    digits += 1;
+                }
+                if digits == 0 {
+                    bytes.push(b'x');
+                } else {
+                    bytes.push(value as u8);
+                }
+            }
+            '0'..='7' => {
+                let mut value = esc.to_digit(8).unwrap();
+                for _ in 0..2 {
+                    match chars.peek().and_then(|c| c.to_digit(8)) {
+                        Some(digit) => {
+                            chars.next();
+                            value = value * 8 + digit;
+                        }
+                        None => break,
+                    }
+                }
+                bytes.push(value as u8);
+            }
+            'u' | 'U' => {
+                let width = if esc == 'u' { 4 } else { 8 };
+                let mut value = 0u32;
+                let mut taken = 0;
+                while taken < width {
+                    match chars.peek().and_then(|c| c.to_digit(16)) {
+                        Some(digit) => {
+                            chars.next();
+                            value = value.wrapping_mul(16).wrapping_add(digit);
+                            taken += 1;
+                        }
+                        None => break,
+                    }
+                }
+                match char::from_u32(value).filter(|_| taken > 0) {
+                    Some(ch) => {
+                        let mut buf = [0u8; 4];
+                        bytes.extend_from_slice(ch.encode_utf8(&mut buf).as_bytes());
+                    }
+                    None => {
+                        bytes.push(b'\\');
+                        bytes.push(esc as u8);
+                    }
+                }
+            }
+            other => {
+                let mut buf = [0u8; 4];
+                bytes.extend_from_slice(other.encode_utf8(&mut buf).as_bytes());
+            }
+        }
+    }
+    bytes
+}

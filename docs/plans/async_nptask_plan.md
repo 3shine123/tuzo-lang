@@ -180,7 +180,7 @@ size_t tuzo_task_live_count(void);           /* 存活任务数，泄漏回归�
 
 一处销毁：`task_destroy()` 统一走注入的 `task_free_fn`（`tuzo_task_join` 原先直接 `free()`
 自定义分配器的内存，是同一处潜伏 bug，已改走统一路径）。回归用例：
-`tests/async_task_ownership_test.tuzo` 用 `tuzo_task_live_count()` 断言 await 后回落到基线。
+`tests/standalone/async_task_ownership_test.tuzo` 用 `tuzo_task_live_count()` 断言 await 后回落到基线。
 
 ## Foundation 壳层（`include/Foundation/NPTask.htu` / `NPTask.tuzo`）——路线 A：薄别名
 

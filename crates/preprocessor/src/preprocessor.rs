@@ -616,6 +616,13 @@ fn resolve_source(
                         defined.remove(&name);
                         if let Some(mut def) = def {
                             defined.insert(name.clone());
+                            // Clang Basic/Features.def enables nullability; SDK fallbacks must not erase Tuzo qualifiers.
+                            if matches!(name.as_str(), "_Nullable" | "_Nonnull" | "_Null_unspecified")
+                                && def.params.is_none()
+                                && def.body.trim().is_empty()
+                            {
+                                continue;
+                            }
                             if ordered.expand_sdk_intrinsics
                                 && name == "CFSTR"
                                 && def.params.as_deref().is_some_and(|p| p == ["cStr"])

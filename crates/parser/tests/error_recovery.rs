@@ -10,6 +10,42 @@
 
 use tuzo_parser::Parser;
 
+#[test]
+fn implementation_superclass_warns_without_consuming_the_next_declaration() {
+    let source = "@interface Child : Parent @end\n\
+                  @implementation Child : Parent @end\n\
+                  @interface Other @end\n\
+                  @implementation Other @end\n";
+    let mut parser = Parser::new(source);
+    let unit = parser.parse_translation_unit().unwrap();
+    assert_eq!(unit.decls.len(), 4);
+    assert_eq!(parser.error_count(), 0);
+    let [diagnostic] = parser.diagnostics() else {
+        panic!("expected one warning, got {:?}", parser.diagnostics());
+    };
+    assert_eq!(diagnostic.severity.as_str(), "warning");
+    assert_eq!((diagnostic.line, diagnostic.col), (2, 23));
+    assert_eq!(diagnostic.message, "class implementation may not have super class");
+}
+
+#[test]
+fn braced_initializers_report_missing_elements_and_keep_parsing() {
+    for (initializer, column) in [("{ 1, , 2 }", 17), ("{ , }", 14), ("{ [0] = , 2 }", 20)] {
+        let source = format!("int a[2] = {initializer};\nint b = 3;\n");
+        let mut parser = Parser::new(&source);
+        let unit = parser.parse_translation_unit().unwrap();
+        let diagnostic = parser.last_error();
+        assert_eq!(parser.error_count(), 1, "{diagnostic}");
+        assert!(diagnostic.contains(&format!("1:{column}")), "{diagnostic}");
+        assert!(diagnostic.contains("expected expression"), "{diagnostic}");
+        assert_eq!(unit.decls.len(), 2);
+    }
+
+    let mut parser = Parser::new("int a[2] = { 1, 2, };\nint b[2] = {};\n");
+    parser.parse_translation_unit().unwrap();
+    assert_eq!(parser.error_count(), 0, "{}", parser.last_error());
+}
+
 /// Every missing `;` must produce exactly one error, at the right line.
 #[test]
 fn missing_semicolons_report_one_error_per_line() {

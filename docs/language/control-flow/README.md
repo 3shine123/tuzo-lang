@@ -8,10 +8,10 @@ Tuzo retains C control flow and adds enumeration, ranges, and switch patterns. `
 
 ```tuzo
 for (int i in 1...3) {                 // 1, 2, 3
-    NPPrintln(@"%d", i);
+    NPPrintln(@"{}", i);
 }
 for (int i in [NPStride from:6 through:0 by:-2]) {  // 6, 4, 2, 0
-    NPPrintln(@"%d", i);
+    NPPrintln(@"{}", i);
 }
 ```
 

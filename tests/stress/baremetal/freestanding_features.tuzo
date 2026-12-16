@@ -1,17 +1,9 @@
 // freestanding_features.tuzo — language-feature independence probe.
 //
 // Answers "how far does the language go without the standard library":
-// every Tuzo feature exercised against `-ffreestanding` (no Foundation
-// headers, no libc includes in the generated C), built on the host per
-// golden/25 methodology and run to completion. The baremetal stress test
-// covers the ARM64 cross-build; this file is the feature matrix companion:
-//
-//   tuzoc -rewrite-tuzo -ffreestanding -o /tmp/fsf.c tests/stress/baremetal/freestanding_features.tuzo
-//   clang -I include -include tuzo/runtime.h -D_FORTIFY_SOURCE=0 \
-//       -Wno-unused-variable -c /tmp/fsf.c -o /tmp/fsf.o
-//   clang -I include -D_FORTIFY_SOURCE=0 -c include/tuzo/runtime_freestanding.c -o /tmp/fsfrt.o
-//   clang /tmp/fsf.o /tmp/fsfrt.o tests/stress/baremetal/helpers.c -o /tmp/fsf
-//   /tmp/fsf   # exit 0 = every feature below worked
+// every Tuzo feature exercised against `-ffreestanding` without Foundation.
+// build.sh compiles this fixture to a native LLVM object, links the
+// freestanding runtime with host console stubs, and checks the output.
 //
 // Feature verdicts this file pins (see the companion doc in the same dir):
 //   ✓ classes/inheritance (@interface extends @interface, [super msg])
@@ -144,7 +136,6 @@ static inline int twice(int v) { return 2 * v; }
 // main is the C entry point, so it lives outside @namespace (a namespaced
 // free function is emitted as N_Freestanding$F_main and never linked as main).
 int main(void) {
-    tuzo_meta_init();
     kputs("freestanding features: ");
 
     // classes + inheritance + super + generics

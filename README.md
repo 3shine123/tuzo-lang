@@ -2,11 +2,11 @@
 
 <div align="center">
 
-<img src="docs/assets/logo/tuzoia_flat.svg" alt="Tuzo logo" width="240">
+<img src="docs/assets/logo/tuzo_tree_rings.svg" alt="Tuzo logo" width="160">
 
 # The Tuzo Programming Language
 
-Tuzo is an ahead-of-time compiled programming language built on Objective-C syntax. It keeps the familiar object and message syntax, extends it with modern language features, and interoperates with C. Tuzo also draws selectively on the syntax and semantic models of C++, Java, C#, and Swift.
+Tuzo is an ahead-of-time compiled programming language built on Objective-C syntax. It keeps the familiar object and message syntax, extends it with modern language features, and interoperates with C. Tuzo also draws selectively on the syntax and semantic models of C++, Java, C#, Swift, and Go.
 
 [Language guide](docs/language-guide.md) · [Examples](examples/) · [Roadmap](ROADMAP.md)
 
@@ -15,10 +15,10 @@ Tuzo is an ahead-of-time compiled programming language built on Objective-C synt
 ## Hello, Tuzo!
 
 ```tuzo
-#include <stdio.h>
+#import <tuzo/runtime.h>
 
 int main(void) {
-    printf("Hello, Tuzo!\n");
+    NPPrintln(@"Hello, Tuzo!");
     return 0;
 }
 ```
@@ -52,7 +52,7 @@ This program sums the numbers 1 through 3 and prints the result. In an ordinary 
 
     @implementation Reporter
     + (void)printTotal:(int)total {
-        NPPrintln(@"Total: %d", total);
+        NPPrintln(@"Total: {}", total);
     }
     @end
 @endns

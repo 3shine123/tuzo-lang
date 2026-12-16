@@ -367,18 +367,21 @@
       "patterns": [
         {
           "name": "meta.interface-or-protocol.tuzo",
-          "begin": "(@interface)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
+          "begin": "(@interface)\\s+(?:(struct)\\s+)?([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
           "beginCaptures": {
             "1": {
               "name": "storage.type.objc"
             },
             "2": {
-              "name": "entity.name.type"
+              "name": "storage.type.struct.objc"
             },
             "3": {
-              "name": "punctuation.definition.entity.other.inherited-class"
+              "name": "entity.name.type"
             },
             "4": {
+              "name": "punctuation.definition.entity.other.inherited-class"
+            },
+            "5": {
               "name": "entity.other.inherited-class"
             }
           },
@@ -430,18 +433,21 @@
       "patterns": [
         {
           "name": "meta.implementation.tuzo",
-          "begin": "(@implementation)\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
+          "begin": "(@implementation)\\s+(?:(struct)\\s+)?([A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*)\\s*(:\\s*([A-Za-z_][A-Za-z0-9_]*))?",
           "beginCaptures": {
             "1": {
               "name": "storage.type.objc"
             },
             "2": {
-              "name": "entity.name.type"
+              "name": "storage.type.struct.objc"
             },
             "3": {
-              "name": "punctuation.definition.entity.other.inherited-class"
+              "name": "entity.name.type"
             },
             "4": {
+              "name": "punctuation.definition.entity.other.inherited-class"
+            },
+            "5": {
               "name": "entity.other.inherited-class"
             }
           },

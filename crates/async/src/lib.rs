@@ -921,7 +921,9 @@ fn stmt_suspends(s: &AstStmt, ctx: &SelCtx) -> bool {
         // explicit `await` counts there (§2.1 form A).
         AstStmtData::Return(Some(e)) | AstStmtData::Throw(Some(e)) => expr_contains_await(e),
         AstStmtData::Switch { expr, body } => expr_suspends(expr, ctx) || stmt_suspends(body, ctx),
-        AstStmtData::Case { body, .. } | AstStmtData::Default(body) => stmt_suspends(body, ctx),
+        AstStmtData::Case { body, .. }
+        | AstStmtData::Default(body)
+        | AstStmtData::Autoreleasepool(body) => stmt_suspends(body, ctx),
         AstStmtData::Decl(d) => decl_suspends(d, ctx),
         AstStmtData::Attributed { statement, .. } => statement
             .as_deref()
@@ -3550,6 +3552,7 @@ fn lower_awaits_m2(s: &mut AstStmt, entry: &str, state: &mut i32, ctx: &mut Asyn
             }
             lower_awaits_m2(body, entry, state, ctx);
         }
+        AstStmtData::Autoreleasepool(body) => lower_awaits_m2(body, entry, state, ctx),
         AstStmtData::Return(Some(e)) => lower_awaits_m2_expr(e, state, ctx),
         AstStmtData::Decl(d) => lower_awaits_m2_decl(d, state, ctx),
         AstStmtData::Attributed { statement, .. } => {
@@ -3824,7 +3827,9 @@ fn rewrite_entry_refs_stmt(
             rewrite_entry_refs_expr(value, params, self_cls);
             rewrite_entry_refs_stmt(body, params, self_cls);
         }
-        AstStmtData::Default(body) => rewrite_entry_refs_stmt(body, params, self_cls),
+        AstStmtData::Default(body) | AstStmtData::Autoreleasepool(body) => {
+            rewrite_entry_refs_stmt(body, params, self_cls)
+        }
         AstStmtData::Throw(Some(e)) => rewrite_entry_refs_expr(e, params, self_cls),
         AstStmtData::Try {
             try_block,
@@ -5091,7 +5096,9 @@ fn lower_toplevel_awaits_stmt(s: &mut AstStmt, ctx: &AsyncCtx) {
             lower_toplevel_awaits_expr(value, ctx);
             lower_toplevel_awaits_stmt(body, ctx);
         }
-        AstStmtData::Default(body) => lower_toplevel_awaits_stmt(body, ctx),
+        AstStmtData::Default(body) | AstStmtData::Autoreleasepool(body) => {
+            lower_toplevel_awaits_stmt(body, ctx)
+        }
         AstStmtData::Attributed { statement, .. } => {
             if let Some(inner) = statement {
                 lower_toplevel_awaits_stmt(inner, ctx);

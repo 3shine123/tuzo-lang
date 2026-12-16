@@ -128,7 +128,7 @@ int main(void) {
     if (loop_sum != 3) fails |= 1024;
     if (strcmp([s UTF8String], "hello") != 0) fails |= 2048;
 
-    // NPPrint/%? reads the same deduced static types: codegen picks the
+    // NPPrintf/%? reads the same deduced static types: codegen picks the
     // conversion from the checker-stamped expression type, so a missing
     // deduction would show up here as %p instead of %d/%g/%s/%c/%zu.
     enum Mode { ModeA, ModeB };
@@ -138,9 +138,9 @@ int main(void) {
     auto ch = 'q';
     size_t page = 4096;
     auto pages = page;
-    NPPrintln(@"np: %? %? %? %? %? %?", i, d, ok, mode, ch, pages);
-    NPPrintln(@"np obj: %? value=%? raw=%?", s, [c value], [c rawValue]);
-    NPPrintln(@"np ivar: %? bin=%b", [defaultCounter value], 0xF0u);
+    NPPrintf(@"np: %? %? %? %? %? %?\n", i, d, ok, mode, ch, pages);
+    NPPrintf(@"np obj: %? value=%? raw=%?\n", s, [c value], [c rawValue]);
+    NPPrintf(@"np ivar: %? bin=%b\n", [defaultCounter value], 0xF0u);
 
     printf("i=%d d=%.1f cp=%d ap2=%d fp=%d fsum=%d blk=%d add=%d len=%d c=%d loop=%d\n",
            i, d, *cp, ap[2], fp(4), fsum(arr), blk(5), add(5),

@@ -23,8 +23,8 @@ int main(void) {
         sum += [number intValue];
     }
 
-    NPPrintln(@"ranges: %d %d", closed, halfOpen);
-    NPPrintln(@"stride: %d", stepped);
-    NPPrintln(@"collection sum: %d", sum);
+    NPPrintln(@"ranges: {} {}", closed, halfOpen);
+    NPPrintln(@"stride: {}", stepped);
+    NPPrintln(@"collection sum: {}", sum);
     return 0;
 }

@@ -1,0 +1,12 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/loop_iterations.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+── branch ──
+  loop_iterations.tuzo:21:20  [Item new]                      Item#1: 1
+  0:0                         tuzo_release                    Item#1: 0
+
+== Summary ==
+  Item#1 (allocated loop_iterations.tuzo:21:20) — 0 (freed)
+  no live objects — all freed

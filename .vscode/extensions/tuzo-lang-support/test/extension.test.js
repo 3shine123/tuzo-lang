@@ -692,7 +692,7 @@ async function main() {
       `class-name use must be class: ${JSON.stringify(decodedTokens)}`,
     );
     assert.strictEqual(
-      tokenAt.get('3:11'), 5,
+      tokenAt.get('3:10'), 5,
       `local variable must be variable: ${JSON.stringify(decodedTokens)}`,
     );
     console.log('ok  semantic tokens flow end-to-end (class + variable from the real server)');

@@ -2243,6 +2243,20 @@ fn ast_type_to_c_str_with_bounds(
     t: &AstType,
     render_bound: &impl Fn(&AstExpr) -> Option<String>,
 ) -> String {
+    render_ast_c_type(t, render_bound, is_clang_backend())
+}
+
+/// C type spelling for a native bridge declaration, including Clang Blocks.
+pub fn native_bridge_c_type(t: &AstType) -> String {
+    render_ast_c_type(t, &|_| None, true)
+}
+
+fn render_ast_c_type(
+    t: &AstType,
+    render_bound: &dyn Fn(&AstExpr) -> Option<String>,
+    clang_blocks: bool,
+) -> String {
+    let render = |ty: &AstType| render_ast_c_type(ty, &|_| None, clang_blocks);
     // C23 `nullptr_t` has no C17 name; generated C spells it `void *`, which
     // preserves pointer size and the allowed conversions.
     if t.is_nullptr_t {
@@ -2261,13 +2275,13 @@ fn ast_type_to_c_str_with_bounds(
     }
     if t.is_atomic_type {
         let value_type = t.subtype.as_deref().unwrap_or(t);
-        return format!("_Atomic({})", ast_type_to_c_str(value_type));
+        return format!("_Atomic({})", render(value_type));
     }
     if t.is_function_type {
         let ret = t
             .subtype
             .as_ref()
-            .map(|s| ast_type_to_c_str(s))
+            .map(|s| render(s))
             .unwrap_or_else(|| "void".into());
         let mut params = String::new();
         let mut bp = t.block_params.as_ref();
@@ -2275,7 +2289,7 @@ fn ast_type_to_c_str_with_bounds(
             if !params.is_empty() {
                 params.push_str(", ");
             }
-            params.push_str(&ast_type_to_c_str(b));
+            params.push_str(&render(b));
             bp = b.next.as_ref();
         }
         if params.is_empty() {
@@ -2295,7 +2309,7 @@ fn ast_type_to_c_str_with_bounds(
         let ret = t
             .subtype
             .as_ref()
-            .map(|s| ast_type_to_c_str(s))
+            .map(|s| render(s))
             .unwrap_or_else(|| "void".into());
         let mut params = String::new();
         let mut bp = t.block_params.as_ref();
@@ -2303,7 +2317,7 @@ fn ast_type_to_c_str_with_bounds(
             if !params.is_empty() {
                 params.push_str(", ");
             }
-            params.push_str(&ast_type_to_c_str(b));
+            params.push_str(&render(b));
             bp = b.next.as_ref();
         }
         if params.is_empty() {
@@ -2337,7 +2351,7 @@ fn ast_type_to_c_str_with_bounds(
         let ret = t
             .subtype
             .as_ref()
-            .map(|s| ast_type_to_c_str(s))
+            .map(|s| render(s))
             .unwrap_or_else(|| "void".into());
         let mut params = String::new();
         let mut bp = t.block_params.as_ref();
@@ -2345,19 +2359,17 @@ fn ast_type_to_c_str_with_bounds(
             if !params.is_empty() {
                 params.push_str(", ");
             }
-            params.push_str(&ast_type_to_c_str(b));
+            params.push_str(&render(b));
             bp = b.next.as_ref();
         }
         if params.is_empty() {
             params.push_str("void");
         }
-        if let Some(ref bn) = t.block_name {
-            if is_clang_backend() {
-                return format!("{} (^{})({})", ret, bn, params);
-            }
-            return format!("struct __tuzo_block_header *{}", bn);
+        let name = t.block_name.as_deref().unwrap_or_default();
+        if clang_blocks {
+            return format!("{ret} (^{name})({params})");
         }
-        return block_type_c_str(&ret, &params);
+        return format!("struct __tuzo_block_header *{name}");
     }
     let array_size = |array: &AstType| {
         if array.array_size > 0 {
@@ -2375,7 +2387,7 @@ fn ast_type_to_c_str_with_bounds(
         let base = t
             .subtype
             .as_ref()
-            .map(|s| ast_type_to_c_str_with_bounds(s, render_bound))
+            .map(|s| render_ast_c_type(s, render_bound, clang_blocks))
             .unwrap_or_else(|| "int".into());
         return format!("{}[{}]", base, array_size(t));
     }
@@ -2389,7 +2401,7 @@ fn ast_type_to_c_str_with_bounds(
                 dimensions.push(array);
                 match array.subtype.as_deref() {
                     Some(element) if element.is_array => array = element,
-                    Some(element) => break ast_type_to_c_str_with_bounds(element, render_bound),
+                    Some(element) => break render_ast_c_type(element, render_bound, clang_blocks),
                     None => break "int".into(),
                 }
             };
@@ -2544,10 +2556,11 @@ fn ast_type_to_c_str_with_bounds(
                     let args_str = t
                         .type_args
                         .iter()
-                        .map(ast_type_to_c_str)
+                        .map(&render)
                         .collect::<Vec<_>>()
                         .join(", ");
-                    name_flat(&format!("{}<{}>", type_name, args_str))
+                    let base = type_name.split('<').next().unwrap_or(type_name);
+                    name_flat(&format!("{base}<{args_str}>"))
                 };
                 if t.tag == TagKind::Enum && t.is_struct && type_name.contains("::") {
                     s.push_str(&format!("enum {}", enum_member_c_name(type_name)));
@@ -2569,7 +2582,7 @@ fn ast_type_to_c_str_with_bounds(
         // multi-level pointers (`int **` → `int * *`) and const pointers
         // (`char * const`).
         if let Some(ref sub) = t.subtype {
-            s = ast_type_to_c_str(sub);
+            s = render(sub);
         }
         s.push_str(" *");
         // const on the pointer itself goes AFTER the *
@@ -3072,7 +3085,7 @@ fn io_output_conv(a: &AstExpr) -> AutoConv {
     }
 }
 
-/// Pointee storage type of an `&target` argument (`NPInput` `%?`).
+/// Pointee storage type of an `&target` argument (`NPScanf` `%?`).
 fn io_input_pointee(a: &AstExpr) -> Option<&AstType> {
     if let AstExprData::Unary { op: 4, operand, .. } = &a.data {
         if let Some(sub) = a.expr_type.as_deref().and_then(|t| t.subtype.as_deref()) {
@@ -3152,7 +3165,7 @@ fn io_binary_value_arg(expr: CgExpr, len: &str, line: usize, col: usize) -> CgEx
     }
 }
 
-/// Compile-time lowering of `%?`/`%@`/`%b` for `NPPrint`/`NPPrintln`/`NPInput`.
+/// Compile-time lowering of `%?`/`%@`/`%b` for `NPPrintf`/`NPPrintln`/`NPScanf`.
 /// A literal format bypasses NPString construction and uses the byte entry point.
 /// Flags, width, precision and length modifiers of ordinary conversions are copied verbatim
 /// — only the conversions this feature owns are rewritten. `%b`/`%B` become
@@ -3167,7 +3180,7 @@ fn expand_tuzo_io_format(
     col: usize,
     type_str: Option<String>,
 ) -> CgExpr {
-    let input = name == "NPInput";
+    let input = name == "NPScanf";
     let has_npstring = class_infos.contains_key("NPString");
     let chars: Vec<char> = fmt.chars().collect();
     let mut new_fmt = String::with_capacity(fmt.len() + 16);
@@ -4463,11 +4476,11 @@ fn convert_expr(
         AstExprData::FuncCall {
             name, args, callee, ..
         } => {
-            // NPPrint/NPPrintln/NPInput: `%?` is resolved from the static
+            // NPPrintf/NPPrintln/NPScanf: `%?` is resolved from the static
             // argument type and `%@` from the object description, both at
             // compile time. The runtime sees only ordinary C conversions.
             if callee.is_none()
-                && matches!(name.as_str(), "NPPrint" | "NPPrintln" | "NPInput")
+                && matches!(name.as_str(), "NPPrintf" | "__tuzo_println_format" | "NPScanf")
                 && !args.is_empty()
             {
                 let mut literal = &args[0];
@@ -4476,7 +4489,7 @@ fn convert_expr(
                 }
                 if let AstExprData::AtString(fmt) = &literal.data {
                     return expand_tuzo_io_format(
-                        name,
+                        if name == "__tuzo_println_format" { "NPPrintln" } else { name },
                         fmt,
                         &args[1..],
                         class_infos,
@@ -8389,7 +8402,7 @@ fn leading_c23_attr_len(text: &str) -> Option<usize> {
 /// Format a parameter declaration, handling block types specially.
 /// Block types like `void (^)(char)` with name `resultBlock` must be emitted
 /// as `void (^resultBlock)(char)`, not `void (^)(char) resultBlock`.
-fn format_param_decl(pt: &str, pn: &str) -> String {
+pub fn format_param_decl(pt: &str, pn: &str) -> String {
     // C23 parameter attributes lead the declaration-specifiers. Peel them
     // before the declarator checks below: `split_array_type` would otherwise
     // mistake the `[` of `[[maybe_unused]]` for an array suffix.
@@ -14468,9 +14481,9 @@ pub fn emit_unit_with_headers_provenance(
                 out.push_str("#include <tuzo/runtime.h>\n");
             } else {
                 out.push_str("#ifndef TUZO_BOOL_DEFINED\n#define TUZO_BOOL_DEFINED\ntypedef _Bool tuzo_BOOL;\n#endif\n");
-                out.push_str("extern void __tuzo_NPPrintBytes(const char *, ...);\n");
+                out.push_str("extern void __tuzo_NPPrintfBytes(const char *, ...);\n");
                 out.push_str("extern void __tuzo_NPPrintlnBytes(const char *, ...);\n");
-                out.push_str("extern int __tuzo_NPInputBytes(const char *, ...);\n");
+                out.push_str("extern int __tuzo_NPScanfBytes(const char *, ...);\n");
             }
         }
     }
@@ -15598,7 +15611,7 @@ pub fn emit_unit_with_headers_provenance(
                 // The object path casts the call to `id`, so it needs a return
                 // type that can legally be cast to a pointer: `id` /
                 // `instancetype`, or a pointer to a non-built-in. A by-value
-                // struct (`- (NPRange)bounds`, tests/nil_messaging_test.tuzo) has
+                // struct (`- (NPRange)bounds`, tests/standalone/nil_messaging_test.tuzo) has
                 // no such cast and no KVC representation — emitting the wrapper
                 // broke the C build ("operand of type 'NPRange' where
                 // arithmetic or pointer type is required"), so the key is left

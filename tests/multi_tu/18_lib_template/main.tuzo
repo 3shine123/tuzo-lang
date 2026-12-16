@@ -9,5 +9,8 @@ int main(void) {
     Bin<NPString> b = [[Bin<NPString> alloc] init];
     [b put:[NPString stringWithUTF8String:"from-lib"]];
     printf("take=%s filled=%d\n", [[b take] UTF8String], [b filled]);
+    Bin erased = [[Bin alloc] init];
+    [erased put:[NPString stringWithUTF8String:"erased"]];
+    printf("bare=%s filled=%d\n", [(NPString)[erased take] UTF8String], [erased filled]);
     return 0;
 }

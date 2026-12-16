@@ -43,7 +43,7 @@
         + (void)activateApp;
     @end
 
-    @implementation NPAppActivation : NPObject
+    @implementation NPAppActivation
     /* [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]
      * [NSApp activateIgnoringOtherApps:YES] */
     + (void)activateApp {

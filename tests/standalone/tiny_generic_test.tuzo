@@ -26,12 +26,12 @@ void hello() {
 int main() {
     int a, b;
     float c, d;
-    NPInput(@"%d %d %f %f", &a, &b, &c, &d);
+    NPScanf(@"%d %d %f %f", &a, &b, &c, &d);
     int result = [TestGeneric::Max<int> max:a b:b];
     float resultFloat = [TestGeneric::Max<float> max:c b:d];
     [TestGeneric::Max<int> max:a b:b];
-    NPPrint(@"Max of %d and %d is: %d\n", a, b, result);
-    NPPrint(@"Max of %.1f and %.1f is: %.1f\n", c, d, resultFloat);
+    NPPrintln(@"Max of {} and {} is: {}", a, b, result);
+    NPPrintln(@"Max of {} and {} is: {}", c, d, resultFloat);
 
     TestGeneric::hello();
 

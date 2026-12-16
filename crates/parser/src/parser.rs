@@ -1502,8 +1502,12 @@ impl<'a> Parser<'a> {
             if let Some(tt) = t.as_mut() {
                 let pointerish =
                     tt.is_pointer || matches!(tt.prim, TypePrim::Id | TypePrim::Instancetype);
-                if pointerish && tt.nulls == Nullability::Unspecified {
-                    tt.nulls = Nullability::Nonnull;
+                if tt.nulls == Nullability::Unspecified {
+                    if pointerish {
+                        tt.nulls = Nullability::Nonnull;
+                    } else if tt.resolve_object_reference {
+                        tt.assume_nonnull_on_object_reference = true;
+                    }
                 }
             }
         }
@@ -1706,6 +1710,7 @@ impl<'a> Parser<'a> {
                             &tok,
                             "nullability annotations in ivar declarations must follow the pointer (NPString * _Nullable x) — the prefix form is only legal in method and property positions");
                     }
+                    t.nullability_prefix_position = Some((self.current.line, self.current.column));
                     self.advance();
                     t.nulls = n;
                     true
@@ -2213,6 +2218,7 @@ impl<'a> Parser<'a> {
         // the qualifier loop is lifted off here and re-applied after the star
         // loop. Leaving it on the base would mark the INNER pointer level.
         let prefix_nulls = t.nulls;
+        let prefix_position = t.nullability_prefix_position.take();
         t.nulls = Nullability::Unspecified;
         if self.annotating && t.resolve_object_reference {
             if let Some(n) = self.nullability_prefix() {
@@ -2297,8 +2303,15 @@ impl<'a> Parser<'a> {
                 self.error(&format!(
                     "nullability specifier cannot be applied to non-pointer type '{}' — for a multi-level pointer, annotate the level you mean with the postfix spelling (NPError * _Nullable *)",
                     tn));
-            } else if t.nulls == Nullability::Unspecified {
-                t.nulls = prefix_nulls;
+            } else {
+                if star_count == 1
+                    && t.subtype.as_ref().is_some_and(|base| base.resolve_object_reference)
+                {
+                    t.nullability_prefix_position = prefix_position;
+                }
+                if t.nulls == Nullability::Unspecified {
+                    t.nulls = prefix_nulls;
+                }
             }
         }
 
@@ -4444,21 +4457,18 @@ impl<'a> Parser<'a> {
         let (il_line, il_col) = (self.previous.line, self.previous.column);
         let mut elements = Vec::new();
         while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
-            // C99 designated initializer: `.field = e` / `[i] = e` / `[2].y = e`.
-            if self.check(TokenKind::Dot)
-                || (self.check(TokenKind::LBracket)
-                    && self.bracket_starts_initializer_designation())
-            {
-                if let Some(e) = self.parse_designated_init() {
-                    elements.push(e);
+            // Clang ParseInit.cpp, ParseBraceInitializer: a separator requires an element unless followed by `}`.
+            let element = self.required_expression(|p| {
+                if p.check(TokenKind::Dot)
+                    || (p.check(TokenKind::LBracket) && p.bracket_starts_initializer_designation())
+                {
+                    p.parse_designated_init()
+                } else {
+                    p.parse_assignment()
                 }
-                if !self.match_token(TokenKind::Comma) {
-                    break;
-                }
-                continue;
-            }
-            if let Some(e) = self.parse_assignment() {
-                elements.push(e);
+            });
+            if let Some(element) = element {
+                elements.push(element);
             }
             if !self.match_token(TokenKind::Comma) {
                 break;
@@ -9101,6 +9111,8 @@ impl<'a> Parser<'a> {
                     typeof_expr: None,
                     typeof_unqual: false,
                     nulls: Nullability::Unspecified,
+                    assume_nonnull_on_object_reference: false,
+                    nullability_prefix_position: None,
                     anon_struct_body: named_body,
                     anon_struct_fields: inline_fields,
                     anon_struct_attributes: aggregate_attrs.clone(),
@@ -11692,22 +11704,31 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn parse_value_receiver(&mut self, name: &str) -> Option<String> {
+    fn parse_value_receiver(&mut self, name: &str, struct_target: bool) -> Option<String> {
+        let receiver = self.value_struct_name(name);
+        let declared = self.value_struct_tags.contains(&receiver);
         if self.check_keyword(KeywordKind::For) {
-            self.error("'for' is no longer supported here; use the struct name directly");
+            self.error("'for' is no longer supported here; write 'struct' before the receiver name");
             self.advance();
             if self.current.kind == TokenKind::Identifier {
                 self.parse_qualified_name();
             }
+        } else if struct_target && !declared {
+            self.error("value methods require a previously declared struct tag");
+        } else if !struct_target && declared {
+            self.error("value methods require 'struct' before the receiver name");
         }
-        let name = self.value_struct_name(name);
-        self.value_struct_tags.contains(&name).then_some(name)
+        (struct_target || declared).then_some(receiver)
     }
 
     fn parse_class_interface(&mut self) -> Option<CstDecl> {
         let (ci_line, ci_col) = (self.current.line, self.current.column);
         self.advance(); // consume @interface
 
+        let struct_target = self.check_keyword(KeywordKind::Struct);
+        if struct_target {
+            self.advance();
+        }
         if !self.match_name() {
             self.error(i18n::expected_interface_name());
             return None;
@@ -11860,7 +11881,7 @@ impl<'a> Parser<'a> {
             }
         }
 
-        let value_receiver = self.parse_value_receiver(&name);
+        let value_receiver = self.parse_value_receiver(&name, struct_target);
 
         // Protocols after superclass: `@interface X : Super <Proto1, Proto2>`
         // (merged with any protocol list parsed before the colon).
@@ -12263,6 +12284,7 @@ impl<'a> Parser<'a> {
     fn parse_class_implementation(&mut self) -> Option<CstDecl> {
         let (cp_line, cp_col) = (self.current.line, self.current.column);
         self.advance(); // consume @implementation
+        let struct_target = self.match_keyword(KeywordKind::Struct);
         let name = match self.parse_qualified_name_with_keywords() {
             Some(n) if !n.is_empty() => n,
             _ => {
@@ -12334,17 +12356,35 @@ impl<'a> Parser<'a> {
 
         let mut methods = Vec::new();
         let mut impl_vars = Vec::new();
-        // Superclass suffix: `@implementation Base : NPObject` — ObjC allows
-        // repeating the superclass on @implementation. Without consuming it,
-        // an empty implementation body would leave `: NPObject` dangling and
-        // the fallback token-skip would swallow the following `@interface`.
         let mut superclass = None;
+        let mut superclass_separator = None;
         if self.match_token(TokenKind::Colon) {
+            superclass_separator = Some(self.previous.clone());
             if self.current.kind == TokenKind::Identifier {
                 superclass = self.parse_qualified_name();
             }
         }
-        let value_receiver = self.parse_value_receiver(&name);
+        let value_receiver = self.parse_value_receiver(&name, struct_target);
+        // Clang SemaDeclObjC.cpp, CheckImplementationIvars: warns on this suffix when ivars are present.
+        if let Some(separator) = superclass_separator.filter(|_| {
+            superclass.is_some() && value_receiver.is_none() && category_name.is_none()
+        }) {
+            let (file, line) = self.file_of_line_mapped(separator.line);
+            self.diagnostics.push(
+                Diagnostic::new(
+                    Severity::Warning,
+                    file,
+                    line,
+                    separator.column,
+                    i18n::class_implementation_superclass(),
+                )
+                .with_end_col(separator.column + separator.length),
+            );
+        }
+        if category_name.is_none() {
+            // Clang SemaDeclObjC.cpp, ActOnStartClassImplementation: an implementation can introduce its class.
+            self.add_type_name(&name);
+        }
         // Clang ParseObjc.cpp, ParseObjCClassInstanceVariables: both class forms share ivar parsing.
         let ivars = if category_name.is_none() {
             self.parse_ivar_block()
@@ -12361,7 +12401,6 @@ impl<'a> Parser<'a> {
                     "a value implementation cannot have a superclass, category, generics or ivars",
                 );
             }
-            self.add_type_name(&name);
         }
         while !self.match_block_end(
             KeywordKind::AtEnd,
@@ -13845,17 +13884,11 @@ mod tests {
     }
 
     #[test]
-    fn implementation_rejects_struct_syntax() {
-        let source = "struct Ring { int count; };\n@implementation struct Ring\n@end\n";
+    fn value_directives_accept_explicit_struct_receivers() {
+        let source = "struct Ring { int count; };\n@interface struct Ring\n@end\n@implementation struct Ring\n@end\n";
         let mut parser = Parser::new(source);
-        let _ = parser.parse_translation_unit();
-        assert!(
-            parser.diagnostics().iter().any(|diagnostic| {
-                diagnostic.message == i18n::expected_implementation_name().english()
-            }),
-            "{:?}",
-            parser.diagnostics()
-        );
+        assert!(parser.parse_translation_unit().is_some());
+        assert!(parser.diagnostics().is_empty(), "{:?}", parser.diagnostics());
     }
 
     #[test]

@@ -8,7 +8,7 @@
 
 ## 1. 编译流程
 
-普通编译和 `run` 默认使用 TUIR → LLVM；构建失败不会自动回退。`-pipeline legacy` 显式选择生成 C 路径，`-rewrite-tuzo` 仍直接输出该路径的 C。`-tuir-backend c` 和 `-emit-c` 使用的是另一个能力较窄的 TUIR → C 适配器。两条主路径尚未达到功能和目标平台对等。`./test_all.sh -j8` 默认测 LLVM，`./test_all.sh -j8 --backend c` 测生成 C 的集成用例。
+普通编译和 `run` 默认使用 TUIR → LLVM；构建失败不会自动回退。`-pipeline legacy` 显式选择生成 C 路径，`-rewrite-tuzo` 仍直接输出该路径的 C。`-tuir-backend c` 和 `-emit-c` 使用的是另一个能力较窄的 TUIR → C 适配器。两条主路径尚未达到功能和目标平台对等。`./test_all.sh -j8` 显式使用 TUIR → LLVM 编译集成用例。
 
 macOS arm64 上，启用进程内 LLVM 的 `tuzoc` 默认直接调用 Apple `ld` 生成本机可执行文件。源码使用默认目标和工具链时走这条路径。显式 `TUZO_CC` 或 `-backend` 保留 C 驱动选择，`-native-link` 可强制使用原生链接。独立 `-x tuir` 与 `-x llvm-ir` 的可执行文件也直接由 Apple `ld` 链接。原生链接接受 `-e <symbol>`，并在 `-ffreestanding` 下接受 `-static`。
 
@@ -65,7 +65,7 @@ macOS arm64 上，启用进程内 LLVM 的 `tuzoc` 默认直接调用 Apple `ld`
 
 ### 2.1 值语义 struct 与 Objective-C 风格消息
 
-先声明 `struct EventRing`，再用 `@implementation EventRing` 直接定义它的值方法，不需要单独的 `@interface`。编译器按同一限定名匹配此前独立声明的结构体标签；方法定义同时提供当前编译单元可见的签名。`+` 方法通过类型名发送，例如 `[EventRing emptyRing]`；`-` 方法绑定到结构体值，例如 `[ring size]`。普通结构体保留 C 布局、聚合初始化和按值复制。内嵌数组随聚合复制，指针字段复制地址。
+先声明 `struct EventRing`，再用 `@implementation struct EventRing` 直接定义它的值方法，不需要单独的 `@interface`。编译器按同一限定名匹配此前独立声明的结构体标签；方法定义同时提供当前编译单元可见的签名。`+` 方法通过类型名发送，例如 `[EventRing emptyRing]`；`-` 方法绑定到结构体值，例如 `[ring size]`。普通结构体保留 C 布局、聚合初始化和按值复制。内嵌数组随聚合复制，指针字段复制地址。
 
 - Elaborator 将值实例方法降低为函数，保留方法源位置和结构体标签、选择子元数据。Checker 按接收者的静态类型和选择子解析消息，将接收者地址作为首个参数。值消息使用直接函数调用，省去对象派发、装箱和接收者的 ARC 操作。
 - 值实例方法需要可取地址的接收者，`register` 和 `volatile` 接收者会被拒绝。尾随 `const` 使隐式 `self` 为指向只读结构体的指针；可变方法要求可写接收者。同一值方法的声明与定义须使用一致的签名和接收者限定。
@@ -73,7 +73,7 @@ macOS arm64 上，启用进程内 LLVM 的 `tuzoc` 默认直接调用 Apple `ld`
 
 #### 同名值接口契约
 
-- 跨编译单元调用时，在共享 `.htu` 中先定义 `struct EventRing` 的布局，再用 `@interface EventRing` 声明公开方法。实现文件导入该头文件，并用 `@implementation EventRing` 定义方法。迁移旧代码时，删除 `for` 后缀，并统一使用结构体的名字声明、实现和调用工厂方法。
+- 跨编译单元调用时，在共享 `.htu` 中先定义 `struct EventRing` 的布局，再用 `@interface struct EventRing` 声明公开方法。实现文件导入该头文件，并用 `@implementation struct EventRing` 定义方法。仅在实现里定义的 `+` 和 `-` 方法只供当前编译单元发送。迁移时，在值方法的 `@interface` 和 `@implementation` 后加上 `struct`。更早使用 `for` 的代码还需要删除 `for` 后缀，并统一使用结构体名。
 - 同名形式中，`EventRing` 和 `struct EventRing` 在类型位置表示同一个结构体，`EventRing *` 是普通结构体指针。`[EventRing emptyRing]` 通过同名接口查找 `+` 方法；`[ring size]` 仍按值接收者的静态类型查找 `-` 方法。消息接收者位置的同名局部变量或参数按值表达式解析。结构体布局、按值复制和接收者限定沿用既有规则。
 - 同一个限定名只能声明一个消息接口。结构体标签可以与绑定到它的值接口同名；同一限定名上的普通对象接口（包括 `@class` 前置声明）与值接口冲突。每个结构体标签仍只绑定一个值接口。多个模块向同一个结构体添加独立接口留待后续设计。
 - 声明和实现沿用现有选择子、签名和 `const` 一致性规则。同名接口的 `+` 方法沿用现有类方法机制，编译器为其内部类使用独立名称，以免和结构体的 C 标签或 LLVM 类型混用。接口和实现分离时，两边按相同限定名生成链接符号。
@@ -305,7 +305,7 @@ tuzoc -ffreestanding kernel.tuzo -o kernel          # 链接（-nostdlib）
 
 ### 回归
 
-`tests/predicate_filter_test.tuzo`（自检 38 项：DSL / 占位符 / 量词 / KVC 类链与未命中 / 宿主 API）+ `tests/multi_tu/13_kvc_predicate`（跨 TU 强弱表合并）+ `tests/nil_messaging_test.tuzo`（按值 struct 返回不得发表条目）。
+`tests/standalone/predicate_filter_test.tuzo`（自检 38 项：DSL / 占位符 / 量词 / KVC 类链与未命中 / 宿主 API）+ `tests/multi_tu/13_kvc_predicate`（跨 TU 强弱表合并）+ `tests/standalone/nil_messaging_test.tuzo`（按值 struct 返回不得发表条目）。
 
 ## 13. NPTimer 与运行期 timer 层
 

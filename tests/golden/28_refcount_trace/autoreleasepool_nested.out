@@ -1,0 +1,18 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/autoreleasepool_nested.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+── @autoreleasepool ──
+── @autoreleasepool ──
+  autoreleasepool_nested.tuzo:23:30  [Item new]                      Item#1: 1
+  autoreleasepool_nested.tuzo:24:17  autorelease                     Item#1: 1
+  autoreleasepool_nested.tuzo:22:13  pool pop                        Item#1: 0
+  autoreleasepool_nested.tuzo:26:26  [Item new]                      Item#2: 1
+  autoreleasepool_nested.tuzo:27:13  autorelease                     Item#2: 1
+  autoreleasepool_nested.tuzo:21:9  pool pop                        Item#2: 0
+
+== Summary ==
+  Item#1 (allocated autoreleasepool_nested.tuzo:23:30) — 0 (freed)
+  Item#2 (allocated autoreleasepool_nested.tuzo:26:26) — 0 (freed)
+  no live objects — all freed

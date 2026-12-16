@@ -587,6 +587,9 @@ messages! {
     EXPECTED_IMPLEMENTATION_NAME => expected_implementation_name() = [
         "expected class name after @implementation", "@implementation 后缺少类名"
     ];
+    CLASS_IMPLEMENTATION_SUPERCLASS => class_implementation_superclass() = [
+        "class implementation may not have super class", "类实现不能指定父类"
+    ];
     EXPECTED_PROTOCOL_NAME => expected_protocol_name() = [
         "expected protocol name", "此处需要协议名"
     ];
@@ -606,6 +609,10 @@ messages! {
     CANNOT_FIND_CLASS => cannot_find_class(name) = [
         "cannot find class '{name}' for @implementation",
         "找不到与 @implementation 对应的类 '{name}'"
+    ];
+    MISSING_IMPLEMENTATION_INTERFACE => missing_implementation_interface(name) = [
+        "cannot find interface declaration for '{name}'",
+        "找不到 '{name}' 的 @interface 声明"
     ];
     AMBIGUOUS_IMPORT => ambiguous_import(name, first, second) = [
         "ambiguous import: '{name}' imported from both '{first}' and '{second}'",

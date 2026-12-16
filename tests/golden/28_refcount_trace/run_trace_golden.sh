@@ -4,14 +4,12 @@ export LC_ALL=C
 # tests/golden/28_refcount_trace/*.tuzo and diff the output against *.out.
 # Usage: ./run_trace_golden.sh
 #   TUZOC    path to the tuzoc binary. Auto-detected: prefer an explicit $TUZOC,
-#           then target/release/tuzoc, then target/debug/tuzoc. Auto-detection
-#           matters because a stale binary silently produces line-number-only
-#           diffs that look like real regressions.
+#           then target/debug/tuzoc, then target/release/tuzoc.
 set -u
 cd "$(dirname "$0")/../../.."
 
 if [[ -z "${TUZOC:-}" ]]; then
-    for cand in target/release/tuzoc target/debug/tuzoc; do
+    for cand in target/debug/tuzoc target/release/tuzoc; do
         if [[ -x "$cand" ]]; then TUZOC="$cand"; break; fi
     done
 fi
@@ -32,7 +30,7 @@ for np in "$DIR"/*.tuzo; do
     fi
     # trace with colors disabled for deterministic diffing
     tmp=/tmp/refcount_trace.$$.txt
-    "$TUZOC" -pipeline legacy -trace-refcount -trace-no-color -trace-max-iters 2 "$np" > "$tmp" 2>&1
+    "$TUZOC" -tuir-backend llvm -trace-refcount -trace-no-color -trace-max-iters 2 "$np" > "$tmp" 2>&1
     rc=$?
     if [[ $rc -ne 0 ]]; then
         echo "FAIL  $np (tracer exit $rc)"

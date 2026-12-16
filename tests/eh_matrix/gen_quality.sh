@@ -1,37 +1,23 @@
 #!/usr/bin/env bash
 export LC_ALL=C
-# tests/eh_matrix/gen_quality.sh — generated-C quality stats per EH mode.
-#
-# The `-eh checked` lowering must not cost what it replaced:
-#   * a program with NO @try anywhere must receive NO guards at all
-#     (the stage-3 effect analysis exists precisely to keep this at zero)
-#   * a program WITH @try may pay guards, but not code bloat or compile time
-#   * checked must emit zero setjmp/longjmp (it is not allowed to depend on
-#     the hosted-only jmp_buf ABI — the bare-metal mandate)
-#   * legacy must reproduce the sjlj output, not merely "an equivalent one"
-#
-# Usage: TUZOC=target/release/tuzoc ./gen_quality.sh
+# LLVM IR quality stats for default and explicit checked EH. Count lines that
+# reference the EH flag as a guard-density proxy, not the number of branches.
+# Neither mode may call setjmp/longjmp, and the two pure fixtures must have no
+# EH flag references at all (including in while/do/for conditions).
+# Usage: TUZOC=target/debug/tuzoc ./tests/eh_matrix/gen_quality.sh
 set -u
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-TUZOC="${TUZOC:-}"
-if [[ -z "$TUZOC" ]]; then
-    for cand in target/release/tuzoc target/debug/tuzoc; do
-        if [[ -x "$cand" ]]; then TUZOC="$cand"; break; fi
-    done
-fi
-[[ -x "$TUZOC" ]] || { echo "error: tuzoc not found"; exit 2; }
-
-WORK="${TMPDIR:-/tmp}/tuzo_eh_quality.$$"
-mkdir -p "$WORK"
+TUZOC="${TUZOC:-$ROOT/target/debug/tuzoc}"
+[[ -x "$TUZOC" ]] || { echo "error: tuzoc binary not found (build it, or set TUZOC=)" >&2; exit 2; }
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/tuzo_eh_quality.XXXXXX") || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
-MODES=(default checked legacy)
+MODES=(default checked)
 GOLD="tests/golden"
-
-# label|file|extra args
+# label|file|optional flag
 CASES=(
   "no_try|$GOLD/04_arc/retain_release.tuzo|"
   "single_try|$GOLD/15_exceptions/try_catch.tuzo|-fno-tuzo-arc"
@@ -43,69 +29,53 @@ CASES=(
   "loops_pure|tests/eh_matrix/samples/loops_pure.tuzo|"
 )
 
+failed=0
 printf '%-14s %-9s %8s %8s %8s %9s %8s\n' \
-    "case" "mode" "lines" "guards" "setjmp" "bytes" "cc(s)"
+    "case" "mode" "IR lines" "guards" "setjmp" "IR bytes" "obj(s)"
 printf -- '--------------------------------------------------------------------------\n'
 for entry in "${CASES[@]}"; do
     IFS='|' read -r label file extra <<< "$entry"
     for m in "${MODES[@]}"; do
-        args=()
-        case "$m" in
-            checked) args=(-eh checked) ;;
-            legacy)  args=(-eh legacy) ;;
-        esac
-        # shellcheck disable=SC2206
-        [[ -n "$extra" ]] && args+=($extra)
-        out="$WORK/$label.$m.c"
-        if ! $TUZOC -rewrite-tuzo "${args[@]}" -o "$out" "$file" >/dev/null 2>&1; then
-            printf '%-14s %-9s %s\n' "$label" "$m" "TRANSPILE-FAIL"
+        args=(-tuir-backend llvm)
+        [[ "$m" == checked ]] && args+=(-eh checked)
+        [[ -n "$extra" ]] && args+=("$extra")
+        out="$WORK/$label.$m.ll"
+        if ! "$TUZOC" "${args[@]}" -S -emit-llvm -o "$out" "$file" >"$out.log" 2>&1 || [[ ! -s "$out" ]]; then
+            printf '%-14s %-9s %s\n' "$label" "$m" "FAIL(IR)"
+            cat "$out.log"
+            failed=1
             continue
         fi
         lines=$(wc -l < "$out" | tr -d ' ')
-        guards=$(grep -c "__tuzo_eh_flag" "$out" || true)
-        setj=$(grep -cE "setjmp|longjmp" "$out" || true)
+        guards=$(grep -c '@__tuzo_eh_flag' "$out" || true)
+        setj=$(grep -cE '@[^[:space:](]*(setjmp|longjmp)' "$out" || true)
         bytes=$(wc -c < "$out" | tr -d ' ')
-        # clang compile time of the generated C (only when it can compile)
+        # Time IR -> object separately, using tuzoc's LLVM backend.
+        obj_args=()
+        [[ "$extra" == -ffreestanding ]] && obj_args+=(-ffreestanding)
         TIMEFORMAT='%R'
-        t=$( { time clang -std=c99 -fblocks -w -I include -c "$out" -o "$out.o" ; } 2>&1 ) || t="n/a"
+        if ! t=$( { time "$TUZOC" -x llvm-ir -c ${obj_args[@]+"${obj_args[@]}"} "$out" -o "$out.o" >"$out.obj.log" 2>&1; } 2>&1 ); then
+            t="FAIL(obj)"
+            failed=1
+        fi
         printf '%-14s %-9s %8s %8s %8s %9s %8s\n' \
             "$label" "$m" "$lines" "$guards" "$setj" "$bytes" "$t"
+        [[ "$t" != "FAIL(obj)" ]] || cat "$out.obj.log"
+        if [[ "$setj" -ne 0 ]]; then
+            echo "GATE FAIL $label / $m: $setj setjmp/longjmp references (expected 0)"
+            failed=1
+        fi
+        case "$label" in
+            no_throw_plain|loops_pure)
+                if [[ "$guards" -eq 0 ]]; then
+                    echo "GATE OK   $label / $m: 0 EH flag references"
+                else
+                    echo "GATE FAIL $label / $m: $guards EH flag references (expected 0)"
+                    failed=1
+                fi
+                ;;
+        esac
     done
     printf -- '--------------------------------------------------------------------------\n'
 done
-
-# ── Hard gate: a program that cannot throw must pay nothing ─────────────────
-# no_throw_plain has no @try, no @throw, and no Foundation import (therefore no
-# inlined throwing chain). The stage-3 effect analysis must keep its checked
-# output completely free of EH guards. NOTE: judge by "any occurrence of
-# __tuzo_eh_flag", not by a literal `if (__tuzo_eh_flag` prefix — the codegen
-# parenthesizes the condition (`if ((__tuzo_eh_flag == 0))`), so a prefix grep
-# reports 0 even when guards are present.
-plain_c="$WORK/no_throw_plain.checked.c"
-if [[ ! -f "$plain_c" ]]; then
-    echo "GATE FAIL no_throw_plain did not transpile under -eh checked"
-    exit 1
-fi
-g=$(grep -c "__tuzo_eh_flag" "$plain_c" || true)
-if [[ "$g" -eq 0 ]]; then
-    echo "GATE OK   no_throw_plain / -eh checked : 0 guards (nothing to pay)"
-else
-    echo "GATE FAIL no_throw_plain / -eh checked : $g guards (expected 0)"
-    exit 1
-fi
-
-# Same gate for loop conditions. while / do / for-with-cond used to wrap the
-# condition in `(flag == 0) && ...` no matter what the body did, so a pure
-# `while (i < 5) i++;` paid a global flag read per iteration.
-loops_c="$WORK/loops_pure.checked.c"
-if [[ ! -f "$loops_c" ]]; then
-    echo "GATE FAIL loops_pure did not transpile under -eh checked"
-    exit 1
-fi
-lg=$(grep -c "__tuzo_eh_flag" "$loops_c" || true)
-if [[ "$lg" -eq 0 ]]; then
-    echo "GATE OK   loops_pure / -eh checked : 0 guards (pure loop conditions unguarded)"
-else
-    echo "GATE FAIL loops_pure / -eh checked : $lg guards (expected 0)"
-    exit 1
-fi
+[[ $failed -eq 0 ]]

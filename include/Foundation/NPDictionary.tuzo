@@ -28,7 +28,10 @@
 }
 
 + (instancetype)dictionaryWithObject:(V)value forKey:(K)key {
-    return [self dictionaryWithObjects:&value forKeys:&key count:1];
+    // Clang SemaExpr.cpp checkPointerTypesForAssignment does not make object pointer conversions recursive.
+    id erasedValue = value;
+    id erasedKey = key;
+    return [self dictionaryWithObjects:&erasedValue forKeys:&erasedKey count:1];
 }
 
 + (NPDictionary)dictionaryWithObjects:(id *)values forKeys:(id *)keys count:(size_t)n {

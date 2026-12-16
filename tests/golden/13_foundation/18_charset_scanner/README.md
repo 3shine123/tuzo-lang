@@ -5,9 +5,11 @@
 fixed-size array ivar hits the codegen ivar boundary, NPUUID precedent).
 
 **NPScanner** (`include/Foundation/NPScanner.htu/.tuzo`) is the `NSScanner`
-port: holds a string + scan position; every `scan*` consumes the skip set
-first (default: whitespace + newlines, ObjC-aligned; nil disables skipping)
-and **does not advance on failure**.
+port: holds an existing `NPString` and a byte position. It does not read
+`stdin`; use `NPScanf` for formatted standard input. Every `scan*` consumes
+its skip set first (default: space, tab, LF and CR; nil disables skipping).
+A failed match does not consume the requested field, but preceding skipped
+bytes stay consumed.
 
 Honest boundaries (in the headers):
 
@@ -40,7 +42,7 @@ Verified here, all ObjC-aligned:
 | A3 | `scanInt` / `scanLongLong` / `scanDouble`: skip set, signs, fraction, 64-bit value |
 | A4 | `scanUpToCharactersFromSet:` + `scanString:` + `scanUpToString:` consuming prefixes |
 | A5 | exact `scanString:` match, position advance, `isAtEnd` |
-| A6 | failed scans do NOT advance; `intoString:` out-param set to NULL |
+| A6 | failed scans without leading skip characters leave the position and initialized destinations unchanged |
 
 Output deterministic — GOLDEN-MATCH line by line.
 

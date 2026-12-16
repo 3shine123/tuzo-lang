@@ -69,6 +69,6 @@ int main(int argc, char **argv) {
     auto checksum = scan ? [bench scanWithPasses:rounds]
                          : [bench chainWithSeed:seed steps:rounds];
     auto elapsed = monotonicNanoseconds() - start;
-    NPPrintln(@"%u %llu", checksum, elapsed);
+    NPPrintln(@"{} {}", checksum, elapsed);
     return 0;
 }

@@ -11,6 +11,8 @@
 !/tests/golden/04_arc/retain_release.out
 !/tests/golden/05_autoreleasepool/nested_pool.out
 !/tests/golden/13_foundation/04_npstring/npstring_test.out
+!/tests/golden/13_foundation/39_npstdio/npstdio_print.out
+!/tests/golden/13_foundation/39_npstdio/npstdio_input.out
 !/tests/golden/15_exceptions/try_catch.out
 !/tests/golden/12_namespace/qualified_enum_case.out
 !/tests/golden/64_modules/*.out

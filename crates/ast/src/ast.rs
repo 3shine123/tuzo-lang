@@ -187,7 +187,7 @@ impl AstType {
     }
 
     /// Compile-time conversion for an *output* `%?` placeholder
-    /// (`NPPrint`/`NPPrintln`). `None` means the static type has no
+    /// (`NPPrintf`/`NPPrintln`). `None` means the static type has no
     /// unambiguous C conversion; the checker rejects it rather than guessing
     /// at runtime.
     pub fn auto_output_conv(&self) -> Option<AutoConv> {
@@ -258,7 +258,7 @@ impl AstType {
         })
     }
 
-    /// Compile-time conversion for an *input* `%?` placeholder (`NPInput`),
+    /// Compile-time conversion for an *input* `%?` placeholder (`NPScanf`),
     /// applied to the pointee of the `&target` argument. `None` = not
     /// scannable without an explicit specifier (buffers need a width,
     /// `_Bool` has no legal `int *` alias, aggregates are not scalar).

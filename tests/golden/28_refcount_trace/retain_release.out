@@ -1,0 +1,17 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/retain_release.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+  retain_release.tuzo:21:18   [Item new]                      Item#1: 1
+  retain_release.tuzo:22:9    retain                          Item#1: 2
+  retain_release.tuzo:23:9    retain                          Item#1: 3
+  retain_release.tuzo:24:9    retain                          Item#1: 4
+  retain_release.tuzo:25:9    release                         Item#1: 3
+  retain_release.tuzo:26:9    release                         Item#1: 2
+  retain_release.tuzo:27:9    release                         Item#1: 1
+  retain_release.tuzo:28:9    release                         Item#1: 0
+
+== Summary ==
+  Item#1 (allocated retain_release.tuzo:21:18) — 0 (freed)
+  no live objects — all freed

@@ -35,18 +35,21 @@ RUN_TIMEOUT = 5
 CARGO_TIMEOUT = 1800
 
 INTERACTIVE_GAMES = frozenset({
-    "interactive_game.tuzo", "micrit_rogue.tuzo", "snake_game.tuzo", "tic_tac_toe.tuzo",
+    "standalone/interactive_game.tuzo",
+    "standalone/micrit_rogue.tuzo",
+    "standalone/snake_game.tuzo",
+    "standalone/tic_tac_toe.tuzo",
 })
 
-STDIN_REQUIRED = frozenset({"stats.tuzo"})
+STDIN_REQUIRED = frozenset({"standalone/stats.tuzo"})
 
 TUZO_FIXTURES = {
     "golden/11_multi_file_union/cross_file_test.tuzo": "diamond_impl-F.tuzo",
 }
 
 ASSEMBLY_FIXTURES = {
-    "asm_link_test.tuzo": "asm_link_test.s",
-    "full_syntax_test.tuzo": "full_syntax_test.s",
+    "standalone/asm_link_test.tuzo": "standalone/asm_link_test.s",
+    "standalone/full_syntax_test.tuzo": "standalone/full_syntax_test.s",
     "golden/24_asm_fusion/asm_fusion.tuzo": "golden/24_asm_fusion/asm_fusion.s",
 }
 
@@ -237,7 +240,7 @@ def _is_expected_fail(gm_path: Path) -> bool:
     return gm_path.name.endswith("-F.tuzo")
 
 
-def process_gm(gm_file: str, tmpdir: Path, backend: str) -> tuple[str, bool, list[str], str]:
+def process_gm(gm_file: str, tmpdir: Path) -> tuple[str, bool, list[str], str]:
     """Compile and run a sample with independent time limits for each phase."""
     gm_path = Path(gm_file)
     try:
@@ -245,7 +248,7 @@ def process_gm(gm_file: str, tmpdir: Path, backend: str) -> tuple[str, bool, lis
     except ValueError:
         rel = str(gm_path.relative_to(PROJECT))
     expected_fail = _is_expected_fail(gm_path)
-    compile_only = gm_path.parent == PROJECT / "tests" and gm_path.name in INTERACTIVE_GAMES
+    compile_only = rel in INTERACTIVE_GAMES
 
     # Skip module-only files (no main entry); they're meant to be #import'd
     if not _has_main(gm_path):
@@ -273,33 +276,29 @@ def process_gm(gm_file: str, tmpdir: Path, backend: str) -> tuple[str, bool, lis
     missing_input = rel in STDIN_REQUIRED and not input_text
     binary = tmpdir / Path(rel).with_suffix("")
     binary.parent.mkdir(parents=True, exist_ok=True)
-    pipeline = ["-pipeline", "legacy"] if backend == "c" else []
-    flags = asm_args + inc_args + extra_flags
-    if backend == "llvm":
-        link_flags = []
-        tokens = iter(flags)
-        for flag in tokens:
-            if flag not in ("-asm", "--asm"):
-                link_flags.append(flag)
-                continue
-            source = next(tokens, None)
-            if source is None:
-                return rel, False, [f"{flag} requires a helper source"], "COMPILE_FAIL"
-            obj = binary.with_suffix(f".helper{len(link_flags)}.o")
-            cc = shlex.split(os.environ.get("TUZO_CC") or "clang")
-            stdout, stderr, rc, timed_out = _run_process(
-                cc + inc_args + ["-c", source, "-o", str(obj)], PROJECT, COMPILE_TIMEOUT,
-            )
-            if timed_out or rc != 0:
-                tag = "COMPILE_TIMEOUT" if timed_out else "COMPILE_FAIL"
-                return rel, False, [f"Helper compilation: {source}", *(stderr or stdout).splitlines()], tag
-            link_flags.append(str(obj))
-        flags = link_flags
+    link_flags = []
+    tokens = iter(asm_args + inc_args + extra_flags)
+    for flag in tokens:
+        if flag not in ("-asm", "--asm"):
+            link_flags.append(flag)
+            continue
+        source = next(tokens, None)
+        if source is None:
+            return rel, False, [f"{flag} requires a helper source"], "COMPILE_FAIL"
+        obj = binary.with_suffix(f".helper{len(link_flags)}.o")
+        cc = shlex.split(os.environ.get("TUZO_CC") or "clang")
+        stdout, stderr, rc, timed_out = _run_process(
+            cc + inc_args + ["-c", source, "-o", str(obj)], PROJECT, COMPILE_TIMEOUT,
+        )
+        if timed_out or rc != 0:
+            tag = "COMPILE_TIMEOUT" if timed_out else "COMPILE_FAIL"
+            return rel, False, [f"Helper compilation: {source}", *(stderr or stdout).splitlines()], tag
+        link_flags.append(str(obj))
     sources = [str(gm_path)]
     companion = TUZO_FIXTURES.get(rel)
     if companion:
         sources.append(str(gm_path.with_name(companion)))
-    cmd = [str(TUZOC), *sources, "-o", str(binary)] + flags + pipeline
+    cmd = [str(TUZOC), *sources, "-o", str(binary), *link_flags, "-tuir-backend", "llvm"]
     failures = []
     for mode, flags in (("ARC", []), ("MRC", ["-fno-tuzo-arc"])):
         stdout, stderr, rc, timed_out = _run_process(cmd + flags, PROJECT, COMPILE_TIMEOUT)
@@ -352,8 +351,6 @@ def main():
     os.environ["LC_ALL"] = "C"
     parser = argparse.ArgumentParser(description="tuzo test runner")
     parser.add_argument("-j", type=int, default=0, help="parallel jobs (default: CPU count)")
-    parser.add_argument("--backend", choices=("llvm", "c"), default="llvm",
-                        help="backend for tests and examples (default: llvm)")
     parser.add_argument("-with-workspace", action="store_true", help="also run Rust workspace tests")
     parser.add_argument("--show-output", action="store_true", help="show output from passing programs")
     args = parser.parse_args()
@@ -378,12 +375,6 @@ def main():
 # ── 2. NP tests ──
     console.rule(f"[bold]NP Tests  (parallel x{JOBS})")
     gm_files = _gm_suite_files()
-    if args.backend == "c":
-        llvm_only_dir = PROJECT / "tests" / "golden" / "65_llvm_methods"
-        llvm_only_count = sum(path.parent == llvm_only_dir for path in gm_files)
-        gm_files = [path for path in gm_files if path.parent != llvm_only_dir]
-        if llvm_only_count:
-            console.print(f"  [yellow]{llvm_only_count} LLVM-only fixtures skipped in the C lane[/]")
     gm_pass = 0
     gm_fail = 0
     gm_canceled = 0
@@ -394,7 +385,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="tuzo_test_") as tmpdir_str:
             tmpdir = Path(tmpdir_str)
             with ThreadPoolExecutor(max_workers=JOBS) as executor:
-                futures = {executor.submit(process_gm, str(f), tmpdir, args.backend): f for f in gm_files}
+                futures = {executor.submit(process_gm, str(f), tmpdir): f for f in gm_files}
                 for future in as_completed(futures):
                     rel, ok, lines, tag = future.result()
                     if tag == "CANCELED":
@@ -442,7 +433,7 @@ def main():
         with tempfile.TemporaryDirectory(prefix="tuzo_example_") as tmpdir_str:
             tmpdir = Path(tmpdir_str)
             with ThreadPoolExecutor(max_workers=JOBS) as executor:
-                futures = {executor.submit(process_gm, str(f), tmpdir, args.backend): f for f in example_files}
+                futures = {executor.submit(process_gm, str(f), tmpdir): f for f in example_files}
                 for future in as_completed(futures):
                     rel, ok, lines, tag = future.result()
                     if tag == "CANCELED":

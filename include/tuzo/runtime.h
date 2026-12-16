@@ -475,22 +475,22 @@ void __NPLogv(NPString *format, va_list args);
 
 // ─── Standard I/O (Tuzo standard streams) ───────────────────────────────────
 //
-// NPPrint/NPPrintln write to stdout; NPLog keeps writing to stderr. NPInput
+// NPPrintf/NPPrintln write to stdout; NPLog keeps writing to stderr. NPScanf
 // reads from stdin with scanf semantics and returns the number of assigned
-// inputs (EOF on end of input). Literal NPString formats bypass object
-// construction. The compiler resolves `%?` and `%@` before calling the
-// C-string entry points; dynamic formats use ordinary libc conversions.
+// inputs (EOF on end of input). Tuzo source uses checked brace fields in
+// NPPrintln literal formats and printf conversions in NPPrintf. The C ABI
+// remains variadic and uses libc format conversions.
 //
 // C23 `%b`/`%B` are the one exception: libc support is uneven (glibc 2.35+,
 // not macOS), so codegen lowers those to `%s` plus tuzo_np_bin(), which
 // formats the binary digits and applies the conversion's flags/width/precision
 // itself. flags: 1 = `#`, 2 = `-`, 4 = `0`; precision < 0 means omitted.
-void NPPrint(NPString *format, ...);
+void NPPrintf(NPString *format, ...);
 void NPPrintln(NPString *format, ...);
-int NPInput(NPString *format, ...);
-void __tuzo_NPPrintBytes(const char *format, ...);
+int NPScanf(NPString *format, ...);
+void __tuzo_NPPrintfBytes(const char *format, ...);
 void __tuzo_NPPrintlnBytes(const char *format, ...);
-int __tuzo_NPInputBytes(const char *format, ...);
+int __tuzo_NPScanfBytes(const char *format, ...);
 const char *tuzo_np_bin(unsigned long long value, int width, int precision,
                         int flags, int upper);
 

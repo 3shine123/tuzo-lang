@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # build-foundation-lib.sh — build the precompiled Foundation library (Plan A).
 #
-#   ./tools/build-foundation-lib.sh [-j jobs] [outdir] # default: -j8, target/foundation
+#   ./tools/build-foundation-lib.sh [-j jobs] [outdir] # default: LLVM, -j8, target/foundation
+#   FOUNDATION_PIPELINE=legacy ./tools/build-foundation-lib.sh # explicit generated C
+#   FOUNDATION_LLVM_OPT=-O2 ./tools/build-foundation-lib.sh # native optimisation level
 #
 # Per-TU compilation (docs/plans/stable_slots_plan.md §11, plan A): every Foundation
 # `.tuzo` is compiled as its OWN translation unit — i.e. as a main file — so R2
@@ -39,7 +41,22 @@ if (( $# > 1 )); then
     exit 2
 fi
 
-outdir="${1:-target/foundation}"
+pipeline="${FOUNDATION_PIPELINE:-llvm}"
+case "$pipeline" in
+    llvm)
+        flags="${FOUNDATION_LLVM_OPT:--O3}"
+        case "$flags" in
+            -O0|-O1|-O2|-O3|-Os|-Oz) ;;
+            *) echo "error: FOUNDATION_LLVM_OPT must be -O0, -O1, -O2, -O3, -Os or -Oz" >&2; exit 2 ;;
+        esac
+        ;;
+    legacy) flags="${FOUNDATION_CFLAGS:--O3}" ;;
+    *) echo "error: FOUNDATION_PIPELINE must be llvm or legacy" >&2; exit 2 ;;
+esac
+
+default_outdir=target/foundation
+[[ "$pipeline" != legacy ]] || default_outdir=target/foundation-legacy
+outdir="${1:-$default_outdir}"
 mkdir -p "$outdir"
 lib="$outdir/libtuzofoundation.a"
 lock="$outdir/.foundation-build-lock"
@@ -87,7 +104,7 @@ esac
 # collision. nm puts the symbol last in both plain and `-m` output.
 nm_lines_for() {
     local obj="$1" sym="$2"
-    nm "$obj" 2>/dev/null | awk -v s="$sym" '$NF == s'
+    nm -g "$obj" 2>/dev/null | awk -v s="$sym" '$NF == s && $1 ~ /^[0-9a-fA-F]+$/'
 }
 
 nm_is_weak() {
@@ -105,7 +122,11 @@ nm_is_weak() {
 
 check_strong() {
     local obj="$1" cls="$2"
-    for member in "TUZO_VTABLE_\$_${cls}" "TUZO_META_VTABLE_\$_${cls}_inst" "TUZO_GETCLASS_\$_${cls}"; do
+    local members=("TUZO_VTABLE_\$_${cls}" "TUZO_CLASS_\$_${cls}")
+    if [[ "$pipeline" == legacy ]]; then
+        members+=("TUZO_META_VTABLE_\$_${cls}_inst" "TUZO_GETCLASS_\$_${cls}")
+    fi
+    for member in "${members[@]}"; do
         local sym="${sym_prefix}${member}"
         if [ -z "$(nm_lines_for "$obj" "$sym")" ]; then
             echo "  error: symbol $sym not found in $obj" >&2
@@ -154,7 +175,7 @@ cache="$outdir/.foundation-cache"
 mkdir -p "$cache" "$lock/objects" "$lock/cache"
 
 if command -v python3 >/dev/null 2>&1; then
-    python3 - "$tuzoc" "$cflags" "$tus" "$lock/cache" <<'PY'
+    python3 - "$tuzoc" "$pipeline" "$flags" "$tus" "$lock/cache" <<'PY'
 import hashlib
 import os
 from pathlib import Path
@@ -162,7 +183,7 @@ import re
 import subprocess
 import sys
 
-compiler, flags, wrappers, keys = sys.argv[1:]
+compiler, pipeline, flags, wrappers, keys = sys.argv[1:]
 include = Path('include').resolve()
 foundation = include / 'Foundation'
 shared = hashlib.sha256()
@@ -175,7 +196,7 @@ def add_file(digest, path):
     add(digest, os.fsencode(path))
     add(digest, path.read_bytes())
 
-for value in (flags, str(Path(wrappers).resolve()), str(Path(compiler).absolute()),
+for value in (pipeline, flags, str(Path(wrappers).resolve()), str(Path(compiler).absolute()),
               os.uname().sysname, os.uname().machine):
     add(shared, os.fsencode(value))
 for name in ('PATH', 'SDKROOT', 'DEVELOPER_DIR', 'CPATH', 'C_INCLUDE_PATH',
@@ -237,7 +258,8 @@ for gm in include/Foundation/*.tuzo; do
     printf '%s\n' "$name" >> "$lock/members"
     input="$lock/cache/$name.input"
     o="$outdir/$name.o"
-    if [[ -s "$o" && -s "$outdir/$name.c" && -f "$input" ]] &&
+    if [[ -s "$o" && -f "$input" ]] &&
+        [[ "$pipeline" == llvm || -s "$outdir/$name.c" ]] &&
         cmp -s "$input" "$cache/$name.input" &&
         cmp -s "$slots" "$cache/$name.before" && [[ -s "$cache/$name.after" ]]; then
         cp "$slots" "$lock/cache/$name.before"
@@ -249,10 +271,25 @@ for gm in include/Foundation/*.tuzo; do
     fi
     rebuilt=$((rebuilt + 1))
     wrap="$tus/$name.tuzo"
-    { echo '#import <Foundation/Foundation.htu>'; cat "$gm"; } > "$wrap"
+    {
+        echo '#import <Foundation/Foundation.htu>'
+        cat "$gm"
+        # Foundation promises an erased compatibility class even without local demand.
+        if [[ "$pipeline" == llvm ]]; then
+            printf '\n'
+            sed -n "s/^@interface ${name}<.*/typedef ${name} __tuzo_foundation_erased_${name};/p" "include/Foundation/$name.htu"
+        fi
+    } > "$wrap"
     c="$lock/objects/$name.c"
     o="$lock/objects/$name.o"
     cp "$slots" "$lock/cache/$name.before"
+    if [[ "$pipeline" == llvm ]]; then
+        "$tuzoc" -c -tuir-backend llvm "$flags" "$wrap" -o "$o" -I include -I include/Foundation -fno-tuzo-arc --slots "$slots"
+        cp "$slots" "$lock/cache/$name.after"
+        objs+=("$o")
+        printf '  %s\n' "$name"
+        continue
+    fi
     # MRC by design (user decision): Foundation is the layer that implements
     # the memory primitives, so it manages retain/release explicitly and is
     # compiled with ARC insertion disabled — never at the mercy of the
@@ -333,8 +370,10 @@ fi
 defined_flats=()
 while IFS= read -r flat; do
     [[ -n "$flat" ]] && defined_flats+=("$flat")
-done < <(nm -g "$stage_lib" 2>/dev/null | awk '{print $NF}' \
-    | grep 'TUZO_VTABLE_\$_' | sed 's/.*TUZO_VTABLE_\$_//' | sort -u)
+done < <(nm -g "$stage_lib" 2>/dev/null | awk '
+    $1 ~ /^[0-9a-fA-F]+$/ && $NF ~ /^_?TUZO_VTABLE_\$_/ {
+        sub(/^_?TUZO_VTABLE_\$_/, "", $NF); print $NF
+    }' | sort -u)
 
 manifest="$lock/libtuzofoundation.templates"
 {
@@ -348,7 +387,11 @@ manifest="$lock/libtuzofoundation.templates"
     # can never be a demanded specialization's flat.
     for f in "${defined_flats[@]+"${defined_flats[@]}"}"; do
         for c in "${tmpl_names[@]+"${tmpl_names[@]}"}"; do
-            if [[ "$f" == "$c"_* ]]; then echo "defined $f"; break; fi
+            if [[ "$pipeline" == llvm && "$f" == "$c\$G"* ]] ||
+               [[ "$pipeline" == legacy && "$f" == "$c"_* ]]; then
+                echo "defined $f"
+                break
+            fi
         done
     done
 } > "$manifest"
@@ -359,11 +402,17 @@ manifest="$lock/libtuzofoundation.templates"
 for name in $(cat "$lock/members"); do
     if [[ -f "$lock/objects/$name.c" ]]; then
         cp "$lock/objects/$name.c" "$outdir/$name.c"
+    fi
+    if [[ -f "$lock/objects/$name.o" ]]; then
         cp "$lock/objects/$name.o" "$outdir/$name.o"
     fi
     cp "$lock/cache/$name.before" "$cache/$name.before"
     cp "$lock/cache/$name.after" "$cache/$name.after"
-    cp "$lock/cache/$name.input" "$cache/$name.input"
+    if [[ -f "$lock/cache/$name.input" ]]; then
+        cp "$lock/cache/$name.input" "$cache/$name.input"
+    else
+        rm -f "$cache/$name.input"
+    fi
 done
 mv "$stage_lib" "$lib"
 cp "$slots" "$outdir/libtuzofoundation.slots"

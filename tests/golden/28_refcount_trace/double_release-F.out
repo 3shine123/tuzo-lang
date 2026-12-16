@@ -1,0 +1,11 @@
+== Refcount trace (static simulation): tests/golden/28_refcount_trace/double_release-F.tuzo
+   green=count increased · blue=count decreased · cyan=freed
+
+  NPObject.tuzo:11:5          ! tuzo_release on untracked self
+  NPObject.tuzo:46:5          ! tuzo_release on untracked self
+  double_release-F.tuzo:21:18  [Item new]                      Item#1: 1
+  double_release-F.tuzo:22:9  release                         Item#1: 0
+  double_release-F.tuzo:23:9  ! double-release / over-released Item#1: -1
+
+== Summary ==
+  Item#1 (allocated double_release-F.tuzo:21:18) — -1 (over-released — count negative)

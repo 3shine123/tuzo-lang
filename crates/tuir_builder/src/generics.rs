@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::Write;
 
 use ast::{
@@ -14,38 +14,51 @@ pub(super) fn specialize(
     options: &ObjectOptions,
     source_map: &SourceMap,
 ) -> Result<Option<(AstUnit, ObjectOptions)>, Vec<BuildError>> {
+    specialize_with_demands(unit, options, source_map, &mut BTreeMap::new())
+}
+
+/// Close the set of concrete generic demands across separately analyzed TUs.
+/// Each TU retains its own declarations, source origins, and implementation owners.
+pub fn specialize_translation_units(
+    units: &[(&AstUnit, &ObjectOptions, &SourceMap)],
+) -> Result<Vec<Option<(AstUnit, ObjectOptions)>>, Vec<BuildError>> {
+    let mut demands = BTreeMap::new();
+    loop {
+        let previous_count = demands.len();
+        let specialized = units
+            .iter()
+            .map(|(unit, options, source_map)| {
+                specialize_with_demands(unit, options, source_map, &mut demands)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if units.len() <= 1 || demands.len() == previous_count {
+            return Ok(specialized);
+        }
+    }
+}
+
+type Demands = BTreeMap<String, (String, Vec<AstType>, usize)>;
+
+fn specialize_with_demands(
+    unit: &AstUnit,
+    options: &ObjectOptions,
+    source_map: &SourceMap,
+    demands: &mut Demands,
+) -> Result<Option<(AstUnit, ObjectOptions)>, Vec<BuildError>> {
     if options.emit_c {
         return Ok(None);
     }
-    let implemented: HashSet<_> = unit
-        .decls
-        .iter()
-        .filter_map(|decl| {
-            if matches!(
-                decl.data,
-                AstDeclData::Class {
-                    is_implementation: true,
-                    is_category: false,
-                    ..
-                }
-            ) {
-                decl.name.as_deref()
-            } else {
-                None
-            }
-        })
-        .collect();
     let templates: HashMap<_, _> = unit
         .decls
         .iter()
         .filter_map(|decl| {
             let name = decl.name.as_deref()?;
             match &decl.data {
-                AstDeclData::Class { type_params, .. }
-                    if !type_params.is_empty() && implemented.contains(name) =>
-                {
-                    Some((name, type_params.as_slice()))
-                }
+                AstDeclData::Class {
+                    type_params,
+                    is_category: false,
+                    ..
+                } if !type_params.is_empty() => Some((name, type_params.as_slice())),
                 _ => None,
             }
         })
@@ -96,7 +109,21 @@ pub(super) fn specialize(
             return Err(limit_error(decl));
         }
     }
+    for (name, (base, args, depth)) in demands.iter() {
+        if let Some((&base, params)) = visitor.templates.get_key_value(base.as_str()) {
+            if params.len() == args.len() && visitor.seen.insert(name.clone()) {
+                visitor
+                    .pending
+                    .push((base, name.clone(), args.clone(), *depth));
+            }
+        }
+    }
     while let Some((base, name, args, depth)) = visitor.pending.pop() {
+        if name != base {
+            demands
+                .entry(name.clone())
+                .or_insert_with(|| (base.into(), args.clone(), depth));
+        }
         visitor.depth = depth;
         visitor.substitutions = visitor.templates[base].iter().cloned().zip(args).collect();
         if strong_templates.contains(base) {

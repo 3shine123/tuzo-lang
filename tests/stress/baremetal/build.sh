@@ -1,58 +1,63 @@
 #!/usr/bin/env bash
-export LC_ALL=C
-# tests/stress/baremetal/build.sh
-# Full-syntax freestanding stress: transpile with -ffreestanding, compile on the
-# host per golden/25 methodology (-include tuzo/runtime.h → libc setjmp),
-# link runtime_freestanding.c + helpers.c + real ARM64 asm_ext.s.
+# Run native LLVM freestanding objects in a host harness with console stubs.
 set -euo pipefail
-cd "$(dirname "$0")"
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../../.." && pwd)
+tuzoc=${TUZOC:-$root/target/debug/tuzoc}
+clang=${CLANG:-clang}
+build=$(mktemp -d "${TMPDIR:-/tmp}/tuzo-baremetal-stress.XXXXXX")
+trap 'rm -rf -- "$build"' EXIT
 
-TUZOC=../../../target/debug/tuzoc
-BUILD=build
-mkdir -p "$BUILD"
+# These C/assembly objects provide the runtime and host I/O. All Tuzo sources
+# enter as native freestanding LLVM objects. The test executables use the host
+# linker and libc for the console stubs.
+"$clang" -I "$root/include" -D__TUZO_FREESTANDING -ffreestanding \
+    -c "$root/include/tuzo/runtime_freestanding.c" -o "$build/runtime.o"
+"$clang" -c "$here/helpers.c" -o "$build/helpers.o"
+"$clang" -c "$here/asm_ext.s" -o "$build/asm.o"
+printf '#define KERNEL_REFS 1\n#import "%s/kernel_semantics.tuzo"\n' "$here" > "$build/kernel_refs.tuzo"
 
-echo "== transpile (-ffreestanding) =="
-"$TUZOC" -rewrite-tuzo -ffreestanding -o "$BUILD/baremetal_test.c" baremetal_test.tuzo
+run_case() {
+    local source=$1 optimization=$2 name=${1##*/}
+    shift 2
+    printf '== native LLVM %s %s ==\n' "$name" "$optimization"
+    "$tuzoc" -tuir-backend llvm -ffreestanding "$optimization" -c "$source" -o "$build/test.o" || return 1
+    if [[ $name == kernel_semantics.tuzo ]]; then
+        local undefined
+        undefined=$(nm -u "$build/test.o") || return 1
+        if [[ -n $undefined ]]; then
+            printf 'Unexpected undefined symbols:\n%s\n' "$undefined" >&2
+            return 1
+        fi
+    fi
+    "$clang" "$build/test.o" "$@" -o "$build/test" || return 1
+    if ! "$build/test" > "$build/output"; then
+        cat "$build/output"
+        printf 'FAIL %s %s: executable returned an error\n' "$name" "$optimization" >&2
+        return 1
+    fi
+    cat "$build/output"
+    case $name in
+        baremetal_test.tuzo)
+            if grep -Eq 'FAIL|unreachable' "$build/output" ||
+                ! grep -Fxq '[R7] weak zeroed OK' "$build/output" ||
+                ! grep -Fxq '=== baremetal stress done ===' "$build/output"; then
+                return 1
+            fi
+            ;;
+        freestanding_features.tuzo)
+            grep -Fxq 'freestanding features: 11/1919/19/105 PASS' "$build/output" || return 1
+            ;;
+    esac
+    printf 'PASS %s %s\n' "$name" "$optimization"
+}
 
-# Feature-matrix companion: every language feature without Foundation/libc.
-# See FREESTANDING.md for the verdict table.
-echo "== transpile (freestanding_features) =="
-"$TUZOC" -rewrite-tuzo -ffreestanding -o "$BUILD/freestanding_features.c" freestanding_features.tuzo
-
-echo "== compile generated C (golden/25 host methodology) =="
-# The generated file has `#define __TUZO_FREESTANDING 1` + #include
-# <tuzo/runtime.h>: runtime.h is DUAL-MODE (no separate bare-metal header).
-# On a real bare-metal target (soma-kernel i386) that selects the
-# freestanding branch. On THIS host we deliberately pre-load the HOSTED
-# branch via -include (it wins the include guard): __builtin_setjmp/longjmp
-# is NOT supported on arm64-apple-darwin, and the exception globals must
-# match runtime_freestanding.c's compilation mode (both hosted -> __thread).
-clang -I../../../include -include tuzo/runtime.h \
-    -D_FORTIFY_SOURCE=0 -Wno-unused-variable \
-    -c "$BUILD/baremetal_test.c" -o "$BUILD/bm.o"
-
-echo "== compile helpers (host console stubs) + bare-metal runtime =="
-# Same mode as the generated C above (hosted) so the exception globals
-# (__thread) and setjmp semantics match across TUs.
-clang -I../../../include -D_FORTIFY_SOURCE=0 \
-    -c ../../../include/tuzo/runtime_freestanding.c -o "$BUILD/bare_rt.o"
-clang -D_FORTIFY_SOURCE=0 -c helpers.c -o "$BUILD/helpers.o"
-
-echo "== assemble asm_ext.s (ARM64) =="
-clang -c asm_ext.s -o "$BUILD/asm.o"
-
-echo "== link =="
-clang "$BUILD/bm.o" "$BUILD/helpers.o" "$BUILD/bare_rt.o" "$BUILD/asm.o" \
-    -o "$BUILD/baremetal_test"
-
-echo "== run =="
-"$BUILD/baremetal_test"
-
-echo "== compile freestanding_features (feature matrix, no asm) =="
-clang -I../../../include -include tuzo/runtime.h \
-    -D_FORTIFY_SOURCE=0 -Wno-unused-variable \
-    -c "$BUILD/freestanding_features.c" -o "$BUILD/fsf.o"
-clang "$BUILD/fsf.o" "$BUILD/helpers.o" "$BUILD/bare_rt.o" \
-    -o "$BUILD/freestanding_features"
-"$BUILD/freestanding_features"
-echo "exit=$?"
+failed=0
+for optimization in -O0 -O2; do
+    run_case "$here/kernel_semantics.tuzo" "$optimization" || failed=1
+    run_case "$build/kernel_refs.tuzo" "$optimization" "$build/runtime.o" || failed=1
+done
+run_case "$here/baremetal_test.tuzo" -O0 "$build/runtime.o" "$build/helpers.o" "$build/asm.o" || failed=1
+run_case "$here/freestanding_features.tuzo" -O0 "$build/runtime.o" "$build/helpers.o" || failed=1
+exit "$failed"
