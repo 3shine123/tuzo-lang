@@ -1,4 +1,4 @@
-[简体中文](README_CHINESE.md)
+[简体中文](README.zh-CN.md)
 
 <div align="center">
 

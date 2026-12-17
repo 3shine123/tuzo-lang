@@ -177,7 +177,7 @@ libraries, and linker.
   generated class, methods, vtable, metadata, and ABI are specialized per argument
   list. A separately precompiled library can only provide the specializations it
   shipped; it cannot invent a new method body for an unseen type. See `probes/genret/g2/`
-  and the cross-TU generic section in `README.md` / `README_CHINESE.md`.
+  and the cross-TU generic section in `README.md` / `README.zh-CN.md`.
 - [x] **Categories across TUs** — implemented (weak-definition/strong-extern vtable slots, ownership excluded for category impls); see `docs/plans/categories_protocol_plan.md` §8 and `tests/multi_tu/14`/`15`.
 - [x] **Protocol inheritance across TUs** — implemented: weak-coalesced `NPProtocol` identity, static metadata + `conformsToProtocol:` runtime query. Category-only conformances are merged by a constructor registration path (`tests/multi_tu/16_category_protocol`).
 - [x] **Pattern switch M2** — constant arms mixed with pattern arms in one

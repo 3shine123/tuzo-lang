@@ -2,7 +2,7 @@
 
 > 本文是当前架构的**唯一事实来源**，面向新贡献者。
 > 历史决策与迁移过程见：`docs/plans/stable_slots_plan.md`（stable slots / multi-TU 迁移史）、`docs/plans/arc_intern_uaf.md`（ARC intern UAF 修复记录）。
-> 用户向文档见 `README.md` / `README_CHINESE.md`。
+> 用户向文档见 `README.md` / `README.zh-CN.md`。
 
 > **Tuzo = Objective-C 语法 + C++ 式静态编译+ ARC。** 动态派发的缺席是特性而非缺失：所有消息在编译期解析为 vtable 槽位，`id` 上的鸭子派发靠**全程序统一 vtable 布局**实现。这个身份决定了一切后续规则：vtable 的稳定槽位（R1）、owner/弱 stub（R2）、启动期 `__sig` 校验（R3）、ivar 布局签名（R4）、`.slots` 清单（R6）都不是"奇怪的规矩"，而是这个静态模型的直接推论。
 

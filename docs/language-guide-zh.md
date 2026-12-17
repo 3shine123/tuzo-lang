@@ -1,8 +1,8 @@
 # Tuzo 语言指南
 
-[English](language-guide.md) · [项目 README](../README_CHINESE.md)
+[English](language-guide.md) · [项目 README](../README.zh-CN.md)
 
-Tuzo 兼顾 C 互操作，采用 Objective-C 风格的消息语法，并拥有自己的对象模型和自动引用计数（ARC）。对于名为 `Foo` 的类，`Foo` 表示对象引用，`Foo *` 表示指向该引用的指针；结构体值、显式 C 标签、ARC 所有权和 `alloc` 语义保持不变。本指南假定你熟悉 C。先[从源码构建](../README_CHINESE.md#快速开始)，再试下面的示例。
+Tuzo 兼顾 C 互操作，采用 Objective-C 风格的消息语法，并拥有自己的对象模型和自动引用计数（ARC）。对于名为 `Foo` 的类，`Foo` 表示对象引用，`Foo *` 表示指向该引用的指针；结构体值、显式 C 标签、ARC 所有权和 `alloc` 语义保持不变。本指南假定你熟悉 C。先[从源码构建](../README.zh-CN.md#快速开始)，再试下面的示例。
 
 ## 章节
 
