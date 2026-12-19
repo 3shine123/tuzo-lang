@@ -936,25 +936,24 @@ fn integer_shape(ty: &Type) -> Option<(u8, u32, bool)> {
 
 /// A `case` constant converted to the promoted switch control type, as the
 /// wrapped bit pattern used for duplicate detection (C 6.8.4.2p3).
-fn case_key(control: &Type, value: i64) -> u64 {
+fn case_key(control: &Type, value: i128) -> u128 {
     let bits = integer_shape(control).map_or(64, |(_, bits, _)| bits);
-    let mask = if bits >= 64 {
-        u64::MAX
-    } else {
-        (1u64 << bits) - 1
-    };
-    (value as u64) & mask
+    (value as u128) & (u128::MAX >> (128 - bits))
 }
 
 /// The same converted constant printed for `int.const`; a negative value on an
 /// unsigned control type prints its wrapped magnitude.
-fn case_text(control: &Type, value: i64) -> String {
+fn case_text(control: &Type, value: i128) -> String {
     let key = case_key(control, value);
     if control.is_unsigned_integer_kind() {
         key.to_string()
     } else {
         let bits = integer_shape(control).map_or(64, |(_, bits, _)| bits);
-        (((key as i64) << (64 - bits)) >> (64 - bits)).to_string()
+        if bits == 128 {
+            (key as i128).to_string()
+        } else {
+            (((key as i128) << (128 - bits)) >> (128 - bits)).to_string()
+        }
     }
 }
 
@@ -963,16 +962,16 @@ fn case_text(control: &Type, value: i64) -> String {
 /// `int.const`. `None` for non-integer types.
 fn integer_constant_text(ty: &Type, value: i128) -> Option<String> {
     let (_, bits, unsigned) = integer_shape(ty)?;
-    let mask = (1u128 << bits) - 1;
+    let mask = if bits == 128 {
+        u128::MAX
+    } else {
+        (1u128 << bits) - 1
+    };
     let pattern = (value as u128) & mask;
     if unsigned {
         return Some(pattern.to_string());
     }
-    let signed = if pattern & (1u128 << (bits - 1)) != 0 {
-        (pattern as i128) - (1i128 << bits)
-    } else {
-        pattern as i128
-    };
+    let signed = ((pattern << (128 - bits)) as i128) >> (128 - bits);
     Some(signed.to_string())
 }
 
@@ -1819,7 +1818,7 @@ enum HeaderGlobal {
 
 #[derive(Clone)]
 struct EnumConstant {
-    value: i64,
+    value: i128,
     /// C23 fixed underlying type; `None` uses the enum's common type below.
     underlying: Option<AstType>,
     /// The type every enumerator of the enum shares when no underlying type
@@ -1850,7 +1849,7 @@ fn collect_enum_constants(decls: &[AstDecl]) -> HashMap<String, EnumConstant> {
             constants
                 .entry(member.clone())
                 .or_insert_with(|| EnumConstant {
-                    value: *value,
+                    value: i128::from(*value),
                     underlying: underlying.as_deref().cloned(),
                     fallback: fallback.clone(),
                 });
@@ -1998,7 +1997,7 @@ enum ControlTarget {
 /// A switch label and its value before conversion to the promoted control type.
 struct SwitchLabel {
     block: usize,
-    value: Option<i64>,
+    value: Option<i128>,
     line: usize,
     col: usize,
 }
@@ -3628,7 +3627,7 @@ impl Builder<'_> {
         let mut resolved = Vec::with_capacity(values.len());
         for (member, expr) in members.iter().zip(values) {
             let (value, fallback) = if let AstExprData::Int(value) = expr.data {
-                (value, enum_constant_type(&[value]))
+                (i128::from(value), enum_constant_type(&[i128::from(value)]))
             } else {
                 let constant = self
                     .constexpr_integer_operands(expr, scope)
@@ -7496,7 +7495,7 @@ impl Builder<'_> {
         }
         self.jump(function, end, stmt);
 
-        let mut seen: HashMap<u64, ()> = HashMap::new();
+        let mut seen: HashMap<u128, ()> = HashMap::new();
         let mut default_block = None;
         for label in &labels {
             match label.value {
@@ -7572,7 +7571,7 @@ impl Builder<'_> {
         function: &mut Function,
         stmt: &AstStmt,
         body: &AstStmt,
-        value: Option<i64>,
+        value: Option<i128>,
         names: &mut HashMap<String, tuir::ValueId>,
         locals: &mut HashMap<String, (Operand, usize)>,
     ) -> bool {
@@ -17840,7 +17839,8 @@ impl Builder<'_> {
                     match self.module.types[id] {
                         Type::Pointer(_) => Some((id, qualifiers)),
                         Type::Function(_) if !self.emit_c => Some((id, Vec::new())),
-                        Type::CChar
+                        Type::Bool
+                        | Type::CChar
                         | Type::CSChar
                         | Type::CFloat
                         | Type::CDouble
@@ -18791,9 +18791,7 @@ impl Builder<'_> {
             return Some(ty);
         }
         if matches!(self.module.types.get(ty), Some(Type::Bool)) {
-            // `_Bool` is a legal C23 enum underlying type; its 0/1
-            // enumerators promote to `int` in every expression.
-            return Some(self.intern_type(Type::CInt));
+            return Some(ty);
         }
         self.error(line, col, cst::i18n::tuir_enum_underlying_integer());
         None
@@ -21465,10 +21463,10 @@ impl Builder<'_> {
 /// underlying type. Values the parser could not fold do not participate, so a
 /// `sizeof`-dependent enumerator cannot silently narrow the others.
 fn enum_common_type(values: &[AstExpr]) -> Type {
-    let folded: Vec<i64> = values
+    let folded: Vec<i128> = values
         .iter()
         .filter_map(|value| match &value.data {
-            AstExprData::Int(value) => Some(*value),
+            AstExprData::Int(value) => Some(i128::from(*value)),
             _ => None,
         })
         .collect();
@@ -21478,13 +21476,17 @@ fn enum_common_type(values: &[AstExpr]) -> Type {
 /// C23 6.7.2.2 common type of an enum without a fixed underlying type: `int`
 /// when every enumerator fits, `unsigned` when only the unsigned range does,
 /// otherwise `long` (every TUIR target is LP64).
-fn enum_constant_type(values: &[i64]) -> Type {
+fn enum_constant_type(values: &[i128]) -> Type {
     if values.iter().all(|value| i32::try_from(*value).is_ok()) {
         Type::CInt
     } else if values.iter().all(|value| u32::try_from(*value).is_ok()) {
         Type::CUInt
-    } else {
+    } else if values.iter().all(|value| i64::try_from(*value).is_ok()) {
         Type::CLong
+    } else if values.iter().all(|value| u64::try_from(*value).is_ok()) {
+        Type::CULong
+    } else {
+        Type::CLongLong
     }
 }
 
@@ -22918,11 +22920,11 @@ mod tests {
     fn enum_common_type_follows_c23_range_rules() {
         assert_eq!(enum_constant_type(&[]), Type::CInt);
         assert_eq!(enum_constant_type(&[1, -1]), Type::CInt);
-        assert_eq!(enum_constant_type(&[i64::from(i32::MIN)]), Type::CInt);
-        assert_eq!(enum_constant_type(&[i64::from(i32::MAX) + 1]), Type::CUInt);
-        assert_eq!(enum_constant_type(&[u32::MAX as i64]), Type::CUInt);
-        assert_eq!(enum_constant_type(&[i64::from(i32::MIN) - 1]), Type::CLong);
-        assert_eq!(enum_constant_type(&[u32::MAX as i64 + 1]), Type::CLong);
+        assert_eq!(enum_constant_type(&[i128::from(i32::MIN)]), Type::CInt);
+        assert_eq!(enum_constant_type(&[i128::from(i32::MAX) + 1]), Type::CUInt);
+        assert_eq!(enum_constant_type(&[i128::from(u32::MAX)]), Type::CUInt);
+        assert_eq!(enum_constant_type(&[i128::from(i32::MIN) - 1]), Type::CLong);
+        assert_eq!(enum_constant_type(&[i128::from(u32::MAX) + 1]), Type::CLong);
     }
 
     fn minimal_unit(body: AstStmt) -> ast::AstUnit {

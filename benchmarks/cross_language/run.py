@@ -44,7 +44,7 @@ def rotate(names, trial):
     return names[start:] + names[:start]
 
 
-def reference_collection(seed, batches):
+def reference_collection(seed, batches, repeated_keys=False):
     mask = (1 << 64) - 1
     total = 0
     for state in range(seed, seed + batches):
@@ -55,7 +55,7 @@ def reference_collection(seed, batches):
             state ^= (state << 17) & mask
             score = (state ^ (state >> 23)) & 65535
             if score >= 32768:
-                kept.append(score)
+                kept.append(32768 | (score & 31) if repeated_keys else score)
         digest = 14695981039346656037
         for score in sorted(kept):
             digest = ((digest ^ score) * 1099511628211) & mask
@@ -147,18 +147,114 @@ def benchmark(args, work):
         print(measure(["/usr/bin/otool", "-L", paths[name]], work, env)[1].decode().strip())
 
 
+def benchmark_sort(args, work):
+    variants = {
+        "C++ ranges (vector)": ["-std=c++23"],
+        "C++ ranges (stack struct)": ["-std=c++23", "-DSORT_STACK_CONTROL"],
+        "C++ ranges (stack int)": ["-std=c++23", "-DSORT_STACK_INT_CONTROL"],
+        "qsort": None,
+        "introsort": 0,
+        "threshold 24": 1,
+        "ninther": 2,
+        "nearly sorted": 4,
+        "64-element bitsets": 8,
+        "all four": 15,
+        "threshold 24 + ninther": 3,
+        "threshold 24 + ninther + nearly sorted": 7,
+        "threshold 24 + bitsets": 9,
+        "threshold 24 + ninther + bitsets": 11,
+        "all four + bitmap tail": 15 | 16,
+    }
+    for threshold in (24, 48, 64):
+        features = 15 | 16 | 32
+        variants[f"Bitmap tail + sentinel, cutoff {threshold}"] = (features, threshold)
+        variants[f"Bitmap tail + sentinel + equal keys, cutoff {threshold}"] = (features | 64, threshold)
+
+    repeated_keys = args.sort_input == "repeated"
+    software_clz = "Bitmap tail + sentinel, cutoff 64 (software CLZ)"
+    if repeated_keys:
+        software_clz = "Bitmap tail + sentinel + equal keys, cutoff 64 (software CLZ)"
+    variants[software_clz] = (127 if repeated_keys else 63, 64)
+    paths = {}
+    commands = {}
+    env = dict(os.environ, LC_ALL="C")
+    env.pop("TUZO_CC", None)
+    for index, (name, config) in enumerate(variants.items()):
+        paths[name] = work / f"sort-{index}"
+        if isinstance(config, list):
+            defines = ["-DSORT_REPEATED_KEYS"] if repeated_keys else []
+            commands[name] = ["clang++", *config, *defines, "-O3", SOURCE / "advanced.cpp"]
+            continue
+        variant_source = SOURCE / ("advanced.tuzo" if config is None else "advanced_introsort.tuzo")
+        defines = "#define SORT_REPEATED_KEYS\n" if repeated_keys else ""
+        if config is not None:
+            features, threshold = config if isinstance(config, tuple) else (config, 24)
+            defines += f"#define SORT_FEATURES {features}\n#define SORT_THRESHOLD {threshold}\n"
+        if name == software_clz:
+            defines += "#define SORT_SOFTWARE_CLZ\n"
+        if defines:
+            source = variant_source.read_text()
+            variant_source = work / f"sort-{index}.tuzo"
+            variant_source.write_text(defines + source)
+        commands[name] = [args.tuzoc.resolve(), "-tuir-backend", "llvm", "-O3", variant_source]
+
+    builds = {name: [] for name in variants}
+    for trial in range(args.build_samples + 1):
+        for name in rotate(list(variants), trial):
+            paths[name].unlink(missing_ok=True)
+            elapsed, _ = measure([*commands[name], "-o", paths[name]], work, env)
+            if trial:
+                builds[name].append(elapsed)
+
+    print(f"Sort input: {args.sort_input}", flush=True)
+    samples = {name: {} for name in variants}
+    for batches in (1, 40):
+        expected = {seed: reference_collection(int(seed), batches, repeated_keys) for seed in SEEDS}
+        for name in variants:
+            samples[name][batches] = []
+            for seed in SEEDS:
+                _, output = measure([paths[name], seed, str(batches)], work, env)
+                if output != expected[seed]:
+                    raise ValueError(f"Different output from {name} with seed {seed}, {batches} batches")
+        for trial in range(args.run_samples):
+            seed = SEEDS[trial % len(SEEDS)]
+            for name in rotate(list(variants), trial // len(SEEDS)):
+                elapsed, output = measure([paths[name], seed, str(batches)], work, env)
+                if output != expected[seed]:
+                    raise ValueError(f"Changed output from {name} with seed {seed}, {batches} batches")
+                samples[name][batches].append(elapsed)
+        print(f"Collection x{batches}: verified both inputs", flush=True)
+
+    print("| Variant | Build median (ms) | Binary (bytes) | Object (bytes) | Object __text (bytes) | x1 median (ms) | x40 median (ms) | x40 min–max (ms) |")
+    print("|---|---:|---:|---:|---:|---:|---:|---:|")
+    for name in variants:
+        obj = paths[name].with_suffix(".o")
+        measure([*commands[name], "-c", "-o", obj], work, env)
+        _, layout = measure(["/usr/bin/size", "-m", obj], work, env)
+        text_size = next(line.split(b":", 1)[1].strip().decode() for line in layout.splitlines()
+                         if line.lstrip().startswith(b"Section (__TEXT, __text):"))
+        short, long = samples[name][1], samples[name][40]
+        print(f"| {name} | {median(builds[name]):.1f} | {paths[name].stat().st_size} | "
+              f"{obj.stat().st_size} | {text_size} | {median(short):.3f} | {median(long):.3f} | "
+              f"{min(long):.3f}–{max(long):.3f} |")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Compare native Tuzo, C++, Rust, Swift and Zig on macOS, with Objective-C in the value suite.")
     parser.add_argument("--tuzoc", type=Path, default=SOURCE.parents[1] / "target/release/tuzoc")
     parser.add_argument("--build-samples", type=int, default=5)
     parser.add_argument("--run-samples", type=int, default=10)
     parser.add_argument("--zig-llvm", action="store_true")
-    parser.add_argument("--suite", choices=("basic", "advanced", "value"), default="basic")
+    parser.add_argument("--suite", choices=("basic", "advanced", "value", "sort"), default="basic")
+    parser.add_argument("--sort-input", choices=("random", "repeated"), default="random")
     args = parser.parse_args()
     if args.build_samples < 1 or args.run_samples < 1:
         parser.error("sample counts must be positive")
     with TemporaryDirectory(prefix="tuzo-perf-") as folder:
-        benchmark(args, Path(folder))
+        if args.suite == "sort":
+            benchmark_sort(args, Path(folder))
+        else:
+            benchmark(args, Path(folder))
 
 
 if __name__ == "__main__":

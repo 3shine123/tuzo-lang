@@ -125,6 +125,15 @@ fn constraint_violations_use_the_clang_diagnostics() {
 }
 
 #[test]
+fn typedef_noninteger_underlying_type_is_rejected_by_analysis() {
+    let errors = c23_errors("typedef float fl; enum E : fl { A = 1 };");
+    assert!(
+        errors.iter().any(|message| message.contains("non-integral type")),
+        "{errors:?}"
+    );
+}
+
+#[test]
 fn representable_values_and_qualifiers_are_accepted() {
     // Clang's representability rule is the N-bit two's-complement range:
     // -128..255 for unsigned char, 0..65535 for unsigned short.

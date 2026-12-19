@@ -79,7 +79,7 @@ int main(void){return \
 | 原子类型及操作覆盖 | **Darwin arm64 默认 LLVM 支持 SDK 标量原子的常量和运行时内存序。** 覆盖加载、存储、交换、fetch、强/弱 CAS 和 `volatile atomic_flag`。`consume` 降为 `acquire`；直接读写 `_Atomic` 对象仍用 `seq_cst`。`ATOMIC_FLAG_INIT` 的自动初始化保留 `volatile`，不施加原子内存序。`atomic_thread_fence` 和 `atomic_signal_fence` 支持常量及运行时内存序；后者只约束同一线程与信号处理程序。`atomic_is_lock_free` 支持已覆盖的标量原子类型。SDK 宏按 `sizeof` 规则处理参数，固定大小的对象指针表达式不求值。直接使用内建函数查询运行时大小时调用 Darwin 的 `__atomic_is_lock_free`。原子聚合和浮点类型仍待支持。 |
 | `<stdckdint.h>` | **默认 LLVM 已接入。** Darwin arm64 SDK 的 `ckd_add`、`ckd_sub`、`ckd_mul` 可运行。在 `-O0`、`-O2` 与 Clang 对照验证了混合符号、窄目标类型、溢出后写回及单次求值。通用内建函数另支持 `bool` 目标并按一位结果写回。宏展开后的调用目前沿用通用内建函数的类型检查，C23 宏专属的类型诊断仍待支持。 |
 | 块内独立标签声明 | **默认 LLVM 已支持独立的 `struct` / `union` 标签声明。** 回归覆盖前向声明后补全、嵌套遮蔽、文件作用域类型保持原有布局，以及同一作用域的标签种类冲突。此项不代表已覆盖所有内联标签定义或标签引用形式。 |
-| `_BitInt` 后端宽度覆盖 | `int main(void){unsigned _BitInt(128) x=1;x<<=100;return (x>>100)!=1;}` 被 TUIR C5 门禁拒绝；与 129 位超出目标前端限制不同。较窄位宽已有通过用例。 |
+| `_BitInt` 后端宽度覆盖 | **默认 LLVM 已支持 Darwin arm64 的 1–128 位范围。** 128 位无符号算术与移位、signed 右移、函数参数/返回、结构体布局和 128 位对象初始化均与 Clang 在 `-O0`、`-O2` 对照通过。129 位仍按目标 `BITINT_MAXWIDTH=128` 拒绝。非 arm64 目标的宽 `_BitInt` 按 ABI 能力边界拒绝。 |
 | 预定义标识符 | **默认 LLVM 已支持。** Darwin arm64 在 `-O0`、`-O2` 对照 Clang 验证了 `__func__` 下标访问、`sizeof __func__` 和 `sizeof __FILE__`。普通窄字符串字面量的 `sizeof` 回归也覆盖相邻拼接、空串和转义字节。 |
 
 ```c

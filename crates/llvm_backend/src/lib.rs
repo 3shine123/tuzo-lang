@@ -738,7 +738,9 @@ pub fn emit_llvm_ir_with_debug(
                             Some(ty) => ty.signed_integer().unwrap_or(false),
                             None => false,
                         };
-                        let (low, high) = if signed {
+                        let (low, high) = if width == 128 {
+                            (i128::MIN, i128::MAX)
+                        } else if signed {
                             let half = 1i128 << (width - 1);
                             (-half, half - 1)
                         } else {
@@ -4019,6 +4021,7 @@ fn collect_bit_bytes(
         GlobalItem::Zero => return Ok(()),
         GlobalItem::I32(value) => *value as u32 as u64,
         GlobalItem::I64(value) => *value,
+        GlobalItem::I128(value) => *value as u64,
         _ => return Err("bit-field initializer requires integer bits".into()),
     };
     for bit in 0..width {
@@ -4127,15 +4130,21 @@ fn bare_global_value(module: &Module, item: &GlobalItem, ty: usize) -> Result<St
     if let Type::BitInt { bits, unsigned } = expected {
         let value = match item {
             GlobalItem::Zero => 0,
-            GlobalItem::I32(value) => *value as u64,
-            GlobalItem::I64(value) => *value,
+            GlobalItem::I32(value) => *value as u128,
+            GlobalItem::I64(value) => u128::from(*value),
+            GlobalItem::I128(value) => *value,
             _ => return Err("_BitInt initializer requires an integer".into()),
         };
-        let shift = 64 - bits;
-        return Ok(if *unsigned {
-            ((value << shift) >> shift).to_string()
+        let mask = if *bits == 128 {
+            u128::MAX
         } else {
-            (((value << shift) as i64) >> shift).to_string()
+            (1u128 << bits) - 1
+        };
+        let value = value & mask;
+        return Ok(if *unsigned || *bits == 128 {
+            value.to_string()
+        } else {
+            (((value << (128 - bits)) as i128) >> (128 - bits)).to_string()
         });
     }
     match item {
@@ -4171,6 +4180,10 @@ fn bare_global_value(module: &Module, item: &GlobalItem, ty: usize) -> Result<St
             Ok(value.to_string())
         }
         GlobalItem::I64(value) => {
+            int_width(expected).ok_or("integer initializer requires an integer field")?;
+            Ok(value.to_string())
+        }
+        GlobalItem::I128(value) => {
             int_width(expected).ok_or("integer initializer requires an integer field")?;
             Ok(value.to_string())
         }
@@ -4249,6 +4262,11 @@ fn global_value(
             Ok(format!("i{width} {value}"))
         }
         GlobalItem::I64(value) => {
+            let width =
+                int_width(expected).ok_or("integer initializer requires an integer field")?;
+            Ok(format!("i{width} {value}"))
+        }
+        GlobalItem::I128(value) => {
             let width =
                 int_width(expected).ok_or("integer initializer requires an integer field")?;
             Ok(format!("i{width} {value}"))

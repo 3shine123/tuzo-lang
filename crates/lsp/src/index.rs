@@ -33,7 +33,7 @@ use ast::{
 };
 use cst::source_map::{LspPosition, LspRange, SourceMap, SourceSpan};
 use cst::{CstAttributeToken, CstParam, CstType, TypePrim};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::same_file;
 
@@ -3753,7 +3753,7 @@ fn value_receiver_type(ty: &AstType, typedefs: &HashMap<String, AstType>) -> Opt
                 return Some(ValueReceiver {
                     tag: tag.clone(),
                     readonly,
-                })
+                });
             }
         }
     }
@@ -4548,10 +4548,13 @@ impl BodyWalk<'_> {
         let AstStmtData::Compound(items) = &body.data else {
             return None;
         };
-        let [AstStmt {
-            data: AstStmtData::Decl(decl),
-            ..
-        }, rest @ ..] = items.as_slice()
+        let [
+            AstStmt {
+                data: AstStmtData::Decl(decl),
+                ..
+            },
+            rest @ ..,
+        ] = items.as_slice()
         else {
             return None;
         };
@@ -4808,8 +4811,10 @@ impl BodyWalk<'_> {
                 }
                 if let Some(range) = self.expr_range(expr) {
                     let static_c_format = if callee.is_none()
-                        && matches!(name.as_str(), "NPPrintf" | "__tuzo_println_format" | "NPScanf")
-                    {
+                        && matches!(
+                            name.as_str(),
+                            "NPPrintf" | "__tuzo_println_format" | "NPScanf"
+                        ) {
                         args.first().and_then(|mut literal| {
                             while let AstExprData::Paren(inner) = &literal.data {
                                 literal = inner;
@@ -4824,7 +4829,11 @@ impl BodyWalk<'_> {
                     };
                     self.calls.push(CallSite {
                         call: range,
-                        name: if name == "__tuzo_println_format" { "NPPrintln".into() } else { name.clone() },
+                        name: if name == "__tuzo_println_format" {
+                            "NPPrintln".into()
+                        } else {
+                            name.clone()
+                        },
                         args: args.iter().filter_map(|arg| self.expr_range(arg)).collect(),
                         static_c_format,
                     });
@@ -5267,7 +5276,7 @@ fn typed_name_span(bytes: &[u8], offset: usize) -> Option<(usize, usize)> {
 /// Brackets are balanced on the way back, so a subscript in the receiver
 /// (`[arr[i] addObject:` ) does not look like the opener; a newline with no `[`
 /// stops the scan, since the send being written is the one on this line.
-fn send_head(text: &str, offset: usize) -> Option<&str> {
+pub(crate) fn send_head(text: &str, offset: usize) -> Option<&str> {
     let bytes = text.as_bytes();
     let mut at = offset;
     let mut depth = 0usize;
@@ -5282,6 +5291,18 @@ fn send_head(text: &str, offset: usize) -> Option<&str> {
         }
     }
     None
+}
+
+pub(crate) fn send_completion_head<'a>(
+    text: &'a str,
+    position: LspPosition,
+) -> Option<(&'a str, &'a str, bool)> {
+    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
+    let head = send_head(text, offset)?;
+    let (receiver, written) = split_receiver(head);
+    let selector_position =
+        !written.is_empty() && !written.contains(':') && written.trim().bytes().all(is_ident_byte);
+    Some((receiver.trim(), written.trim(), selector_position))
 }
 
 /// The receiver written in `head` — one token, up to the first blank outside
@@ -5453,7 +5474,7 @@ fn is_digit_separator(bytes: &[u8], i: usize) -> bool {
     bytes.get(j).is_some_and(|b| b.is_ascii_digit())
 }
 
-fn code_mask(text: &str) -> Vec<bool> {
+pub(crate) fn code_mask(text: &str) -> Vec<bool> {
     let bytes = text.as_bytes();
     let mut mask = vec![true; bytes.len()];
     let mut i = 0usize;
@@ -6240,9 +6261,11 @@ mod tests {
             }
         }
         assert_eq!(typed_autotype.len(), 2, "{typed_autotype:?}");
-        assert!(typed_autotype
-            .iter()
-            .all(|(_, token_type)| *token_type == 2));
+        assert!(
+            typed_autotype
+                .iter()
+                .all(|(_, token_type)| *token_type == 2)
+        );
     }
 
     /// `auto` colors as a type wherever the parser accepts it as one: an

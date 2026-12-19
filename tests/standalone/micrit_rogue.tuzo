@@ -261,6 +261,7 @@ static int kbhit() {
     [_m1 wanderWithWidth:_width height:_height];
     [_m2 wanderWithWidth:_width height:_height];
     
+    
     int px = [_player x];
     int py = [_player y];
     

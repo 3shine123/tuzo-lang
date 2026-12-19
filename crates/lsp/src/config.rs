@@ -31,7 +31,7 @@ use std::time::SystemTime;
 
 use serde_json::Value;
 
-use crate::{apply_flags, AnalysisOptions, SourceDialect};
+use crate::{AnalysisOptions, SourceDialect, apply_flags};
 
 /// The flags a project's configuration asks for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -509,9 +509,11 @@ mod tests {
             .to_string_lossy()
             .to_string();
         let workspace = root.join("project");
-        assert!(cache
-            .flags_for(&document, Some(&workspace.to_string_lossy()))
-            .is_none());
+        assert!(
+            cache
+                .flags_for(&document, Some(&workspace.to_string_lossy()))
+                .is_none()
+        );
         assert!(cache.flags_for(&document, None).is_some());
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -549,12 +551,14 @@ mod tests {
         );
 
         // Siblings without the file inherit the compiler default (C23).
-        assert!(cache
-            .flags_for(
-                &root.join("plain/a.tuzo").to_string_lossy(),
-                Some(&root.to_string_lossy()),
-            )
-            .is_none());
+        assert!(
+            cache
+                .flags_for(
+                    &root.join("plain/a.tuzo").to_string_lossy(),
+                    Some(&root.to_string_lossy()),
+                )
+                .is_none()
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

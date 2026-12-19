@@ -233,7 +233,10 @@ function toInlayHints(hints) {
 /** LSP `CompletionItem[]` → VS Code's `CompletionItem[]`. */
 function toCompletionItems(items) {
   return (items || []).map((item) => {
-    const converted = new vscode.CompletionItem(item.label, item.kind ?? vscode.CompletionItemKind.Text);
+    // Standard LSP kinds are one-based; the corresponding VS Code kinds are zero-based.
+    const kind = Number.isInteger(item.kind) && item.kind >= 1 && item.kind <= 25
+      ? item.kind - 1 : vscode.CompletionItemKind.Text;
+    const converted = new vscode.CompletionItem(item.label, kind);
     if (item.detail) converted.detail = item.detail;
     // The server decides what a candidate replaces: its range is the typed name,
     // qualifier included. Handing it over matters twice — VS Code filters the
@@ -381,12 +384,9 @@ function restart() {
         });
         return toCompletionItems(items);
       },
-    // Trigger characters: without them VS Code only fires the provider on
-    // word characters — a `-` (method prefix) or `:` (selector part) pops
-    // the editor's built-in file/word suggestions instead of the server's
-    // list. `(` and `,` keep signature help flowing through an argument
-    // list (clangd registers the same pair).
-    }, ':', '(', ',', '-'),
+    // VS Code invokes providers for word characters without listing them here.
+    // Keep only punctuation that needs to replace the editor's default trigger.
+    }, ':', '(', ',', '-', '['),
     vscode.languages.registerSignatureHelpProvider(
       LANGUAGE_ID,
       {
@@ -444,6 +444,15 @@ function restart() {
       client.changeDocument(event.document.uri.toString(), [
         { text: event.document.getText() },
       ]);
+      const changes = event.contentChanges || [];
+      const [change] = changes;
+      if (changes.length === 1
+        && change.rangeLength === 0
+        && /^[A-Za-z0-9_]$/.test(change.text)
+        && vscode.window.activeTextEditor?.document.uri.toString() === event.document.uri.toString()) {
+        // VS Code SuggestWidget.showTriggered only shows loading for manual triggers.
+        vscode.commands.executeCommand('editor.action.triggerSuggest', { auto: true });
+      }
     }),
     vscode.workspace.onDidCloseTextDocument((document) => {
       if (client && isTuzoDocument(document)) {

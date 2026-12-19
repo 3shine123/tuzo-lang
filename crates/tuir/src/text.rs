@@ -369,6 +369,7 @@ fn print_global_item(out: &mut String, item: &GlobalItem) {
     match item {
         GlobalItem::I32(value) => write!(out, "i32 {value}").unwrap(),
         GlobalItem::I64(value) => write!(out, "i64 {value}").unwrap(),
+        GlobalItem::I128(value) => write!(out, "i128 {value}").unwrap(),
         GlobalItem::F32(bits) => write!(out, "f32 {:?}", f32::from_bits(*bits)).unwrap(),
         GlobalItem::F64(bits) => write!(out, "f64 {:?}", f64::from_bits(*bits)).unwrap(),
         GlobalItem::Zero => out.push_str("zero"),
@@ -4528,6 +4529,13 @@ impl Parser {
                 GlobalItem::I64(value.parse().map_err(|_| TextError {
                     offset: self.previous_offset(),
                     message: format!("invalid i64 initializer `{value}`"),
+                })?)
+            }
+            "i128" => {
+                let value = self.take_word()?;
+                GlobalItem::I128(value.parse().map_err(|_| TextError {
+                    offset: self.previous_offset(),
+                    message: format!("invalid i128 initializer `{value}`"),
                 })?)
             }
             "f32" => {

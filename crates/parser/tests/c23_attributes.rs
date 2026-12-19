@@ -221,6 +221,16 @@ fn function_body_stmts(src: &str) -> Vec<cst::CstStmt> {
 }
 
 #[test]
+fn empty_attribute_list_does_not_consume_a_nested_message_send() {
+    let stmts = function_body_stmts("void f(id obj) { [[ ]]; [ [ /* empty */ ] ] return; [[obj get] run]; }");
+    assert!(matches!(&stmts[0].data, CstStmtData::Attributed { attributes, statement: None }
+        if attributes.len() == 1 && attributes[0].items.is_empty()));
+    assert!(matches!(&stmts[1].data, CstStmtData::Attributed { attributes, statement: Some(inner) }
+        if attributes[0].items.is_empty() && inner.kind == cst::CstStmtKind::Return));
+    assert_eq!(stmts[2].kind, cst::CstStmtKind::Expr);
+}
+
+#[test]
 fn attribute_declaration_is_a_statement() {
     // `[[fallthrough]];` is a C23 attribute-declaration: an attribute with no
     // statement, not a declaration (dropping it loses the fallthrough).

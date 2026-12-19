@@ -72,7 +72,14 @@ static U64 maze(int width, U64 state) {
         state ^= state << 13;
         state ^= state >> 7;
         state ^= state << 17;
-        int d = choices[state % (U64)count];
+        int index;
+        switch (count) {
+            case 1: index = 0; break;
+            case 2: index = (int)(state & 1ULL); break;
+            case 3: index = (int)(state % 3ULL); break;
+            default: index = (int)(state & 3ULL); break;
+        }
+        int d = choices[index];
         grid[cell] |= 1 << d;
         grid[next[d]] = 16 | (1 << (d ^ 1));
         stack[depth++] = next[d];

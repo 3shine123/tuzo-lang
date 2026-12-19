@@ -261,6 +261,8 @@ pub struct CstType {
     pub typeof_type: Option<Box<CstType>>,
     pub typeof_expr: Option<Box<CstExpr>>,
     pub typeof_unqual: bool,
+    /// C23 standard attributes that are semantically attributes on the function type.
+    pub function_type_attributes: Vec<CstAttributeGroup>,
 }
 
 impl CstType {
@@ -313,6 +315,7 @@ impl CstType {
             typeof_type: None,
             typeof_expr: None,
             typeof_unqual: false,
+            function_type_attributes: Vec::new(),
         }
     }
 }
@@ -757,6 +760,7 @@ pub struct CstAsmOperand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CstAttributeGroup {
     pub items: Vec<CstAttribute>,
+    pub function_suffix: bool,
     pub span: Option<SourceSpan>,
 }
 

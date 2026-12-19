@@ -31,15 +31,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cst::diagnostic::{Diagnostic, Severity};
 use cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tuzoc::pipeline::{Pipeline, SourceDialect};
 
-use crate::index::{typed_name_at, typed_name_range, Resolved};
+use crate::index::{Resolved, typed_name_at, typed_name_range};
 
 pub mod cheader;
 pub mod config;
 pub mod index;
-pub use index::{access_receiver_at, symbol_at, Location, Symbol, SymbolIndex};
+pub use index::{Location, Symbol, SymbolIndex, access_receiver_at, symbol_at};
 
 // ---------------------------------------------------------------------------
 // LSP wire framing (Content-Length delimited JSON-RPC over a byte stream)
@@ -1260,6 +1260,11 @@ impl Server {
                 if let Some((path, text)) = document {
                     let options = self.effective_options(&path);
                     c23 = options.c23;
+                    if c23 {
+                        if let Some(items) = attribute_completion(&text, position) {
+                            return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
+                        }
+                    }
                     if options.pure_c != Some(true) {
                         let roots = Path::new(&path).parent().into_iter()
                             .chain(self.indexes.get(uri).and_then(|index| index.module_search_root.as_deref()))
@@ -1289,6 +1294,60 @@ impl Server {
                         let items: Vec<_> = EMBED_OPTIONS.iter()
                             .filter(|(name, _)| name.starts_with(&prefix))
                             .map(|(name, detail)| completion_item((*name).into(), 14, detail, Some(range)))
+                            .collect();
+                        return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
+                    }
+                    // Clang's ParseObjc.cpp separates receiver completion immediately
+                    // after `[` from message completion after the receiver; keep the
+                    // same context boundary for Tuzo's bracket-send syntax.
+                    if let (Some(index), Some((receiver_name, written, false))) = (
+                        self.indexes.get(uri),
+                        index::send_completion_head(&text, position),
+                    ) {
+                        if !receiver_name.is_empty() && written.is_empty() {
+                            let range = replace.unwrap_or(LspRange { start: position, end: position });
+                            let mut items: Vec<Value> = Vec::new();
+                            if let Some(receiver) = index.receiver_class(receiver_name, position) {
+                                items.extend(index.receiver_completion(&receiver, "")
+                                    .into_iter()
+                                    .map(|member| completion_item(member.label, member.kind, &member.detail, Some(range))));
+                            } else {
+                                items.extend(index.complete_locals(&prefix, position)
+                                    .into_iter()
+                                    .map(|local| completion_item(local.label, local.kind, &local.detail, Some(range))));
+                                items.extend(index.complete(&prefix)
+                                    .into_iter()
+                                    .filter(|completion| matches!(completion.kind, 7 | 8 | 9 | 13 | 22))
+                                    .map(|completion| completion_item(completion.label, completion.kind, &completion.detail, Some(range))));
+                            }
+                            return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
+                        }
+                    }
+                    // Clang's ParseObjc.cpp routes a parsed receiver to
+                    // CodeCompleteObjCInstanceMessage; source text preserves that
+                    // distinction while Tuzo's recovered AST lacks a partial send.
+                    if let (Some(index), Some((receiver_name, written, true))) = (
+                        self.indexes.get(uri),
+                        index::send_completion_head(&text, position),
+                    ) {
+                        let range = replace.unwrap_or(LspRange { start: position, end: position });
+                        let receiver = index.receiver_class(receiver_name, position);
+                        let value_receiver = receiver.as_ref().is_some_and(index::ReceiverInfo::is_value);
+                        let items: Vec<Value> = receiver
+                            .as_ref()
+                            .map(|receiver| index.receiver_completion(receiver, written))
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|member| {
+                                let label = if value_receiver {
+                                    member.label.clone()
+                                } else {
+                                    member.label.split_once(':')
+                                        .filter(|(_, tail)| tail.contains(':'))
+                                        .map_or_else(|| member.label.clone(), |(first, _)| format!("{first}:"))
+                                };
+                                completion_item(label, member.kind, &member.detail, Some(range))
+                            })
                             .collect();
                         return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
                     }
@@ -1353,6 +1412,9 @@ impl Server {
                             }
                         }
                         for completion in index.complete(&prefix) {
+                            if completion.kind == 2 {
+                                continue;
+                            }
                             if !entries.iter().any(|(label, _, _)| *label == completion.label) {
                                 entries.push((completion.label, completion.kind, completion.detail));
                             }
@@ -1387,11 +1449,15 @@ impl Server {
                 };
                 let directive_mode = keyword_prefix.starts_with('#');
                 let message_mode = self.docs.get(uri).is_some_and(|doc| {
-                    let offset = SourceFile::lsp_to_offset(&doc.text, position).unwrap_or(0);
-                    let line_start = doc.text[..offset].rfind('\n').map(|at| at + 1).unwrap_or(0);
-                    doc.text[line_start..offset].contains('[')
+                    SourceFile::lsp_to_offset(&doc.text, position)
+                        .is_some_and(|offset| index::send_head(&doc.text, offset).is_some())
                 });
-                let keyword_candidates = lexer::keyword_completions(&keyword_prefix, c23);
+                // Clang SemaCodeComplete.cpp builds candidates from the active
+                // syntactic context; do not mix directive spellings into names.
+                let mut keyword_candidates = lexer::keyword_completions(&keyword_prefix, c23);
+                if !directive_mode {
+                    keyword_candidates.retain(|keyword| !keyword.starts_with('#'));
+                }
                 if directive_mode {
                     entries.retain(|(label, _, _)| label.starts_with('#'));
                 }
@@ -2096,7 +2162,10 @@ fn macro_args_at(text: &str, position: LspPosition, word: &str) -> Vec<String> {
 /// factual. C17 6.2.5 covers C types. Tuzo defines its own object types.
 fn builtin_type_markdown(word: &str) -> Option<String> {
     let (name, desc) = match word {
-        "void" => ("void", "no type (C17 6.2.5) — void-returning functions and `void *`"),
+        "void" => (
+            "void",
+            "no type (C17 6.2.5) — void-returning functions and `void *`",
+        ),
         "int" => ("int", "builtin integer type (C17 6.2.5p5)"),
         "char" => ("char", "character type, 1 byte (C17 6.2.5p15)"),
         "short" => ("short", "short integer (C17 6.2.5p5)"),
@@ -2107,19 +2176,49 @@ fn builtin_type_markdown(word: &str) -> Option<String> {
         "unsigned" => ("unsigned", "unsigned qualifier"),
         "const" => ("const", "read-only qualifier (C17 6.7.3)"),
         "volatile" => ("volatile", "volatile qualifier (C17 6.7.3)"),
-        "struct" => ("struct", "structure (C17 6.7.2.1) — hover a member name to see fields"),
+        "struct" => (
+            "struct",
+            "structure (C17 6.7.2.1) — hover a member name to see fields",
+        ),
         "union" => ("union", "union (C17 6.7.2.1)"),
         "enum" => ("enum", "enumeration (C17 6.7.2.2)"),
-        "_Bool" => ("_Bool", "boolean type, 1 byte (C99/C23 6.2.5) — `bool` is the C23 keyword spelling"),
-        "bool" => ("bool", "boolean type (C23 keyword, 1 byte; `<stdbool.h>` before C23)"),
+        "_Bool" => (
+            "_Bool",
+            "boolean type, 1 byte (C99/C23 6.2.5) — `bool` is the C23 keyword spelling",
+        ),
+        "bool" => (
+            "bool",
+            "boolean type (C23 keyword, 1 byte; `<stdbool.h>` before C23)",
+        ),
         "_Complex" => ("_Complex", "complex floating type (C99 6.2.5p11)"),
-        "BOOL" | "tuzo_BOOL" => ("tuzo_BOOL", "Tuzo boolean type, abbreviated as `BOOL`. Its C representation is `_Bool`."),
-        "SEL" => ("SEL", "Tuzo selector value containing a message name and its hash"),
-        "id" => ("id", "Tuzo object pointer — accepts any Tuzo object pointer"),
-        "Class" => ("Class", "Tuzo class-object pointer — the receiver of `+[… alloc]`"),
-        "instancetype" => ("instancetype", "the instance type of the method's class (more precise than id)"),
-        "self" => ("self", "the current receiver: the instance in an instance method, the class object in a class method"),
-        "super" => ("super", "compile-time directive to message the superclass (still self)"),
+        "BOOL" | "tuzo_BOOL" => (
+            "tuzo_BOOL",
+            "Tuzo boolean type, abbreviated as `BOOL`. Its C representation is `_Bool`.",
+        ),
+        "SEL" => (
+            "SEL",
+            "Tuzo selector value containing a message name and its hash",
+        ),
+        "id" => (
+            "id",
+            "Tuzo object pointer — accepts any Tuzo object pointer",
+        ),
+        "Class" => (
+            "Class",
+            "Tuzo class-object pointer — the receiver of `+[… alloc]`",
+        ),
+        "instancetype" => (
+            "instancetype",
+            "the instance type of the method's class (more precise than id)",
+        ),
+        "self" => (
+            "self",
+            "the current receiver: the instance in an instance method, the class object in a class method",
+        ),
+        "super" => (
+            "super",
+            "compile-time directive to message the superclass (still self)",
+        ),
         "nil" => ("nil", "the nil object constant (value 0)"),
         "NULL" => ("NULL", "the null pointer constant (value 0)"),
         _ => return None,
@@ -2132,18 +2231,50 @@ fn builtin_type_markdown(word: &str) -> Option<String> {
 /// construct does, in the terse shape of [`builtin_type_markdown`].
 fn c23_keyword_markdown(word: &str) -> Option<String> {
     let (name, desc) = match word {
-        "constexpr" => ("constexpr", "constant-expression object: a compile-time constant, implicitly `const` (C23 6.7.1)"),
-        "consteval" => ("consteval", "immediate function: every call happens at translation time (C23 6.7.1)"),
-        "constinit" => ("constinit", "static-storage object initialized at compile time (C23 6.7.1)"),
-        "typeof" => ("typeof", "type specifier: the type of the operand expression (C23 6.7.2.5)"),
-        "typeof_unqual" => ("typeof_unqual", "`typeof` with top-level qualifiers stripped (C23 6.7.2.5)"),
-        "__typeof_unqual" | "__typeof_unqual__" => (word, "Clang-compatible spelling of `typeof_unqual`"),
-        "_Generic" => ("_Generic", "generic selection: picks an association by the controlling expression's type (C23 6.5.1.1)"),
-        "nullptr" => ("nullptr", "null pointer constant of type `nullptr_t` (C23 6.3.2.3)"),
-        "_BitInt" => ("_BitInt", "bit-precise integer type: `_BitInt(N)`, 1 <= N <= `BITINT_MAXWIDTH` (C23 6.2.5)"),
+        "constexpr" => (
+            "constexpr",
+            "constant-expression object: a compile-time constant, implicitly `const` (C23 6.7.1)",
+        ),
+        "consteval" => (
+            "consteval",
+            "immediate function: every call happens at translation time (C23 6.7.1)",
+        ),
+        "constinit" => (
+            "constinit",
+            "static-storage object initialized at compile time (C23 6.7.1)",
+        ),
+        "typeof" => (
+            "typeof",
+            "type specifier: the type of the operand expression (C23 6.7.2.5)",
+        ),
+        "typeof_unqual" => (
+            "typeof_unqual",
+            "`typeof` with top-level qualifiers stripped (C23 6.7.2.5)",
+        ),
+        "__typeof_unqual" | "__typeof_unqual__" => {
+            (word, "Clang-compatible spelling of `typeof_unqual`")
+        }
+        "_Generic" => (
+            "_Generic",
+            "generic selection: picks an association by the controlling expression's type (C23 6.5.1.1)",
+        ),
+        "nullptr" => (
+            "nullptr",
+            "null pointer constant of type `nullptr_t` (C23 6.3.2.3)",
+        ),
+        "_BitInt" => (
+            "_BitInt",
+            "bit-precise integer type: `_BitInt(N)`, 1 <= N <= `BITINT_MAXWIDTH` (C23 6.2.5)",
+        ),
         "_Atomic" => ("_Atomic", "atomic type qualifier (C11/C23 6.7.3)"),
-        "_Alignas" | "alignas" => (word, "alignment specifier: sets an object's or member's alignment (C23 6.7.5)"),
-        "_Alignof" | "alignof" => (word, "alignment operator: yields the alignment of a type (C23 6.5.3.4)"),
+        "_Alignas" | "alignas" => (
+            word,
+            "alignment specifier: sets an object's or member's alignment (C23 6.7.5)",
+        ),
+        "_Alignof" | "alignof" => (
+            word,
+            "alignment operator: yields the alignment of a type (C23 6.5.3.4)",
+        ),
         "_Static_assert" | "static_assert" => (word, "compile-time assertion (C23 6.7.11)"),
         "_Thread_local" | "thread_local" => (word, "thread storage duration (C23 6.7.1)"),
         "_Noreturn" | "noreturn" => (word, "the function never returns to its caller (C23 6.7.4)"),
@@ -2170,6 +2301,158 @@ fn attribute_hover_markdown(text: &str, position: LspPosition) -> Option<String>
     after.find("]]")?;
     let word = word_at(text, position)?;
     attribute_markdown(&word)
+}
+
+fn attribute_completion(text: &str, position: LspPosition) -> Option<Vec<Value>> {
+    let offset = SourceFile::lsp_to_offset(text, position)?;
+    let before = &text[..offset];
+    let mut mask = None;
+    for (second, _) in before.rmatch_indices('[') {
+        let first = before[..second].trim_end().len().checked_sub(1);
+        let Some(first) = first.filter(|&first| before.as_bytes()[first] == b'[') else {
+            continue;
+        };
+        let base = second + 1;
+        let Some((scope, start, end, qualifier_only)) =
+            attribute_name_at(&text[base..], offset - base)
+        else {
+            continue;
+        };
+        let mask = mask.get_or_insert_with(|| index::code_mask(text));
+        if !mask[first] || !mask[second] {
+            continue;
+        }
+        if !mask.get(offset).copied().unwrap_or(false)
+            && !mask[offset - 1]
+            && !before.ends_with("*/")
+        {
+            return None;
+        }
+        let prefix = &text[base + start..offset];
+        let range = LspRange {
+            start: SourceFile::offset_to_lsp(text, base + start),
+            end: SourceFile::offset_to_lsp(text, base + end),
+        };
+        let items = attribute_candidates(scope, prefix, range, qualifier_only);
+        // At EOF, `[[Box` might be a nested send; leave unknown bare prefixes to it.
+        if items.is_empty() && scope.is_none() && base + end == text.len() {
+            return None;
+        }
+        return Some(items);
+    }
+    None
+}
+
+fn attribute_name_at(source: &str, caret: usize) -> Option<(Option<&str>, usize, usize, bool)> {
+    use lexer::{Lexer, TokenKind::*};
+
+    let mut lexer = Lexer::new(source);
+    let mut token = lexer.next_token();
+    let mut scope = None;
+    let mut name = None;
+    loop {
+        if token.kind == Eof || token.start >= caret {
+            break;
+        }
+        match token.kind {
+            Identifier | Keyword if name.is_none() => {
+                let end = token.start + token.length;
+                name = Some((token.start, end.min(caret), end));
+                token = lexer.next_token();
+            }
+            ColonColon if scope.is_none() && name.is_some() => {
+                let (start, _, end) = name.take()?;
+                scope = Some(&source[start..end]);
+                token = lexer.next_token();
+            }
+            Comma => {
+                scope = None;
+                name = None;
+                token = lexer.next_token();
+            }
+            LParen if name.is_some() => {
+                let mut depth = 1;
+                while depth > 0 {
+                    token = lexer.next_token();
+                    if token.start >= caret || token.kind == Eof {
+                        return None;
+                    }
+                    match token.kind {
+                        LParen => depth += 1,
+                        RParen => depth -= 1,
+                        _ => {}
+                    }
+                }
+                token = lexer.next_token();
+                if token.kind != Comma {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    let (start, end) = match name {
+        Some((_, prefix_end, _)) if prefix_end != caret => return None,
+        Some((start, _, end)) => (start, end),
+        None if matches!(token.kind, Identifier | Keyword) && token.start == caret => {
+            let end = caret + token.length;
+            token = lexer.next_token();
+            (caret, end)
+        }
+        None => (caret, caret),
+    };
+    // A selector after the receiver, even to the right of the caret, rules out attributes.
+    let qualifier_only = scope.is_none() && token.kind == ColonColon;
+    match token.kind {
+        Eof | Comma | LParen => {}
+        ColonColon if qualifier_only => {}
+        RBracket if matches!(lexer.next_token().kind, RBracket | Eof) => {}
+        _ => return None,
+    }
+    Some((scope, start, end, qualifier_only))
+}
+
+fn attribute_candidates(
+    scope: Option<&str>,
+    prefix: &str,
+    range: LspRange,
+    qualifier_only: bool,
+) -> Vec<Value> {
+    // Clang ParseDeclCXX.cpp: TryParseCXX11AttributeIdentifier passes the C23 syntax and scope to completion.
+    // Clang SemaCodeComplete.cpp: CodeCompleteAttribute offers spellings for that scope without reinserting it.
+    let names: &[&str] = match scope {
+        None => &[
+            "deprecated", "fallthrough", "maybe_unused", "nodiscard", "noreturn",
+            "reproducible", "unsequenced", "nonnull", "likely", "unlikely", "gnu::", "clang::",
+        ],
+        Some("gnu" | "__gnu__") => &[
+            "alias", "aligned", "always_inline", "cleanup", "cold", "const", "constructor",
+            "deprecated", "destructor", "format", "hot", "malloc", "noinline", "nonnull",
+            "packed", "pure", "returns_nonnull", "section", "unused", "used", "vector_size",
+            "visibility", "warn_unused_result", "weak",
+        ],
+        Some("clang" | "__clang__") => &[
+            "always_inline", "annotate", "availability", "disable_tail_calls", "ext_vector_type",
+            "lifetimebound", "musttail", "no_builtin", "noinline", "noescape", "optnone",
+            "overloadable", "unsafe_buffer_usage",
+        ],
+        Some(_) => &[],
+    };
+    names
+        .iter()
+        .filter(|name| name.starts_with(prefix) && (!qualifier_only || name.ends_with("::")))
+        .map(|&name| {
+            let detail = match scope {
+                Some("gnu" | "__gnu__") => "GNU attribute (compiler-dependent)",
+                Some(_) => "Clang attribute (compiler-dependent)",
+                None if name.ends_with("::") => "attribute namespace",
+                None if matches!(name, "nonnull" | "likely" | "unlikely") => "Tuzo attribute spelling",
+                None => "C23 attribute",
+            };
+            let spelling = if qualifier_only { name.trim_end_matches(':') } else { name };
+            completion_item(spelling.into(), 14, detail, Some(range))
+        })
+        .collect()
 }
 
 fn module_import_completion<'a>(
@@ -2399,8 +2682,9 @@ fn recent_syntax_hover(text: &str, position: LspPosition, c23: bool) -> Option<S
         if (token.start..end(&token)).contains(&column) {
             let word = word_at(text, position)?;
             let desc = match word.as_str() {
-                "async" if async_method_modifier(line, token.start) =>
-                    "Declares a method whose result is obtained with `await`. Use `NPTask blockOn:` to enter async code from a synchronous function.",
+                "async" if async_method_modifier(line, token.start) => {
+                    "Declares a method whose result is obtained with `await`. Use `NPTask blockOn:` to enter async code from a synchronous function."
+                }
                 "direct" | "final" if method_modifier(line, token.start, &word) => {
                     if word == "direct" {
                         "Marks an instance method definition for direct dispatch in the TUIR LLVM pipeline."
@@ -2408,14 +2692,23 @@ fn recent_syntax_hover(text: &str, position: LspPosition, c23: bool) -> Option<S
                         "Marks an instance or class method declaration that subclasses cannot override with the same selector and method kind."
                     }
                 }
-                _ if line[..token.start].rfind("__attribute").is_some_and(|start| {
-                    let prefix = &line[start..token.start];
-                    prefix.contains('(') && !prefix.contains(')')
-                }) => match word.trim_matches('_') {
-                    "np_returns_retained" => "The function returns an owned (+1) Tuzo object reference. Requires the TUIR LLVM pipeline.",
-                    "np_returns_not_retained" => "The function returns a borrowed (+0) Tuzo object reference. Requires the TUIR LLVM pipeline.",
-                    _ => return None,
-                },
+                _ if line[..token.start]
+                    .rfind("__attribute")
+                    .is_some_and(|start| {
+                        let prefix = &line[start..token.start];
+                        prefix.contains('(') && !prefix.contains(')')
+                    }) =>
+                {
+                    match word.trim_matches('_') {
+                        "np_returns_retained" => {
+                            "The function returns an owned (+1) Tuzo object reference. Requires the TUIR LLVM pipeline."
+                        }
+                        "np_returns_not_retained" => {
+                            "The function returns a borrowed (+0) Tuzo object reference. Requires the TUIR LLVM pipeline."
+                        }
+                        _ => return None,
+                    }
+                }
                 _ => return None,
             };
             return Some(format!("**`{word}`**\n\n{desc}"));
@@ -2463,18 +2756,54 @@ pub(crate) fn method_modifier(line: &str, start: usize, word: &str) -> bool {
 
 fn attribute_markdown(word: &str) -> Option<String> {
     let (name, desc) = match word {
-        "gnu" | "clang" => (word, "attribute namespace: names after `::` are that compiler's attributes"),
-        "deprecated" => ("deprecated", "the function, type, or object is deprecated — a use may warn (C23 6.7.12.2)"),
-        "nodiscard" => ("nodiscard", "a discarded return value should warn (C23 6.7.12.3)"),
-        "maybe_unused" => ("maybe_unused", "suppresses unused-entity warnings (C23 6.7.12.4)"),
-        "noreturn" => ("noreturn", "the function does not return to its caller (C23 6.7.12.5)"),
-        "fallthrough" => ("fallthrough", "an intentional switch fallthrough (C23 6.7.12.6)"),
-        "nonnull" => ("nonnull", "the listed parameters must not be null (C23 6.7.12.7)"),
-        "likely" | "unlikely" => (word, "branch-probability hint on an if/switch label (C23 6.7.12.8)"),
-        "unsequenced" => ("unsequenced", "the function is stateless and side-effect free (C23 6.7.12.9)"),
-        "reproducible" => ("reproducible", "the function is stateless and side-effect free, and its result's bits are deterministic (C23 6.7.12.10)"),
-        "packed" => ("packed", "GNU `packed`: no padding between the members of a struct/union"),
-        "aligned" => ("aligned", "GNU `aligned`: raises an object's or member's alignment"),
+        "gnu" | "clang" => (
+            word,
+            "attribute namespace: names after `::` are that compiler's attributes",
+        ),
+        "deprecated" => (
+            "deprecated",
+            "the function, type, or object is deprecated — a use may warn (C23 6.7.12.2)",
+        ),
+        "nodiscard" => (
+            "nodiscard",
+            "a discarded return value should warn (C23 6.7.12.3)",
+        ),
+        "maybe_unused" => (
+            "maybe_unused",
+            "suppresses unused-entity warnings (C23 6.7.12.4)",
+        ),
+        "noreturn" => (
+            "noreturn",
+            "the function does not return to its caller (C23 6.7.12.5)",
+        ),
+        "fallthrough" => (
+            "fallthrough",
+            "an intentional switch fallthrough (C23 6.7.12.6)",
+        ),
+        "nonnull" => (
+            "nonnull",
+            "the listed parameters must not be null (C23 6.7.12.7)",
+        ),
+        "likely" | "unlikely" => (
+            word,
+            "branch-probability hint on an if/switch label (C23 6.7.12.8)",
+        ),
+        "unsequenced" => (
+            "unsequenced",
+            "the function is stateless and side-effect free (C23 6.7.12.9)",
+        ),
+        "reproducible" => (
+            "reproducible",
+            "the function is stateless and side-effect free, and its result's bits are deterministic (C23 6.7.12.10)",
+        ),
+        "packed" => (
+            "packed",
+            "GNU `packed`: no padding between the members of a struct/union",
+        ),
+        "aligned" => (
+            "aligned",
+            "GNU `aligned`: raises an object's or member's alignment",
+        ),
         _ => return None,
     };
     Some(format!("**`{name}`**\n\n{desc}"))
@@ -2484,31 +2813,73 @@ fn attribute_markdown(word: &str) -> Option<String> {
 /// language server should at least say what the construct is).
 fn tuzo_keyword_markdown(word: &str) -> Option<String> {
     let (name, desc) = match word {
-        "@interface" => ("@interface", "class/protocol declaration: methods, ivars, properties; members are implemented in @implementation"),
-        "@implementation" => ("@implementation", "class implementation: method bodies live here; may be split from @interface across files (the owner TU holds the metadata)"),
-        "@property" => ("@property", "declares a property — generates accessors and an ivar"),
-        "@protocol" => ("@protocol", "protocol: a method contract; classes conform with <P>"),
+        "@interface" => (
+            "@interface",
+            "class/protocol declaration: methods, ivars, properties; members are implemented in @implementation",
+        ),
+        "@implementation" => (
+            "@implementation",
+            "class implementation: method bodies live here; may be split from @interface across files (the owner TU holds the metadata)",
+        ),
+        "@property" => (
+            "@property",
+            "declares a property — generates accessors and an ivar",
+        ),
+        "@protocol" => (
+            "@protocol",
+            "protocol: a method contract; classes conform with <P>",
+        ),
         "@class" => ("@class", "forward declaration: names only, no layout"),
         "@end" => ("@end", "closes a class/protocol/implementation block"),
         "@try" => ("@try", "exception try block; pairs with @catch / @finally"),
         "@catch" => ("@catch", "catches an object thrown with @throw"),
-        "@finally" => ("@finally", "cleanup that runs whether or not an exception was thrown"),
+        "@finally" => (
+            "@finally",
+            "cleanup that runs whether or not an exception was thrown",
+        ),
         "@throw" => ("@throw", "throws an exception object"),
         "@selector" => ("@selector", "compiles a message name into a SEL"),
         "@autoreleasepool" => ("@autoreleasepool", "autoreleasepool scope"),
         "@synchronized" => ("@synchronized", "mutex scope"),
-        "@module" => ("@module", "Declares the dotted name of this `.tuzom` module. Place it before imports and declarations."),
-        "@import" => ("@import", "Makes a named module's exported declarations available. Link the implementation separately and use the declarations' own namespaces to qualify their names."),
-        "@export" => ("@export", "Exposes a non-static function or class interface to importers. On a namespace block it also exports eligible declarations within that block."),
-        "@namespace" => ("@namespace", "namespace: declarations inside get a qualified prefix"),
-        "@using" => ("@using", "imports a fully-qualified name under a short name"),
+        "@module" => (
+            "@module",
+            "Declares the dotted name of this `.tuzom` module. Place it before imports and declarations.",
+        ),
+        "@import" => (
+            "@import",
+            "Makes a named module's exported declarations available. Link the implementation separately and use the declarations' own namespaces to qualify their names.",
+        ),
+        "@export" => (
+            "@export",
+            "Exposes a non-static function or class interface to importers. On a namespace block it also exports eligible declarations within that block.",
+        ),
+        "@namespace" => (
+            "@namespace",
+            "namespace: declarations inside get a qualified prefix",
+        ),
+        "@using" => (
+            "@using",
+            "imports a fully-qualified name under a short name",
+        ),
         "@public" => ("@public", "ivar visibility: accessible from anywhere"),
         "@private" => ("@private", "ivar visibility: this class only"),
         "@protected" => ("@protected", "ivar visibility: this class and subclasses"),
-        "auto" => ("auto", "With an explicit type, `auto` is a storage-class specifier. In an inferred declaration, the initializer determines the object's type; in Tuzo, return expressions can also determine a function or method's result type."),
-        "NPTask" => ("NPTask", "task-handle type — the value `[NPTask spawn:…]` returns and `[NPTask blockOn:…]` waits on"),
-        "spawn" => ("+[NPTask spawn:]", "creates a task from an `async` block; the handle is an `NPTask<…>`"),
-        "blockOn" => ("+[NPTask blockOn:]", "runs an `async` block to completion and returns its value — the sync bridge"),
+        "auto" => (
+            "auto",
+            "With an explicit type, `auto` is a storage-class specifier. In an inferred declaration, the initializer determines the object's type; in Tuzo, return expressions can also determine a function or method's result type.",
+        ),
+        "NPTask" => (
+            "NPTask",
+            "task-handle type — the value `[NPTask spawn:…]` returns and `[NPTask blockOn:…]` waits on",
+        ),
+        "spawn" => (
+            "+[NPTask spawn:]",
+            "creates a task from an `async` block; the handle is an `NPTask<…>`",
+        ),
+        "blockOn" => (
+            "+[NPTask blockOn:]",
+            "runs an `async` block to completion and returns its value — the sync bridge",
+        ),
         _ => return None,
     };
     Some(format!("**`{name}`**\n\n{desc}"))
@@ -2848,8 +3219,8 @@ pub(crate) fn non_unused_diagnostics(produced: &[Value]) -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::index::selector_part_matches;
     use crate::index::ReceiverInfo;
+    use crate::index::selector_part_matches;
 
     /// Timing probe for the large generated-C regression: times the three
     /// LSP-path components (front end, per-diagnostic JSON, index build) on
@@ -3096,9 +3467,11 @@ int main(void) { return old_api(); }
             .filter(|diagnostic| diagnostic["tags"] == json!([2]))
             .collect();
         assert_eq!(tagged.len(), 2, "declaration and call: {diags:?}");
-        assert!(tagged
-            .iter()
-            .all(|diagnostic| diagnostic["message"] == "'old_api' is deprecated"));
+        assert!(
+            tagged
+                .iter()
+                .all(|diagnostic| diagnostic["message"] == "'old_api' is deprecated")
+        );
     }
 
     #[test]
@@ -3126,10 +3499,12 @@ int main(void) { return old_api(); }
         assert_eq!(out.len(), 2, "diagnostics plus the tokens refresh: {out:?}");
         assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
         assert_eq!(out[0]["params"]["uri"], uri);
-        assert!(!out[0]["params"]["diagnostics"]
-            .as_array()
-            .unwrap()
-            .is_empty());
+        assert!(
+            !out[0]["params"]["diagnostics"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(out[1]["method"], "workspace/semanticTokens/refresh");
 
         // A clean edit clears them — the edit itself publishes nothing, the
@@ -4115,10 +4490,12 @@ int use(void) { return add(1, 2); }
         let out = server.flush_due();
         assert_eq!(out.len(), 2, "diagnostics plus the tokens refresh: {out:?}");
         assert_eq!(out[0]["method"], "textDocument/publishDiagnostics");
-        assert!(!out[0]["params"]["diagnostics"]
-            .as_array()
-            .unwrap()
-            .is_empty());
+        assert!(
+            !out[0]["params"]["diagnostics"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(out[1]["method"], "workspace/semanticTokens/refresh");
         // Settled: nothing left to flush; the loop blocks indefinitely again.
         assert!(server.next_flush_in().is_none());
@@ -4442,7 +4819,9 @@ int helper(int value) { return value; }
     #[test]
     fn known_calls_do_not_suppress_unused_locals() {
         for call in ["printf(\"hello\");", "tuzo_autoreleasepool_push();"] {
-            let source = format!("#include <stdio.h>\nint main(void) {{\n    int alpha, beta, gamma;\n    {call}\n    return beta;\n}}\n");
+            let source = format!(
+                "#include <stdio.h>\nint main(void) {{\n    int alpha, beta, gamma;\n    {call}\n    return beta;\n}}\n"
+            );
             let analyzed = analyze(&source);
             let messages: Vec<_> = analyzed
                 .diagnostics
@@ -4487,7 +4866,9 @@ int helper(int value) { return value; }
 
     #[test]
     fn pattern_guard_reads_its_binding() {
-        let analyzed = analyze("@interface Sprite : tuzo_root { @public int _id; } @end\nint main(void) { id value = 0; switch (value) { case Sprite sprite when sprite->_id == 4: break; case Sprite sprite when sprite->_id == 5: break; default: break; } return 0; }\n");
+        let analyzed = analyze(
+            "@interface Sprite : tuzo_root { @public int _id; } @end\nint main(void) { id value = 0; switch (value) { case Sprite sprite when sprite->_id == 4: break; case Sprite sprite when sprite->_id == 5: break; default: break; } return 0; }\n",
+        );
         assert!(
             !analyzed.diagnostics.iter().any(|d| d["message"]
                 .as_str()
@@ -4511,7 +4892,9 @@ int helper(int value) { return value; }
 
     #[test]
     fn asm_operands_count_as_reads_and_writes() {
-        let analyzed = analyze("int main(void) {\n    int input = 1, output = 0, rw = 2, unused = 3;\n    asm volatile (\"\" : \"=r\"(output), \"+r\"(rw) : \"r\"(input));\n    return 0;\n}\n");
+        let analyzed = analyze(
+            "int main(void) {\n    int input = 1, output = 0, rw = 2, unused = 3;\n    asm volatile (\"\" : \"=r\"(output), \"+r\"(rw) : \"r\"(input));\n    return 0;\n}\n",
+        );
         let messages: Vec<_> = analyzed
             .diagnostics
             .iter()
@@ -4535,7 +4918,9 @@ int helper(int value) { return value; }
 
     #[test]
     fn unknown_macros_still_protect_hidden_local_reads() {
-        let analyzed = analyze("#define READ_HIDDEN() hidden\nint main(void) { int hidden = 1; return READ_HIDDEN(); }\n");
+        let analyzed = analyze(
+            "#define READ_HIDDEN() hidden\nint main(void) { int hidden = 1; return READ_HIDDEN(); }\n",
+        );
         assert!(
             !analyzed.diagnostics.iter().any(|d| d["message"]
                 .as_str()
@@ -4622,6 +5007,19 @@ int helper(int value) { return value; }
                 analyzed.diagnostics
             );
         }
+    }
+
+    #[test]
+    fn empty_bracket_placeholder_explains_both_interpretations() {
+        let analyzed = analyze("void f(void) { [[]] }\n");
+        let errors: Vec<_> = analyzed.diagnostics.iter()
+            .filter(|d| d["severity"] == 1)
+            .collect();
+        assert_eq!(errors.len(), 1, "{:?}", analyzed.diagnostics);
+        let message = errors[0]["message"].as_str().unwrap();
+        assert!(message.contains("attribute list") && message.contains("receiver and selector"), "{message}");
+        let complete = analyze("void f(void) { [[]]; }\n");
+        assert!(!complete.diagnostics.iter().any(|d| d["severity"] == 1), "{:?}", complete.diagnostics);
     }
 
     #[test]
@@ -4861,10 +5259,12 @@ int main() {
                 .resolve_at(unknown, position(unknown, "C::Player", 3)),
             None
         );
-        assert!(analyzed
-            .index
-            .definitions_at(unknown, position(unknown, "C::Player", 3))
-            .is_empty());
+        assert!(
+            analyzed
+                .index
+                .definitions_at(unknown, position(unknown, "C::Player", 3))
+                .is_empty()
+        );
     }
 
     /// References, like definitions, honor the segment under the cursor: on
@@ -5973,6 +6373,92 @@ People :: Person outside;
     }
 
     #[test]
+    fn attribute_completion_replaces_only_the_name() {
+        for (marked, name, expected) in [
+            ("[[|", "deprecated", "[[deprecated"),
+            ("[[no|]] int f(void);", "nodiscard", "[[nodiscard]] int f(void);"),
+            ("[[de|pr]]", "deprecated", "[[deprecated]]"),
+            ("[[gn|::packed]]", "gnu", "[[gnu::packed]]"),
+            ("struct [[gnu::pa|]] S;", "packed", "struct [[gnu::packed]] S;"),
+            ("[[__clang__::life|]]", "lifetimebound", "[[__clang__::lifetimebound]]"),
+            ("[[gnu::warn_un|]]", "warn_unused_result", "[[gnu::warn_unused_result]]"),
+            ("[ [no|] ]", "noreturn", "[ [noreturn] ]"),
+            (
+                "[[deprecated(\"\u{1f980} [[, ]]\"), ma|]]",
+                "maybe_unused",
+                "[[deprecated(\"\u{1f980} [[, ]]\"), maybe_unused]]",
+            ),
+            (
+                "[[deprecated,\n /* [[ not an opener */ no|]]",
+                "nodiscard",
+                "[[deprecated,\n /* [[ not an opener */ nodiscard]]",
+            ),
+        ] {
+            let caret = marked.find('|').unwrap();
+            let text = marked.replacen('|', "", 1);
+            let items = attribute_completion(&text, SourceFile::offset_to_lsp(&text, caret))
+                .unwrap_or_else(|| panic!("expected attribute context for {marked}"));
+            let item = items.iter().find(|item| item["label"] == name)
+                .unwrap_or_else(|| panic!("expected {name} for {marked}: {items:?}"));
+            let edit = &item["textEdit"];
+            let offset = |end: &str| {
+                let point = &edit["range"][end];
+                SourceFile::lsp_to_offset(&text, LspPosition {
+                    line: point["line"].as_u64().unwrap() as u32,
+                    character: point["character"].as_u64().unwrap() as u32,
+                }).unwrap()
+            };
+            let mut completed = text.clone();
+            completed.replace_range(offset("start")..offset("end"), edit["newText"].as_str().unwrap());
+            assert_eq!(completed, expected, "{marked}");
+        }
+    }
+
+    #[test]
+    fn attribute_completion_ignores_non_attribute_contexts() {
+        for marked in [
+            "// [[de|",
+            "/* [[de| */",
+            "[[deprecated, /* no| */ ]]",
+            "const char *s = \"[[de|\";",
+            "[[deprecated(\"de|\")]]",
+            "[[deprecated(1, no|)]]",
+            "[[nodiscard]] int i|",
+            "[[|Box alloc] init]",
+            "[[Bo|x alloc] init]",
+            "[[Box al|loc] init]",
+            "[[Box|] init]",
+            "[[Box|",
+        ] {
+            let caret = marked.find('|').unwrap();
+            let text = marked.replacen('|', "", 1);
+            assert!(attribute_completion(&text, SourceFile::offset_to_lsp(&text, caret)).is_none(), "{marked}");
+        }
+    }
+
+    #[test]
+    fn attribute_completion_uses_the_document_dialect() {
+        let uri = "file:///tmp/attribute_completion.tuzo";
+        let text = "[[de]] int f(void);";
+        for c23 in [false, true] {
+            let mut server = Server::new(AnalysisOptions {
+                c23,
+                ..Default::default()
+            });
+            server.handle(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": { "uri": uri, "text": text, "version": 1, "languageId": "tuzo" } },
+            }));
+            let result = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "textDocument/completion",
+                "params": { "textDocument": { "uri": uri }, "position": position_json(position(text, "de", 2)) },
+            }));
+            let items = result[0]["result"]["items"].as_array().unwrap();
+            assert_eq!(items.iter().any(|item| item["detail"] == "C23 attribute"), c23);
+        }
+    }
+
+    #[test]
     fn embed_completion_uses_the_document_dialect_and_parameter_context() {
         let uri = "file:///tmp/embed_completion.tuzo";
         let text = "#embed <asset.bin> li\n#embed <asset.bin> prefix(li)\n";
@@ -6040,12 +6526,14 @@ People :: Person outside;
         let path = "/tmp/tuzo_lsp_unit/for_in.tuzo";
         let source = "#import <Foundation/Foundation.htu>\nvoid probe(NPArray<NPNumber> numbers, NPStride stride) {\n    int in = 0;\n    for (auto item in numbers) (void)[item intValue];\n    for (auto count in stride) in += count;\n    for (in in 0..<2) in += 1;\n}\n";
         let options = AnalysisOptions {
-            search_dirs: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../include")
-                .canonicalize()
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()],
+            search_dirs: vec![
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../include")
+                    .canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
             ..Default::default()
         };
         let analyzed = analyze_for_editor(path, source, &options, &|_| None);
@@ -6152,12 +6640,14 @@ People :: Person outside;
         );
         let path = "/tmp/tuzo_lsp_unit/llvm_syntax.tuzo";
         let options_for = |backend: Option<&str>| AnalysisOptions {
-            search_dirs: vec![Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../include")
-                .canonicalize()
-                .unwrap()
-                .to_string_lossy()
-                .into_owned()],
+            search_dirs: vec![
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../../include")
+                    .canonicalize()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+            ],
             tuir_backend: backend.map(str::to_string),
             ..Default::default()
         };
@@ -6419,15 +6909,16 @@ int main(void) { return 0; }
             "attribute-list copy must not resolve"
         );
         // Hovering the `- copy;` declaration still resolves.
-        assert!(idx
-            .resolve_at(
+        assert!(
+            idx.resolve_at(
                 src,
                 LspPosition {
                     line: 3,
                     character: 8
                 }
             )
-            .is_some());
+            .is_some()
+        );
     }
 
     #[test]
@@ -7466,6 +7957,32 @@ int main() {
     }
 
     #[test]
+    fn bracket_send_receiver_prefix_is_scoped_to_visible_names() {
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/receiver_prefix.tuzo");
+        let text = "@interface Collector : tuzo_root\n- (void)addXxxYyy:(int)value;\n@end\nvoid f(void) { Collector *collector; [col]; }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let caret = position(text, "[col]", 4);
+        let items = request_result(
+            &mut server,
+            32,
+            "textDocument/completion",
+            json!({ "textDocument": { "uri": uri },
+                    "position": position_json(caret) }),
+        )["items"].as_array().unwrap().clone();
+        assert!(items.iter().any(|item| item["label"] == "collector"), "{items:?}");
+        assert!(items.iter().all(|item| item["label"] != "calloc"), "{items:?}");
+        let collector = items.iter().find(|item| item["label"] == "collector").unwrap();
+        assert_eq!(collector["textEdit"]["range"]["start"]["character"], caret.character - 3);
+        assert_eq!(collector["textEdit"]["range"]["end"]["character"], caret.character);
+    }
+
+    #[test]
     fn a_qualified_name_completes_from_its_tail_segment() {
         let analyzed = analyze(QUALIFIED);
         let labels = |prefix: &str| -> Vec<String> {
@@ -7488,6 +8005,145 @@ int main() {
         // A prefix that starts nowhere offers nothing: the rule looks at segment
         // boundaries, not anywhere inside the name.
         assert!(labels("ame").is_empty(), "{:?}", labels("ame"));
+    }
+
+    #[test]
+    fn message_completion_routes_selector_and_argument_contexts() {
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/message_completion.tuzo");
+        let text = "@interface Box : tuzo_root\n- (void)take:(int)value;\n@end\nvoid helper(void) {}\nvoid f(Box *obj, int value) { [obj ta]; [obj take: va]; [ob take: va]; }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let request = |server: &mut Server, id, needle: &str, extra: usize| {
+            request_result(
+                server,
+                id,
+                "textDocument/completion",
+                json!({ "textDocument": { "uri": uri },
+                        "position": position_json(position(text, needle, extra)) }),
+            )["items"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        };
+        let selector = request(&mut server, 51, "[obj ta]", 7);
+        assert!(
+            selector.iter().any(|item| item["label"] == "take:"),
+            "{selector:?}"
+        );
+        assert!(
+            selector
+                .iter()
+                .all(|item| item["label"] != "take" && item["label"] != "helper"),
+            "{selector:?}"
+        );
+
+        let argument = request(&mut server, 52, "[obj take: va]", 13);
+        assert!(
+            argument.iter().any(|item| item["label"] == "value"),
+            "{argument:?}"
+        );
+        assert!(
+            argument.iter().all(|item| item["label"] != "take:"),
+            "{argument:?}"
+        );
+
+        let receiver = request(&mut server, 53, "[ob take: va]", 3);
+        assert!(
+            receiver.iter().any(|item| item["label"] == "obj"),
+            "{receiver:?}"
+        );
+    }
+
+    #[test]
+    fn bracket_send_selector_prefix_returns_receiver_methods() {
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/selector_prefix.tuzo");
+        let text = "@interface Collector : tuzo_root\n- (void)addXxxYyy:(int)value;\n- (void)other;\n@end\nvoid f(void) { Collector *collector; [collector ad]; }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let caret = position(text, "[collector ad]", 13);
+        let items = request_result(
+            &mut server,
+            33,
+            "textDocument/completion",
+            json!({ "textDocument": { "uri": uri },
+                    "position": position_json(caret) }),
+        )["items"].as_array().unwrap().clone();
+        assert!(items.iter().any(|item| item["label"] == "addXxxYyy:"), "{items:?}");
+        assert!(items.iter().all(|item| item["label"] != "calloc"), "{items:?}");
+        let method = items.iter().find(|item| item["label"] == "addXxxYyy:").unwrap();
+        assert_eq!(method["textEdit"]["range"]["start"]["character"], caret.character - 2);
+        assert_eq!(method["textEdit"]["range"]["end"]["character"], caret.character);
+    }
+
+    #[test]
+    fn multi_part_selector_completion_inserts_one_keyword_at_a_time() {
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/selector_parts.tuzo");
+        let text = "@interface Game : tuzo_root\n- (void)play:(int)pos player:(int)player;\n@end\nint main(void) { Game *game; [game pl]; [game play:4 pl]; }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let request = |server: &mut Server, id, needle: &str, extra| {
+            request_result(
+                server,
+                id,
+                "textDocument/completion",
+                json!({ "textDocument": { "uri": uri },
+                        "position": position_json(position(text, needle, extra)) }),
+            )["items"].as_array().unwrap().clone()
+        };
+        let first = request(&mut server, 34, "[game pl]", 8);
+        assert!(first.iter().any(|item| item["label"] == "play:"), "{first:?}");
+        assert!(first.iter().all(|item| item["label"] != "play:player:"), "{first:?}");
+        let next = request(&mut server, 35, "[game play:4 pl]", 14);
+        assert!(next.iter().any(|item| item["label"] == "player:"), "{next:?}");
+        assert!(next.iter().all(|item| item["label"] != "play:player:"), "{next:?}");
+    }
+
+    #[test]
+    fn ordinary_statement_completion_excludes_method_selectors() {
+        let mut server = Server::new(AnalysisOptions::default());
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/ordinary_completion.tuzo");
+        let text = format!("{PROGRAM}\nint main(void) {{\n    r\n    return 0;\n}}\n");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+        let items = request_result(
+            &mut server,
+            50,
+            "textDocument/completion",
+            json!({ "textDocument": { "uri": uri },
+                    "position": position_json(position(&text, "    r\n", 5)) }),
+        )["items"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        assert!(
+            items
+                .iter()
+                .any(|item| item["label"] == "run" || item["label"] == "return"),
+            "{items:?}"
+        );
+        assert!(
+            items.iter().all(|item| item["label"] != "run:"),
+            "selector leaked into statement candidates: {items:?}"
+        );
     }
 
     #[test]
@@ -7559,6 +8215,19 @@ int main() {
         assert_eq!(items.len(), 1, "{items:?}");
         assert_eq!(items[0]["label"], "Thing");
         assert_eq!(items[0]["kind"], 7);
+
+        let source = "@interface Person : tuzo_root\n@end\nint main(void) { Person person; [person value]; return 0; }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didChange",
+            "params": { "textDocument": { "uri": uri, "version": 2 }, "contentChanges": [{ "text": source }] },
+        }));
+        let _ = server.flush_due();
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 9, "method": "textDocument/completion",
+            "params": { "textDocument": { "uri": uri }, "position": position_json(position(source, "Person person", 6)) },
+        }));
+        let items = out[0]["result"]["items"].as_array().unwrap();
+        assert!(items.iter().all(|item| !item["label"].as_str().unwrap_or("").starts_with('#')), "{items:?}");
     }
 
     /// Class hierarchy + a local + a class-method send + a scalar local.
@@ -8020,10 +8689,12 @@ int helper(int value, int other) {
         assert_eq!(help.active_parameter, 1);
 
         // A declaration is not a call: no signature there.
-        assert!(analyzed
-            .index
-            .signature_help(position(SIGNATURES, "int helper", 4))
-            .is_none());
+        assert!(
+            analyzed
+                .index
+                .signature_help(position(SIGNATURES, "int helper", 4))
+                .is_none()
+        );
         // Neither is a nullary send with nothing to fill in.
         let help = analyzed
             .index
@@ -8125,10 +8796,12 @@ int helper(int value, int other) {
             "{:?}",
             analyzed.diagnostics
         );
-        assert!(analyzed
-            .index
-            .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo")
-            .is_empty());
+        assert!(
+            analyzed
+                .index
+                .document_symbols("/tmp/tuzo_lsp_unit/symbols.tuzo")
+                .is_empty()
+        );
     }
 
     #[test]

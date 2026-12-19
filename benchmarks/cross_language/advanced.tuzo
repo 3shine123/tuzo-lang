@@ -1,42 +1,57 @@
-#import <Foundation/Foundation.htu>
 #include <stdio.h>
 #include <stdlib.h>
 
 typedef unsigned long long U64;
 
-@protocol Scoring
-- (int)score:(U64)value;
-@end
+struct NPNumber {
+    int value;
+};
 
-@interface Scorer : NPObject <Scoring>
-@end
-@implementation Scorer
-- (int)score:(U64)value { return (int)((value ^ (value >> 23)) & 65535); }
-@end
-
-@interface Batch<T : Scoring> : NPObject
-- (U64)digest:(T)scorer seed:(U64)seed;
-@end
-@implementation Batch
-- (U64)digest:(T)scorer seed:(U64)seed {
-    auto values = [[NPMutableArray<NPNumber> alloc] initWithCapacity:20000];
-    @autoreleasepool {
-        for (int i = 0; i < 20000; ++i) {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            int score =  [scorer score:seed];
-            if (score >= 32768) [values addObject:@(score)];
-        }
-    }
-    NPArray ordered = [values sortedArrayUsingComparator:^int(id lhs, id rhs) {
-        return [(NPNumber)lhs intValue] - [(NPNumber)rhs intValue];
-    }];
-    U64 hash = 14695981039346656037ULL;
-    for (NPNumber value in ordered) hash = (hash ^ (U64)[value intValue]) * 1099511628211ULL;
-    return hash;
+@implementation struct NPNumber
+- (int)intValue const {
+    return self->value;
 }
 @end
+
+static int compare_numbers(const void *lhs, const void *rhs) {
+    int left = ((const NPNumber *)lhs)->value;
+    int right = ((const NPNumber *)rhs)->value;
+    return (left > right) - (left < right);
+}
+
+struct Scorer {
+    U64 state;
+};
+
+@implementation struct Scorer
+- (int)score {
+    self->state ^= self->state << 13;
+    self->state ^= self->state >> 7;
+    self->state ^= self->state << 17;
+    return (int)((self->state ^ (self->state >> 23)) & 65535);
+}
+@end
+
+static U64 digest(Scorer scorer) {
+    NPNumber values[20000];
+    int count = 0;
+    for (int i = 0; i < 20000; ++i) {
+        int score =  [scorer score];
+        if (score >= 32768) {
+#ifdef SORT_REPEATED_KEYS
+            score = 32768 | (score & 31);
+#endif
+            NPNumber value = {score};
+            values[count++] = value;
+        }
+    }
+    qsort(values, (size_t)count, sizeof(NPNumber), compare_numbers);
+    U64 hash = 14695981039346656037ULL;
+    for (int i = 0; i < count; ++i) {
+        hash = (hash ^ (U64)[values[i] intValue]) * 1099511628211ULL;
+    }
+    return hash;
+}
 
 int main(int argc, char **argv) {
     if (argc != 3) return 2;
@@ -46,12 +61,9 @@ int main(int argc, char **argv) {
     int count = atoi(argv[2]);
     if (count != 1 && count != 40) return 2;
     U64 total = 0;
-    auto scorer =  [[Scorer alloc] init];
-    Batch<Scorer> batch = [[Batch<Scorer> alloc] init];
     for (int i in 0..<count) {
-        @autoreleasepool {
-            total = total * 33 + [batch digest:scorer seed:seed + (U64)i];
-        }
+        Scorer scorer = {seed + (U64)i};
+        total = total * 33 + digest(scorer);
     }
     printf("%llu\n", total);
     return 0;

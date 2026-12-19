@@ -224,12 +224,12 @@ fn integer_bits(ty: &Type) -> Option<u32> {
 
 /// A constant payload fits a width when it is representable either as the
 /// signed or the unsigned value of that width; the stored bits are identical.
-fn fits_integer_width(value: i64, bits: u32) -> bool {
-    if bits >= 64 {
+fn fits_integer_width(value: i128, bits: u32) -> bool {
+    if bits >= 128 {
         return true;
     }
-    let signed_min = -(1i64 << (bits - 1));
-    let unsigned_max = (1i64 << bits) - 1;
+    let signed_min = -(1i128 << (bits - 1));
+    let unsigned_max = (1i128 << bits) - 1;
     value >= signed_min && value <= unsigned_max
 }
 
@@ -1050,6 +1050,7 @@ pub enum Linkage {
 pub enum GlobalItem {
     I32(i32),
     I64(u64),
+    I128(u128),
     /// IEEE-754 binary32 payload bits (`tuir 0.7`).
     F32(u32),
     /// IEEE-754 binary64 payload bits (`tuir 0.7`).
@@ -1857,7 +1858,7 @@ impl Module {
                     };
                 }
                 match integer_bits(expected) {
-                    Some(bits) if fits_integer_width(*value as i64, bits) => Ok(()),
+                    Some(bits) if fits_integer_width(i128::from(*value as i64), bits) => Ok(()),
                     Some(bits) => Err(format!(
                         "has an integer initializer outside the {bits}-bit range"
                     )),
@@ -1872,7 +1873,14 @@ impl Module {
                 }
             }
             GlobalItem::I64(value) => match integer_bits(expected) {
-                Some(bits) if fits_integer_width(*value as i64, bits) => Ok(()),
+                Some(bits) if fits_integer_width(i128::from(*value as i64), bits) => Ok(()),
+                Some(bits) => Err(format!(
+                    "has an integer initializer outside the {bits}-bit range"
+                )),
+                None => Err("requires an integer field".into()),
+            },
+            GlobalItem::I128(value) => match integer_bits(expected) {
+                Some(bits) if fits_integer_width(*value as i128, bits) => Ok(()),
                 Some(bits) => Err(format!(
                     "has an integer initializer outside the {bits}-bit range"
                 )),

@@ -1,28 +1,32 @@
-/* std = c89 */
-#include <string.h>
-#include <stdio.h>
+@import Foundation;
 
-int main(void) {
-    int i, j;       /*索引变量*/
-    int sum = 0;    /*总和*/
+void xx() {
 
-    int arr[5][6] = {   /*5行6列的数组*/
-        {23, 56, 12, 89, 34, 67},
-        {45, 91, 8, 32, 76, 54},
-        {11, 63, 28, 95, 42, 17},
-        {84, 39, 71, 6, 58, 26},
-        {49, 15, 93, 37, 62, 20}
-    };
+}
 
-    for (i = 0; i < 5; i++) {   /*行循环5次*/
-        for (j = 0; j < 6; j++) {   /*列循环6次**/
-            if (arr[i][j] % 2 == 0) {   /*如果符合偶数*/
-                sum += arr[i][j];       /*就加入sum*/
-            }
-        }
-    }
+struct Person {
+    const char * name;
+    int age;
+    const char * city;
+};
 
-    printf("sum: %d\n", sum);   /*最后打印出sum*/
+@interface struct Person
++ (Person)personWithName:(const char *)name age:(int)age city:(const char *)city;
+@end
 
+@implementation struct Person
++ (Person)personWithName:(const char *)name age:(int)age city:(const char *)city {
+    Person person = {name, age, city};
+    return person;
+}
+@end
+
+int main(int argc, const char * argc[]) {
+    int num;
+    NPScanf(@"%d", &num);
+    NPPrintln(@"scanned int: {}", num);
+    Person alice = [Person personWithName:"Alice" age:20 city:"New York"];
+    NPPrintln(@"{} {} {}", alice.name, alice.age, alice.city);
+    
     return 0;
 }

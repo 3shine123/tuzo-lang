@@ -127,7 +127,7 @@
 {
     for (int i = 0; i < currentCount; i++) {
         if (records[i]) {
-            [records[i] release]; // 释放持有的对象
+            @noarc {[records[i] release]; // 释放持有的对象}
             records[i] = nil;
         }
     }
@@ -150,7 +150,7 @@ int main(int argc, const char* argv[])
 
         // 1. 初始化工具管理类
         NPDataCollector collector = [[NPDataCollector alloc] initWithClassName:"宇宙航天一班"];
-
+        
         // 2. 创建测试数据
         NPStudent s1 = [[NPStudent alloc] initWithName:"艾伦" studentId:1001 score:95];
         NPStudent s2 = [[NPStudent alloc] initWithName:"三笠" studentId:1002 score:98];
@@ -162,6 +162,8 @@ int main(int argc, const char* argv[])
         [collector addStudent:s2];
         [collector addStudent:s3];
         [collector addStudent:s4];
+        
+        
 
         // 4. 测试打印功能
         [collector printAllRecords];

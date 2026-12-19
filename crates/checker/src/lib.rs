@@ -138,6 +138,12 @@ pub struct Checker {
     /// `has_body` — a definition outranks a prototype-only sighting.
     pub static_functions: Vec<(String, usize, usize, usize, bool)>,
     pub referenced_names: std::collections::HashSet<String>,
+    maybe_unused_functions: std::collections::HashSet<String>,
+    nodiscard_functions: HashMap<String, Option<String>>,
+    deprecated_functions: HashMap<String, Option<String>>,
+    noreturn_functions: std::collections::HashSet<String>,
+    current_function_noreturn: bool,
+    gnu_nonnull_params: HashMap<String, Option<std::collections::HashSet<usize>>>,
     /// Per-function-body label frames for `unused label` (see `LabelFrame`).
     pub label_frames: Vec<LabelFrame>,
     /// Flow-sensitive narrowing: names proven non-null inside the current
@@ -973,6 +979,12 @@ impl Checker {
             unit_saw_unknown_callee: false,
             local_typedefs: Vec::new(),
             static_functions: Vec::new(),
+            maybe_unused_functions: Default::default(),
+            nodiscard_functions: HashMap::new(),
+            deprecated_functions: HashMap::new(),
+            noreturn_functions: std::collections::HashSet::new(),
+            current_function_noreturn: false,
+            gnu_nonnull_params: HashMap::new(),
             referenced_names: std::collections::HashSet::new(),
             label_frames: Vec::new(),
             narrowed: Vec::new(),
@@ -1249,7 +1261,9 @@ impl Checker {
             return;
         }
         for (name, line, col, end_col, _) in self.static_functions.clone() {
-            if !self.referenced_names.contains(&name) {
+            if !self.referenced_names.contains(&name)
+                && !self.maybe_unused_functions.contains(&name)
+            {
                 self.check_warning_over(
                     line,
                     col,
@@ -1634,6 +1648,11 @@ impl Checker {
         let (file, real_line) = self.resolve_line(line);
         let mut d = Diagnostic::new(severity, file, real_line, col, msg);
         d.end_col = end_col;
+        self.record_diagnostic(d);
+    }
+
+    fn record_diagnostic(&mut self, d: Diagnostic) {
+        let severity = d.severity;
         self.diagnostics.push(d.clone());
         if severity == Severity::Error {
             self.has_error = true;
@@ -2264,6 +2283,27 @@ impl Checker {
         !Self::nullptr_converts_to(t) && !Self::nullptr_target_unknown(t)
     }
 
+    // Clang SemaDeclAttr.cpp::handleNonNullAttr checks the resolved parameter type.
+    fn is_nonnull_pointer_type(&self, t: &AstType) -> bool {
+        let t = self.qualifier_conversion_type(t);
+        Self::is_pointer_like(&t) || t.is_block || t.is_fn_ptr || t.is_array || t.is_function_type
+    }
+
+    fn is_known_null_argument(&self, expr: &AstExpr) -> bool {
+        match &expr.data {
+            AstExprData::Paren(inner) => self.is_known_null_argument(inner),
+            AstExprData::Cast { target_type, expr }
+                if self.is_nonnull_pointer_type(target_type) =>
+            {
+                self.is_known_null_argument(expr)
+            }
+            _ => {
+                Self::is_null_pointer_constant(expr)
+                    || expr.expr_type.as_deref().is_some_and(|ty| ty.is_nullptr_t)
+            }
+        }
+    }
+
     /// C23 `nullptr` return conversion (6.3.2.3p2). Only `nullptr_t`
     /// expressions are judged — general return compatibility is out of this
     /// slice. Clang 21 wording:
@@ -2323,12 +2363,8 @@ impl Checker {
         }
     }
 
-    /// C23 enum underlying types must name an integer type (6.7.3.3). A
-    /// typedef name (`Named`) is accepted on trust: this checker has no
-    /// typedef-target table, so rejecting it would break `typedef unsigned
-    /// char uc; enum E : uc { ... };`. Aggregates/enums/pointers/floats are
-    /// rejected with Clang's wording.
-    fn is_integral_underlying(t: &AstType) -> bool {
+    /// C23 enum underlying types must name a non-bit-precise integer type (6.7.3.3).
+    fn is_integral_underlying(t: &AstType, typedefs: &HashMap<String, AstType>) -> bool {
         if t.is_pointer || t.is_fn_ptr || t.is_block || t.is_array || t.is_struct {
             return false;
         }
@@ -2345,8 +2381,18 @@ impl Checker {
             | TypePrim::Bool
             | TypePrim::Signed
             | TypePrim::Unsigned => true,
-            // Typedef spelling: assume integer (documented limitation).
-            TypePrim::Named => true,
+            TypePrim::Named => {
+                let Some(name) = t.name.as_deref() else {
+                    return false;
+                };
+                let Some(alias) = typedefs.get(name) else {
+                    return true;
+                };
+                if alias.prim == TypePrim::Named && alias.name.as_deref() == Some(name) {
+                    return true;
+                }
+                Self::is_integral_underlying(alias, typedefs)
+            }
             _ => false,
         }
     }
@@ -2354,22 +2400,66 @@ impl Checker {
     /// Width used for the enumerator representability rule. Clang accepts a
     /// value iff it fits the underlying type's N-bit two's-complement range
     /// (`-128..255` for `unsigned char`); `None` for an unresolved typedef.
-    fn underlying_bit_width(t: &AstType) -> Option<u32> {
-        Some(match t.prim {
-            TypePrim::Char => 8,
-            TypePrim::Short => 16,
-            TypePrim::Int | TypePrim::Signed | TypePrim::Unsigned => 32,
-            TypePrim::Long | TypePrim::LongLong => 64,
-            TypePrim::Bool => 1,
-            _ => return None,
-        })
+    fn underlying_integer_shape(
+        t: &AstType,
+        typedefs: &HashMap<String, AstType>,
+    ) -> Option<(u32, bool)> {
+        if t.prim == TypePrim::Named {
+            let alias = typedefs.get(t.name.as_deref()?)?;
+            return Self::underlying_integer_shape(alias, typedefs);
+        }
+        Some((
+            match t.prim {
+                TypePrim::Char => 8,
+                TypePrim::Short => 16,
+                TypePrim::Int | TypePrim::Signed | TypePrim::Unsigned => 32,
+                TypePrim::Long | TypePrim::LongLong => 64,
+                TypePrim::Bool => 1,
+                _ => return None,
+            },
+            t.is_unsigned || t.prim == TypePrim::Bool,
+        ))
     }
 
-    fn enum_value_fits(value: i64, bits: u32) -> bool {
-        let v = value as i128;
-        let min = -(1i128 << (bits - 1));
-        let max = (1i128 << bits) - 1;
-        v >= min && v <= max
+    fn enum_value_fits(value: i64, source_unsigned: bool, bits: u32, unsigned: bool) -> bool {
+        if source_unsigned {
+            let value = value as u64;
+            let value_bits = 64 - value.leading_zeros();
+            value_bits <= bits - u32::from(!unsigned)
+        } else if value < 0 {
+            129 - ((!i128::from(value) as u128).leading_zeros()) <= bits
+        } else {
+            let value_bits = 128 - (value as u128).leading_zeros();
+            value_bits <= bits - u32::from(!unsigned)
+        }
+    }
+
+    fn same_underlying_type(
+        left: &AstType,
+        right: &AstType,
+        typedefs: &HashMap<String, AstType>,
+        depth: usize,
+    ) -> bool {
+        if depth > 32 {
+            return false;
+        }
+        if left.prim == TypePrim::Named {
+            if let Some(alias) = left.name.as_deref().and_then(|name| typedefs.get(name)) {
+                return Self::same_underlying_type(alias, right, typedefs, depth + 1);
+            }
+        }
+        if right.prim == TypePrim::Named {
+            if let Some(alias) = right.name.as_deref().and_then(|name| typedefs.get(name)) {
+                return Self::same_underlying_type(left, alias, typedefs, depth + 1);
+            }
+        }
+        left.prim == right.prim
+            && left.is_unsigned == right.is_unsigned
+            && left.is_bitint == right.is_bitint
+            && left.bitint_width == right.bitint_width
+            && left.is_pointer == right.is_pointer
+            && left.is_array == right.is_array
+            && (left.prim != TypePrim::Named || left.name == right.name)
     }
 
     /// C spelling of an enum underlying type for diagnostics. `type_display`
@@ -2477,16 +2567,11 @@ impl Checker {
             return;
         };
         let arg_count = args.len();
-        let callable = if let Some(callee) = callee {
-            callee
-                .expr_type
-                .as_deref()
-                .map(|ty| self.qualifier_conversion_type(ty))
-        } else {
-            self.lookup_scope_var_type(name)
-                .map(|ty| self.qualifier_conversion_type(&ty))
+        let callee_type = match callee {
+            Some(callee) => callee.expr_type.as_deref().cloned(),
+            None => self.lookup_scope_var_type(name),
         };
-        if let Some(ty) = callable.filter(|ty| ty.is_fn_ptr || ty.is_function_type) {
+        if let Some(ty) = callee_type.as_ref().and_then(|ty| self.callable_type(ty)) {
             let mut params = ty.block_params.as_deref();
             for arg in args {
                 let Some(param) = params else { break };
@@ -2541,15 +2626,22 @@ impl Checker {
             }
             return;
         }
-        if name == "__builtin_expect" {
-            if arg_count != 2 {
-                self.check_error_over(
-                    e.line,
-                    e.col,
-                    e.end_line,
-                    e.end_col,
+        if matches!(name.as_str(), "__builtin_expect" | "__builtin_clzll") {
+            let (arity, arity_message, parameter_type) = if name == "__builtin_clzll" {
+                (
+                    1,
+                    "`__builtin_clzll` requires exactly one argument",
+                    "unsigned long long",
+                )
+            } else {
+                (
+                    2,
                     "`__builtin_expect` requires exactly two arguments",
-                );
+                    "long",
+                )
+            };
+            if arg_count != arity {
+                self.check_error_over(e.line, e.col, e.end_line, e.end_col, arity_message);
                 return;
             }
             for (index, arg) in args.iter().enumerate() {
@@ -2578,7 +2670,7 @@ impl Checker {
                 {
                     self.check_error_over(
                         arg.line, arg.col, arg.end_line, arg.end_col,
-                        &format!("argument {} to `__builtin_expect` is incompatible with parameter type 'long'", index + 1),
+                        &format!("argument {} to `{name}` is incompatible with parameter type '{parameter_type}'", index + 1),
                     );
                 }
             }
@@ -2655,9 +2747,7 @@ impl Checker {
                 self.check_pointer_qualifier_conversion(param, arg, "passing");
             }
         }
-        if *self.function_variadic.get(&name).unwrap_or(&false) {
-            return;
-        }
+        let is_variadic = *self.function_variadic.get(&name).unwrap_or(&false);
         if expected_types.is_empty() && arg_count == 1 {
             // Ambiguous empty signature (parser dropped the parameter chain):
             // stay silent rather than guess.
@@ -2679,7 +2769,7 @@ impl Checker {
                     arg_count
                 ),
             );
-        } else if arg_count > expected_types.len() {
+        } else if arg_count > expected_types.len() && !is_variadic {
             if expected_types.len() == 1 {
                 let pname = self
                     .function_param_names
@@ -2705,18 +2795,41 @@ impl Checker {
         // C23 6.3.2.3p2: a `nullptr_t` argument converts to pointer and
         // `_Bool` parameters only. Clang 21:
         //   passing 'nullptr_t' to parameter of incompatible type 'int'
-        for (arg, param) in args.iter().zip(expected_types.iter()) {
-            let Some(pt) = param.as_ref() else { continue };
-            if arg.expr_type.as_deref().is_some_and(|t| t.is_nullptr_t)
-                && Self::nullptr_incompatible_with(pt)
-            {
-                self.check_error_over(
+        let nonnull_indices = self.gnu_nonnull_params.get(&name).cloned();
+        for (index, arg) in args.iter().enumerate() {
+            let parameter_type = expected_types.get(index).and_then(Option::as_ref);
+            let requires_nonnull = match &nonnull_indices {
+                Some(Some(selected)) => selected.contains(&index),
+                Some(None) => parameter_type
+                    .or_else(|| {
+                        (is_variadic && index >= expected_types.len())
+                            .then_some(arg.expr_type.as_deref())
+                            .flatten()
+                    })
+                    .is_some_and(|ty| self.is_nonnull_pointer_type(ty)),
+                None => false,
+            };
+            if requires_nonnull && self.is_known_null_argument(arg) {
+                self.check_warning_over(
                     arg.line,
                     arg.col,
                     arg.end_line,
                     arg.end_col,
-                    cst::i18n::pass_incompatible_nullptr(Self::type_display(pt)),
+                    "null passed to a callee that requires a non-null argument",
                 );
+            }
+            if let Some(pt) = parameter_type {
+                if arg.expr_type.as_deref().is_some_and(|t| t.is_nullptr_t)
+                    && Self::nullptr_incompatible_with(pt)
+                {
+                    self.check_error_over(
+                        arg.line,
+                        arg.col,
+                        arg.end_line,
+                        arg.end_col,
+                        cst::i18n::pass_incompatible_nullptr(Self::type_display(pt)),
+                    );
+                }
             }
         }
     }
@@ -2754,7 +2867,7 @@ impl Checker {
     // The unevaluated operand is not visited by the ordinary call checks.
     fn check_builtin_calls_in_sizeof(&mut self, e: &AstExpr) {
         if matches!(&e.data, AstExprData::FuncCall { name, callee: None, .. }
-            if matches!(name.as_str(), "__builtin_expect" | "__builtin_unreachable"))
+            if matches!(name.as_str(), "__builtin_expect" | "__builtin_unreachable" | "__builtin_clzll"))
         {
             let mut checked = e.clone();
             self.in_clone_eval += 1;
@@ -2901,23 +3014,48 @@ impl Checker {
             && !ty.is_block
             && !ty.is_function_type
         {
-            let Some(name) = ty.name.as_deref() else {
-                break;
+            let operand = ty
+                .typeof_type
+                .as_deref()
+                .or_else(|| ty.typeof_expr.as_deref()?.expr_type.as_deref());
+            let strip_qualifiers = ty.typeof_unqual;
+            let underlying = if let Some(operand) = operand {
+                operand
+            } else {
+                let Some(name) = ty.name.as_deref() else {
+                    break;
+                };
+                let Some(alias) = self.typedef_alias_types.get(name) else {
+                    break;
+                };
+                if !seen.insert(name.to_owned()) {
+                    break;
+                }
+                alias
             };
-            let Some(alias) = self.typedef_alias_types.get(name) else {
-                break;
-            };
-            if !seen.insert(name.to_owned()) {
-                break;
-            }
             let (is_const, is_volatile, is_restrict) =
                 (ty.is_const, ty.is_volatile, ty.is_restrict);
-            ty = alias.clone();
-            ty.is_const |= is_const;
-            ty.is_volatile |= is_volatile;
-            ty.is_restrict |= is_restrict;
+            ty = underlying.clone();
+            if !strip_qualifiers {
+                ty.is_const |= is_const;
+                ty.is_volatile |= is_volatile;
+                ty.is_restrict |= is_restrict;
+            }
         }
         ty
+    }
+
+    // Clang SemaExpr.cpp, BuildResolvedCallExpr: inspect only the immediate pointee.
+    fn callable_type(&self, ty: &AstType) -> Option<AstType> {
+        let ty = self.qualifier_conversion_type(ty);
+        if ty.is_fn_ptr || ty.is_function_type {
+            return Some(ty);
+        }
+        if !ty.is_pointer || ty.is_array || ty.is_block {
+            return None;
+        }
+        let pointee = self.qualifier_conversion_type(ty.subtype.as_deref()?);
+        pointee.is_function_type.then_some(pointee)
     }
 
     // Clang SemaExpr.cpp, checkConditionalPointerCompatibility: merge immediate pointee CVR qualifiers.
@@ -3254,16 +3392,129 @@ impl Checker {
         }
     }
 
+    fn constexpr_numeric_type(&self, ty: &AstType) -> Option<::ast::ConstexprNumericType> {
+        use ::ast::ConstexprNumericType as N;
+        let ty = self.qualifier_conversion_type(ty);
+        if ty.is_pointer
+            || ty.is_array
+            || ty.is_struct
+            || ty.is_fn_ptr
+            || ty.is_block
+            || ty.is_complex
+            || ty.is_long_double
+            || ty.is_nullptr_t
+            || ty.is_tuzo_bool
+            || ty.tag != TagKind::None
+            || ty.typeof_expr.is_some()
+            || ty.typeof_type.is_some()
+        {
+            return None;
+        }
+        let unsigned = ty.is_unsigned || ty.prim == TypePrim::Unsigned;
+        let bits = if ty.is_bitint {
+            ty.bitint_width.filter(|bits| (1..=128).contains(bits))?
+        } else {
+            match ty.prim {
+                TypePrim::Float => return Some(N::Float32),
+                TypePrim::Double => return Some(N::Float64),
+                TypePrim::Bool => {
+                    return Some(N::Integer {
+                        bits: 1,
+                        unsigned: true,
+                    })
+                }
+                TypePrim::Char if unsigned => 8,
+                TypePrim::Short => 16,
+                TypePrim::Int | TypePrim::Signed | TypePrim::Unsigned => 32,
+                TypePrim::LongLong => 64,
+                _ => return None,
+            }
+        };
+        Some(N::Integer { bits, unsigned })
+    }
+
+    fn constexpr_numeric_value(&self, expr: &AstExpr) -> Option<ast::ConstexprNumber> {
+        use ::ast::{ConstexprNumber as V, ConstexprNumericType as N};
+        match &expr.data {
+            AstExprData::Paren(inner) => self.constexpr_numeric_value(inner),
+            AstExprData::Unary { op: 5, operand, .. } => {
+                let value = match self.constexpr_numeric_value(operand)? {
+                    V::Signed(n) => V::Signed(n.checked_neg()?),
+                    V::Float(n) => V::Float(-n),
+                    V::Unsigned(_) => return None,
+                };
+                value
+                    .exactly_representable_in(
+                        self.constexpr_numeric_type(expr.expr_type.as_deref()?)?,
+                    )
+                    .then_some(value)
+            }
+            AstExprData::Unary { op: 6, operand, .. } => self.constexpr_numeric_value(operand),
+            AstExprData::Int(n) if expr.kind == ast::AstExprKind::Int => {
+                let ty = expr.expr_type.as_deref()?;
+                if ty.prim == TypePrim::Long && !ty.is_bitint {
+                    // Long width is target-dependent, so do not guess here.
+                    return None;
+                }
+                let kind = self.constexpr_numeric_type(ty)?;
+                let value = match kind {
+                    N::Integer { unsigned: true, .. } => V::Unsigned(*n as u64 as u128),
+                    N::Integer {
+                        unsigned: false, ..
+                    } => V::Signed((*n).into()),
+                    _ => return None,
+                };
+                value.exactly_representable_in(kind).then_some(value)
+            }
+            AstExprData::Char(n) if (0..=127).contains(n) => Some(V::Signed((*n).into())),
+            AstExprData::Bool(value) => Some(V::Unsigned(u128::from(*value))),
+            AstExprData::Float(value) => {
+                match self.constexpr_numeric_type(expr.expr_type.as_deref()?)? {
+                    N::Float32 => Some(V::Float(f64::from(*value as f32))),
+                    N::Float64 => Some(V::Float(*value)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn check_constexpr_initializer_leaf(&mut self, target: &AstType, init: &AstExpr) {
+        let Some(target) = self.constexpr_numeric_type(target) else {
+            return;
+        };
+        let Some(value) = self.constexpr_numeric_value(init) else {
+            return;
+        };
+        if !value.exactly_representable_in(target) {
+            self.check_error_over(
+                init.line,
+                init.col,
+                init.end_line,
+                init.end_col,
+                cst::i18n::tuir_constexpr_initializer_type(),
+            );
+        }
+    }
+
     fn check_initializer_pointer_qualifiers(&mut self, target: &AstType, init: &AstExpr) {
+        self.check_initializer_leaves(target, init, false);
+    }
+
+    fn check_initializer_leaves(&mut self, target: &AstType, init: &AstExpr, exact: bool) {
         let target = self.qualifier_conversion_type(target);
         let AstExprData::InitList(items) = &init.data else {
-            self.check_pointer_qualifier_conversion(&target, init, "initializing");
+            if exact {
+                self.check_constexpr_initializer_leaf(&target, init);
+            } else {
+                self.check_pointer_qualifier_conversion(&target, init, "initializing");
+            }
             return;
         };
         if !target.is_array && self.aggregate_fields(&target).is_none() {
             if let [item] = items.as_slice() {
-                if target.is_pointer {
-                    self.check_initializer_pointer_qualifiers(&target, item);
+                if exact || target.is_pointer {
+                    self.check_initializer_leaves(&target, item, exact);
                 }
             }
             return;
@@ -3333,7 +3584,7 @@ impl Checker {
                 path.push((ty, Some(0)));
                 ty = child;
             }
-            self.check_initializer_pointer_qualifiers(&ty, value);
+            self.check_initializer_leaves(&ty, value, exact);
 
             while let Some((parent, index)) = path.last_mut() {
                 let Some(next) = index.and_then(|i| i.checked_add(1)) else {
@@ -4724,6 +4975,9 @@ impl Checker {
         match &e.data {
             AstExprData::Int(0) => true,
             AstExprData::Paren(inner) => Self::is_null_pointer_constant(inner),
+            AstExprData::Cast { target_type, expr } => {
+                Self::is_integral_type(target_type) && Self::is_null_pointer_constant(expr)
+            }
             AstExprData::VarRef { name, .. } => name == "nil" || name == "NULL",
             _ => false,
         }
@@ -5413,7 +5667,13 @@ impl Checker {
     }
 
     fn lower_println(&mut self, call: &mut AstExpr) {
-        let AstExprData::FuncCall { name, args, callee: None, .. } = &call.data else {
+        let AstExprData::FuncCall {
+            name,
+            args,
+            callee: None,
+            ..
+        } = &call.data
+        else {
             return;
         };
         if name != "NPPrintln" || self.lookup_scope_var_type(name).is_some() {
@@ -5433,7 +5693,13 @@ impl Checker {
             }
         };
         let fail = |this: &mut Self, message: &str| {
-            this.check_error_over(literal.line, literal.col, literal.end_line, literal.end_col, message);
+            this.check_error_over(
+                literal.line,
+                literal.col,
+                literal.end_line,
+                literal.end_col,
+                message,
+            );
         };
         let values = args.get(1..).unwrap_or_default();
         let (text, fields) = match Self::parse_println(&bytes, values.len()) {
@@ -5453,8 +5719,15 @@ impl Checker {
         }
         let mut lowered = vec![format_arg];
         let mut saved = Vec::new();
-        if fields.iter().map(|(_, index, _)| *index).ne(0..values.len())
-            || values.iter().any(|arg| arg.expr_type.as_deref().is_some_and(|ty| ty.auto_output_conv().is_none()))
+        if fields
+            .iter()
+            .map(|(_, index, _)| *index)
+            .ne(0..values.len())
+            || values.iter().any(|arg| {
+                arg.expr_type
+                    .as_deref()
+                    .is_some_and(|ty| ty.auto_output_conv().is_none())
+            })
         {
             for arg in values {
                 let Some(reference) = Self::capture_printf_arg(arg, &mut declarations) else {
@@ -5484,8 +5757,13 @@ impl Checker {
                 lowered.push(arg.clone());
                 continue;
             }
-            self.check_error_over(arg.line, arg.col, arg.end_line, arg.end_col,
-                "NPPrintln format specifier is unsupported for this argument type");
+            self.check_error_over(
+                arg.line,
+                arg.col,
+                arg.end_line,
+                arg.end_col,
+                "NPPrintln format specifier is unsupported for this argument type",
+            );
             return;
         }
         format.push_str(&text[start..]);
@@ -5501,7 +5779,10 @@ impl Checker {
         } else {
             declarations.push(AstStmt {
                 kind: AstStmtKind::Expr,
-                line: call.line, col: call.col, end_line: call.end_line, end_col: call.end_col,
+                line: call.line,
+                col: call.col,
+                end_line: call.end_line,
+                end_col: call.end_col,
                 data: AstStmtData::Expr(inner),
             });
             call.kind = AstExprKind::StmtExpr;
@@ -5510,7 +5791,10 @@ impl Checker {
     }
 
     // libcxx/include/__format/format_functions.h (__vformat_to): doubled braces are literal, not replacement fields.
-    fn parse_println(bytes: &[u8], count: usize) -> Result<(String, Vec<(usize, usize, String)>), &'static str> {
+    fn parse_println(
+        bytes: &[u8],
+        count: usize,
+    ) -> Result<(String, Vec<(usize, usize, String)>), &'static str> {
         let mut text = String::new();
         let mut fields = Vec::new();
         let mut used = vec![false; count];
@@ -5529,7 +5813,8 @@ impl Checker {
                     let Some(end) = rest.iter().position(|&b| b == b'}') else {
                         return Err("NPPrintln has an unterminated replacement field");
                     };
-                    let field = std::str::from_utf8(&rest[..end]).map_err(|_| "NPPrintln has an invalid replacement field")?;
+                    let field = std::str::from_utf8(&rest[..end])
+                        .map_err(|_| "NPPrintln has an invalid replacement field")?;
                     let (id, spec) = field.split_once(':').unwrap_or((field, ""));
                     let explicit = !id.is_empty();
                     if manual.is_some_and(|prev| prev != explicit) {
@@ -5537,14 +5822,19 @@ impl Checker {
                     }
                     manual = Some(explicit);
                     let index = if explicit {
-                        if !id.bytes().all(|b| b.is_ascii_digit()) || (id.len() > 1 && id.starts_with('0')) {
+                        if !id.bytes().all(|b| b.is_ascii_digit())
+                            || (id.len() > 1 && id.starts_with('0'))
+                        {
                             return Err("NPPrintln argument index must be a nonnegative decimal integer without leading zeros");
                         }
-                        id.parse::<usize>().map_err(|_| "NPPrintln argument index is out of range")?
+                        id.parse::<usize>()
+                            .map_err(|_| "NPPrintln argument index is out of range")?
                     } else {
                         fields.len()
                     };
-                    *used.get_mut(index).ok_or("NPPrintln argument index is out of range")? = true;
+                    *used
+                        .get_mut(index)
+                        .ok_or("NPPrintln argument index is out of range")? = true;
                     fields.push((text.len(), index, spec.to_owned()));
                     i += end + 1;
                 }
@@ -5569,27 +5859,45 @@ impl Checker {
             return None;
         }
         let body = std::str::from_utf8(body).ok()?;
-        let (width, precision) = body.split_once('.').map_or((body, None), |(w, p)| (w, Some(p)));
+        let (width, precision) = body
+            .split_once('.')
+            .map_or((body, None), |(w, p)| (w, Some(p)));
         let width_digits = width.strip_prefix('>').unwrap_or(width);
         if width.starts_with('>') && (width_digits.is_empty() || width_digits.starts_with('0')) {
             return None;
         }
         if !width_digits.bytes().all(|b| b.is_ascii_digit())
             || (!width_digits.is_empty() && width_digits.parse::<i32>().is_err())
-            || precision.is_some_and(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<i32>().is_err())
+            || precision.is_some_and(|p| {
+                p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<i32>().is_err()
+            })
         {
             return None;
         }
         let (len, conv) = match (ty, presentation) {
-            (AutoConv::Scalar { len, conv: 'g' }, c @ (b'f' | b'F' | b'e' | b'E' | b'g' | b'G')) => (len, *c as char),
-            (AutoConv::Scalar { len, conv: 'd' | 'u' }, b'd') if precision.is_none() => {
-                let AutoConv::Scalar { conv, .. } = ty else { unreachable!() };
+            (
+                AutoConv::Scalar { len, conv: 'g' },
+                c @ (b'f' | b'F' | b'e' | b'E' | b'g' | b'G'),
+            ) => (len, *c as char),
+            (
+                AutoConv::Scalar {
+                    len,
+                    conv: 'd' | 'u',
+                },
+                b'd',
+            ) if precision.is_none() => {
+                let AutoConv::Scalar { conv, .. } = ty else {
+                    unreachable!()
+                };
                 (len, conv)
             }
             (AutoConv::Enum, b'd') if precision.is_none() => ("", '?'),
             _ => return None,
         };
-        Some(format!("%{width_digits}{}{len}{conv}", precision.map_or(String::new(), |p| format!(".{p}"))))
+        Some(format!(
+            "%{width_digits}{}{len}{conv}",
+            precision.map_or(String::new(), |p| format!(".{p}"))
+        ))
     }
 
     fn lower_printf_values(&mut self, call: &mut AstExpr) {
@@ -5638,10 +5946,14 @@ impl Checker {
             );
             return;
         }
-        if conversions.iter().any(|entry| {
-            !matches!(entry.3, 'v' | '?') && Self::format_arg_kind(entry.3).is_none()
-        }) {
-            fail(self, "NPPrintf %v cannot be mixed with unsupported conversions");
+        if conversions
+            .iter()
+            .any(|entry| !matches!(entry.3, 'v' | '?') && Self::format_arg_kind(entry.3).is_none())
+        {
+            fail(
+                self,
+                "NPPrintf %v cannot be mixed with unsupported conversions",
+            );
             return;
         }
         if conversions.iter().map(|entry| entry.2 + 1).sum::<usize>() >= args.len() {
@@ -5697,7 +6009,10 @@ impl Checker {
             };
             if !self.expand_printf_record(base, ty, names, &mut format, &mut lowered, 0) {
                 self.check_error_over(
-                    arg.line, arg.col, arg.end_line, arg.end_col,
+                    arg.line,
+                    arg.col,
+                    arg.end_line,
+                    arg.end_col,
                     "NPPrintf %v requires a printable value or a struct with printable fields",
                 );
                 return;
@@ -6384,6 +6699,8 @@ impl Checker {
                 && Self::is_object_type(&resolved_it)
                 && resolved_vt.prim == TypePrim::Named
                 && resolved_it.prim == TypePrim::Named
+                && self.callable_type(&resolved_vt).is_none()
+                && self.callable_type(&resolved_it).is_none()
             {
                 if !self.named_types_compatible(&resolved_vt, &resolved_it) {
                     if std::env::var("TUZO_DEBUG_INIT").is_ok() {
@@ -7411,6 +7728,7 @@ impl Checker {
                     t.prim,
                     TypePrim::Long | TypePrim::LongLong | TypePrim::Unsigned
                 ) || t.is_unsigned
+                    || t.is_bitint
             }),
             _ => None,
         };
@@ -7472,6 +7790,7 @@ impl Checker {
                         }
                     }
                 }
+                self.check_deprecated_function(name, e.line, e.col, e.end_line, e.end_col);
                 if name == "NPPrintln" {
                     self.check_error_over(e.line, e.col, e.end_line, e.end_col,
                         "NPPrintln must be called directly with a checked format; use NPPrintf as a function value");
@@ -8261,6 +8580,9 @@ impl Checker {
                 // keeps silent). Harmless for real functions: no frame holds
                 // their name.
                 self.mark_local_read(name);
+                if callee.is_none() && self.lookup_scope_var_binding(name).is_none() {
+                    self.check_deprecated_function(name, e.line, e.col, e.end_line, e.end_col);
+                }
                 // SemaExpr.cpp (BuildResolvedCallExpr) uses the callee's function type for the result.
                 let callee_type = callee
                     .as_deref_mut()
@@ -8368,7 +8690,9 @@ impl Checker {
                 if callee.is_none() && self.lookup_scope_var_type(name).is_none() {
                     match name.as_str() {
                         "__builtin_expect" => return Some(AstType::new(TypePrim::Long)),
-                        "__builtin_types_compatible_p" => return Some(AstType::new(TypePrim::Int)),
+                        "__builtin_types_compatible_p" | "__builtin_clzll" => {
+                            return Some(AstType::new(TypePrim::Int));
+                        }
                         "__builtin_unreachable" => return Some(AstType::new(TypePrim::Void)),
                         _ => {}
                     }
@@ -8452,14 +8776,15 @@ impl Checker {
                     self.check_block_call(bt, args, e.line, e.col);
                     return bt.subtype.as_deref().cloned();
                 }
-                if let Some(ty) = callee_type {
-                    if ty.is_block {
-                        self.check_block_call(&ty, args, e.line, e.col);
-                    }
-                    if ty.is_block || ty.is_fn_ptr || ty.is_function_type {
-                        return ty.subtype.as_deref().cloned();
-                    }
-                } else if let Some(ty) = block_type.as_ref().filter(|ty| ty.is_fn_ptr) {
+                if let Some(ty) = callee_type.as_ref().filter(|ty| ty.is_block) {
+                    self.check_block_call(ty, args, e.line, e.col);
+                    return ty.subtype.as_deref().cloned();
+                }
+                if let Some(ty) = callee_type
+                    .as_ref()
+                    .or(block_type.as_ref())
+                    .and_then(|ty| self.callable_type(ty))
+                {
                     return ty.subtype.as_deref().cloned();
                 }
                 if callee.is_none() && block_type.is_none() {
@@ -8625,6 +8950,7 @@ impl Checker {
                 let (last, rest) = exprs.split_last_mut()?;
                 for expr in rest {
                     self.check_value_expr(expr);
+                    self.check_discarded_nodiscard(expr);
                 }
                 self.check_value_expr(last)
             }
@@ -9003,6 +9329,246 @@ impl Checker {
 
     /// Check a statement
     pub fn check_stmt(&mut self, s: &mut AstStmt) {
+        self.check_stmt_with_fallthrough(s, None);
+    }
+
+    // clang/lib/Sema/SemaDeclAttr.cpp, handleUnusedAttr: preserve unused suppression on the entity.
+    fn has_maybe_unused(attributes: &[cst::CstAttributeGroup]) -> bool {
+        attributes
+            .iter()
+            .flat_map(|group| &group.items)
+            .any(|attr| {
+                attr.namespace.is_none()
+                    && matches!(attr.name.as_str(), "maybe_unused" | "__maybe_unused__")
+            })
+    }
+
+    // clang/lib/Sema/SemaStmt.cpp, DiagnoseUnusedExprResult: warn at the discarded call.
+    fn check_discarded_nodiscard(&mut self, expr: &AstExpr) {
+        match &expr.data {
+            AstExprData::Paren(inner) => self.check_discarded_nodiscard(inner),
+            AstExprData::Comma(items) => {
+                if let Some(last) = items.last() {
+                    self.check_discarded_nodiscard(last);
+                }
+            }
+            AstExprData::FuncCall {
+                name, callee: None, ..
+            } if expr.end_line != 0 && self.lookup_scope_var_binding(name).is_none() => {
+                if let Some(reason) = self.nodiscard_functions.get(name) {
+                    let mut message =
+                        "ignoring return value of function declared with 'nodiscard' attribute"
+                            .to_string();
+                    if let Some(reason) = reason {
+                        message.push_str(": ");
+                        message.push_str(reason);
+                    }
+                    self.check_warning_over(
+                        expr.line,
+                        expr.col,
+                        expr.end_line,
+                        expr.end_col,
+                        &message,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // clang/lib/Sema/SemaAvailability.cpp, DiagnoseAvailabilityOfDecl: diagnose at the use site.
+    fn check_deprecated_function(
+        &mut self,
+        name: &str,
+        line: usize,
+        col: usize,
+        end_line: usize,
+        end_col: usize,
+    ) {
+        if end_line == 0
+            || self
+                .current_method
+                .as_ref()
+                .is_some_and(|context| self.deprecated_functions.contains_key(context))
+        {
+            return;
+        }
+        if let Some(reason) = self.deprecated_functions.get(name) {
+            let mut message = format!("'{name}' is deprecated");
+            if let Some(reason) = reason {
+                message.push_str(": ");
+                message.push_str(reason);
+            }
+            self.check_warning_over(line, col, end_line, end_col, &message);
+        }
+    }
+
+    fn starts_at_switch_label(stmt: &AstStmt) -> bool {
+        match &stmt.data {
+            AstStmtData::Case { .. } | AstStmtData::Default(_) => true,
+            AstStmtData::Attributed {
+                statement: Some(inner),
+                ..
+            } => Self::starts_at_switch_label(inner),
+            AstStmtData::Compound(stmts) => stmts.first().is_some_and(Self::starts_at_switch_label),
+            _ => false,
+        }
+    }
+
+    // clang/lib/Sema/SemaStmtAttr.cpp, handleFallThroughAttr: diagnose invalid targets at the attribute.
+    fn check_fallthrough_attributes(
+        &mut self,
+        attributes: &[cst::CstAttributeGroup],
+        standalone: bool,
+        next_switch_label: Option<bool>,
+        (line, col, end_line, end_col): (usize, usize, usize, usize),
+    ) {
+        for attr in attributes.iter().flat_map(|group| &group.items) {
+            if attr.namespace.is_some()
+                || !matches!(attr.name.as_str(), "fallthrough" | "__fallthrough__")
+            {
+                continue;
+            }
+            let message = match (attr.arguments.is_some(), standalone, next_switch_label) {
+                (true, _, _) => "attribute 'fallthrough' cannot have an argument list",
+                (_, false, _) => "'fallthrough' attribute only applies to an attribute declaration",
+                (_, _, None) => "fallthrough annotation is outside switch statement",
+                (_, _, Some(false)) => {
+                    "fallthrough annotation does not directly precede switch label"
+                }
+                (_, _, Some(true)) => continue,
+            };
+            self.check_attribute_error(attr, (line, col, end_line, end_col), message);
+        }
+    }
+
+    fn check_attribute_error(
+        &mut self,
+        attr: &cst::CstAttribute,
+        (line, col, end_line, end_col): (usize, usize, usize, usize),
+        message: &str,
+    ) {
+        if let Some((span, map)) = attr.span.zip(self.source_map.as_ref()) {
+            if !span.is_synthetic() {
+                let mut diagnostic = Diagnostic::new(
+                    Severity::Error,
+                    map.registry().path_of(span.file).to_string(),
+                    span.start_line as usize,
+                    span.start_col as usize,
+                    message,
+                );
+                diagnostic.end_col = Self::span_end(
+                    span.start_line as usize,
+                    span.start_col as usize,
+                    span.end_line as usize,
+                    span.end_col as usize,
+                );
+                self.record_diagnostic(diagnostic);
+                return;
+            }
+        }
+        self.check_error_over(line, col, end_line, end_col, message);
+    }
+
+    // clang/lib/Parse/ParseDeclCXX.cpp, ParseCXX11AttributeArgs: reject even empty argument lists.
+    fn check_standard_attribute_arguments(
+        &mut self,
+        attributes: &[cst::CstAttributeGroup],
+        location: (usize, usize, usize, usize),
+    ) {
+        self.check_standard_attributes_at(attributes, location, false);
+    }
+
+    fn check_standard_attributes_at(
+        &mut self,
+        attributes: &[cst::CstAttributeGroup],
+        location: (usize, usize, usize, usize),
+        function_specifier: bool,
+    ) {
+        for (group, attr) in attributes
+            .iter()
+            .flat_map(|group| group.items.iter().map(move |attr| (group, attr)))
+        {
+            if attr.namespace.is_none() && !group.function_suffix && !function_specifier {
+                let name = match attr.name.as_str() {
+                    "unsequenced" | "__unsequenced__" => Some("unsequenced"),
+                    "reproducible" | "__reproducible__" => Some("reproducible"),
+                    _ => None,
+                };
+                if let Some(name) = name {
+                    self.check_attribute_error(
+                        attr,
+                        location,
+                        &format!("attribute '{name}' requires a function type"),
+                    );
+                    continue;
+                }
+            }
+            let (None, Some(arguments)) = (&attr.namespace, attr.arguments.as_deref()) else {
+                continue;
+            };
+            let message = match attr.name.as_str() {
+                "maybe_unused" | "__maybe_unused__" => {
+                    "attribute 'maybe_unused' cannot have an argument list"
+                }
+                "unsequenced" | "__unsequenced__" => {
+                    "attribute 'unsequenced' cannot have an argument list"
+                }
+                "reproducible" | "__reproducible__" => {
+                    "attribute 'reproducible' cannot have an argument list"
+                }
+                "deprecated" | "__deprecated__" if Self::attribute_message(arguments).is_none() => {
+                    "'deprecated' attribute requires a string literal argument"
+                }
+                "nodiscard" | "__nodiscard__" if Self::attribute_message(arguments).is_none() => {
+                    "'nodiscard' attribute requires a string literal argument"
+                }
+                _ => continue,
+            };
+            self.check_attribute_error(attr, location, message);
+        }
+    }
+
+    fn attribute_message(mut tokens: &[cst::CstAttributeToken]) -> Option<String> {
+        use cst::{CstAttributeDelimiter::Parenthesis, CstAttributeToken::*};
+        while let [Group {
+            delimiter: Parenthesis,
+            tokens: inner,
+        }] = tokens
+        {
+            tokens = inner;
+        }
+        if tokens.is_empty() {
+            return None;
+        }
+        let mut message = String::new();
+        let mut encoding = None;
+        for token in tokens {
+            let Literal(text) = token else { return None };
+            let (prefix, body) = text.split_once('"')?;
+            if !prefix.is_empty() {
+                if !matches!(prefix, "u8" | "u" | "U" | "L")
+                    || encoding.is_some_and(|previous| previous != prefix)
+                {
+                    return None;
+                }
+                encoding = Some(prefix);
+            }
+            message.push_str(body.strip_suffix('"')?);
+        }
+        Some(message)
+    }
+
+    fn check_field_attribute_arguments(&mut self, fields: &[AstDecl]) {
+        for field in fields {
+            self.check_standard_attribute_arguments(
+                &field.std_attributes,
+                (field.line, field.col, field.end_line, field.end_col),
+            );
+        }
+    }
+
+    fn check_stmt_with_fallthrough(&mut self, s: &mut AstStmt, next_switch_label: Option<bool>) {
         // Span scalars captured up front so family checks can be invoked
         // from inside `match &mut s.data` without double-borrowing the
         // statement (see check_switch_family).
@@ -9011,6 +9577,7 @@ impl Checker {
             AstStmtData::Expr(e) => {
                 self.check_value_expr(e);
                 self.check_unused_comparison(e);
+                self.check_discarded_nodiscard(e);
             }
             AstStmtData::Compound(stmts) => {
                 self.scope_vars.push(Vec::new());
@@ -9022,10 +9589,15 @@ impl Checker {
                 }
                 self.local_uses.push(Vec::new());
                 self.local_typedefs.push(Vec::new());
-                let mut i = 0;
-                while i < stmts.len() {
-                    self.check_stmt(&mut stmts[i]);
-                    i += 1;
+                let mut stmts = stmts.iter_mut().peekable();
+                let narrowing_depth = self.narrowed.len();
+                while let Some(stmt) = stmts.next() {
+                    let next = next_switch_label.map(|at_end| {
+                        stmts
+                            .peek()
+                            .map_or(at_end, |stmt| Self::starts_at_switch_label(stmt))
+                    });
+                    self.check_stmt_with_fallthrough(stmt, next);
                     // Early-exit narrowing: `if (!s) { return; }` proves `s`
                     // non-null for the REST of this block — the single most
                     // common guard shape in ObjC code, so leaving it out makes
@@ -9034,7 +9606,7 @@ impl Checker {
                     // through: then the sole way past the `if` is the else path.
                     // (`if (s) { return; }` proves the opposite — s is nil — so
                     // it contributes nothing.)
-                    let carry = match &stmts[i - 1].data {
+                    let carry = match &stmt.data {
                         AstStmtData::If { cond, then, else_ } if else_.is_none() => {
                             let (_, else_narrow) = Self::narrow_from_cond(cond);
                             if !else_narrow.is_empty() && Self::exits_unconditionally(then) {
@@ -9045,20 +9617,27 @@ impl Checker {
                         }
                         _ => None,
                     };
-                    if let Some(names) = carry {
-                        self.narrowed.push(names);
-                        for rest in &mut stmts[i..] {
-                            self.check_stmt(rest);
+                    if self.narrowed.len() == narrowing_depth {
+                        if let Some(names) = carry {
+                            self.narrowed.push(names);
                         }
-                        self.narrowed.pop();
-                        break;
                     }
                 }
+                self.narrowed.truncate(narrowing_depth);
                 self.scope_vars.pop();
                 self.aggregate_field_scopes.pop();
                 self.finish_local_scope();
             }
             AstStmtData::Return(expr) => {
+                if self.current_function_noreturn {
+                    self.check_warning_over(
+                        s_line,
+                        s_col,
+                        s_end_line,
+                        s_end_col,
+                        "function declared 'noreturn' should not return",
+                    );
+                }
                 if let Some(e) = expr {
                     self.check_value_expr(e);
                     self.check_nullptr_return(e);
@@ -9075,27 +9654,27 @@ impl Checker {
                 let (then_narrow, else_narrow) = Self::narrow_from_cond(cond);
                 if !then_narrow.is_empty() {
                     self.narrowed.push(then_narrow);
-                    self.check_stmt(&mut *then);
+                    self.check_stmt_with_fallthrough(then, next_switch_label);
                     self.narrowed.pop();
                 } else {
-                    self.check_stmt(&mut *then);
+                    self.check_stmt_with_fallthrough(then, next_switch_label);
                 }
                 if let Some(ref mut els) = else_ {
                     if !else_narrow.is_empty() {
                         self.narrowed.push(else_narrow);
-                        self.check_stmt(&mut *els);
+                        self.check_stmt_with_fallthrough(els, next_switch_label);
                         self.narrowed.pop();
                     } else {
-                        self.check_stmt(&mut *els);
+                        self.check_stmt_with_fallthrough(els, next_switch_label);
                     }
                 }
             }
             AstStmtData::While { cond, body } => {
                 self.check_value_expr(cond);
-                self.check_stmt(&mut *body);
+                self.check_stmt_with_fallthrough(body, next_switch_label.map(|_| false));
             }
             AstStmtData::Do { body, cond } => {
-                self.check_stmt(&mut *body);
+                self.check_stmt_with_fallthrough(body, next_switch_label.map(|_| false));
                 self.check_value_expr(cond);
             }
             AstStmtData::For {
@@ -9115,8 +9694,9 @@ impl Checker {
                     // `for (; ; a == b)` — the increment's value is discarded
                     // too, and clang reports it there as well.
                     self.check_unused_comparison(i);
+                    self.check_discarded_nodiscard(i);
                 }
-                self.check_stmt(&mut *body);
+                self.check_stmt_with_fallthrough(body, next_switch_label.map(|_| false));
             }
             AstStmtData::ForIn {
                 var,
@@ -9171,11 +9751,11 @@ impl Checker {
                 self.check_expr(&mut *var);
                 self.in_assign_target = was_target;
                 self.check_expr(&mut *collection);
-                self.check_stmt(&mut *body);
+                self.check_stmt_with_fallthrough(body, next_switch_label.map(|_| false));
             }
             AstStmtData::Switch { expr, body } => {
                 self.check_expr(&mut *expr);
-                self.check_stmt(&mut *body);
+                self.check_stmt_with_fallthrough(body, Some(false));
                 // C17 6.8.4.2 switch family (subject integrality, duplicate
                 // literal cases, multiple defaults) — BEFORE the enum
                 // exhaustiveness check, which assumes the same walk shape.
@@ -9214,10 +9794,10 @@ impl Checker {
             }
             AstStmtData::Case { value, body } => {
                 self.check_expr(&mut *value);
-                self.check_stmt(&mut *body);
+                self.check_stmt_with_fallthrough(body, next_switch_label);
             }
             AstStmtData::Default(body) => {
-                self.check_stmt(&mut *body);
+                self.check_stmt_with_fallthrough(body, next_switch_label);
             }
             AstStmtData::Throw(expr) => {
                 let ty = if let Some(e) = expr.as_mut() {
@@ -9328,9 +9908,27 @@ impl Checker {
                     }
                 }
             }
-            AstStmtData::Attributed { statement, .. } => {
+            AstStmtData::Attributed {
+                attributes,
+                statement,
+            } => {
+                self.check_fallthrough_attributes(
+                    attributes,
+                    statement.is_none(),
+                    next_switch_label,
+                    (s_line, s_col, s_end_line, s_end_col),
+                );
+                self.check_standard_attribute_arguments(
+                    attributes,
+                    (s_line, s_col, s_end_line, s_end_col),
+                );
                 if let Some(inner) = statement {
-                    self.check_stmt(inner);
+                    self.check_stmt_with_fallthrough(inner, next_switch_label);
+                    if let AstStmtData::Label(name) = &inner.data {
+                        if Self::has_maybe_unused(attributes) {
+                            self.note_label_use(name);
+                        }
+                    }
                 }
             }
             _ => {}
@@ -9808,10 +10406,301 @@ impl Checker {
         );
     }
 
+    // clang/lib/Sema/SemaDecl.cpp, CheckC23ConstexprVarType: inspect member types recursively.
+    fn constexpr_invalid_type(
+        &self,
+        ty: &AstType,
+        aliases: &mut std::collections::HashSet<String>,
+    ) -> bool {
+        if ty.is_atomic || ty.is_atomic_type || ty.is_volatile || ty.is_restrict {
+            return true;
+        }
+        if ty.is_array {
+            return ty
+                .subtype
+                .as_deref()
+                .is_some_and(|element| self.constexpr_invalid_type(element, aliases));
+        }
+        if ty.is_pointer || ty.is_fn_ptr || ty.is_block {
+            return false;
+        }
+        if let Some(fields) = self.aggregate_fields(ty) {
+            return fields
+                .iter()
+                .any(|(_, field)| self.constexpr_invalid_type(field, aliases));
+        }
+        if ty.prim == TypePrim::Named && ty.tag == TagKind::None {
+            if let Some(name) = &ty.name {
+                if let Some(alias) = self.typedef_alias_types.get(name) {
+                    if aliases.insert(name.clone()) {
+                        let invalid = self.constexpr_invalid_type(alias, aliases);
+                        aliases.remove(name);
+                        return invalid;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    // Clang SemaDeclAttr.cpp handleNonNullAttr/handleNonNullAttrParameter behavior; independent implementation.
+    fn check_gnu_nonnull_declaration(
+        &mut self,
+        decl: &AstDecl,
+        name: &str,
+        params: Option<&CstParam>,
+        has_variadic: bool,
+    ) {
+        let parameter_types = self.function_params.get(name).cloned().unwrap_or_default();
+        let pointer_indices = parameter_types
+            .iter()
+            .enumerate()
+            .filter_map(|(index, ty)| {
+                ty.as_ref()
+                    .filter(|ty| self.is_nonnull_pointer_type(ty))
+                    .map(|_| index)
+            })
+            .collect::<std::collections::HashSet<_>>();
+        let mut nonnull_indices: Option<Option<std::collections::HashSet<usize>>> = None;
+        let mut invalid_decl = false;
+        for attr in decl.std_attributes.iter().flat_map(|group| &group.items) {
+            if attr.namespace.as_deref() != Some("gnu") || attr.name.trim_matches('_') != "nonnull"
+            {
+                continue;
+            }
+            if let Some(tokens) = attr.arguments.as_deref() {
+                let mut indices = std::collections::HashSet::new();
+                let mut valid = !tokens.is_empty() && tokens.len() % 2 == 1;
+                for (position, token) in tokens.iter().enumerate() {
+                    if position % 2 == 1 {
+                        valid &= matches!(token, cst::CstAttributeToken::Punct(p) if p == ",");
+                        continue;
+                    }
+                    match token {
+                        cst::CstAttributeToken::Literal(value) => match value.parse::<usize>() {
+                            Ok(index)
+                                if index > 0
+                                    && (index <= parameter_types.len() || has_variadic) =>
+                            {
+                                indices.insert(index - 1);
+                            }
+                            _ => valid = false,
+                        },
+                        _ => valid = false,
+                    }
+                }
+                if !valid {
+                    self.check_error_over(
+                        decl.line,
+                        decl.col,
+                        decl.end_line,
+                        decl.end_col,
+                        "invalid or out-of-bounds 'nonnull' attribute parameter index",
+                    );
+                    invalid_decl = true;
+                    continue;
+                }
+                for _ in indices.iter().filter(|index| {
+                    **index < parameter_types.len() && !pointer_indices.contains(*index)
+                }) {
+                    self.check_warning_over(
+                        decl.line,
+                        decl.col,
+                        decl.end_line,
+                        decl.end_col,
+                        "'nonnull' attribute only applies to pointer arguments",
+                    );
+                }
+                indices.retain(|index| {
+                    *index >= parameter_types.len() || pointer_indices.contains(index)
+                });
+                match &mut nonnull_indices {
+                    Some(Some(existing)) => existing.extend(indices),
+                    Some(None) => {}
+                    None => nonnull_indices = Some(Some(indices)),
+                }
+            } else {
+                nonnull_indices = Some(None);
+                if pointer_indices.is_empty() && !has_variadic {
+                    self.check_warning_over(
+                        decl.line,
+                        decl.col,
+                        decl.end_line,
+                        decl.end_col,
+                        "'nonnull' attribute applied to function with no pointer arguments",
+                    );
+                }
+            }
+        }
+        let mut param = params;
+        let mut index = 0usize;
+        let mut parameter_indices = std::collections::HashSet::new();
+        while let Some(current) = param {
+            let is_pointer = parameter_types
+                .get(index)
+                .and_then(Option::as_ref)
+                .is_some_and(|ty| self.is_nonnull_pointer_type(ty));
+            for attr in current.std_attributes.iter().flat_map(|group| &group.items) {
+                if attr.namespace.as_deref() != Some("gnu")
+                    || attr.name.trim_matches('_') != "nonnull"
+                {
+                    continue;
+                }
+                if !is_pointer {
+                    self.check_warning_over(
+                        decl.line,
+                        decl.col,
+                        decl.end_line,
+                        decl.end_col,
+                        "'nonnull' attribute only applies to pointer arguments",
+                    );
+                    continue;
+                }
+                if attr.arguments.is_some() {
+                    self.check_warning_over(
+                        decl.line,
+                        decl.col,
+                        decl.end_line,
+                        decl.end_col,
+                        "'nonnull' attribute when used on parameters takes no arguments",
+                    );
+                    continue;
+                }
+                parameter_indices.insert(index);
+            }
+            index += 1;
+            param = current.next.as_deref();
+        }
+        if !parameter_indices.is_empty() {
+            match &mut nonnull_indices {
+                Some(Some(indices)) => indices.extend(parameter_indices),
+                Some(None) => {}
+                None => nonnull_indices = Some(Some(parameter_indices)),
+            }
+        }
+        if !invalid_decl {
+            if let Some(indices) = nonnull_indices {
+                self.gnu_nonnull_params
+                    .entry(name.to_owned())
+                    .and_modify(|existing| match (existing, &indices) {
+                        (Some(existing), Some(additional)) => existing.extend(additional),
+                        (existing, None) => *existing = None,
+                        (None, Some(_)) => {}
+                    })
+                    .or_insert(indices);
+            }
+        }
+    }
     pub fn check_decl(&mut self, d: &mut AstDecl) {
+        self.check_fallthrough_attributes(
+            &d.std_attributes,
+            false,
+            None,
+            (d.line, d.col, d.end_line, d.end_col),
+        );
+        let location = (d.line, d.col, d.end_line, d.end_col);
+        self.check_standard_attribute_arguments(&d.std_attributes, location);
+        match &d.data {
+            AstDeclData::Function { params, .. } | AstDeclData::Method { params, .. } => {
+                let mut current = params.as_deref();
+                while let Some(param) = current {
+                    self.check_standard_attribute_arguments(&param.std_attributes, location);
+                    current = param.next.as_deref();
+                }
+            }
+            AstDeclData::Aggregate { fields, .. }
+            | AstDeclData::Typedef {
+                struct_fields: fields,
+                ..
+            } => {
+                self.check_field_attribute_arguments(fields);
+            }
+            AstDeclData::Enum {
+                member_std_attributes,
+                ..
+            } => {
+                for attributes in member_std_attributes {
+                    self.check_standard_attribute_arguments(attributes, location);
+                }
+            }
+            _ => {}
+        }
         // ISO C `register` is a per-declaration property; the parser marks the
         // declaration it belongs to, never a global name set.
         let decl_is_register = d.attributes.iter().any(|a| a.trim() == "__tuzo_register");
+        let maybe_unused = Self::has_maybe_unused(&d.std_attributes);
+        // clang/lib/Sema/SemaDeclAttr.cpp handleStandardNoReturnAttr validates function subjects.
+        for attr in d.std_attributes.iter().flat_map(|group| &group.items) {
+            if attr.namespace.is_some()
+                || !matches!(attr.name.as_str(), "noreturn" | "__noreturn__")
+            {
+                continue;
+            }
+            if attr.arguments.is_some() {
+                self.check_error_over(
+                    d.line,
+                    d.col,
+                    d.end_line,
+                    d.end_col,
+                    "attribute 'noreturn' cannot have an argument list",
+                );
+            } else if !matches!(
+                d.data,
+                AstDeclData::Function { .. } | AstDeclData::Method { .. }
+            ) {
+                self.check_error_over(
+                    d.line,
+                    d.col,
+                    d.end_line,
+                    d.end_col,
+                    "'noreturn' attribute only applies to functions",
+                );
+            } else if let Some(name) = &d.name {
+                self.noreturn_functions.insert(name.clone());
+            }
+        }
+        if let AstDeclData::Variable {
+            is_constexpr: true,
+            var_type: Some(ty),
+            ..
+        } = &d.data
+        {
+            if self.constexpr_invalid_type(ty, &mut Default::default()) {
+                self.check_error_over(d.line, d.col, d.end_line, d.end_col,
+                    "constexpr object or subobject cannot have an atomic, volatile-qualified, or restrict-qualified type");
+            }
+        }
+        if let (
+            AstDeclData::Function {
+                params,
+                has_variadic,
+                ..
+            },
+            Some(name),
+        ) = (&d.data, &d.name)
+        {
+            self.check_gnu_nonnull_declaration(d, name, params.as_deref(), *has_variadic);
+            for attr in d.std_attributes.iter().flat_map(|group| &group.items) {
+                let attributes = match (attr.namespace.as_deref(), attr.name.as_str()) {
+                    (None, "nodiscard" | "__nodiscard__") => &mut self.nodiscard_functions,
+                    (None, "deprecated" | "__deprecated__") => &mut self.deprecated_functions,
+                    _ => continue,
+                };
+                let reason = match attr.arguments.as_deref() {
+                    None => None,
+                    Some(tokens) => {
+                        let Some(reason) = Self::attribute_message(tokens) else {
+                            continue;
+                        };
+                        Some(reason)
+                    }
+                };
+                let marked = attributes.entry(name.clone()).or_default();
+                if reason.is_some() {
+                    *marked = reason;
+                }
+            }
+        }
         match &mut d.data {
             AstDeclData::Function {
                 body,
@@ -9843,6 +10732,9 @@ impl Checker {
                 if *is_static {
                     if let Some(ref name) = d.name {
                         self.note_static_function(name, *name_line, *name_col, body.is_some());
+                        if maybe_unused {
+                            self.maybe_unused_functions.insert(name.clone());
+                        }
                     }
                 }
                 if let Some(ref mut b) = body {
@@ -9857,6 +10749,12 @@ impl Checker {
                     let old_ret = std::mem::replace(
                         &mut self.current_return_type,
                         return_type.as_ref().map(|t| (**t).clone()),
+                    );
+                    let old_noreturn = std::mem::replace(
+                        &mut self.current_function_noreturn,
+                        d.name
+                            .as_ref()
+                            .is_some_and(|name| self.noreturn_functions.contains(name)),
                     );
                     self.current_method = d.name.clone();
                     // Fresh frame for this function's params, popped right
@@ -9888,6 +10786,7 @@ impl Checker {
                     self.thrown = old_thrown;
                     self.throws_ann = old_ann;
                     self.current_return_type = old_ret;
+                    self.current_function_noreturn = old_noreturn;
                     self.current_method = old;
                 }
             }
@@ -9897,6 +10796,7 @@ impl Checker {
                 init,
                 next,
                 is_const,
+                is_constexpr,
                 ..
             } => {
                 // C 6.9p2: register declares an automatic object, so it is
@@ -9915,6 +10815,9 @@ impl Checker {
                 }
                 if let Some(ty) = var_type.as_deref_mut() {
                     self.resolve_range_temporary(d.name.as_deref(), ty);
+                    if let Some(operand) = ty.typeof_expr.as_mut() {
+                        self.check_expr(operand);
+                    }
                 }
                 self.check_array_bounds(var_type.as_deref_mut());
                 let mut head_type = var_type.as_deref().cloned();
@@ -9929,10 +10832,11 @@ impl Checker {
                 // Unused family: record BEFORE the initializer is walked, so a
                 // self-reference in a nested scope sees the record exist.
                 if let Some(ref name) = d.name {
-                    if !d
-                        .attributes
-                        .iter()
-                        .any(|a| matches!(a.trim(), "unused" | "__unused__"))
+                    if !maybe_unused
+                        && !d
+                            .attributes
+                            .iter()
+                            .any(|a| matches!(a.trim(), "unused" | "__unused__"))
                     {
                         self.note_local_decl_span(name, d.line, d.col, d.end_col, *name_span);
                     }
@@ -10003,6 +10907,9 @@ impl Checker {
                         }
                     }
                     let init_ty = self.check_value_expr(i);
+                    if let Some(target) = head_type.as_ref().filter(|_| *is_constexpr) {
+                        self.check_initializer_leaves(target, i, true);
+                    }
                     // `__auto_type` (eh desugar's hoisted expression temp,
                     // `__tuzo_eh_tmp_N`): GNU semantics — infer the declared
                     // type from the initializer. An init the checker cannot
@@ -10059,6 +10966,10 @@ impl Checker {
                 // silently skipped it, leaving raw `p1 == p2` for the C compiler.
                 let mut cur = next.as_deref_mut();
                 while let Some(nd) = cur {
+                    self.check_standard_attribute_arguments(
+                        &nd.std_attributes,
+                        (nd.line, nd.col, nd.end_line, nd.end_col),
+                    );
                     let mut tail: Option<&mut AstDecl> = None;
                     if let AstDeclData::Variable {
                         name_span,
@@ -10070,10 +10981,12 @@ impl Checker {
                     {
                         self.check_array_bounds(vt.as_deref_mut());
                         if let Some(ref name) = nd.name {
-                            if !nd
-                                .attributes
-                                .iter()
-                                .any(|a| matches!(a.trim(), "unused" | "__unused__"))
+                            if !maybe_unused
+                                && !Self::has_maybe_unused(&nd.std_attributes)
+                                && !nd
+                                    .attributes
+                                    .iter()
+                                    .any(|a| matches!(a.trim(), "unused" | "__unused__"))
                             {
                                 self.note_local_decl_span(
                                     name, nd.line, nd.col, nd.end_col, *name_span,
@@ -10092,6 +11005,11 @@ impl Checker {
                         }
                         if let Some(ref mut i) = ni {
                             self.check_value_expr(i);
+                            if *is_constexpr {
+                                if let Some(target) = vt.as_deref().or(head_type.as_ref()) {
+                                    self.check_initializer_leaves(target, i, true);
+                                }
+                            }
                             if let Some(target) = vt.as_deref() {
                                 self.check_initializer_pointer_qualifiers(target, i);
                             }
@@ -10165,7 +11083,7 @@ impl Checker {
                         name: name.clone(),
                         line,
                         col,
-                        used: false,
+                        used: maybe_unused,
                     });
                 }
             }
@@ -10213,6 +11131,12 @@ impl Checker {
                     let old_ret = std::mem::replace(
                         &mut self.current_return_type,
                         return_type.as_ref().map(|t| (**t).clone()),
+                    );
+                    let old_noreturn = std::mem::replace(
+                        &mut self.current_function_noreturn,
+                        d.name
+                            .as_ref()
+                            .is_some_and(|name| self.noreturn_functions.contains(name)),
                     );
                     self.current_method = d.name.clone();
                     self.current_method_is_class = *is_class_method;
@@ -10262,6 +11186,7 @@ impl Checker {
                     self.thrown = old_thrown;
                     self.throws_ann = old_ann;
                     self.current_return_type = old_ret;
+                    self.current_function_noreturn = old_noreturn;
                     self.shadowed_locals = old_locals;
                     self.current_method = old;
                     self.current_method_is_class = old_is_class;
@@ -10480,7 +11405,7 @@ impl Checker {
                             *underlying_end_col,
                             &msg,
                         );
-                    } else if !Self::is_integral_underlying(ut) {
+                    } else if !Self::is_integral_underlying(ut, &self.typedef_alias_types) {
                         let msg = format!(
                             "non-integral type '{}' is an invalid underlying type",
                             Self::type_display(ut)
@@ -10511,9 +11436,12 @@ impl Checker {
                                     "enumeration previously declared with nonfixed underlying type",
                                 );
                             } else if let Some(prev) = self.enum_underlyings.get(tag).cloned() {
-                                if Self::underlying_display(&prev)
-                                    != Self::underlying_display(&clean)
-                                {
+                                if !Self::same_underlying_type(
+                                    &prev,
+                                    &clean,
+                                    &self.typedef_alias_types,
+                                    0,
+                                ) {
                                     let msg = format!(
                                         "enumeration redeclared with different underlying type '{}' (was '{}')",
                                         Self::underlying_display(&clean),
@@ -10537,10 +11465,17 @@ impl Checker {
                         // Enumerator values must be representable in the
                         // underlying type (6.7.3.3). Only folded values can be
                         // judged here; `sizeof`-dependent members stay opaque.
-                        if let Some(bits) = Self::underlying_bit_width(&clean) {
+                        if let Some((bits, unsigned)) =
+                            Self::underlying_integer_shape(&clean, &self.typedef_alias_types)
+                        {
                             for v in values.iter() {
                                 if let AstExprData::Int(val) = &v.data {
-                                    if !Self::enum_value_fits(*val, bits) {
+                                    let source_unsigned =
+                                        v.expr_type.as_deref().is_some_and(|ty| {
+                                            ty.is_unsigned || ty.prim == TypePrim::Unsigned
+                                        });
+                                    if !Self::enum_value_fits(*val, source_unsigned, bits, unsigned)
+                                    {
                                         let msg = format!(
                                             "enumerator value {} is not representable in the underlying type '{}'",
                                             val,
@@ -10949,6 +11884,18 @@ impl Checker {
         end_line: usize,
         end_col: usize,
     ) {
+        if !t.function_type_attributes.is_empty() {
+            let mut specifier = t;
+            while let Some(operand) = specifier.typeof_type.as_deref() {
+                specifier = operand;
+            }
+            let function_specifier = self.qualifier_conversion_type(specifier).is_function_type;
+            self.check_standard_attributes_at(
+                &t.function_type_attributes,
+                (line, col, end_line, end_col),
+                function_specifier,
+            );
+        }
         if t.is_restrict {
             if t.is_fn_ptr {
                 self.check_error_over(
@@ -11404,6 +12351,8 @@ impl Checker {
                 if let Some(alias) = &decl.name {
                     // `typedef struct Tag { … } Alias;` → the alias name must
                     // still compare as a value struct.
+                    self.typedef_alias_types
+                        .insert(alias.clone(), (**at).clone());
                     if at.is_struct {
                         if let Some(tag) = at.name.as_ref() {
                             self.struct_alias_tags.insert(alias.clone(), tag.clone());
@@ -11429,8 +12378,9 @@ impl Checker {
         for decl in &unit.decls {
             self.collect_signatures(decl);
         }
+        self.collect_typedef_tables(&unit.decls);
         // Enum member tables for switch exhaustiveness (same pass shape as
-        // the typedef maps below).
+        // the typedef maps above).
         for decl in &unit.decls {
             self.collect_enums(decl);
         }
@@ -11439,7 +12389,6 @@ impl Checker {
         // lines live in the preprocessor, not in the AST.
         // Map `typedef struct Tag { ... } Alias;` so a variable declared with
         // the alias name still compares as a value struct (see struct_alias_tags).
-        self.collect_typedef_tables(&unit.decls);
         // `_Atomic` applied-type constraints (C11 6.7.2.4 / Clang
         // BuildAtomicType): collect the alias/completeness tables first, then
         // judge every `_Atomic` site in the unit — prototypes and typedefs

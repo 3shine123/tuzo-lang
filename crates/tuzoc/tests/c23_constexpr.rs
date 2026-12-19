@@ -121,6 +121,39 @@ fn constraints_are_reported_through_analysis() {
 }
 
 #[test]
+fn constexpr_initializer_exactness_uses_target_subobject_type() {
+    for src in [
+        "constexpr float scalar = 16777217;",
+        "struct S { float values[2]; }; constexpr struct S item = {.values[1] = 16777217};",
+        "struct S { float values[2]; }; constexpr struct S item = {0, 16777217};",
+        "constexpr float first = 16777216, second = {16777217};",
+    ] {
+        let diagnostics = c23_pipeline().analyze(src, "constexpr_exactness.tuzo");
+        let errors = diagnostics
+            .iter()
+            .filter(|d| d.severity == cst::Severity::Error)
+            .collect::<Vec<_>>();
+        let col = src.find("16777217").unwrap() + 1;
+        assert_eq!(errors.len(), 1, "{src}: {diagnostics:?}");
+        assert!(errors[0].message.contains("not exactly representable"));
+        assert_eq!((errors[0].line, errors[0].col), (1, col));
+        assert_eq!(errors[0].end_col, Some(col + 8));
+    }
+    let accepted = c23_errors(
+        "constexpr float rounded = 16777217.0f; constexpr float casted = (float)16777217;",
+    );
+    assert!(accepted.is_empty(), "{accepted:?}");
+    let rewrite = c23_pipeline().transpile(
+        "constexpr float scalar = 16777217;",
+        "constexpr_rewrite.tuzo",
+    );
+    assert!(
+        rewrite.is_err(),
+        "rewrite-only transpilation must fail before emitting C: {rewrite:?}"
+    );
+}
+
+#[test]
 fn valid_declarations_produce_no_errors() {
     let errors = c23_errors(
         "\

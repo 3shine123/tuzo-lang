@@ -61,6 +61,7 @@ pub struct AstType {
     pub anon_struct_attributes: Vec<String>,
     /// C23 attribute groups at the same position.
     pub anon_struct_std_attributes: Vec<CstAttributeGroup>,
+    pub function_type_attributes: Vec<CstAttributeGroup>,
     /// Function-pointer type whose parameter list ends in `...` — see
     /// [`cst::CstType::is_variadic`]. Codegen must emit the ellipsis.
     pub is_variadic: bool,
@@ -72,6 +73,7 @@ pub struct AstType {
     pub bitint_width: Option<u32>,
     /// Original width spelling for lossless re-emission.
     pub bitint_width_text: Option<String>,
+    pub bitint_width_expr: Option<Box<AstExpr>>,
     pub typeof_type: Option<Box<AstType>>,
     pub typeof_expr: Option<Box<AstExpr>>,
     pub typeof_unqual: bool,
@@ -100,6 +102,75 @@ pub enum AutoConv {
     Ptr,
     /// A C enum — `%d`, with an `int *` cast on the scanf path.
     Enum,
+}
+
+/// A source value after evaluation in its own type, before initialization.
+#[derive(Clone, Copy)]
+pub enum ConstexprNumber {
+    Signed(i128),
+    Unsigned(u128),
+    Float(f64),
+}
+
+#[derive(Clone, Copy)]
+pub enum ConstexprNumericType {
+    Integer { bits: u32, unsigned: bool },
+    Float32,
+    Float64,
+}
+
+impl ConstexprNumber {
+    // Clang SemaInit.cpp (CheckC23ConstexprInitConversion) checks the implicit
+    // conversion; SemaOverload.cpp (getNarrowingKind) distinguishes value loss
+    // from float-to-integer conversions, which are disallowed even for 1.0.
+    pub fn exactly_representable_in(self, target: ConstexprNumericType) -> bool {
+        use ConstexprNumericType::*;
+        if let Integer { bits, .. } = target {
+            if !(1..=128).contains(&bits) {
+                return false;
+            }
+        }
+        let magnitude = match self {
+            Self::Signed(n) => n.unsigned_abs(),
+            Self::Unsigned(n) => n,
+            Self::Float(n) => {
+                return n.is_finite()
+                    && match target {
+                        Integer { .. } => false,
+                        Float32 => f64::from(n as f32) == n,
+                        Float64 => true,
+                    }
+            }
+        };
+        match target {
+            Integer { bits, unsigned } => {
+                if matches!(self, Self::Signed(n) if n < 0) {
+                    !unsigned && magnitude <= 1u128 << (bits - 1)
+                } else {
+                    let value_bits = if unsigned { bits } else { bits - 1 };
+                    bits == 128 && unsigned
+                        || u128::BITS - magnitude.leading_zeros() <= value_bits
+                }
+            }
+            Float32 | Float64 => {
+                let precision = if matches!(target, Float32) {
+                    f32::MANTISSA_DIGITS
+                } else {
+                    f64::MANTISSA_DIGITS
+                };
+                // Count significant integer bits without a lossy float round trip;
+                // also ensure the highest set bit fits the destination exponent.
+                let significant = if magnitude == 0 {
+                    0
+                } else {
+                    u128::BITS - magnitude.leading_zeros() - magnitude.trailing_zeros()
+                };
+                let highest_bit = u128::BITS - magnitude.leading_zeros();
+                let max_exponent = if matches!(target, Float32) { 128 } else { 1024 };
+                magnitude == 0 || significant <= precision && highest_bit <= max_exponent
+            }
+        }
+    }
 }
 
 impl AstType {
@@ -140,10 +211,12 @@ impl AstType {
             anon_struct_fields: Vec::new(),
             anon_struct_attributes: Vec::new(),
             anon_struct_std_attributes: Vec::new(),
+            function_type_attributes: Vec::new(),
             is_variadic: false,
             is_bitint: false,
             bitint_width: None,
             bitint_width_text: None,
+            bitint_width_expr: None,
             typeof_type: None,
             typeof_expr: None,
             typeof_unqual: false,
@@ -367,6 +440,7 @@ impl AstType {
         t.anon_struct_body = ct.anon_struct_body.clone();
         t.anon_struct_attributes = ct.anon_struct_attributes.clone();
         t.anon_struct_std_attributes = ct.anon_struct_std_attributes.clone();
+        t.function_type_attributes = ct.function_type_attributes.clone();
         if let Some(ref name) = ct.name {
             t.name = Some(name.clone());
             t.class_ref = Some(name.clone());
@@ -404,6 +478,7 @@ impl AstType {
         ct.is_variadic = self.is_variadic;
         ct.is_bitint = self.is_bitint;
         ct.attributes = self.attributes.clone();
+        ct.function_type_attributes = self.function_type_attributes.clone();
         ct.bitint_width = self.bitint_width;
         ct.bitint_width_text = self.bitint_width_text.clone();
         ct.next = self.next.as_ref().map(|next| Box::new(next.to_cst_type()));

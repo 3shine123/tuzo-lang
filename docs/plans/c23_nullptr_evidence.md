@@ -175,10 +175,7 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
   （含 `void` 目标）、不兼容的函数/Block 形参与消息发送实参、无匹配
   `_Generic`。目标拼写为无法解析的 typedef/泛型 `Param` 时不诊断，交给
   生成 C 的编译器判定。
-- **已知不建模**：`nullptr_t` 作为类型名（`(nullptr_t)nullptr`、
-  `nullptr_t x` 形参/变量）——`nullptr_t` 由 `<stddef.h>` 定义为 typedef，
-  本仓库尚未把该 typedef 接入类型系统；写了会按普通 typedef 名/未声明类型
-  处理，不会静默当成 `void *`。
+- **当前实现**：当 `<stddef.h>` 的头文件索引提供 `nullptr_t` typedef 时，TUIR 原生路径可声明与传递其对象，并将类型保留为独立 `nullptr_t`；LLVM 后端以指针宽度的空指针值表示。`const nullptr_t` 对象的 lvalue conversion 与 `_Generic` 由 LLVM-vs-Clang 差分覆盖。
 
 ## 6. 测试
 
@@ -206,10 +203,7 @@ void 表达式、到 `bool` 的转换、`_Generic` 主表达式操作数、`!`/`
 
 ## 7. 已知限制
 
-- `nullptr_t` 尚未成为可命名的类型：`nullptr_t x = nullptr;`、`(nullptr_t)0`、
-  `_Generic(v, nullptr_t: ...)` 中 `v` 为 `nullptr_t` 变量的情况不在本切片。
-  `_Generic(nullptr, nullptr_t: ...)` 按**拼写**匹配 `nullptr_t` 关联；若用户
-  自己 typedef 了同名类型，会被当作同一类型。
+- `nullptr_t` 作为 `<stddef.h>` typedef 可用于对象、参数与类型转换；依赖头文件索引提供此 typedef。`_Generic(nullptr, nullptr_t: ...)` 的控制表达式分支仍按关联类型拼写特殊处理；声明对象的普通 `_Generic` 已进入 TUIR 路径，并覆盖 `const nullptr_t` lvalue conversion。若用户自行 typedef 同名类型，将按其实际 typedef 语义处理。
 - 无法解析的目标拼写按“已知可接受”放行：`typedef void *Handle;` 的
   `Handle h = nullptr;`、泛型容器形参 `T` 不产生前端诊断。若别名实际是
   标量，错误由生成 C 的编译器报告（措辞含 `void *`），不会被静默误编译。

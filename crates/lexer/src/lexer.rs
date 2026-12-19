@@ -1,14 +1,28 @@
 use crate::token::{KeywordKind, Token, TokenKind, INT_SUFFIX_L, INT_SUFFIX_LL, INT_SUFFIX_U};
 
+// Clang SemaCodeComplete.cpp: AddTypeSpecifierResults and AddOrdinaryNameResults
+// are the contextual-candidate design reference; this remains Tuzo's lexer list.
 pub fn keyword_completions(prefix: &str, c23: bool) -> Vec<&'static str> {
     let mut words: Vec<&'static str> = KW_TABLE
         .iter()
         .map(|(word, _)| *word)
         .filter(|word| word.starts_with(prefix) && lookup_keyword(word, c23) != KeywordKind::None)
         .collect();
+    words.extend(
+        ["_Alignas", "_Static_assert"]
+            .into_iter()
+            .filter(|word| word.starts_with(prefix)),
+    );
+    if !c23 {
+        words.extend(
+            ["__auto_type", "_Noreturn"]
+                .into_iter()
+                .filter(|word| word.starts_with(prefix)),
+        );
+    }
     if c23 {
         words.extend(
-            ["alignas", "alignof", "#embed", "#elifdef", "#elifndef"]
+            ["alignas", "alignof", "#embed", "#elifdef", "#elifndef", "static_assert", "thread_local"]
                 .into_iter()
                 .filter(|word| word.starts_with(prefix)),
         );
@@ -1432,6 +1446,16 @@ impl<'a> Lexer<'a> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn completion_candidates_cover_supported_c_spellings() {
+        let words = super::keyword_completions("", true);
+        for spelling in ["_Alignas", "_Static_assert", "__auto_type", "_Noreturn", "static_assert", "thread_local"] {
+            assert!(words.contains(&spelling), "missing completion for {spelling}");
+        }
+        let c17 = super::keyword_completions("", false);
+        assert!(!c17.contains(&"static_assert"));
+        assert!(!c17.contains(&"thread_local"));
+    }
     use super::*;
 
     #[test]

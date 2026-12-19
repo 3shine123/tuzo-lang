@@ -37,6 +37,7 @@ const collections = new Map();
 const listeners = new Map();
 const providers = new Map();
 const legends = new Map();
+const executedCommands = [];
 
 const vscode = {
   DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
@@ -64,9 +65,7 @@ const vscode = {
   // The status bar API is top-level in VS Code (vscode.StatusBarAlignment),
   // which is how extension.js reads it.
   StatusBarAlignment: { Left: 1, Right: 2 },
-  // LSP CompletionItemKind: Method 2, Function 3, Field 5, Variable 6, Class 7,
-  // Interface 8, Module 9, Property 10, Enum 13, Struct 22, Text 1.
-  CompletionItemKind: { Text: 1, Method: 2, Function: 3, Field: 5, Variable: 6, Class: 7, Interface: 8, Module: 9, Property: 10, Enum: 13, Struct: 22 },
+  CompletionItemKind: { Text: 0, Method: 1, Function: 2, Constructor: 3, Field: 4, Variable: 5, Class: 6, Interface: 7, Module: 8, Property: 9, Enum: 12, Keyword: 13, Snippet: 14, Struct: 21 },
   MarkdownString: class MarkdownString {
     constructor(value) {
       this.value = value;
@@ -170,7 +169,10 @@ const vscode = {
     registerDocumentSymbolProvider: (selector, provider) => registerProvider('documentSymbol', provider),
     registerDefinitionProvider: (selector, provider) => registerProvider('definition', provider),
     registerHoverProvider: (selector, provider) => registerProvider('hover', provider),
-    registerCompletionItemProvider: (selector, provider) => registerProvider('completion', provider),
+    registerCompletionItemProvider: (selector, provider, ...triggerCharacters) => {
+      provider.triggerCharacters = triggerCharacters;
+      return registerProvider('completion', provider);
+    },
     registerSignatureHelpProvider: (selector, provider) => registerProvider('signatureHelp', provider),
     registerDocumentSemanticTokensProvider: (selector, provider, legend) => registerProvider('semanticTokens', provider, legend),
     registerDocumentLinkProvider: (selector, provider) => registerProvider('documentLink', provider),
@@ -178,6 +180,7 @@ const vscode = {
   },
   commands: {
     registerCommand: (id, _handler) => ({ id, dispose: () => {} }),
+    executeCommand: async (...args) => { executedCommands.push(args); },
   },
   window: {
     createOutputChannel: (name) => ({
@@ -287,6 +290,7 @@ function documentFor(file, text) {
     uri: { fsPath: file, toString: () => pathToFileURL(file).toString() },
     languageId: 'tuzo',
     getText: () => state.text,
+    offsetAt: (position) => positionToIndex(state.text, position),
     // Apply the editor's content changes to the buffer (in reverse, so the
     // earlier positions stay valid), as VS Code does before notifying.
     applyEdits(changes) {
@@ -431,6 +435,32 @@ async function main() {
     await waitUntil(() => (collection().get(uri) || []).length === 0, 'cleared diagnostics');
     console.log('ok  didChange → collection cleared');
 
+    const retriggerDocument = documentFor(path.join(dir, 'completion-retrigger.tuzo'), 'int main(void) { i }');
+    const retriggerPosition = positionOf(retriggerDocument.getText(), 'i', 1);
+    vscode.window.activeTextEditor = { document: retriggerDocument };
+    executedCommands.length = 0;
+    fire('change', {
+      document: retriggerDocument,
+      contentChanges: [{ range: { start: retriggerPosition, end: retriggerPosition }, rangeLength: 0, text: 'n' }],
+    });
+    assert.deepStrictEqual(executedCommands, [['editor.action.triggerSuggest', { auto: true }]]);
+    executedCommands.length = 0;
+    fire('change', {
+      document: retriggerDocument,
+      contentChanges: [{
+        range: { start: retriggerPosition, end: { line: retriggerPosition.line, character: retriggerPosition.character + 1 } },
+        rangeLength: 1,
+        text: '',
+      }],
+    });
+    assert.deepStrictEqual(executedCommands, [], 'deletion must not trigger suggestions');
+    fire('change', {
+      document: retriggerDocument,
+      contentChanges: [{ range: { start: retriggerPosition, end: retriggerPosition }, rangeLength: 0, text: 'n' }],
+    });
+    assert.deepStrictEqual(executedCommands, [['editor.action.triggerSuggest', { auto: true }]], 'retyping must trigger suggestions again');
+    vscode.window.activeTextEditor = null;
+
     // didClose → entry dropped from the collection.
     fire('close', documentFor(file, fixed));
     await waitUntil(() => !collection().has(uri), 'the closed document to be dropped');
@@ -548,9 +578,10 @@ async function main() {
     assert.strictEqual(noHover, undefined);
     console.log('ok  hover provider → markdown, and nothing for a non-symbol');
 
-    // Completion carries the completion kind (Class = 7) and the detail line.
+    // Completion carries the VS Code completion kind and the detail line.
     const completionProvider = providers.get('completion');
     assert.ok(completionProvider, 'expected a completion provider');
+    assert.deepStrictEqual(completionProvider.triggerCharacters, [':', '(', ',', '-', '[']);
     const prefixPosition = positionOf(program, 'NPString s');
     prefixPosition.character += 3; // `NPS` typed
     const completions = await completionProvider.provideCompletionItems(programDocument, prefixPosition);
@@ -569,7 +600,7 @@ async function main() {
     assert.strictEqual(npstring.range.end.character, prefixPosition.character);
     console.log(`ok  completion provider → ${completions.length} item(s), kinds and details converted`);
 
-    for (const [typed, candidate] of [['con', 'const'], ['stat', 'static'], ['constexpr', 'constexpr']]) {
+    for (const [typed, candidate] of [['i', 'int'], ['in', 'int'], ['c', 'char'], ['ch', 'char'], ['cha', 'char'], ['con', 'const'], ['stat', 'static'], ['constexpr', 'constexpr']]) {
       const source = `int main(void) { ${typed} }`;
       const keywordFile = path.join(dir, `completion-${typed}.tuzo`);
       const document = documentFor(keywordFile, source);
@@ -578,7 +609,9 @@ async function main() {
         document,
         positionOf(source, typed, typed.length),
       );
-      assert.ok(items.some((item) => item.label === candidate), `${typed}: ${items.map((item) => item.label).slice(-40)}`);
+      const keyword = items.find((item) => item.label === candidate);
+      assert.ok(keyword, `${typed}: ${items.map((item) => item.label).slice(-40)}`);
+      assert.strictEqual(keyword.kind, vscode.CompletionItemKind.Keyword);
     }
     const directive = '#incl';
     const directiveFile = path.join(dir, 'completion-directive.tuzo');
@@ -594,6 +627,19 @@ async function main() {
     assert.strictEqual(include.range.end.character, directive.length);
     console.log('ok  completion provider → C/Tuzo keywords and preprocessor directives');
 
+    const attributeSource = '[[no]] int f(void);\nstruct [[gnu::pa]] S;';
+    const attributeDocument = documentFor(path.join(dir, 'completion-attributes.tuzo'), attributeSource);
+    fire('open', attributeDocument);
+    for (const [needle, name] of [['[[no', 'nodiscard'], ['gnu::pa', 'packed']]) {
+      const cursor = positionOf(attributeSource, needle, needle.length);
+      const items = await completionProvider.provideCompletionItems(attributeDocument, cursor);
+      const item = items.find((item) => item.label === name);
+      assert.ok(item, `${needle}: ${items.map((item) => item.label)}`);
+      assert.strictEqual(item.range.start.character, cursor.character - 2);
+      assert.strictEqual(item.range.end.character, cursor.character);
+    }
+    console.log('ok  completion provider → attribute names without replacing brackets or scope');
+
     // Member completion: inside a send, the local's class answers, so `[s UTF8S`
     // offers only NPString's own member.
     const members = await completionProvider.provideCompletionItems(
@@ -603,6 +649,23 @@ async function main() {
     assert.deepStrictEqual(members.map((item) => item.label), ['UTF8String']);
     assert.strictEqual(members[0].kind, vscode.CompletionItemKind.Method);
     console.log('ok  completion provider → receiver members inside a send');
+
+    const typingFile = path.join(dir, 'completion-typing.tuzo');
+    const typingSource = 'int calculateTotal(void) { return 1; }\nint main(void) { return 0; }';
+    const typingUri = documentFor(typingFile, typingSource).uri.toString();
+    fire('open', documentFor(typingFile, typingSource));
+    await waitUntil(() => collection().has(typingUri), 'completion document to be indexed');
+    const partialSource = typingSource.replace('return 0;', 'calcu');
+    const partialDocument = documentFor(typingFile, partialSource);
+    fire('change', { document: partialDocument });
+    const calcu = positionOf(partialSource, ' calcu }', 6);
+    const functions = await completionProvider.provideCompletionItems(partialDocument, calcu);
+    const calculate = functions.find((item) => item.label === 'calculateTotal');
+    assert.ok(calculate, `calcu: ${functions.map((item) => item.label)}`);
+    assert.strictEqual(calculate.kind, vscode.CompletionItemKind.Function);
+    assert.deepStrictEqual(calculate.range.start, { line: calcu.line, character: calcu.character - 5 });
+    assert.deepStrictEqual(calculate.range.end, { line: calcu.line, character: calcu.character });
+    console.log('ok  completion provider → function prefix in an incomplete statement');
 
     // Signature help: the parameter the cursor is filling in comes from the
     // server's argument ranges, and the label is shown as-is.

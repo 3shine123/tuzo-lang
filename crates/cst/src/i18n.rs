@@ -395,6 +395,9 @@ messages! {
     EXPECTED_ATTRIBUTE_OPEN => expected_attribute_open() = [
         "expected '[[' to begin an attribute specifier", "属性说明符应以 '[[' 开头"
     ];
+    UNFINISHED_EMPTY_BRACKET_LIST => unfinished_empty_bracket_list() = [
+        "incomplete '[[]]': add a statement or ';' after the attribute list, or fill in the message receiver and selector", "'[[]]' 尚未写完：请在属性列表后补上语句或 ';'，或者填写消息接收者和选择子"
+    ];
     EXPECTED_ATTRIBUTE_NAME => expected_attribute_name() = [
         "expected an attribute name", "此处需要属性名"
     ];

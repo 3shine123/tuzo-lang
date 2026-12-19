@@ -6406,8 +6406,15 @@ impl<'a> Parser<'a> {
         // statement/label. A declaration (`[[deprecated]] int x;`) keeps its
         // attributes on the declaration node itself.
         if self.at_c23_attribute_specifier() {
+            let opener = self.current.clone();
             let attributes = self.parse_c23_attribute_specifiers();
-            if self.match_token(TokenKind::Semicolon) {
+            let unfinished_empty_list = attributes.len() == 1
+                && attributes[0].items.is_empty()
+                && matches!(self.current.kind, TokenKind::RBrace | TokenKind::Eof);
+            if unfinished_empty_list {
+                self.error_at(&opener, i18n::unfinished_empty_bracket_list());
+            }
+            if unfinished_empty_list || self.match_token(TokenKind::Semicolon) {
                 return Some(CstStmt {
                     kind: CstStmtKind::Attributed,
                     line: stmt_line,
@@ -8533,8 +8540,12 @@ impl<'a> Parser<'a> {
         let Some(rest) = rest.strip_prefix('[') else {
             return false;
         };
-        let Some(after_name) = Self::skip_attribute_name(rest.trim_start()) else {
-            return false;
+        let rest = rest.trim_start();
+        let Some(after_name) = Self::skip_attribute_name(rest) else {
+            // Clang ParseTentative.cpp: isCXX11AttributeSpecifier accepts both closing tokens even with no name.
+            let mut lookahead = Lexer::new(rest);
+            return lookahead.next_token().kind == TokenKind::RBracket
+                && lookahead.next_token().kind == TokenKind::RBracket;
         };
         let after_name = after_name.trim_start();
         let after_name = match after_name.strip_prefix("::") {
@@ -8643,7 +8654,7 @@ impl<'a> Parser<'a> {
             self.previous.end_line,
             self.previous.end_col,
         );
-        Some(CstAttributeGroup { items, span })
+        Some(CstAttributeGroup { items, span, function_suffix: false })
     }
 
     /// `( balanced-token-seq_opt )`: the parentheses are implied by the
@@ -9067,6 +9078,7 @@ impl<'a> Parser<'a> {
                 // We need to make the parser think we haven't consumed struct Foo yet
                 // By reconstructing the type from what we've consumed
                 let struct_type = CstType {
+                    function_type_attributes: Vec::new(),
                     prim: TypePrim::Named,
                     resolve_object_reference: false,
                     is_pointer: false,

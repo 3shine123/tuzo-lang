@@ -19483,16 +19483,25 @@ static LocalNull pass(Alias value) { ++calls; return value; }
 int main(void) {
     Alias value = stored;
     value = pass((Alias)(2 - 2));
+    Qualified qualified = nullptr;
     int *pointer = value;
     _Bool truth = (_Bool)pass(value);
     int kind = _Generic(pass(value), LocalNull: 1, void *: 2, default: 3);
     int global_kind = _Generic(stored, Qualified: 6, Alias: 4, default: 5);
+    int qualified_kind = _Generic(qualified, Alias: 7, default: 8);
     int *cast = (int *)(Alias)value;
-    printf("%d %d %d %d %d %zu %zu\n", cast == nullptr, kind, global_kind,
-           truth, calls, sizeof(Alias), _Alignof(Alias));
-    return pointer != nullptr || kind != 1 || global_kind != 4 || truth || calls != 2;
+    printf("%d %d %d %d %d %d %zu %zu\n", cast == nullptr, kind, global_kind,
+           qualified_kind, truth, calls, sizeof(Alias), _Alignof(Alias));
+    return pointer != nullptr || kind != 1 || global_kind != 4 ||
+           qualified_kind != 7 || truth || calls != 2;
 }
 "#,
+    )
+    .unwrap();
+    let bool_enum = dir.join("bool_enum.tuzo");
+    fs::write(
+        &bool_enum,
+        "enum E : _Bool { A = 0, B = 1 }; int main(void) { return sizeof(enum E) != 1 || _Generic(B, _Bool: 0, default: 1); }\n",
     )
     .unwrap();
     let ordinary_typedef = dir.join("ordinary_typedef.tuzo");
@@ -19511,6 +19520,7 @@ int main(void) {
     for (dialect, source) in [
         ("-std=c23", effects),
         ("-std=c23", stored_nullptr),
+        ("-std=c23", bool_enum),
         ("-std=c17", ordinary_typedef.clone()),
         ("-std=c23", ordinary_typedef),
         ("-std=c23", root.join("55_c23_bitint/bitint.tuzo")),

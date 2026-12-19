@@ -2,7 +2,7 @@
 
 <!-- status: core design decisions frozen; schema and complete semantic model remain open -->
 
-> 本文件记录已冻结的核心设计决议、已实现的实验切片以及仍在设计中的完整 schema。实验文本 reader 支持 `tuir 0.1` 至 `0.35`，printer 按 module 用到的能力选择版本。各切片的冻结契约见 §8，稳定交换格式仍待设计。
+> 本文件记录已冻结的核心设计决议、已实现的实验切片以及仍在设计中的完整 schema。实验文本 reader 支持 `tuir 0.1` 至 `0.38`，printer 按 module 用到的能力选择版本。`0.37` 引入 `i128 <无符号十进制位模式>` 全局初始化项，适用于 65 至 128 位 `_BitInt`，位模式不得超出目标宽度。`0.38` 允许 `int.const` 使用超过 `i128::MAX` 的无符号十进制值，仍须符合目标整数的位宽和符号性。各切片的冻结契约见 §8，稳定交换格式仍待设计。
 >
 > TUIR（Tuzo IR）是 Tuzo 前端语义与后端之间的 typed、可验证边界，不是 LLVM IR 包装，也不是生成 C 的字符串容器。它必须保留 Tuzo/Objective-C 风格语言的静态派发、类/协议元数据、Block 闭包、ARC 和异常语义，直到各语义被显式 lowering。
 
@@ -1490,7 +1490,7 @@ LP64 Darwin 的冻结映射：
   | statement expression `({ ... })` | LLVM 支持声明与表达式语句 | 使用最终表达式的值，保留块作用域；控制流以及 C 适配器仍拒绝 |
   | 函数定义上的 GNU `constructor` | hosted LLVM 支持默认优先级 | `tuir 0.30` 用 `constructor @fN` 记录启动函数，LLVM 通过 `llvm.global_ctors` 注册。优先级参数、声明传播及 `destructor` 仍拒绝 |
   | 内联汇编（`asm`/`__asm__`，含 `asm goto` 与扩展约束） | 拒绝 | 消息以 `asm` 开头，取代现有泛化“语句越界” |
-  | `__builtin_*` | 白名单外拒绝 | 白名单：`__builtin_va_start/va_arg/va_copy/va_end`（C4c）、`__builtin_offsetof`（常量折叠）、`__builtin_unreachable()`（未被同名对象遮蔽的零参数独立语句仅在 TUIR 文本导出和 LLVM 路径支持；保留调用位置，终止当前基本块并由 LLVM 发射 `unreachable`，不插入 trap；在非 VLA `sizeof` 的未求值操作数中仅检查调用，不终止基本块）；直接调用 `__builtin_expect` 求值两个实参并按 `long` 转换，返回第一个转换值；用作 `sizeof` 操作数子表达式时，按整个操作数的静态结果类型计算大小（直接调用为 `long`，显式转换和逗号表达式遵循其 C 类型规则），检查其中的调用与转换诊断但不求值；预测提示暂不进入 IR；其余按 `__builtin_<name>` 拒绝 |
+  | `__builtin_*` | 白名单外拒绝 | 白名单：`__builtin_va_start/va_arg/va_copy/va_end`（C4c）、`__builtin_offsetof`（常量折叠）、`__builtin_unreachable()`（未被同名对象遮蔽的零参数独立语句仅在 TUIR 文本导出和 LLVM 路径支持；保留调用位置，终止当前基本块并由 LLVM 发射 `unreachable`，不插入 trap；在非 VLA `sizeof` 的未求值操作数中仅检查调用，不终止基本块）；直接调用 `__builtin_expect` 求值两个实参并按 `long` 转换，返回第一个转换值；用作 `sizeof` 操作数子表达式时，按整个操作数的静态结果类型计算大小（直接调用为 `long`，显式转换和逗号表达式遵循其 C 类型规则），检查其中的调用与转换诊断但不求值；预测提示暂不进入 IR；LLVM 路径的 `__builtin_clzll` 将单个实参转换为 `unsigned long long` 并返回 `int`，由 `tuir 0.36` 的 `clz64` 降低为 `llvm.ctlz.i64`。TUIR 指令在零输入时返回 64，源语言常量求值拒绝零，枚举初始化沿用 LLVM 路径的 C23 常量求值；其余按 `__builtin_<name>` 拒绝 |
   | `CFSTR` / `__builtin___CFStringMakeConstantString` | C5d 接受单个普通字符串字面量 | 非字面量提示使用 `CFStringCreateWithCString` |
   | VLA / 非字面数组长度 | 部分 | LLVM 支持多维自动 VLA，其他变长类型的范围见 C3b |
   | 变量级 `aligned(N)`/`_Alignas`、`section`、`weak`、`alias`、`ifunc`、`constructor`/`destructor`、`tls_model` | 发射该定义时拒绝 | 会改变布局或链接语义；仅被引用的外部声明旁路忽略 |

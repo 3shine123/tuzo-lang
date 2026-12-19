@@ -87,6 +87,13 @@ fn c17_dialect_does_not_accept_bitint_types() {
 }
 
 #[test]
+fn integer_conversions_between_bitint_types_are_accepted() {
+    let src = "int main(void) { _BitInt(9) s = 200; unsigned _BitInt(8) u = s; _BitInt(17) t; t = u; return (int)t; }";
+    let errors = c23_errors(src);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
 fn constraints_are_reported_through_analysis() {
     let signed_one_bit = c23_errors("_BitInt(1) a;");
     assert!(

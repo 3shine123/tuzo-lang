@@ -122,7 +122,7 @@
 本切片的 layout 模型只覆盖 N ≤ 128；更大的宽度在 checker 阶段报
 unsupported-target/unsupported-feature 诊断，而不是猜测布局。
 
-### 3.4 转换等级（记录，不在本切片实现）
+### 3.4 转换等级
 
 `_Generic` 探针结果（clang 21，arm64）：
 
@@ -135,8 +135,8 @@ unsupported-target/unsupported-feature 诊断，而不是猜测布局。
 | `unsigned _BitInt(8) + _BitInt(8)` | `unsigned _BitInt(8)` |
 | `_BitInt(33) + long long` | `long long` |
 
-这些结果与 6.3.1.1 的等级规则一致。整数提升、usual arithmetic conversions 和
-溢出语义属于后续切片，本切片只保证类型身份（signedness + N）可区分。
+这些结果与 6.3.1.1 的等级规则一致。TUIR 的 usual arithmetic conversions 与 `_Generic`
+unevaluated result type 按这些案例选择相同的 C 类型；运行时溢出诊断仍不在本切片范围。
 
 ## 4. 本切片实现边界
 
@@ -146,10 +146,10 @@ unsupported-target/unsupported-feature 诊断，而不是猜测布局。
 | parsed | `_BitInt(N)` / `signed _BitInt(N)` / `unsigned _BitInt(N)`；N 用现有常量折叠器求值 |
 | represented | `CstType`/`AstType` 携带 `is_bitint` + `bitint_width`（可选）+ 原文拼写 |
 | checked | 常量性、N≥1/2、N≤BITINT_MAXWIDTH（按 target）、与 `int`/`long` 等混用报错 |
-| lowered | 无（不进入 TUIR；`tuir=无`） |
+| lowered | TUIR 支持 `_BitInt` 标量算术、比较与 usual arithmetic conversions；类型由位宽和符号性标识 |
 | emitted | passthrough：生成 C 直接写 `_BitInt(N)` / `unsigned _BitInt(N)`；记录在能力矩阵 |
 | ABI | layout 模型覆盖 N ≤ 128（arm64 与 x86_64 一致区段）；更大宽度显式拒绝 |
-| 算术/转换 | 未实现；不做 rank/提升/溢出诊断 |
+| 算术/转换 | TUIR 支持标量 usual arithmetic conversions；运行时有符号溢出诊断仍未实现 |
 
 Codegen 策略说明：`_BitInt` 没有 C99 等价降级，按契约 §3.4 不得伪造等价类型；
 本切片把它作为**显式标记的 passthrough** 发射给 clang（clang 21 在默认
