@@ -68,9 +68,9 @@ extern @g13 %t20 "TUZO_CLASS_$_NPObject" origin "tests/golden/65_llvm_methods/me
 global @g14 external %t24 "TUZO_VTABLE_$_ChildCounter" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f7, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f8, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f9, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f10, zero, zero, address @f11, address @f12, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f13, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f14, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f1 } origin "tests/golden/65_llvm_methods/methods.tuzo":19:1
 data @g15 bytes [67, 104, 105, 108, 100, 67, 111, 117, 110, 116, 101, 114, 0] origin "tests/golden/65_llvm_methods/methods.tuzo":19:1
 
-declare @f0 "T_Counter$IM_advanceBy$A_1" (%t27, %t22, %t8) -> %t8
+declare @f0 "CL_Counter$IM_advanceBy$A_1" (%t27, %t22, %t8) -> %t8
 
-declare @f1 "T_Counter$IM_readValue$A_0" (%t27, %t22) -> %t8
+declare @f1 "CL_Counter$IM_readValue$A_0" (%t27, %t22) -> %t8
 
 declare @f2 "main" () -> %t8
 
@@ -78,27 +78,27 @@ declare @f3 "tuzo_np_bigint_compare" (%t29, %t29) -> %t8 external "c" "tuzo_np_b
 
 declare @f4 "tuzo_np_bigint_multiply_small" (%t29, %t9) -> %t29 external "c" "tuzo_np_bigint_multiply_small" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPBigInteger.htu":26:1
 
-declare @f5 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t34 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+declare @f5 "CL_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t34 external "method" "CL_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
 
 declare @f6 "printf" (%t21, ...) -> %t8 external "c" "printf" "c"
 
-declare @f7 "T_NPObject$IM_dealloc$A_0" (%t34, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+declare @f7 "CL_NPObject$IM_dealloc$A_0" (%t34, %t22) -> %t0 external "method" "CL_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
 
-declare @f8 "T_tuzo_root$IM_description$A_0" (%t47, %t22) -> %t34 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+declare @f8 "CL_tuzo_root$IM_description$A_0" (%t47, %t22) -> %t34 external "method" "CL_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
 
-declare @f9 "T_NPObject$IM_init$A_0" (%t34, %t22) -> %t34 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+declare @f9 "CL_NPObject$IM_init$A_0" (%t34, %t22) -> %t34 external "method" "CL_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
 
-declare @f10 "T_tuzo_root$IM_isEqual$A_1" (%t47, %t22, %t34) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+declare @f10 "CL_tuzo_root$IM_isEqual$A_1" (%t47, %t22, %t34) -> %t2 external "method" "CL_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
 
-declare @f11 "T_tuzo_root$IM_isKindOfClass$A_1" (%t47, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+declare @f11 "CL_tuzo_root$IM_isKindOfClass$A_1" (%t47, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
 
-declare @f12 "T_tuzo_root$IM_isKindOf$A_1" (%t47, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+declare @f12 "CL_tuzo_root$IM_isKindOf$A_1" (%t47, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
 
-declare @f13 "T_NPObject$IM_release$A_0" (%t34, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+declare @f13 "CL_NPObject$IM_release$A_0" (%t34, %t22) -> %t0 external "method" "CL_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
 
-declare @f14 "T_NPObject$IM_retain$A_0" (%t34, %t22) -> %t34 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+declare @f14 "CL_NPObject$IM_retain$A_0" (%t34, %t22) -> %t34 external "method" "CL_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
 
-function @f0 "T_Counter$IM_advanceBy$A_1" internal (%v0: %t27, %v1: %t22, %v2: %t8) -> %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":12:1 {
+function @f0 "CL_Counter$IM_advanceBy$A_1" internal (%v0: %t27, %v1: %t22, %v2: %t8) -> %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":12:1 {
   block ^b0 origin "tests/golden/65_llvm_methods/methods.tuzo":12:37 {
     %v3 = field.address %v0, 2 origin "tests/golden/65_llvm_methods/methods.tuzo":13:5
     %v4 = load %v3 origin "tests/golden/65_llvm_methods/methods.tuzo":13:5
@@ -110,7 +110,7 @@ function @f0 "T_Counter$IM_advanceBy$A_1" internal (%v0: %t27, %v1: %t22, %v2: %
   }
 }
 
-function @f1 "T_Counter$IM_readValue$A_0" internal (%v8: %t27, %v9: %t22) -> %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":16:1 {
+function @f1 "CL_Counter$IM_readValue$A_0" internal (%v8: %t27, %v9: %t22) -> %t8 origin "tests/golden/65_llvm_methods/methods.tuzo":16:1 {
   block ^b0 origin "tests/golden/65_llvm_methods/methods.tuzo":16:18 {
     %v10 = field.address %v8, 2 origin "tests/golden/65_llvm_methods/methods.tuzo":16:27
     %v11 = load %v10 origin "tests/golden/65_llvm_methods/methods.tuzo":16:27

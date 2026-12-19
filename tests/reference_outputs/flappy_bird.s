@@ -1,9 +1,9 @@
 	.build_version macos, 27, 2
 	.section	__TEXT,__text,regular,pure_instructions
-	.globl	_T_Bird$IM_init$A_0             ; -- Begin function T_Bird$IM_init$A_0
-	.weak_definition	_T_Bird$IM_init$A_0
+	.globl	_CL_Bird$IM_init$A_0             ; -- Begin function CL_Bird$IM_init$A_0
+	.weak_definition	_CL_Bird$IM_init$A_0
 	.p2align	2
-_T_Bird$IM_init$A_0:                    ; @"T_Bird$IM_init$A_0"
+_CL_Bird$IM_init$A_0:                    ; @"CL_Bird$IM_init$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #64
@@ -26,7 +26,7 @@ _T_Bird$IM_init$A_0:                    ; @"T_Bird$IM_init$A_0"
 	str	w8, [sp, #16]
 	ldr	x1, [sp, #8]
 	ldr	x2, [sp, #16]
-	bl	_T_NPObject$IM_init$A_0
+	bl	_CL_NPObject$IM_init$A_0
 	str	x0, [sp, #40]
 	ldr	x8, [sp, #40]
 	subs	x8, x8, #0
@@ -50,10 +50,10 @@ LBB0_3:                                 ; %bb3
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Bird$IM_y$A_0                ; -- Begin function T_Bird$IM_y$A_0
-	.weak_definition	_T_Bird$IM_y$A_0
+	.globl	_CL_Bird$IM_y$A_0                ; -- Begin function CL_Bird$IM_y$A_0
+	.weak_definition	_CL_Bird$IM_y$A_0
 	.p2align	2
-_T_Bird$IM_y$A_0:                       ; @"T_Bird$IM_y$A_0"
+_CL_Bird$IM_y$A_0:                       ; @"CL_Bird$IM_y$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -67,10 +67,10 @@ _T_Bird$IM_y$A_0:                       ; @"T_Bird$IM_y$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Bird$IM_flap$A_0             ; -- Begin function T_Bird$IM_flap$A_0
-	.weak_definition	_T_Bird$IM_flap$A_0
+	.globl	_CL_Bird$IM_flap$A_0             ; -- Begin function CL_Bird$IM_flap$A_0
+	.weak_definition	_CL_Bird$IM_flap$A_0
 	.p2align	2
-_T_Bird$IM_flap$A_0:                    ; @"T_Bird$IM_flap$A_0"
+_CL_Bird$IM_flap$A_0:                    ; @"CL_Bird$IM_flap$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -99,10 +99,10 @@ LBB2_3:                                 ; %bb3
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Bird$IM_fall$A_0             ; -- Begin function T_Bird$IM_fall$A_0
-	.weak_definition	_T_Bird$IM_fall$A_0
+	.globl	_CL_Bird$IM_fall$A_0             ; -- Begin function CL_Bird$IM_fall$A_0
+	.weak_definition	_CL_Bird$IM_fall$A_0
 	.p2align	2
-_T_Bird$IM_fall$A_0:                    ; @"T_Bird$IM_fall$A_0"
+_CL_Bird$IM_fall$A_0:                    ; @"CL_Bird$IM_fall$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -118,10 +118,10 @@ _T_Bird$IM_fall$A_0:                    ; @"T_Bird$IM_fall$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Pipe$IM_init$A_0             ; -- Begin function T_Pipe$IM_init$A_0
-	.weak_definition	_T_Pipe$IM_init$A_0
+	.globl	_CL_Pipe$IM_init$A_0             ; -- Begin function CL_Pipe$IM_init$A_0
+	.weak_definition	_CL_Pipe$IM_init$A_0
 	.p2align	2
-_T_Pipe$IM_init$A_0:                    ; @"T_Pipe$IM_init$A_0"
+_CL_Pipe$IM_init$A_0:                    ; @"CL_Pipe$IM_init$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #64
@@ -144,7 +144,7 @@ _T_Pipe$IM_init$A_0:                    ; @"T_Pipe$IM_init$A_0"
 	str	w8, [sp, #16]
 	ldr	x1, [sp, #8]
 	ldr	x2, [sp, #16]
-	bl	_T_NPObject$IM_init$A_0
+	bl	_CL_NPObject$IM_init$A_0
 	str	x0, [sp, #40]
 	ldr	x8, [sp, #40]
 	subs	x8, x8, #0
@@ -172,10 +172,10 @@ LBB4_3:                                 ; %bb3
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Pipe$IM_x$A_0                ; -- Begin function T_Pipe$IM_x$A_0
-	.weak_definition	_T_Pipe$IM_x$A_0
+	.globl	_CL_Pipe$IM_x$A_0                ; -- Begin function CL_Pipe$IM_x$A_0
+	.weak_definition	_CL_Pipe$IM_x$A_0
 	.p2align	2
-_T_Pipe$IM_x$A_0:                       ; @"T_Pipe$IM_x$A_0"
+_CL_Pipe$IM_x$A_0:                       ; @"CL_Pipe$IM_x$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -189,10 +189,10 @@ _T_Pipe$IM_x$A_0:                       ; @"T_Pipe$IM_x$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Pipe$IM_gapY$A_0             ; -- Begin function T_Pipe$IM_gapY$A_0
-	.weak_definition	_T_Pipe$IM_gapY$A_0
+	.globl	_CL_Pipe$IM_gapY$A_0             ; -- Begin function CL_Pipe$IM_gapY$A_0
+	.weak_definition	_CL_Pipe$IM_gapY$A_0
 	.p2align	2
-_T_Pipe$IM_gapY$A_0:                    ; @"T_Pipe$IM_gapY$A_0"
+_CL_Pipe$IM_gapY$A_0:                    ; @"CL_Pipe$IM_gapY$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -206,10 +206,10 @@ _T_Pipe$IM_gapY$A_0:                    ; @"T_Pipe$IM_gapY$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Pipe$IM_gapHeight$A_0        ; -- Begin function T_Pipe$IM_gapHeight$A_0
-	.weak_definition	_T_Pipe$IM_gapHeight$A_0
+	.globl	_CL_Pipe$IM_gapHeight$A_0        ; -- Begin function CL_Pipe$IM_gapHeight$A_0
+	.weak_definition	_CL_Pipe$IM_gapHeight$A_0
 	.p2align	2
-_T_Pipe$IM_gapHeight$A_0:               ; @"T_Pipe$IM_gapHeight$A_0"
+_CL_Pipe$IM_gapHeight$A_0:               ; @"CL_Pipe$IM_gapHeight$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -223,10 +223,10 @@ _T_Pipe$IM_gapHeight$A_0:               ; @"T_Pipe$IM_gapHeight$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Pipe$IM_moveLeft$A_0         ; -- Begin function T_Pipe$IM_moveLeft$A_0
-	.weak_definition	_T_Pipe$IM_moveLeft$A_0
+	.globl	_CL_Pipe$IM_moveLeft$A_0         ; -- Begin function CL_Pipe$IM_moveLeft$A_0
+	.weak_definition	_CL_Pipe$IM_moveLeft$A_0
 	.p2align	2
-_T_Pipe$IM_moveLeft$A_0:                ; @"T_Pipe$IM_moveLeft$A_0"
+_CL_Pipe$IM_moveLeft$A_0:                ; @"CL_Pipe$IM_moveLeft$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -242,10 +242,10 @@ _T_Pipe$IM_moveLeft$A_0:                ; @"T_Pipe$IM_moveLeft$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_Pipe$IM_resetWithWidth$A_2$A_height ; -- Begin function T_Pipe$IM_resetWithWidth$A_2$A_height
-	.weak_definition	_T_Pipe$IM_resetWithWidth$A_2$A_height
+	.globl	_CL_Pipe$IM_resetWithWidth$A_2$A_height ; -- Begin function CL_Pipe$IM_resetWithWidth$A_2$A_height
+	.weak_definition	_CL_Pipe$IM_resetWithWidth$A_2$A_height
 	.p2align	2
-_T_Pipe$IM_resetWithWidth$A_2$A_height: ; @"T_Pipe$IM_resetWithWidth$A_2$A_height"
+_CL_Pipe$IM_resetWithWidth$A_2$A_height: ; @"CL_Pipe$IM_resetWithWidth$A_2$A_height"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #64
@@ -279,10 +279,10 @@ _T_Pipe$IM_resetWithWidth$A_2$A_height: ; @"T_Pipe$IM_resetWithWidth$A_2$A_heigh
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_FlappyEngine$IM_initWithWidth$A_2$A_height ; -- Begin function T_FlappyEngine$IM_initWithWidth$A_2$A_height
-	.weak_definition	_T_FlappyEngine$IM_initWithWidth$A_2$A_height
+	.globl	_CL_FlappyEngine$IM_initWithWidth$A_2$A_height ; -- Begin function CL_FlappyEngine$IM_initWithWidth$A_2$A_height
+	.weak_definition	_CL_FlappyEngine$IM_initWithWidth$A_2$A_height
 	.p2align	2
-_T_FlappyEngine$IM_initWithWidth$A_2$A_height: ; @"T_FlappyEngine$IM_initWithWidth$A_2$A_height"
+_CL_FlappyEngine$IM_initWithWidth$A_2$A_height: ; @"CL_FlappyEngine$IM_initWithWidth$A_2$A_height"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #240
@@ -307,7 +307,7 @@ _T_FlappyEngine$IM_initWithWidth$A_2$A_height: ; @"T_FlappyEngine$IM_initWithWid
 	str	w8, [sp, #176]
 	ldr	x1, [sp, #168]
 	ldr	x2, [sp, #176]
-	bl	_T_NPObject$IM_init$A_0
+	bl	_CL_NPObject$IM_init$A_0
 	str	x0, [sp, #216]
 	ldr	x8, [sp, #216]
 	subs	x8, x8, #0
@@ -349,7 +349,7 @@ LBB10_1:                                ; %bb1
 	ldr	x2, [sp, #160]
 	adrp	x0, _TUZO_CLASS_$_Bird@PAGE
 	add	x0, x0, _TUZO_CLASS_$_Bird@PAGEOFF
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	ldr	x1, [sp, #56]                   ; 8-byte Reload
 	str	x0, [sp, #64]                   ; 8-byte Spill
 	str	x1, [sp, #72]                   ; 8-byte Spill
@@ -403,7 +403,7 @@ LBB10_5:                                ; %bb5
 	ldr	x2, [sp, #128]
 	adrp	x0, _TUZO_CLASS_$_Pipe@PAGE
 	add	x0, x0, _TUZO_CLASS_$_Pipe@PAGEOFF
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	ldr	x1, [sp, #24]                   ; 8-byte Reload
 	str	x0, [sp, #32]                   ; 8-byte Spill
 	str	x1, [sp, #40]                   ; 8-byte Spill
@@ -476,10 +476,10 @@ LBB10_12:                               ; %bb12
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_FlappyEngine$IM_gameOver$A_0 ; -- Begin function T_FlappyEngine$IM_gameOver$A_0
-	.weak_definition	_T_FlappyEngine$IM_gameOver$A_0
+	.globl	_CL_FlappyEngine$IM_gameOver$A_0 ; -- Begin function CL_FlappyEngine$IM_gameOver$A_0
+	.weak_definition	_CL_FlappyEngine$IM_gameOver$A_0
 	.p2align	2
-_T_FlappyEngine$IM_gameOver$A_0:        ; @"T_FlappyEngine$IM_gameOver$A_0"
+_CL_FlappyEngine$IM_gameOver$A_0:        ; @"CL_FlappyEngine$IM_gameOver$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -494,10 +494,10 @@ _T_FlappyEngine$IM_gameOver$A_0:        ; @"T_FlappyEngine$IM_gameOver$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_FlappyEngine$IM_processInfut$A_1 ; -- Begin function T_FlappyEngine$IM_processInfut$A_1
-	.weak_definition	_T_FlappyEngine$IM_processInfut$A_1
+	.globl	_CL_FlappyEngine$IM_processInfut$A_1 ; -- Begin function CL_FlappyEngine$IM_processInfut$A_1
+	.weak_definition	_CL_FlappyEngine$IM_processInfut$A_1
 	.p2align	2
-_T_FlappyEngine$IM_processInfut$A_1:    ; @"T_FlappyEngine$IM_processInfut$A_1"
+_CL_FlappyEngine$IM_processInfut$A_1:    ; @"CL_FlappyEngine$IM_processInfut$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #80
@@ -611,10 +611,10 @@ LBB12_15:                               ; %bb15
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_FlappyEngine$IM_update$A_0   ; -- Begin function T_FlappyEngine$IM_update$A_0
-	.weak_definition	_T_FlappyEngine$IM_update$A_0
+	.globl	_CL_FlappyEngine$IM_update$A_0   ; -- Begin function CL_FlappyEngine$IM_update$A_0
+	.weak_definition	_CL_FlappyEngine$IM_update$A_0
 	.p2align	2
-_T_FlappyEngine$IM_update$A_0:          ; @"T_FlappyEngine$IM_update$A_0"
+_CL_FlappyEngine$IM_update$A_0:          ; @"CL_FlappyEngine$IM_update$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #368
@@ -1017,10 +1017,10 @@ LBB13_44:                               ; %bb44
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_FlappyEngine$IM_renderWithScoreBlock$A_1 ; -- Begin function T_FlappyEngine$IM_renderWithScoreBlock$A_1
-	.weak_definition	_T_FlappyEngine$IM_renderWithScoreBlock$A_1
+	.globl	_CL_FlappyEngine$IM_renderWithScoreBlock$A_1 ; -- Begin function CL_FlappyEngine$IM_renderWithScoreBlock$A_1
+	.weak_definition	_CL_FlappyEngine$IM_renderWithScoreBlock$A_1
 	.p2align	2
-_T_FlappyEngine$IM_renderWithScoreBlock$A_1: ; @"T_FlappyEngine$IM_renderWithScoreBlock$A_1"
+_CL_FlappyEngine$IM_renderWithScoreBlock$A_1: ; @"CL_FlappyEngine$IM_renderWithScoreBlock$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #272
@@ -1412,10 +1412,10 @@ LBB14_42:                               ; %bb42
 	b	LBB14_19
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_FlappyEngine$IM_dealloc$A_0  ; -- Begin function T_FlappyEngine$IM_dealloc$A_0
-	.weak_definition	_T_FlappyEngine$IM_dealloc$A_0
+	.globl	_CL_FlappyEngine$IM_dealloc$A_0  ; -- Begin function CL_FlappyEngine$IM_dealloc$A_0
+	.weak_definition	_CL_FlappyEngine$IM_dealloc$A_0
 	.p2align	2
-_T_FlappyEngine$IM_dealloc$A_0:         ; @"T_FlappyEngine$IM_dealloc$A_0"
+_CL_FlappyEngine$IM_dealloc$A_0:         ; @"CL_FlappyEngine$IM_dealloc$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #112
@@ -1518,7 +1518,7 @@ LBB15_12:                               ; %bb12
 	str	w8, [sp, #32]
 	ldr	x1, [sp, #24]
 	ldr	x2, [sp, #32]
-	bl	_T_NPObject$IM_dealloc$A_0
+	bl	_CL_NPObject$IM_dealloc$A_0
 	ldp	x29, x30, [sp, #96]             ; 16-byte Folded Reload
 	add	sp, sp, #112
 	ret
@@ -1738,7 +1738,7 @@ _main:                                  ; @main
 	ldr	x2, [sp, #168]
 	adrp	x0, _TUZO_CLASS_$_FlappyEngine@PAGE
 	add	x0, x0, _TUZO_CLASS_$_FlappyEngine@PAGEOFF
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	str	x0, [sp, #56]                   ; 8-byte Spill
 	cbz	x0, LBB19_2
 	b	LBB19_1
@@ -2130,7 +2130,7 @@ _TUZO_CLASS_$_FlappyEngine:
 	.quad	0
 	.long	0                               ; 0x0
 	.space	4
-	.quad	_T_FlappyEngine$IM_dealloc$A_0
+	.quad	_CL_FlappyEngine$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 
@@ -2256,7 +2256,7 @@ _TUZO_CLASS_$_Bird:
 	.quad	0
 	.long	0                               ; 0x0
 	.space	4
-	.quad	_T_NPObject$IM_dealloc$A_0
+	.quad	_CL_NPObject$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 
@@ -2271,7 +2271,7 @@ _TUZO_CLASS_$_Pipe:
 	.quad	0
 	.long	0                               ; 0x0
 	.space	4
-	.quad	_T_NPObject$IM_dealloc$A_0
+	.quad	_CL_NPObject$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 
@@ -2472,7 +2472,7 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_dealloc$A_0
+	.quad	_CL_NPObject$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2485,7 +2485,7 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_description$A_0
+	.quad	_CL_tuzo_root$IM_description$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2529,7 +2529,7 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_Bird$IM_init$A_0
+	.quad	_CL_Bird$IM_init$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2569,11 +2569,11 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isEqual$A_1
+	.quad	_CL_tuzo_root$IM_isEqual$A_1
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isKindOfClass$A_1
-	.quad	_T_tuzo_root$IM_isKindOf$A_1
+	.quad	_CL_tuzo_root$IM_isKindOfClass$A_1
+	.quad	_CL_tuzo_root$IM_isKindOf$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2636,7 +2636,7 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_release$A_0
+	.quad	_CL_NPObject$IM_release$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2654,7 +2654,7 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_retain$A_0
+	.quad	_CL_NPObject$IM_retain$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2736,8 +2736,8 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_Bird$IM_fall$A_0
-	.quad	_T_Bird$IM_flap$A_0
+	.quad	_CL_Bird$IM_fall$A_0
+	.quad	_CL_Bird$IM_flap$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2748,7 +2748,7 @@ _TUZO_VTABLE_$_Bird:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_Bird$IM_y$A_0
+	.quad	_CL_Bird$IM_y$A_0
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.g57:                                 ; @.g57
@@ -2826,7 +2826,7 @@ _TUZO_VTABLE_$_Pipe:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_dealloc$A_0
+	.quad	_CL_NPObject$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2839,7 +2839,7 @@ _TUZO_VTABLE_$_Pipe:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_description$A_0
+	.quad	_CL_tuzo_root$IM_description$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2883,7 +2883,7 @@ _TUZO_VTABLE_$_Pipe:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_Pipe$IM_init$A_0
+	.quad	_CL_Pipe$IM_init$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2923,11 +2923,11 @@ _TUZO_VTABLE_$_Pipe:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isEqual$A_1
+	.quad	_CL_tuzo_root$IM_isEqual$A_1
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isKindOfClass$A_1
-	.quad	_T_tuzo_root$IM_isKindOf$A_1
+	.quad	_CL_tuzo_root$IM_isKindOfClass$A_1
+	.quad	_CL_tuzo_root$IM_isKindOf$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2990,7 +2990,7 @@ _TUZO_VTABLE_$_Pipe:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_release$A_0
+	.quad	_CL_NPObject$IM_release$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3008,7 +3008,7 @@ _TUZO_VTABLE_$_Pipe:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_retain$A_0
+	.quad	_CL_NPObject$IM_retain$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3093,15 +3093,15 @@ _TUZO_VTABLE_$_Pipe:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_Pipe$IM_gapHeight$A_0
-	.quad	_T_Pipe$IM_gapY$A_0
+	.quad	_CL_Pipe$IM_gapHeight$A_0
+	.quad	_CL_Pipe$IM_gapY$A_0
 	.quad	0
-	.quad	_T_Pipe$IM_moveLeft$A_0
+	.quad	_CL_Pipe$IM_moveLeft$A_0
 	.quad	0
 	.quad	0
-	.quad	_T_Pipe$IM_resetWithWidth$A_2$A_height
+	.quad	_CL_Pipe$IM_resetWithWidth$A_2$A_height
 	.quad	0
-	.quad	_T_Pipe$IM_x$A_0
+	.quad	_CL_Pipe$IM_x$A_0
 	.quad	0
 
 	.section	__TEXT,__cstring,cstring_literals
@@ -3180,7 +3180,7 @@ _TUZO_VTABLE_$_FlappyEngine:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_FlappyEngine$IM_dealloc$A_0
+	.quad	_CL_FlappyEngine$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3193,7 +3193,7 @@ _TUZO_VTABLE_$_FlappyEngine:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_description$A_0
+	.quad	_CL_tuzo_root$IM_description$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3237,7 +3237,7 @@ _TUZO_VTABLE_$_FlappyEngine:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_init$A_0
+	.quad	_CL_NPObject$IM_init$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3277,11 +3277,11 @@ _TUZO_VTABLE_$_FlappyEngine:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isEqual$A_1
+	.quad	_CL_tuzo_root$IM_isEqual$A_1
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isKindOfClass$A_1
-	.quad	_T_tuzo_root$IM_isKindOf$A_1
+	.quad	_CL_tuzo_root$IM_isKindOfClass$A_1
+	.quad	_CL_tuzo_root$IM_isKindOf$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3344,7 +3344,7 @@ _TUZO_VTABLE_$_FlappyEngine:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_release$A_0
+	.quad	_CL_NPObject$IM_release$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3362,7 +3362,7 @@ _TUZO_VTABLE_$_FlappyEngine:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_retain$A_0
+	.quad	_CL_NPObject$IM_retain$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -3446,15 +3446,15 @@ _TUZO_VTABLE_$_FlappyEngine:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_FlappyEngine$IM_gameOver$A_0
+	.quad	_CL_FlappyEngine$IM_gameOver$A_0
 	.quad	0
 	.quad	0
-	.quad	_T_FlappyEngine$IM_initWithWidth$A_2$A_height
+	.quad	_CL_FlappyEngine$IM_initWithWidth$A_2$A_height
 	.quad	0
-	.quad	_T_FlappyEngine$IM_processInfut$A_1
-	.quad	_T_FlappyEngine$IM_renderWithScoreBlock$A_1
+	.quad	_CL_FlappyEngine$IM_processInfut$A_1
+	.quad	_CL_FlappyEngine$IM_renderWithScoreBlock$A_1
 	.quad	0
-	.quad	_T_FlappyEngine$IM_update$A_0
+	.quad	_CL_FlappyEngine$IM_update$A_0
 	.quad	0
 	.quad	0
 

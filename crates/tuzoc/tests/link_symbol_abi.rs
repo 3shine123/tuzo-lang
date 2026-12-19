@@ -10,8 +10,8 @@ fn link_symbols_preserve_kind_boundaries_and_function_addresses() {
     assert!(c.contains("N_A$F_value("), "{c}");
     assert!(c.contains("&N_A$F_value"), "{c}");
     assert!(c.contains("A__value("), "{c}");
-    assert!(c.contains("N_A$N_B$T_C$IM_value$A_0("), "{c}");
-    assert!(c.contains("N_A$N_B$T_C$CM_answer$A_0("), "{c}");
+    assert!(c.contains("N_A$N_B$CL_C$IM_value$A_0("), "{c}");
+    assert!(c.contains("N_A$N_B$CL_C$CM_answer$A_0("), "{c}");
     assert!(
         c.contains("TUZO_CLASS_$_A__B__C"),
         "metadata ABI changed: {c}"

@@ -1,7 +1,6 @@
 use crate::token::{KeywordKind, Token, TokenKind, INT_SUFFIX_L, INT_SUFFIX_LL, INT_SUFFIX_U};
 
-// Clang SemaCodeComplete.cpp: AddTypeSpecifierResults and AddOrdinaryNameResults
-// are the contextual-candidate design reference; this remains Tuzo's lexer list.
+// Clang SemaCodeComplete.cpp AddTypeSpecifierResults keeps __auto_type available across C dialects.
 pub fn keyword_completions(prefix: &str, c23: bool) -> Vec<&'static str> {
     let mut words: Vec<&'static str> = KW_TABLE
         .iter()
@@ -9,17 +8,10 @@ pub fn keyword_completions(prefix: &str, c23: bool) -> Vec<&'static str> {
         .filter(|word| word.starts_with(prefix) && lookup_keyword(word, c23) != KeywordKind::None)
         .collect();
     words.extend(
-        ["_Alignas", "_Static_assert"]
+        ["_Alignas", "_Static_assert", "__auto_type", "_Noreturn"]
             .into_iter()
             .filter(|word| word.starts_with(prefix)),
     );
-    if !c23 {
-        words.extend(
-            ["__auto_type", "_Noreturn"]
-                .into_iter()
-                .filter(|word| word.starts_with(prefix)),
-        );
-    }
     if c23 {
         words.extend(
             ["alignas", "alignof", "#embed", "#elifdef", "#elifndef", "static_assert", "thread_local"]
@@ -1448,13 +1440,14 @@ impl<'a> Lexer<'a> {
 mod tests {
     #[test]
     fn completion_candidates_cover_supported_c_spellings() {
-        let words = super::keyword_completions("", true);
-        for spelling in ["_Alignas", "_Static_assert", "__auto_type", "_Noreturn", "static_assert", "thread_local"] {
-            assert!(words.contains(&spelling), "missing completion for {spelling}");
+        for c23 in [false, true] {
+            let words = super::keyword_completions("", c23);
+            for spelling in ["_Alignas", "_Static_assert", "__auto_type", "_Noreturn"] {
+                assert!(words.contains(&spelling), "missing completion for {spelling} (c23={c23})");
+            }
+            assert_eq!(words.contains(&"static_assert"), c23);
+            assert_eq!(words.contains(&"thread_local"), c23);
         }
-        let c17 = super::keyword_completions("", false);
-        assert!(!c17.contains(&"static_assert"));
-        assert!(!c17.contains(&"thread_local"));
     }
     use super::*;
 
@@ -1641,8 +1634,8 @@ mod tests {
     #[test]
     fn generated_link_symbols_are_single_identifiers() {
         for name in [
-            "$T_Node$$IM_value$",
-            "$N_A$$N_B$$T_C$$CM_hello$$A_$$A_addX$",
+            "$CL_Node$$IM_value$",
+            "$N_A$$N_B$$CL_C$$CM_hello$$A_$$A_addX$",
             "$N_TestGeneric$$F_hello$",
         ] {
             let mut lexer = Lexer::new(name);

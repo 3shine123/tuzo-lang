@@ -12,21 +12,21 @@ typedef struct { size_t location; size_t length; } NPRange;
 
 extern void tuzo_metaInit(void);
 
-extern NPObject * T_Calc$IM_init$A_0_bridge(Calc *self);
+extern NPObject * CL_Calc$IM_init$A_0_bridge(Calc *self);
 
-extern void T_Calc$IM_add$A_1_bridge(Calc *self, int v);
+extern void CL_Calc$IM_add$A_1_bridge(Calc *self, int v);
 
-extern int T_Calc$IM_total$A_0_bridge(Calc *self);
+extern int CL_Calc$IM_total$A_0_bridge(Calc *self);
 
-extern int T_Calc$IM_squareOf$A_1_bridge(Calc *self, int v);
+extern int CL_Calc$IM_squareOf$A_1_bridge(Calc *self, int v);
 
-extern int T_Calc$IM_scale$A_2$A_by_bridge(Calc *self, int v, int k);
+extern int CL_Calc$IM_scale$A_2$A_by_bridge(Calc *self, int v, int k);
 
-extern int T_Calc$IM_mix$A_2$A_with_bridge(Calc *self, int v, int k);
+extern int CL_Calc$IM_mix$A_2$A_with_bridge(Calc *self, int v, int k);
 
-extern int T_Calc$CM_sum$A_2$A_with_bridge(int a, int b);
+extern int CL_Calc$CM_sum$A_2$A_with_bridge(int a, int b);
 extern NPClass TUZO_CLASS_$_Calc;
 
-extern int T_DerivedCalc$IM_total$A_0_bridge(DerivedCalc *self);
+extern int CL_DerivedCalc$IM_total$A_0_bridge(DerivedCalc *self);
 
 #endif /* TUZO_BRIDGE_H */

@@ -449,6 +449,7 @@ fn func_call(name: &str, args: Vec<AstExpr>) -> AstExpr {
         line: 0,
         col: 0,
         data: AstExprData::FuncCall {
+            value_type_receiver: None,
             func: None,
             name: name.into(),
             callee: None,

@@ -121,9 +121,11 @@ Tuzo 每个类生成一组全大写的元数据符号，分隔符随后端：
 
 ## 5.1 函数与方法实现的链接符号 ABI
 
-实现函数链接名使用允许 `$` 的 GNU 标识符扩展，以单个 `$` 连接带类别的段（不包围整段名称）：`N_name` 表示每一级命名空间，`F_name` 表示命名空间自由函数，`T_name` 表示所属类，`IM_base` / `CM_base` 分别表示实例方法 / 类方法的 selector 基名。不加 `tuzo_` 前缀。全局 C 函数（包括 `main`）保留原名。
+实现函数链接名使用允许 `$` 的 GNU 标识符扩展，以单个 `$` 连接带类别的段（不包围整段名称）：`N_name` 表示每一级命名空间，`F_name` 表示命名空间自由函数，`CL_name` 表示所属对象类，`ST_tag` 表示值方法所属的结构体，`IM_base` / `CM_base` 分别表示实例方法 / 类方法的 selector 基名。不加 `tuzo_` 前缀。全局 C 函数（包括 `main`）保留原名。
 
-源码名称（命名空间、函数、类、selector 基名及后续标签）原样保留，包括所有原始下划线。例如 `-[A::B::C hello_world]` 生成 `N_A$N_B$T_C$IM_hello_world$A_0`。命名空间路径 `A::B` 与单个命名空间 `A__N_B` 现在分别编码为 `N_A$N_B` 与 `N_A__N_B`，两者不同。但不能据此保证全部编码无碰撞：源码 lexer 允许 `$`，含 `$` 的源码名需要额外策略，当前不作保证；泛型名称扁平化也保留既有规则。
+`CL_`（class）替代原来的 `T_`。链接前需重新构建定义或引用对象方法的预编译库和目标文件，并重新生成对应的 C 桥接头。
+
+源码名称（命名空间、函数、类、selector 基名及后续标签）原样保留，包括所有原始下划线。例如 `-[A::B::C hello_world]` 生成 `N_A$N_B$CL_C$IM_hello_world$A_0`。命名空间路径 `A::B` 与单个命名空间 `A__N_B` 现在分别编码为 `N_A$N_B` 与 `N_A__N_B`，两者不同。但不能据此保证全部编码无碰撞：源码 lexer 允许 `$`，含 `$` 的源码名需要额外策略，当前不作保证；泛型名称扁平化也保留既有规则。
 
 每个方法都追加 `A_n`，其中 `n` 为 selector 的总参数数（冒号数）；无参方法也带 `A_0`。第二个及以后的每个参数再按原样保留的 selector 标签追加 `A_label`；后续空标签追加 `A_`。首个参数不另设空段，其标签已经位于 selector 基名中。形参变量名不参与 ABI。
 
@@ -132,15 +134,15 @@ Tuzo 每个类生成一组全大写的元数据符号，分隔符随后端：
 | 全局函数 `hello` / `main` | `hello` / `main` |
 | `TestGeneric::hello` | `N_TestGeneric$F_hello` |
 | `A::B::hello` | `N_A$N_B$F_hello` |
-| `-[C hello]` | `T_C$IM_hello$A_0` |
-| `+[C hello]` | `T_C$CM_hello$A_0` |
-| `-[C hello:]` | `T_C$IM_hello$A_1` |
-| `-[C hello:add:]` | `T_C$IM_hello$A_2$A_add` |
-| `-[C hello:add:withB:]` | `T_C$IM_hello$A_3$A_add$A_withB` |
-| `+[C hello::]` | `T_C$CM_hello$A_2$A_` |
-| `-[A::B::C hello]` | `N_A$N_B$T_C$IM_hello$A_0` |
-| `+[A::B::C hello]` | `N_A$N_B$T_C$CM_hello$A_0` |
-| `-[C setObject:atIndex:]` | `T_C$IM_setObject$A_2$A_atIndex` |
+| `-[C hello]` | `CL_C$IM_hello$A_0` |
+| `+[C hello]` | `CL_C$CM_hello$A_0` |
+| `-[C hello:]` | `CL_C$IM_hello$A_1` |
+| `-[C hello:add:]` | `CL_C$IM_hello$A_2$A_add` |
+| `-[C hello:add:withB:]` | `CL_C$IM_hello$A_3$A_add$A_withB` |
+| `+[C hello::]` | `CL_C$CM_hello$A_2$A_` |
+| `-[A::B::C hello]` | `N_A$N_B$CL_C$IM_hello$A_0` |
+| `+[A::B::C hello]` | `N_A$N_B$CL_C$CM_hello$A_0` |
+| `-[C setObject:atIndex:]` | `CL_C$IM_setObject$A_2$A_atIndex` |
 
 实例方法与类方法的参数编码相同，仅 `IM` / `CM` 不同。例如：
 
@@ -149,9 +151,9 @@ Tuzo 每个类生成一组全大写的元数据符号，分隔符随后端：
 - (void)setObject:(id)object XX:(int)x atIndex:(int)index;
 ```
 
-在 `Container` 类中声明时，分别生成 `T_Container$IM_setObject$A_2$A_atIndex` 和 `T_Container$IM_setObject$A_3$A_XX$A_atIndex`。重命名 `object`、`x` 或 `index` 不改变链接名。
+在 `Container` 类中声明时，分别生成 `CL_Container$IM_setObject$A_2$A_atIndex` 和 `CL_Container$IM_setObject$A_3$A_XX$A_atIndex`。重命名 `object`、`x` 或 `index` 不改变链接名。
 
-定义、原型、调用、函数取地址、vtable 中的实现地址，以及桥接头内部的实现声明与调用必须使用同一编码。C 类型名、metadata 名称、selector 常量和 vtable 槽位键继续使用既有规则，包括原有的 `$_`。§10 的可读 C 桥接包装名保持原规则；命名空间自由函数的 bridge 自动导出尚未实现。
+定义、原型、调用、函数取地址、vtable 中的实现地址，以及桥接头内部的实现声明与调用必须使用同一编码。C 类型名、metadata 名称、selector 常量和 vtable 槽位键继续使用既有规则，包括原有的 `$_`。C 桥接包装名在相同的分段名后追加 `_bridge`（见 §10）；命名空间自由函数的 bridge 自动导出尚未实现。
 
 C 标识符中的 `$` 是 GNU 扩展，不属于严格 ISO C。clangd 可在 `.clangd` 中加入以下配置，精准关闭美元标识符扩展警告：
 
@@ -214,17 +216,15 @@ __tuzo_SELimsort_count_using_       → timsort:count:using:
 
 ## 10. 桥接头命名（`--emit-bridge-header`）
 
-C 侧调用 Tuzo 对象方法的包装函数：
+C 桥接包装函数使用 §5.1 的完整分段方法符号，再追加 `_bridge`；不再使用旧的 `tuzo_{类名}_{方法名}` 拼写。
 
-```
-tuzo_{类名}_{方法名}             数组类方法名
-tuzo_NPString_stringWithUTF8String_   → 类方法
-tuzo_NPString_UTF8String              → 实例方法
+| 用途 | 示例 |
+|---|---|
+| 方法实现 | `CL_Container$IM_sum$A_2$A_with` |
+| 实例方法的 C 调用 | `CL_Container$IM_sum$A_2$A_with_bridge(container, 10, 20)` |
+| 类方法的 C 调用 | `CL_Counter$CM_add$A_2$A_to_bridge(10, 20)` |
 
-格外显式初始化：tuzo_metaInit()
-```
-
-见 README/CHINESE「C 桥接」小节。
+需要显式初始化时仍调用 `tuzo_metaInit()`。
 
 ---
 
@@ -271,4 +271,4 @@ tuzo_NPString_UTF8String              → 实例方法
 - **实现链接名**：带类别的段以单个 `$` 连接，源码名称原样保留，方法带参数总数 `A_n`（§5.1）
 - **编译器符号**：`__tuzo_` 开头
 - **ivar**：`_` 单下划线
-- **C 侧桥接**：`tuzo_{类}_{方法}`
+- **C 侧桥接**：完整分段方法符号 + `_bridge`

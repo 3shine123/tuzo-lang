@@ -850,581 +850,581 @@ static int tuzo_struct_eq_FsPoint(struct FsPoint a, struct FsPoint b) {
 }
 
 /* -------------- Section 6 · Function prototypes -------------- */
-NPObject * T_tuzo_root$IM_init$A_0(NPObject * self, SEL _cmd);
-void T_tuzo_root$IM_dealloc$A_0(NPObject * self, SEL _cmd);
-void T_tuzo_root$IM_release$A_0(NPObject * self, SEL _cmd);
-NPObject * T_tuzo_root$IM_retain$A_0(NPObject * self, SEL _cmd);
-_Bool T_tuzo_root$IM_isKindOf$A_1(NPObject * self, SEL _cmd, NPClass * cls);
-_Bool T_tuzo_root$IM_isKindOfClass$A_1(NPObject * self, SEL _cmd, NPClass * cls);
-_Bool T_tuzo_root$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPObject * T_tuzo_root$IM_description$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPObject$CM_alloc$A_0(NPClass * self, SEL _cmd);
-NPObject * T_NPObject$CM_new$A_0(NPClass * self, SEL _cmd);
-NPObject * T_NPObject$IM_init$A_0(NPObject * self, SEL _cmd);
-void T_NPObject$IM_dealloc$A_0(NPObject * self, SEL _cmd);
-void T_NPObject$IM_release$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPObject$IM_retain$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPString$CM_stringWithUTF8String$A_1(NPClass * self, SEL _cmd, const char * cstr);
-NPString * T_NPString$CM_stringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPString * T_NPString$IM_initWithUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
-NPString * T_NPString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
-size_t T_NPString$IM_length$A_0(NPObject * self, SEL _cmd);
-const char * T_NPString$IM_UTF8String$A_0(NPObject * self, SEL _cmd);
-char T_NPString$IM_characterAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-_Bool T_NPString$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-int T_NPString$IM_isEqualToString$A_1(NPObject * self, SEL _cmd, NPString * other);
-int T_NPString$IM_compare$A_1(NPObject * self, SEL _cmd, NPString * other);
-int T_NPString$IM_hasPrefix$A_1(NPObject * self, SEL _cmd, NPString * prefix);
-int T_NPString$IM_hasSuffix$A_1(NPObject * self, SEL _cmd, NPString * suffix);
-NPRange T_NPString$IM_rangeOfString$A_1(NPObject * self, SEL _cmd, NPString * substring);
-NPString * T_NPString$IM_substringFromIndex$A_1(NPObject * self, SEL _cmd, size_t from);
-NPString * T_NPString$IM_substringToIndex$A_1(NPObject * self, SEL _cmd, size_t to);
-NPString * T_NPString$IM_substringWithRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-NPString * T_NPString$IM_stringByAppendingString$A_1(NPObject * self, SEL _cmd, NPString * other);
-NPString * T_NPString$IM_stringByAppendingUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
-NPString * T_NPString$IM_uppercaseString$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPString$IM_lowercaseString$A_0(NPObject * self, SEL _cmd);
-uint32_t T_NPString$IM_hash$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPString$IM_description$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPString$IM_copy$A_0(NPObject * self, SEL _cmd);
-NPData * T_NPString$IM_dataUsingEncoding$A_1(NPObject * self, SEL _cmd, NPStringEncoding encoding);
-size_t T_NPString$IM_lengthOfBytesUsingEncoding$A_1(NPObject * self, SEL _cmd, NPStringEncoding encoding);
-_Bool T_NPString$IM_canBeConvertedToEncoding$A_1(NPObject * self, SEL _cmd, NPStringEncoding encoding);
-NPString * T_NPString$IM_initWithData$A_2$A_encoding(NPObject * self, SEL _cmd, NPData * data, NPStringEncoding encoding);
-NPString * T_NPString$IM_initWithBytes$A_3$A_length$A_encoding(NPObject * self, SEL _cmd, const void * bytes, size_t len, NPStringEncoding encoding);
-NPMutableString * T_NPMutableString$CM_stringWithUTF8String$A_1(NPClass * self, SEL _cmd, const char * cstr);
-NPMutableString * T_NPMutableString$CM_stringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPMutableString * T_NPMutableString$IM_initWithUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
-NPMutableString * T_NPMutableString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
-void T_NPMutableString$IM_appendString$A_1(NPObject * self, SEL _cmd, NPString * str);
-void T_NPMutableString$IM_appendUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
-void T_NPMutableString$IM_insertString$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * str, size_t idx);
-void T_NPMutableString$IM_deleteCharactersInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPMutableString$IM_replaceCharactersInRange$A_2$A_withString(NPObject * self, SEL _cmd, NPRange range, NPString * str);
-void T_NPMutableString$IM_setString$A_1(NPObject * self, SEL _cmd, NPString * str);
-NPPredicate * T_NPPredicate$CM_predicateWithFormat$A_1(NPClass * self, SEL _cmd, NPString * format);
-NPPredicate * T_NPPredicate$CM_predicateWithFormat$A_2$A_object(NPClass * self, SEL _cmd, NPString * format, NPObject * arg);
-NPPredicate * T_NPPredicate$IM_initWithFormat$A_3$A_args$A_count(NPObject * self, SEL _cmd, NPString * format, NPObject * * args, size_t n);
-_Bool T_NPPredicate$IM_evaluateWithObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPString * T_NPPredicate$IM_predicateFormat$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPArray$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
-NPObject * T_NPArray$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPObject * obj);
-NPObject * T_NPArray$CM_array$A_0(NPClass * self, SEL _cmd);
-size_t T_NPArray$IM_count$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPArray$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-NPObject * T_NPArray$IM_firstObject$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPArray$IM_lastObject$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPArray$IM_containsObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
-size_t T_NPArray$IM_indexOfObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
-NPArray * T_NPArray$IM_filteredArrayUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
-size_t T_NPArray$IM_indexOfObjectMatchingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
-NPArray * T_NPArray$IM_sortedArrayUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
-NPArray * T_NPArray$IM_sortedArrayUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
-NPObject * T_NPArray$IM_copy$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPArray$IM_description$A_0(NPObject * self, SEL _cmd);
-NPMutableArray * T_NPMutableArray$CM_arrayWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
-NPMutableArray * T_NPMutableArray$CM_array$A_0(NPClass * self, SEL _cmd);
-NPMutableArray * T_NPMutableArray$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPObject * obj);
-NPMutableArray * T_NPMutableArray$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
-NPMutableArray * T_NPMutableArray$IM_init$A_0(NPObject * self, SEL _cmd);
-NPMutableArray * T_NPMutableArray$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
-NPMutableArray * T_NPMutableArray$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-NPMutableArray * T_NPMutableArray$IM_initWithObjects$A_2$A_count(NPObject * self, SEL _cmd, NPObject * * objs, size_t n);
-void T_NPMutableArray$IM_addObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
-void T_NPMutableArray$IM_addObjectsFromArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-void T_NPMutableArray$IM_insertObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
-void T_NPMutableArray$IM_removeObjectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-void T_NPMutableArray$IM_removeLastObject$A_0(NPObject * self, SEL _cmd);
-void T_NPMutableArray$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
-void T_NPMutableArray$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
-void T_NPMutableArray$IM_replaceObjectAtIndex$A_2$A_withObject(NPObject * self, SEL _cmd, size_t index, NPObject * obj);
-void T_NPMutableArray$IM_exchangeObjectAtIndex$A_2$A_withObjectAtIndex(NPObject * self, SEL _cmd, size_t a, size_t b);
-void T_NPMutableArray$IM_setObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
-void T_NPMutableArray$IM_filterUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
-void T_NPMutableArray$IM_sortUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
-void T_NPMutableArray$IM_sortUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
-NPDictionary * T_NPDictionary$CM_dictionary$A_0(NPClass * self, SEL _cmd);
-NPDictionary * T_NPDictionary$CM_dictionaryWithObject$A_2$A_forKey(NPClass * self, SEL _cmd, NPObject * value, NPObject * key);
-NPDictionary * T_NPDictionary$CM_dictionaryWithObjects$A_3$A_forKeys$A_count(NPClass * self, SEL _cmd, NPObject * * values, NPObject * * keys, size_t n);
-size_t T_NPDictionary$IM_count$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPDictionary$IM_objectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
-NPArray * T_NPDictionary$IM_allKeys$A_0(NPObject * self, SEL _cmd);
-NPArray * T_NPDictionary$IM_allValues$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDictionary$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPObject * T_NPDictionary$IM_copy$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPDictionary$IM_description$A_0(NPObject * self, SEL _cmd);
-NPMutableDictionary * T_NPMutableDictionary$CM_dictionary$A_0(NPClass * self, SEL _cmd);
-NPMutableDictionary * T_NPMutableDictionary$CM_dictionaryWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
-NPMutableDictionary * T_NPMutableDictionary$CM_dictionaryWithObject$A_2$A_forKey(NPClass * self, SEL _cmd, NPObject * value, NPObject * key);
-NPMutableDictionary * T_NPMutableDictionary$IM_init$A_0(NPObject * self, SEL _cmd);
-NPMutableDictionary * T_NPMutableDictionary$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
-NPMutableDictionary * T_NPMutableDictionary$IM_initWithDictionary$A_1(NPObject * self, SEL _cmd, NPDictionary * other);
-void T_NPMutableDictionary$IM_setObject$A_2$A_forKey(NPObject * self, SEL _cmd, NPObject * value, NPObject * key);
-void T_NPMutableDictionary$IM_addEntriesFromDictionary$A_1(NPObject * self, SEL _cmd, NPDictionary * other);
-void T_NPMutableDictionary$IM_removeObjectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
-void T_NPMutableDictionary$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
-NPSet * T_NPSet$CM_set$A_0(NPClass * self, SEL _cmd);
-NPSet * T_NPSet$CM_setWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
-NPSet * T_NPSet$CM_setWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objects, size_t n);
-NPSet * T_NPSet$CM_setWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
-size_t T_NPSet$IM_count$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPSet$IM_containsObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPObject * T_NPSet$IM_anyObject$A_0(NPObject * self, SEL _cmd);
-NPArray * T_NPSet$IM_allObjects$A_0(NPObject * self, SEL _cmd);
-NPArray * T_NPSet$IM_filteredArrayUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
-void T_NPSet$IM_addObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
-void T_NPSet$IM_addObjectsFromArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-void T_NPSet$IM__grow$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPSet$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPObject * T_NPSet$IM_copy$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPSet$IM_description$A_0(NPObject * self, SEL _cmd);
-NPMutableSet * T_NPMutableSet$CM_set$A_0(NPClass * self, SEL _cmd);
-NPMutableSet * T_NPMutableSet$CM_setWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
-NPMutableSet * T_NPMutableSet$CM_setWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
-NPMutableSet * T_NPMutableSet$IM_init$A_0(NPObject * self, SEL _cmd);
-NPMutableSet * T_NPMutableSet$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
-NPMutableSet * T_NPMutableSet$IM_initWithSet$A_1(NPObject * self, SEL _cmd, NPSet * other);
-NPMutableSet * T_NPMutableSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-void T_NPMutableSet$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
-void T_NPMutableSet$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
-NPOrderedSet * T_NPOrderedSet$CM_orderedSet$A_0(NPClass * self, SEL _cmd);
-NPOrderedSet * T_NPOrderedSet$CM_orderedSetWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
-NPOrderedSet * T_NPOrderedSet$CM_orderedSetWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
-NPOrderedSet * T_NPOrderedSet$CM_orderedSetWithOrderedSet$A_1(NPClass * self, SEL _cmd, NPOrderedSet * other);
-NPOrderedSet * T_NPOrderedSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-NPOrderedSet * T_NPOrderedSet$IM_initWithSet$A_1(NPObject * self, SEL _cmd, NPSet * other);
-NPObject * T_NPOrderedSet$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-NPObject * T_NPOrderedSet$IM_firstObject$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPOrderedSet$IM_lastObject$A_0(NPObject * self, SEL _cmd);
-size_t T_NPOrderedSet$IM_indexOfObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPMutableOrderedSet * T_NPMutableOrderedSet$CM_orderedSet$A_0(NPClass * self, SEL _cmd);
-NPMutableOrderedSet * T_NPMutableOrderedSet$CM_orderedSetWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
-NPMutableOrderedSet * T_NPMutableOrderedSet$CM_orderedSetWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
-NPMutableOrderedSet * T_NPMutableOrderedSet$IM_init$A_0(NPObject * self, SEL _cmd);
-NPMutableOrderedSet * T_NPMutableOrderedSet$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
-NPMutableOrderedSet * T_NPMutableOrderedSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-void T_NPMutableOrderedSet$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
-void T_NPMutableOrderedSet$IM_removeObjectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-void T_NPMutableOrderedSet$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
-void T_NPMutableOrderedSet$IM_insertObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
-void T_NPMutableOrderedSet$IM_exchangeObjectsAtIndexes$A_2$A_and(NPObject * self, SEL _cmd, size_t i1, size_t i2);
-NPCharacterSet * T_NPCharacterSet$CM_alphanumericCharacterSet$A_0(NPClass * self, SEL _cmd);
-NPCharacterSet * T_NPCharacterSet$CM_letterCharacterSet$A_0(NPClass * self, SEL _cmd);
-NPCharacterSet * T_NPCharacterSet$CM_decimalDigitCharacterSet$A_0(NPClass * self, SEL _cmd);
-NPCharacterSet * T_NPCharacterSet$CM_whitespaceCharacterSet$A_0(NPClass * self, SEL _cmd);
-NPCharacterSet * T_NPCharacterSet$CM_whitespaceAndNewlineCharacterSet$A_0(NPClass * self, SEL _cmd);
-NPCharacterSet * T_NPCharacterSet$CM_characterSetWithCharactersInString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPCharacterSet * T_NPCharacterSet$CM_characterSetWithRange$A_1(NPClass * self, SEL _cmd, NPRange range);
-NPObject * T_NPCharacterSet$IM_init$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPCharacterSet$IM_characterIsMember$A_1(NPObject * self, SEL _cmd, char c);
-void T_NPCharacterSet$IM_np_addRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPCharacterSet$IM_np_removeRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-NPMutableCharacterSet * T_NPMutableCharacterSet$CM_characterSet$A_0(NPClass * self, SEL _cmd);
-void T_NPMutableCharacterSet$IM_addCharactersInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPMutableCharacterSet$IM_removeCharactersInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPMutableCharacterSet$IM_addCharactersInString$A_1(NPObject * self, SEL _cmd, NPString * str);
-void T_NPMutableCharacterSet$IM_removeCharactersInString$A_1(NPObject * self, SEL _cmd, NPString * str);
-void T_NPMutableCharacterSet$IM_invert$A_0(NPObject * self, SEL _cmd);
-NPScanner * T_NPScanner$CM_scannerWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPObject * T_NPScanner$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
-void T_NPScanner$IM_np_skip$A_0(NPObject * self, SEL _cmd);
-size_t T_NPScanner$IM_np_scanNumber$A_2$A_dbl(NPObject * self, SEL _cmd, long long * outInt, double * outDouble);
-NPString * T_NPScanner$IM_string$A_0(NPObject * self, SEL _cmd);
-size_t T_NPScanner$IM_scanLocation$A_0(NPObject * self, SEL _cmd);
-void T_NPScanner$IM_setScanLocation$A_1(NPObject * self, SEL _cmd, size_t loc);
-void T_NPScanner$IM_setCharactersToBeSkipped$A_1(NPObject * self, SEL _cmd, NPCharacterSet * set);
-_Bool T_NPScanner$IM_isAtEnd$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPScanner$IM_scanInt$A_1(NPObject * self, SEL _cmd, int * out);
-_Bool T_NPScanner$IM_scanLongLong$A_1(NPObject * self, SEL _cmd, long long * out);
-_Bool T_NPScanner$IM_scanDouble$A_1(NPObject * self, SEL _cmd, double * out);
-_Bool T_NPScanner$IM_scanCharactersFromSet$A_2$A_intoString(NPObject * self, SEL _cmd, NPCharacterSet * set, NPString * * out);
-_Bool T_NPScanner$IM_scanUpToCharactersFromSet$A_2$A_intoString(NPObject * self, SEL _cmd, NPCharacterSet * set, NPString * * out);
-_Bool T_NPScanner$IM_scanUpToString$A_2$A_intoString(NPObject * self, SEL _cmd, NPString * stop, NPString * * out);
-_Bool T_NPScanner$IM_scanString$A_2$A_intoString(NPObject * self, SEL _cmd, NPString * literal, NPString * * out);
-NPNumber * T_NPNumber$CM_numberWithInt$A_1(NPClass * self, SEL _cmd, int value);
-NPNumber * T_NPNumber$CM_numberWithLongLong$A_1(NPClass * self, SEL _cmd, long long value);
-NPNumber * T_NPNumber$CM_numberWithDouble$A_1(NPClass * self, SEL _cmd, double value);
-NPNumber * T_NPNumber$CM_numberWithBool$A_1(NPClass * self, SEL _cmd, int value);
-NPNumber * T_NPNumber$CM_numberWithChar$A_1(NPClass * self, SEL _cmd, char value);
-NPNumber * T_NPNumber$IM_initWithLongLong$A_1(NPObject * self, SEL _cmd, long long value);
-NPNumber * T_NPNumber$IM_initWithDouble$A_1(NPObject * self, SEL _cmd, double value);
-NPNumber * T_NPNumber$IM_initWithBool$A_1(NPObject * self, SEL _cmd, int value);
-int T_NPNumber$IM_intValue$A_0(NPObject * self, SEL _cmd);
-long long T_NPNumber$IM_longLongValue$A_0(NPObject * self, SEL _cmd);
-double T_NPNumber$IM_doubleValue$A_0(NPObject * self, SEL _cmd);
-int T_NPNumber$IM_boolValue$A_0(NPObject * self, SEL _cmd);
-char T_NPNumber$IM_charValue$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPNumber$IM_description$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPNumber$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-int T_NPNumber$IM_isEqualToNumber$A_1(NPObject * self, SEL _cmd, NPNumber * other);
-int T_NPNumber$IM_compare$A_1(NPObject * self, SEL _cmd, NPNumber * other);
-NPURL * T_NPURL$CM_URLWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPObject * T_NPURL$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
-NPString * T_NPURL$IM_scheme$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPURL$IM_host$A_0(NPObject * self, SEL _cmd);
-NPNumber * T_NPURL$IM_port$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPURL$IM_path$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPURL$IM_query$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPURL$IM_fragment$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPURL$IM_absoluteString$A_0(NPObject * self, SEL _cmd);
-NPNull * T_NPNull$CM_null$A_0(NPClass * self, SEL _cmd);
-NPObject * T_NPJSONSerialization$CM_JSONObjectWithData$A_1(NPClass * self, SEL _cmd, NPData * data);
-NPObject * T_NPJSONSerialization$CM_JSONObjectWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPString * T_NPJSONSerialization$CM_stringWithJSONObject$A_1(NPClass * self, SEL _cmd, NPObject * obj);
-NPSortDescriptor * T_NPSortDescriptor$CM_sortDescriptorWithKey$A_2$A_ascending(NPClass * self, SEL _cmd, NPString * key, int ascending);
-NPSortDescriptor * T_NPSortDescriptor$CM_sortDescriptorWithKey$A_3$A_ascending$A_comparator(NPClass * self, SEL _cmd, NPString * key, int ascending, int (^cmp)(NPObject *, NPObject *));
-NPObject * T_NPSortDescriptor$IM_initWithKey$A_3$A_ascending$A_comparator(NPObject * self, SEL _cmd, NPString * key, int ascending, int (^cmp)(NPObject *, NPObject *));
-NPString * T_NPSortDescriptor$IM_key$A_0(NPObject * self, SEL _cmd);
-int T_NPSortDescriptor$IM_ascending$A_0(NPObject * self, SEL _cmd);
-int T_NPSortDescriptor$IM_compareObject$A_2$A_toObject(NPObject * self, SEL _cmd, NPObject * obj1, NPObject * obj2);
-NPSortDescriptor * T_NPSortDescriptor$IM_reversedSortDescriptor$A_0(NPObject * self, SEL _cmd);
-NPExpression * T_NPExpression$CM_expressionForConstantValue$A_1(NPClass * self, SEL _cmd, NPObject * object);
-NPExpression * T_NPExpression$CM_expressionForEvaluatedObject$A_0(NPClass * self, SEL _cmd);
-NPExpression * T_NPExpression$CM_expressionForVariable$A_1(NPClass * self, SEL _cmd, NPString * name);
-NPExpression * T_NPExpression$CM_expressionForKeyPath$A_1(NPClass * self, SEL _cmd, NPString * keyPath);
-NPExpressionType T_NPExpression$IM_expressionType$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPExpression$IM_constantValue$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPExpression$IM_keyPath$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPExpression$IM_variable$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPExpression$IM_expressionValueWithObject$A_2$A_context(NPObject * self, SEL _cmd, NPObject * object, NPDictionary * context);
-NPString * T_NPExpression$IM_predicateFormat$A_0(NPObject * self, SEL _cmd);
-NPError * T_NPError$CM_errorWithCode$A_2$A_domain(NPClass * self, SEL _cmd, int code, NPString * domain);
-NPError * T_NPError$CM_errorWithCode$A_3$A_domain$A_userInfo(NPClass * self, SEL _cmd, int code, NPString * domain, NPDictionary * userInfo);
-NPError * T_NPError$IM_initWithCode$A_3$A_domain$A_userInfo(NPObject * self, SEL _cmd, int code, NPString * domain, NPDictionary * userInfo);
-NPError * T_NPError$CM_parseErrorWithMessage$A_1(NPClass * self, SEL _cmd, NPString * message);
-NPError * T_NPError$CM_fileIOErrorWithMessage$A_1(NPClass * self, SEL _cmd, NPString * message);
-int T_NPError$IM_code$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPError$IM_domain$A_0(NPObject * self, SEL _cmd);
-NPDictionary * T_NPError$IM_userInfo$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPError$IM_localizedDescription$A_0(NPObject * self, SEL _cmd);
-NPValue * T_NPValue$CM_valueWithLongLong$A_1(NPClass * self, SEL _cmd, long long value);
-NPValue * T_NPValue$CM_valueWithDouble$A_1(NPClass * self, SEL _cmd, double value);
-NPValue * T_NPValue$CM_valueWithPointer$A_1(NPClass * self, SEL _cmd, void * pointer);
-NPValue * T_NPValue$CM_valueWithRange$A_1(NPClass * self, SEL _cmd, NPValueRange range);
-long long T_NPValue$IM_longLongValue$A_0(NPObject * self, SEL _cmd);
-double T_NPValue$IM_doubleValue$A_0(NPObject * self, SEL _cmd);
-void * T_NPValue$IM_pointerValue$A_0(NPObject * self, SEL _cmd);
-NPValueRange T_NPValue$IM_rangeValue$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPValue$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPString * T_NPValue$IM_description$A_0(NPObject * self, SEL _cmd);
-NPDate * T_NPDate$CM_date$A_0(NPClass * self, SEL _cmd);
-NPDate * T_NPDate$CM_dateWithTimeIntervalSince1970$A_1(NPClass * self, SEL _cmd, double seconds);
-NPDate * T_NPDate$IM_initWithTimeIntervalSince1970$A_1(NPObject * self, SEL _cmd, double seconds);
-double T_NPDate$IM_timeIntervalSince1970$A_0(NPObject * self, SEL _cmd);
-double T_NPDate$IM_timeIntervalSinceDate$A_1(NPObject * self, SEL _cmd, NPDate * other);
-int T_NPDate$IM_compare$A_1(NPObject * self, SEL _cmd, NPDate * other);
-_Bool T_NPDate$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-int T_NPDate$IM_isEqualToDate$A_1(NPObject * self, SEL _cmd, NPDate * other);
-NPString * T_NPDate$IM_description$A_0(NPObject * self, SEL _cmd);
-NPData * T_NPData$CM_data$A_0(NPClass * self, SEL _cmd);
-NPData * T_NPData$CM_dataWithBytes$A_2$A_length(NPClass * self, SEL _cmd, const void * bytes, size_t length);
-NPData * T_NPData$CM_dataWithContentsOfFile$A_1(NPClass * self, SEL _cmd, NPString * path);
-NPData * T_NPData$CM_dataWithContentsOfFile$A_2$A_error(NPClass * self, SEL _cmd, NPString * path, NPError * * outError);
-_Bool T_NPData$IM_writeToFile$A_2$A_atomically(NPObject * self, SEL _cmd, NPString * path, _Bool atomically);
-NPData * T_NPData$IM_initWithBytes$A_2$A_length(NPObject * self, SEL _cmd, const void * bytes, size_t length);
-size_t T_NPData$IM_length$A_0(NPObject * self, SEL _cmd);
-const unsigned char * T_NPData$IM_bytes$A_0(NPObject * self, SEL _cmd);
-unsigned char T_NPData$IM_byteAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-NPData * T_NPData$IM_subdataWithRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-_Bool T_NPData$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPString * T_NPData$IM_description$A_0(NPObject * self, SEL _cmd);
-NPMutableData * T_NPMutableData$CM_dataWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
-NPMutableData * T_NPMutableData$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
-unsigned char * T_NPMutableData$IM_mutableBytes$A_0(NPObject * self, SEL _cmd);
-void T_NPMutableData$IM_appendBytes$A_2$A_length(NPObject * self, SEL _cmd, const void * bytes, size_t length);
-void T_NPMutableData$IM_appendData$A_1(NPObject * self, SEL _cmd, NPData * other);
-void T_NPMutableData$IM_replaceBytesInRange$A_3$A_withBytes$A_length(NPObject * self, SEL _cmd, NPRange range, const void * bytes, size_t length);
-void T_NPMutableData$IM_deleteBytesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPMutableData$IM_setData$A_1(NPObject * self, SEL _cmd, NPData * other);
-void T_NPMutableData$IM_setLength$A_1(NPObject * self, SEL _cmd, size_t length);
-NPEnumerator * T_NPEnumerator$CM_enumeratorWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
-NPEnumerator * T_NPEnumerator$CM_keyEnumeratorWithDictionary$A_1(NPClass * self, SEL _cmd, NPObject * dictionary);
-NPEnumerator * T_NPEnumerator$CM_objectEnumeratorWithDictionary$A_1(NPClass * self, SEL _cmd, NPObject * dictionary);
-NPEnumerator * T_NPEnumerator$CM_objectEnumeratorWithSet$A_1(NPClass * self, SEL _cmd, NPObject * set);
-NPEnumerator * T_NPEnumerator$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * array);
-NPObject * T_NPEnumerator$IM_nextObject$A_0(NPObject * self, SEL _cmd);
-NPArray * T_NPEnumerator$IM_allObjects$A_0(NPObject * self, SEL _cmd);
-NPProcessInfo * T_NPProcessInfo$CM_processInfo$A_0(NPClass * self, SEL _cmd);
-int T_NPProcessInfo$IM_processIdentifier$A_0(NPObject * self, SEL _cmd);
-NPArray * T_NPProcessInfo$IM_arguments$A_0(NPObject * self, SEL _cmd);
-NPDictionary * T_NPProcessInfo$IM_environment$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPProcessInfo$IM_environmentVariable$A_1(NPObject * self, SEL _cmd, NPString * name);
-int T_NPProcessInfo$IM_setEnvironmentVariable$A_2$A_value(NPObject * self, SEL _cmd, NPString * name, NPString * value);
-int T_NPProcessInfo$IM_unsetEnvironmentVariable$A_1(NPObject * self, SEL _cmd, NPString * name);
-NPString * T_NPProcessInfo$IM_hostName$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPProcessInfo$IM_userName$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPProcessInfo$IM_operatingSystem$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPProcessInfo$IM_machine$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPProcessInfo$IM_globallyUniqueString$A_0(NPObject * self, SEL _cmd);
-NPROperatingSystemVersion T_NPProcessInfo$IM_operatingSystemVersion$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPProcessInfo$IM_isOperatingSystemAtLeastVersion$A_1(NPObject * self, SEL _cmd, NPROperatingSystemVersion version);
-NPString * T_NPProcessInfo$IM_operatingSystemVersionString$A_0(NPObject * self, SEL _cmd);
-NPFileManager * T_NPFileManager$CM_fileManager$A_0(NPClass * self, SEL _cmd);
-_Bool T_NPFileManager$IM_fileExistsAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-_Bool T_NPFileManager$IM_isDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-_Bool T_NPFileManager$IM_isReadableAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-_Bool T_NPFileManager$IM_isWritableAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-_Bool T_NPFileManager$IM_createDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-_Bool T_NPFileManager$IM_createDirectoryAtPath$A_2$A_withIntermediateDirectories(NPObject * self, SEL _cmd, NPString * path, _Bool intermediates);
-_Bool T_NPFileManager$IM_removeItemAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-_Bool T_NPFileManager$IM_copyItemAtPath$A_2$A_toPath(NPObject * self, SEL _cmd, NPString * src, NPString * dst);
-_Bool T_NPFileManager$IM_moveItemAtPath$A_2$A_toPath(NPObject * self, SEL _cmd, NPString * src, NPString * dst);
-NPString * T_NPFileManager$IM_currentDirectoryPath$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPFileManager$IM_changeCurrentDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-NPArray * T_NPFileManager$IM_contentsOfDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-NPData * T_NPFileManager$IM_contentsAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
-_Bool T_NPFileManager$IM_createFileAtPath$A_2$A_contents(NPObject * self, SEL _cmd, NPString * path, NPData * data);
-NPNotification * T_NPNotification$CM_notificationWithName$A_2$A_object(NPClass * self, SEL _cmd, NPString * name, NPObject * object);
-NPNotification * T_NPNotification$CM_notificationWithName$A_3$A_object$A_userInfo(NPClass * self, SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
-NPNotification * T_NPNotification$IM_initWithName$A_3$A_object$A_userInfo(NPObject * self, SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
-NPString * T_NPNotification$IM_name$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPNotification$IM_object$A_0(NPObject * self, SEL _cmd);
-NPDictionary * T_NPNotification$IM_userInfo$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPNotification$IM_description$A_0(NPObject * self, SEL _cmd);
-NPNotificationCenter * T_NPNotificationCenter$CM_defaultCenter$A_0(NPClass * self, SEL _cmd);
-void T_NPNotificationCenter$IM_addObserver$A_4$A_forName$A_object$A_usingBlock(NPObject * self, SEL _cmd, NPObject * observer, NPString * name, NPObject * object, void (^block)(NPNotification *));
-void T_NPNotificationCenter$IM_removeObserver$A_1(NPObject * self, SEL _cmd, NPObject * observer);
-void T_NPNotificationCenter$IM_removeObserver$A_2$A_forName(NPObject * self, SEL _cmd, NPObject * observer, NPString * name);
-void T_NPNotificationCenter$IM_postNotificationName$A_2$A_object(NPObject * self, SEL _cmd, NPString * name, NPObject * object);
-void T_NPNotificationCenter$IM_postNotificationName$A_3$A_object$A_userInfo(NPObject * self, SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
-void T_NPNotificationCenter$IM_postNotification$A_1(NPObject * self, SEL _cmd, NPNotification * notification);
-size_t T_NPNotificationCenter$IM_observerCount$A_0(NPObject * self, SEL _cmd);
-NPCountedSet * T_NPCountedSet$CM_countedSet$A_0(NPClass * self, SEL _cmd);
-NPCountedSet * T_NPCountedSet$CM_countedSetWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
-NPCountedSet * T_NPCountedSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * array);
-size_t T_NPCountedSet$IM_countForObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
-NPArray * T_NPCountedSet$IM_allObjects$A_0(NPObject * self, SEL _cmd);
-void T_NPCountedSet$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
-void T_NPCountedSet$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
-NPCache * T_NPCache$CM_cache$A_0(NPClass * self, SEL _cmd);
-NPCache * T_NPCache$IM_initWithCountLimit$A_1(NPObject * self, SEL _cmd, size_t limit);
-void T_NPCache$IM_setCountLimit$A_1(NPObject * self, SEL _cmd, size_t limit);
-size_t T_NPCache$IM_countLimit$A_0(NPObject * self, SEL _cmd);
-void T_NPCache$IM_setTotalCostLimit$A_1(NPObject * self, SEL _cmd, size_t limit);
-size_t T_NPCache$IM_totalCostLimit$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPCache$IM_objectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
-void T_NPCache$IM_setObject$A_2$A_forKey(NPObject * self, SEL _cmd, NPObject * object, NPObject * key);
-void T_NPCache$IM_setObject$A_3$A_forKey$A_cost(NPObject * self, SEL _cmd, NPObject * object, NPObject * key, size_t cost);
-void T_NPCache$IM_removeObjectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
-void T_NPCache$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
-size_t T_NPCache$IM_count$A_0(NPObject * self, SEL _cmd);
-NPTimer * T_NPTimer$CM_timerWithTimeInterval$A_3$A_repeats$A_block(NPClass * self, SEL _cmd, double seconds, int repeats, void (^block)(NPTimer *));
-NPTimer * T_NPTimer$CM_scheduledTimerWithTimeInterval$A_3$A_repeats$A_block(NPClass * self, SEL _cmd, double seconds, int repeats, void (^block)(NPTimer *));
-void T_NPTimer$IM_fire$A_0(NPObject * self, SEL _cmd);
-void T_NPTimer$IM_invalidate$A_0(NPObject * self, SEL _cmd);
-int T_NPTimer$IM_isValid$A_0(NPObject * self, SEL _cmd);
-double T_NPTimer$IM_timeInterval$A_0(NPObject * self, SEL _cmd);
-void T_NPTimer$IM_setTolerance$A_1(NPObject * self, SEL _cmd, double seconds);
-double T_NPTimer$IM_tolerance$A_0(NPObject * self, SEL _cmd);
-NPRunLoop * T_NPRunLoop$CM_mainRunLoop$A_0(NPClass * self, SEL _cmd);
-void T_NPRunLoop$IM_run$A_0(NPObject * self, SEL _cmd);
-void T_NPRunLoop$IM_poll$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPRunLoop$IM_performBlock$A_1(NPObject * self, SEL _cmd, void (^block)(void));
-int T_NPRunLoop$IM_pendingCount$A_0(NPObject * self, SEL _cmd);
-NPUUID * T_NPUUID$CM_UUID$A_0(NPClass * self, SEL _cmd);
-NPObject * T_NPUUID$IM_init$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPUUID$IM_initWithUUIDString$A_1(NPObject * self, SEL _cmd, NPString * str);
-NPString * T_NPUUID$IM_UUIDString$A_0(NPObject * self, SEL _cmd);
-NPIndexSet * T_NPIndexSet$CM_indexSet$A_0(NPClass * self, SEL _cmd);
-NPIndexSet * T_NPIndexSet$CM_indexSetWithIndex$A_1(NPClass * self, SEL _cmd, size_t index);
-NPIndexSet * T_NPIndexSet$CM_indexSetWithIndexesInRange$A_1(NPClass * self, SEL _cmd, NPRange range);
-size_t T_NPIndexSet$IM_count$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPIndexSet$IM_containsIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-size_t T_NPIndexSet$IM_firstIndex$A_0(NPObject * self, SEL _cmd);
-size_t T_NPIndexSet$IM_lastIndex$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPIndexSet$IM_intersectsIndexesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPIndexSet$IM_enumerateUsingBlock$A_1(NPObject * self, SEL _cmd, void (^block)(size_t));
-void T_NPMutableIndexSet$IM_addIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-void T_NPMutableIndexSet$IM_addIndexesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPMutableIndexSet$IM_removeIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-void T_NPMutableIndexSet$IM_removeIndexesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
-void T_NPMutableIndexSet$IM_removeAllIndexes$A_0(NPObject * self, SEL _cmd);
-NPDecimalNumber * T_NPDecimalNumber$CM_zero$A_0(NPClass * self, SEL _cmd);
-NPDecimalNumber * T_NPDecimalNumber$CM_one$A_0(NPClass * self, SEL _cmd);
-NPDecimalNumber * T_NPDecimalNumber$CM_notANumber$A_0(NPClass * self, SEL _cmd);
-NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithInt$A_1(NPClass * self, SEL _cmd, int value);
-NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithLongLong$A_1(NPClass * self, SEL _cmd, long long value);
-NPDecimalNumber * T_NPDecimalNumber$CM_decimalNumberWithDouble$A_1(NPClass * self, SEL _cmd, double value);
-_Bool T_NPDecimalNumber$IM_isNotANumber$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDecimalNumber$IM_isEqualToNumber$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
-int T_NPDecimalNumber$IM_compare$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
-NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByAdding$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
-NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberBySubtracting$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
-NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByMultiplyingBy$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
-NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByDividingBy$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
-NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByNegating$A_0(NPObject * self, SEL _cmd);
-NPDecimalNumber * T_NPDecimalNumber$IM_decimalNumberByRaisingToPower$A_1(NPObject * self, SEL _cmd, size_t power);
-_Bool T_NPDecimalNumber$IM_hasOverflowed$A_0(NPObject * self, SEL _cmd);
-double T_NPDecimalNumber$IM_doubleValue$A_0(NPObject * self, SEL _cmd);
-long long T_NPDecimalNumber$IM_longLongValue$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPDecimalNumber$IM_stringValue$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPDecimalNumber$IM_description$A_0(NPObject * self, SEL _cmd);
-NPDateFormatter * T_NPDateFormatter$CM_iso8601Formatter$A_0(NPClass * self, SEL _cmd);
-NPDateFormatter * T_NPDateFormatter$CM_dateOnlyFormatter$A_0(NPClass * self, SEL _cmd);
-NPDateFormatter * T_NPDateFormatter$CM_timeOnlyFormatter$A_0(NPClass * self, SEL _cmd);
-NPDateFormatter * T_NPDateFormatter$CM_formatterWithPattern$A_1(NPClass * self, SEL _cmd, NPString * pattern);
-void T_NPDateFormatter$IM_setUTCOffsetMinutes$A_1(NPObject * self, SEL _cmd, int minutes);
-int T_NPDateFormatter$IM_utcOffsetMinutes$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPDateFormatter$IM_stringFromDate$A_1(NPObject * self, SEL _cmd, NPDate * date);
-NPDate * T_NPDateFormatter$IM_dateFromString$A_1(NPObject * self, SEL _cmd, NPString * str);
-NPDateComponents * T_NPDateComponents$CM_components$A_0(NPClass * self, SEL _cmd);
-void T_NPDateComponents$IM_setYear$A_1(NPObject * self, SEL _cmd, int value);
-void T_NPDateComponents$IM_setMonth$A_1(NPObject * self, SEL _cmd, int value);
-void T_NPDateComponents$IM_setDay$A_1(NPObject * self, SEL _cmd, int value);
-void T_NPDateComponents$IM_setHour$A_1(NPObject * self, SEL _cmd, int value);
-void T_NPDateComponents$IM_setMinute$A_1(NPObject * self, SEL _cmd, int value);
-void T_NPDateComponents$IM_setSecond$A_1(NPObject * self, SEL _cmd, int value);
-void T_NPDateComponents$IM_setWeekday$A_1(NPObject * self, SEL _cmd, int value);
-int T_NPDateComponents$IM_year$A_0(NPObject * self, SEL _cmd);
-int T_NPDateComponents$IM_month$A_0(NPObject * self, SEL _cmd);
-int T_NPDateComponents$IM_day$A_0(NPObject * self, SEL _cmd);
-int T_NPDateComponents$IM_hour$A_0(NPObject * self, SEL _cmd);
-int T_NPDateComponents$IM_minute$A_0(NPObject * self, SEL _cmd);
-int T_NPDateComponents$IM_second$A_0(NPObject * self, SEL _cmd);
-int T_NPDateComponents$IM_weekday$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDateComponents$IM_hasYear$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDateComponents$IM_hasMonth$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDateComponents$IM_hasDay$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDateComponents$IM_hasHour$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDateComponents$IM_hasMinute$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDateComponents$IM_hasSecond$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPDateComponents$IM_hasWeekday$A_0(NPObject * self, SEL _cmd);
-NPCalendar * T_NPCalendar$CM_currentCalendar$A_0(NPClass * self, SEL _cmd);
-NPCalendar * T_NPCalendar$CM_calendarWithUTCOffsetMinutes$A_1(NPClass * self, SEL _cmd, int minutes);
-void T_NPCalendar$IM_setUTCOffsetMinutes$A_1(NPObject * self, SEL _cmd, int minutes);
-int T_NPCalendar$IM_utcOffsetMinutes$A_0(NPObject * self, SEL _cmd);
-NPDateComponents * T_NPCalendar$IM_componentsFromDate$A_1(NPObject * self, SEL _cmd, NPDate * date);
-NPDate * T_NPCalendar$IM_dateFromComponents$A_1(NPObject * self, SEL _cmd, NPDateComponents * c);
-int T_NPCalendar$IM_dayOfWeekFromDate$A_1(NPObject * self, SEL _cmd, NPDate * date);
-int T_NPCalendar$IM_daysInMonth$A_2$A_year(NPObject * self, SEL _cmd, int month, int year);
-NPDate * T_NPCalendar$IM_dateByAddingDays$A_2$A_toDate(NPObject * self, SEL _cmd, long long days, NPDate * date);
-NPRegularExpression * T_NPRegularExpression$CM_regularExpressionWithPattern$A_1(NPClass * self, SEL _cmd, NPString * pattern);
-int T_NPRegularExpression$IM_numberOfCaptureGroups$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPRegularExpression$IM_isMatchInString$A_1(NPObject * self, SEL _cmd, NPString * str);
-int T_NPRegularExpression$IM_firstMatchLocationInString$A_1(NPObject * self, SEL _cmd, NPString * str);
-int T_NPRegularExpression$IM_firstMatchLengthInString$A_1(NPObject * self, SEL _cmd, NPString * str);
-int T_NPRegularExpression$IM_numberOfMatchesInString$A_1(NPObject * self, SEL _cmd, NPString * str);
-void T_NPLock$IM_lock$A_0(NPObject * self, SEL _cmd);
-void T_NPLock$IM_unlock$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPLock$IM_tryLock$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPLock$IM_isLocked$A_0(NPObject * self, SEL _cmd);
-void T_NPRecursiveLock$IM_lock$A_0(NPObject * self, SEL _cmd);
-void T_NPRecursiveLock$IM_unlock$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPRecursiveLock$IM_tryLock$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPRecursiveLock$IM_isLocked$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPThread$IM_initWithBlock$A_1(NPObject * self, SEL _cmd, void (^block)(void));
-_Bool T_NPThread$IM_start$A_0(NPObject * self, SEL _cmd);
-void T_NPThread$IM_join$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPThread$IM_startDetached$A_0(NPObject * self, SEL _cmd);
-void T_NPThread$IM_cancel$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPThread$IM_isCancelled$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPThread$IM_isStarted$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPThread$IM_isFinished$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPThread$IM_isExecuting$A_0(NPObject * self, SEL _cmd);
-void T_NPThread$CM_detachNewThreadWithBlock$A_1(NPClass * self, SEL _cmd, void (^block)(void));
-NPObject * T_NPCondition$IM_init$A_0(NPObject * self, SEL _cmd);
-void T_NPCondition$IM_dealloc$A_0(NPObject * self, SEL _cmd);
-void T_NPCondition$IM_lock$A_0(NPObject * self, SEL _cmd);
-void T_NPCondition$IM_unlock$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPCondition$IM_tryLock$A_0(NPObject * self, SEL _cmd);
-void T_NPCondition$IM_wait$A_0(NPObject * self, SEL _cmd);
-void T_NPCondition$IM_signal$A_0(NPObject * self, SEL _cmd);
-void T_NPCondition$IM_broadcast$A_0(NPObject * self, SEL _cmd);
-NPOperationQueue * T_NPOperationQueue$CM_mainQueue$A_0(NPClass * self, SEL _cmd);
-NPOperationQueue * T_NPOperationQueue$CM_queue$A_0(NPClass * self, SEL _cmd);
-NPObject * T_NPOperationQueue$IM_init$A_0(NPObject * self, SEL _cmd);
-void T_NPOperationQueue$IM_dealloc$A_0(NPObject * self, SEL _cmd);
-void T_NPOperationQueue$IM_setMaxConcurrentOperationCount$A_1(NPObject * self, SEL _cmd, int count);
-int T_NPOperationQueue$IM_maxConcurrentOperationCount$A_0(NPObject * self, SEL _cmd);
-void T_NPOperationQueue$IM_addOperationWithBlock$A_1(NPObject * self, SEL _cmd, void (^block)(void));
-int T_NPOperationQueue$IM_operationCount$A_0(NPObject * self, SEL _cmd);
-void T_NPOperationQueue$IM_waitUntilAllOperationsAreFinished$A_0(NPObject * self, SEL _cmd);
-void T_NPOperationQueue$IM_cancelAllOperations$A_0(NPObject * self, SEL _cmd);
-void T_NPOperationQueue$IM_setSuspended$A_1(NPObject * self, SEL _cmd, _Bool flag);
-_Bool T_NPOperationQueue$IM_isSuspended$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPOperationQueue$IM_isCancelled$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPOperationQueue$IM_isPaused$A_0(NPObject * self, SEL _cmd);
-NPAttributedString * T_NPAttributedString$CM_attributedStringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPAttributedString * T_NPAttributedString$CM_attributedStringWithString$A_2$A_attributes(NPClass * self, SEL _cmd, NPString * str, NPDictionary * attrs);
-NPAttributedString * T_NPAttributedString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
-NPAttributedString * T_NPAttributedString$IM_initWithString$A_2$A_attributes(NPObject * self, SEL _cmd, NPString * str, NPDictionary * attrs);
-NPString * T_NPAttributedString$IM_string$A_0(NPObject * self, SEL _cmd);
-size_t T_NPAttributedString$IM_length$A_0(NPObject * self, SEL _cmd);
-size_t T_NPAttributedString$IM_runCount$A_0(NPObject * self, SEL _cmd);
-NPDictionary * T_NPAttributedString$IM_attributes$A_0(NPObject * self, SEL _cmd);
-NPDictionary * T_NPAttributedString$IM_attributesAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-NPRange T_NPAttributedString$IM_effectiveRangeAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-size_t T_NPAttributedString$IM_effectiveRangeLengthAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-NPObject * T_NPAttributedString$IM_attribute$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * name, size_t index);
-_Bool T_NPAttributedString$IM_isValidIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-NPMutableAttributedString * T_NPMutableAttributedString$CM_attributedStringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
-NPMutableAttributedString * T_NPMutableAttributedString$CM_attributedStringWithString$A_2$A_attributes(NPClass * self, SEL _cmd, NPString * str, NPDictionary * attrs);
-NPMutableAttributedString * T_NPMutableAttributedString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
-NPMutableAttributedString * T_NPMutableAttributedString$IM_initWithString$A_2$A_attributes(NPObject * self, SEL _cmd, NPString * str, NPDictionary * attrs);
-void T_NPMutableAttributedString$IM_setAttributes$A_2$A_range(NPObject * self, SEL _cmd, NPDictionary * attrs, NPRange range);
-void T_NPMutableAttributedString$IM_addAttribute$A_3$A_value$A_range(NPObject * self, SEL _cmd, NPString * name, NPObject * value, NPRange range);
-void T_NPMutableAttributedString$IM_removeAttribute$A_2$A_range(NPObject * self, SEL _cmd, NPString * name, NPRange range);
-void T_NPMutableAttributedString$IM_replaceCharactersInRange$A_2$A_withString(NPObject * self, SEL _cmd, NPRange range, NPString * str);
-NPData * T_NPKeyedArchiver$CM_archivedDataWithRootObject$A_1(NPClass * self, SEL _cmd, NPObject * root);
-NPKeyedArchiver * T_NPKeyedArchiver$IM_init$A_0(NPObject * self, SEL _cmd);
-void T_NPKeyedArchiver$IM_encodeObject$A_2$A_forKey(NPObject * self, SEL _cmd, NPObject * value, NPString * key);
-void T_NPKeyedArchiver$IM_encodeInt$A_2$A_forKey(NPObject * self, SEL _cmd, int value, NPString * key);
-void T_NPKeyedArchiver$IM_encodeDouble$A_2$A_forKey(NPObject * self, SEL _cmd, double value, NPString * key);
-void T_NPKeyedArchiver$IM_encodeBool$A_2$A_forKey(NPObject * self, SEL _cmd, _Bool value, NPString * key);
-NPData * T_NPKeyedArchiver$IM_finishEncoding$A_0(NPObject * self, SEL _cmd);
-NPObject * T_NPKeyedUnarchiver$CM_unarchiveObjectWithData$A_1(NPClass * self, SEL _cmd, NPData * data);
-NPKeyedUnarchiver * T_NPKeyedUnarchiver$IM_initForReadingWithData$A_1(NPObject * self, SEL _cmd, NPData * data);
-NPObject * T_NPKeyedUnarchiver$IM_decodeObjectForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
-int T_NPKeyedUnarchiver$IM_decodeIntForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
-double T_NPKeyedUnarchiver$IM_decodeDoubleForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
-_Bool T_NPKeyedUnarchiver$IM_decodeBoolForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
-_Bool T_NPKeyedUnarchiver$IM_containsValueForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
-NPURLSession * T_NPURLSession$CM_sharedSession$A_0(NPClass * self, SEL _cmd);
-void T_NPURLSession$IM_setTimeoutSeconds$A_1(NPObject * self, SEL _cmd, int seconds);
-int T_NPURLSession$IM_timeoutSeconds$A_0(NPObject * self, SEL _cmd);
-NPData * T_NPURLSession$IM_dataWithContentsOfURL$A_1(NPObject * self, SEL _cmd, NPURL * url);
-NPString * T_NPURLSession$IM_stringWithContentsOfURL$A_1(NPObject * self, SEL _cmd, NPURL * url);
-int T_FsForwardUser$IM_poke$A_0(NPObject * self, SEL _cmd);
-FsBox * T_FsBox$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v);
-NPObject * T_FsBox$IM_value$A_0(NPObject * self, SEL _cmd);
-void T_FsBox$IM_setValue$A_1(NPObject * self, SEL _cmd, NPObject * v);
-int N_FsEngine$T_FsRenderable$IM_render$A_0(NPObject * self, SEL _cmd);
-FsSprite * T_FsSprite$IM_initWithId$A_1(NPObject * self, SEL _cmd, int i);
-int T_FsSprite$IM_sum$A_1(NPObject * self, SEL _cmd, int first, ...);
-int T_FsSprite$CM_classSum$A_1(NPClass * self, SEL _cmd, int first, ...);
-NPString * T_FsSprite$IM_label$A_0(NPObject * self, SEL _cmd);
-void T_FsSprite$IM_setLabel$A_1(NPObject * self, SEL _cmd, NPString * value);
-NPString * T_FsSprite$IM_tag$A_0(NPObject * self, SEL _cmd);
-void T_FsSprite$IM_setTag$A_1(NPObject * self, SEL _cmd, NPString * value);
-void T_FsSprite$IM_draw$A_0(NPObject * self, SEL _cmd);
-int T_FsSprite$IM_color$A_0(NPObject * self, SEL _cmd);
-int T_FsSprite$IM_render$A_0(NPObject * self, SEL _cmd);
-void T_FsTypedStore$IM_run$A_0(NPObject * self, SEL _cmd);
-void T_FsGuarded$IM_take$A_1(NPObject * self, SEL _cmd, NPString * s);
-void T_FsGuarded$IM_optOut$A_1(NPObject * self, SEL _cmd, NPString * s);
-NPString * T_FsGuarded$IM_produce$A_0(NPObject * self, SEL _cmd);
-void T_FsAnnotated$IM_pre$A_2$A_post(NPObject * self, SEL _cmd, NPString * a, NPString * b);
-NPString * T_FsAnnotated$IM_maybe$A_0(NPObject * self, SEL _cmd);
-NPString * T_FsAnnotated$IM_maybeC$A_0(NPObject * self, SEL _cmd);
-int T_FsModes$IM_mix$A_2$A_point(NPObject * self, SEL _cmd, FsMode m, struct FsPoint p);
-int T_FsParser$IM_strictParse$A_1(NPObject * self, SEL _cmd, NPString * s);
-int T_FsParser$IM_looseParse$A_1(NPObject * self, SEL _cmd, NPString * s);
-NPTask * T_FsFetcher$IM_compute$A_1(NPObject * self, SEL _cmd, int n);
-int T_FsFetcher$IM_helper$A_1(NPObject * self, SEL _cmd, int n);
-NPTask * T_FsFetcher$CM_runAll$A_0(NPClass * self, SEL _cmd);
-NPTask * T_FsApi$IM_load$A_1(NPObject * self, SEL _cmd, int uid);
-NPTask * T_FsApi$IM_box$A_1(NPObject * self, SEL _cmd, int uid);
-int T_FsApi$IM_decode$A_1(NPObject * self, SEL _cmd, int raw);
-int T_FsApi$IM_wrap$A_1(NPObject * self, SEL _cmd, int v);
-int T_FsApi$IM_value$A_0(NPObject * self, SEL _cmd);
-FsApi * T_FsApi$IM_asObj$A_0(NPObject * self, SEL _cmd);
-NPTask * T_FsApi$CM_runAll10$A_0(NPClass * self, SEL _cmd);
-int T_FsC23Store$IM_score$A_0(NPObject * self, SEL _cmd);
-int T_FsC23Store$IM_isNull$A_1(NPObject * self, SEL _cmd, NPObject * obj);
-int T_FsC23Store$IM_kindOf$A_1(NPObject * self, SEL _cmd, enum FsC23Kind kind);
-FsC23Box * T_FsC23Box$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v);
-NPObject * T_FsC23Box$IM_value$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_tuzo_root$IM_init$A_0(NPObject * self, SEL _cmd);
+void CL_tuzo_root$IM_dealloc$A_0(NPObject * self, SEL _cmd);
+void CL_tuzo_root$IM_release$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_tuzo_root$IM_retain$A_0(NPObject * self, SEL _cmd);
+_Bool CL_tuzo_root$IM_isKindOf$A_1(NPObject * self, SEL _cmd, NPClass * cls);
+_Bool CL_tuzo_root$IM_isKindOfClass$A_1(NPObject * self, SEL _cmd, NPClass * cls);
+_Bool CL_tuzo_root$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPObject * CL_tuzo_root$IM_description$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPObject$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * CL_NPObject$CM_new$A_0(NPClass * self, SEL _cmd);
+NPObject * CL_NPObject$IM_init$A_0(NPObject * self, SEL _cmd);
+void CL_NPObject$IM_dealloc$A_0(NPObject * self, SEL _cmd);
+void CL_NPObject$IM_release$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPObject$IM_retain$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPString$CM_stringWithUTF8String$A_1(NPClass * self, SEL _cmd, const char * cstr);
+NPString * CL_NPString$CM_stringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPString * CL_NPString$IM_initWithUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
+NPString * CL_NPString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
+size_t CL_NPString$IM_length$A_0(NPObject * self, SEL _cmd);
+const char * CL_NPString$IM_UTF8String$A_0(NPObject * self, SEL _cmd);
+char CL_NPString$IM_characterAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+_Bool CL_NPString$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+int CL_NPString$IM_isEqualToString$A_1(NPObject * self, SEL _cmd, NPString * other);
+int CL_NPString$IM_compare$A_1(NPObject * self, SEL _cmd, NPString * other);
+int CL_NPString$IM_hasPrefix$A_1(NPObject * self, SEL _cmd, NPString * prefix);
+int CL_NPString$IM_hasSuffix$A_1(NPObject * self, SEL _cmd, NPString * suffix);
+NPRange CL_NPString$IM_rangeOfString$A_1(NPObject * self, SEL _cmd, NPString * substring);
+NPString * CL_NPString$IM_substringFromIndex$A_1(NPObject * self, SEL _cmd, size_t from);
+NPString * CL_NPString$IM_substringToIndex$A_1(NPObject * self, SEL _cmd, size_t to);
+NPString * CL_NPString$IM_substringWithRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+NPString * CL_NPString$IM_stringByAppendingString$A_1(NPObject * self, SEL _cmd, NPString * other);
+NPString * CL_NPString$IM_stringByAppendingUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
+NPString * CL_NPString$IM_uppercaseString$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPString$IM_lowercaseString$A_0(NPObject * self, SEL _cmd);
+uint32_t CL_NPString$IM_hash$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPString$IM_description$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPString$IM_copy$A_0(NPObject * self, SEL _cmd);
+NPData * CL_NPString$IM_dataUsingEncoding$A_1(NPObject * self, SEL _cmd, NPStringEncoding encoding);
+size_t CL_NPString$IM_lengthOfBytesUsingEncoding$A_1(NPObject * self, SEL _cmd, NPStringEncoding encoding);
+_Bool CL_NPString$IM_canBeConvertedToEncoding$A_1(NPObject * self, SEL _cmd, NPStringEncoding encoding);
+NPString * CL_NPString$IM_initWithData$A_2$A_encoding(NPObject * self, SEL _cmd, NPData * data, NPStringEncoding encoding);
+NPString * CL_NPString$IM_initWithBytes$A_3$A_length$A_encoding(NPObject * self, SEL _cmd, const void * bytes, size_t len, NPStringEncoding encoding);
+NPMutableString * CL_NPMutableString$CM_stringWithUTF8String$A_1(NPClass * self, SEL _cmd, const char * cstr);
+NPMutableString * CL_NPMutableString$CM_stringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPMutableString * CL_NPMutableString$IM_initWithUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
+NPMutableString * CL_NPMutableString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
+void CL_NPMutableString$IM_appendString$A_1(NPObject * self, SEL _cmd, NPString * str);
+void CL_NPMutableString$IM_appendUTF8String$A_1(NPObject * self, SEL _cmd, const char * cstr);
+void CL_NPMutableString$IM_insertString$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * str, size_t idx);
+void CL_NPMutableString$IM_deleteCharactersInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPMutableString$IM_replaceCharactersInRange$A_2$A_withString(NPObject * self, SEL _cmd, NPRange range, NPString * str);
+void CL_NPMutableString$IM_setString$A_1(NPObject * self, SEL _cmd, NPString * str);
+NPPredicate * CL_NPPredicate$CM_predicateWithFormat$A_1(NPClass * self, SEL _cmd, NPString * format);
+NPPredicate * CL_NPPredicate$CM_predicateWithFormat$A_2$A_object(NPClass * self, SEL _cmd, NPString * format, NPObject * arg);
+NPPredicate * CL_NPPredicate$IM_initWithFormat$A_3$A_args$A_count(NPObject * self, SEL _cmd, NPString * format, NPObject * * args, size_t n);
+_Bool CL_NPPredicate$IM_evaluateWithObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPString * CL_NPPredicate$IM_predicateFormat$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPArray$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
+NPObject * CL_NPArray$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPObject * obj);
+NPObject * CL_NPArray$CM_array$A_0(NPClass * self, SEL _cmd);
+size_t CL_NPArray$IM_count$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPArray$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+NPObject * CL_NPArray$IM_firstObject$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPArray$IM_lastObject$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPArray$IM_containsObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+size_t CL_NPArray$IM_indexOfObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+NPArray * CL_NPArray$IM_filteredArrayUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
+size_t CL_NPArray$IM_indexOfObjectMatchingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
+NPArray * CL_NPArray$IM_sortedArrayUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
+NPArray * CL_NPArray$IM_sortedArrayUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
+NPObject * CL_NPArray$IM_copy$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPArray$IM_description$A_0(NPObject * self, SEL _cmd);
+NPMutableArray * CL_NPMutableArray$CM_arrayWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
+NPMutableArray * CL_NPMutableArray$CM_array$A_0(NPClass * self, SEL _cmd);
+NPMutableArray * CL_NPMutableArray$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPObject * obj);
+NPMutableArray * CL_NPMutableArray$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
+NPMutableArray * CL_NPMutableArray$IM_init$A_0(NPObject * self, SEL _cmd);
+NPMutableArray * CL_NPMutableArray$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
+NPMutableArray * CL_NPMutableArray$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+NPMutableArray * CL_NPMutableArray$IM_initWithObjects$A_2$A_count(NPObject * self, SEL _cmd, NPObject * * objs, size_t n);
+void CL_NPMutableArray$IM_addObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+void CL_NPMutableArray$IM_addObjectsFromArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+void CL_NPMutableArray$IM_insertObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
+void CL_NPMutableArray$IM_removeObjectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+void CL_NPMutableArray$IM_removeLastObject$A_0(NPObject * self, SEL _cmd);
+void CL_NPMutableArray$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+void CL_NPMutableArray$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
+void CL_NPMutableArray$IM_replaceObjectAtIndex$A_2$A_withObject(NPObject * self, SEL _cmd, size_t index, NPObject * obj);
+void CL_NPMutableArray$IM_exchangeObjectAtIndex$A_2$A_withObjectAtIndex(NPObject * self, SEL _cmd, size_t a, size_t b);
+void CL_NPMutableArray$IM_setObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
+void CL_NPMutableArray$IM_filterUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
+void CL_NPMutableArray$IM_sortUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
+void CL_NPMutableArray$IM_sortUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
+NPDictionary * CL_NPDictionary$CM_dictionary$A_0(NPClass * self, SEL _cmd);
+NPDictionary * CL_NPDictionary$CM_dictionaryWithObject$A_2$A_forKey(NPClass * self, SEL _cmd, NPObject * value, NPObject * key);
+NPDictionary * CL_NPDictionary$CM_dictionaryWithObjects$A_3$A_forKeys$A_count(NPClass * self, SEL _cmd, NPObject * * values, NPObject * * keys, size_t n);
+size_t CL_NPDictionary$IM_count$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPDictionary$IM_objectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
+NPArray * CL_NPDictionary$IM_allKeys$A_0(NPObject * self, SEL _cmd);
+NPArray * CL_NPDictionary$IM_allValues$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDictionary$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPObject * CL_NPDictionary$IM_copy$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPDictionary$IM_description$A_0(NPObject * self, SEL _cmd);
+NPMutableDictionary * CL_NPMutableDictionary$CM_dictionary$A_0(NPClass * self, SEL _cmd);
+NPMutableDictionary * CL_NPMutableDictionary$CM_dictionaryWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
+NPMutableDictionary * CL_NPMutableDictionary$CM_dictionaryWithObject$A_2$A_forKey(NPClass * self, SEL _cmd, NPObject * value, NPObject * key);
+NPMutableDictionary * CL_NPMutableDictionary$IM_init$A_0(NPObject * self, SEL _cmd);
+NPMutableDictionary * CL_NPMutableDictionary$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
+NPMutableDictionary * CL_NPMutableDictionary$IM_initWithDictionary$A_1(NPObject * self, SEL _cmd, NPDictionary * other);
+void CL_NPMutableDictionary$IM_setObject$A_2$A_forKey(NPObject * self, SEL _cmd, NPObject * value, NPObject * key);
+void CL_NPMutableDictionary$IM_addEntriesFromDictionary$A_1(NPObject * self, SEL _cmd, NPDictionary * other);
+void CL_NPMutableDictionary$IM_removeObjectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
+void CL_NPMutableDictionary$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
+NPSet * CL_NPSet$CM_set$A_0(NPClass * self, SEL _cmd);
+NPSet * CL_NPSet$CM_setWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
+NPSet * CL_NPSet$CM_setWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objects, size_t n);
+NPSet * CL_NPSet$CM_setWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
+size_t CL_NPSet$IM_count$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPSet$IM_containsObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPObject * CL_NPSet$IM_anyObject$A_0(NPObject * self, SEL _cmd);
+NPArray * CL_NPSet$IM_allObjects$A_0(NPObject * self, SEL _cmd);
+NPArray * CL_NPSet$IM_filteredArrayUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
+void CL_NPSet$IM_addObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
+void CL_NPSet$IM_addObjectsFromArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+void CL_NPSet$IM__grow$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPSet$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPObject * CL_NPSet$IM_copy$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPSet$IM_description$A_0(NPObject * self, SEL _cmd);
+NPMutableSet * CL_NPMutableSet$CM_set$A_0(NPClass * self, SEL _cmd);
+NPMutableSet * CL_NPMutableSet$CM_setWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
+NPMutableSet * CL_NPMutableSet$CM_setWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
+NPMutableSet * CL_NPMutableSet$IM_init$A_0(NPObject * self, SEL _cmd);
+NPMutableSet * CL_NPMutableSet$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
+NPMutableSet * CL_NPMutableSet$IM_initWithSet$A_1(NPObject * self, SEL _cmd, NPSet * other);
+NPMutableSet * CL_NPMutableSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+void CL_NPMutableSet$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+void CL_NPMutableSet$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
+NPOrderedSet * CL_NPOrderedSet$CM_orderedSet$A_0(NPClass * self, SEL _cmd);
+NPOrderedSet * CL_NPOrderedSet$CM_orderedSetWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
+NPOrderedSet * CL_NPOrderedSet$CM_orderedSetWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
+NPOrderedSet * CL_NPOrderedSet$CM_orderedSetWithOrderedSet$A_1(NPClass * self, SEL _cmd, NPOrderedSet * other);
+NPOrderedSet * CL_NPOrderedSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+NPOrderedSet * CL_NPOrderedSet$IM_initWithSet$A_1(NPObject * self, SEL _cmd, NPSet * other);
+NPObject * CL_NPOrderedSet$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+NPObject * CL_NPOrderedSet$IM_firstObject$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPOrderedSet$IM_lastObject$A_0(NPObject * self, SEL _cmd);
+size_t CL_NPOrderedSet$IM_indexOfObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPMutableOrderedSet * CL_NPMutableOrderedSet$CM_orderedSet$A_0(NPClass * self, SEL _cmd);
+NPMutableOrderedSet * CL_NPMutableOrderedSet$CM_orderedSetWithObject$A_1(NPClass * self, SEL _cmd, NPObject * object);
+NPMutableOrderedSet * CL_NPMutableOrderedSet$CM_orderedSetWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
+NPMutableOrderedSet * CL_NPMutableOrderedSet$IM_init$A_0(NPObject * self, SEL _cmd);
+NPMutableOrderedSet * CL_NPMutableOrderedSet$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
+NPMutableOrderedSet * CL_NPMutableOrderedSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+void CL_NPMutableOrderedSet$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+void CL_NPMutableOrderedSet$IM_removeObjectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+void CL_NPMutableOrderedSet$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
+void CL_NPMutableOrderedSet$IM_insertObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPObject * obj, size_t index);
+void CL_NPMutableOrderedSet$IM_exchangeObjectsAtIndexes$A_2$A_and(NPObject * self, SEL _cmd, size_t i1, size_t i2);
+NPCharacterSet * CL_NPCharacterSet$CM_alphanumericCharacterSet$A_0(NPClass * self, SEL _cmd);
+NPCharacterSet * CL_NPCharacterSet$CM_letterCharacterSet$A_0(NPClass * self, SEL _cmd);
+NPCharacterSet * CL_NPCharacterSet$CM_decimalDigitCharacterSet$A_0(NPClass * self, SEL _cmd);
+NPCharacterSet * CL_NPCharacterSet$CM_whitespaceCharacterSet$A_0(NPClass * self, SEL _cmd);
+NPCharacterSet * CL_NPCharacterSet$CM_whitespaceAndNewlineCharacterSet$A_0(NPClass * self, SEL _cmd);
+NPCharacterSet * CL_NPCharacterSet$CM_characterSetWithCharactersInString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPCharacterSet * CL_NPCharacterSet$CM_characterSetWithRange$A_1(NPClass * self, SEL _cmd, NPRange range);
+NPObject * CL_NPCharacterSet$IM_init$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPCharacterSet$IM_characterIsMember$A_1(NPObject * self, SEL _cmd, char c);
+void CL_NPCharacterSet$IM_np_addRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPCharacterSet$IM_np_removeRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+NPMutableCharacterSet * CL_NPMutableCharacterSet$CM_characterSet$A_0(NPClass * self, SEL _cmd);
+void CL_NPMutableCharacterSet$IM_addCharactersInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPMutableCharacterSet$IM_removeCharactersInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPMutableCharacterSet$IM_addCharactersInString$A_1(NPObject * self, SEL _cmd, NPString * str);
+void CL_NPMutableCharacterSet$IM_removeCharactersInString$A_1(NPObject * self, SEL _cmd, NPString * str);
+void CL_NPMutableCharacterSet$IM_invert$A_0(NPObject * self, SEL _cmd);
+NPScanner * CL_NPScanner$CM_scannerWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPObject * CL_NPScanner$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
+void CL_NPScanner$IM_np_skip$A_0(NPObject * self, SEL _cmd);
+size_t CL_NPScanner$IM_np_scanNumber$A_2$A_dbl(NPObject * self, SEL _cmd, long long * outInt, double * outDouble);
+NPString * CL_NPScanner$IM_string$A_0(NPObject * self, SEL _cmd);
+size_t CL_NPScanner$IM_scanLocation$A_0(NPObject * self, SEL _cmd);
+void CL_NPScanner$IM_setScanLocation$A_1(NPObject * self, SEL _cmd, size_t loc);
+void CL_NPScanner$IM_setCharactersToBeSkipped$A_1(NPObject * self, SEL _cmd, NPCharacterSet * set);
+_Bool CL_NPScanner$IM_isAtEnd$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPScanner$IM_scanInt$A_1(NPObject * self, SEL _cmd, int * out);
+_Bool CL_NPScanner$IM_scanLongLong$A_1(NPObject * self, SEL _cmd, long long * out);
+_Bool CL_NPScanner$IM_scanDouble$A_1(NPObject * self, SEL _cmd, double * out);
+_Bool CL_NPScanner$IM_scanCharactersFromSet$A_2$A_intoString(NPObject * self, SEL _cmd, NPCharacterSet * set, NPString * * out);
+_Bool CL_NPScanner$IM_scanUpToCharactersFromSet$A_2$A_intoString(NPObject * self, SEL _cmd, NPCharacterSet * set, NPString * * out);
+_Bool CL_NPScanner$IM_scanUpToString$A_2$A_intoString(NPObject * self, SEL _cmd, NPString * stop, NPString * * out);
+_Bool CL_NPScanner$IM_scanString$A_2$A_intoString(NPObject * self, SEL _cmd, NPString * literal, NPString * * out);
+NPNumber * CL_NPNumber$CM_numberWithInt$A_1(NPClass * self, SEL _cmd, int value);
+NPNumber * CL_NPNumber$CM_numberWithLongLong$A_1(NPClass * self, SEL _cmd, long long value);
+NPNumber * CL_NPNumber$CM_numberWithDouble$A_1(NPClass * self, SEL _cmd, double value);
+NPNumber * CL_NPNumber$CM_numberWithBool$A_1(NPClass * self, SEL _cmd, int value);
+NPNumber * CL_NPNumber$CM_numberWithChar$A_1(NPClass * self, SEL _cmd, char value);
+NPNumber * CL_NPNumber$IM_initWithLongLong$A_1(NPObject * self, SEL _cmd, long long value);
+NPNumber * CL_NPNumber$IM_initWithDouble$A_1(NPObject * self, SEL _cmd, double value);
+NPNumber * CL_NPNumber$IM_initWithBool$A_1(NPObject * self, SEL _cmd, int value);
+int CL_NPNumber$IM_intValue$A_0(NPObject * self, SEL _cmd);
+long long CL_NPNumber$IM_longLongValue$A_0(NPObject * self, SEL _cmd);
+double CL_NPNumber$IM_doubleValue$A_0(NPObject * self, SEL _cmd);
+int CL_NPNumber$IM_boolValue$A_0(NPObject * self, SEL _cmd);
+char CL_NPNumber$IM_charValue$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPNumber$IM_description$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPNumber$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+int CL_NPNumber$IM_isEqualToNumber$A_1(NPObject * self, SEL _cmd, NPNumber * other);
+int CL_NPNumber$IM_compare$A_1(NPObject * self, SEL _cmd, NPNumber * other);
+NPURL * CL_NPURL$CM_URLWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPObject * CL_NPURL$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
+NPString * CL_NPURL$IM_scheme$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPURL$IM_host$A_0(NPObject * self, SEL _cmd);
+NPNumber * CL_NPURL$IM_port$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPURL$IM_path$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPURL$IM_query$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPURL$IM_fragment$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPURL$IM_absoluteString$A_0(NPObject * self, SEL _cmd);
+NPNull * CL_NPNull$CM_null$A_0(NPClass * self, SEL _cmd);
+NPObject * CL_NPJSONSerialization$CM_JSONObjectWithData$A_1(NPClass * self, SEL _cmd, NPData * data);
+NPObject * CL_NPJSONSerialization$CM_JSONObjectWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPString * CL_NPJSONSerialization$CM_stringWithJSONObject$A_1(NPClass * self, SEL _cmd, NPObject * obj);
+NPSortDescriptor * CL_NPSortDescriptor$CM_sortDescriptorWithKey$A_2$A_ascending(NPClass * self, SEL _cmd, NPString * key, int ascending);
+NPSortDescriptor * CL_NPSortDescriptor$CM_sortDescriptorWithKey$A_3$A_ascending$A_comparator(NPClass * self, SEL _cmd, NPString * key, int ascending, int (^cmp)(NPObject *, NPObject *));
+NPObject * CL_NPSortDescriptor$IM_initWithKey$A_3$A_ascending$A_comparator(NPObject * self, SEL _cmd, NPString * key, int ascending, int (^cmp)(NPObject *, NPObject *));
+NPString * CL_NPSortDescriptor$IM_key$A_0(NPObject * self, SEL _cmd);
+int CL_NPSortDescriptor$IM_ascending$A_0(NPObject * self, SEL _cmd);
+int CL_NPSortDescriptor$IM_compareObject$A_2$A_toObject(NPObject * self, SEL _cmd, NPObject * obj1, NPObject * obj2);
+NPSortDescriptor * CL_NPSortDescriptor$IM_reversedSortDescriptor$A_0(NPObject * self, SEL _cmd);
+NPExpression * CL_NPExpression$CM_expressionForConstantValue$A_1(NPClass * self, SEL _cmd, NPObject * object);
+NPExpression * CL_NPExpression$CM_expressionForEvaluatedObject$A_0(NPClass * self, SEL _cmd);
+NPExpression * CL_NPExpression$CM_expressionForVariable$A_1(NPClass * self, SEL _cmd, NPString * name);
+NPExpression * CL_NPExpression$CM_expressionForKeyPath$A_1(NPClass * self, SEL _cmd, NPString * keyPath);
+NPExpressionType CL_NPExpression$IM_expressionType$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPExpression$IM_constantValue$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPExpression$IM_keyPath$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPExpression$IM_variable$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPExpression$IM_expressionValueWithObject$A_2$A_context(NPObject * self, SEL _cmd, NPObject * object, NPDictionary * context);
+NPString * CL_NPExpression$IM_predicateFormat$A_0(NPObject * self, SEL _cmd);
+NPError * CL_NPError$CM_errorWithCode$A_2$A_domain(NPClass * self, SEL _cmd, int code, NPString * domain);
+NPError * CL_NPError$CM_errorWithCode$A_3$A_domain$A_userInfo(NPClass * self, SEL _cmd, int code, NPString * domain, NPDictionary * userInfo);
+NPError * CL_NPError$IM_initWithCode$A_3$A_domain$A_userInfo(NPObject * self, SEL _cmd, int code, NPString * domain, NPDictionary * userInfo);
+NPError * CL_NPError$CM_parseErrorWithMessage$A_1(NPClass * self, SEL _cmd, NPString * message);
+NPError * CL_NPError$CM_fileIOErrorWithMessage$A_1(NPClass * self, SEL _cmd, NPString * message);
+int CL_NPError$IM_code$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPError$IM_domain$A_0(NPObject * self, SEL _cmd);
+NPDictionary * CL_NPError$IM_userInfo$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPError$IM_localizedDescription$A_0(NPObject * self, SEL _cmd);
+NPValue * CL_NPValue$CM_valueWithLongLong$A_1(NPClass * self, SEL _cmd, long long value);
+NPValue * CL_NPValue$CM_valueWithDouble$A_1(NPClass * self, SEL _cmd, double value);
+NPValue * CL_NPValue$CM_valueWithPointer$A_1(NPClass * self, SEL _cmd, void * pointer);
+NPValue * CL_NPValue$CM_valueWithRange$A_1(NPClass * self, SEL _cmd, NPValueRange range);
+long long CL_NPValue$IM_longLongValue$A_0(NPObject * self, SEL _cmd);
+double CL_NPValue$IM_doubleValue$A_0(NPObject * self, SEL _cmd);
+void * CL_NPValue$IM_pointerValue$A_0(NPObject * self, SEL _cmd);
+NPValueRange CL_NPValue$IM_rangeValue$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPValue$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPString * CL_NPValue$IM_description$A_0(NPObject * self, SEL _cmd);
+NPDate * CL_NPDate$CM_date$A_0(NPClass * self, SEL _cmd);
+NPDate * CL_NPDate$CM_dateWithTimeIntervalSince1970$A_1(NPClass * self, SEL _cmd, double seconds);
+NPDate * CL_NPDate$IM_initWithTimeIntervalSince1970$A_1(NPObject * self, SEL _cmd, double seconds);
+double CL_NPDate$IM_timeIntervalSince1970$A_0(NPObject * self, SEL _cmd);
+double CL_NPDate$IM_timeIntervalSinceDate$A_1(NPObject * self, SEL _cmd, NPDate * other);
+int CL_NPDate$IM_compare$A_1(NPObject * self, SEL _cmd, NPDate * other);
+_Bool CL_NPDate$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+int CL_NPDate$IM_isEqualToDate$A_1(NPObject * self, SEL _cmd, NPDate * other);
+NPString * CL_NPDate$IM_description$A_0(NPObject * self, SEL _cmd);
+NPData * CL_NPData$CM_data$A_0(NPClass * self, SEL _cmd);
+NPData * CL_NPData$CM_dataWithBytes$A_2$A_length(NPClass * self, SEL _cmd, const void * bytes, size_t length);
+NPData * CL_NPData$CM_dataWithContentsOfFile$A_1(NPClass * self, SEL _cmd, NPString * path);
+NPData * CL_NPData$CM_dataWithContentsOfFile$A_2$A_error(NPClass * self, SEL _cmd, NPString * path, NPError * * outError);
+_Bool CL_NPData$IM_writeToFile$A_2$A_atomically(NPObject * self, SEL _cmd, NPString * path, _Bool atomically);
+NPData * CL_NPData$IM_initWithBytes$A_2$A_length(NPObject * self, SEL _cmd, const void * bytes, size_t length);
+size_t CL_NPData$IM_length$A_0(NPObject * self, SEL _cmd);
+const unsigned char * CL_NPData$IM_bytes$A_0(NPObject * self, SEL _cmd);
+unsigned char CL_NPData$IM_byteAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+NPData * CL_NPData$IM_subdataWithRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+_Bool CL_NPData$IM_isEqual$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPString * CL_NPData$IM_description$A_0(NPObject * self, SEL _cmd);
+NPMutableData * CL_NPMutableData$CM_dataWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
+NPMutableData * CL_NPMutableData$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
+unsigned char * CL_NPMutableData$IM_mutableBytes$A_0(NPObject * self, SEL _cmd);
+void CL_NPMutableData$IM_appendBytes$A_2$A_length(NPObject * self, SEL _cmd, const void * bytes, size_t length);
+void CL_NPMutableData$IM_appendData$A_1(NPObject * self, SEL _cmd, NPData * other);
+void CL_NPMutableData$IM_replaceBytesInRange$A_3$A_withBytes$A_length(NPObject * self, SEL _cmd, NPRange range, const void * bytes, size_t length);
+void CL_NPMutableData$IM_deleteBytesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPMutableData$IM_setData$A_1(NPObject * self, SEL _cmd, NPData * other);
+void CL_NPMutableData$IM_setLength$A_1(NPObject * self, SEL _cmd, size_t length);
+NPEnumerator * CL_NPEnumerator$CM_enumeratorWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
+NPEnumerator * CL_NPEnumerator$CM_keyEnumeratorWithDictionary$A_1(NPClass * self, SEL _cmd, NPObject * dictionary);
+NPEnumerator * CL_NPEnumerator$CM_objectEnumeratorWithDictionary$A_1(NPClass * self, SEL _cmd, NPObject * dictionary);
+NPEnumerator * CL_NPEnumerator$CM_objectEnumeratorWithSet$A_1(NPClass * self, SEL _cmd, NPObject * set);
+NPEnumerator * CL_NPEnumerator$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * array);
+NPObject * CL_NPEnumerator$IM_nextObject$A_0(NPObject * self, SEL _cmd);
+NPArray * CL_NPEnumerator$IM_allObjects$A_0(NPObject * self, SEL _cmd);
+NPProcessInfo * CL_NPProcessInfo$CM_processInfo$A_0(NPClass * self, SEL _cmd);
+int CL_NPProcessInfo$IM_processIdentifier$A_0(NPObject * self, SEL _cmd);
+NPArray * CL_NPProcessInfo$IM_arguments$A_0(NPObject * self, SEL _cmd);
+NPDictionary * CL_NPProcessInfo$IM_environment$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPProcessInfo$IM_environmentVariable$A_1(NPObject * self, SEL _cmd, NPString * name);
+int CL_NPProcessInfo$IM_setEnvironmentVariable$A_2$A_value(NPObject * self, SEL _cmd, NPString * name, NPString * value);
+int CL_NPProcessInfo$IM_unsetEnvironmentVariable$A_1(NPObject * self, SEL _cmd, NPString * name);
+NPString * CL_NPProcessInfo$IM_hostName$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPProcessInfo$IM_userName$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPProcessInfo$IM_operatingSystem$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPProcessInfo$IM_machine$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPProcessInfo$IM_globallyUniqueString$A_0(NPObject * self, SEL _cmd);
+NPROperatingSystemVersion CL_NPProcessInfo$IM_operatingSystemVersion$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPProcessInfo$IM_isOperatingSystemAtLeastVersion$A_1(NPObject * self, SEL _cmd, NPROperatingSystemVersion version);
+NPString * CL_NPProcessInfo$IM_operatingSystemVersionString$A_0(NPObject * self, SEL _cmd);
+NPFileManager * CL_NPFileManager$CM_fileManager$A_0(NPClass * self, SEL _cmd);
+_Bool CL_NPFileManager$IM_fileExistsAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+_Bool CL_NPFileManager$IM_isDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+_Bool CL_NPFileManager$IM_isReadableAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+_Bool CL_NPFileManager$IM_isWritableAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+_Bool CL_NPFileManager$IM_createDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+_Bool CL_NPFileManager$IM_createDirectoryAtPath$A_2$A_withIntermediateDirectories(NPObject * self, SEL _cmd, NPString * path, _Bool intermediates);
+_Bool CL_NPFileManager$IM_removeItemAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+_Bool CL_NPFileManager$IM_copyItemAtPath$A_2$A_toPath(NPObject * self, SEL _cmd, NPString * src, NPString * dst);
+_Bool CL_NPFileManager$IM_moveItemAtPath$A_2$A_toPath(NPObject * self, SEL _cmd, NPString * src, NPString * dst);
+NPString * CL_NPFileManager$IM_currentDirectoryPath$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPFileManager$IM_changeCurrentDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+NPArray * CL_NPFileManager$IM_contentsOfDirectoryAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+NPData * CL_NPFileManager$IM_contentsAtPath$A_1(NPObject * self, SEL _cmd, NPString * path);
+_Bool CL_NPFileManager$IM_createFileAtPath$A_2$A_contents(NPObject * self, SEL _cmd, NPString * path, NPData * data);
+NPNotification * CL_NPNotification$CM_notificationWithName$A_2$A_object(NPClass * self, SEL _cmd, NPString * name, NPObject * object);
+NPNotification * CL_NPNotification$CM_notificationWithName$A_3$A_object$A_userInfo(NPClass * self, SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
+NPNotification * CL_NPNotification$IM_initWithName$A_3$A_object$A_userInfo(NPObject * self, SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
+NPString * CL_NPNotification$IM_name$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPNotification$IM_object$A_0(NPObject * self, SEL _cmd);
+NPDictionary * CL_NPNotification$IM_userInfo$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPNotification$IM_description$A_0(NPObject * self, SEL _cmd);
+NPNotificationCenter * CL_NPNotificationCenter$CM_defaultCenter$A_0(NPClass * self, SEL _cmd);
+void CL_NPNotificationCenter$IM_addObserver$A_4$A_forName$A_object$A_usingBlock(NPObject * self, SEL _cmd, NPObject * observer, NPString * name, NPObject * object, void (^block)(NPNotification *));
+void CL_NPNotificationCenter$IM_removeObserver$A_1(NPObject * self, SEL _cmd, NPObject * observer);
+void CL_NPNotificationCenter$IM_removeObserver$A_2$A_forName(NPObject * self, SEL _cmd, NPObject * observer, NPString * name);
+void CL_NPNotificationCenter$IM_postNotificationName$A_2$A_object(NPObject * self, SEL _cmd, NPString * name, NPObject * object);
+void CL_NPNotificationCenter$IM_postNotificationName$A_3$A_object$A_userInfo(NPObject * self, SEL _cmd, NPString * name, NPObject * object, NPDictionary * userInfo);
+void CL_NPNotificationCenter$IM_postNotification$A_1(NPObject * self, SEL _cmd, NPNotification * notification);
+size_t CL_NPNotificationCenter$IM_observerCount$A_0(NPObject * self, SEL _cmd);
+NPCountedSet * CL_NPCountedSet$CM_countedSet$A_0(NPClass * self, SEL _cmd);
+NPCountedSet * CL_NPCountedSet$CM_countedSetWithArray$A_1(NPClass * self, SEL _cmd, NPArray * array);
+NPCountedSet * CL_NPCountedSet$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * array);
+size_t CL_NPCountedSet$IM_countForObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
+NPArray * CL_NPCountedSet$IM_allObjects$A_0(NPObject * self, SEL _cmd);
+void CL_NPCountedSet$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPObject * object);
+void CL_NPCountedSet$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
+NPCache * CL_NPCache$CM_cache$A_0(NPClass * self, SEL _cmd);
+NPCache * CL_NPCache$IM_initWithCountLimit$A_1(NPObject * self, SEL _cmd, size_t limit);
+void CL_NPCache$IM_setCountLimit$A_1(NPObject * self, SEL _cmd, size_t limit);
+size_t CL_NPCache$IM_countLimit$A_0(NPObject * self, SEL _cmd);
+void CL_NPCache$IM_setTotalCostLimit$A_1(NPObject * self, SEL _cmd, size_t limit);
+size_t CL_NPCache$IM_totalCostLimit$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPCache$IM_objectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
+void CL_NPCache$IM_setObject$A_2$A_forKey(NPObject * self, SEL _cmd, NPObject * object, NPObject * key);
+void CL_NPCache$IM_setObject$A_3$A_forKey$A_cost(NPObject * self, SEL _cmd, NPObject * object, NPObject * key, size_t cost);
+void CL_NPCache$IM_removeObjectForKey$A_1(NPObject * self, SEL _cmd, NPObject * key);
+void CL_NPCache$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
+size_t CL_NPCache$IM_count$A_0(NPObject * self, SEL _cmd);
+NPTimer * CL_NPTimer$CM_timerWithTimeInterval$A_3$A_repeats$A_block(NPClass * self, SEL _cmd, double seconds, int repeats, void (^block)(NPTimer *));
+NPTimer * CL_NPTimer$CM_scheduledTimerWithTimeInterval$A_3$A_repeats$A_block(NPClass * self, SEL _cmd, double seconds, int repeats, void (^block)(NPTimer *));
+void CL_NPTimer$IM_fire$A_0(NPObject * self, SEL _cmd);
+void CL_NPTimer$IM_invalidate$A_0(NPObject * self, SEL _cmd);
+int CL_NPTimer$IM_isValid$A_0(NPObject * self, SEL _cmd);
+double CL_NPTimer$IM_timeInterval$A_0(NPObject * self, SEL _cmd);
+void CL_NPTimer$IM_setTolerance$A_1(NPObject * self, SEL _cmd, double seconds);
+double CL_NPTimer$IM_tolerance$A_0(NPObject * self, SEL _cmd);
+NPRunLoop * CL_NPRunLoop$CM_mainRunLoop$A_0(NPClass * self, SEL _cmd);
+void CL_NPRunLoop$IM_run$A_0(NPObject * self, SEL _cmd);
+void CL_NPRunLoop$IM_poll$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPRunLoop$IM_performBlock$A_1(NPObject * self, SEL _cmd, void (^block)(void));
+int CL_NPRunLoop$IM_pendingCount$A_0(NPObject * self, SEL _cmd);
+NPUUID * CL_NPUUID$CM_UUID$A_0(NPClass * self, SEL _cmd);
+NPObject * CL_NPUUID$IM_init$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPUUID$IM_initWithUUIDString$A_1(NPObject * self, SEL _cmd, NPString * str);
+NPString * CL_NPUUID$IM_UUIDString$A_0(NPObject * self, SEL _cmd);
+NPIndexSet * CL_NPIndexSet$CM_indexSet$A_0(NPClass * self, SEL _cmd);
+NPIndexSet * CL_NPIndexSet$CM_indexSetWithIndex$A_1(NPClass * self, SEL _cmd, size_t index);
+NPIndexSet * CL_NPIndexSet$CM_indexSetWithIndexesInRange$A_1(NPClass * self, SEL _cmd, NPRange range);
+size_t CL_NPIndexSet$IM_count$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPIndexSet$IM_containsIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+size_t CL_NPIndexSet$IM_firstIndex$A_0(NPObject * self, SEL _cmd);
+size_t CL_NPIndexSet$IM_lastIndex$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPIndexSet$IM_intersectsIndexesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPIndexSet$IM_enumerateUsingBlock$A_1(NPObject * self, SEL _cmd, void (^block)(size_t));
+void CL_NPMutableIndexSet$IM_addIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+void CL_NPMutableIndexSet$IM_addIndexesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPMutableIndexSet$IM_removeIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+void CL_NPMutableIndexSet$IM_removeIndexesInRange$A_1(NPObject * self, SEL _cmd, NPRange range);
+void CL_NPMutableIndexSet$IM_removeAllIndexes$A_0(NPObject * self, SEL _cmd);
+NPDecimalNumber * CL_NPDecimalNumber$CM_zero$A_0(NPClass * self, SEL _cmd);
+NPDecimalNumber * CL_NPDecimalNumber$CM_one$A_0(NPClass * self, SEL _cmd);
+NPDecimalNumber * CL_NPDecimalNumber$CM_notANumber$A_0(NPClass * self, SEL _cmd);
+NPDecimalNumber * CL_NPDecimalNumber$CM_decimalNumberWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPDecimalNumber * CL_NPDecimalNumber$CM_decimalNumberWithInt$A_1(NPClass * self, SEL _cmd, int value);
+NPDecimalNumber * CL_NPDecimalNumber$CM_decimalNumberWithLongLong$A_1(NPClass * self, SEL _cmd, long long value);
+NPDecimalNumber * CL_NPDecimalNumber$CM_decimalNumberWithDouble$A_1(NPClass * self, SEL _cmd, double value);
+_Bool CL_NPDecimalNumber$IM_isNotANumber$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDecimalNumber$IM_isEqualToNumber$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
+int CL_NPDecimalNumber$IM_compare$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * CL_NPDecimalNumber$IM_decimalNumberByAdding$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * CL_NPDecimalNumber$IM_decimalNumberBySubtracting$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * CL_NPDecimalNumber$IM_decimalNumberByMultiplyingBy$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * CL_NPDecimalNumber$IM_decimalNumberByDividingBy$A_1(NPObject * self, SEL _cmd, NPDecimalNumber * other);
+NPDecimalNumber * CL_NPDecimalNumber$IM_decimalNumberByNegating$A_0(NPObject * self, SEL _cmd);
+NPDecimalNumber * CL_NPDecimalNumber$IM_decimalNumberByRaisingToPower$A_1(NPObject * self, SEL _cmd, size_t power);
+_Bool CL_NPDecimalNumber$IM_hasOverflowed$A_0(NPObject * self, SEL _cmd);
+double CL_NPDecimalNumber$IM_doubleValue$A_0(NPObject * self, SEL _cmd);
+long long CL_NPDecimalNumber$IM_longLongValue$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPDecimalNumber$IM_stringValue$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPDecimalNumber$IM_description$A_0(NPObject * self, SEL _cmd);
+NPDateFormatter * CL_NPDateFormatter$CM_iso8601Formatter$A_0(NPClass * self, SEL _cmd);
+NPDateFormatter * CL_NPDateFormatter$CM_dateOnlyFormatter$A_0(NPClass * self, SEL _cmd);
+NPDateFormatter * CL_NPDateFormatter$CM_timeOnlyFormatter$A_0(NPClass * self, SEL _cmd);
+NPDateFormatter * CL_NPDateFormatter$CM_formatterWithPattern$A_1(NPClass * self, SEL _cmd, NPString * pattern);
+void CL_NPDateFormatter$IM_setUTCOffsetMinutes$A_1(NPObject * self, SEL _cmd, int minutes);
+int CL_NPDateFormatter$IM_utcOffsetMinutes$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPDateFormatter$IM_stringFromDate$A_1(NPObject * self, SEL _cmd, NPDate * date);
+NPDate * CL_NPDateFormatter$IM_dateFromString$A_1(NPObject * self, SEL _cmd, NPString * str);
+NPDateComponents * CL_NPDateComponents$CM_components$A_0(NPClass * self, SEL _cmd);
+void CL_NPDateComponents$IM_setYear$A_1(NPObject * self, SEL _cmd, int value);
+void CL_NPDateComponents$IM_setMonth$A_1(NPObject * self, SEL _cmd, int value);
+void CL_NPDateComponents$IM_setDay$A_1(NPObject * self, SEL _cmd, int value);
+void CL_NPDateComponents$IM_setHour$A_1(NPObject * self, SEL _cmd, int value);
+void CL_NPDateComponents$IM_setMinute$A_1(NPObject * self, SEL _cmd, int value);
+void CL_NPDateComponents$IM_setSecond$A_1(NPObject * self, SEL _cmd, int value);
+void CL_NPDateComponents$IM_setWeekday$A_1(NPObject * self, SEL _cmd, int value);
+int CL_NPDateComponents$IM_year$A_0(NPObject * self, SEL _cmd);
+int CL_NPDateComponents$IM_month$A_0(NPObject * self, SEL _cmd);
+int CL_NPDateComponents$IM_day$A_0(NPObject * self, SEL _cmd);
+int CL_NPDateComponents$IM_hour$A_0(NPObject * self, SEL _cmd);
+int CL_NPDateComponents$IM_minute$A_0(NPObject * self, SEL _cmd);
+int CL_NPDateComponents$IM_second$A_0(NPObject * self, SEL _cmd);
+int CL_NPDateComponents$IM_weekday$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDateComponents$IM_hasYear$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDateComponents$IM_hasMonth$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDateComponents$IM_hasDay$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDateComponents$IM_hasHour$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDateComponents$IM_hasMinute$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDateComponents$IM_hasSecond$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPDateComponents$IM_hasWeekday$A_0(NPObject * self, SEL _cmd);
+NPCalendar * CL_NPCalendar$CM_currentCalendar$A_0(NPClass * self, SEL _cmd);
+NPCalendar * CL_NPCalendar$CM_calendarWithUTCOffsetMinutes$A_1(NPClass * self, SEL _cmd, int minutes);
+void CL_NPCalendar$IM_setUTCOffsetMinutes$A_1(NPObject * self, SEL _cmd, int minutes);
+int CL_NPCalendar$IM_utcOffsetMinutes$A_0(NPObject * self, SEL _cmd);
+NPDateComponents * CL_NPCalendar$IM_componentsFromDate$A_1(NPObject * self, SEL _cmd, NPDate * date);
+NPDate * CL_NPCalendar$IM_dateFromComponents$A_1(NPObject * self, SEL _cmd, NPDateComponents * c);
+int CL_NPCalendar$IM_dayOfWeekFromDate$A_1(NPObject * self, SEL _cmd, NPDate * date);
+int CL_NPCalendar$IM_daysInMonth$A_2$A_year(NPObject * self, SEL _cmd, int month, int year);
+NPDate * CL_NPCalendar$IM_dateByAddingDays$A_2$A_toDate(NPObject * self, SEL _cmd, long long days, NPDate * date);
+NPRegularExpression * CL_NPRegularExpression$CM_regularExpressionWithPattern$A_1(NPClass * self, SEL _cmd, NPString * pattern);
+int CL_NPRegularExpression$IM_numberOfCaptureGroups$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPRegularExpression$IM_isMatchInString$A_1(NPObject * self, SEL _cmd, NPString * str);
+int CL_NPRegularExpression$IM_firstMatchLocationInString$A_1(NPObject * self, SEL _cmd, NPString * str);
+int CL_NPRegularExpression$IM_firstMatchLengthInString$A_1(NPObject * self, SEL _cmd, NPString * str);
+int CL_NPRegularExpression$IM_numberOfMatchesInString$A_1(NPObject * self, SEL _cmd, NPString * str);
+void CL_NPLock$IM_lock$A_0(NPObject * self, SEL _cmd);
+void CL_NPLock$IM_unlock$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPLock$IM_tryLock$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPLock$IM_isLocked$A_0(NPObject * self, SEL _cmd);
+void CL_NPRecursiveLock$IM_lock$A_0(NPObject * self, SEL _cmd);
+void CL_NPRecursiveLock$IM_unlock$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPRecursiveLock$IM_tryLock$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPRecursiveLock$IM_isLocked$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPThread$IM_initWithBlock$A_1(NPObject * self, SEL _cmd, void (^block)(void));
+_Bool CL_NPThread$IM_start$A_0(NPObject * self, SEL _cmd);
+void CL_NPThread$IM_join$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPThread$IM_startDetached$A_0(NPObject * self, SEL _cmd);
+void CL_NPThread$IM_cancel$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPThread$IM_isCancelled$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPThread$IM_isStarted$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPThread$IM_isFinished$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPThread$IM_isExecuting$A_0(NPObject * self, SEL _cmd);
+void CL_NPThread$CM_detachNewThreadWithBlock$A_1(NPClass * self, SEL _cmd, void (^block)(void));
+NPObject * CL_NPCondition$IM_init$A_0(NPObject * self, SEL _cmd);
+void CL_NPCondition$IM_dealloc$A_0(NPObject * self, SEL _cmd);
+void CL_NPCondition$IM_lock$A_0(NPObject * self, SEL _cmd);
+void CL_NPCondition$IM_unlock$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPCondition$IM_tryLock$A_0(NPObject * self, SEL _cmd);
+void CL_NPCondition$IM_wait$A_0(NPObject * self, SEL _cmd);
+void CL_NPCondition$IM_signal$A_0(NPObject * self, SEL _cmd);
+void CL_NPCondition$IM_broadcast$A_0(NPObject * self, SEL _cmd);
+NPOperationQueue * CL_NPOperationQueue$CM_mainQueue$A_0(NPClass * self, SEL _cmd);
+NPOperationQueue * CL_NPOperationQueue$CM_queue$A_0(NPClass * self, SEL _cmd);
+NPObject * CL_NPOperationQueue$IM_init$A_0(NPObject * self, SEL _cmd);
+void CL_NPOperationQueue$IM_dealloc$A_0(NPObject * self, SEL _cmd);
+void CL_NPOperationQueue$IM_setMaxConcurrentOperationCount$A_1(NPObject * self, SEL _cmd, int count);
+int CL_NPOperationQueue$IM_maxConcurrentOperationCount$A_0(NPObject * self, SEL _cmd);
+void CL_NPOperationQueue$IM_addOperationWithBlock$A_1(NPObject * self, SEL _cmd, void (^block)(void));
+int CL_NPOperationQueue$IM_operationCount$A_0(NPObject * self, SEL _cmd);
+void CL_NPOperationQueue$IM_waitUntilAllOperationsAreFinished$A_0(NPObject * self, SEL _cmd);
+void CL_NPOperationQueue$IM_cancelAllOperations$A_0(NPObject * self, SEL _cmd);
+void CL_NPOperationQueue$IM_setSuspended$A_1(NPObject * self, SEL _cmd, _Bool flag);
+_Bool CL_NPOperationQueue$IM_isSuspended$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPOperationQueue$IM_isCancelled$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPOperationQueue$IM_isPaused$A_0(NPObject * self, SEL _cmd);
+NPAttributedString * CL_NPAttributedString$CM_attributedStringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPAttributedString * CL_NPAttributedString$CM_attributedStringWithString$A_2$A_attributes(NPClass * self, SEL _cmd, NPString * str, NPDictionary * attrs);
+NPAttributedString * CL_NPAttributedString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
+NPAttributedString * CL_NPAttributedString$IM_initWithString$A_2$A_attributes(NPObject * self, SEL _cmd, NPString * str, NPDictionary * attrs);
+NPString * CL_NPAttributedString$IM_string$A_0(NPObject * self, SEL _cmd);
+size_t CL_NPAttributedString$IM_length$A_0(NPObject * self, SEL _cmd);
+size_t CL_NPAttributedString$IM_runCount$A_0(NPObject * self, SEL _cmd);
+NPDictionary * CL_NPAttributedString$IM_attributes$A_0(NPObject * self, SEL _cmd);
+NPDictionary * CL_NPAttributedString$IM_attributesAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+NPRange CL_NPAttributedString$IM_effectiveRangeAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+size_t CL_NPAttributedString$IM_effectiveRangeLengthAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+NPObject * CL_NPAttributedString$IM_attribute$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * name, size_t index);
+_Bool CL_NPAttributedString$IM_isValidIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+NPMutableAttributedString * CL_NPMutableAttributedString$CM_attributedStringWithString$A_1(NPClass * self, SEL _cmd, NPString * str);
+NPMutableAttributedString * CL_NPMutableAttributedString$CM_attributedStringWithString$A_2$A_attributes(NPClass * self, SEL _cmd, NPString * str, NPDictionary * attrs);
+NPMutableAttributedString * CL_NPMutableAttributedString$IM_initWithString$A_1(NPObject * self, SEL _cmd, NPString * str);
+NPMutableAttributedString * CL_NPMutableAttributedString$IM_initWithString$A_2$A_attributes(NPObject * self, SEL _cmd, NPString * str, NPDictionary * attrs);
+void CL_NPMutableAttributedString$IM_setAttributes$A_2$A_range(NPObject * self, SEL _cmd, NPDictionary * attrs, NPRange range);
+void CL_NPMutableAttributedString$IM_addAttribute$A_3$A_value$A_range(NPObject * self, SEL _cmd, NPString * name, NPObject * value, NPRange range);
+void CL_NPMutableAttributedString$IM_removeAttribute$A_2$A_range(NPObject * self, SEL _cmd, NPString * name, NPRange range);
+void CL_NPMutableAttributedString$IM_replaceCharactersInRange$A_2$A_withString(NPObject * self, SEL _cmd, NPRange range, NPString * str);
+NPData * CL_NPKeyedArchiver$CM_archivedDataWithRootObject$A_1(NPClass * self, SEL _cmd, NPObject * root);
+NPKeyedArchiver * CL_NPKeyedArchiver$IM_init$A_0(NPObject * self, SEL _cmd);
+void CL_NPKeyedArchiver$IM_encodeObject$A_2$A_forKey(NPObject * self, SEL _cmd, NPObject * value, NPString * key);
+void CL_NPKeyedArchiver$IM_encodeInt$A_2$A_forKey(NPObject * self, SEL _cmd, int value, NPString * key);
+void CL_NPKeyedArchiver$IM_encodeDouble$A_2$A_forKey(NPObject * self, SEL _cmd, double value, NPString * key);
+void CL_NPKeyedArchiver$IM_encodeBool$A_2$A_forKey(NPObject * self, SEL _cmd, _Bool value, NPString * key);
+NPData * CL_NPKeyedArchiver$IM_finishEncoding$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_NPKeyedUnarchiver$CM_unarchiveObjectWithData$A_1(NPClass * self, SEL _cmd, NPData * data);
+NPKeyedUnarchiver * CL_NPKeyedUnarchiver$IM_initForReadingWithData$A_1(NPObject * self, SEL _cmd, NPData * data);
+NPObject * CL_NPKeyedUnarchiver$IM_decodeObjectForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
+int CL_NPKeyedUnarchiver$IM_decodeIntForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
+double CL_NPKeyedUnarchiver$IM_decodeDoubleForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
+_Bool CL_NPKeyedUnarchiver$IM_decodeBoolForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
+_Bool CL_NPKeyedUnarchiver$IM_containsValueForKey$A_1(NPObject * self, SEL _cmd, NPString * key);
+NPURLSession * CL_NPURLSession$CM_sharedSession$A_0(NPClass * self, SEL _cmd);
+void CL_NPURLSession$IM_setTimeoutSeconds$A_1(NPObject * self, SEL _cmd, int seconds);
+int CL_NPURLSession$IM_timeoutSeconds$A_0(NPObject * self, SEL _cmd);
+NPData * CL_NPURLSession$IM_dataWithContentsOfURL$A_1(NPObject * self, SEL _cmd, NPURL * url);
+NPString * CL_NPURLSession$IM_stringWithContentsOfURL$A_1(NPObject * self, SEL _cmd, NPURL * url);
+int CL_FsForwardUser$IM_poke$A_0(NPObject * self, SEL _cmd);
+FsBox * CL_FsBox$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v);
+NPObject * CL_FsBox$IM_value$A_0(NPObject * self, SEL _cmd);
+void CL_FsBox$IM_setValue$A_1(NPObject * self, SEL _cmd, NPObject * v);
+int N_FsEngine$CL_FsRenderable$IM_render$A_0(NPObject * self, SEL _cmd);
+FsSprite * CL_FsSprite$IM_initWithId$A_1(NPObject * self, SEL _cmd, int i);
+int CL_FsSprite$IM_sum$A_1(NPObject * self, SEL _cmd, int first, ...);
+int CL_FsSprite$CM_classSum$A_1(NPClass * self, SEL _cmd, int first, ...);
+NPString * CL_FsSprite$IM_label$A_0(NPObject * self, SEL _cmd);
+void CL_FsSprite$IM_setLabel$A_1(NPObject * self, SEL _cmd, NPString * value);
+NPString * CL_FsSprite$IM_tag$A_0(NPObject * self, SEL _cmd);
+void CL_FsSprite$IM_setTag$A_1(NPObject * self, SEL _cmd, NPString * value);
+void CL_FsSprite$IM_draw$A_0(NPObject * self, SEL _cmd);
+int CL_FsSprite$IM_color$A_0(NPObject * self, SEL _cmd);
+int CL_FsSprite$IM_render$A_0(NPObject * self, SEL _cmd);
+void CL_FsTypedStore$IM_run$A_0(NPObject * self, SEL _cmd);
+void CL_FsGuarded$IM_take$A_1(NPObject * self, SEL _cmd, NPString * s);
+void CL_FsGuarded$IM_optOut$A_1(NPObject * self, SEL _cmd, NPString * s);
+NPString * CL_FsGuarded$IM_produce$A_0(NPObject * self, SEL _cmd);
+void CL_FsAnnotated$IM_pre$A_2$A_post(NPObject * self, SEL _cmd, NPString * a, NPString * b);
+NPString * CL_FsAnnotated$IM_maybe$A_0(NPObject * self, SEL _cmd);
+NPString * CL_FsAnnotated$IM_maybeC$A_0(NPObject * self, SEL _cmd);
+int CL_FsModes$IM_mix$A_2$A_point(NPObject * self, SEL _cmd, FsMode m, struct FsPoint p);
+int CL_FsParser$IM_strictParse$A_1(NPObject * self, SEL _cmd, NPString * s);
+int CL_FsParser$IM_looseParse$A_1(NPObject * self, SEL _cmd, NPString * s);
+NPTask * CL_FsFetcher$IM_compute$A_1(NPObject * self, SEL _cmd, int n);
+int CL_FsFetcher$IM_helper$A_1(NPObject * self, SEL _cmd, int n);
+NPTask * CL_FsFetcher$CM_runAll$A_0(NPClass * self, SEL _cmd);
+NPTask * CL_FsApi$IM_load$A_1(NPObject * self, SEL _cmd, int uid);
+NPTask * CL_FsApi$IM_box$A_1(NPObject * self, SEL _cmd, int uid);
+int CL_FsApi$IM_decode$A_1(NPObject * self, SEL _cmd, int raw);
+int CL_FsApi$IM_wrap$A_1(NPObject * self, SEL _cmd, int v);
+int CL_FsApi$IM_value$A_0(NPObject * self, SEL _cmd);
+FsApi * CL_FsApi$IM_asObj$A_0(NPObject * self, SEL _cmd);
+NPTask * CL_FsApi$CM_runAll10$A_0(NPClass * self, SEL _cmd);
+int CL_FsC23Store$IM_score$A_0(NPObject * self, SEL _cmd);
+int CL_FsC23Store$IM_isNull$A_1(NPObject * self, SEL _cmd, NPObject * obj);
+int CL_FsC23Store$IM_kindOf$A_1(NPObject * self, SEL _cmd, enum FsC23Kind kind);
+FsC23Box * CL_FsC23Box$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v);
+NPObject * CL_FsC23Box$IM_value$A_0(NPObject * self, SEL _cmd);
 int tuzo_async_state_compute_(NPTask * __tuzo_task);
 int tuzo_async_state_runAll(NPTask * __tuzo_task);
 int tuzo_async_state_load_(NPTask * __tuzo_task);
@@ -1452,47 +1452,47 @@ static void sec6_c23_mixed(void );
 static void sec6_tuzo_advanced(void );
 void a(int x);
 int main(void );
-NPMutableArray * T_NPMutableArray_NPString_ptr$CM_arrayWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
-NPMutableArray * T_NPMutableArray_NPString_ptr$CM_array$A_0(NPClass * self, SEL _cmd);
-NPMutableArray * T_NPMutableArray_NPString_ptr$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPString * obj);
-NPMutableArray * T_NPMutableArray_NPString_ptr$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
-NPMutableArray * T_NPMutableArray_NPString_ptr$IM_init$A_0(NPObject * self, SEL _cmd);
-NPMutableArray * T_NPMutableArray_NPString_ptr$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
-NPMutableArray * T_NPMutableArray_NPString_ptr$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-NPMutableArray * T_NPMutableArray_NPString_ptr$IM_initWithObjects$A_2$A_count(NPObject * self, SEL _cmd, NPObject * * objs, size_t n);
-void T_NPMutableArray_NPString_ptr$IM_addObject$A_1(NPObject * self, SEL _cmd, NPString * obj);
-void T_NPMutableArray_NPString_ptr$IM_addObjectsFromArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
-void T_NPMutableArray_NPString_ptr$IM_insertObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * obj, size_t index);
-void T_NPMutableArray_NPString_ptr$IM_removeObjectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-void T_NPMutableArray_NPString_ptr$IM_removeLastObject$A_0(NPObject * self, SEL _cmd);
-void T_NPMutableArray_NPString_ptr$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPString * obj);
-void T_NPMutableArray_NPString_ptr$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
-void T_NPMutableArray_NPString_ptr$IM_replaceObjectAtIndex$A_2$A_withObject(NPObject * self, SEL _cmd, size_t index, NPString * obj);
-void T_NPMutableArray_NPString_ptr$IM_exchangeObjectAtIndex$A_2$A_withObjectAtIndex(NPObject * self, SEL _cmd, size_t a, size_t b);
-void T_NPMutableArray_NPString_ptr$IM_setObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * obj, size_t index);
-void T_NPMutableArray_NPString_ptr$IM_filterUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
-void T_NPMutableArray_NPString_ptr$IM_sortUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
-void T_NPMutableArray_NPString_ptr$IM_sortUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
-FsBox * T_FsBox_NPMutableString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPMutableString * v);
-NPMutableString * T_FsBox_NPMutableString_ptr$IM_value$A_0(NPObject * self, SEL _cmd);
-void T_FsBox_NPMutableString_ptr$IM_setValue$A_1(NPObject * self, SEL _cmd, NPMutableString * v);
-NPObject * T_NPArray_NPNumber_ptr$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
-NPObject * T_NPArray_NPNumber_ptr$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPNumber * obj);
-NPObject * T_NPArray_NPNumber_ptr$CM_array$A_0(NPClass * self, SEL _cmd);
-size_t T_NPArray_NPNumber_ptr$IM_count$A_0(NPObject * self, SEL _cmd);
-NPNumber * T_NPArray_NPNumber_ptr$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
-NPNumber * T_NPArray_NPNumber_ptr$IM_firstObject$A_0(NPObject * self, SEL _cmd);
-NPNumber * T_NPArray_NPNumber_ptr$IM_lastObject$A_0(NPObject * self, SEL _cmd);
-_Bool T_NPArray_NPNumber_ptr$IM_containsObject$A_1(NPObject * self, SEL _cmd, NPNumber * obj);
-size_t T_NPArray_NPNumber_ptr$IM_indexOfObject$A_1(NPObject * self, SEL _cmd, NPNumber * obj);
-NPArray * T_NPArray_NPNumber_ptr$IM_filteredArrayUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
-size_t T_NPArray_NPNumber_ptr$IM_indexOfObjectMatchingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
-NPArray * T_NPArray_NPNumber_ptr$IM_sortedArrayUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
-NPArray * T_NPArray_NPNumber_ptr$IM_sortedArrayUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
-NPObject * T_NPArray_NPNumber_ptr$IM_copy$A_0(NPObject * self, SEL _cmd);
-NPString * T_NPArray_NPNumber_ptr$IM_description$A_0(NPObject * self, SEL _cmd);
-FsC23Box * T_FsC23Box_NPString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPString * v);
-NPString * T_FsC23Box_NPString_ptr$IM_value$A_0(NPObject * self, SEL _cmd);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$CM_arrayWithCapacity$A_1(NPClass * self, SEL _cmd, size_t capacity);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$CM_array$A_0(NPClass * self, SEL _cmd);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPString * obj);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$IM_init$A_0(NPObject * self, SEL _cmd);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$IM_initWithCapacity$A_1(NPObject * self, SEL _cmd, size_t capacity);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$IM_initWithArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+NPMutableArray * CL_NPMutableArray_NPString_ptr$IM_initWithObjects$A_2$A_count(NPObject * self, SEL _cmd, NPObject * * objs, size_t n);
+void CL_NPMutableArray_NPString_ptr$IM_addObject$A_1(NPObject * self, SEL _cmd, NPString * obj);
+void CL_NPMutableArray_NPString_ptr$IM_addObjectsFromArray$A_1(NPObject * self, SEL _cmd, NPArray * other);
+void CL_NPMutableArray_NPString_ptr$IM_insertObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * obj, size_t index);
+void CL_NPMutableArray_NPString_ptr$IM_removeObjectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+void CL_NPMutableArray_NPString_ptr$IM_removeLastObject$A_0(NPObject * self, SEL _cmd);
+void CL_NPMutableArray_NPString_ptr$IM_removeObject$A_1(NPObject * self, SEL _cmd, NPString * obj);
+void CL_NPMutableArray_NPString_ptr$IM_removeAllObjects$A_0(NPObject * self, SEL _cmd);
+void CL_NPMutableArray_NPString_ptr$IM_replaceObjectAtIndex$A_2$A_withObject(NPObject * self, SEL _cmd, size_t index, NPString * obj);
+void CL_NPMutableArray_NPString_ptr$IM_exchangeObjectAtIndex$A_2$A_withObjectAtIndex(NPObject * self, SEL _cmd, size_t a, size_t b);
+void CL_NPMutableArray_NPString_ptr$IM_setObject$A_2$A_atIndex(NPObject * self, SEL _cmd, NPString * obj, size_t index);
+void CL_NPMutableArray_NPString_ptr$IM_filterUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
+void CL_NPMutableArray_NPString_ptr$IM_sortUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
+void CL_NPMutableArray_NPString_ptr$IM_sortUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
+FsBox * CL_FsBox_NPMutableString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPMutableString * v);
+NPMutableString * CL_FsBox_NPMutableString_ptr$IM_value$A_0(NPObject * self, SEL _cmd);
+void CL_FsBox_NPMutableString_ptr$IM_setValue$A_1(NPObject * self, SEL _cmd, NPMutableString * v);
+NPObject * CL_NPArray_NPNumber_ptr$CM_arrayWithObjects$A_2$A_count(NPClass * self, SEL _cmd, NPObject * * objs, size_t n);
+NPObject * CL_NPArray_NPNumber_ptr$CM_arrayWithObject$A_1(NPClass * self, SEL _cmd, NPNumber * obj);
+NPObject * CL_NPArray_NPNumber_ptr$CM_array$A_0(NPClass * self, SEL _cmd);
+size_t CL_NPArray_NPNumber_ptr$IM_count$A_0(NPObject * self, SEL _cmd);
+NPNumber * CL_NPArray_NPNumber_ptr$IM_objectAtIndex$A_1(NPObject * self, SEL _cmd, size_t index);
+NPNumber * CL_NPArray_NPNumber_ptr$IM_firstObject$A_0(NPObject * self, SEL _cmd);
+NPNumber * CL_NPArray_NPNumber_ptr$IM_lastObject$A_0(NPObject * self, SEL _cmd);
+_Bool CL_NPArray_NPNumber_ptr$IM_containsObject$A_1(NPObject * self, SEL _cmd, NPNumber * obj);
+size_t CL_NPArray_NPNumber_ptr$IM_indexOfObject$A_1(NPObject * self, SEL _cmd, NPNumber * obj);
+NPArray * CL_NPArray_NPNumber_ptr$IM_filteredArrayUsingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
+size_t CL_NPArray_NPNumber_ptr$IM_indexOfObjectMatchingPredicate$A_1(NPObject * self, SEL _cmd, NPPredicate * pred);
+NPArray * CL_NPArray_NPNumber_ptr$IM_sortedArrayUsingComparator$A_1(NPObject * self, SEL _cmd, int (^cmp)(NPObject *, NPObject *));
+NPArray * CL_NPArray_NPNumber_ptr$IM_sortedArrayUsingDescriptors$A_1(NPObject * self, SEL _cmd, NPArray * descriptors);
+NPObject * CL_NPArray_NPNumber_ptr$IM_copy$A_0(NPObject * self, SEL _cmd);
+NPString * CL_NPArray_NPNumber_ptr$IM_description$A_0(NPObject * self, SEL _cmd);
+FsC23Box * CL_FsC23Box_NPString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPString * v);
+NPString * CL_FsC23Box_NPString_ptr$IM_value$A_0(NPObject * self, SEL _cmd);
 
 /* ------------- Section 7 · File-level variables -------------- */
 constexpr int kFsSlots = 3;
@@ -3722,7 +3722,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPObject = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -3802,11 +3802,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPObject = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -4066,7 +4066,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -4079,7 +4079,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -4123,7 +4123,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -4159,11 +4159,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -4221,7 +4221,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -4239,7 +4239,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -4319,9 +4319,9 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))T_FsBox$IM_initWith$A_1,
-    .value = (NPObject * (*)(NPObject *, SEL))T_FsBox$IM_value$A_0,
-    .setValue_ = (void (*)(NPObject *, SEL, NPObject *))T_FsBox$IM_setValue$A_1,
+    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))CL_FsBox$IM_initWith$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))CL_FsBox$IM_value$A_0,
+    .setValue_ = (void (*)(NPObject *, SEL, NPObject *))CL_FsBox$IM_setValue$A_1,
     .score = NULL,
     .isNull_ = NULL,
     .kindOf_ = NULL,
@@ -4423,7 +4423,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox_NPMutableString_ptr = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -4436,7 +4436,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox_NPMutableString_ptr = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -4480,7 +4480,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox_NPMutableString_ptr = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -4516,11 +4516,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox_NPMutableString_ptr = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -4578,7 +4578,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox_NPMutableString_ptr = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -4596,7 +4596,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox_NPMutableString_ptr = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -4676,9 +4676,9 @@ struct tuzo_vtable TUZO_VTABLE_$_FsBox_NPMutableString_ptr = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))T_FsBox_NPMutableString_ptr$IM_initWith$A_1,
-    .value = (NPObject * (*)(NPObject *, SEL))T_FsBox_NPMutableString_ptr$IM_value$A_0,
-    .setValue_ = (void (*)(NPObject *, SEL, NPObject *))T_FsBox_NPMutableString_ptr$IM_setValue$A_1,
+    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))CL_FsBox_NPMutableString_ptr$IM_initWith$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))CL_FsBox_NPMutableString_ptr$IM_value$A_0,
+    .setValue_ = (void (*)(NPObject *, SEL, NPObject *))CL_FsBox_NPMutableString_ptr$IM_setValue$A_1,
     .score = NULL,
     .isNull_ = NULL,
     .kindOf_ = NULL,
@@ -4780,7 +4780,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -4793,7 +4793,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -4837,7 +4837,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -4873,11 +4873,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -4935,7 +4935,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -4953,7 +4953,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -5033,8 +5033,8 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))T_FsC23Box$IM_initWith$A_1,
-    .value = (NPObject * (*)(NPObject *, SEL))T_FsC23Box$IM_value$A_0,
+    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))CL_FsC23Box$IM_initWith$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))CL_FsC23Box$IM_value$A_0,
     .setValue_ = NULL,
     .score = NULL,
     .isNull_ = NULL,
@@ -5137,7 +5137,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box_NPString_ptr = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -5150,7 +5150,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box_NPString_ptr = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -5194,7 +5194,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box_NPString_ptr = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -5230,11 +5230,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box_NPString_ptr = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -5292,7 +5292,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box_NPString_ptr = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -5310,7 +5310,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box_NPString_ptr = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -5390,8 +5390,8 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Box_NPString_ptr = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))T_FsC23Box_NPString_ptr$IM_initWith$A_1,
-    .value = (NPObject * (*)(NPObject *, SEL))T_FsC23Box_NPString_ptr$IM_value$A_0,
+    .initWith_ = (FsBox * (*)(NPObject *, SEL, NPObject *))CL_FsC23Box_NPString_ptr$IM_initWith$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))CL_FsC23Box_NPString_ptr$IM_value$A_0,
     .setValue_ = NULL,
     .score = NULL,
     .isNull_ = NULL,
@@ -5494,7 +5494,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Store = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -5507,7 +5507,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Store = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -5551,7 +5551,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Store = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -5587,11 +5587,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Store = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -5649,7 +5649,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Store = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -5667,7 +5667,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Store = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -5750,9 +5750,9 @@ struct tuzo_vtable TUZO_VTABLE_$_FsC23Store = {
     .initWith_ = NULL,
     .value = NULL,
     .setValue_ = NULL,
-    .score = (int (*)(NPObject *, SEL))T_FsC23Store$IM_score$A_0,
-    .isNull_ = (int (*)(NPObject *, SEL, NPObject *))T_FsC23Store$IM_isNull$A_1,
-    .kindOf_ = (int (*)(NPObject *, SEL, enum FsC23Kind))T_FsC23Store$IM_kindOf$A_1,
+    .score = (int (*)(NPObject *, SEL))CL_FsC23Store$IM_score$A_0,
+    .isNull_ = (int (*)(NPObject *, SEL, NPObject *))CL_FsC23Store$IM_isNull$A_1,
+    .kindOf_ = (int (*)(NPObject *, SEL, enum FsC23Kind))CL_FsC23Store$IM_kindOf$A_1,
     .render = NULL,
     .compute_ = NULL,
     .helper_ = NULL,
@@ -5851,7 +5851,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsEngine__FsRenderable = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -5864,7 +5864,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsEngine__FsRenderable = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -5908,7 +5908,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsEngine__FsRenderable = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -5944,11 +5944,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsEngine__FsRenderable = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -6006,7 +6006,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsEngine__FsRenderable = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -6024,7 +6024,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsEngine__FsRenderable = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -6110,7 +6110,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsEngine__FsRenderable = {
     .score = NULL,
     .isNull_ = NULL,
     .kindOf_ = NULL,
-    .render = (int (*)(NPObject *, SEL))N_FsEngine$T_FsRenderable$IM_render$A_0,
+    .render = (int (*)(NPObject *, SEL))N_FsEngine$CL_FsRenderable$IM_render$A_0,
     .compute_ = NULL,
     .helper_ = NULL,
     .poke = NULL,
@@ -6208,7 +6208,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrLow = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -6221,7 +6221,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrLow = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -6265,7 +6265,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrLow = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -6301,11 +6301,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrLow = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -6363,7 +6363,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrLow = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -6381,7 +6381,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrLow = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -6565,7 +6565,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsFetcher = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -6578,7 +6578,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsFetcher = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -6622,7 +6622,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsFetcher = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -6658,11 +6658,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsFetcher = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -6720,7 +6720,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsFetcher = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -6738,7 +6738,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsFetcher = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -6825,8 +6825,8 @@ struct tuzo_vtable TUZO_VTABLE_$_FsFetcher = {
     .isNull_ = NULL,
     .kindOf_ = NULL,
     .render = NULL,
-    .compute_ = (NPTask * (*)(NPObject *, SEL, int))T_FsFetcher$IM_compute$A_1,
-    .helper_ = (int (*)(NPObject *, SEL, int))T_FsFetcher$IM_helper$A_1,
+    .compute_ = (NPTask * (*)(NPObject *, SEL, int))CL_FsFetcher$IM_compute$A_1,
+    .helper_ = (int (*)(NPObject *, SEL, int))CL_FsFetcher$IM_helper$A_1,
     .poke = NULL,
     .take_ = NULL,
     .optOut_ = NULL,
@@ -6922,7 +6922,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsForwardUser = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -6935,7 +6935,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsForwardUser = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -6979,7 +6979,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsForwardUser = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -7015,11 +7015,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsForwardUser = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -7077,7 +7077,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsForwardUser = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -7095,7 +7095,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsForwardUser = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -7184,7 +7184,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsForwardUser = {
     .render = NULL,
     .compute_ = NULL,
     .helper_ = NULL,
-    .poke = (int (*)(NPObject *, SEL))T_FsForwardUser$IM_poke$A_0,
+    .poke = (int (*)(NPObject *, SEL))CL_FsForwardUser$IM_poke$A_0,
     .take_ = NULL,
     .optOut_ = NULL,
     .produce = NULL,
@@ -7279,7 +7279,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsGuarded = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -7292,7 +7292,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsGuarded = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -7336,7 +7336,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsGuarded = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -7372,11 +7372,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsGuarded = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -7434,7 +7434,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsGuarded = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -7452,7 +7452,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsGuarded = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -7542,9 +7542,9 @@ struct tuzo_vtable TUZO_VTABLE_$_FsGuarded = {
     .compute_ = NULL,
     .helper_ = NULL,
     .poke = NULL,
-    .take_ = (void (*)(NPObject *, SEL, NPString *))T_FsGuarded$IM_take$A_1,
-    .optOut_ = (void (*)(NPObject *, SEL, NPString *))T_FsGuarded$IM_optOut$A_1,
-    .produce = (NPString * (*)(NPObject *, SEL))T_FsGuarded$IM_produce$A_0,
+    .take_ = (void (*)(NPObject *, SEL, NPString *))CL_FsGuarded$IM_take$A_1,
+    .optOut_ = (void (*)(NPObject *, SEL, NPString *))CL_FsGuarded$IM_optOut$A_1,
+    .produce = (NPString * (*)(NPObject *, SEL))CL_FsGuarded$IM_produce$A_0,
     .mix_point_ = NULL,
     .strictParse_ = NULL,
     .looseParse_ = NULL,
@@ -7636,7 +7636,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsModes = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -7649,7 +7649,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsModes = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -7693,7 +7693,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsModes = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -7729,11 +7729,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsModes = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -7791,7 +7791,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsModes = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -7809,7 +7809,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsModes = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -7902,7 +7902,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsModes = {
     .take_ = NULL,
     .optOut_ = NULL,
     .produce = NULL,
-    .mix_point_ = (int (*)(NPObject *, SEL, FsMode, struct FsPoint))T_FsModes$IM_mix$A_2$A_point,
+    .mix_point_ = (int (*)(NPObject *, SEL, FsMode, struct FsPoint))CL_FsModes$IM_mix$A_2$A_point,
     .strictParse_ = NULL,
     .looseParse_ = NULL,
     .pre_post_ = NULL,
@@ -7993,7 +7993,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_FsNetErr = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -8006,7 +8006,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_FsNetErr = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -8050,7 +8050,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_FsNetErr = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -8086,11 +8086,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_FsNetErr = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -8148,7 +8148,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_FsNetErr = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -8166,7 +8166,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_FsNetErr = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -8350,7 +8350,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsParser = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -8363,7 +8363,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsParser = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -8407,7 +8407,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsParser = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -8443,11 +8443,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsParser = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -8505,7 +8505,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsParser = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -8523,7 +8523,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsParser = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -8617,8 +8617,8 @@ struct tuzo_vtable TUZO_VTABLE_$_FsParser = {
     .optOut_ = NULL,
     .produce = NULL,
     .mix_point_ = NULL,
-    .strictParse_ = (int (*)(NPObject *, SEL, NPString *))T_FsParser$IM_strictParse$A_1,
-    .looseParse_ = (int (*)(NPObject *, SEL, NPString *))T_FsParser$IM_looseParse$A_1,
+    .strictParse_ = (int (*)(NPObject *, SEL, NPString *))CL_FsParser$IM_strictParse$A_1,
+    .looseParse_ = (int (*)(NPObject *, SEL, NPString *))CL_FsParser$IM_looseParse$A_1,
     .pre_post_ = NULL,
     .maybe = NULL,
     .maybeC = NULL,
@@ -8707,7 +8707,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsTypedStore = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -8720,7 +8720,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsTypedStore = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -8764,7 +8764,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsTypedStore = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -8800,11 +8800,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsTypedStore = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -8862,7 +8862,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsTypedStore = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -8880,9 +8880,9 @@ struct tuzo_vtable TUZO_VTABLE_$_FsTypedStore = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
-    .run = (void (*)(NPObject *, SEL))T_FsTypedStore$IM_run$A_0,
+    .run = (void (*)(NPObject *, SEL))CL_FsTypedStore$IM_run$A_0,
     .runCount = NULL,
     .scanCharactersFromSet_intoString_ = NULL,
     .scanDouble_ = NULL,
@@ -9064,7 +9064,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -9121,7 +9121,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -9157,11 +9157,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -9219,7 +9219,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -9237,7 +9237,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -9421,7 +9421,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray_NPNumber_ptr = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -9478,7 +9478,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray_NPNumber_ptr = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -9514,11 +9514,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray_NPNumber_ptr = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -9576,7 +9576,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray_NPNumber_ptr = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -9594,7 +9594,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPArray_NPNumber_ptr = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -9778,7 +9778,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPAttributedString = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -9791,7 +9791,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPAttributedString = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -9835,7 +9835,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPAttributedString = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -9871,11 +9871,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPAttributedString = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -9933,7 +9933,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPAttributedString = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -9951,7 +9951,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPAttributedString = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -10135,7 +10135,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCache = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -10148,7 +10148,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCache = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -10192,7 +10192,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCache = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -10228,11 +10228,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCache = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -10290,7 +10290,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCache = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -10308,7 +10308,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCache = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -10492,7 +10492,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCalendar = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -10505,7 +10505,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCalendar = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -10549,7 +10549,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCalendar = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -10585,11 +10585,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCalendar = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -10647,7 +10647,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCalendar = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -10665,7 +10665,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCalendar = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -10849,7 +10849,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCharacterSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -10862,7 +10862,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCharacterSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -10942,11 +10942,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCharacterSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -11004,7 +11004,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCharacterSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -11022,7 +11022,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCharacterSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -11219,7 +11219,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCondition = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -11299,11 +11299,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCondition = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -11361,7 +11361,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCondition = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -11379,7 +11379,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCondition = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -11563,7 +11563,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPData = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -11620,7 +11620,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPData = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -11659,8 +11659,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPData = {
     .isEqual_ = NULL,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -11718,7 +11718,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPData = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -11736,7 +11736,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPData = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -11920,7 +11920,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDate = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -11977,7 +11977,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDate = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -12016,8 +12016,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDate = {
     .isEqual_ = NULL,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -12075,7 +12075,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDate = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -12093,7 +12093,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDate = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -12277,7 +12277,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateComponents = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -12290,7 +12290,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateComponents = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -12334,7 +12334,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateComponents = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -12370,11 +12370,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateComponents = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -12432,7 +12432,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateComponents = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -12450,7 +12450,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateComponents = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -12634,7 +12634,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateFormatter = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -12647,7 +12647,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateFormatter = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -12691,7 +12691,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateFormatter = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -12727,11 +12727,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateFormatter = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -12789,7 +12789,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateFormatter = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -12807,7 +12807,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDateFormatter = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -12991,7 +12991,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDecimalNumber = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -13048,7 +13048,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDecimalNumber = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -13084,11 +13084,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDecimalNumber = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -13146,7 +13146,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDecimalNumber = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -13164,7 +13164,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDecimalNumber = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -13348,7 +13348,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDictionary = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -13405,7 +13405,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDictionary = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -13444,8 +13444,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDictionary = {
     .isEqual_ = NULL,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -13503,7 +13503,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDictionary = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -13521,7 +13521,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPDictionary = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -13705,7 +13705,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPEnumerator = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -13718,7 +13718,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPEnumerator = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -13762,7 +13762,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPEnumerator = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -13798,11 +13798,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPEnumerator = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -13860,7 +13860,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPEnumerator = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -13878,7 +13878,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPEnumerator = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -14062,7 +14062,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -14075,7 +14075,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -14119,7 +14119,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -14155,11 +14155,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -14217,7 +14217,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -14235,7 +14235,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -14309,7 +14309,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPError = {
     .weekday = NULL,
     .writeToFile_atomically_ = NULL,
     .year = NULL,
-    .localizedDescription = (NPString * (*)(NPObject *, SEL))T_NPError$IM_localizedDescription$A_0,
+    .localizedDescription = (NPString * (*)(NPObject *, SEL))CL_NPError$IM_localizedDescription$A_0,
     .initWithType_ = NULL,
     .npc_reserve = NULL,
     ._expandFormat_args_count_ = NULL,
@@ -14419,7 +14419,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPExpression = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -14432,7 +14432,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPExpression = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -14476,7 +14476,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPExpression = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -14512,11 +14512,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPExpression = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -14574,7 +14574,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPExpression = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -14592,7 +14592,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPExpression = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -14776,7 +14776,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPFileManager = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -14789,7 +14789,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPFileManager = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -14833,7 +14833,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPFileManager = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -14869,11 +14869,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPFileManager = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -14931,7 +14931,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPFileManager = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -14949,7 +14949,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPFileManager = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -15133,7 +15133,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPIndexSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -15146,7 +15146,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPIndexSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -15190,7 +15190,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPIndexSet = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -15226,11 +15226,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPIndexSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -15288,7 +15288,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPIndexSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -15306,7 +15306,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPIndexSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -15490,7 +15490,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPJSONSerialization = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -15503,7 +15503,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPJSONSerialization = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -15547,7 +15547,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPJSONSerialization = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -15583,11 +15583,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPJSONSerialization = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -15645,7 +15645,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPJSONSerialization = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -15663,7 +15663,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPJSONSerialization = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -15847,7 +15847,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedArchiver = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -15860,7 +15860,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedArchiver = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -15940,11 +15940,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedArchiver = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -16002,7 +16002,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedArchiver = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -16020,7 +16020,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedArchiver = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -16204,7 +16204,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedUnarchiver = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -16217,7 +16217,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedUnarchiver = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -16261,7 +16261,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedUnarchiver = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -16297,11 +16297,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedUnarchiver = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -16359,7 +16359,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedUnarchiver = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -16377,7 +16377,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPKeyedUnarchiver = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -16561,7 +16561,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPLock = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -16574,7 +16574,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPLock = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -16618,7 +16618,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPLock = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -16654,11 +16654,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPLock = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -16716,7 +16716,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPLock = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -16734,7 +16734,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPLock = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -16918,7 +16918,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotification = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -16975,7 +16975,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotification = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -17011,11 +17011,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotification = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -17073,7 +17073,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotification = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -17091,7 +17091,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotification = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -17275,7 +17275,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotificationCenter = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -17288,7 +17288,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotificationCenter = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -17332,7 +17332,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotificationCenter = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -17368,11 +17368,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotificationCenter = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -17430,7 +17430,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotificationCenter = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -17448,7 +17448,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNotificationCenter = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -17632,7 +17632,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNull = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -17645,7 +17645,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNull = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -17689,7 +17689,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNull = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -17725,11 +17725,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNull = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -17787,7 +17787,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNull = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -17805,7 +17805,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNull = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -17989,7 +17989,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNumber = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -18046,7 +18046,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNumber = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -18085,8 +18085,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNumber = {
     .isEqual_ = NULL,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -18144,7 +18144,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNumber = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -18162,7 +18162,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPNumber = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -18346,7 +18346,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsAnnotated = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -18359,7 +18359,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsAnnotated = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -18403,7 +18403,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsAnnotated = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -18439,11 +18439,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsAnnotated = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -18501,7 +18501,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsAnnotated = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -18519,7 +18519,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsAnnotated = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -18615,9 +18615,9 @@ struct tuzo_vtable TUZO_VTABLE_$_FsAnnotated = {
     .mix_point_ = NULL,
     .strictParse_ = NULL,
     .looseParse_ = NULL,
-    .pre_post_ = (void (*)(NPObject *, SEL, NPString *, NPString *))T_FsAnnotated$IM_pre$A_2$A_post,
-    .maybe = (NPString * (*)(NPObject *, SEL))T_FsAnnotated$IM_maybe$A_0,
-    .maybeC = (NPString * (*)(NPObject *, SEL))T_FsAnnotated$IM_maybeC$A_0,
+    .pre_post_ = (void (*)(NPObject *, SEL, NPString *, NPString *))CL_FsAnnotated$IM_pre$A_2$A_post,
+    .maybe = (NPString * (*)(NPObject *, SEL))CL_FsAnnotated$IM_maybe$A_0,
+    .maybeC = (NPString * (*)(NPObject *, SEL))CL_FsAnnotated$IM_maybeC$A_0,
     .load_ = NULL,
     .box_ = NULL,
     .decode_ = NULL,
@@ -18716,7 +18716,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOperationQueue = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -18796,11 +18796,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOperationQueue = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -18858,7 +18858,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOperationQueue = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -18876,7 +18876,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOperationQueue = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -19060,7 +19060,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPPredicate = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -19073,7 +19073,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPPredicate = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -19117,7 +19117,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPPredicate = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -19153,11 +19153,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPPredicate = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -19215,7 +19215,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPPredicate = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -19233,7 +19233,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPPredicate = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -19417,7 +19417,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPProcessInfo = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -19430,7 +19430,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPProcessInfo = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -19474,7 +19474,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPProcessInfo = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -19510,11 +19510,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPProcessInfo = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -19572,7 +19572,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPProcessInfo = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -19590,7 +19590,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPProcessInfo = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -19774,7 +19774,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRecursiveLock = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -19787,7 +19787,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRecursiveLock = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -19831,7 +19831,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRecursiveLock = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -19867,11 +19867,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRecursiveLock = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -19929,7 +19929,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRecursiveLock = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -19947,7 +19947,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRecursiveLock = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -20131,7 +20131,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRegularExpression = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -20144,7 +20144,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRegularExpression = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -20188,7 +20188,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRegularExpression = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -20224,11 +20224,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRegularExpression = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -20286,7 +20286,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRegularExpression = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -20304,7 +20304,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRegularExpression = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -20488,7 +20488,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRunLoop = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -20501,7 +20501,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRunLoop = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -20545,7 +20545,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRunLoop = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -20581,11 +20581,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRunLoop = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -20643,7 +20643,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRunLoop = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -20661,7 +20661,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPRunLoop = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -20845,7 +20845,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPScanner = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -20858,7 +20858,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPScanner = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -20902,7 +20902,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPScanner = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -20938,11 +20938,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPScanner = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -21000,7 +21000,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPScanner = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -21018,7 +21018,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPScanner = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -21202,7 +21202,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -21259,7 +21259,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSet = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -21298,8 +21298,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSet = {
     .isEqual_ = NULL,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -21357,7 +21357,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -21375,7 +21375,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -21559,7 +21559,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSortDescriptor = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -21572,7 +21572,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSortDescriptor = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -21616,7 +21616,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSortDescriptor = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -21652,11 +21652,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSortDescriptor = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -21714,7 +21714,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSortDescriptor = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -21732,7 +21732,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPSortDescriptor = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -21916,7 +21916,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPString = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -21973,7 +21973,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPString = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -22012,8 +22012,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPString = {
     .isEqual_ = NULL,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -22071,7 +22071,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPString = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -22089,7 +22089,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPString = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -22273,7 +22273,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPThread = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -22286,7 +22286,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPThread = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -22330,7 +22330,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPThread = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -22366,11 +22366,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPThread = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -22428,7 +22428,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPThread = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -22446,7 +22446,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPThread = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -22630,7 +22630,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPTimer = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -22643,7 +22643,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPTimer = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -22687,7 +22687,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPTimer = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -22723,11 +22723,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPTimer = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -22785,7 +22785,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPTimer = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -22803,7 +22803,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPTimer = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -22987,7 +22987,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURL = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -23000,7 +23000,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURL = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -23044,7 +23044,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURL = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -23080,11 +23080,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURL = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -23142,7 +23142,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURL = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -23160,7 +23160,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURL = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -23344,7 +23344,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURLSession = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -23357,7 +23357,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURLSession = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -23401,7 +23401,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURLSession = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -23437,11 +23437,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURLSession = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -23499,7 +23499,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURLSession = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -23517,7 +23517,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPURLSession = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -23701,7 +23701,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPUUID = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -23714,7 +23714,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPUUID = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -23794,11 +23794,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPUUID = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -23856,7 +23856,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPUUID = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -23874,7 +23874,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPUUID = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -24058,7 +24058,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPValue = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -24115,7 +24115,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPValue = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -24154,8 +24154,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPValue = {
     .isEqual_ = NULL,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -24213,7 +24213,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPValue = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -24231,7 +24231,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPValue = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -24415,7 +24415,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -24428,7 +24428,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -24472,7 +24472,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -24508,11 +24508,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -24570,7 +24570,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -24588,7 +24588,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -24669,7 +24669,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
     .initWith_ = NULL,
-    .value = (NPObject * (*)(NPObject *, SEL))T_FsApi$IM_value$A_0,
+    .value = (NPObject * (*)(NPObject *, SEL))CL_FsApi$IM_value$A_0,
     .setValue_ = NULL,
     .score = NULL,
     .isNull_ = NULL,
@@ -24687,11 +24687,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsApi = {
     .pre_post_ = NULL,
     .maybe = NULL,
     .maybeC = NULL,
-    .load_ = (NPTask * (*)(NPObject *, SEL, int))T_FsApi$IM_load$A_1,
-    .box_ = (NPTask * (*)(NPObject *, SEL, int))T_FsApi$IM_box$A_1,
-    .decode_ = (int (*)(NPObject *, SEL, int))T_FsApi$IM_decode$A_1,
-    .wrap_ = (int (*)(NPObject *, SEL, int))T_FsApi$IM_wrap$A_1,
-    .asObj = (FsApi * (*)(NPObject *, SEL))T_FsApi$IM_asObj$A_0,
+    .load_ = (NPTask * (*)(NPObject *, SEL, int))CL_FsApi$IM_load$A_1,
+    .box_ = (NPTask * (*)(NPObject *, SEL, int))CL_FsApi$IM_box$A_1,
+    .decode_ = (int (*)(NPObject *, SEL, int))CL_FsApi$IM_decode$A_1,
+    .wrap_ = (int (*)(NPObject *, SEL, int))CL_FsApi$IM_wrap$A_1,
+    .asObj = (FsApi * (*)(NPObject *, SEL))CL_FsApi$IM_asObj$A_0,
     .initWithId_ = NULL,
     .sum_ = NULL,
     .draw = NULL,
@@ -24750,14 +24750,14 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .compare_ = NULL,
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
-    .containsIndex_ = (_Bool (*)(NPObject *, SEL, size_t))T_NPIndexSet$IM_containsIndex$A_1,
+    .containsIndex_ = (_Bool (*)(NPObject *, SEL, size_t))CL_NPIndexSet$IM_containsIndex$A_1,
     .containsObject_ = NULL,
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
     .copy = NULL,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPIndexSet$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPIndexSet$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -24772,7 +24772,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -24785,7 +24785,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -24794,7 +24794,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .encodeDouble_forKey_ = NULL,
     .encodeInt_forKey_ = NULL,
     .encodeObject_forKey_ = NULL,
-    .enumerateUsingBlock_ = (void (*)(NPObject *, SEL, void (^)(size_t)))T_NPIndexSet$IM_enumerateUsingBlock$A_1,
+    .enumerateUsingBlock_ = (void (*)(NPObject *, SEL, void (^)(size_t)))CL_NPIndexSet$IM_enumerateUsingBlock$A_1,
     .environment = NULL,
     .environmentVariable_ = NULL,
     .evaluateWithObject_ = NULL,
@@ -24807,7 +24807,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .filteredArrayUsingPredicate_ = NULL,
     .finishEncoding = NULL,
     .fire = NULL,
-    .firstIndex = (size_t (*)(NPObject *, SEL))T_NPIndexSet$IM_firstIndex$A_0,
+    .firstIndex = (size_t (*)(NPObject *, SEL))CL_NPIndexSet$IM_firstIndex$A_0,
     .firstMatchLengthInString_ = NULL,
     .firstMatchLocationInString_ = NULL,
     .firstObject = NULL,
@@ -24829,7 +24829,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -24856,7 +24856,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .insertObject_atIndex_ = NULL,
     .insertString_atIndex_ = NULL,
     .intValue = NULL,
-    .intersectsIndexesInRange_ = (_Bool (*)(NPObject *, SEL, NPRange))T_NPIndexSet$IM_intersectsIndexesInRange$A_1,
+    .intersectsIndexesInRange_ = (_Bool (*)(NPObject *, SEL, NPRange))CL_NPIndexSet$IM_intersectsIndexesInRange$A_1,
     .invalidate = NULL,
     .invert = NULL,
     .isAtEnd = NULL,
@@ -24865,11 +24865,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -24884,7 +24884,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .join = NULL,
     .key = NULL,
     .keyPath = NULL,
-    .lastIndex = (size_t (*)(NPObject *, SEL))T_NPIndexSet$IM_lastIndex$A_0,
+    .lastIndex = (size_t (*)(NPObject *, SEL))CL_NPIndexSet$IM_lastIndex$A_0,
     .lastObject = NULL,
     .length = NULL,
     .lengthOfBytesUsingEncoding_ = NULL,
@@ -24927,7 +24927,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -24945,7 +24945,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableIndexSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -25066,7 +25066,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .__layout_text = "NPMutableSet < NPSet",
     .UTF8String = NULL,
     .UUIDString = NULL,
-    ._grow = (void (*)(NPObject *, SEL))T_NPSet$IM__grow$A_0,
+    ._grow = (void (*)(NPObject *, SEL))CL_NPSet$IM__grow$A_0,
     .absoluteString = NULL,
     .addAttribute_value_range_ = NULL,
     .addCharactersInRange_ = NULL,
@@ -25074,14 +25074,14 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .addEntriesFromDictionary_ = NULL,
     .addIndex_ = NULL,
     .addIndexesInRange_ = NULL,
-    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_addObject$A_1,
-    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))CL_NPSet$IM_addObjectsFromArray$A_1,
     .addObserver_forName_object_usingBlock_ = NULL,
     .addOperationWithBlock_ = NULL,
     .allKeys = NULL,
-    .allObjects = (NPArray * (*)(NPObject *, SEL))T_NPSet$IM_allObjects$A_0,
+    .allObjects = (NPArray * (*)(NPObject *, SEL))CL_NPSet$IM_allObjects$A_0,
     .allValues = NULL,
-    .anyObject = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_anyObject$A_0,
+    .anyObject = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_anyObject$A_0,
     .appendBytes_length_ = NULL,
     .appendData_ = NULL,
     .appendString_ = NULL,
@@ -25108,13 +25108,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
     .containsIndex_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_containsObject$A_1,
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPSet$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPSet$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -25129,7 +25129,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -25142,7 +25142,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -25161,7 +25161,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .expressionValueWithObject_context_ = NULL,
     .fileExistsAtPath_ = NULL,
     .filterUsingPredicate_ = NULL,
-    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))CL_NPSet$IM_filteredArrayUsingPredicate$A_1,
     .finishEncoding = NULL,
     .fire = NULL,
     .firstIndex = NULL,
@@ -25222,11 +25222,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -25284,7 +25284,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -25302,7 +25302,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -25421,7 +25421,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .__sig = 0x5b7de60a9424d801ULL,
     .__layout_sig = 0x504b4eb7e236f895ULL,
     .__layout_text = "NPMutableString < NPString",
-    .UTF8String = (const char * (*)(NPObject *, SEL))T_NPString$IM_UTF8String$A_0,
+    .UTF8String = (const char * (*)(NPObject *, SEL))CL_NPString$IM_UTF8String$A_0,
     .UUIDString = NULL,
     ._grow = NULL,
     .absoluteString = NULL,
@@ -25452,16 +25452,16 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .broadcast = NULL,
     .byteAtIndex_ = NULL,
     .bytes = NULL,
-    .canBeConvertedToEncoding_ = (_Bool (*)(NPObject *, SEL, NPStringEncoding))T_NPString$IM_canBeConvertedToEncoding$A_1,
+    .canBeConvertedToEncoding_ = (_Bool (*)(NPObject *, SEL, NPStringEncoding))CL_NPString$IM_canBeConvertedToEncoding$A_1,
     .cancel = NULL,
     .cancelAllOperations = NULL,
     .changeCurrentDirectoryAtPath_ = NULL,
     .charValue = NULL,
-    .characterAtIndex_ = (char (*)(NPObject *, SEL, size_t))T_NPString$IM_characterAtIndex$A_1,
+    .characterAtIndex_ = (char (*)(NPObject *, SEL, size_t))CL_NPString$IM_characterAtIndex$A_1,
     .characterIsMember_ = NULL,
     .code = NULL,
     .compareObject_toObject_ = NULL,
-    .compare_ = (int (*)(NPObject *, SEL, NPDate *))T_NPString$IM_compare$A_1,
+    .compare_ = (int (*)(NPObject *, SEL, NPDate *))CL_NPString$IM_compare$A_1,
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
     .containsIndex_ = NULL,
@@ -25469,7 +25469,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPString$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPString$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
     .count = NULL,
     .countForObject_ = NULL,
@@ -25478,7 +25478,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .createDirectoryAtPath_withIntermediateDirectories_ = NULL,
     .createFileAtPath_contents_ = NULL,
     .currentDirectoryPath = NULL,
-    .dataUsingEncoding_ = (NPData * (*)(NPObject *, SEL, NPStringEncoding))T_NPString$IM_dataUsingEncoding$A_1,
+    .dataUsingEncoding_ = (NPData * (*)(NPObject *, SEL, NPStringEncoding))CL_NPString$IM_dataUsingEncoding$A_1,
     .dataWithContentsOfURL_ = NULL,
     .dateByAddingDays_toDate_ = NULL,
     .dateFromComponents_ = NULL,
@@ -25486,7 +25486,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -25499,7 +25499,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPString$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPString$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -25532,28 +25532,28 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .hasMinute = NULL,
     .hasMonth = NULL,
     .hasOverflowed = NULL,
-    .hasPrefix_ = (int (*)(NPObject *, SEL, NPString *))T_NPString$IM_hasPrefix$A_1,
+    .hasPrefix_ = (int (*)(NPObject *, SEL, NPString *))CL_NPString$IM_hasPrefix$A_1,
     .hasSecond = NULL,
-    .hasSuffix_ = (int (*)(NPObject *, SEL, NPString *))T_NPString$IM_hasSuffix$A_1,
+    .hasSuffix_ = (int (*)(NPObject *, SEL, NPString *))CL_NPString$IM_hasSuffix$A_1,
     .hasWeekday = NULL,
     .hasYear = NULL,
-    .hash = (uint32_t (*)(NPObject *, SEL))T_NPString$IM_hash$A_0,
+    .hash = (uint32_t (*)(NPObject *, SEL))CL_NPString$IM_hash$A_0,
     .host = NULL,
     .hostName = NULL,
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
     .initWithBool_ = NULL,
     .initWithBytes_length_ = NULL,
-    .initWithBytes_length_encoding_ = (NPString * (*)(NPObject *, SEL, const void *, size_t, NPStringEncoding))T_NPString$IM_initWithBytes$A_3$A_length$A_encoding,
+    .initWithBytes_length_encoding_ = (NPString * (*)(NPObject *, SEL, const void *, size_t, NPStringEncoding))CL_NPString$IM_initWithBytes$A_3$A_length$A_encoding,
     .initWithCapacity_ = NULL,
     .initWithCode_domain_userInfo_ = NULL,
     .initWithCountLimit_ = NULL,
-    .initWithData_encoding_ = (NPString * (*)(NPObject *, SEL, NPData *, NPStringEncoding))T_NPString$IM_initWithData$A_2$A_encoding,
+    .initWithData_encoding_ = (NPString * (*)(NPObject *, SEL, NPData *, NPStringEncoding))CL_NPString$IM_initWithData$A_2$A_encoding,
     .initWithDictionary_ = NULL,
     .initWithDouble_ = NULL,
     .initWithFormat_args_count_ = NULL,
@@ -25578,12 +25578,12 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .isDirectoryAtPath_ = NULL,
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
-    .isEqualToString_ = (int (*)(NPObject *, SEL, NPString *))T_NPString$IM_isEqualToString$A_1,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPString$IM_isEqual$A_1,
+    .isEqualToString_ = (int (*)(NPObject *, SEL, NPString *))CL_NPString$IM_isEqualToString$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPString$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -25600,11 +25600,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .keyPath = NULL,
     .lastIndex = NULL,
     .lastObject = NULL,
-    .length = (size_t (*)(NPObject *, SEL))T_NPString$IM_length$A_0,
-    .lengthOfBytesUsingEncoding_ = (size_t (*)(NPObject *, SEL, NPStringEncoding))T_NPString$IM_lengthOfBytesUsingEncoding$A_1,
+    .length = (size_t (*)(NPObject *, SEL))CL_NPString$IM_length$A_0,
+    .lengthOfBytesUsingEncoding_ = (size_t (*)(NPObject *, SEL, NPStringEncoding))CL_NPString$IM_lengthOfBytesUsingEncoding$A_1,
     .lock = NULL,
     .longLongValue = NULL,
-    .lowercaseString = (NPString * (*)(NPObject *, SEL))T_NPString$IM_lowercaseString$A_0,
+    .lowercaseString = (NPString * (*)(NPObject *, SEL))CL_NPString$IM_lowercaseString$A_0,
     .machine = NULL,
     .maxConcurrentOperationCount = NULL,
     .minute = NULL,
@@ -25639,9 +25639,9 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .predicateFormat = NULL,
     .processIdentifier = NULL,
     .query = NULL,
-    .rangeOfString_ = (NPRange (*)(NPObject *, SEL, NPString *))T_NPString$IM_rangeOfString$A_1,
+    .rangeOfString_ = (NPRange (*)(NPObject *, SEL, NPString *))CL_NPString$IM_rangeOfString$A_1,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -25659,7 +25659,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -25705,15 +25705,15 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .start = NULL,
     .startDetached = NULL,
     .string = NULL,
-    .stringByAppendingString_ = (NPString * (*)(NPObject *, SEL, NPString *))T_NPString$IM_stringByAppendingString$A_1,
-    .stringByAppendingUTF8String_ = (NPString * (*)(NPObject *, SEL, const char *))T_NPString$IM_stringByAppendingUTF8String$A_1,
+    .stringByAppendingString_ = (NPString * (*)(NPObject *, SEL, NPString *))CL_NPString$IM_stringByAppendingString$A_1,
+    .stringByAppendingUTF8String_ = (NPString * (*)(NPObject *, SEL, const char *))CL_NPString$IM_stringByAppendingUTF8String$A_1,
     .stringFromDate_ = NULL,
     .stringValue = NULL,
     .stringWithContentsOfURL_ = NULL,
     .subdataWithRange_ = NULL,
-    .substringFromIndex_ = (NPString * (*)(NPObject *, SEL, size_t))T_NPString$IM_substringFromIndex$A_1,
-    .substringToIndex_ = (NPString * (*)(NPObject *, SEL, size_t))T_NPString$IM_substringToIndex$A_1,
-    .substringWithRange_ = (NPString * (*)(NPObject *, SEL, NPRange))T_NPString$IM_substringWithRange$A_1,
+    .substringFromIndex_ = (NPString * (*)(NPObject *, SEL, size_t))CL_NPString$IM_substringFromIndex$A_1,
+    .substringToIndex_ = (NPString * (*)(NPObject *, SEL, size_t))CL_NPString$IM_substringToIndex$A_1,
+    .substringWithRange_ = (NPString * (*)(NPObject *, SEL, NPRange))CL_NPString$IM_substringWithRange$A_1,
     .timeInterval = NULL,
     .timeIntervalSince1970 = NULL,
     .timeIntervalSinceDate_ = NULL,
@@ -25723,7 +25723,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableString = {
     .tryLock = NULL,
     .unlock = NULL,
     .unsetEnvironmentVariable_ = NULL,
-    .uppercaseString = (NPString * (*)(NPObject *, SEL))T_NPString$IM_uppercaseString$A_0,
+    .uppercaseString = (NPString * (*)(NPObject *, SEL))CL_NPString$IM_uppercaseString$A_0,
     .userInfo = NULL,
     .userName = NULL,
     .utcOffsetMinutes = NULL,
@@ -25843,7 +25843,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrHigh = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -25856,7 +25856,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrHigh = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -25900,7 +25900,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrHigh = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -25936,11 +25936,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrHigh = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -25998,7 +25998,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrHigh = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -26016,7 +26016,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsErrHigh = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -26200,7 +26200,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -26213,7 +26213,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -26257,7 +26257,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -26293,11 +26293,11 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -26355,7 +26355,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -26373,7 +26373,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -26459,7 +26459,7 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .score = NULL,
     .isNull_ = NULL,
     .kindOf_ = NULL,
-    .render = (int (*)(NPObject *, SEL))T_FsSprite$IM_render$A_0,
+    .render = (int (*)(NPObject *, SEL))CL_FsSprite$IM_render$A_0,
     .compute_ = NULL,
     .helper_ = NULL,
     .poke = NULL,
@@ -26477,14 +26477,14 @@ struct tuzo_vtable TUZO_VTABLE_$_FsSprite = {
     .decode_ = NULL,
     .wrap_ = NULL,
     .asObj = NULL,
-    .initWithId_ = (FsSprite * (*)(NPObject *, SEL, int))T_FsSprite$IM_initWithId$A_1,
-    .sum_ = (int (*)(NPObject *, SEL, int, ...))T_FsSprite$IM_sum$A_1,
-    .draw = (void (*)(NPObject *, SEL))T_FsSprite$IM_draw$A_0,
-    .color = (int (*)(NPObject *, SEL))T_FsSprite$IM_color$A_0,
-    .label = (NPString * (*)(NPObject *, SEL))T_FsSprite$IM_label$A_0,
-    .setLabel_ = (void (*)(NPObject *, SEL, NPString *))T_FsSprite$IM_setLabel$A_1,
-    .tag = (NPString * (*)(NPObject *, SEL))T_FsSprite$IM_tag$A_0,
-    .setTag_ = (void (*)(NPObject *, SEL, NPString *))T_FsSprite$IM_setTag$A_1,
+    .initWithId_ = (FsSprite * (*)(NPObject *, SEL, int))CL_FsSprite$IM_initWithId$A_1,
+    .sum_ = (int (*)(NPObject *, SEL, int, ...))CL_FsSprite$IM_sum$A_1,
+    .draw = (void (*)(NPObject *, SEL))CL_FsSprite$IM_draw$A_0,
+    .color = (int (*)(NPObject *, SEL))CL_FsSprite$IM_color$A_0,
+    .label = (NPString * (*)(NPObject *, SEL))CL_FsSprite$IM_label$A_0,
+    .setLabel_ = (void (*)(NPObject *, SEL, NPString *))CL_FsSprite$IM_setLabel$A_1,
+    .tag = (NPString * (*)(NPObject *, SEL))CL_FsSprite$IM_tag$A_0,
+    .setTag_ = (void (*)(NPObject *, SEL, NPString *))CL_FsSprite$IM_setTag$A_1,
 };
 
 /* VTable instance: NPCountedSet */
@@ -26494,7 +26494,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .__layout_text = "NPCountedSet < NPSet | NPMutableDictionary * _counts",
     .UTF8String = NULL,
     .UUIDString = NULL,
-    ._grow = (void (*)(NPObject *, SEL))T_NPSet$IM__grow$A_0,
+    ._grow = (void (*)(NPObject *, SEL))CL_NPSet$IM__grow$A_0,
     .absoluteString = NULL,
     .addAttribute_value_range_ = NULL,
     .addCharactersInRange_ = NULL,
@@ -26502,14 +26502,14 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .addEntriesFromDictionary_ = NULL,
     .addIndex_ = NULL,
     .addIndexesInRange_ = NULL,
-    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_addObject$A_1,
-    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))CL_NPSet$IM_addObjectsFromArray$A_1,
     .addObserver_forName_object_usingBlock_ = NULL,
     .addOperationWithBlock_ = NULL,
     .allKeys = NULL,
     .allObjects = NULL,
     .allValues = NULL,
-    .anyObject = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_anyObject$A_0,
+    .anyObject = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_anyObject$A_0,
     .appendBytes_length_ = NULL,
     .appendData_ = NULL,
     .appendString_ = NULL,
@@ -26536,13 +26536,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
     .containsIndex_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_containsObject$A_1,
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPSet$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPSet$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -26557,7 +26557,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -26570,7 +26570,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -26589,7 +26589,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .expressionValueWithObject_context_ = NULL,
     .fileExistsAtPath_ = NULL,
     .filterUsingPredicate_ = NULL,
-    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))CL_NPSet$IM_filteredArrayUsingPredicate$A_1,
     .finishEncoding = NULL,
     .fire = NULL,
     .firstIndex = NULL,
@@ -26614,7 +26614,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -26650,11 +26650,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -26712,7 +26712,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -26730,7 +26730,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPCountedSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -26893,13 +26893,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
     .containsIndex_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPArray$IM_containsObject$A_1,
+    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPArray$IM_containsObject$A_1,
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPArray$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPArray$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -26914,7 +26914,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -26927,7 +26927,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -26946,13 +26946,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .expressionValueWithObject_context_ = NULL,
     .fileExistsAtPath_ = NULL,
     .filterUsingPredicate_ = NULL,
-    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))T_NPArray$IM_filteredArrayUsingPredicate$A_1,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))CL_NPArray$IM_filteredArrayUsingPredicate$A_1,
     .finishEncoding = NULL,
     .fire = NULL,
     .firstIndex = NULL,
     .firstMatchLengthInString_ = NULL,
     .firstMatchLocationInString_ = NULL,
-    .firstObject = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_firstObject$A_0,
+    .firstObject = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_firstObject$A_0,
     .fragment = NULL,
     .globallyUniqueString = NULL,
     .hasDay = NULL,
@@ -26969,8 +26969,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .host = NULL,
     .hostName = NULL,
     .hour = NULL,
-    .indexOfObjectMatchingPredicate_ = (size_t (*)(NPObject *, SEL, NPPredicate *))T_NPArray$IM_indexOfObjectMatchingPredicate$A_1,
-    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))T_NPArray$IM_indexOfObject$A_1,
+    .indexOfObjectMatchingPredicate_ = (size_t (*)(NPObject *, SEL, NPPredicate *))CL_NPArray$IM_indexOfObjectMatchingPredicate$A_1,
+    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))CL_NPArray$IM_indexOfObject$A_1,
     .init = NULL,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
@@ -27007,11 +27007,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -27027,7 +27027,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .key = NULL,
     .keyPath = NULL,
     .lastIndex = NULL,
-    .lastObject = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_lastObject$A_0,
+    .lastObject = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_lastObject$A_0,
     .length = NULL,
     .lengthOfBytesUsingEncoding_ = NULL,
     .lock = NULL,
@@ -27048,7 +27048,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .numberOfCaptureGroups = NULL,
     .numberOfMatchesInString_ = NULL,
     .object = NULL,
-    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))T_NPArray$IM_objectAtIndex$A_1,
+    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))CL_NPArray$IM_objectAtIndex$A_1,
     .objectForKey_ = NULL,
     .observerCount = NULL,
     .operatingSystem = NULL,
@@ -27069,7 +27069,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -27087,7 +27087,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -27128,8 +27128,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray = {
     .signal = NULL,
     .sortUsingComparator_ = NULL,
     .sortUsingDescriptors_ = NULL,
-    .sortedArrayUsingComparator_ = (NPArray * (*)(NPObject *, SEL, int (^)(NPObject *, NPObject *)))T_NPArray$IM_sortedArrayUsingComparator$A_1,
-    .sortedArrayUsingDescriptors_ = (NPArray * (*)(NPObject *, SEL, NPArray *))T_NPArray$IM_sortedArrayUsingDescriptors$A_1,
+    .sortedArrayUsingComparator_ = (NPArray * (*)(NPObject *, SEL, int (^)(NPObject *, NPObject *)))CL_NPArray$IM_sortedArrayUsingComparator$A_1,
+    .sortedArrayUsingDescriptors_ = (NPArray * (*)(NPObject *, SEL, NPArray *))CL_NPArray$IM_sortedArrayUsingDescriptors$A_1,
     .start = NULL,
     .startDetached = NULL,
     .string = NULL,
@@ -27250,13 +27250,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
     .containsIndex_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPArray$IM_containsObject$A_1,
+    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPArray$IM_containsObject$A_1,
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPArray$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPArray$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -27271,7 +27271,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -27284,7 +27284,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -27303,13 +27303,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .expressionValueWithObject_context_ = NULL,
     .fileExistsAtPath_ = NULL,
     .filterUsingPredicate_ = NULL,
-    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))T_NPArray$IM_filteredArrayUsingPredicate$A_1,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))CL_NPArray$IM_filteredArrayUsingPredicate$A_1,
     .finishEncoding = NULL,
     .fire = NULL,
     .firstIndex = NULL,
     .firstMatchLengthInString_ = NULL,
     .firstMatchLocationInString_ = NULL,
-    .firstObject = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_firstObject$A_0,
+    .firstObject = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_firstObject$A_0,
     .fragment = NULL,
     .globallyUniqueString = NULL,
     .hasDay = NULL,
@@ -27326,8 +27326,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .host = NULL,
     .hostName = NULL,
     .hour = NULL,
-    .indexOfObjectMatchingPredicate_ = (size_t (*)(NPObject *, SEL, NPPredicate *))T_NPArray$IM_indexOfObjectMatchingPredicate$A_1,
-    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))T_NPArray$IM_indexOfObject$A_1,
+    .indexOfObjectMatchingPredicate_ = (size_t (*)(NPObject *, SEL, NPPredicate *))CL_NPArray$IM_indexOfObjectMatchingPredicate$A_1,
+    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))CL_NPArray$IM_indexOfObject$A_1,
     .init = NULL,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
@@ -27364,11 +27364,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -27384,7 +27384,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .key = NULL,
     .keyPath = NULL,
     .lastIndex = NULL,
-    .lastObject = (NPObject * (*)(NPObject *, SEL))T_NPArray$IM_lastObject$A_0,
+    .lastObject = (NPObject * (*)(NPObject *, SEL))CL_NPArray$IM_lastObject$A_0,
     .length = NULL,
     .lengthOfBytesUsingEncoding_ = NULL,
     .lock = NULL,
@@ -27405,7 +27405,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .numberOfCaptureGroups = NULL,
     .numberOfMatchesInString_ = NULL,
     .object = NULL,
-    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))T_NPArray$IM_objectAtIndex$A_1,
+    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))CL_NPArray$IM_objectAtIndex$A_1,
     .objectForKey_ = NULL,
     .observerCount = NULL,
     .operatingSystem = NULL,
@@ -27426,7 +27426,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -27444,7 +27444,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -27485,8 +27485,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableArray_NPString_p
     .signal = NULL,
     .sortUsingComparator_ = NULL,
     .sortUsingDescriptors_ = NULL,
-    .sortedArrayUsingComparator_ = (NPArray * (*)(NPObject *, SEL, int (^)(NPObject *, NPObject *)))T_NPArray$IM_sortedArrayUsingComparator$A_1,
-    .sortedArrayUsingDescriptors_ = (NPArray * (*)(NPObject *, SEL, NPArray *))T_NPArray$IM_sortedArrayUsingDescriptors$A_1,
+    .sortedArrayUsingComparator_ = (NPArray * (*)(NPObject *, SEL, int (^)(NPObject *, NPObject *)))CL_NPArray$IM_sortedArrayUsingComparator$A_1,
+    .sortedArrayUsingDescriptors_ = (NPArray * (*)(NPObject *, SEL, NPArray *))CL_NPArray$IM_sortedArrayUsingDescriptors$A_1,
     .start = NULL,
     .startDetached = NULL,
     .string = NULL,
@@ -27587,9 +27587,9 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .appendUTF8String_ = NULL,
     .arguments = NULL,
     .ascending = NULL,
-    .attribute_atIndex_ = (NPObject * (*)(NPObject *, SEL, NPString *, size_t))T_NPAttributedString$IM_attribute$A_2$A_atIndex,
-    .attributes = (NPDictionary * (*)(NPObject *, SEL))T_NPAttributedString$IM_attributes$A_0,
-    .attributesAtIndex_ = (NPDictionary * (*)(NPObject *, SEL, size_t))T_NPAttributedString$IM_attributesAtIndex$A_1,
+    .attribute_atIndex_ = (NPObject * (*)(NPObject *, SEL, NPString *, size_t))CL_NPAttributedString$IM_attribute$A_2$A_atIndex,
+    .attributes = (NPDictionary * (*)(NPObject *, SEL))CL_NPAttributedString$IM_attributes$A_0,
+    .attributesAtIndex_ = (NPDictionary * (*)(NPObject *, SEL, size_t))CL_NPAttributedString$IM_attributesAtIndex$A_1,
     .boolValue = NULL,
     .broadcast = NULL,
     .byteAtIndex_ = NULL,
@@ -27628,7 +27628,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -27641,11 +27641,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
-    .effectiveRangeAtIndex_ = (NPRange (*)(NPObject *, SEL, size_t))T_NPAttributedString$IM_effectiveRangeAtIndex$A_1,
-    .effectiveRangeLengthAtIndex_ = (size_t (*)(NPObject *, SEL, size_t))T_NPAttributedString$IM_effectiveRangeLengthAtIndex$A_1,
+    .effectiveRangeAtIndex_ = (NPRange (*)(NPObject *, SEL, size_t))CL_NPAttributedString$IM_effectiveRangeAtIndex$A_1,
+    .effectiveRangeLengthAtIndex_ = (size_t (*)(NPObject *, SEL, size_t))CL_NPAttributedString$IM_effectiveRangeLengthAtIndex$A_1,
     .encodeBool_forKey_ = NULL,
     .encodeDouble_forKey_ = NULL,
     .encodeInt_forKey_ = NULL,
@@ -27685,7 +27685,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -27721,11 +27721,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -27735,14 +27735,14 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .isStarted = NULL,
     .isSuspended = NULL,
     .isValid = NULL,
-    .isValidIndex_ = (_Bool (*)(NPObject *, SEL, size_t))T_NPAttributedString$IM_isValidIndex$A_1,
+    .isValidIndex_ = (_Bool (*)(NPObject *, SEL, size_t))CL_NPAttributedString$IM_isValidIndex$A_1,
     .isWritableAtPath_ = NULL,
     .join = NULL,
     .key = NULL,
     .keyPath = NULL,
     .lastIndex = NULL,
     .lastObject = NULL,
-    .length = (size_t (*)(NPObject *, SEL))T_NPAttributedString$IM_length$A_0,
+    .length = (size_t (*)(NPObject *, SEL))CL_NPAttributedString$IM_length$A_0,
     .lengthOfBytesUsingEncoding_ = NULL,
     .lock = NULL,
     .longLongValue = NULL,
@@ -27783,7 +27783,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -27801,10 +27801,10 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
-    .runCount = (size_t (*)(NPObject *, SEL))T_NPAttributedString$IM_runCount$A_0,
+    .runCount = (size_t (*)(NPObject *, SEL))CL_NPAttributedString$IM_runCount$A_0,
     .scanCharactersFromSet_intoString_ = NULL,
     .scanDouble_ = NULL,
     .scanInt_ = NULL,
@@ -27846,7 +27846,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableAttributedString
     .sortedArrayUsingDescriptors_ = NULL,
     .start = NULL,
     .startDetached = NULL,
-    .string = (NPString * (*)(NPObject *, SEL))T_NPAttributedString$IM_string$A_0,
+    .string = (NPString * (*)(NPObject *, SEL))CL_NPAttributedString$IM_string$A_0,
     .stringByAppendingString_ = NULL,
     .stringByAppendingUTF8String_ = NULL,
     .stringFromDate_ = NULL,
@@ -27922,7 +27922,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .__layout_text = "NPOrderedSet < NPSet",
     .UTF8String = NULL,
     .UUIDString = NULL,
-    ._grow = (void (*)(NPObject *, SEL))T_NPSet$IM__grow$A_0,
+    ._grow = (void (*)(NPObject *, SEL))CL_NPSet$IM__grow$A_0,
     .absoluteString = NULL,
     .addAttribute_value_range_ = NULL,
     .addCharactersInRange_ = NULL,
@@ -27930,14 +27930,14 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .addEntriesFromDictionary_ = NULL,
     .addIndex_ = NULL,
     .addIndexesInRange_ = NULL,
-    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_addObject$A_1,
-    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))CL_NPSet$IM_addObjectsFromArray$A_1,
     .addObserver_forName_object_usingBlock_ = NULL,
     .addOperationWithBlock_ = NULL,
     .allKeys = NULL,
-    .allObjects = (NPArray * (*)(NPObject *, SEL))T_NPSet$IM_allObjects$A_0,
+    .allObjects = (NPArray * (*)(NPObject *, SEL))CL_NPSet$IM_allObjects$A_0,
     .allValues = NULL,
-    .anyObject = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_anyObject$A_0,
+    .anyObject = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_anyObject$A_0,
     .appendBytes_length_ = NULL,
     .appendData_ = NULL,
     .appendString_ = NULL,
@@ -27964,13 +27964,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
     .containsIndex_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_containsObject$A_1,
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPSet$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPSet$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -27985,7 +27985,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -27998,7 +27998,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -28017,7 +28017,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .expressionValueWithObject_context_ = NULL,
     .fileExistsAtPath_ = NULL,
     .filterUsingPredicate_ = NULL,
-    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))CL_NPSet$IM_filteredArrayUsingPredicate$A_1,
     .finishEncoding = NULL,
     .fire = NULL,
     .firstIndex = NULL,
@@ -28042,7 +28042,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -28078,11 +28078,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -28140,7 +28140,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -28158,7 +28158,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPOrderedSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -28314,7 +28314,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .changeCurrentDirectoryAtPath_ = NULL,
     .charValue = NULL,
     .characterAtIndex_ = NULL,
-    .characterIsMember_ = (_Bool (*)(NPObject *, SEL, char))T_NPCharacterSet$IM_characterIsMember$A_1,
+    .characterIsMember_ = (_Bool (*)(NPObject *, SEL, char))CL_NPCharacterSet$IM_characterIsMember$A_1,
     .code = NULL,
     .compareObject_toObject_ = NULL,
     .compare_ = NULL,
@@ -28342,7 +28342,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -28355,7 +28355,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_tuzo_root$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_tuzo_root$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -28399,7 +28399,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPCharacterSet$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPCharacterSet$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -28435,11 +28435,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_tuzo_root$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_tuzo_root$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -28469,8 +28469,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .mutableBytes = NULL,
     .name = NULL,
     .nextObject = NULL,
-    .np_addRange_ = (void (*)(NPObject *, SEL, NPRange))T_NPCharacterSet$IM_np_addRange$A_1,
-    .np_removeRange_ = (void (*)(NPObject *, SEL, NPRange))T_NPCharacterSet$IM_np_removeRange$A_1,
+    .np_addRange_ = (void (*)(NPObject *, SEL, NPRange))CL_NPCharacterSet$IM_np_addRange$A_1,
+    .np_removeRange_ = (void (*)(NPObject *, SEL, NPRange))CL_NPCharacterSet$IM_np_removeRange$A_1,
     .np_scanNumber_dbl_ = NULL,
     .np_skip = NULL,
     .numberOfCaptureGroups = NULL,
@@ -28497,7 +28497,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -28515,7 +28515,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableCharacterSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -28663,8 +28663,8 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .attributesAtIndex_ = NULL,
     .boolValue = NULL,
     .broadcast = NULL,
-    .byteAtIndex_ = (unsigned char (*)(NPObject *, SEL, size_t))T_NPData$IM_byteAtIndex$A_1,
-    .bytes = (const unsigned char * (*)(NPObject *, SEL))T_NPData$IM_bytes$A_0,
+    .byteAtIndex_ = (unsigned char (*)(NPObject *, SEL, size_t))CL_NPData$IM_byteAtIndex$A_1,
+    .bytes = (const unsigned char * (*)(NPObject *, SEL))CL_NPData$IM_bytes$A_0,
     .canBeConvertedToEncoding_ = NULL,
     .cancel = NULL,
     .cancelAllOperations = NULL,
@@ -28699,7 +28699,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -28712,7 +28712,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPData$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPData$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -28756,12 +28756,12 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
     .initWithBool_ = NULL,
-    .initWithBytes_length_ = (NPData * (*)(NPObject *, SEL, const void *, size_t))T_NPData$IM_initWithBytes$A_2$A_length,
+    .initWithBytes_length_ = (NPData * (*)(NPObject *, SEL, const void *, size_t))CL_NPData$IM_initWithBytes$A_2$A_length,
     .initWithBytes_length_encoding_ = NULL,
     .initWithCapacity_ = NULL,
     .initWithCode_domain_userInfo_ = NULL,
@@ -28792,11 +28792,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPData$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPData$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -28813,7 +28813,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .keyPath = NULL,
     .lastIndex = NULL,
     .lastObject = NULL,
-    .length = (size_t (*)(NPObject *, SEL))T_NPData$IM_length$A_0,
+    .length = (size_t (*)(NPObject *, SEL))CL_NPData$IM_length$A_0,
     .lengthOfBytesUsingEncoding_ = NULL,
     .lock = NULL,
     .longLongValue = NULL,
@@ -28854,7 +28854,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -28872,7 +28872,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -28923,7 +28923,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .stringFromDate_ = NULL,
     .stringValue = NULL,
     .stringWithContentsOfURL_ = NULL,
-    .subdataWithRange_ = (NPData * (*)(NPObject *, SEL, NPRange))T_NPData$IM_subdataWithRange$A_1,
+    .subdataWithRange_ = (NPData * (*)(NPObject *, SEL, NPRange))CL_NPData$IM_subdataWithRange$A_1,
     .substringFromIndex_ = NULL,
     .substringToIndex_ = NULL,
     .substringWithRange_ = NULL,
@@ -28944,7 +28944,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableData = {
     .wait = NULL,
     .waitUntilAllOperationsAreFinished = NULL,
     .weekday = NULL,
-    .writeToFile_atomically_ = (_Bool (*)(NPObject *, SEL, NPString *, _Bool))T_NPData$IM_writeToFile$A_2$A_atomically,
+    .writeToFile_atomically_ = (_Bool (*)(NPObject *, SEL, NPString *, _Bool))CL_NPData$IM_writeToFile$A_2$A_atomically,
     .year = NULL,
     .localizedDescription = NULL,
     .initWithType_ = NULL,
@@ -29005,9 +29005,9 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .addObjectsFromArray_ = NULL,
     .addObserver_forName_object_usingBlock_ = NULL,
     .addOperationWithBlock_ = NULL,
-    .allKeys = (NPArray * (*)(NPObject *, SEL))T_NPDictionary$IM_allKeys$A_0,
+    .allKeys = (NPArray * (*)(NPObject *, SEL))CL_NPDictionary$IM_allKeys$A_0,
     .allObjects = NULL,
-    .allValues = (NPArray * (*)(NPObject *, SEL))T_NPDictionary$IM_allValues$A_0,
+    .allValues = (NPArray * (*)(NPObject *, SEL))CL_NPDictionary$IM_allValues$A_0,
     .anyObject = NULL,
     .appendBytes_length_ = NULL,
     .appendData_ = NULL,
@@ -29039,9 +29039,9 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPDictionary$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPDictionary$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPDictionary$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPDictionary$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -29056,7 +29056,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -29069,7 +29069,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPDictionary$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPDictionary$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -29149,11 +29149,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPDictionary$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPDictionary$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -29191,7 +29191,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .numberOfMatchesInString_ = NULL,
     .object = NULL,
     .objectAtIndex_ = NULL,
-    .objectForKey_ = (NPObject * (*)(NPObject *, SEL, NPObject *))T_NPDictionary$IM_objectForKey$A_1,
+    .objectForKey_ = (NPObject * (*)(NPObject *, SEL, NPObject *))CL_NPDictionary$IM_objectForKey$A_1,
     .observerCount = NULL,
     .operatingSystem = NULL,
     .operatingSystemVersion = NULL,
@@ -29211,7 +29211,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -29229,7 +29229,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableDictionary = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -29350,7 +29350,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .__layout_text = "NPMutableOrderedSet < NPOrderedSet",
     .UTF8String = NULL,
     .UUIDString = NULL,
-    ._grow = (void (*)(NPObject *, SEL))T_NPSet$IM__grow$A_0,
+    ._grow = (void (*)(NPObject *, SEL))CL_NPSet$IM__grow$A_0,
     .absoluteString = NULL,
     .addAttribute_value_range_ = NULL,
     .addCharactersInRange_ = NULL,
@@ -29358,14 +29358,14 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .addEntriesFromDictionary_ = NULL,
     .addIndex_ = NULL,
     .addIndexesInRange_ = NULL,
-    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_addObject$A_1,
-    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))T_NPSet$IM_addObjectsFromArray$A_1,
+    .addObject_ = (void (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_addObject$A_1,
+    .addObjectsFromArray_ = (void (*)(NPObject *, SEL, NPArray *))CL_NPSet$IM_addObjectsFromArray$A_1,
     .addObserver_forName_object_usingBlock_ = NULL,
     .addOperationWithBlock_ = NULL,
     .allKeys = NULL,
-    .allObjects = (NPArray * (*)(NPObject *, SEL))T_NPSet$IM_allObjects$A_0,
+    .allObjects = (NPArray * (*)(NPObject *, SEL))CL_NPSet$IM_allObjects$A_0,
     .allValues = NULL,
-    .anyObject = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_anyObject$A_0,
+    .anyObject = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_anyObject$A_0,
     .appendBytes_length_ = NULL,
     .appendData_ = NULL,
     .appendString_ = NULL,
@@ -29392,13 +29392,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .componentsFromDate_ = NULL,
     .constantValue = NULL,
     .containsIndex_ = NULL,
-    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_containsObject$A_1,
+    .containsObject_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_containsObject$A_1,
     .containsValueForKey_ = NULL,
     .contentsAtPath_ = NULL,
     .contentsOfDirectoryAtPath_ = NULL,
-    .copy = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_copy$A_0,
+    .copy = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_copy$A_0,
     .copyItemAtPath_toPath_ = NULL,
-    .count = (size_t (*)(NPObject *, SEL))T_NPSet$IM_count$A_0,
+    .count = (size_t (*)(NPObject *, SEL))CL_NPSet$IM_count$A_0,
     .countForObject_ = NULL,
     .countLimit = NULL,
     .createDirectoryAtPath_ = NULL,
@@ -29413,7 +29413,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .day = NULL,
     .dayOfWeekFromDate_ = NULL,
     .daysInMonth_year_ = NULL,
-    .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+    .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     .decimalNumberByAdding_ = NULL,
     .decimalNumberByDividingBy_ = NULL,
     .decimalNumberByMultiplyingBy_ = NULL,
@@ -29426,7 +29426,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .decodeObjectForKey_ = NULL,
     .deleteBytesInRange_ = NULL,
     .deleteCharactersInRange_ = NULL,
-    .description = (NPObject * (*)(NPObject *, SEL))T_NPSet$IM_description$A_0,
+    .description = (NPObject * (*)(NPObject *, SEL))CL_NPSet$IM_description$A_0,
     .domain = NULL,
     .doubleValue = NULL,
     .effectiveRangeAtIndex_ = NULL,
@@ -29445,13 +29445,13 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .expressionValueWithObject_context_ = NULL,
     .fileExistsAtPath_ = NULL,
     .filterUsingPredicate_ = NULL,
-    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))T_NPSet$IM_filteredArrayUsingPredicate$A_1,
+    .filteredArrayUsingPredicate_ = (NPArray * (*)(NPObject *, SEL, NPPredicate *))CL_NPSet$IM_filteredArrayUsingPredicate$A_1,
     .finishEncoding = NULL,
     .fire = NULL,
     .firstIndex = NULL,
     .firstMatchLengthInString_ = NULL,
     .firstMatchLocationInString_ = NULL,
-    .firstObject = (NPObject * (*)(NPObject *, SEL))T_NPOrderedSet$IM_firstObject$A_0,
+    .firstObject = (NPObject * (*)(NPObject *, SEL))CL_NPOrderedSet$IM_firstObject$A_0,
     .fragment = NULL,
     .globallyUniqueString = NULL,
     .hasDay = NULL,
@@ -29469,7 +29469,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .hostName = NULL,
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
-    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))T_NPOrderedSet$IM_indexOfObject$A_1,
+    .indexOfObject_ = (size_t (*)(NPObject *, SEL, NPObject *))CL_NPOrderedSet$IM_indexOfObject$A_1,
     .init = NULL,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
@@ -29488,7 +29488,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .initWithLongLong_ = NULL,
     .initWithName_object_userInfo_ = NULL,
     .initWithObjects_count_ = NULL,
-    .initWithSet_ = (NPMutableSet * (*)(NPObject *, SEL, NPSet *))T_NPOrderedSet$IM_initWithSet$A_1,
+    .initWithSet_ = (NPMutableSet * (*)(NPObject *, SEL, NPSet *))CL_NPOrderedSet$IM_initWithSet$A_1,
     .initWithString_ = NULL,
     .initWithString_attributes_ = NULL,
     .initWithTimeIntervalSince1970_ = NULL,
@@ -29506,11 +29506,11 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .isEqualToDate_ = NULL,
     .isEqualToNumber_ = NULL,
     .isEqualToString_ = NULL,
-    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))T_NPSet$IM_isEqual$A_1,
+    .isEqual_ = (_Bool (*)(NPObject *, SEL, NPObject *))CL_NPSet$IM_isEqual$A_1,
     .isExecuting = NULL,
     .isFinished = NULL,
-    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOfClass$A_1,
-    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))T_tuzo_root$IM_isKindOf$A_1,
+    .isKindOfClass_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOfClass$A_1,
+    .isKindOf_ = (_Bool (*)(NPObject *, SEL, NPClass *))CL_tuzo_root$IM_isKindOf$A_1,
     .isLocked = NULL,
     .isMatchInString_ = NULL,
     .isNotANumber = NULL,
@@ -29526,7 +29526,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .key = NULL,
     .keyPath = NULL,
     .lastIndex = NULL,
-    .lastObject = (NPObject * (*)(NPObject *, SEL))T_NPOrderedSet$IM_lastObject$A_0,
+    .lastObject = (NPObject * (*)(NPObject *, SEL))CL_NPOrderedSet$IM_lastObject$A_0,
     .length = NULL,
     .lengthOfBytesUsingEncoding_ = NULL,
     .lock = NULL,
@@ -29547,7 +29547,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .numberOfCaptureGroups = NULL,
     .numberOfMatchesInString_ = NULL,
     .object = NULL,
-    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))T_NPOrderedSet$IM_objectAtIndex$A_1,
+    .objectAtIndex_ = (NPObject * (*)(NPObject *, SEL, size_t))CL_NPOrderedSet$IM_objectAtIndex$A_1,
     .objectForKey_ = NULL,
     .observerCount = NULL,
     .operatingSystem = NULL,
@@ -29568,7 +29568,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .query = NULL,
     .rangeOfString_ = NULL,
     .rangeValue = NULL,
-    .release = (void (*)(NPObject *, SEL))T_NPObject$IM_release$A_0,
+    .release = (void (*)(NPObject *, SEL))CL_NPObject$IM_release$A_0,
     .removeAllIndexes = NULL,
     .removeAllObjects = NULL,
     .removeAttribute_range_ = NULL,
@@ -29586,7 +29586,7 @@ __attribute__((weak)) struct tuzo_vtable TUZO_VTABLE_$_NPMutableOrderedSet = {
     .replaceBytesInRange_withBytes_length_ = NULL,
     .replaceCharactersInRange_withString_ = NULL,
     .replaceObjectAtIndex_withObject_ = NULL,
-    .retain = (NPObject * (*)(NPObject *, SEL))T_NPObject$IM_retain$A_0,
+    .retain = (NPObject * (*)(NPObject *, SEL))CL_NPObject$IM_retain$A_0,
     .reversedSortDescriptor = NULL,
     .run = NULL,
     .runCount = NULL,
@@ -29709,107 +29709,107 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPObject TUZO_META_VTABLE_$_NPOb
 
 /* Meta vtable instance: FsBox */
 struct TUZO_META_VTABLE_$_FsBox TUZO_META_VTABLE_$_FsBox_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsBox,
 };
 
 /* Meta vtable instance: FsBox<NPMutableString *> */
 struct TUZO_META_VTABLE_$_FsBox_NPMutableString_ptr TUZO_META_VTABLE_$_FsBox_NPMutableString_ptr_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsBox_NPMutableString_ptr,
 };
 
 /* Meta vtable instance: FsC23Box */
 struct TUZO_META_VTABLE_$_FsC23Box TUZO_META_VTABLE_$_FsC23Box_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsC23Box,
 };
 
 /* Meta vtable instance: FsC23Box<NPString *> */
 struct TUZO_META_VTABLE_$_FsC23Box_NPString_ptr TUZO_META_VTABLE_$_FsC23Box_NPString_ptr_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsC23Box_NPString_ptr,
 };
 
 /* Meta vtable instance: FsC23Store */
 struct TUZO_META_VTABLE_$_FsC23Store TUZO_META_VTABLE_$_FsC23Store_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsC23Store,
 };
 
 /* Meta vtable instance: FsEngine::FsRenderable */
 struct TUZO_META_VTABLE_$_FsEngine__FsRenderable TUZO_META_VTABLE_$_FsEngine__FsRenderable_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsEngine__FsRenderable,
 };
 
 /* Meta vtable instance: FsErrLow */
 struct TUZO_META_VTABLE_$_FsErrLow TUZO_META_VTABLE_$_FsErrLow_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsErrLow,
 };
 
 /* Meta vtable instance: FsFetcher */
 struct TUZO_META_VTABLE_$_FsFetcher TUZO_META_VTABLE_$_FsFetcher_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .runAll = T_FsFetcher$CM_runAll$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .runAll = CL_FsFetcher$CM_runAll$A_0,
     .class = TUZO_GETCLASS_$_FsFetcher,
 };
 
 /* Meta vtable instance: FsForwardUser */
 struct TUZO_META_VTABLE_$_FsForwardUser TUZO_META_VTABLE_$_FsForwardUser_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsForwardUser,
 };
 
 /* Meta vtable instance: FsGuarded */
 struct TUZO_META_VTABLE_$_FsGuarded TUZO_META_VTABLE_$_FsGuarded_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsGuarded,
 };
 
 /* Meta vtable instance: FsModes */
 struct TUZO_META_VTABLE_$_FsModes TUZO_META_VTABLE_$_FsModes_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsModes,
 };
 
 /* Meta vtable instance: FsNetErr */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_FsNetErr TUZO_META_VTABLE_$_FsNetErr_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsNetErr,
 };
 
 /* Meta vtable instance: FsParser */
 struct TUZO_META_VTABLE_$_FsParser TUZO_META_VTABLE_$_FsParser_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsParser,
 };
 
 /* Meta vtable instance: FsTypedStore */
 struct TUZO_META_VTABLE_$_FsTypedStore TUZO_META_VTABLE_$_FsTypedStore_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsTypedStore,
 };
 
 /* Meta vtable instance: NPArray */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPArray TUZO_META_VTABLE_$_NPArray_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .arrayWithObjects_count_ = NULL,
     .arrayWithObject_ = NULL,
     .array = NULL,
@@ -29818,8 +29818,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPArray TUZO_META_VTABLE_$_NPArr
 
 /* Meta vtable instance: NPArray<NPNumber *> */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPArray_NPNumber_ptr TUZO_META_VTABLE_$_NPArray_NPNumber_ptr_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .arrayWithObjects_count_ = NULL,
     .arrayWithObject_ = NULL,
     .array = NULL,
@@ -29828,8 +29828,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPArray_NPNumber_ptr TUZO_META_V
 
 /* Meta vtable instance: NPAttributedString */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPAttributedString TUZO_META_VTABLE_$_NPAttributedString_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .attributedStringWithString_ = NULL,
     .attributedStringWithString_attributes_ = NULL,
     .class = TUZO_GETCLASS_$_NPAttributedString,
@@ -29837,16 +29837,16 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPAttributedString TUZO_META_VTA
 
 /* Meta vtable instance: NPCache */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCache TUZO_META_VTABLE_$_NPCache_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .cache = NULL,
     .class = TUZO_GETCLASS_$_NPCache,
 };
 
 /* Meta vtable instance: NPCalendar */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCalendar TUZO_META_VTABLE_$_NPCalendar_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .currentCalendar = NULL,
     .calendarWithUTCOffsetMinutes_ = NULL,
     .class = TUZO_GETCLASS_$_NPCalendar,
@@ -29854,8 +29854,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCalendar TUZO_META_VTABLE_$_NP
 
 /* Meta vtable instance: NPCharacterSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCharacterSet TUZO_META_VTABLE_$_NPCharacterSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .alphanumericCharacterSet = NULL,
     .letterCharacterSet = NULL,
     .decimalDigitCharacterSet = NULL,
@@ -29868,15 +29868,15 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCharacterSet TUZO_META_VTABLE_
 
 /* Meta vtable instance: NPCondition */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCondition TUZO_META_VTABLE_$_NPCondition_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_NPCondition,
 };
 
 /* Meta vtable instance: NPData */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPData TUZO_META_VTABLE_$_NPData_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .data = NULL,
     .dataWithBytes_length_ = NULL,
     .dataWithContentsOfFile_ = NULL,
@@ -29886,8 +29886,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPData TUZO_META_VTABLE_$_NPData
 
 /* Meta vtable instance: NPDate */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDate TUZO_META_VTABLE_$_NPDate_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .date = NULL,
     .dateWithTimeIntervalSince1970_ = NULL,
     .class = TUZO_GETCLASS_$_NPDate,
@@ -29895,16 +29895,16 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDate TUZO_META_VTABLE_$_NPDate
 
 /* Meta vtable instance: NPDateComponents */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDateComponents TUZO_META_VTABLE_$_NPDateComponents_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .components = NULL,
     .class = TUZO_GETCLASS_$_NPDateComponents,
 };
 
 /* Meta vtable instance: NPDateFormatter */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDateFormatter TUZO_META_VTABLE_$_NPDateFormatter_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .iso8601Formatter = NULL,
     .dateOnlyFormatter = NULL,
     .timeOnlyFormatter = NULL,
@@ -29914,8 +29914,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDateFormatter TUZO_META_VTABLE
 
 /* Meta vtable instance: NPDecimalNumber */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDecimalNumber TUZO_META_VTABLE_$_NPDecimalNumber_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .zero = NULL,
     .one = NULL,
     .notANumber = NULL,
@@ -29928,8 +29928,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDecimalNumber TUZO_META_VTABLE
 
 /* Meta vtable instance: NPDictionary */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDictionary TUZO_META_VTABLE_$_NPDictionary_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .dictionary = NULL,
     .dictionaryWithObject_forKey_ = NULL,
     .dictionaryWithObjects_forKeys_count_ = NULL,
@@ -29938,8 +29938,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPDictionary TUZO_META_VTABLE_$_
 
 /* Meta vtable instance: NPEnumerator */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPEnumerator TUZO_META_VTABLE_$_NPEnumerator_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .enumeratorWithArray_ = NULL,
     .keyEnumeratorWithDictionary_ = NULL,
     .objectEnumeratorWithDictionary_ = NULL,
@@ -29949,8 +29949,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPEnumerator TUZO_META_VTABLE_$_
 
 /* Meta vtable instance: NPError */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPError TUZO_META_VTABLE_$_NPError_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .errorWithCode_domain_ = NULL,
     .errorWithCode_domain_userInfo_ = NULL,
     .parseErrorWithMessage_ = NULL,
@@ -29960,8 +29960,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPError TUZO_META_VTABLE_$_NPErr
 
 /* Meta vtable instance: NPExpression */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPExpression TUZO_META_VTABLE_$_NPExpression_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .expressionForConstantValue_ = NULL,
     .expressionForEvaluatedObject = NULL,
     .expressionForVariable_ = NULL,
@@ -29971,16 +29971,16 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPExpression TUZO_META_VTABLE_$_
 
 /* Meta vtable instance: NPFileManager */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPFileManager TUZO_META_VTABLE_$_NPFileManager_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .fileManager = NULL,
     .class = TUZO_GETCLASS_$_NPFileManager,
 };
 
 /* Meta vtable instance: NPIndexSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPIndexSet TUZO_META_VTABLE_$_NPIndexSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .indexSet = NULL,
     .indexSetWithIndex_ = NULL,
     .indexSetWithIndexesInRange_ = NULL,
@@ -29989,8 +29989,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPIndexSet TUZO_META_VTABLE_$_NP
 
 /* Meta vtable instance: NPJSONSerialization */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPJSONSerialization TUZO_META_VTABLE_$_NPJSONSerialization_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .JSONObjectWithData_ = NULL,
     .JSONObjectWithString_ = NULL,
     .stringWithJSONObject_ = NULL,
@@ -29999,31 +29999,31 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPJSONSerialization TUZO_META_VT
 
 /* Meta vtable instance: NPKeyedArchiver */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPKeyedArchiver TUZO_META_VTABLE_$_NPKeyedArchiver_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .archivedDataWithRootObject_ = NULL,
     .class = TUZO_GETCLASS_$_NPKeyedArchiver,
 };
 
 /* Meta vtable instance: NPKeyedUnarchiver */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPKeyedUnarchiver TUZO_META_VTABLE_$_NPKeyedUnarchiver_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .unarchiveObjectWithData_ = NULL,
     .class = TUZO_GETCLASS_$_NPKeyedUnarchiver,
 };
 
 /* Meta vtable instance: NPLock */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPLock TUZO_META_VTABLE_$_NPLock_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_NPLock,
 };
 
 /* Meta vtable instance: NPNotification */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPNotification TUZO_META_VTABLE_$_NPNotification_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .notificationWithName_object_ = NULL,
     .notificationWithName_object_userInfo_ = NULL,
     .class = TUZO_GETCLASS_$_NPNotification,
@@ -30031,24 +30031,24 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPNotification TUZO_META_VTABLE_
 
 /* Meta vtable instance: NPNotificationCenter */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPNotificationCenter TUZO_META_VTABLE_$_NPNotificationCenter_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .defaultCenter = NULL,
     .class = TUZO_GETCLASS_$_NPNotificationCenter,
 };
 
 /* Meta vtable instance: NPNull */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPNull TUZO_META_VTABLE_$_NPNull_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .null = NULL,
     .class = TUZO_GETCLASS_$_NPNull,
 };
 
 /* Meta vtable instance: NPNumber */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPNumber TUZO_META_VTABLE_$_NPNumber_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .numberWithInt_ = NULL,
     .numberWithLongLong_ = NULL,
     .numberWithDouble_ = NULL,
@@ -30059,15 +30059,15 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPNumber TUZO_META_VTABLE_$_NPNu
 
 /* Meta vtable instance: FsAnnotated */
 struct TUZO_META_VTABLE_$_FsAnnotated TUZO_META_VTABLE_$_FsAnnotated_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsAnnotated,
 };
 
 /* Meta vtable instance: NPOperationQueue */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPOperationQueue TUZO_META_VTABLE_$_NPOperationQueue_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .mainQueue = NULL,
     .queue = NULL,
     .class = TUZO_GETCLASS_$_NPOperationQueue,
@@ -30075,8 +30075,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPOperationQueue TUZO_META_VTABL
 
 /* Meta vtable instance: NPPredicate */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPPredicate TUZO_META_VTABLE_$_NPPredicate_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .predicateWithFormat_ = NULL,
     .predicateWithFormat_object_ = NULL,
     .class = TUZO_GETCLASS_$_NPPredicate,
@@ -30084,47 +30084,47 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPPredicate TUZO_META_VTABLE_$_N
 
 /* Meta vtable instance: NPProcessInfo */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPProcessInfo TUZO_META_VTABLE_$_NPProcessInfo_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .processInfo = NULL,
     .class = TUZO_GETCLASS_$_NPProcessInfo,
 };
 
 /* Meta vtable instance: NPRecursiveLock */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPRecursiveLock TUZO_META_VTABLE_$_NPRecursiveLock_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_NPRecursiveLock,
 };
 
 /* Meta vtable instance: NPRegularExpression */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPRegularExpression TUZO_META_VTABLE_$_NPRegularExpression_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .regularExpressionWithPattern_ = NULL,
     .class = TUZO_GETCLASS_$_NPRegularExpression,
 };
 
 /* Meta vtable instance: NPRunLoop */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPRunLoop TUZO_META_VTABLE_$_NPRunLoop_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .mainRunLoop = NULL,
     .class = TUZO_GETCLASS_$_NPRunLoop,
 };
 
 /* Meta vtable instance: NPScanner */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPScanner TUZO_META_VTABLE_$_NPScanner_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .scannerWithString_ = NULL,
     .class = TUZO_GETCLASS_$_NPScanner,
 };
 
 /* Meta vtable instance: NPSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPSet TUZO_META_VTABLE_$_NPSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .set = NULL,
     .setWithObject_ = NULL,
     .setWithObjects_count_ = NULL,
@@ -30134,8 +30134,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPSet TUZO_META_VTABLE_$_NPSet_i
 
 /* Meta vtable instance: NPSortDescriptor */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPSortDescriptor TUZO_META_VTABLE_$_NPSortDescriptor_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .sortDescriptorWithKey_ascending_ = NULL,
     .sortDescriptorWithKey_ascending_comparator_ = NULL,
     .class = TUZO_GETCLASS_$_NPSortDescriptor,
@@ -30143,8 +30143,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPSortDescriptor TUZO_META_VTABL
 
 /* Meta vtable instance: NPString */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPString TUZO_META_VTABLE_$_NPString_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .stringWithUTF8String_ = NULL,
     .stringWithString_ = NULL,
     .class = TUZO_GETCLASS_$_NPString,
@@ -30152,16 +30152,16 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPString TUZO_META_VTABLE_$_NPSt
 
 /* Meta vtable instance: NPThread */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPThread TUZO_META_VTABLE_$_NPThread_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .detachNewThreadWithBlock_ = NULL,
     .class = TUZO_GETCLASS_$_NPThread,
 };
 
 /* Meta vtable instance: NPTimer */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPTimer TUZO_META_VTABLE_$_NPTimer_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .timerWithTimeInterval_repeats_block_ = NULL,
     .scheduledTimerWithTimeInterval_repeats_block_ = NULL,
     .class = TUZO_GETCLASS_$_NPTimer,
@@ -30169,32 +30169,32 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPTimer TUZO_META_VTABLE_$_NPTim
 
 /* Meta vtable instance: NPURL */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPURL TUZO_META_VTABLE_$_NPURL_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .URLWithString_ = NULL,
     .class = TUZO_GETCLASS_$_NPURL,
 };
 
 /* Meta vtable instance: NPURLSession */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPURLSession TUZO_META_VTABLE_$_NPURLSession_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .sharedSession = NULL,
     .class = TUZO_GETCLASS_$_NPURLSession,
 };
 
 /* Meta vtable instance: NPUUID */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPUUID TUZO_META_VTABLE_$_NPUUID_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .UUID = NULL,
     .class = TUZO_GETCLASS_$_NPUUID,
 };
 
 /* Meta vtable instance: NPValue */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPValue TUZO_META_VTABLE_$_NPValue_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .valueWithLongLong_ = NULL,
     .valueWithDouble_ = NULL,
     .valueWithPointer_ = NULL,
@@ -30204,38 +30204,38 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPValue TUZO_META_VTABLE_$_NPVal
 
 /* Meta vtable instance: FsApi */
 struct TUZO_META_VTABLE_$_FsApi TUZO_META_VTABLE_$_FsApi_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .runAll10 = T_FsApi$CM_runAll10$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .runAll10 = CL_FsApi$CM_runAll10$A_0,
     .class = TUZO_GETCLASS_$_FsApi,
 };
 
 /* Meta vtable instance: NPMutableIndexSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableIndexSet TUZO_META_VTABLE_$_NPMutableIndexSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .indexSet = T_NPIndexSet$CM_indexSet$A_0,
-    .indexSetWithIndex_ = T_NPIndexSet$CM_indexSetWithIndex$A_1,
-    .indexSetWithIndexesInRange_ = T_NPIndexSet$CM_indexSetWithIndexesInRange$A_1,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .indexSet = CL_NPIndexSet$CM_indexSet$A_0,
+    .indexSetWithIndex_ = CL_NPIndexSet$CM_indexSetWithIndex$A_1,
+    .indexSetWithIndexesInRange_ = CL_NPIndexSet$CM_indexSetWithIndexesInRange$A_1,
     .class = TUZO_GETCLASS_$_NPMutableIndexSet,
 };
 
 /* Meta vtable instance: NPMutableSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableSet TUZO_META_VTABLE_$_NPMutableSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .set = NULL,
     .setWithObject_ = NULL,
-    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
-    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .setWithObjects_count_ = CL_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = CL_NPSet$CM_setWithArray$A_1,
     .setWithCapacity_ = NULL,
     .class = TUZO_GETCLASS_$_NPMutableSet,
 };
 
 /* Meta vtable instance: NPMutableString */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableString TUZO_META_VTABLE_$_NPMutableString_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .stringWithUTF8String_ = NULL,
     .stringWithString_ = NULL,
     .class = TUZO_GETCLASS_$_NPMutableString,
@@ -30243,27 +30243,27 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableString TUZO_META_VTABLE
 
 /* Meta vtable instance: FsErrHigh */
 struct TUZO_META_VTABLE_$_FsErrHigh TUZO_META_VTABLE_$_FsErrHigh_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .class = TUZO_GETCLASS_$_FsErrHigh,
 };
 
 /* Meta vtable instance: FsSprite */
 struct TUZO_META_VTABLE_$_FsSprite TUZO_META_VTABLE_$_FsSprite_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .classSum_ = T_FsSprite$CM_classSum$A_1,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .classSum_ = CL_FsSprite$CM_classSum$A_1,
     .class = TUZO_GETCLASS_$_FsSprite,
 };
 
 /* Meta vtable instance: NPCountedSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCountedSet TUZO_META_VTABLE_$_NPCountedSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .set = T_NPSet$CM_set$A_0,
-    .setWithObject_ = T_NPSet$CM_setWithObject$A_1,
-    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
-    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .set = CL_NPSet$CM_set$A_0,
+    .setWithObject_ = CL_NPSet$CM_setWithObject$A_1,
+    .setWithObjects_count_ = CL_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = CL_NPSet$CM_setWithArray$A_1,
     .countedSet = NULL,
     .countedSetWithArray_ = NULL,
     .class = TUZO_GETCLASS_$_NPCountedSet,
@@ -30271,8 +30271,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPCountedSet TUZO_META_VTABLE_$_
 
 /* Meta vtable instance: NPMutableArray */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableArray TUZO_META_VTABLE_$_NPMutableArray_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .arrayWithObjects_count_ = NULL,
     .arrayWithObject_ = NULL,
     .array = NULL,
@@ -30282,8 +30282,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableArray TUZO_META_VTABLE_
 
 /* Meta vtable instance: NPMutableArray<NPString *> */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableArray_NPString_ptr TUZO_META_VTABLE_$_NPMutableArray_NPString_ptr_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .arrayWithObjects_count_ = NULL,
     .arrayWithObject_ = NULL,
     .array = NULL,
@@ -30293,8 +30293,8 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableArray_NPString_ptr TUZO
 
 /* Meta vtable instance: NPMutableAttributedString */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableAttributedString TUZO_META_VTABLE_$_NPMutableAttributedString_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .attributedStringWithString_ = NULL,
     .attributedStringWithString_attributes_ = NULL,
     .class = TUZO_GETCLASS_$_NPMutableAttributedString,
@@ -30302,12 +30302,12 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableAttributedString TUZO_M
 
 /* Meta vtable instance: NPOrderedSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPOrderedSet TUZO_META_VTABLE_$_NPOrderedSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .set = T_NPSet$CM_set$A_0,
-    .setWithObject_ = T_NPSet$CM_setWithObject$A_1,
-    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
-    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .set = CL_NPSet$CM_set$A_0,
+    .setWithObject_ = CL_NPSet$CM_setWithObject$A_1,
+    .setWithObjects_count_ = CL_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = CL_NPSet$CM_setWithArray$A_1,
     .orderedSet = NULL,
     .orderedSetWithObject_ = NULL,
     .orderedSetWithArray_ = NULL,
@@ -30317,54 +30317,54 @@ __attribute__((weak)) struct TUZO_META_VTABLE_$_NPOrderedSet TUZO_META_VTABLE_$_
 
 /* Meta vtable instance: NPMutableCharacterSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableCharacterSet TUZO_META_VTABLE_$_NPMutableCharacterSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .alphanumericCharacterSet = T_NPCharacterSet$CM_alphanumericCharacterSet$A_0,
-    .letterCharacterSet = T_NPCharacterSet$CM_letterCharacterSet$A_0,
-    .decimalDigitCharacterSet = T_NPCharacterSet$CM_decimalDigitCharacterSet$A_0,
-    .whitespaceCharacterSet = T_NPCharacterSet$CM_whitespaceCharacterSet$A_0,
-    .whitespaceAndNewlineCharacterSet = T_NPCharacterSet$CM_whitespaceAndNewlineCharacterSet$A_0,
-    .characterSetWithCharactersInString_ = T_NPCharacterSet$CM_characterSetWithCharactersInString$A_1,
-    .characterSetWithRange_ = T_NPCharacterSet$CM_characterSetWithRange$A_1,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .alphanumericCharacterSet = CL_NPCharacterSet$CM_alphanumericCharacterSet$A_0,
+    .letterCharacterSet = CL_NPCharacterSet$CM_letterCharacterSet$A_0,
+    .decimalDigitCharacterSet = CL_NPCharacterSet$CM_decimalDigitCharacterSet$A_0,
+    .whitespaceCharacterSet = CL_NPCharacterSet$CM_whitespaceCharacterSet$A_0,
+    .whitespaceAndNewlineCharacterSet = CL_NPCharacterSet$CM_whitespaceAndNewlineCharacterSet$A_0,
+    .characterSetWithCharactersInString_ = CL_NPCharacterSet$CM_characterSetWithCharactersInString$A_1,
+    .characterSetWithRange_ = CL_NPCharacterSet$CM_characterSetWithRange$A_1,
     .characterSet = NULL,
     .class = TUZO_GETCLASS_$_NPMutableCharacterSet,
 };
 
 /* Meta vtable instance: NPMutableData */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableData TUZO_META_VTABLE_$_NPMutableData_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .data = T_NPData$CM_data$A_0,
-    .dataWithBytes_length_ = T_NPData$CM_dataWithBytes$A_2$A_length,
-    .dataWithContentsOfFile_ = T_NPData$CM_dataWithContentsOfFile$A_1,
-    .dataWithContentsOfFile_error_ = T_NPData$CM_dataWithContentsOfFile$A_2$A_error,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .data = CL_NPData$CM_data$A_0,
+    .dataWithBytes_length_ = CL_NPData$CM_dataWithBytes$A_2$A_length,
+    .dataWithContentsOfFile_ = CL_NPData$CM_dataWithContentsOfFile$A_1,
+    .dataWithContentsOfFile_error_ = CL_NPData$CM_dataWithContentsOfFile$A_2$A_error,
     .dataWithCapacity_ = NULL,
     .class = TUZO_GETCLASS_$_NPMutableData,
 };
 
 /* Meta vtable instance: NPMutableDictionary */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableDictionary TUZO_META_VTABLE_$_NPMutableDictionary_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
     .dictionary = NULL,
     .dictionaryWithObject_forKey_ = NULL,
-    .dictionaryWithObjects_forKeys_count_ = T_NPDictionary$CM_dictionaryWithObjects$A_3$A_forKeys$A_count,
+    .dictionaryWithObjects_forKeys_count_ = CL_NPDictionary$CM_dictionaryWithObjects$A_3$A_forKeys$A_count,
     .dictionaryWithCapacity_ = NULL,
     .class = TUZO_GETCLASS_$_NPMutableDictionary,
 };
 
 /* Meta vtable instance: NPMutableOrderedSet */
 __attribute__((weak)) struct TUZO_META_VTABLE_$_NPMutableOrderedSet TUZO_META_VTABLE_$_NPMutableOrderedSet_inst = {
-    .alloc = T_NPObject$CM_alloc$A_0,
-    .new = T_NPObject$CM_new$A_0,
-    .set = T_NPSet$CM_set$A_0,
-    .setWithObject_ = T_NPSet$CM_setWithObject$A_1,
-    .setWithObjects_count_ = T_NPSet$CM_setWithObjects$A_2$A_count,
-    .setWithArray_ = T_NPSet$CM_setWithArray$A_1,
+    .alloc = CL_NPObject$CM_alloc$A_0,
+    .new = CL_NPObject$CM_new$A_0,
+    .set = CL_NPSet$CM_set$A_0,
+    .setWithObject_ = CL_NPSet$CM_setWithObject$A_1,
+    .setWithObjects_count_ = CL_NPSet$CM_setWithObjects$A_2$A_count,
+    .setWithArray_ = CL_NPSet$CM_setWithArray$A_1,
     .orderedSet = NULL,
     .orderedSetWithObject_ = NULL,
     .orderedSetWithArray_ = NULL,
-    .orderedSetWithOrderedSet_ = T_NPOrderedSet$CM_orderedSetWithOrderedSet$A_1,
+    .orderedSetWithOrderedSet_ = CL_NPOrderedSet$CM_orderedSetWithOrderedSet$A_1,
     .class = TUZO_GETCLASS_$_NPMutableOrderedSet,
 };
 
@@ -30808,26 +30808,26 @@ __attribute__((weak)) NPClass * TUZO_GETCLASS_$_NPMutableOrderedSet(NPClass * se
 
 /* ARC: release 'FsBox<NPMutableString *>'s owned ivars (no user dealloc) */
 static void FsBox_NPMutableString_ptr__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct FsBox_NPMutableString_ptr *)self)->_value));
 }
 
 /* ARC: release 'FsC23Box<NPString *>'s owned ivars (no user dealloc) */
 static void FsC23Box_NPString_ptr__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct FsC23Box_NPString_ptr *)self)->_value));
 }
 
 /* ARC: release 'FsGuarded's owned ivars (no user dealloc) */
 static void FsGuarded__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct FsGuarded *)self)->optIvar));
     tuzo_release((NPObject *)(((struct FsGuarded *)self)->inRegion));
 }
 
 /* ARC: release 'NPAttributedString's owned ivars (no user dealloc) */
 static void NPAttributedString__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPAttributedString *)self)->_runAttrs));
     tuzo_release((NPObject *)(((struct NPAttributedString *)self)->_starts));
     tuzo_release((NPObject *)(((struct NPAttributedString *)self)->_string));
@@ -30835,7 +30835,7 @@ static void NPAttributedString__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
 
 /* ARC: release 'NPCache's owned ivars (no user dealloc) */
 static void NPCache__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPCache *)self)->_costs));
     tuzo_release((NPObject *)(((struct NPCache *)self)->_order));
     tuzo_release((NPObject *)(((struct NPCache *)self)->_store));
@@ -30843,13 +30843,13 @@ static void NPCache__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
 
 /* ARC: release 'NPEnumerator's owned ivars (no user dealloc) */
 static void NPEnumerator__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPEnumerator *)self)->_items));
 }
 
 /* ARC: release 'NPError's owned ivars (no user dealloc) */
 static void NPError__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPError *)self)->_localizedDescription));
     tuzo_release((NPObject *)(((struct NPError *)self)->_userInfo));
     tuzo_release((NPObject *)(((struct NPError *)self)->_domain));
@@ -30857,7 +30857,7 @@ static void NPError__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
 
 /* ARC: release 'NPExpression's owned ivars (no user dealloc) */
 static void NPExpression__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPExpression *)self)->_variable));
     tuzo_release((NPObject *)(((struct NPExpression *)self)->_keyPath));
     tuzo_release((NPObject *)(((struct NPExpression *)self)->_constant));
@@ -30865,26 +30865,26 @@ static void NPExpression__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
 
 /* ARC: release 'NPIndexSet's owned ivars (no user dealloc) */
 static void NPIndexSet__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPIndexSet *)self)->_lens));
     tuzo_release((NPObject *)(((struct NPIndexSet *)self)->_starts));
 }
 
 /* ARC: release 'NPKeyedArchiver's owned ivars (no user dealloc) */
 static void NPKeyedArchiver__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPKeyedArchiver *)self)->_root));
 }
 
 /* ARC: release 'NPKeyedUnarchiver's owned ivars (no user dealloc) */
 static void NPKeyedUnarchiver__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPKeyedUnarchiver *)self)->_root));
 }
 
 /* ARC: release 'NPNotification's owned ivars (no user dealloc) */
 static void NPNotification__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPNotification *)self)->_userInfo));
     tuzo_release((NPObject *)(((struct NPNotification *)self)->_object));
     tuzo_release((NPObject *)(((struct NPNotification *)self)->_name));
@@ -30892,33 +30892,33 @@ static void NPNotification__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
 
 /* ARC: release 'NPPredicate's owned ivars (no user dealloc) */
 static void NPPredicate__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPPredicate *)self)->_format));
 }
 
 /* ARC: release 'NPScanner's owned ivars (no user dealloc) */
 static void NPScanner__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPScanner *)self)->_skipSet));
     tuzo_release((NPObject *)(((struct NPScanner *)self)->_scanString));
 }
 
 /* ARC: release 'NPSortDescriptor's owned ivars (no user dealloc) */
 static void NPSortDescriptor__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPSortDescriptor *)self)->_comparator));
     tuzo_release((NPObject *)(((struct NPSortDescriptor *)self)->_sdKey));
 }
 
 /* ARC: release 'NPTimer's owned ivars (no user dealloc) */
 static void NPTimer__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPTimer *)self)->_block));
 }
 
 /* ARC: release 'NPURL's owned ivars (no user dealloc) */
 static void NPURL__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPURL *)self)->_fragment));
     tuzo_release((NPObject *)(((struct NPURL *)self)->_query));
     tuzo_release((NPObject *)(((struct NPURL *)self)->_path));
@@ -30929,19 +30929,19 @@ static void NPURL__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
 
 /* ARC: release 'FsSprite's owned ivars (no user dealloc) */
 static void FsSprite__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct FsSprite *)self)->_tag));
     tuzo_release((NPObject *)(((struct FsSprite *)self)->_label));
 }
 
 /* ARC: release 'NPCountedSet's owned ivars (no user dealloc) */
 static void NPCountedSet__tuzo_arc_dealloc(NPObject * self, SEL _cmd) {
-    T_NPObject$IM_dealloc$A_0(self, _cmd);
+    CL_NPObject$IM_dealloc$A_0(self, _cmd);
     tuzo_release((NPObject *)(((struct NPCountedSet *)self)->_counts));
 }
 
 static id tuzo_kvc_wrap_FsBox_value(id self) {
-    return (id)T_FsBox$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
+    return (id)CL_FsBox$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsBox[] = {
@@ -30950,7 +30950,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsBox[] = {
 };
 
 static id tuzo_kvc_wrap_FsBox_NPMutableString_ptr_value(id self) {
-    return (id)T_FsBox_NPMutableString_ptr$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
+    return (id)CL_FsBox_NPMutableString_ptr$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsBox_NPMutableString_ptr[] = {
@@ -30959,7 +30959,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsBox_NPMutableString_ptr[] = {
 };
 
 static id tuzo_kvc_wrap_FsC23Box_value(id self) {
-    return (id)T_FsC23Box$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
+    return (id)CL_FsC23Box$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsC23Box[] = {
@@ -30968,7 +30968,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsC23Box[] = {
 };
 
 static id tuzo_kvc_wrap_FsC23Box_NPString_ptr_value(id self) {
-    return (id)T_FsC23Box_NPString_ptr$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
+    return (id)CL_FsC23Box_NPString_ptr$IM_value$A_0((NPObject *)self, __tuzo_sel_value);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsC23Box_NPString_ptr[] = {
@@ -30977,7 +30977,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsC23Box_NPString_ptr[] = {
 };
 
 static id tuzo_kvc_wrap_FsC23Store_score(id self) {
-    return (id)T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_score, T_FsC23Store$IM_score$A_0((NPObject *)self, __tuzo_sel_score));
+    return (id)CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_score, CL_FsC23Store$IM_score$A_0((NPObject *)self, __tuzo_sel_score));
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsC23Store[] = {
@@ -30986,7 +30986,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsC23Store[] = {
 };
 
 static id tuzo_kvc_wrap_FsEngine__FsRenderable_render(id self) {
-    return (id)T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_render, N_FsEngine$T_FsRenderable$IM_render$A_0((NPObject *)self, __tuzo_sel_render));
+    return (id)CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_render, N_FsEngine$CL_FsRenderable$IM_render$A_0((NPObject *)self, __tuzo_sel_render));
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsEngine__FsRenderable[] = {
@@ -30995,7 +30995,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsEngine__FsRenderable[] = {
 };
 
 static id tuzo_kvc_wrap_FsForwardUser_poke(id self) {
-    return (id)T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_poke, T_FsForwardUser$IM_poke$A_0((NPObject *)self, __tuzo_sel_poke));
+    return (id)CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_poke, CL_FsForwardUser$IM_poke$A_0((NPObject *)self, __tuzo_sel_poke));
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsForwardUser[] = {
@@ -31004,7 +31004,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsForwardUser[] = {
 };
 
 static id tuzo_kvc_wrap_FsGuarded_produce(id self) {
-    return (id)T_FsGuarded$IM_produce$A_0((NPObject *)self, __tuzo_sel_produce);
+    return (id)CL_FsGuarded$IM_produce$A_0((NPObject *)self, __tuzo_sel_produce);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsGuarded[] = {
@@ -31013,7 +31013,7 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsGuarded[] = {
 };
 
 static id tuzo_kvc_wrap_NPError_localizedDescription(id self) {
-    return (id)T_NPError$IM_localizedDescription$A_0((NPObject *)self, __tuzo_sel_localizedDescription);
+    return (id)CL_NPError$IM_localizedDescription$A_0((NPObject *)self, __tuzo_sel_localizedDescription);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_NPError[] = {
@@ -31022,11 +31022,11 @@ static const tuzo_kvc_entry TUZO_KVC_$_NPError[] = {
 };
 
 static id tuzo_kvc_wrap_FsAnnotated_maybe(id self) {
-    return (id)T_FsAnnotated$IM_maybe$A_0((NPObject *)self, __tuzo_sel_maybe);
+    return (id)CL_FsAnnotated$IM_maybe$A_0((NPObject *)self, __tuzo_sel_maybe);
 }
 
 static id tuzo_kvc_wrap_FsAnnotated_maybeC(id self) {
-    return (id)T_FsAnnotated$IM_maybeC$A_0((NPObject *)self, __tuzo_sel_maybeC);
+    return (id)CL_FsAnnotated$IM_maybeC$A_0((NPObject *)self, __tuzo_sel_maybeC);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsAnnotated[] = {
@@ -31036,11 +31036,11 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsAnnotated[] = {
 };
 
 static id tuzo_kvc_wrap_FsApi_value(id self) {
-    return (id)T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_value, T_FsApi$IM_value$A_0((NPObject *)self, __tuzo_sel_value));
+    return (id)CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_value, CL_FsApi$IM_value$A_0((NPObject *)self, __tuzo_sel_value));
 }
 
 static id tuzo_kvc_wrap_FsApi_asObj(id self) {
-    return (id)T_FsApi$IM_asObj$A_0((NPObject *)self, __tuzo_sel_asObj);
+    return (id)CL_FsApi$IM_asObj$A_0((NPObject *)self, __tuzo_sel_asObj);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsApi[] = {
@@ -31050,19 +31050,19 @@ static const tuzo_kvc_entry TUZO_KVC_$_FsApi[] = {
 };
 
 static id tuzo_kvc_wrap_FsSprite_render(id self) {
-    return (id)T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_render, T_FsSprite$IM_render$A_0((NPObject *)self, __tuzo_sel_render));
+    return (id)CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_render, CL_FsSprite$IM_render$A_0((NPObject *)self, __tuzo_sel_render));
 }
 
 static id tuzo_kvc_wrap_FsSprite_color(id self) {
-    return (id)T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_color, T_FsSprite$IM_color$A_0((NPObject *)self, __tuzo_sel_color));
+    return (id)CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_color, CL_FsSprite$IM_color$A_0((NPObject *)self, __tuzo_sel_color));
 }
 
 static id tuzo_kvc_wrap_FsSprite_label(id self) {
-    return (id)T_FsSprite$IM_label$A_0((NPObject *)self, __tuzo_sel_label);
+    return (id)CL_FsSprite$IM_label$A_0((NPObject *)self, __tuzo_sel_label);
 }
 
 static id tuzo_kvc_wrap_FsSprite_tag(id self) {
-    return (id)T_FsSprite$IM_tag$A_0((NPObject *)self, __tuzo_sel_tag);
+    return (id)CL_FsSprite$IM_tag$A_0((NPObject *)self, __tuzo_sel_tag);
 }
 
 static const tuzo_kvc_entry TUZO_KVC_$_FsSprite[] = {
@@ -31115,7 +31115,7 @@ NPClass TUZO_CLASS_$_FsBox = {
         .class_vtable = &TUZO_META_VTABLE_$_FsBox_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsBox,
     };
 NPClass TUZO_CLASS_$_FsBox_NPMutableString_ptr = {
@@ -31137,7 +31137,7 @@ NPClass TUZO_CLASS_$_FsC23Box = {
         .class_vtable = &TUZO_META_VTABLE_$_FsC23Box_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsC23Box,
     };
 NPClass TUZO_CLASS_$_FsC23Box_NPString_ptr = {
@@ -31159,7 +31159,7 @@ NPClass TUZO_CLASS_$_FsC23Store = {
         .class_vtable = &TUZO_META_VTABLE_$_FsC23Store_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsC23Store,
     };
 NPClass TUZO_CLASS_$_FsEngine__FsRenderable = {
@@ -31170,7 +31170,7 @@ NPClass TUZO_CLASS_$_FsEngine__FsRenderable = {
         .class_vtable = &TUZO_META_VTABLE_$_FsEngine__FsRenderable_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsEngine__FsRenderable,
     };
 NPClass TUZO_CLASS_$_FsErrLow = {
@@ -31181,7 +31181,7 @@ NPClass TUZO_CLASS_$_FsErrLow = {
         .class_vtable = &TUZO_META_VTABLE_$_FsErrLow_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_FsFetcher = {
         .name = "FsFetcher",
@@ -31191,7 +31191,7 @@ NPClass TUZO_CLASS_$_FsFetcher = {
         .class_vtable = &TUZO_META_VTABLE_$_FsFetcher_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_FsForwardUser = {
         .name = "FsForwardUser",
@@ -31201,7 +31201,7 @@ NPClass TUZO_CLASS_$_FsForwardUser = {
         .class_vtable = &TUZO_META_VTABLE_$_FsForwardUser_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsForwardUser,
     };
 NPClass TUZO_CLASS_$_FsGuarded = {
@@ -31223,7 +31223,7 @@ NPClass TUZO_CLASS_$_FsModes = {
         .class_vtable = &TUZO_META_VTABLE_$_FsModes_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_FsNetErr;
 NPClass TUZO_CLASS_$_FsParser = {
@@ -31234,7 +31234,7 @@ NPClass TUZO_CLASS_$_FsParser = {
         .class_vtable = &TUZO_META_VTABLE_$_FsParser_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_FsTypedStore = {
         .name = "FsTypedStore",
@@ -31244,7 +31244,7 @@ NPClass TUZO_CLASS_$_FsTypedStore = {
         .class_vtable = &TUZO_META_VTABLE_$_FsTypedStore_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_NPArray;
 NPClass TUZO_CLASS_$_NPArray_NPNumber_ptr;
@@ -31280,7 +31280,7 @@ NPClass TUZO_CLASS_$_FsAnnotated = {
         .class_vtable = &TUZO_META_VTABLE_$_FsAnnotated_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsAnnotated,
     };
 NPClass TUZO_CLASS_$_NPOperationQueue;
@@ -31307,7 +31307,7 @@ NPClass TUZO_CLASS_$_FsApi = {
         .class_vtable = &TUZO_META_VTABLE_$_FsApi_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsApi,
     };
 NPClass TUZO_CLASS_$_NPMutableIndexSet;
@@ -31321,7 +31321,7 @@ NPClass TUZO_CLASS_$_FsErrHigh = {
         .class_vtable = &TUZO_META_VTABLE_$_FsErrHigh_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
 NPClass TUZO_CLASS_$_FsSprite = {
         .name = "FsSprite",
@@ -31506,7 +31506,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = NULL,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_tuzo_root$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_tuzo_root$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPObject = (NPClass){
         .name = "NPObject",
@@ -31516,7 +31516,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPObject_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsBox = (NPClass){
         .name = "FsBox",
@@ -31526,7 +31526,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsBox_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsBox,
     };
     TUZO_CLASS_$_FsBox_NPMutableString_ptr = (NPClass){
@@ -31548,7 +31548,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsC23Box_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsC23Box,
     };
     TUZO_CLASS_$_FsC23Box_NPString_ptr = (NPClass){
@@ -31570,7 +31570,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsC23Store_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsC23Store,
     };
     TUZO_CLASS_$_FsEngine__FsRenderable = (NPClass){
@@ -31581,7 +31581,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsEngine__FsRenderable_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsEngine__FsRenderable,
     };
     TUZO_CLASS_$_FsErrLow = (NPClass){
@@ -31592,7 +31592,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsErrLow_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsFetcher = (NPClass){
         .name = "FsFetcher",
@@ -31602,7 +31602,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsFetcher_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsForwardUser = (NPClass){
         .name = "FsForwardUser",
@@ -31612,7 +31612,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsForwardUser_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsForwardUser,
     };
     TUZO_CLASS_$_FsGuarded = (NPClass){
@@ -31634,7 +31634,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsModes_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsNetErr = (NPClass){
         .name = "FsNetErr",
@@ -31644,7 +31644,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsNetErr_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsParser = (NPClass){
         .name = "FsParser",
@@ -31654,7 +31654,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsParser_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsTypedStore = (NPClass){
         .name = "FsTypedStore",
@@ -31664,7 +31664,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsTypedStore_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPArray = (NPClass){
         .name = "NPArray",
@@ -31674,7 +31674,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPArray_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPArray_NPNumber_ptr = (NPClass){
         .name = "NPArray<NPNumber *>",
@@ -31684,7 +31684,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPArray_NPNumber_ptr_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPAttributedString = (NPClass){
         .name = "NPAttributedString",
@@ -31714,7 +31714,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPCalendar_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPCharacterSet = (NPClass){
         .name = "NPCharacterSet",
@@ -31724,7 +31724,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPCharacterSet_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPCondition = (NPClass){
         .name = "NPCondition",
@@ -31734,7 +31734,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPCondition_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPCondition$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPCondition$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPData = (NPClass){
         .name = "NPData",
@@ -31744,7 +31744,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPData_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPDate = (NPClass){
         .name = "NPDate",
@@ -31754,7 +31754,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPDate_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPDateComponents = (NPClass){
         .name = "NPDateComponents",
@@ -31764,7 +31764,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPDateComponents_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPDateFormatter = (NPClass){
         .name = "NPDateFormatter",
@@ -31774,7 +31774,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPDateFormatter_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPDecimalNumber = (NPClass){
         .name = "NPDecimalNumber",
@@ -31784,7 +31784,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPDecimalNumber_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPDictionary = (NPClass){
         .name = "NPDictionary",
@@ -31794,7 +31794,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPDictionary_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPEnumerator = (NPClass){
         .name = "NPEnumerator",
@@ -31835,7 +31835,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPFileManager_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPIndexSet = (NPClass){
         .name = "NPIndexSet",
@@ -31855,7 +31855,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPJSONSerialization_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPKeyedArchiver = (NPClass){
         .name = "NPKeyedArchiver",
@@ -31885,7 +31885,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPLock_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPNotification = (NPClass){
         .name = "NPNotification",
@@ -31905,7 +31905,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPNotificationCenter_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPNull = (NPClass){
         .name = "NPNull",
@@ -31915,7 +31915,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPNull_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPNumber = (NPClass){
         .name = "NPNumber",
@@ -31925,7 +31925,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPNumber_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsAnnotated = (NPClass){
         .name = "FsAnnotated",
@@ -31935,7 +31935,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsAnnotated_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsAnnotated,
     };
     TUZO_CLASS_$_NPOperationQueue = (NPClass){
@@ -31946,7 +31946,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPOperationQueue_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPOperationQueue$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPOperationQueue$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPPredicate = (NPClass){
         .name = "NPPredicate",
@@ -31966,7 +31966,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPProcessInfo_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPRecursiveLock = (NPClass){
         .name = "NPRecursiveLock",
@@ -31976,7 +31976,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPRecursiveLock_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPRegularExpression = (NPClass){
         .name = "NPRegularExpression",
@@ -31986,7 +31986,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPRegularExpression_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPRunLoop = (NPClass){
         .name = "NPRunLoop",
@@ -31996,7 +31996,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPRunLoop_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPScanner = (NPClass){
         .name = "NPScanner",
@@ -32016,7 +32016,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPSet_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPSortDescriptor = (NPClass){
         .name = "NPSortDescriptor",
@@ -32036,7 +32036,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPString_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPThread = (NPClass){
         .name = "NPThread",
@@ -32046,7 +32046,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPThread_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPTimer = (NPClass){
         .name = "NPTimer",
@@ -32076,7 +32076,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPURLSession_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPUUID = (NPClass){
         .name = "NPUUID",
@@ -32086,7 +32086,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPUUID_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPValue = (NPClass){
         .name = "NPValue",
@@ -32096,7 +32096,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPValue_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsApi = (NPClass){
         .name = "FsApi",
@@ -32106,7 +32106,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsApi_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
         .kvc_entries = TUZO_KVC_$_FsApi,
     };
     TUZO_CLASS_$_NPMutableIndexSet = (NPClass){
@@ -32117,7 +32117,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableIndexSet_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableSet = (NPClass){
         .name = "NPMutableSet",
@@ -32127,7 +32127,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableSet_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableString = (NPClass){
         .name = "NPMutableString",
@@ -32137,7 +32137,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableString_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsErrHigh = (NPClass){
         .name = "FsErrHigh",
@@ -32147,7 +32147,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_FsErrHigh_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_FsSprite = (NPClass){
         .name = "FsSprite",
@@ -32178,7 +32178,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableArray_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableArray_NPString_ptr = (NPClass){
         .name = "NPMutableArray<NPString *>",
@@ -32188,7 +32188,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableArray_NPString_ptr_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableAttributedString = (NPClass){
         .name = "NPMutableAttributedString",
@@ -32198,7 +32198,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableAttributedString_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPOrderedSet = (NPClass){
         .name = "NPOrderedSet",
@@ -32208,7 +32208,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPOrderedSet_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableCharacterSet = (NPClass){
         .name = "NPMutableCharacterSet",
@@ -32218,7 +32218,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableCharacterSet_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableData = (NPClass){
         .name = "NPMutableData",
@@ -32228,7 +32228,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableData_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableDictionary = (NPClass){
         .name = "NPMutableDictionary",
@@ -32238,7 +32238,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableDictionary_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
     TUZO_CLASS_$_NPMutableOrderedSet = (NPClass){
         .name = "NPMutableOrderedSet",
@@ -32248,7 +32248,7 @@ __attribute__((weak)) void tuzo_metaInit(void) {
         .class_vtable = &TUZO_META_VTABLE_$_NPMutableOrderedSet_inst,
         .protocols = NULL,
         .protocol_count = 0,
-        .dealloc = (void (*)(NPObject *, SEL))T_NPObject$IM_dealloc$A_0,
+        .dealloc = (void (*)(NPObject *, SEL))CL_NPObject$IM_dealloc$A_0,
     };
 }
 
@@ -32345,17 +32345,17 @@ __attribute__((weak)) NPObject *tuzo_dictionary_create(size_t count, ...) {
 
 /* --------------- Section 13 · Function bodies ---------------- */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPString * T_NPError$IM_localizedDescription$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPString * CL_NPError$IM_localizedDescription$A_0(NPObject * self, SEL _cmd) {
     return ((struct NPError *)self)->_localizedDescription;
 }
 
-__attribute__((weak)) int T_FsForwardUser$IM_poke$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int CL_FsForwardUser$IM_poke$A_0(NPObject * self, SEL _cmd) {
 #line 230 "tests/full_syntax_test.tuzo"
     return 7;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) FsBox * T_FsBox$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v) {
+__attribute__((weak)) FsBox * CL_FsBox$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v) {
 #line 245 "tests/full_syntax_test.tuzo"
     self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
     if (self) {
@@ -32367,25 +32367,25 @@ __attribute__((weak)) FsBox * T_FsBox$IM_initWith$A_1(NPObject * self, SEL _cmd,
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * T_FsBox$IM_value$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * CL_FsBox$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 249 "tests/full_syntax_test.tuzo"
     return ((struct FsBox *)self)->_value;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void T_FsBox$IM_setValue$A_1(NPObject * self, SEL _cmd, NPObject * v) {
+__attribute__((weak)) void CL_FsBox$IM_setValue$A_1(NPObject * self, SEL _cmd, NPObject * v) {
 #line 250 "tests/full_syntax_test.tuzo"
     ((struct FsBox *)self)->_value = v;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_FsEngine$T_FsRenderable$IM_render$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_FsEngine$CL_FsRenderable$IM_render$A_0(NPObject * self, SEL _cmd) {
 #line 261 "tests/full_syntax_test.tuzo"
     return 1;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) FsSprite * T_FsSprite$IM_initWithId$A_1(NPObject * self, SEL _cmd, int i) {
+__attribute__((weak)) FsSprite * CL_FsSprite$IM_initWithId$A_1(NPObject * self, SEL _cmd, int i) {
 #line 290 "tests/full_syntax_test.tuzo"
     self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
     if (self) {
@@ -32397,7 +32397,7 @@ __attribute__((weak)) FsSprite * T_FsSprite$IM_initWithId$A_1(NPObject * self, S
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsSprite$IM_sum$A_1(NPObject * self, SEL _cmd, int first, ...) {
+__attribute__((weak)) int CL_FsSprite$IM_sum$A_1(NPObject * self, SEL _cmd, int first, ...) {
 #line 301 "tests/full_syntax_test.tuzo"
     va_list ap;
     va_start(ap, first);
@@ -32413,7 +32413,7 @@ __attribute__((weak)) int T_FsSprite$IM_sum$A_1(NPObject * self, SEL _cmd, int f
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsSprite$CM_classSum$A_1(NPClass * self, SEL _cmd, int first, ...) {
+__attribute__((weak)) int CL_FsSprite$CM_classSum$A_1(NPClass * self, SEL _cmd, int first, ...) {
 #line 310 "tests/full_syntax_test.tuzo"
     va_list ap;
     va_start(ap, first);
@@ -32428,35 +32428,35 @@ __attribute__((weak)) int T_FsSprite$CM_classSum$A_1(NPClass * self, SEL _cmd, i
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPString * T_FsSprite$IM_label$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPString * CL_FsSprite$IM_label$A_0(NPObject * self, SEL _cmd) {
     return ((struct FsSprite *)self)->_label;
 }
 
-__attribute__((weak)) void T_FsSprite$IM_setLabel$A_1(NPObject * self, SEL _cmd, NPString * value) {
+__attribute__((weak)) void CL_FsSprite$IM_setLabel$A_1(NPObject * self, SEL _cmd, NPString * value) {
     ((struct FsSprite *)self)->_label = value;
 }
 
-__attribute__((weak)) NPString * T_FsSprite$IM_tag$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPString * CL_FsSprite$IM_tag$A_0(NPObject * self, SEL _cmd) {
     return ((struct FsSprite *)self)->_tag;
 }
 
-__attribute__((weak)) void T_FsSprite$IM_setTag$A_1(NPObject * self, SEL _cmd, NPString * value) {
+__attribute__((weak)) void CL_FsSprite$IM_setTag$A_1(NPObject * self, SEL _cmd, NPString * value) {
     ((struct FsSprite *)self)->_tag = value;
 }
 
-__attribute__((weak)) void T_FsSprite$IM_draw$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) void CL_FsSprite$IM_draw$A_0(NPObject * self, SEL _cmd) {
 #line 294 "tests/full_syntax_test.tuzo"
     printf("2.x draw sprite\n");
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsSprite$IM_color$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int CL_FsSprite$IM_color$A_0(NPObject * self, SEL _cmd) {
 #line 295 "tests/full_syntax_test.tuzo"
     return 65280;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsSprite$IM_render$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int CL_FsSprite$IM_render$A_0(NPObject * self, SEL _cmd) {
 #line 298 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_0 = (&TUZO_VTABLE_$_FsEngine__FsRenderable)->render(self, __tuzo_sel_render);
 #line 298 "tests/full_syntax_test.tuzo"
@@ -32464,9 +32464,9 @@ __attribute__((weak)) int T_FsSprite$IM_render$A_0(NPObject * self, SEL _cmd) {
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void T_FsTypedStore$IM_run$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) void CL_FsTypedStore$IM_run$A_0(NPObject * self, SEL _cmd) {
 #line 326 "tests/full_syntax_test.tuzo"
-    NPMutableArray * arr = (NPMutableArray *)T_NPMutableArray$CM_array$A_0(&TUZO_CLASS_$_NPMutableArray, __tuzo_sel_array);
+    NPMutableArray * arr = (NPMutableArray *)CL_NPMutableArray$CM_array$A_0(&TUZO_CLASS_$_NPMutableArray, __tuzo_sel_array);
     ({ NPObject *__tuzo_tmp_4 = ((NPObject *)(arr)); __tuzo_tmp_4 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_4->isa->vtable)->addObject_)(__tuzo_tmp_4, __tuzo_sel_addObject_, (NPObject *)(tuzo_stringFromCstr("one"))) : 0; });
     ({ NPObject *__tuzo_tmp_5 = ((NPObject *)(arr)); __tuzo_tmp_5 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_5->isa->vtable)->addObject_)(__tuzo_tmp_5, __tuzo_sel_addObject_, (NPObject *)(tuzo_stringFromCstr("two"))) : 0; });
 #line 330 "tests/full_syntax_test.tuzo"
@@ -32480,18 +32480,18 @@ __attribute__((weak)) void T_FsTypedStore$IM_run$A_0(NPObject * self, SEL _cmd) 
 #line 332 "tests/full_syntax_test.tuzo"
     printf("2.6 typed %s %s %zu\n", __tuzo_eh_tmp_1, __tuzo_eh_tmp_2, __tuzo_eh_tmp_3);
 #line 336 "tests/full_syntax_test.tuzo"
-    __auto_type __tuzo_eh_tmp_4 = T_NPMutableString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPMutableString, __tuzo_sel_stringWithUTF8String_, "boxed");
+    __auto_type __tuzo_eh_tmp_4 = CL_NPMutableString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPMutableString, __tuzo_sel_stringWithUTF8String_, "boxed");
 #line 336 "tests/full_syntax_test.tuzo"
-    FsBox * box = (FsBox *)({ NPObject *__tuzo_tmp_11 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsBox, __tuzo_sel_alloc))); __tuzo_tmp_11 ? ((FsBox * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_11->isa->vtable)->initWith_)(__tuzo_tmp_11, __tuzo_sel_initWith_, (NPObject *)(__tuzo_eh_tmp_4)) : 0; });
-    __auto_type __tuzo_eh_tmp_5 = ({ NPObject *__tuzo_tmp_12 = ((NPObject *)(box)); __tuzo_tmp_12 ? T_FsBox_NPMutableString_ptr$IM_value$A_0(__tuzo_tmp_12, __tuzo_sel_value) : 0; });
+    FsBox * box = (FsBox *)({ NPObject *__tuzo_tmp_11 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsBox, __tuzo_sel_alloc))); __tuzo_tmp_11 ? ((FsBox * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_11->isa->vtable)->initWith_)(__tuzo_tmp_11, __tuzo_sel_initWith_, (NPObject *)(__tuzo_eh_tmp_4)) : 0; });
+    __auto_type __tuzo_eh_tmp_5 = ({ NPObject *__tuzo_tmp_12 = ((NPObject *)(box)); __tuzo_tmp_12 ? CL_FsBox_NPMutableString_ptr$IM_value$A_0(__tuzo_tmp_12, __tuzo_sel_value) : 0; });
 #line 337 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_6 = ({ NPObject *__tuzo_tmp_13 = ((NPObject *)(__tuzo_eh_tmp_5)); __tuzo_tmp_13 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_13->isa->vtable)->UTF8String)(__tuzo_tmp_13, __tuzo_sel_UTF8String) : 0; });
 #line 337 "tests/full_syntax_test.tuzo"
     printf("2.7 box %s\n", __tuzo_eh_tmp_6);
-    __auto_type __tuzo_eh_tmp_7 = T_NPMutableString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPMutableString, __tuzo_sel_stringWithUTF8String_, "reboxed");
+    __auto_type __tuzo_eh_tmp_7 = CL_NPMutableString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPMutableString, __tuzo_sel_stringWithUTF8String_, "reboxed");
 #line 338 "tests/full_syntax_test.tuzo"
     ({ NPObject *__tuzo_tmp_14 = ((NPObject *)(box)); __tuzo_tmp_14 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_14->isa->vtable)->setValue_)(__tuzo_tmp_14, __tuzo_sel_setValue_, (NPObject *)(__tuzo_eh_tmp_7)) : 0; });
-    __auto_type __tuzo_eh_tmp_8 = ({ NPObject *__tuzo_tmp_15 = ((NPObject *)(box)); __tuzo_tmp_15 ? T_FsBox_NPMutableString_ptr$IM_value$A_0(__tuzo_tmp_15, __tuzo_sel_value) : 0; });
+    __auto_type __tuzo_eh_tmp_8 = ({ NPObject *__tuzo_tmp_15 = ((NPObject *)(box)); __tuzo_tmp_15 ? CL_FsBox_NPMutableString_ptr$IM_value$A_0(__tuzo_tmp_15, __tuzo_sel_value) : 0; });
 #line 339 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_9 = ({ NPObject *__tuzo_tmp_16 = ((NPObject *)(__tuzo_eh_tmp_8)); __tuzo_tmp_16 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_16->isa->vtable)->UTF8String)(__tuzo_tmp_16, __tuzo_sel_UTF8String) : 0; });
 #line 339 "tests/full_syntax_test.tuzo"
@@ -32500,7 +32500,7 @@ __attribute__((weak)) void T_FsTypedStore$IM_run$A_0(NPObject * self, SEL _cmd) 
     tuzo_release((struct NPObject *)box);
 }
 
-__attribute__((weak)) void T_FsGuarded$IM_take$A_1(NPObject * self, SEL _cmd, NPString * s) {
+__attribute__((weak)) void CL_FsGuarded$IM_take$A_1(NPObject * self, SEL _cmd, NPString * s) {
 #line 769 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_67 = ({ NPObject *__tuzo_tmp_17 = ((NPObject *)(s)); __tuzo_tmp_17 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_17->isa->vtable)->UTF8String)(__tuzo_tmp_17, __tuzo_sel_UTF8String) : 0; });
 #line 769 "tests/full_syntax_test.tuzo"
@@ -32508,19 +32508,19 @@ __attribute__((weak)) void T_FsGuarded$IM_take$A_1(NPObject * self, SEL _cmd, NP
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void T_FsGuarded$IM_optOut$A_1(NPObject * self, SEL _cmd, NPString * s) {
+__attribute__((weak)) void CL_FsGuarded$IM_optOut$A_1(NPObject * self, SEL _cmd, NPString * s) {
 #line 770 "tests/full_syntax_test.tuzo"
     printf("5.2 opt %s\n", s ? ({ NPObject *__tuzo_tmp_18 = ((NPObject *)(s)); __tuzo_tmp_18 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_18->isa->vtable)->UTF8String)(__tuzo_tmp_18, __tuzo_sel_UTF8String) : 0; }) : "(nil)");
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPString * T_FsGuarded$IM_produce$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPString * CL_FsGuarded$IM_produce$A_0(NPObject * self, SEL _cmd) {
 #line 771 "tests/full_syntax_test.tuzo"
     return (NPString *)tuzo_stringFromCstr("made");
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void T_FsAnnotated$IM_pre$A_2$A_post(NPObject * self, SEL _cmd, NPString * a, NPString * b) {
+__attribute__((weak)) void CL_FsAnnotated$IM_pre$A_2$A_post(NPObject * self, SEL _cmd, NPString * a, NPString * b) {
 #line 783 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_68 = ({ NPObject *__tuzo_tmp_19 = ((NPObject *)(a)); __tuzo_tmp_19 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_19->isa->vtable)->UTF8String)(__tuzo_tmp_19, __tuzo_sel_UTF8String) : 0; });
 #line 783 "tests/full_syntax_test.tuzo"
@@ -32530,32 +32530,32 @@ __attribute__((weak)) void T_FsAnnotated$IM_pre$A_2$A_post(NPObject * self, SEL 
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPString * T_FsAnnotated$IM_maybe$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPString * CL_FsAnnotated$IM_maybe$A_0(NPObject * self, SEL _cmd) {
 #line 785 "tests/full_syntax_test.tuzo"
     return NULL;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPString * T_FsAnnotated$IM_maybeC$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPString * CL_FsAnnotated$IM_maybeC$A_0(NPObject * self, SEL _cmd) {
 #line 786 "tests/full_syntax_test.tuzo"
     return (NPString *)tuzo_stringFromCstr("c");
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsModes$IM_mix$A_2$A_point(NPObject * self, SEL _cmd, FsMode m, struct FsPoint p) {
+__attribute__((weak)) int CL_FsModes$IM_mix$A_2$A_point(NPObject * self, SEL _cmd, FsMode m, struct FsPoint p) {
 #line 799 "tests/full_syntax_test.tuzo"
     return (((int)m + (p.x * 10)) + p.y);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsParser$IM_strictParse$A_1(NPObject * self, SEL _cmd, NPString * s) {
+__attribute__((weak)) int CL_FsParser$IM_strictParse$A_1(NPObject * self, SEL _cmd, NPString * s) {
 #line 811 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_71 = ({ NPObject *__tuzo_tmp_21 = ((NPObject *)(s)); __tuzo_tmp_21 ? ((size_t (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_21->isa->vtable)->length)(__tuzo_tmp_21, __tuzo_sel_length) : (size_t){0}; });
 #line 811 "tests/full_syntax_test.tuzo"
     if (__tuzo_eh_tmp_71 > 3) {
         {
 #line 812 "tests/full_syntax_test.tuzo"
-            NPObject * __tuzo_eh_thrown_72 = (NPObject *)({ NPObject *__tuzo_tmp_22 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_22 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_22->isa->vtable)->init)(__tuzo_tmp_22, __tuzo_sel_init) : 0; });
+            NPObject * __tuzo_eh_thrown_72 = (NPObject *)({ NPObject *__tuzo_tmp_22 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_22 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_22->isa->vtable)->init)(__tuzo_tmp_22, __tuzo_sel_init) : 0; });
 #line 1 "<tuzo-generated>"
             __tuzo_eh_val = __tuzo_eh_thrown_72;
             tuzo_retain(__tuzo_eh_val);
@@ -32577,12 +32577,12 @@ __attribute__((weak)) int T_FsParser$IM_strictParse$A_1(NPObject * self, SEL _cm
     return 0;
 }
 
-__attribute__((weak)) int T_FsParser$IM_looseParse$A_1(NPObject * self, SEL _cmd, NPString * s) {
+__attribute__((weak)) int CL_FsParser$IM_looseParse$A_1(NPObject * self, SEL _cmd, NPString * s) {
 #line 817 "tests/full_syntax_test.tuzo"
     if (s == NULL) {
         {
 #line 818 "tests/full_syntax_test.tuzo"
-            NPObject * __tuzo_eh_thrown_73 = (NPObject *)({ NPObject *__tuzo_tmp_24 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_24 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_24->isa->vtable)->init)(__tuzo_tmp_24, __tuzo_sel_init) : 0; });
+            NPObject * __tuzo_eh_thrown_73 = (NPObject *)({ NPObject *__tuzo_tmp_24 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_24 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_24->isa->vtable)->init)(__tuzo_tmp_24, __tuzo_sel_init) : 0; });
 #line 1 "<tuzo-generated>"
             __tuzo_eh_val = __tuzo_eh_thrown_73;
             tuzo_retain(__tuzo_eh_val);
@@ -32604,7 +32604,7 @@ __attribute__((weak)) int T_FsParser$IM_looseParse$A_1(NPObject * self, SEL _cmd
     return 0;
 }
 
-__attribute__((weak)) NPTask * T_FsFetcher$IM_compute$A_1(NPObject * self, SEL _cmd, int n) {
+__attribute__((weak)) NPTask * CL_FsFetcher$IM_compute$A_1(NPObject * self, SEL _cmd, int n) {
 #line 834 "tests/full_syntax_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_compute_, (struct NPObject *)self, sizeof(struct compute__frame)));
 #line 834 "tests/full_syntax_test.tuzo"
@@ -32614,13 +32614,13 @@ __attribute__((weak)) NPTask * T_FsFetcher$IM_compute$A_1(NPObject * self, SEL _
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsFetcher$IM_helper$A_1(NPObject * self, SEL _cmd, int n) {
+__attribute__((weak)) int CL_FsFetcher$IM_helper$A_1(NPObject * self, SEL _cmd, int n) {
 #line 833 "tests/full_syntax_test.tuzo"
     return (n + 1);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * T_FsFetcher$CM_runAll$A_0(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPTask * CL_FsFetcher$CM_runAll$A_0(NPClass * self, SEL _cmd) {
 #line 838 "tests/full_syntax_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_runAll, (struct NPObject *)self, sizeof(struct runAll_frame)));
 #line 838 "tests/full_syntax_test.tuzo"
@@ -32628,7 +32628,7 @@ __attribute__((weak)) NPTask * T_FsFetcher$CM_runAll$A_0(NPClass * self, SEL _cm
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * T_FsApi$IM_load$A_1(NPObject * self, SEL _cmd, int uid) {
+__attribute__((weak)) NPTask * CL_FsApi$IM_load$A_1(NPObject * self, SEL _cmd, int uid) {
 #line 957 "tests/full_syntax_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_load_, (struct NPObject *)self, sizeof(struct load__frame)));
 #line 957 "tests/full_syntax_test.tuzo"
@@ -32638,7 +32638,7 @@ __attribute__((weak)) NPTask * T_FsApi$IM_load$A_1(NPObject * self, SEL _cmd, in
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * T_FsApi$IM_box$A_1(NPObject * self, SEL _cmd, int uid) {
+__attribute__((weak)) NPTask * CL_FsApi$IM_box$A_1(NPObject * self, SEL _cmd, int uid) {
 #line 960 "tests/full_syntax_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_box_, (struct NPObject *)self, sizeof(struct box__frame)));
 #line 960 "tests/full_syntax_test.tuzo"
@@ -32648,31 +32648,31 @@ __attribute__((weak)) NPTask * T_FsApi$IM_box$A_1(NPObject * self, SEL _cmd, int
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsApi$IM_decode$A_1(NPObject * self, SEL _cmd, int raw) {
+__attribute__((weak)) int CL_FsApi$IM_decode$A_1(NPObject * self, SEL _cmd, int raw) {
 #line 964 "tests/full_syntax_test.tuzo"
     return (raw * 10);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsApi$IM_wrap$A_1(NPObject * self, SEL _cmd, int v) {
+__attribute__((weak)) int CL_FsApi$IM_wrap$A_1(NPObject * self, SEL _cmd, int v) {
 #line 965 "tests/full_syntax_test.tuzo"
     return (v + 1);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsApi$IM_value$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int CL_FsApi$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 966 "tests/full_syntax_test.tuzo"
     return 7;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) FsApi * T_FsApi$IM_asObj$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) FsApi * CL_FsApi$IM_asObj$A_0(NPObject * self, SEL _cmd) {
 #line 967 "tests/full_syntax_test.tuzo"
     return (FsApi *)self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * T_FsApi$CM_runAll10$A_0(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPTask * CL_FsApi$CM_runAll10$A_0(NPClass * self, SEL _cmd) {
 #line 972 "tests/full_syntax_test.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_runAll10, (struct NPObject *)self, sizeof(struct runAll10_frame)));
 #line 972 "tests/full_syntax_test.tuzo"
@@ -32680,7 +32680,7 @@ __attribute__((weak)) NPTask * T_FsApi$CM_runAll10$A_0(NPClass * self, SEL _cmd)
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsC23Store$IM_score$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int CL_FsC23Store$IM_score$A_0(NPObject * self, SEL _cmd) {
 #line 1034 "tests/full_syntax_test.tuzo"
     [[maybe_unused]] int tentative = 1;
     typeof_unqual(const int) local = 3;
@@ -32699,19 +32699,19 @@ __attribute__((weak)) int T_FsC23Store$IM_score$A_0(NPObject * self, SEL _cmd) {
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsC23Store$IM_isNull$A_1(NPObject * self, SEL _cmd, NPObject * obj) {
+__attribute__((weak)) int CL_FsC23Store$IM_isNull$A_1(NPObject * self, SEL _cmd, NPObject * obj) {
 #line 1050 "tests/full_syntax_test.tuzo"
     return (obj == ((void *)0)) ? 1 : 0;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_FsC23Store$IM_kindOf$A_1(NPObject * self, SEL _cmd, enum FsC23Kind kind) {
+__attribute__((weak)) int CL_FsC23Store$IM_kindOf$A_1(NPObject * self, SEL _cmd, enum FsC23Kind kind) {
 #line 1053 "tests/full_syntax_test.tuzo"
     return ((int)kind == FS_C23_B) ? 20 : 0;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) FsC23Box * T_FsC23Box$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v) {
+__attribute__((weak)) FsC23Box * CL_FsC23Box$IM_initWith$A_1(NPObject * self, SEL _cmd, NPObject * v) {
 #line 1097 "tests/full_syntax_test.tuzo"
     self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
     if (self) {
@@ -32723,7 +32723,7 @@ __attribute__((weak)) FsC23Box * T_FsC23Box$IM_initWith$A_1(NPObject * self, SEL
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * T_FsC23Box$IM_value$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * CL_FsC23Box$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 1101 "tests/full_syntax_test.tuzo"
     return ((struct FsC23Box *)self)->_value;
 }
@@ -32783,7 +32783,7 @@ __attribute__((weak)) int tuzo_async_state_runAll(NPTask * __tuzo_task) {
             {
 #line 838 "tests/full_syntax_test.tuzo"
                 struct runAll_frame * __tuzo_f = (struct runAll_frame *)__tuzo_task->frame;
-                FsFetcher * f = (FsFetcher *)({ NPObject *__tuzo_tmp_26 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsFetcher, __tuzo_sel_alloc))); __tuzo_tmp_26 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_26->isa->vtable)->init)(__tuzo_tmp_26, __tuzo_sel_init) : 0; });
+                FsFetcher * f = (FsFetcher *)({ NPObject *__tuzo_tmp_26 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsFetcher, __tuzo_sel_alloc))); __tuzo_tmp_26 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_26->isa->vtable)->init)(__tuzo_tmp_26, __tuzo_sel_init) : 0; });
                 int x = (__tuzo_task->state = 2, (int)(long)tuzo_task_await_consume(({ NPObject *__tuzo_tmp_27 = ((NPObject *)(f)); __tuzo_tmp_27 ? ((NPTask * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_27->isa->vtable)->compute_)(__tuzo_tmp_27, __tuzo_sel_compute_, 20) : 0; })));
                 printf("5.7 async %d\n", x);
 #line 1 "<tuzo-generated>"
@@ -32909,7 +32909,7 @@ __attribute__((weak)) int tuzo_async_state_runAll10(NPTask * __tuzo_task) {
 #line 972 "tests/full_syntax_test.tuzo"
                 struct runAll10_frame * __tuzo_f = (struct runAll10_frame *)__tuzo_task->frame;
                 printf("== §5.10 async throws / msg-await ==\n");
-                FsApi * api = (FsApi *)({ NPObject *__tuzo_tmp_30 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsApi, __tuzo_sel_alloc))); __tuzo_tmp_30 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_30->isa->vtable)->init)(__tuzo_tmp_30, __tuzo_sel_init) : 0; });
+                FsApi * api = (FsApi *)({ NPObject *__tuzo_tmp_30 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsApi, __tuzo_sel_alloc))); __tuzo_tmp_30 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_30->isa->vtable)->init)(__tuzo_tmp_30, __tuzo_sel_init) : 0; });
 #line 979 "tests/full_syntax_test.tuzo"
                 (void)printf("5.10 ok %d\n", (__tuzo_task->state = 2, (int)(long)tuzo_task_await_consume(({ NPObject *__tuzo_tmp_31 = ((NPObject *)(api)); __tuzo_tmp_31 ? ((NPTask * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_31->isa->vtable)->load_)(__tuzo_tmp_31, __tuzo_sel_load_, 3) : 0; }))));
 #line 1 "<tuzo-generated>"
@@ -32967,7 +32967,7 @@ __attribute__((weak)) int tuzo_async_state_tuzo_async_block_0(NPTask * __tuzo_ta
 #line 888 "tests/full_syntax_test.tuzo"
                 struct tuzo_async_block_0_frame * __tuzo_f = (struct tuzo_async_block_0_frame *)__tuzo_task->frame;
 #line 888 "tests/full_syntax_test.tuzo"
-                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(T_FsFetcher$CM_runAll$A_0(&TUZO_CLASS_$_FsFetcher, __tuzo_sel_runAll)));
+                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(CL_FsFetcher$CM_runAll$A_0(&TUZO_CLASS_$_FsFetcher, __tuzo_sel_runAll)));
 #line 888 "tests/full_syntax_test.tuzo"
                 __tuzo_task->state = -1;
 #line 888 "tests/full_syntax_test.tuzo"
@@ -33008,7 +33008,7 @@ __attribute__((weak)) int tuzo_async_state_tuzo_async_block_1(NPTask * __tuzo_ta
 #line 1148 "tests/full_syntax_test.tuzo"
                 struct tuzo_async_block_1_frame * __tuzo_f = (struct tuzo_async_block_1_frame *)__tuzo_task->frame;
 #line 1148 "tests/full_syntax_test.tuzo"
-                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(T_FsApi$CM_runAll10$A_0(&TUZO_CLASS_$_FsApi, __tuzo_sel_runAll10)));
+                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(CL_FsApi$CM_runAll10$A_0(&TUZO_CLASS_$_FsApi, __tuzo_sel_runAll10)));
 #line 1148 "tests/full_syntax_test.tuzo"
                 __tuzo_task->state = -1;
 #line 1148 "tests/full_syntax_test.tuzo"
@@ -33257,7 +33257,7 @@ static void sec2_objects(void ) {
 #line 344 "tests/full_syntax_test.tuzo"
     printf("== §2 objects ==\n");
 #line 347 "tests/full_syntax_test.tuzo"
-    FsSprite * sp = (FsSprite *)({ NPObject *__tuzo_tmp_36 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_36 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_36->isa->vtable)->initWithId_)(__tuzo_tmp_36, __tuzo_sel_initWithId_, 42) : 0; });
+    FsSprite * sp = (FsSprite *)({ NPObject *__tuzo_tmp_36 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_36 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_36->isa->vtable)->initWithId_)(__tuzo_tmp_36, __tuzo_sel_initWithId_, 42) : 0; });
     __auto_type __tuzo_eh_tmp_10 = ({ NPObject *__tuzo_tmp_37 = ((NPObject *)(sp)); __tuzo_tmp_37 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_37->isa->vtable)->render)(__tuzo_tmp_37, __tuzo_sel_render) : (int){0}; });
 #line 348 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_11 = ({ NPObject *__tuzo_tmp_38 = ((NPObject *)(sp)); __tuzo_tmp_38 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_38->isa->vtable)->color)(__tuzo_tmp_38, __tuzo_sel_color) : (int){0}; });
@@ -33281,26 +33281,26 @@ static void sec2_objects(void ) {
     _Bool resp = tuzo_resp_color((NPObject *)sp);
     _Bool respMissing = 0;
     _Bool eqSelf = ({ NPObject *__tuzo_tmp_45 = ((NPObject *)(sp)); __tuzo_tmp_45 ? ((_Bool (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_45->isa->vtable)->isEqual_)(__tuzo_tmp_45, __tuzo_sel_isEqual_, (NPObject *)(sp)) : (_Bool){0}; });
-    _Bool eqOther = ({ NPObject *__tuzo_tmp_46 = ((NPObject *)(sp)); __tuzo_tmp_46 ? ((_Bool (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_46->isa->vtable)->isEqual_)(__tuzo_tmp_46, __tuzo_sel_isEqual_, (NPObject *)((({ NPObject *__tuzo_tmp_47 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_47 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_47->isa->vtable)->initWithId_)(__tuzo_tmp_47, __tuzo_sel_initWithId_, 42) : 0; })))) : (_Bool){0}; });
+    _Bool eqOther = ({ NPObject *__tuzo_tmp_46 = ((NPObject *)(sp)); __tuzo_tmp_46 ? ((_Bool (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_46->isa->vtable)->isEqual_)(__tuzo_tmp_46, __tuzo_sel_isEqual_, (NPObject *)((({ NPObject *__tuzo_tmp_47 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_47 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_47->isa->vtable)->initWithId_)(__tuzo_tmp_47, __tuzo_sel_initWithId_, 42) : 0; })))) : (_Bool){0}; });
     printf("2.3 dispatch %d %d %d %d %d %d\n", kind, kindSuper, resp, respMissing, eqSelf, eqOther);
 #line 366 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_15 = ({ NPObject *__tuzo_tmp_48 = ((NPObject *)(sp)); __tuzo_tmp_48 ? ((int (*)(NPObject *, SEL, int, ...))((struct tuzo_vtable *)__tuzo_tmp_48->isa->vtable)->sum_)(__tuzo_tmp_48, __tuzo_sel_sum_, 1, 2, 3, 0) : (int){0}; });
 #line 366 "tests/full_syntax_test.tuzo"
-    __auto_type __tuzo_eh_tmp_16 = T_FsSprite$CM_classSum$A_1(&TUZO_CLASS_$_FsSprite, __tuzo_sel_classSum_, 10, 20, 0);
+    __auto_type __tuzo_eh_tmp_16 = CL_FsSprite$CM_classSum$A_1(&TUZO_CLASS_$_FsSprite, __tuzo_sel_classSum_, 10, 20, 0);
 #line 366 "tests/full_syntax_test.tuzo"
     printf("2.4 variadic %d %d\n", __tuzo_eh_tmp_15, __tuzo_eh_tmp_16);
 #line 369 "tests/full_syntax_test.tuzo"
-    FsEngine__FsRenderable * r = (FsEngine__FsRenderable *)({ NPObject *__tuzo_tmp_49 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsEngine__FsRenderable, __tuzo_sel_alloc))); __tuzo_tmp_49 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_49->isa->vtable)->init)(__tuzo_tmp_49, __tuzo_sel_init) : 0; });
+    FsEngine__FsRenderable * r = (FsEngine__FsRenderable *)({ NPObject *__tuzo_tmp_49 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsEngine__FsRenderable, __tuzo_sel_alloc))); __tuzo_tmp_49 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_49->isa->vtable)->init)(__tuzo_tmp_49, __tuzo_sel_init) : 0; });
     __auto_type __tuzo_eh_tmp_17 = ({ NPObject *__tuzo_tmp_50 = ((NPObject *)(r)); __tuzo_tmp_50 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_50->isa->vtable)->render)(__tuzo_tmp_50, __tuzo_sel_render) : (int){0}; });
 #line 370 "tests/full_syntax_test.tuzo"
     printf("2.5 ns %d\n", __tuzo_eh_tmp_17);
 #line 373 "tests/full_syntax_test.tuzo"
-    FsForwardUser * fu = (FsForwardUser *)({ NPObject *__tuzo_tmp_51 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsForwardUser, __tuzo_sel_alloc))); __tuzo_tmp_51 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_51->isa->vtable)->init)(__tuzo_tmp_51, __tuzo_sel_init) : 0; });
+    FsForwardUser * fu = (FsForwardUser *)({ NPObject *__tuzo_tmp_51 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsForwardUser, __tuzo_sel_alloc))); __tuzo_tmp_51 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_51->isa->vtable)->init)(__tuzo_tmp_51, __tuzo_sel_init) : 0; });
     __auto_type __tuzo_eh_tmp_18 = ({ NPObject *__tuzo_tmp_52 = ((NPObject *)(fu)); __tuzo_tmp_52 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_52->isa->vtable)->poke)(__tuzo_tmp_52, __tuzo_sel_poke) : (int){0}; });
 #line 374 "tests/full_syntax_test.tuzo"
     printf("2.5b fwd %d\n", __tuzo_eh_tmp_18);
 #line 377 "tests/full_syntax_test.tuzo"
-    FsTypedStore * store = (FsTypedStore *)({ NPObject *__tuzo_tmp_53 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsTypedStore, __tuzo_sel_alloc))); __tuzo_tmp_53 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_53->isa->vtable)->init)(__tuzo_tmp_53, __tuzo_sel_init) : 0; });
+    FsTypedStore * store = (FsTypedStore *)({ NPObject *__tuzo_tmp_53 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsTypedStore, __tuzo_sel_alloc))); __tuzo_tmp_53 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_53->isa->vtable)->init)(__tuzo_tmp_53, __tuzo_sel_init) : 0; });
     ({ NPObject *__tuzo_tmp_54 = ((NPObject *)(store)); __tuzo_tmp_54 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_54->isa->vtable)->run)(__tuzo_tmp_54, __tuzo_sel_run) : 0; });
 #line 381 "tests/full_syntax_test.tuzo"
     NPObject * asId = (NPObject *)sp;
@@ -33333,14 +33333,14 @@ static int fs_call_block(FsIntBlock b, int x, int y) {
 static void sec3_expressions(void ) {
 #line 400 "tests/full_syntax_test.tuzo"
     printf("== §3 expressions ==\n");
-    FsSprite * sp = (FsSprite *)({ NPObject *__tuzo_tmp_56 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_56 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_56->isa->vtable)->initWithId_)(__tuzo_tmp_56, __tuzo_sel_initWithId_, 3) : 0; });
+    FsSprite * sp = (FsSprite *)({ NPObject *__tuzo_tmp_56 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_56 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_56->isa->vtable)->initWithId_)(__tuzo_tmp_56, __tuzo_sel_initWithId_, 3) : 0; });
 #line 404 "tests/full_syntax_test.tuzo"
-    NPNumber * ni = (NPNumber *)(T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 42));
-    NPNumber * nd = (NPNumber *)(T_NPNumber$CM_numberWithDouble$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithDouble_, 1.5));
-    NPNumber * nb = (NPNumber *)(T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1));
-    NPNumber * nc = (NPNumber *)(T_NPNumber$CM_numberWithChar$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithChar_, 'A'));
+    NPNumber * ni = (NPNumber *)(CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 42));
+    NPNumber * nd = (NPNumber *)(CL_NPNumber$CM_numberWithDouble$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithDouble_, 1.5));
+    NPNumber * nb = (NPNumber *)(CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1));
+    NPNumber * nc = (NPNumber *)(CL_NPNumber$CM_numberWithChar$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithChar_, 'A'));
     int xv = 20;
-    NPNumber * ne = (NPNumber *)(T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, ((xv * 2) + 1)));
+    NPNumber * ne = (NPNumber *)(CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, ((xv * 2) + 1)));
     __auto_type __tuzo_eh_tmp_21 = ({ NPObject *__tuzo_tmp_57 = ((NPObject *)(ni)); __tuzo_tmp_57 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_57->isa->vtable)->intValue)(__tuzo_tmp_57, __tuzo_sel_intValue) : (int){0}; });
 #line 410 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_22 = ({ NPObject *__tuzo_tmp_58 = ((NPObject *)(nd)); __tuzo_tmp_58 ? ((double (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_58->isa->vtable)->doubleValue)(__tuzo_tmp_58, __tuzo_sel_doubleValue) : (double){0}; });
@@ -33353,7 +33353,7 @@ static void sec3_expressions(void ) {
 #line 410 "tests/full_syntax_test.tuzo"
     printf("3.1 box %d %.1f %d %d %d\n", __tuzo_eh_tmp_21, __tuzo_eh_tmp_22, __tuzo_eh_tmp_23, __tuzo_eh_tmp_24, __tuzo_eh_tmp_25);
 #line 414 "tests/full_syntax_test.tuzo"
-    NPArray * nums = (NPArray *)tuzo_array_create(3, T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1), T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 2), T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 3));
+    NPArray * nums = (NPArray *)tuzo_array_create(3, CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1), CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 2), CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 3));
     __auto_type __tuzo_eh_tmp_26 = ({ NPObject *__tuzo_tmp_62 = ((NPObject *)(nums)); __tuzo_tmp_62 ? ((NPObject * (*)(NPObject *, SEL, size_t))((struct tuzo_vtable *)__tuzo_tmp_62->isa->vtable)->objectAtIndex_)(__tuzo_tmp_62, __tuzo_sel_objectAtIndex_, 0) : (NPObject *){0}; });
 #line 415 "tests/full_syntax_test.tuzo"
     NPNumber * head = (NPNumber *)__tuzo_eh_tmp_26;
@@ -33363,7 +33363,7 @@ static void sec3_expressions(void ) {
 #line 416 "tests/full_syntax_test.tuzo"
     printf("3.2 arr %zu %d\n", __tuzo_eh_tmp_27, __tuzo_eh_tmp_28);
 #line 419 "tests/full_syntax_test.tuzo"
-    NPDictionary * d = (NPDictionary *)tuzo_dictionary_create(3, tuzo_stringFromCstr("a"), T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1), tuzo_stringFromCstr("b"), T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, xv), tuzo_stringFromCstr("c"), tuzo_stringFromCstr("cee"));
+    NPDictionary * d = (NPDictionary *)tuzo_dictionary_create(3, tuzo_stringFromCstr("a"), CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1), tuzo_stringFromCstr("b"), CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, xv), tuzo_stringFromCstr("c"), tuzo_stringFromCstr("cee"));
     NPDictionary * empty = (NPDictionary *)tuzo_dictionary_create(0);
     NPNumber * dv = (NPNumber *)({ NPObject *__tuzo_tmp_65 = ((NPObject *)(d)); __tuzo_tmp_65 ? ((NPObject * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_65->isa->vtable)->objectForKey_)(__tuzo_tmp_65, __tuzo_sel_objectForKey_, (NPObject *)(tuzo_stringFromCstr("b"))) : (NPObject *){0}; });
     NPString * dc = (NPString *)({ NPObject *__tuzo_tmp_66 = ((NPObject *)(d)); __tuzo_tmp_66 ? ((NPObject * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_66->isa->vtable)->objectForKey_)(__tuzo_tmp_66, __tuzo_sel_objectForKey_, (NPObject *)(tuzo_stringFromCstr("c"))) : (NPObject *){0}; });
@@ -33377,7 +33377,7 @@ static void sec3_expressions(void ) {
 #line 423 "tests/full_syntax_test.tuzo"
     printf("3.3 dict %zu %zu %d %s\n", __tuzo_eh_tmp_29, __tuzo_eh_tmp_30, __tuzo_eh_tmp_31, __tuzo_eh_tmp_32);
 #line 429 "tests/full_syntax_test.tuzo"
-    NPMutableArray * ma = (NPMutableArray *)T_NPMutableArray$CM_arrayWithCapacity$A_1(&TUZO_CLASS_$_NPMutableArray, __tuzo_sel_arrayWithCapacity_, 4);
+    NPMutableArray * ma = (NPMutableArray *)CL_NPMutableArray$CM_arrayWithCapacity$A_1(&TUZO_CLASS_$_NPMutableArray, __tuzo_sel_arrayWithCapacity_, 4);
     NPString * z = (NPString *)tuzo_stringFromCstr("z");
     ({ NPObject *__tuzo_tmp_71 = ((NPObject *)(ma)); __tuzo_tmp_71 ? ((void (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_71->isa->vtable)->addObject_)(__tuzo_tmp_71, __tuzo_sel_addObject_, (NPObject *)(tuzo_stringFromCstr("x"))) : 0; });
     ({ NPObject *__tuzo_tmp_72 = ((NPObject *)(ma)); __tuzo_tmp_72 ? ((void (*)(NPObject *, SEL, NPObject *, size_t))((struct tuzo_vtable *)__tuzo_tmp_72->isa->vtable)->insertObject_atIndex_)(__tuzo_tmp_72, __tuzo_sel_insertObject_atIndex_, (NPObject *)(tuzo_stringFromCstr("y")), 0) : 0; });
@@ -33393,14 +33393,14 @@ static void sec3_expressions(void ) {
 #line 439 "tests/full_syntax_test.tuzo"
     printf("3.4 marr %d %d %s\n", has, idx, __tuzo_eh_tmp_34);
 #line 442 "tests/full_syntax_test.tuzo"
-    NPMutableDictionary * md = (NPMutableDictionary *)T_NPMutableDictionary$CM_dictionary$A_0(&TUZO_CLASS_$_NPMutableDictionary, __tuzo_sel_dictionary);
-    __auto_type __tuzo_eh_tmp_35 = T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1);
+    NPMutableDictionary * md = (NPMutableDictionary *)CL_NPMutableDictionary$CM_dictionary$A_0(&TUZO_CLASS_$_NPMutableDictionary, __tuzo_sel_dictionary);
+    __auto_type __tuzo_eh_tmp_35 = CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1);
 #line 443 "tests/full_syntax_test.tuzo"
     ({ NPObject *__tuzo_tmp_80 = ((NPObject *)(md)); __tuzo_tmp_80 ? ((void (*)(NPObject *, SEL, NPObject *, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_80->isa->vtable)->setObject_forKey_)(__tuzo_tmp_80, __tuzo_sel_setObject_forKey_, (NPObject *)(__tuzo_eh_tmp_35), (NPObject *)(tuzo_stringFromCstr("k1"))) : 0; });
-    __auto_type __tuzo_eh_tmp_36 = T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 2);
+    __auto_type __tuzo_eh_tmp_36 = CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 2);
 #line 444 "tests/full_syntax_test.tuzo"
     ({ NPObject *__tuzo_tmp_81 = ((NPObject *)(md)); __tuzo_tmp_81 ? ((void (*)(NPObject *, SEL, NPObject *, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_81->isa->vtable)->setObject_forKey_)(__tuzo_tmp_81, __tuzo_sel_setObject_forKey_, (NPObject *)(__tuzo_eh_tmp_36), (NPObject *)(tuzo_stringFromCstr("k2"))) : 0; });
-    __auto_type __tuzo_eh_tmp_37 = T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 9);
+    __auto_type __tuzo_eh_tmp_37 = CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 9);
 #line 445 "tests/full_syntax_test.tuzo"
     ({ NPObject *__tuzo_tmp_82 = ((NPObject *)(md)); __tuzo_tmp_82 ? ((void (*)(NPObject *, SEL, NPObject *, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_82->isa->vtable)->setObject_forKey_)(__tuzo_tmp_82, __tuzo_sel_setObject_forKey_, (NPObject *)(__tuzo_eh_tmp_37), (NPObject *)(tuzo_stringFromCstr("k1"))) : 0; });
     NPArray * keys = (NPArray *)({ NPObject *__tuzo_tmp_83 = ((NPObject *)(md)); __tuzo_tmp_83 ? ((NPArray * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_83->isa->vtable)->allKeys)(__tuzo_tmp_83, __tuzo_sel_allKeys) : 0; });
@@ -33463,7 +33463,7 @@ static void sec3_expressions(void ) {
 #line 463 "tests/full_syntax_test.tuzo"
                                             printf("3.8 sel %d %d\n", __tuzo_eh_tmp_42, __tuzo_eh_tmp_43);
 #line 468 "tests/full_syntax_test.tuzo"
-                                            NPString * base = (NPString *)T_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "tuzo");
+                                            NPString * base = (NPString *)CL_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "tuzo");
                                             NPString * joined = (NPString *)({ NPObject *__tuzo_tmp_89 = ((NPObject *)(base)); __tuzo_tmp_89 ? ((NPString * (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_89->isa->vtable)->stringByAppendingString_)(__tuzo_tmp_89, __tuzo_sel_stringByAppendingString_, (NPString *)(tuzo_stringFromCstr("-full"))) : 0; });
                                             _Bool eq = ({ NPObject *__tuzo_tmp_90 = ((NPObject *)(joined)); __tuzo_tmp_90 ? ((int (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_90->isa->vtable)->isEqualToString_)(__tuzo_tmp_90, __tuzo_sel_isEqualToString_, (NPString *)(tuzo_stringFromCstr("tuzo-full"))) : (int){0}; });
                                             NPString * desc = (NPString *)({ NPObject *__tuzo_tmp_91 = ((NPObject *)(joined)); __tuzo_tmp_91 ? ((NPString * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_91->isa->vtable)->description)(__tuzo_tmp_91, __tuzo_sel_description) : 0; });
@@ -33475,7 +33475,7 @@ static void sec3_expressions(void ) {
 #line 472 "tests/full_syntax_test.tuzo"
                                             printf("3.9 str %s %d %zu %s\n", __tuzo_eh_tmp_44, eq, __tuzo_eh_tmp_45, __tuzo_eh_tmp_46);
 #line 475 "tests/full_syntax_test.tuzo"
-                                            NPMutableString * mstr = (NPMutableString *)T_NPMutableString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPMutableString, __tuzo_sel_stringWithUTF8String_, "a");
+                                            NPMutableString * mstr = (NPMutableString *)CL_NPMutableString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPMutableString, __tuzo_sel_stringWithUTF8String_, "a");
                                             ({ NPObject *__tuzo_tmp_95 = ((NPObject *)(mstr)); __tuzo_tmp_95 ? ((void (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_95->isa->vtable)->appendString_)(__tuzo_tmp_95, __tuzo_sel_appendString_, (NPString *)(tuzo_stringFromCstr("b"))) : 0; });
                                             ({ NPObject *__tuzo_tmp_96 = ((NPObject *)(mstr)); __tuzo_tmp_96 ? ((void (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_96->isa->vtable)->appendString_)(__tuzo_tmp_96, __tuzo_sel_appendString_, (NPString *)(tuzo_stringFromCstr("c"))) : 0; });
                                             __auto_type __tuzo_eh_tmp_47 = ({ NPObject *__tuzo_tmp_97 = ((NPObject *)(mstr)); __tuzo_tmp_97 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_97->isa->vtable)->UTF8String)(__tuzo_tmp_97, __tuzo_sel_UTF8String) : 0; });
@@ -33562,7 +33562,7 @@ static void sec4_control_runtime(void ) {
 #line 535 "tests/full_syntax_test.tuzo"
     printf("4.1 forin %d %s\n", seen, __tuzo_eh_tmp_53);
 #line 538 "tests/full_syntax_test.tuzo"
-    NPArray * outer = (NPArray *)tuzo_array_create(2, T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1), T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 2));
+    NPArray * outer = (NPArray *)tuzo_array_create(2, CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1), CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 2));
     int pairs = 0;
     {
 #line 540 "tests/full_syntax_test.tuzo"
@@ -33626,7 +33626,7 @@ static void sec4_control_runtime(void ) {
     }
     printf("4.3 loops %d %d %d\n", w, dw, cont);
 #line 559 "tests/full_syntax_test.tuzo"
-    NPObject *__tuzo_tmp_112 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc)));
+    NPObject *__tuzo_tmp_112 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc)));
     NPObject * subj = (NPObject *)(__tuzo_tmp_112 ? ((struct tuzo_vtable *)__tuzo_tmp_112->isa->vtable)->initWithId_(__tuzo_tmp_112, __tuzo_sel_initWithId_, 5) : 0);
 #line 560 "tests/full_syntax_test.tuzo"
     int t1 = 0;
@@ -33935,7 +33935,7 @@ __tuzo_sw4_end:
             (order += 1);
             {
 #line 649 "tests/full_syntax_test.tuzo"
-                NPObject * __tuzo_eh_thrown_55 = (NPObject *)({ NPObject *__tuzo_tmp_115 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrHigh, __tuzo_sel_alloc))); __tuzo_tmp_115 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_115->isa->vtable)->init)(__tuzo_tmp_115, __tuzo_sel_init) : 0; });
+                NPObject * __tuzo_eh_thrown_55 = (NPObject *)({ NPObject *__tuzo_tmp_115 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrHigh, __tuzo_sel_alloc))); __tuzo_tmp_115 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_115->isa->vtable)->init)(__tuzo_tmp_115, __tuzo_sel_init) : 0; });
 #line 1 "<tuzo-generated>"
                 __tuzo_eh_val = __tuzo_eh_thrown_55;
                 tuzo_retain(__tuzo_eh_val);
@@ -34019,7 +34019,7 @@ __tuzo_sw4_end:
                         {
                             {
 #line 667 "tests/full_syntax_test.tuzo"
-                                NPObject * __tuzo_eh_thrown_59 = (NPObject *)({ NPObject *__tuzo_tmp_116 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_116 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_116->isa->vtable)->init)(__tuzo_tmp_116, __tuzo_sel_init) : 0; });
+                                NPObject * __tuzo_eh_thrown_59 = (NPObject *)({ NPObject *__tuzo_tmp_116 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_116 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_116->isa->vtable)->init)(__tuzo_tmp_116, __tuzo_sel_init) : 0; });
 #line 1 "<tuzo-generated>"
                                 __tuzo_eh_val = __tuzo_eh_thrown_59;
                                 tuzo_retain(__tuzo_eh_val);
@@ -34088,7 +34088,7 @@ __tuzo_sw4_end:
                                 {
                                     {
 #line 682 "tests/full_syntax_test.tuzo"
-                                        NPObject * __tuzo_eh_thrown_63 = (NPObject *)({ NPObject *__tuzo_tmp_117 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_117 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_117->isa->vtable)->init)(__tuzo_tmp_117, __tuzo_sel_init) : 0; });
+                                        NPObject * __tuzo_eh_thrown_63 = (NPObject *)({ NPObject *__tuzo_tmp_117 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsErrLow, __tuzo_sel_alloc))); __tuzo_tmp_117 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_117->isa->vtable)->init)(__tuzo_tmp_117, __tuzo_sel_init) : 0; });
 #line 1 "<tuzo-generated>"
                                         __tuzo_eh_val = __tuzo_eh_thrown_63;
                                         tuzo_retain(__tuzo_eh_val);
@@ -34147,7 +34147,7 @@ __tuzo_sw4_end:
 #line 692 "tests/full_syntax_test.tuzo"
                             printf("4.10 rethrow %d\n", rethrown);
 #line 695 "tests/full_syntax_test.tuzo"
-                            FsSprite * lock = (FsSprite *)({ NPObject *__tuzo_tmp_118 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_118 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_118->isa->vtable)->initWithId_)(__tuzo_tmp_118, __tuzo_sel_initWithId_, 1) : 0; });
+                            FsSprite * lock = (FsSprite *)({ NPObject *__tuzo_tmp_118 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsSprite, __tuzo_sel_alloc))); __tuzo_tmp_118 ? ((FsSprite * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_118->isa->vtable)->initWithId_)(__tuzo_tmp_118, __tuzo_sel_initWithId_, 1) : 0; });
                             int guarded = 0;
                             {
 #line 697 "tests/full_syntax_test.tuzo"
@@ -34161,12 +34161,12 @@ __tuzo_sw4_end:
 #line 1 "<tuzo-generated>"
                                 tuzo_autoreleasepool_t * __tuzo_pool = tuzo_autoreleasepoolPush();
 #line 705 "tests/full_syntax_test.tuzo"
-                                NPString * p1 = (NPString *)T_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "pool1");
+                                NPString * p1 = (NPString *)CL_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "pool1");
                                 {
 #line 1 "<tuzo-generated>"
                                     tuzo_autoreleasepool_t * __tuzo_pool = tuzo_autoreleasepoolPush();
 #line 707 "tests/full_syntax_test.tuzo"
-                                    NPString * p2 = (NPString *)T_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "pool2");
+                                    NPString * p2 = (NPString *)CL_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "pool2");
                                     __auto_type __tuzo_eh_tmp_65 = ({ NPObject *__tuzo_tmp_119 = ((NPObject *)(p2)); __tuzo_tmp_119 ? ((size_t (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_119->isa->vtable)->length)(__tuzo_tmp_119, __tuzo_sel_length) : (size_t){0}; });
 #line 708 "tests/full_syntax_test.tuzo"
                                     (pooled += __tuzo_eh_tmp_65);
@@ -34215,7 +34215,7 @@ __tuzo_sw4_end:
                             printf("4.14 deferloop %d\n", defer_loop);
 #line 730 "tests/full_syntax_test.tuzo"
                             {
-                                NPObject *__tuzo_tmp_121 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_NPObject, __tuzo_sel_alloc)));
+                                NPObject *__tuzo_tmp_121 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_NPObject, __tuzo_sel_alloc)));
                                 NPObject * owned = (NPObject *)(__tuzo_tmp_121 ? ((struct tuzo_vtable *)__tuzo_tmp_121->isa->vtable)->init(__tuzo_tmp_121, __tuzo_sel_init) : 0);
 #line 732 "tests/full_syntax_test.tuzo"
                                 ({ NPObject *__tuzo_tmp_122 = ((NPObject *)(owned)); __tuzo_tmp_122 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_122->isa->vtable)->retain)(__tuzo_tmp_122, __tuzo_sel_retain) : 0; });
@@ -34228,7 +34228,7 @@ __tuzo_sw4_end:
                             tuzo_weakRegister((NPObject **)&weakref, (NPObject *)NULL);
 #line 743 "tests/full_syntax_test.tuzo"
                             {
-                                NPString * strong = (NPString *)({ NPObject *__tuzo_tmp_125 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_NPString, __tuzo_sel_alloc))); __tuzo_tmp_125 ? ((NPString * (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_125->isa->vtable)->initWithUTF8String_)(__tuzo_tmp_125, __tuzo_sel_initWithUTF8String_, "weak-target") : 0; });
+                                NPString * strong = (NPString *)({ NPObject *__tuzo_tmp_125 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_NPString, __tuzo_sel_alloc))); __tuzo_tmp_125 ? ((NPString * (*)(NPObject *, SEL, const char *))((struct tuzo_vtable *)__tuzo_tmp_125->isa->vtable)->initWithUTF8String_)(__tuzo_tmp_125, __tuzo_sel_initWithUTF8String_, "weak-target") : 0; });
                                 weakref = strong;
                                 printf("4.16 weak %d\n", (weakref != NULL));
 #line 1 "<tuzo-generated>"
@@ -34269,7 +34269,7 @@ static void sec5_misc(void ) {
 #line 846 "tests/full_syntax_test.tuzo"
     printf("== §5 nullability/throws/async/asm ==\n");
 #line 849 "tests/full_syntax_test.tuzo"
-    FsGuarded * g = (FsGuarded *)({ NPObject *__tuzo_tmp_127 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsGuarded, __tuzo_sel_alloc))); __tuzo_tmp_127 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_127->isa->vtable)->init)(__tuzo_tmp_127, __tuzo_sel_init) : 0; });
+    FsGuarded * g = (FsGuarded *)({ NPObject *__tuzo_tmp_127 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsGuarded, __tuzo_sel_alloc))); __tuzo_tmp_127 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_127->isa->vtable)->init)(__tuzo_tmp_127, __tuzo_sel_init) : 0; });
     ({ NPObject *__tuzo_tmp_128 = ((NPObject *)(g)); __tuzo_tmp_128 ? ((void (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_128->isa->vtable)->take_)(__tuzo_tmp_128, __tuzo_sel_take_, (NPString *)(tuzo_stringFromCstr("region"))) : 0; });
     ({ NPObject *__tuzo_tmp_129 = ((NPObject *)(g)); __tuzo_tmp_129 ? ((void (*)(NPObject *, SEL, NPString *))((struct tuzo_vtable *)__tuzo_tmp_129->isa->vtable)->optOut_)(__tuzo_tmp_129, __tuzo_sel_optOut_, (NPString *)(NULL)) : 0; });
     __auto_type __tuzo_eh_tmp_74 = ({ NPObject *__tuzo_tmp_130 = ((NPObject *)(g)); __tuzo_tmp_130 ? ((NPString * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_130->isa->vtable)->produce)(__tuzo_tmp_130, __tuzo_sel_produce) : 0; });
@@ -34283,7 +34283,7 @@ static void sec5_misc(void ) {
 #line 855 "tests/full_syntax_test.tuzo"
     printf("5.2c ivar %s %d\n", __tuzo_eh_tmp_76, (g->optIvar == NULL));
 #line 858 "tests/full_syntax_test.tuzo"
-    FsAnnotated * a = (FsAnnotated *)({ NPObject *__tuzo_tmp_133 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsAnnotated, __tuzo_sel_alloc))); __tuzo_tmp_133 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_133->isa->vtable)->init)(__tuzo_tmp_133, __tuzo_sel_init) : 0; });
+    FsAnnotated * a = (FsAnnotated *)({ NPObject *__tuzo_tmp_133 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsAnnotated, __tuzo_sel_alloc))); __tuzo_tmp_133 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_133->isa->vtable)->init)(__tuzo_tmp_133, __tuzo_sel_init) : 0; });
     ({ NPObject *__tuzo_tmp_134 = ((NPObject *)(a)); __tuzo_tmp_134 ? ((void (*)(NPObject *, SEL, NPString *, NPString *))((struct tuzo_vtable *)__tuzo_tmp_134->isa->vtable)->pre_post_)(__tuzo_tmp_134, __tuzo_sel_pre_post_, (NPString *)(tuzo_stringFromCstr("x")), (NPString *)(tuzo_stringFromCstr("y"))) : 0; });
     __auto_type __tuzo_eh_tmp_77 = ({ NPObject *__tuzo_tmp_135 = ((NPObject *)(a)); __tuzo_tmp_135 ? ((NPString * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_135->isa->vtable)->maybe)(__tuzo_tmp_135, __tuzo_sel_maybe) : 0; });
 #line 860 "tests/full_syntax_test.tuzo"
@@ -34295,13 +34295,13 @@ static void sec5_misc(void ) {
     fs_take_fn((NPString *)tuzo_stringFromCstr("fnarg"));
     printf("5.4c fnret %d\n", (fs_maybe_fn() == NULL));
 #line 865 "tests/full_syntax_test.tuzo"
-    FsModes * mo = (FsModes *)({ NPObject *__tuzo_tmp_138 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsModes, __tuzo_sel_alloc))); __tuzo_tmp_138 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_138->isa->vtable)->init)(__tuzo_tmp_138, __tuzo_sel_init) : 0; });
+    FsModes * mo = (FsModes *)({ NPObject *__tuzo_tmp_138 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsModes, __tuzo_sel_alloc))); __tuzo_tmp_138 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_138->isa->vtable)->init)(__tuzo_tmp_138, __tuzo_sel_init) : 0; });
     struct FsPoint pp = { 1, 2 };
     __auto_type __tuzo_eh_tmp_80 = ({ NPObject *__tuzo_tmp_139 = ((NPObject *)(mo)); __tuzo_tmp_139 ? ((int (*)(NPObject *, SEL, FsMode, struct FsPoint))((struct tuzo_vtable *)__tuzo_tmp_139->isa->vtable)->mix_point_)(__tuzo_tmp_139, __tuzo_sel_mix_point_, FS_MODE_LOW, pp) : (int){0}; });
 #line 867 "tests/full_syntax_test.tuzo"
     printf("5.5 mix %d\n", __tuzo_eh_tmp_80);
 #line 870 "tests/full_syntax_test.tuzo"
-    FsParser * ps = (FsParser *)({ NPObject *__tuzo_tmp_140 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsParser, __tuzo_sel_alloc))); __tuzo_tmp_140 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_140->isa->vtable)->init)(__tuzo_tmp_140, __tuzo_sel_init) : 0; });
+    FsParser * ps = (FsParser *)({ NPObject *__tuzo_tmp_140 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsParser, __tuzo_sel_alloc))); __tuzo_tmp_140 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_140->isa->vtable)->init)(__tuzo_tmp_140, __tuzo_sel_init) : 0; });
     int caught = 0;
     {
 #line 872 "tests/full_syntax_test.tuzo"
@@ -34435,23 +34435,23 @@ z:
 after:
                             printf("5.8 asm %d %d %d\n", ao, sh, rw);
 #line 909 "tests/full_syntax_test.tuzo"
-                            NPNumber * n1 = (NPNumber *)(T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 7));
-                            NPNumber * n2 = (NPNumber *)(T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 7));
+                            NPNumber * n1 = (NPNumber *)(CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 7));
+                            NPNumber * n2 = (NPNumber *)(CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 7));
                             __auto_type __tuzo_eh_tmp_84 = ({ NPObject *__tuzo_tmp_144 = ((NPObject *)(n1)); __tuzo_tmp_144 ? ((long long (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_144->isa->vtable)->longLongValue)(__tuzo_tmp_144, __tuzo_sel_longLongValue) : (long long){0}; });
 #line 911 "tests/full_syntax_test.tuzo"
-                            __auto_type __tuzo_eh_tmp_85 = T_NPNumber$CM_numberWithDouble$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithDouble_, 2.5);
+                            __auto_type __tuzo_eh_tmp_85 = CL_NPNumber$CM_numberWithDouble$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithDouble_, 2.5);
 #line 911 "tests/full_syntax_test.tuzo"
                             __auto_type __tuzo_eh_tmp_86 = ({ NPObject *__tuzo_tmp_145 = ((NPObject *)(__tuzo_eh_tmp_85)); __tuzo_tmp_145 ? ((double (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_145->isa->vtable)->doubleValue)(__tuzo_tmp_145, __tuzo_sel_doubleValue) : (double){0}; });
 #line 911 "tests/full_syntax_test.tuzo"
                             __auto_type __tuzo_eh_tmp_87 = ({ NPObject *__tuzo_tmp_146 = ((NPObject *)(n1)); __tuzo_tmp_146 ? ((int (*)(NPObject *, SEL, NPNumber *))((struct tuzo_vtable *)__tuzo_tmp_146->isa->vtable)->isEqualToNumber_)(__tuzo_tmp_146, __tuzo_sel_isEqualToNumber_, (NPNumber *)(n2)) : (int){0}; });
 #line 911 "tests/full_syntax_test.tuzo"
-                            __auto_type __tuzo_eh_tmp_88 = T_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1);
+                            __auto_type __tuzo_eh_tmp_88 = CL_NPNumber$CM_numberWithInt$A_1(&TUZO_CLASS_$_NPNumber, __tuzo_sel_numberWithInt_, 1);
 #line 911 "tests/full_syntax_test.tuzo"
                             __auto_type __tuzo_eh_tmp_89 = ({ NPObject *__tuzo_tmp_147 = ((NPObject *)(__tuzo_eh_tmp_88)); __tuzo_tmp_147 ? ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_147->isa->vtable)->boolValue)(__tuzo_tmp_147, __tuzo_sel_boolValue) : (int){0}; });
 #line 911 "tests/full_syntax_test.tuzo"
                             printf("5.9 num %lld %.2f %d %d\n", __tuzo_eh_tmp_84, __tuzo_eh_tmp_86, __tuzo_eh_tmp_87, __tuzo_eh_tmp_89);
 #line 915 "tests/full_syntax_test.tuzo"
-                            NPString * orig = (NPString *)T_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "cp");
+                            NPString * orig = (NPString *)CL_NPString$CM_stringWithUTF8String$A_1(&TUZO_CLASS_$_NPString, __tuzo_sel_stringWithUTF8String_, "cp");
                             NPString * cp = (NPString *)(({ NPObject *__tuzo_tmp_148 = ((NPObject *)(orig)); __tuzo_tmp_148 ? ((NPString * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_148->isa->vtable)->copy)(__tuzo_tmp_148, __tuzo_sel_copy) : 0; }));
                             __auto_type __tuzo_eh_tmp_90 = ({ NPObject *__tuzo_tmp_149 = ((NPObject *)(cp)); __tuzo_tmp_149 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_149->isa->vtable)->UTF8String)(__tuzo_tmp_149, __tuzo_sel_UTF8String) : 0; });
 #line 917 "tests/full_syntax_test.tuzo"
@@ -34514,7 +34514,7 @@ static void sec6_c23_mixed(void ) {
 #line 1058 "tests/full_syntax_test.tuzo"
     printf("== §6 C23 mixed ==\n");
 #line 1060 "tests/full_syntax_test.tuzo"
-    FsC23Store * store = (FsC23Store *)({ NPObject *__tuzo_tmp_155 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsC23Store, __tuzo_sel_alloc))); __tuzo_tmp_155 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_155->isa->vtable)->init)(__tuzo_tmp_155, __tuzo_sel_init) : 0; });
+    FsC23Store * store = (FsC23Store *)({ NPObject *__tuzo_tmp_155 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsC23Store, __tuzo_sel_alloc))); __tuzo_tmp_155 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_155->isa->vtable)->init)(__tuzo_tmp_155, __tuzo_sel_init) : 0; });
 #line 1062 "tests/full_syntax_test.tuzo"
     struct FsC23Record rec = { .serial = 9, .packed.c = 'z', .packed.i = 42, .active = true };
     store->_record = rec;
@@ -34542,14 +34542,14 @@ static void sec6_tuzo_advanced(void ) {
 #line 1105 "tests/full_syntax_test.tuzo"
     printf("== §6.10 Tuzo advanced ==\n");
 #line 1107 "tests/full_syntax_test.tuzo"
-    FsC23Store * store = (FsC23Store *)({ NPObject *__tuzo_tmp_160 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsC23Store, __tuzo_sel_alloc))); __tuzo_tmp_160 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_160->isa->vtable)->init)(__tuzo_tmp_160, __tuzo_sel_init) : 0; });
+    FsC23Store * store = (FsC23Store *)({ NPObject *__tuzo_tmp_160 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsC23Store, __tuzo_sel_alloc))); __tuzo_tmp_160 ? ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_160->isa->vtable)->init)(__tuzo_tmp_160, __tuzo_sel_init) : 0; });
     store->_record.serial = 1;
     store->_record.active = true;
 #line 1112 "tests/full_syntax_test.tuzo"
     const int slots = kFsSlots;
     unsigned char kind = FS_C23_B;
-    FsC23Box * box = (FsC23Box *)({ NPObject *__tuzo_tmp_161 = ((NPObject *)(T_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsC23Box, __tuzo_sel_alloc))); __tuzo_tmp_161 ? ((FsC23Box * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_161->isa->vtable)->initWith_)(__tuzo_tmp_161, __tuzo_sel_initWith_, (NPObject *)(tuzo_stringFromCstr("c23"))) : 0; });
-    __auto_type __tuzo_eh_tmp_97 = ({ NPObject *__tuzo_tmp_162 = ((NPObject *)(box)); __tuzo_tmp_162 ? T_FsC23Box_NPString_ptr$IM_value$A_0(__tuzo_tmp_162, __tuzo_sel_value) : 0; });
+    FsC23Box * box = (FsC23Box *)({ NPObject *__tuzo_tmp_161 = ((NPObject *)(CL_NPObject$CM_alloc$A_0(&TUZO_CLASS_$_FsC23Box, __tuzo_sel_alloc))); __tuzo_tmp_161 ? ((FsC23Box * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_161->isa->vtable)->initWith_)(__tuzo_tmp_161, __tuzo_sel_initWith_, (NPObject *)(tuzo_stringFromCstr("c23"))) : 0; });
+    __auto_type __tuzo_eh_tmp_97 = ({ NPObject *__tuzo_tmp_162 = ((NPObject *)(box)); __tuzo_tmp_162 ? CL_FsC23Box_NPString_ptr$IM_value$A_0(__tuzo_tmp_162, __tuzo_sel_value) : 0; });
 #line 1115 "tests/full_syntax_test.tuzo"
     __auto_type __tuzo_eh_tmp_98 = ({ NPObject *__tuzo_tmp_163 = ((NPObject *)(__tuzo_eh_tmp_97)); __tuzo_tmp_163 ? ((const char * (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_163->isa->vtable)->UTF8String)(__tuzo_tmp_163, __tuzo_sel_UTF8String) : 0; });
 #line 1115 "tests/full_syntax_test.tuzo"
@@ -34660,7 +34660,7 @@ __attribute__((weak)) int main(void ) {
     }
 }
 
-__attribute__((weak)) FsBox * T_FsBox_NPMutableString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPMutableString * v) {
+__attribute__((weak)) FsBox * CL_FsBox_NPMutableString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPMutableString * v) {
 #line 245 "tests/full_syntax_test.tuzo"
     self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
     if (self) {
@@ -34672,19 +34672,19 @@ __attribute__((weak)) FsBox * T_FsBox_NPMutableString_ptr$IM_initWith$A_1(NPObje
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPMutableString * T_FsBox_NPMutableString_ptr$IM_value$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPMutableString * CL_FsBox_NPMutableString_ptr$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 249 "tests/full_syntax_test.tuzo"
     return ((struct FsBox_NPMutableString_ptr *)self)->_value;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void T_FsBox_NPMutableString_ptr$IM_setValue$A_1(NPObject * self, SEL _cmd, NPMutableString * v) {
+__attribute__((weak)) void CL_FsBox_NPMutableString_ptr$IM_setValue$A_1(NPObject * self, SEL _cmd, NPMutableString * v) {
 #line 250 "tests/full_syntax_test.tuzo"
     ((struct FsBox_NPMutableString_ptr *)self)->_value = v;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) FsC23Box * T_FsC23Box_NPString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPString * v) {
+__attribute__((weak)) FsC23Box * CL_FsC23Box_NPString_ptr$IM_initWith$A_1(NPObject * self, SEL _cmd, NPString * v) {
 #line 1097 "tests/full_syntax_test.tuzo"
     self = (&TUZO_VTABLE_$_NPObject)->init(self, __tuzo_sel_init);
     if (self) {
@@ -34696,7 +34696,7 @@ __attribute__((weak)) FsC23Box * T_FsC23Box_NPString_ptr$IM_initWith$A_1(NPObjec
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPString * T_FsC23Box_NPString_ptr$IM_value$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPString * CL_FsC23Box_NPString_ptr$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 1101 "tests/full_syntax_test.tuzo"
     return ((struct FsC23Box_NPString_ptr *)self)->_value;
 }

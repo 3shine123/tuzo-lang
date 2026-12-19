@@ -1513,6 +1513,7 @@ mod tests {
             line: 1,
             col: 1,
             data: AstExprData::FuncCall {
+                value_type_receiver: None,
                 func: Some(name.to_string()),
                 name: name.to_string(),
                 callee: None,

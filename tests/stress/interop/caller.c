@@ -14,32 +14,32 @@ int main(void) {
 
     // ── 2. C → Tuzo object lifecycle ──
     // Allocate through runtime metadata, then initialize through the typed bridge.
-    Calc *calc = (Calc *)T_Calc$IM_init$A_0_bridge((Calc *)tuzo_alloc(&TUZO_CLASS_$_Calc));
+    Calc *calc = (Calc *)CL_Calc$IM_init$A_0_bridge((Calc *)tuzo_alloc(&TUZO_CLASS_$_Calc));
     if (!calc) { printf("alloc/init failed\n"); return 1; }
 
-    T_Calc$IM_add$A_1_bridge(calc, 10);
-    T_Calc$IM_add$A_1_bridge(calc, 32);
-    printf("[X2] total = %d (expect 42)\n", T_Calc$IM_total$A_0_bridge(calc));
+    CL_Calc$IM_add$A_1_bridge(calc, 10);
+    CL_Calc$IM_add$A_1_bridge(calc, 32);
+    printf("[X2] total = %d (expect 42)\n", CL_Calc$IM_total$A_0_bridge(calc));
 
     // ── 3. C → Tuzo method → ARM64 asm ──
     printf("[X3] squareOf(9) via asm = %d (expect 81)\n",
-           T_Calc$IM_squareOf$A_1_bridge(calc, 9));
+           CL_Calc$IM_squareOf$A_1_bridge(calc, 9));
 
     // ── 4. C → Tuzo method → plain C helper ──
     printf("[X4] scale 6 by 7 via C helper = %d (expect 42)\n",
-           T_Calc$IM_scale$A_2$A_by_bridge(calc, 6, 7));
+           CL_Calc$IM_scale$A_2$A_by_bridge(calc, 6, 7));
 
     // ── 5. C → Tuzo method that uses a block internally ──
-    int r = T_Calc$IM_mix$A_2$A_with_bridge(calc, 5, 8);
+    int r = CL_Calc$IM_mix$A_2$A_with_bridge(calc, 5, 8);
     printf("[X5] mix(5,with:8) = %d (expect 41), total now %d (expect 83)\n",
-           r, T_Calc$IM_total$A_0_bridge(calc));
+           r, CL_Calc$IM_total$A_0_bridge(calc));
 
-    if (T_Calc$CM_sum$A_2$A_with_bridge(19, 23) != 42) return 2;
-    if (T_Calc$IM_total$A_0_bridge(NULL) != 0) return 3;
-    T_Calc$IM_add$A_1_bridge(NULL, 7);
-    if (r != 41 || T_Calc$IM_total$A_0_bridge(calc) != 83) return 4;
+    if (CL_Calc$CM_sum$A_2$A_with_bridge(19, 23) != 42) return 2;
+    if (CL_Calc$IM_total$A_0_bridge(NULL) != 0) return 3;
+    CL_Calc$IM_add$A_1_bridge(NULL, 7);
+    if (r != 41 || CL_Calc$IM_total$A_0_bridge(calc) != 83) return 4;
     Calc *derived = (Calc *)tuzo_alloc(&TUZO_CLASS_$_DerivedCalc);
-    if (T_Calc$IM_total$A_0_bridge(derived) != 123) return 5;
+    if (CL_Calc$IM_total$A_0_bridge(derived) != 123) return 5;
     tuzo_release((NPObject *)derived);
     tuzo_release((NPObject *)calc);
     printf("=== interop done ===\n");

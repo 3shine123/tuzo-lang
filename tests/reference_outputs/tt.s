@@ -1,9 +1,9 @@
 	.build_version macos, 27, 2
 	.section	__TEXT,__text,regular,pure_instructions
-	.globl	_T_NPDataNode$IM_initWithKey$A_2$A_value ; -- Begin function T_NPDataNode$IM_initWithKey$A_2$A_value
-	.weak_definition	_T_NPDataNode$IM_initWithKey$A_2$A_value
+	.globl	_CL_NPDataNode$IM_initWithKey$A_2$A_value ; -- Begin function CL_NPDataNode$IM_initWithKey$A_2$A_value
+	.weak_definition	_CL_NPDataNode$IM_initWithKey$A_2$A_value
 	.p2align	2
-_T_NPDataNode$IM_initWithKey$A_2$A_value: ; @"T_NPDataNode$IM_initWithKey$A_2$A_value"
+_CL_NPDataNode$IM_initWithKey$A_2$A_value: ; @"CL_NPDataNode$IM_initWithKey$A_2$A_value"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #80
@@ -28,7 +28,7 @@ _T_NPDataNode$IM_initWithKey$A_2$A_value: ; @"T_NPDataNode$IM_initWithKey$A_2$A_
 	str	w8, [sp, #32]
 	ldr	x1, [sp, #24]
 	ldr	x2, [sp, #32]
-	bl	_T_NPObject$IM_init$A_0
+	bl	_CL_NPObject$IM_init$A_0
 	str	x0, [sp, #56]
 	ldr	x8, [sp, #56]
 	subs	x8, x8, #0
@@ -58,10 +58,10 @@ LBB0_3:                                 ; %bb3
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataNode$IM_dealloc$A_0    ; -- Begin function T_NPDataNode$IM_dealloc$A_0
-	.weak_definition	_T_NPDataNode$IM_dealloc$A_0
+	.globl	_CL_NPDataNode$IM_dealloc$A_0    ; -- Begin function CL_NPDataNode$IM_dealloc$A_0
+	.weak_definition	_CL_NPDataNode$IM_dealloc$A_0
 	.p2align	2
-_T_NPDataNode$IM_dealloc$A_0:           ; @"T_NPDataNode$IM_dealloc$A_0"
+_CL_NPDataNode$IM_dealloc$A_0:           ; @"CL_NPDataNode$IM_dealloc$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #80
@@ -124,16 +124,16 @@ LBB1_6:                                 ; %bb6
 	str	w8, [sp, #16]
 	ldr	x1, [sp, #8]
 	ldr	x2, [sp, #16]
-	bl	_T_NPObject$IM_dealloc$A_0
+	bl	_CL_NPObject$IM_dealloc$A_0
 	ldp	x29, x30, [sp, #64]             ; 16-byte Folded Reload
 	add	sp, sp, #80
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataNode$IM_key$A_0        ; -- Begin function T_NPDataNode$IM_key$A_0
-	.weak_definition	_T_NPDataNode$IM_key$A_0
+	.globl	_CL_NPDataNode$IM_key$A_0        ; -- Begin function CL_NPDataNode$IM_key$A_0
+	.weak_definition	_CL_NPDataNode$IM_key$A_0
 	.p2align	2
-_T_NPDataNode$IM_key$A_0:               ; @"T_NPDataNode$IM_key$A_0"
+_CL_NPDataNode$IM_key$A_0:               ; @"CL_NPDataNode$IM_key$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -147,10 +147,10 @@ _T_NPDataNode$IM_key$A_0:               ; @"T_NPDataNode$IM_key$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataNode$IM_setKey$A_1     ; -- Begin function T_NPDataNode$IM_setKey$A_1
-	.weak_definition	_T_NPDataNode$IM_setKey$A_1
+	.globl	_CL_NPDataNode$IM_setKey$A_1     ; -- Begin function CL_NPDataNode$IM_setKey$A_1
+	.weak_definition	_CL_NPDataNode$IM_setKey$A_1
 	.p2align	2
-_T_NPDataNode$IM_setKey$A_1:            ; @"T_NPDataNode$IM_setKey$A_1"
+_CL_NPDataNode$IM_setKey$A_1:            ; @"CL_NPDataNode$IM_setKey$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -164,10 +164,10 @@ _T_NPDataNode$IM_setKey$A_1:            ; @"T_NPDataNode$IM_setKey$A_1"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataNode$IM_value$A_0      ; -- Begin function T_NPDataNode$IM_value$A_0
-	.weak_definition	_T_NPDataNode$IM_value$A_0
+	.globl	_CL_NPDataNode$IM_value$A_0      ; -- Begin function CL_NPDataNode$IM_value$A_0
+	.weak_definition	_CL_NPDataNode$IM_value$A_0
 	.p2align	2
-_T_NPDataNode$IM_value$A_0:             ; @"T_NPDataNode$IM_value$A_0"
+_CL_NPDataNode$IM_value$A_0:             ; @"CL_NPDataNode$IM_value$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -181,10 +181,10 @@ _T_NPDataNode$IM_value$A_0:             ; @"T_NPDataNode$IM_value$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataNode$IM_setValue$A_1   ; -- Begin function T_NPDataNode$IM_setValue$A_1
-	.weak_definition	_T_NPDataNode$IM_setValue$A_1
+	.globl	_CL_NPDataNode$IM_setValue$A_1   ; -- Begin function CL_NPDataNode$IM_setValue$A_1
+	.weak_definition	_CL_NPDataNode$IM_setValue$A_1
 	.p2align	2
-_T_NPDataNode$IM_setValue$A_1:          ; @"T_NPDataNode$IM_setValue$A_1"
+_CL_NPDataNode$IM_setValue$A_1:          ; @"CL_NPDataNode$IM_setValue$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -198,10 +198,10 @@ _T_NPDataNode$IM_setValue$A_1:          ; @"T_NPDataNode$IM_setValue$A_1"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataNode$IM_nextNode$A_0   ; -- Begin function T_NPDataNode$IM_nextNode$A_0
-	.weak_definition	_T_NPDataNode$IM_nextNode$A_0
+	.globl	_CL_NPDataNode$IM_nextNode$A_0   ; -- Begin function CL_NPDataNode$IM_nextNode$A_0
+	.weak_definition	_CL_NPDataNode$IM_nextNode$A_0
 	.p2align	2
-_T_NPDataNode$IM_nextNode$A_0:          ; @"T_NPDataNode$IM_nextNode$A_0"
+_CL_NPDataNode$IM_nextNode$A_0:          ; @"CL_NPDataNode$IM_nextNode$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -215,10 +215,10 @@ _T_NPDataNode$IM_nextNode$A_0:          ; @"T_NPDataNode$IM_nextNode$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataNode$IM_setNextNode$A_1 ; -- Begin function T_NPDataNode$IM_setNextNode$A_1
-	.weak_definition	_T_NPDataNode$IM_setNextNode$A_1
+	.globl	_CL_NPDataNode$IM_setNextNode$A_1 ; -- Begin function CL_NPDataNode$IM_setNextNode$A_1
+	.weak_definition	_CL_NPDataNode$IM_setNextNode$A_1
 	.p2align	2
-_T_NPDataNode$IM_setNextNode$A_1:       ; @"T_NPDataNode$IM_setNextNode$A_1"
+_CL_NPDataNode$IM_setNextNode$A_1:       ; @"CL_NPDataNode$IM_setNextNode$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -232,10 +232,10 @@ _T_NPDataNode$IM_setNextNode$A_1:       ; @"T_NPDataNode$IM_setNextNode$A_1"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_initWithCapacity$A_1 ; -- Begin function T_NPDataContainer$IM_initWithCapacity$A_1
-	.weak_definition	_T_NPDataContainer$IM_initWithCapacity$A_1
+	.globl	_CL_NPDataContainer$IM_initWithCapacity$A_1 ; -- Begin function CL_NPDataContainer$IM_initWithCapacity$A_1
+	.weak_definition	_CL_NPDataContainer$IM_initWithCapacity$A_1
 	.p2align	2
-_T_NPDataContainer$IM_initWithCapacity$A_1: ; @"T_NPDataContainer$IM_initWithCapacity$A_1"
+_CL_NPDataContainer$IM_initWithCapacity$A_1: ; @"CL_NPDataContainer$IM_initWithCapacity$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #64
@@ -259,7 +259,7 @@ _T_NPDataContainer$IM_initWithCapacity$A_1: ; @"T_NPDataContainer$IM_initWithCap
 	str	w8, [sp, #16]
 	ldr	x1, [sp, #8]
 	ldr	x2, [sp, #16]
-	bl	_T_NPObject$IM_init$A_0
+	bl	_CL_NPObject$IM_init$A_0
 	str	x0, [sp, #40]
 	ldr	x8, [sp, #40]
 	subs	x8, x8, #0
@@ -291,10 +291,10 @@ LBB8_3:                                 ; %bb3
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_setObject$A_2$A_forKey ; -- Begin function T_NPDataContainer$IM_setObject$A_2$A_forKey
-	.weak_definition	_T_NPDataContainer$IM_setObject$A_2$A_forKey
+	.globl	_CL_NPDataContainer$IM_setObject$A_2$A_forKey ; -- Begin function CL_NPDataContainer$IM_setObject$A_2$A_forKey
+	.weak_definition	_CL_NPDataContainer$IM_setObject$A_2$A_forKey
 	.p2align	2
-_T_NPDataContainer$IM_setObject$A_2$A_forKey: ; @"T_NPDataContainer$IM_setObject$A_2$A_forKey"
+_CL_NPDataContainer$IM_setObject$A_2$A_forKey: ; @"CL_NPDataContainer$IM_setObject$A_2$A_forKey"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #208
@@ -383,7 +383,7 @@ LBB9_9:                                 ; %bb9
 	ldr	x2, [sp, #128]
 	adrp	x0, _TUZO_CLASS_$_NPDataNode@PAGE
 	add	x0, x0, _TUZO_CLASS_$_NPDataNode@PAGEOFF
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	ldr	x1, [sp, #24]                   ; 8-byte Reload
 	str	x0, [sp, #32]                   ; 8-byte Spill
 	str	x1, [sp, #40]                   ; 8-byte Spill
@@ -514,10 +514,10 @@ LBB9_24:                                ; %bb24
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_objectForKey$A_1 ; -- Begin function T_NPDataContainer$IM_objectForKey$A_1
-	.weak_definition	_T_NPDataContainer$IM_objectForKey$A_1
+	.globl	_CL_NPDataContainer$IM_objectForKey$A_1 ; -- Begin function CL_NPDataContainer$IM_objectForKey$A_1
+	.weak_definition	_CL_NPDataContainer$IM_objectForKey$A_1
 	.p2align	2
-_T_NPDataContainer$IM_objectForKey$A_1: ; @"T_NPDataContainer$IM_objectForKey$A_1"
+_CL_NPDataContainer$IM_objectForKey$A_1: ; @"CL_NPDataContainer$IM_objectForKey$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #176
@@ -666,10 +666,10 @@ LBB10_15:                               ; %bb16
 	b	LBB10_1
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_performSelectorTest$A_1 ; -- Begin function T_NPDataContainer$IM_performSelectorTest$A_1
-	.weak_definition	_T_NPDataContainer$IM_performSelectorTest$A_1
+	.globl	_CL_NPDataContainer$IM_performSelectorTest$A_1 ; -- Begin function CL_NPDataContainer$IM_performSelectorTest$A_1
+	.weak_definition	_CL_NPDataContainer$IM_performSelectorTest$A_1
 	.p2align	2
-_T_NPDataContainer$IM_performSelectorTest$A_1: ; @"T_NPDataContainer$IM_performSelectorTest$A_1"
+_CL_NPDataContainer$IM_performSelectorTest$A_1: ; @"CL_NPDataContainer$IM_performSelectorTest$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #48
@@ -690,10 +690,10 @@ _T_NPDataContainer$IM_performSelectorTest$A_1: ; @"T_NPDataContainer$IM_performS
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_dealloc$A_0 ; -- Begin function T_NPDataContainer$IM_dealloc$A_0
-	.weak_definition	_T_NPDataContainer$IM_dealloc$A_0
+	.globl	_CL_NPDataContainer$IM_dealloc$A_0 ; -- Begin function CL_NPDataContainer$IM_dealloc$A_0
+	.weak_definition	_CL_NPDataContainer$IM_dealloc$A_0
 	.p2align	2
-_T_NPDataContainer$IM_dealloc$A_0:      ; @"T_NPDataContainer$IM_dealloc$A_0"
+_CL_NPDataContainer$IM_dealloc$A_0:      ; @"CL_NPDataContainer$IM_dealloc$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #80
@@ -756,16 +756,16 @@ LBB12_6:                                ; %bb6
 	str	w8, [sp, #16]
 	ldr	x1, [sp, #8]
 	ldr	x2, [sp, #16]
-	bl	_T_NPObject$IM_dealloc$A_0
+	bl	_CL_NPObject$IM_dealloc$A_0
 	ldp	x29, x30, [sp, #64]             ; 16-byte Folded Reload
 	add	sp, sp, #80
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_maxCapacity$A_0 ; -- Begin function T_NPDataContainer$IM_maxCapacity$A_0
-	.weak_definition	_T_NPDataContainer$IM_maxCapacity$A_0
+	.globl	_CL_NPDataContainer$IM_maxCapacity$A_0 ; -- Begin function CL_NPDataContainer$IM_maxCapacity$A_0
+	.weak_definition	_CL_NPDataContainer$IM_maxCapacity$A_0
 	.p2align	2
-_T_NPDataContainer$IM_maxCapacity$A_0:  ; @"T_NPDataContainer$IM_maxCapacity$A_0"
+_CL_NPDataContainer$IM_maxCapacity$A_0:  ; @"CL_NPDataContainer$IM_maxCapacity$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -779,10 +779,10 @@ _T_NPDataContainer$IM_maxCapacity$A_0:  ; @"T_NPDataContainer$IM_maxCapacity$A_0
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_setMaxCapacity$A_1 ; -- Begin function T_NPDataContainer$IM_setMaxCapacity$A_1
-	.weak_definition	_T_NPDataContainer$IM_setMaxCapacity$A_1
+	.globl	_CL_NPDataContainer$IM_setMaxCapacity$A_1 ; -- Begin function CL_NPDataContainer$IM_setMaxCapacity$A_1
+	.weak_definition	_CL_NPDataContainer$IM_setMaxCapacity$A_1
 	.p2align	2
-_T_NPDataContainer$IM_setMaxCapacity$A_1: ; @"T_NPDataContainer$IM_setMaxCapacity$A_1"
+_CL_NPDataContainer$IM_setMaxCapacity$A_1: ; @"CL_NPDataContainer$IM_setMaxCapacity$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -796,10 +796,10 @@ _T_NPDataContainer$IM_setMaxCapacity$A_1: ; @"T_NPDataContainer$IM_setMaxCapacit
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_count$A_0 ; -- Begin function T_NPDataContainer$IM_count$A_0
-	.weak_definition	_T_NPDataContainer$IM_count$A_0
+	.globl	_CL_NPDataContainer$IM_count$A_0 ; -- Begin function CL_NPDataContainer$IM_count$A_0
+	.weak_definition	_CL_NPDataContainer$IM_count$A_0
 	.p2align	2
-_T_NPDataContainer$IM_count$A_0:        ; @"T_NPDataContainer$IM_count$A_0"
+_CL_NPDataContainer$IM_count$A_0:        ; @"CL_NPDataContainer$IM_count$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -813,10 +813,10 @@ _T_NPDataContainer$IM_count$A_0:        ; @"T_NPDataContainer$IM_count$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_delegate$A_0 ; -- Begin function T_NPDataContainer$IM_delegate$A_0
-	.weak_definition	_T_NPDataContainer$IM_delegate$A_0
+	.globl	_CL_NPDataContainer$IM_delegate$A_0 ; -- Begin function CL_NPDataContainer$IM_delegate$A_0
+	.weak_definition	_CL_NPDataContainer$IM_delegate$A_0
 	.p2align	2
-_T_NPDataContainer$IM_delegate$A_0:     ; @"T_NPDataContainer$IM_delegate$A_0"
+_CL_NPDataContainer$IM_delegate$A_0:     ; @"CL_NPDataContainer$IM_delegate$A_0"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -830,10 +830,10 @@ _T_NPDataContainer$IM_delegate$A_0:     ; @"T_NPDataContainer$IM_delegate$A_0"
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPDataContainer$IM_setDelegate$A_1 ; -- Begin function T_NPDataContainer$IM_setDelegate$A_1
-	.weak_definition	_T_NPDataContainer$IM_setDelegate$A_1
+	.globl	_CL_NPDataContainer$IM_setDelegate$A_1 ; -- Begin function CL_NPDataContainer$IM_setDelegate$A_1
+	.weak_definition	_CL_NPDataContainer$IM_setDelegate$A_1
 	.p2align	2
-_T_NPDataContainer$IM_setDelegate$A_1:  ; @"T_NPDataContainer$IM_setDelegate$A_1"
+_CL_NPDataContainer$IM_setDelegate$A_1:  ; @"CL_NPDataContainer$IM_setDelegate$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #32
@@ -847,10 +847,10 @@ _T_NPDataContainer$IM_setDelegate$A_1:  ; @"T_NPDataContainer$IM_setDelegate$A_1
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPCollectionInspector$IM_initWithName$A_1 ; -- Begin function T_NPCollectionInspector$IM_initWithName$A_1
-	.weak_definition	_T_NPCollectionInspector$IM_initWithName$A_1
+	.globl	_CL_NPCollectionInspector$IM_initWithName$A_1 ; -- Begin function CL_NPCollectionInspector$IM_initWithName$A_1
+	.weak_definition	_CL_NPCollectionInspector$IM_initWithName$A_1
 	.p2align	2
-_T_NPCollectionInspector$IM_initWithName$A_1: ; @"T_NPCollectionInspector$IM_initWithName$A_1"
+_CL_NPCollectionInspector$IM_initWithName$A_1: ; @"CL_NPCollectionInspector$IM_initWithName$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #64
@@ -874,7 +874,7 @@ _T_NPCollectionInspector$IM_initWithName$A_1: ; @"T_NPCollectionInspector$IM_ini
 	str	w8, [sp, #16]
 	ldr	x1, [sp, #8]
 	ldr	x2, [sp, #16]
-	bl	_T_NPObject$IM_init$A_0
+	bl	_CL_NPObject$IM_init$A_0
 	str	x0, [sp, #40]
 	ldr	x8, [sp, #40]
 	subs	x8, x8, #0
@@ -898,10 +898,10 @@ LBB18_3:                                ; %bb3
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1 ; -- Begin function T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1
-	.weak_definition	_T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1
+	.globl	_CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1 ; -- Begin function CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1
+	.weak_definition	_CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1
 	.p2align	2
-_T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1: ; @"T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1"
+_CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1: ; @"CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #160
@@ -995,10 +995,10 @@ LBB19_6:                                ; %bb6
 	ret
 	.cfi_endproc
                                         ; -- End function
-	.globl	_T_NPCollectionInspector$IM_collection$A_2$A_didAddItem ; -- Begin function T_NPCollectionInspector$IM_collection$A_2$A_didAddItem
-	.weak_definition	_T_NPCollectionInspector$IM_collection$A_2$A_didAddItem
+	.globl	_CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem ; -- Begin function CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem
+	.weak_definition	_CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem
 	.p2align	2
-_T_NPCollectionInspector$IM_collection$A_2$A_didAddItem: ; @"T_NPCollectionInspector$IM_collection$A_2$A_didAddItem"
+_CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem: ; @"CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem"
 	.cfi_startproc
 ; %bb.0:                                ; %bb0
 	sub	sp, sp, #64
@@ -1053,7 +1053,7 @@ _main:                                  ; @main
 	ldr	x2, [sp, #512]
 	adrp	x0, _TUZO_CLASS_$_NPCollectionInspector@PAGE
 	add	x0, x0, _TUZO_CLASS_$_NPCollectionInspector@PAGEOFF
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	str	x0, [sp, #192]                  ; 8-byte Spill
 	cbz	x0, LBB21_2
 	b	LBB21_1
@@ -1100,7 +1100,7 @@ LBB21_3:                                ; %bb3
 	ldr	x2, [sp, #480]
 	adrp	x0, _TUZO_CLASS_$_NPDataContainer@PAGE
 	add	x0, x0, _TUZO_CLASS_$_NPDataContainer@PAGEOFF
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	ldr	x1, [sp, #160]                  ; 8-byte Reload
 	str	x0, [sp, #168]                  ; 8-byte Spill
 	str	x1, [sp, #176]                  ; 8-byte Spill
@@ -1174,7 +1174,7 @@ LBB21_9:                                ; %bb9
 	ldr	x2, [sp, #432]
 	adrp	x0, _TUZO_CLASS_$_NPObject@GOTPAGE
 	ldr	x0, [x0, _TUZO_CLASS_$_NPObject@GOTPAGEOFF]
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	ldr	x1, [sp, #128]                  ; 8-byte Reload
 	str	x0, [sp, #136]                  ; 8-byte Spill
 	str	x1, [sp, #144]                  ; 8-byte Spill
@@ -1221,7 +1221,7 @@ LBB21_12:                               ; %bb12
 	ldr	x2, [sp, #400]
 	adrp	x0, _TUZO_CLASS_$_NPObject@GOTPAGE
 	ldr	x0, [x0, _TUZO_CLASS_$_NPObject@GOTPAGEOFF]
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	ldr	x1, [sp, #104]                  ; 8-byte Reload
 	str	x0, [sp, #112]                  ; 8-byte Spill
 	str	x1, [sp, #120]                  ; 8-byte Spill
@@ -1268,7 +1268,7 @@ LBB21_15:                               ; %bb15
 	ldr	x2, [sp, #368]
 	adrp	x0, _TUZO_CLASS_$_NPObject@GOTPAGE
 	ldr	x0, [x0, _TUZO_CLASS_$_NPObject@GOTPAGEOFF]
-	bl	_T_NPObject$CM_alloc$A_0
+	bl	_CL_NPObject$CM_alloc$A_0
 	ldr	x1, [sp, #80]                   ; 8-byte Reload
 	str	x0, [sp, #88]                   ; 8-byte Spill
 	str	x1, [sp, #96]                   ; 8-byte Spill
@@ -1620,7 +1620,7 @@ _TUZO_CLASS_$_NPCollectionInspector:
 	.quad	0
 	.long	0                               ; 0x0
 	.space	4
-	.quad	_T_NPObject$IM_dealloc$A_0
+	.quad	_CL_NPObject$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 
@@ -1662,7 +1662,7 @@ _TUZO_CLASS_$_NPDataContainer:
 	.quad	0
 	.long	0                               ; 0x0
 	.space	4
-	.quad	_T_NPDataContainer$IM_dealloc$A_0
+	.quad	_CL_NPDataContainer$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 
@@ -1804,7 +1804,7 @@ _TUZO_CLASS_$_NPDataNode:
 	.quad	0
 	.long	0                               ; 0x0
 	.space	4
-	.quad	_T_NPDataNode$IM_dealloc$A_0
+	.quad	_CL_NPDataNode$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 
@@ -1983,7 +1983,7 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataNode$IM_dealloc$A_0
+	.quad	_CL_NPDataNode$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -1996,7 +1996,7 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_description$A_0
+	.quad	_CL_tuzo_root$IM_description$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2040,7 +2040,7 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_init$A_0
+	.quad	_CL_NPObject$IM_init$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2080,11 +2080,11 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isEqual$A_1
+	.quad	_CL_tuzo_root$IM_isEqual$A_1
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isKindOfClass$A_1
-	.quad	_T_tuzo_root$IM_isKindOf$A_1
+	.quad	_CL_tuzo_root$IM_isKindOfClass$A_1
+	.quad	_CL_tuzo_root$IM_isKindOf$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2097,7 +2097,7 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataNode$IM_key$A_0
+	.quad	_CL_NPDataNode$IM_key$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2147,7 +2147,7 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_release$A_0
+	.quad	_CL_NPObject$IM_release$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2165,7 +2165,7 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_retain$A_0
+	.quad	_CL_NPObject$IM_retain$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2250,17 +2250,17 @@ _TUZO_VTABLE_$_NPDataNode:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataNode$IM_initWithKey$A_2$A_value
+	.quad	_CL_NPDataNode$IM_initWithKey$A_2$A_value
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataNode$IM_nextNode$A_0
+	.quad	_CL_NPDataNode$IM_nextNode$A_0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataNode$IM_setKey$A_1
+	.quad	_CL_NPDataNode$IM_setKey$A_1
 	.quad	0
-	.quad	_T_NPDataNode$IM_setNextNode$A_1
-	.quad	_T_NPDataNode$IM_setValue$A_1
-	.quad	_T_NPDataNode$IM_value$A_0
+	.quad	_CL_NPDataNode$IM_setNextNode$A_1
+	.quad	_CL_NPDataNode$IM_setValue$A_1
+	.quad	_CL_NPDataNode$IM_value$A_0
 
 	.section	__TEXT,__cstring,cstring_literals
 l_.g56:                                 ; @.g56
@@ -2323,7 +2323,7 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_count$A_0
+	.quad	_CL_NPDataContainer$IM_count$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2338,7 +2338,7 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_dealloc$A_0
+	.quad	_CL_NPDataContainer$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2351,7 +2351,7 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_description$A_0
+	.quad	_CL_tuzo_root$IM_description$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2395,14 +2395,14 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_init$A_0
+	.quad	_CL_NPObject$IM_init$A_0
 	.quad	0
 	.quad	0
 	.quad	0
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_initWithCapacity$A_1
+	.quad	_CL_NPDataContainer$IM_initWithCapacity$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2435,11 +2435,11 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isEqual$A_1
+	.quad	_CL_tuzo_root$IM_isEqual$A_1
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isKindOfClass$A_1
-	.quad	_T_tuzo_root$IM_isKindOf$A_1
+	.quad	_CL_tuzo_root$IM_isKindOfClass$A_1
+	.quad	_CL_tuzo_root$IM_isKindOf$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2482,7 +2482,7 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_objectForKey$A_1
+	.quad	_CL_NPDataContainer$IM_objectForKey$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2502,7 +2502,7 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_release$A_0
+	.quad	_CL_NPObject$IM_release$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2520,7 +2520,7 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_retain$A_0
+	.quad	_CL_NPObject$IM_retain$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2546,7 +2546,7 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_setObject$A_2$A_forKey
+	.quad	_CL_NPDataContainer$IM_setObject$A_2$A_forKey
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2604,15 +2604,15 @@ _TUZO_VTABLE_$_NPDataContainer:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_delegate$A_0
+	.quad	_CL_NPDataContainer$IM_delegate$A_0
 	.quad	0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_maxCapacity$A_0
+	.quad	_CL_NPDataContainer$IM_maxCapacity$A_0
 	.quad	0
-	.quad	_T_NPDataContainer$IM_performSelectorTest$A_1
-	.quad	_T_NPDataContainer$IM_setDelegate$A_1
+	.quad	_CL_NPDataContainer$IM_performSelectorTest$A_1
+	.quad	_CL_NPDataContainer$IM_setDelegate$A_1
 	.quad	0
-	.quad	_T_NPDataContainer$IM_setMaxCapacity$A_1
+	.quad	_CL_NPDataContainer$IM_setMaxCapacity$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2693,7 +2693,7 @@ _TUZO_VTABLE_$_NPCollectionInspector:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_dealloc$A_0
+	.quad	_CL_NPObject$IM_dealloc$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2706,7 +2706,7 @@ _TUZO_VTABLE_$_NPCollectionInspector:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_description$A_0
+	.quad	_CL_tuzo_root$IM_description$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2750,7 +2750,7 @@ _TUZO_VTABLE_$_NPCollectionInspector:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_init$A_0
+	.quad	_CL_NPObject$IM_init$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2790,11 +2790,11 @@ _TUZO_VTABLE_$_NPCollectionInspector:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isEqual$A_1
+	.quad	_CL_tuzo_root$IM_isEqual$A_1
 	.quad	0
 	.quad	0
-	.quad	_T_tuzo_root$IM_isKindOfClass$A_1
-	.quad	_T_tuzo_root$IM_isKindOf$A_1
+	.quad	_CL_tuzo_root$IM_isKindOfClass$A_1
+	.quad	_CL_tuzo_root$IM_isKindOf$A_1
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2857,7 +2857,7 @@ _TUZO_VTABLE_$_NPCollectionInspector:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_release$A_0
+	.quad	_CL_NPObject$IM_release$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2875,7 +2875,7 @@ _TUZO_VTABLE_$_NPCollectionInspector:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPObject$IM_retain$A_0
+	.quad	_CL_NPObject$IM_retain$A_0
 	.quad	0
 	.quad	0
 	.quad	0
@@ -2957,11 +2957,11 @@ _TUZO_VTABLE_$_NPCollectionInspector:
 	.quad	0
 	.quad	0
 	.quad	0
-	.quad	_T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1
-	.quad	_T_NPCollectionInspector$IM_collection$A_2$A_didAddItem
+	.quad	_CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1
+	.quad	_CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem
 	.quad	0
 	.quad	0
-	.quad	_T_NPCollectionInspector$IM_initWithName$A_1
+	.quad	_CL_NPCollectionInspector$IM_initWithName$A_1
 	.quad	0
 	.quad	0
 	.quad	0

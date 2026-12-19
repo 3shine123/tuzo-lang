@@ -14,6 +14,7 @@ pub struct Elaborator {
     local_enum_tags: Vec<std::collections::HashSet<String>>,
     active_type_aliases: std::collections::HashSet<String>,
     same_name_value_interfaces: std::collections::HashMap<String, String>,
+    value_type_self: Option<String>,
     /// The `@namespace` blocks seen while flattening, in source order (see
     /// [`AstNamespace`]). They are the one thing flattening drops: a namespace's
     /// members become top-level declarations, the block itself is recorded here
@@ -45,6 +46,7 @@ impl Elaborator {
             local_enum_tags: Vec::new(),
             active_type_aliases: std::collections::HashSet::new(),
             same_name_value_interfaces: std::collections::HashMap::new(),
+            value_type_self: None,
             namespaces: Vec::new(),
             usings: Vec::new(),
             verbose: false,
@@ -858,22 +860,46 @@ impl Elaborator {
                 } else {
                     None
                 };
-                let receiver_class_name = match &receiver.data {
-                    CstExprData::Ident(name) if is_class_method => {
-                        let resolved = receiver_class_name.as_deref().unwrap_or(name);
-                        if let Some(internal) = self.same_name_value_interfaces.get(resolved) {
-                            if self.lookup_local_type(name).is_some() {
-                                is_class_method = false;
-                                None
-                            } else {
-                                Some(internal.clone())
-                            }
+                if let CstExprData::Ident(name) = &receiver.data {
+                    if self.lookup_local_type(name).is_none() {
+                        let tag = if receiver.kind == CstExprKind::Self_ {
+                            self.value_type_self.clone()
+                        } else if is_class_method {
+                            receiver_class_name.as_ref().or(Some(name)).filter(|tag| {
+                                self.same_name_value_interfaces.contains_key(*tag)
+                            }).cloned()
                         } else {
-                            receiver_class_name
+                            None
+                        };
+                        if let Some(tag) = tag {
+                            // Clang CGExpr.cpp (EmitCallee): a named function is a direct callee.
+                            let symbol = Self::value_method_symbol(&tag, selector, true);
+                            return Some(AstExpr {
+                                kind: AstExprKind::FuncCall,
+                                expr_type: None,
+                                line,
+                                col,
+                                data: AstExprData::FuncCall {
+                                    value_type_receiver: Some((
+                                        (receiver.line, receiver.col),
+                                        (receiver.end_line, receiver.end_col),
+                                    )),
+                                    func: None,
+                                    name: symbol,
+                                    callee: None,
+                                    args: args.iter().filter_map(|a| self.convert_expr(a)).collect(),
+                                },
+                                end_line: ce.end_line,
+                                end_col: ce.end_col,
+                            });
                         }
+                    } else if receiver_class_name.as_ref().or(Some(name)).is_some_and(|tag| {
+                        self.same_name_value_interfaces.contains_key(tag)
+                    }) {
+                        is_class_method = false;
                     }
-                    _ => receiver_class_name,
-                };
+                }
+                let receiver_class_name = if is_class_method { receiver_class_name } else { None };
                 // Handle super receiver (like C's convert_expr lines 217-222)
                 if receiver.kind == CstExprKind::Super {
                     is_super = true;
@@ -1074,6 +1100,7 @@ impl Elaborator {
                             line,
                             col,
                             data: AstExprData::FuncCall {
+                                value_type_receiver: None,
                                 func: None,
                                 name,
                                 callee: Some(Box::new(ce.clone())),
@@ -1093,6 +1120,7 @@ impl Elaborator {
                             line,
                             col,
                             data: AstExprData::FuncCall {
+                                value_type_receiver: None,
                                 func: named_function,
                                 name,
                                 callee: None,
@@ -1109,6 +1137,7 @@ impl Elaborator {
                         line,
                         col,
                         data: AstExprData::FuncCall {
+                            value_type_receiver: None,
                             func: None,
                             name,
                             callee: None,
@@ -2524,7 +2553,14 @@ impl Elaborator {
                         }
                         p = param.next.as_ref().map(|n| &**n);
                     }
+                    let saved_self = self.value_type_self.take();
+                    if *is_class_method {
+                        self.value_type_self = self.current_class_sym.as_ref()
+                            .filter(|tag| self.same_name_value_interfaces.contains_key(*tag))
+                            .cloned();
+                    }
                     let ast = self.convert_stmt(b);
+                    self.value_type_self = saved_self;
                     self.pop_local_scope();
                     ast
                 });
@@ -2962,15 +2998,24 @@ impl Elaborator {
                 self.ns_prefix = old;
                 return;
             }
-            CstDeclData::Using { fqn, alias, .. } => {
+            CstDeclData::Using {
+                fqn,
+                alias,
+                target_type,
+            } => {
                 // `@using` is handled by the binder (it resolves the name and
                 // checks it for conflicts); nothing about it changes the
                 // namespace prefix or becomes an AST declaration. Record the
                 // declaration so a consumer can resolve a name the binder
                 // resolved and the AST would otherwise have no trace of.
+                let resolved_type = target_type
+                    .as_deref()
+                    .and_then(|target| self.convert_type(target))
+                    .map(Box::new);
                 self.usings.push(AstUsing {
                     fqn: fqn.clone(),
                     alias: alias.clone(),
+                    resolved_type,
                     line: cd.line,
                     col: cd.column,
                     end_line: cd.end_line,
@@ -3023,6 +3068,12 @@ impl Elaborator {
         }
     }
 
+    fn value_method_symbol(tag: &str, selector: &str, is_class_method: bool) -> String {
+        let encode = |text: &str| text.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+        let kind = if is_class_method { "type_" } else { "" };
+        format!("__tuzo_value_{kind}{}_{}", encode(tag), encode(selector))
+    }
+
     fn lower_value_methods(&mut self, decls: &mut Vec<AstDecl>) {
         let mut receivers = std::collections::HashMap::new();
         let is_struct_tag = |name: &str| {
@@ -3039,11 +3090,11 @@ impl Elaborator {
         };
         for decl in decls.iter() {
             let Some(owner) = &decl.name else { continue };
-            let Some(receiver) = decl
+            let value_receiver = decl
                 .attributes
                 .iter()
-                .find_map(|a| a.strip_prefix("__tuzo_value_receiver="))
-            else {
+                .find_map(|a| a.strip_prefix("__tuzo_value_receiver="));
+            let Some(receiver) = value_receiver else {
                 continue;
             };
             if !is_struct_tag(receiver) {
@@ -3076,6 +3127,10 @@ impl Elaborator {
             } = &mut decl.data
             {
                 let receiver = decl.name.as_ref().and_then(|name| receivers.get(name));
+                if receiver.is_some() {
+                    decl.attributes
+                        .push("__tuzo_value_no_class_metadata".into());
+                }
                 if let Some((name, internal)) = decl.name.as_ref().and_then(|name| {
                     self.same_name_value_interfaces
                         .get(name)
@@ -3124,74 +3179,76 @@ impl Elaborator {
                             method.line, method.col
                         );
                     }
-                    let Some(tag) = receiver.filter(|_| !*is_class_method) else {
+                    let Some(tag) = receiver else {
                         return true;
                     };
                     let Some(selector) = method.name.as_deref() else {
                         return false;
                     };
                     if *is_category
-                        || *async_marker
-                        || *has_variadic
-                        || throws.is_some()
-                        || method
-                            .attributes
-                            .iter()
-                            .any(|a| a != "__tuzo_receiver_const")
+                        || (!*is_class_method
+                            && (*async_marker
+                                || *has_variadic
+                                || throws.is_some()
+                                || method.attributes.iter().any(|a| a != "__tuzo_receiver_const")))
                     {
                         self.has_error = true;
-                        self.err_msg = format!(
-                            "{}:{}: unsupported modifier on value method '{selector}'",
-                            method.line, method.col
-                        );
+                        self.err_msg = format!("{}:{}: unsupported modifier on value method '{selector}'", method.line, method.col);
                         return false;
                     }
-                    let mut ty = CstType::new(TypePrim::Named);
-                    ty.name = Some(tag.clone());
-                    ty.tag = TagKind::Struct;
-                    ty.is_struct = true;
-                    ty.is_const = readonly;
-                    let mut pointer = CstType::new(TypePrim::Named);
-                    pointer.is_pointer = true;
-                    pointer.subtype = Some(Box::new(ty));
-                    let self_param = CstParam {
-                        par_type: Some(Box::new(pointer)),
-                        name: Some("self".into()),
-                        external_name: None,
-                        is_register: false,
-                        attributes: Vec::new(),
-                        std_attributes: Vec::new(),
-                        next: params.take(),
+                    let mut lowered_params = params.take();
+                    if !*is_class_method {
+                        let mut ty = CstType::new(TypePrim::Named);
+                        ty.name = Some(tag.clone());
+                        ty.tag = TagKind::Struct;
+                        ty.is_struct = true;
+                        ty.is_const = readonly;
+                        let mut pointer = CstType::new(TypePrim::Named);
+                        pointer.is_pointer = true;
+                        pointer.subtype = Some(Box::new(ty));
+                        lowered_params = Some(Box::new(CstParam {
+                            par_type: Some(Box::new(pointer)), name: Some("self".into()),
+                            external_name: None, is_register: false, attributes: Vec::new(),
+                            std_attributes: Vec::new(), next: lowered_params.take(),
+                        }));
+                    }
+                    let symbol = Self::value_method_symbol(tag, selector, *is_class_method);
+                    let link_name = ::ast::value_method_link_name_for_kind(tag, selector, *is_class_method);
+                    let mut attributes = if *is_class_method {
+                        method.attributes.clone()
+                    } else {
+                        Vec::new()
                     };
-                    let symbol = format!(
-                        "__tuzo_value_{}_{}",
-                        tag.bytes().map(|b| format!("{b:02x}")).collect::<String>(),
-                        selector
-                            .bytes()
-                            .map(|b| format!("{b:02x}"))
-                            .collect::<String>()
-                    );
-                    // Synthetic function retains the originating method's extent.
+                    attributes.push(format!("__tuzo_value_method={tag}|{selector}"));
+                    if *is_class_method {
+                        attributes.push("__tuzo_value_class_method=true".into());
+                    }
+                    attributes.push(format!("__tuzo_value_link_name={link_name}"));
+                    // The lowered function retains the original method's extent.
                     functions.push(AstDecl {
                         kind: AstDeclKind::Function,
                         name: Some(symbol),
                         data: AstDeclData::Function {
                             func_sym: None,
                             return_type: return_type.take(),
-                            params: Some(Box::new(self_param)),
+                            params: lowered_params,
                             param_array_bounds: Vec::new(),
                             body: body.take(),
-                            has_variadic: false,
+                            has_variadic: *has_variadic,
                             is_static: false,
                             is_inline: false,
                             is_extern: false,
                             name_line: method.line,
                             name_col: method.col,
-                            throws: None,
-                            async_marker: false,
+                            throws: throws.take(),
+                            async_marker: *async_marker,
                         },
-                        attributes: vec![format!("__tuzo_value_method={tag}|{selector}")],
-                        std_attributes: Vec::new(),
+                        attributes,
+                        std_attributes: if *is_class_method {
+                            method.std_attributes.clone()
+                        } else {
+                            Vec::new()
+                        },
                         ..method.clone()
                     });
                     false

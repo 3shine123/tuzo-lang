@@ -7,6 +7,54 @@ pub mod ast;
 
 pub use ast::*;
 
+pub fn value_method_link_name(tag: &str, selector: &str) -> String {
+    value_method_link_name_for_kind(tag, selector, false)
+}
+
+pub fn value_method_link_name_for_kind(tag: &str, selector: &str, is_class_method: bool) -> String {
+    let (namespace, leaf) = match tag.rsplit_once("::") {
+        Some((namespace, leaf)) => (namespace, leaf),
+        None => ("", tag),
+    };
+    let mut symbol = String::new();
+    if !namespace.is_empty() {
+        for component in namespace.split("::") {
+            symbol.push_str("N_");
+            symbol.push_str(component);
+            symbol.push('$');
+        }
+    }
+    let mut parts = selector.split(':');
+    let first = parts.next().unwrap_or("");
+    let arity = selector.bytes().filter(|&byte| byte == b':').count();
+    let kind = if is_class_method { "CM" } else { "IM" };
+    symbol.push_str(&format!("ST_{leaf}${kind}_{first}$A_{arity}"));
+    if arity > 0 {
+        for label in parts.take(arity - 1) {
+            symbol.push_str("$A_");
+            symbol.push_str(label);
+        }
+    }
+    symbol
+}
+
+#[cfg(test)]
+mod tests {
+    use super::value_method_link_name;
+
+    #[test]
+    fn value_method_link_names_use_struct_owner_segments() {
+        assert_eq!(
+            value_method_link_name("Point", "length"),
+            "ST_Point$IM_length$A_0"
+        );
+        assert_eq!(
+            value_method_link_name("Geo::Point", "moveTo:with:"),
+            "N_Geo$ST_Point$IM_moveTo$A_2$A_with"
+        );
+    }
+}
+
 pub fn free_function_link_name(name: &str, c_linkage: bool) -> String {
     match name.rsplit_once("::") {
         Some((_, leaf)) if c_linkage => leaf.to_owned(),

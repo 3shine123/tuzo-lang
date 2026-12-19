@@ -356,6 +356,7 @@ pub(crate) struct ValueReceiver {
 struct ValueMethod {
     tag: String,
     selector: String,
+    is_type_method: bool,
     readonly: bool,
     signature: Signature,
 }
@@ -602,19 +603,25 @@ impl SymbolIndex {
             else {
                 continue;
             };
-            let Some(receiver) = params.as_deref() else {
-                continue;
+            let is_type_method = decl.attributes.iter().any(|a| a == "__tuzo_value_class_method=true");
+            let (readonly, explicit_params) = if is_type_method {
+                (false, params.as_deref())
+            } else {
+                let Some(receiver) = params.as_deref() else {
+                    continue;
+                };
+                let readonly = receiver
+                    .par_type
+                    .as_deref()
+                    .and_then(|ty| ty.subtype.as_deref())
+                    .is_some_and(|ty| ty.is_const);
+                (readonly, receiver.next.as_deref())
             };
-            let readonly = receiver
-                .par_type
-                .as_deref()
-                .and_then(|ty| ty.subtype.as_deref())
-                .is_some_and(|ty| ty.is_const);
             let mut signature = method_signature(
-                false,
+                is_type_method,
                 selector,
                 return_type.as_deref(),
-                receiver.next.as_deref(),
+                explicit_params,
                 false,
                 &index.reference_classes,
             );
@@ -627,6 +634,7 @@ impl SymbolIndex {
                 .or_insert(ValueMethod {
                     tag: tag.to_string(),
                     selector: selector.to_string(),
+                    is_type_method,
                     readonly,
                     signature,
                 });
@@ -2776,6 +2784,7 @@ impl SymbolIndex {
                     tag: method.tag.clone(),
                     readonly: site.receiver_readonly,
                 }),
+                is_class_receiver: method.is_type_method,
                 ..ReceiverInfo::default()
             });
         }
@@ -2954,6 +2963,13 @@ impl SymbolIndex {
                 type_args: local.type_args.clone(),
             });
         }
+        if self.value_methods.values().any(|method| method.is_type_method && method.tag == name) {
+            return Some(ReceiverInfo {
+                value_receiver: Some(ValueReceiver { tag: name.to_owned(), readonly: false }),
+                is_class_receiver: true,
+                ..ReceiverInfo::default()
+            });
+        }
         self.classes.contains_key(name).then(|| ReceiverInfo {
             value_receiver: None,
             class: Some(name.to_string()),
@@ -2964,12 +2980,14 @@ impl SymbolIndex {
     }
 
     pub fn receiver_completion(&self, receiver: &ReceiverInfo, prefix: &str) -> Vec<Completion> {
+        let is_type_receiver = receiver.is_class_receiver;
         if let Some(receiver) = &receiver.value_receiver {
             let mut methods: Vec<_> = self
                 .value_methods
                 .values()
                 .filter(|method| {
                     method.tag == receiver.tag
+                        && method.is_type_method == is_type_receiver
                         && (!receiver.readonly || method.readonly)
                         && method.selector.starts_with(prefix)
                 })
@@ -3242,7 +3260,13 @@ impl SymbolIndex {
             kind,
             detail,
             container: value_method
-                .map(|method| format!("struct {}", method.tag))
+                .map(|method| {
+                    if method.is_type_method {
+                        method.tag.clone()
+                    } else {
+                        format!("struct {}", method.tag)
+                    }
+                })
                 .or_else(|| container.map(str::to_string)),
             path,
             range,
@@ -4773,8 +4797,32 @@ impl BodyWalk<'_> {
                 }
             }
             AstExprData::FuncCall {
+                value_type_receiver,
                 name, callee, args, ..
             } => {
+                if let Some((start, end)) = value_type_receiver {
+                    if let Some(method) = self.value_methods.get(name) {
+                        if let Some(send) = self.expr_range(expr) {
+                            let receiver = self.range(start.0, start.1, end.0, end.1);
+                            if let Some(receiver) = receiver {
+                                self.sites.push(SendSite {
+                                    value_method: Some(name.clone()),
+                                    receiver_readonly: false,
+                                    send,
+                                    receiver,
+                                    receiver_name: None,
+                                    receiver_type: Some(method.tag.clone()),
+                                    receiver_protocols: Vec::new(),
+                                    receiver_type_args: Vec::new(),
+                                    selector: method.selector.clone(),
+                                    args: args.iter().filter_map(|arg| self.expr_range(arg)).collect(),
+                                });
+                                for arg in args { self.expr(arg); }
+                                return;
+                            }
+                        }
+                    }
+                }
                 if let (Some(method), Some((receiver_arg, arguments))) =
                     (self.value_methods.get(name), args.split_first())
                 {

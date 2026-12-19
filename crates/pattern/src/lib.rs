@@ -440,6 +440,7 @@ fn arm_test(arm: &AstArm, subj: &str) -> AstExpr {
                 line,
                 col,
                 data: AstExprData::FuncCall {
+                    value_type_receiver: None,
                     func: None,
                     name: "tuzo_isKindOfClass".to_string(),
                     callee: None,

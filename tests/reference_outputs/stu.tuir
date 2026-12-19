@@ -114,29 +114,29 @@ extern @g45 %t20 "TUZO_CLASS_$_NPObject" origin "tests/stu.tuzo":9:1
 global @g46 external %t24 "TUZO_VTABLE_$_NPDataCollector" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f11, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f21, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f19, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f22, zero, zero, address @f23, address @f24, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f25, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f26, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f5, address @f6, address @f7, address @f8, address @f9, address @f10 } origin "tests/stu.tuzo":49:1
 data @g47 bytes [78, 80, 68, 97, 116, 97, 67, 111, 108, 108, 101, 99, 116, 111, 114, 0] origin "tests/stu.tuzo":49:1
 
-declare @f0 "T_NPStudent$IM_initWithName$A_3$A_studentId$A_score" (%t27, %t22, %t21, %t8, %t8) -> %t29
+declare @f0 "CL_NPStudent$IM_initWithName$A_3$A_studentId$A_score" (%t27, %t22, %t21, %t8, %t8) -> %t29
 
-declare @f1 "T_NPStudent$IM_getName$A_0" (%t27, %t22) -> %t21
+declare @f1 "CL_NPStudent$IM_getName$A_0" (%t27, %t22) -> %t21
 
-declare @f2 "T_NPStudent$IM_getStudentId$A_0" (%t27, %t22) -> %t8
+declare @f2 "CL_NPStudent$IM_getStudentId$A_0" (%t27, %t22) -> %t8
 
-declare @f3 "T_NPStudent$IM_getScore$A_0" (%t27, %t22) -> %t8
+declare @f3 "CL_NPStudent$IM_getScore$A_0" (%t27, %t22) -> %t8
 
-declare @f4 "T_NPStudent$IM_displayInfo$A_0" (%t27, %t22) -> %t0
+declare @f4 "CL_NPStudent$IM_displayInfo$A_0" (%t27, %t22) -> %t0
 
-declare @f5 "T_NPDataCollector$IM_initWithClassName$A_1" (%t32, %t22, %t21) -> %t29
+declare @f5 "CL_NPDataCollector$IM_initWithClassName$A_1" (%t32, %t22, %t21) -> %t29
 
-declare @f6 "T_NPDataCollector$IM_addStudent$A_1" (%t32, %t22, %t27) -> %t2
+declare @f6 "CL_NPDataCollector$IM_addStudent$A_1" (%t32, %t22, %t27) -> %t2
 
-declare @f7 "T_NPDataCollector$IM_printAllRecords$A_0" (%t32, %t22) -> %t0
+declare @f7 "CL_NPDataCollector$IM_printAllRecords$A_0" (%t32, %t22) -> %t0
 
-declare @f8 "T_NPDataCollector$IM_calculateAverageScore$A_0" (%t32, %t22) -> %t15
+declare @f8 "CL_NPDataCollector$IM_calculateAverageScore$A_0" (%t32, %t22) -> %t15
 
-declare @f9 "T_NPDataCollector$IM_findHighestScorer$A_0" (%t32, %t22) -> %t27
+declare @f9 "CL_NPDataCollector$IM_findHighestScorer$A_0" (%t32, %t22) -> %t27
 
-declare @f10 "T_NPDataCollector$IM_clearAllRecords$A_0" (%t32, %t22) -> %t0
+declare @f10 "CL_NPDataCollector$IM_clearAllRecords$A_0" (%t32, %t22) -> %t0
 
-declare @f11 "T_NPDataCollector$IM_dealloc$A_0" (%t32, %t22) -> %t0
+declare @f11 "CL_NPDataCollector$IM_dealloc$A_0" (%t32, %t22) -> %t0
 
 declare @f12 "main" (%t8, %t33) -> %t8
 
@@ -150,25 +150,25 @@ declare @f16 "tuzo_autoreleasepool_pop" (%t37) -> %t0 external "c" "tuzo_autorel
 
 declare @f17 "printf" (%t21, ...) -> %t8 external "c" "printf" "c"
 
-declare @f18 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t29 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+declare @f18 "CL_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t29 external "method" "CL_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
 
-declare @f19 "T_NPObject$IM_init$A_0" (%t29, %t22) -> %t29 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+declare @f19 "CL_NPObject$IM_init$A_0" (%t29, %t22) -> %t29 external "method" "CL_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
 
-declare @f20 "T_NPObject$IM_dealloc$A_0" (%t29, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+declare @f20 "CL_NPObject$IM_dealloc$A_0" (%t29, %t22) -> %t0 external "method" "CL_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
 
-declare @f21 "T_tuzo_root$IM_description$A_0" (%t61, %t22) -> %t29 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+declare @f21 "CL_tuzo_root$IM_description$A_0" (%t61, %t22) -> %t29 external "method" "CL_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
 
-declare @f22 "T_tuzo_root$IM_isEqual$A_1" (%t61, %t22, %t29) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+declare @f22 "CL_tuzo_root$IM_isEqual$A_1" (%t61, %t22, %t29) -> %t2 external "method" "CL_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
 
-declare @f23 "T_tuzo_root$IM_isKindOfClass$A_1" (%t61, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+declare @f23 "CL_tuzo_root$IM_isKindOfClass$A_1" (%t61, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
 
-declare @f24 "T_tuzo_root$IM_isKindOf$A_1" (%t61, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+declare @f24 "CL_tuzo_root$IM_isKindOf$A_1" (%t61, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
 
-declare @f25 "T_NPObject$IM_release$A_0" (%t29, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+declare @f25 "CL_NPObject$IM_release$A_0" (%t29, %t22) -> %t0 external "method" "CL_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
 
-declare @f26 "T_NPObject$IM_retain$A_0" (%t29, %t22) -> %t29 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+declare @f26 "CL_NPObject$IM_retain$A_0" (%t29, %t22) -> %t29 external "method" "CL_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
 
-function @f0 "T_NPStudent$IM_initWithName$A_3$A_studentId$A_score" weak (%v0: %t27, %v1: %t22, %v2: %t21, %v3: %t8, %v4: %t8) -> %t29 origin "tests/stu.tuzo":23:1 {
+function @f0 "CL_NPStudent$IM_initWithName$A_3$A_studentId$A_score" weak (%v0: %t27, %v1: %t22, %v2: %t21, %v3: %t8, %v4: %t8) -> %t29 origin "tests/stu.tuzo":23:1 {
   block ^b0 origin "tests/stu.tuzo":24:1 {
     %v5 = alloca %t27 origin "tests/stu.tuzo":23:1
     store %v5, %v0 origin "tests/stu.tuzo":23:1
@@ -207,7 +207,7 @@ function @f0 "T_NPStudent$IM_initWithName$A_3$A_studentId$A_score" weak (%v0: %t
   }
 }
 
-function @f1 "T_NPStudent$IM_getName$A_0" weak (%v24: %t27, %v25: %t22) -> %t21 origin "tests/stu.tuzo":35:1 {
+function @f1 "CL_NPStudent$IM_getName$A_0" weak (%v24: %t27, %v25: %t22) -> %t21 origin "tests/stu.tuzo":35:1 {
   block ^b0 origin "tests/stu.tuzo":35:24 {
     %v26 = alloca %t27 origin "tests/stu.tuzo":35:1
     store %v26, %v24 origin "tests/stu.tuzo":35:1
@@ -218,7 +218,7 @@ function @f1 "T_NPStudent$IM_getName$A_0" weak (%v24: %t27, %v25: %t22) -> %t21 
   }
 }
 
-function @f2 "T_NPStudent$IM_getStudentId$A_0" weak (%v30: %t27, %v31: %t22) -> %t8 origin "tests/stu.tuzo":36:1 {
+function @f2 "CL_NPStudent$IM_getStudentId$A_0" weak (%v30: %t27, %v31: %t22) -> %t8 origin "tests/stu.tuzo":36:1 {
   block ^b0 origin "tests/stu.tuzo":36:21 {
     %v32 = alloca %t27 origin "tests/stu.tuzo":36:1
     store %v32, %v30 origin "tests/stu.tuzo":36:1
@@ -229,7 +229,7 @@ function @f2 "T_NPStudent$IM_getStudentId$A_0" weak (%v30: %t27, %v31: %t22) -> 
   }
 }
 
-function @f3 "T_NPStudent$IM_getScore$A_0" weak (%v36: %t27, %v37: %t22) -> %t8 origin "tests/stu.tuzo":37:1 {
+function @f3 "CL_NPStudent$IM_getScore$A_0" weak (%v36: %t27, %v37: %t22) -> %t8 origin "tests/stu.tuzo":37:1 {
   block ^b0 origin "tests/stu.tuzo":37:17 {
     %v38 = alloca %t27 origin "tests/stu.tuzo":37:1
     store %v38, %v36 origin "tests/stu.tuzo":37:1
@@ -240,7 +240,7 @@ function @f3 "T_NPStudent$IM_getScore$A_0" weak (%v36: %t27, %v37: %t22) -> %t8 
   }
 }
 
-function @f4 "T_NPStudent$IM_displayInfo$A_0" weak (%v42: %t27, %v43: %t22) -> %t0 origin "tests/stu.tuzo":39:1 {
+function @f4 "CL_NPStudent$IM_displayInfo$A_0" weak (%v42: %t27, %v43: %t22) -> %t0 origin "tests/stu.tuzo":39:1 {
   block ^b0 origin "tests/stu.tuzo":40:1 {
     %v44 = alloca %t27 origin "tests/stu.tuzo":39:1
     store %v44, %v42 origin "tests/stu.tuzo":39:1
@@ -259,7 +259,7 @@ function @f4 "T_NPStudent$IM_displayInfo$A_0" weak (%v42: %t27, %v43: %t22) -> %
   }
 }
 
-function @f5 "T_NPDataCollector$IM_initWithClassName$A_1" weak (%v56: %t32, %v57: %t22, %v58: %t21) -> %t29 origin "tests/stu.tuzo":64:1 {
+function @f5 "CL_NPDataCollector$IM_initWithClassName$A_1" weak (%v56: %t32, %v57: %t22, %v58: %t21) -> %t29 origin "tests/stu.tuzo":64:1 {
   block ^b0 origin "tests/stu.tuzo":65:1 {
     %v59 = alloca %t32 origin "tests/stu.tuzo":64:1
     %v60 = alloca %t8 origin "tests/stu.tuzo":70:14
@@ -326,7 +326,7 @@ function @f5 "T_NPDataCollector$IM_initWithClassName$A_1" weak (%v56: %t32, %v57
   }
 }
 
-function @f6 "T_NPDataCollector$IM_addStudent$A_1" weak (%v92: %t32, %v93: %t22, %v94: %t27) -> %t2 origin "tests/stu.tuzo":77:1 {
+function @f6 "CL_NPDataCollector$IM_addStudent$A_1" weak (%v92: %t32, %v93: %t22, %v94: %t27) -> %t2 origin "tests/stu.tuzo":77:1 {
   block ^b0 origin "tests/stu.tuzo":78:1 {
     %v95 = alloca %t32 origin "tests/stu.tuzo":77:1
     %v96 = alloca %t2 origin "tests/stu.tuzo":79:9
@@ -380,7 +380,7 @@ function @f6 "T_NPDataCollector$IM_addStudent$A_1" weak (%v92: %t32, %v93: %t22,
   }
 }
 
-function @f7 "T_NPDataCollector$IM_printAllRecords$A_0" weak (%v123: %t32, %v124: %t22) -> %t0 origin "tests/stu.tuzo":91:1 {
+function @f7 "CL_NPDataCollector$IM_printAllRecords$A_0" weak (%v123: %t32, %v124: %t22) -> %t0 origin "tests/stu.tuzo":91:1 {
   block ^b0 origin "tests/stu.tuzo":92:1 {
     %v125 = alloca %t32 origin "tests/stu.tuzo":91:1
     %v126 = alloca %t8 origin "tests/stu.tuzo":94:10
@@ -470,7 +470,7 @@ function @f7 "T_NPDataCollector$IM_printAllRecords$A_0" weak (%v123: %t32, %v124
   }
 }
 
-function @f8 "T_NPDataCollector$IM_calculateAverageScore$A_0" weak (%v175: %t32, %v176: %t22) -> %t15 origin "tests/stu.tuzo":102:1 {
+function @f8 "CL_NPDataCollector$IM_calculateAverageScore$A_0" weak (%v175: %t32, %v176: %t22) -> %t15 origin "tests/stu.tuzo":102:1 {
   block ^b0 origin "tests/stu.tuzo":103:1 {
     %v177 = alloca %t32 origin "tests/stu.tuzo":102:1
     %v178 = alloca %t8 origin "tests/stu.tuzo":106:5
@@ -564,7 +564,7 @@ function @f8 "T_NPDataCollector$IM_calculateAverageScore$A_0" weak (%v175: %t32,
   }
 }
 
-function @f9 "T_NPDataCollector$IM_findHighestScorer$A_0" weak (%v228: %t32, %v229: %t22) -> %t27 origin "tests/stu.tuzo":113:1 {
+function @f9 "CL_NPDataCollector$IM_findHighestScorer$A_0" weak (%v228: %t32, %v229: %t22) -> %t27 origin "tests/stu.tuzo":113:1 {
   block ^b0 origin "tests/stu.tuzo":114:1 {
     %v230 = alloca %t32 origin "tests/stu.tuzo":113:1
     %v231 = alloca %t27 origin "tests/stu.tuzo":117:5
@@ -701,7 +701,7 @@ function @f9 "T_NPDataCollector$IM_findHighestScorer$A_0" weak (%v228: %t32, %v2
   }
 }
 
-function @f10 "T_NPDataCollector$IM_clearAllRecords$A_0" weak (%v304: %t32, %v305: %t22) -> %t0 origin "tests/stu.tuzo":126:1 {
+function @f10 "CL_NPDataCollector$IM_clearAllRecords$A_0" weak (%v304: %t32, %v305: %t22) -> %t0 origin "tests/stu.tuzo":126:1 {
   block ^b0 origin "tests/stu.tuzo":127:1 {
     %v306 = alloca %t32 origin "tests/stu.tuzo":126:1
     %v307 = alloca %t8 origin "tests/stu.tuzo":128:10
@@ -794,7 +794,7 @@ function @f10 "T_NPDataCollector$IM_clearAllRecords$A_0" weak (%v304: %t32, %v30
   }
 }
 
-function @f11 "T_NPDataCollector$IM_dealloc$A_0" weak (%v357: %t32, %v358: %t22) -> %t0 origin "tests/stu.tuzo":137:1 {
+function @f11 "CL_NPDataCollector$IM_dealloc$A_0" weak (%v357: %t32, %v358: %t22) -> %t0 origin "tests/stu.tuzo":137:1 {
   block ^b0 origin "tests/stu.tuzo":138:1 {
     %v359 = alloca %t32 origin "tests/stu.tuzo":137:1
     store %v359, %v357 origin "tests/stu.tuzo":137:1

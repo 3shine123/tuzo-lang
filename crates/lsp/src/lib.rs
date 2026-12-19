@@ -7274,7 +7274,7 @@ int example(void) {
         let hover = request("textDocument/hover", factory);
         let card = hover["contents"]["value"].as_str().expect("factory hover");
         assert!(
-            card.contains("+ (Ring)empty") && !card.contains("__tuzo_value_"),
+            card.contains("+ (struct Ring)empty") && !card.contains("__tuzo_value_"),
             "{card}"
         );
         let completions = request("textDocument/completion", position(src, "[Ring empty]", 6));

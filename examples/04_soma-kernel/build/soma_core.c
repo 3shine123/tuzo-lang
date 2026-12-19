@@ -40,21 +40,21 @@ typedef struct SomaCore__SchedulerTask SomaCore__SchedulerTask;
 
 /* -------------- Section 5 · Struct definitions --------------- */
 /* -------------- Section 6 · Function prototypes -------------- */
-int N_SomaCore$T_Calculator$CM_compute$A_1(NPClass * self, tuzo_SEL _cmd, int x);
-int N_SomaCore$T_Calculator$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x);
-int N_SomaCore$T_Calculator$IM_value$A_0(NPObject * self, tuzo_SEL _cmd);
-int N_SomaCore$T_NPIoError$IM_errorCode$A_0(NPObject * self, tuzo_SEL _cmd);
-NPObject * N_SomaCore$T_HeapCounter$CM_alloc$A_0(NPClass * self, tuzo_SEL _cmd);
-NPObject * N_SomaCore$T_HeapCounter$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
-int N_SomaCore$T_HeapCounter$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x);
-int N_SomaCore$T_HeapCounter$IM_value$A_0(NPObject * self, tuzo_SEL _cmd);
-NPObject * N_SomaCore$T_SchedulerTask$CM_new$A_0(NPClass * self, tuzo_SEL _cmd);
-NPObject * N_SomaCore$T_SchedulerTask$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
-int N_SomaCore$T_SchedulerTask$IM_getId$A_0(NPObject * self, tuzo_SEL _cmd);
-void N_SomaCore$T_SchedulerTask$IM_setId$A_1(NPObject * self, tuzo_SEL _cmd, int value);
-int N_SomaCore$T_SchedulerTask$IM_run$A_0(NPObject * self, tuzo_SEL _cmd);
-int N_SomaCore$T_SchedulerTask$IM_priority$A_0(NPObject * self, tuzo_SEL _cmd);
-void N_SomaCore$T_SchedulerTask$IM_setPriority$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+int N_SomaCore$CL_Calculator$CM_compute$A_1(NPClass * self, tuzo_SEL _cmd, int x);
+int N_SomaCore$CL_Calculator$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x);
+int N_SomaCore$CL_Calculator$IM_value$A_0(NPObject * self, tuzo_SEL _cmd);
+int N_SomaCore$CL_NPIoError$IM_errorCode$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * N_SomaCore$CL_HeapCounter$CM_alloc$A_0(NPClass * self, tuzo_SEL _cmd);
+NPObject * N_SomaCore$CL_HeapCounter$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+int N_SomaCore$CL_HeapCounter$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x);
+int N_SomaCore$CL_HeapCounter$IM_value$A_0(NPObject * self, tuzo_SEL _cmd);
+NPObject * N_SomaCore$CL_SchedulerTask$CM_new$A_0(NPClass * self, tuzo_SEL _cmd);
+NPObject * N_SomaCore$CL_SchedulerTask$IM_init$A_0(NPObject * self, tuzo_SEL _cmd);
+int N_SomaCore$CL_SchedulerTask$IM_getId$A_0(NPObject * self, tuzo_SEL _cmd);
+void N_SomaCore$CL_SchedulerTask$IM_setId$A_1(NPObject * self, tuzo_SEL _cmd, int value);
+int N_SomaCore$CL_SchedulerTask$IM_run$A_0(NPObject * self, tuzo_SEL _cmd);
+int N_SomaCore$CL_SchedulerTask$IM_priority$A_0(NPObject * self, tuzo_SEL _cmd);
+void N_SomaCore$CL_SchedulerTask$IM_setPriority$A_1(NPObject * self, tuzo_SEL _cmd, int value);
 void kputs(const char * s);
 void kputdec(int v);
 void kputhex(unsigned v);
@@ -831,8 +831,8 @@ struct tuzo_vtable TUZO_VTABLE_$_SomaCore__Calculator = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .add_ = (int (*)(NPObject *, tuzo_SEL, int))N_SomaCore$T_Calculator$IM_add$A_1,
-    .value = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$T_Calculator$IM_value$A_0,
+    .add_ = (int (*)(NPObject *, tuzo_SEL, int))N_SomaCore$CL_Calculator$IM_add$A_1,
+    .value = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_Calculator$IM_value$A_0,
     .errorCode = NULL,
     .getId = NULL,
     .setId_ = NULL,
@@ -967,7 +967,7 @@ struct tuzo_vtable TUZO_VTABLE_$_SomaCore__HeapCounter = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, tuzo_SEL))N_SomaCore$T_HeapCounter$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_HeapCounter$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1174,8 +1174,8 @@ struct tuzo_vtable TUZO_VTABLE_$_SomaCore__HeapCounter = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .add_ = (int (*)(NPObject *, tuzo_SEL, int))N_SomaCore$T_HeapCounter$IM_add$A_1,
-    .value = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$T_HeapCounter$IM_value$A_0,
+    .add_ = (int (*)(NPObject *, tuzo_SEL, int))N_SomaCore$CL_HeapCounter$IM_add$A_1,
+    .value = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_HeapCounter$IM_value$A_0,
     .errorCode = NULL,
     .getId = NULL,
     .setId_ = NULL,
@@ -1519,7 +1519,7 @@ struct tuzo_vtable TUZO_VTABLE_$_SomaCore__NPIoError = {
     .re_searchFrom_len_pos_length_ = NULL,
     .add_ = NULL,
     .value = NULL,
-    .errorCode = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$T_NPIoError$IM_errorCode$A_0,
+    .errorCode = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_NPIoError$IM_errorCode$A_0,
     .getId = NULL,
     .setId_ = NULL,
     .priority = NULL,
@@ -1653,7 +1653,7 @@ struct tuzo_vtable TUZO_VTABLE_$_SomaCore__SchedulerTask = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, tuzo_SEL))N_SomaCore$T_SchedulerTask$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_SchedulerTask$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1780,7 +1780,7 @@ struct tuzo_vtable TUZO_VTABLE_$_SomaCore__SchedulerTask = {
     .replaceObjectAtIndex_withObject_ = NULL,
     .retain = NULL,
     .reversedSortDescriptor = NULL,
-    .run = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$T_SchedulerTask$IM_run$A_0,
+    .run = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_SchedulerTask$IM_run$A_0,
     .runCount = NULL,
     .scanCharactersFromSet_intoString_ = NULL,
     .scanDouble_ = NULL,
@@ -1863,21 +1863,21 @@ struct tuzo_vtable TUZO_VTABLE_$_SomaCore__SchedulerTask = {
     .add_ = NULL,
     .value = NULL,
     .errorCode = NULL,
-    .getId = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$T_SchedulerTask$IM_getId$A_0,
-    .setId_ = (void (*)(NPObject *, tuzo_SEL, int))N_SomaCore$T_SchedulerTask$IM_setId$A_1,
-    .priority = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$T_SchedulerTask$IM_priority$A_0,
-    .setPriority_ = (void (*)(NPObject *, tuzo_SEL, int))N_SomaCore$T_SchedulerTask$IM_setPriority$A_1,
+    .getId = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_SchedulerTask$IM_getId$A_0,
+    .setId_ = (void (*)(NPObject *, tuzo_SEL, int))N_SomaCore$CL_SchedulerTask$IM_setId$A_1,
+    .priority = (int (*)(NPObject *, tuzo_SEL))N_SomaCore$CL_SchedulerTask$IM_priority$A_0,
+    .setPriority_ = (void (*)(NPObject *, tuzo_SEL, int))N_SomaCore$CL_SchedulerTask$IM_setPriority$A_1,
 };
 
 /* Meta vtable instance: SomaCore::Calculator */
 struct TUZO_META_VTABLE_$_SomaCore__Calculator TUZO_META_VTABLE_$_SomaCore__Calculator_inst = {
-    .compute_ = N_SomaCore$T_Calculator$CM_compute$A_1,
+    .compute_ = N_SomaCore$CL_Calculator$CM_compute$A_1,
     .class = TUZO_GETCLASS_$_SomaCore__Calculator,
 };
 
 /* Meta vtable instance: SomaCore::HeapCounter */
 struct TUZO_META_VTABLE_$_SomaCore__HeapCounter TUZO_META_VTABLE_$_SomaCore__HeapCounter_inst = {
-    .alloc = N_SomaCore$T_HeapCounter$CM_alloc$A_0,
+    .alloc = N_SomaCore$CL_HeapCounter$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_SomaCore__HeapCounter,
 };
 
@@ -1888,7 +1888,7 @@ struct TUZO_META_VTABLE_$_SomaCore__NPIoError TUZO_META_VTABLE_$_SomaCore__NPIoE
 
 /* Meta vtable instance: SomaCore::SchedulerTask */
 struct TUZO_META_VTABLE_$_SomaCore__SchedulerTask TUZO_META_VTABLE_$_SomaCore__SchedulerTask_inst = {
-    .new = N_SomaCore$T_SchedulerTask$CM_new$A_0,
+    .new = N_SomaCore$CL_SchedulerTask$CM_new$A_0,
     .class = TUZO_GETCLASS_$_SomaCore__SchedulerTask,
 };
 
@@ -2030,81 +2030,81 @@ __attribute__((weak)) void tuzo_meta_init(void) { tuzo_metaInit(); }
 /* --------------- Section 12 · Runtime support ---------------- */
 /* --------------- Section 13 · Function bodies ---------------- */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_Calculator$CM_compute$A_1(NPClass * self, tuzo_SEL _cmd, int x) {
+__attribute__((weak)) int N_SomaCore$CL_Calculator$CM_compute$A_1(NPClass * self, tuzo_SEL _cmd, int x) {
 #line 75 "orta/soma_core.tuzo"
     return ((x * 2) + 1);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_Calculator$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x) {
+__attribute__((weak)) int N_SomaCore$CL_Calculator$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x) {
 #line 79 "orta/soma_core.tuzo"
     (((struct SomaCore__Calculator *)self)->total += x);
     return ((struct SomaCore__Calculator *)self)->total;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_Calculator$IM_value$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) int N_SomaCore$CL_Calculator$IM_value$A_0(NPObject * self, tuzo_SEL _cmd) {
 #line 84 "orta/soma_core.tuzo"
     return ((struct SomaCore__Calculator *)self)->total;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_NPIoError$IM_errorCode$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) int N_SomaCore$CL_NPIoError$IM_errorCode$A_0(NPObject * self, tuzo_SEL _cmd) {
 #line 98 "orta/soma_core.tuzo"
     return ((struct SomaCore__NPIoError *)self)->code;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_SomaCore$T_HeapCounter$CM_alloc$A_0(NPClass * self, tuzo_SEL _cmd) {
+__attribute__((weak)) NPObject * N_SomaCore$CL_HeapCounter$CM_alloc$A_0(NPClass * self, tuzo_SEL _cmd) {
 #line 116 "orta/soma_core.tuzo"
     return tuzo_alloc(self);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_SomaCore$T_HeapCounter$IM_init$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) NPObject * N_SomaCore$CL_HeapCounter$IM_init$A_0(NPObject * self, tuzo_SEL _cmd) {
 #line 120 "orta/soma_core.tuzo"
     return self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_HeapCounter$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x) {
+__attribute__((weak)) int N_SomaCore$CL_HeapCounter$IM_add$A_1(NPObject * self, tuzo_SEL _cmd, int x) {
 #line 124 "orta/soma_core.tuzo"
     (((struct SomaCore__HeapCounter *)self)->total += x);
     return ((struct SomaCore__HeapCounter *)self)->total;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_HeapCounter$IM_value$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) int N_SomaCore$CL_HeapCounter$IM_value$A_0(NPObject * self, tuzo_SEL _cmd) {
 #line 129 "orta/soma_core.tuzo"
     return ((struct SomaCore__HeapCounter *)self)->total;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_SomaCore$T_SchedulerTask$CM_new$A_0(NPClass * self, tuzo_SEL _cmd) {
+__attribute__((weak)) NPObject * N_SomaCore$CL_SchedulerTask$CM_new$A_0(NPClass * self, tuzo_SEL _cmd) {
 #line 156 "orta/soma_core.tuzo"
     return tuzo_alloc(self);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_SomaCore$T_SchedulerTask$IM_init$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) NPObject * N_SomaCore$CL_SchedulerTask$IM_init$A_0(NPObject * self, tuzo_SEL _cmd) {
 #line 157 "orta/soma_core.tuzo"
     return self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_SchedulerTask$IM_getId$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) int N_SomaCore$CL_SchedulerTask$IM_getId$A_0(NPObject * self, tuzo_SEL _cmd) {
 #line 158 "orta/soma_core.tuzo"
     return ((struct SomaCore__SchedulerTask *)self)->id;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void N_SomaCore$T_SchedulerTask$IM_setId$A_1(NPObject * self, tuzo_SEL _cmd, int value) {
+__attribute__((weak)) void N_SomaCore$CL_SchedulerTask$IM_setId$A_1(NPObject * self, tuzo_SEL _cmd, int value) {
 #line 159 "orta/soma_core.tuzo"
     ((struct SomaCore__SchedulerTask *)self)->id = value;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_SchedulerTask$IM_run$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) int N_SomaCore$CL_SchedulerTask$IM_run$A_0(NPObject * self, tuzo_SEL _cmd) {
 #line 161 "orta/soma_core.tuzo"
     kputs("       task id=");
     kputdec(((struct SomaCore__SchedulerTask *)self)->id);
@@ -2115,11 +2115,11 @@ __attribute__((weak)) int N_SomaCore$T_SchedulerTask$IM_run$A_0(NPObject * self,
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_SomaCore$T_SchedulerTask$IM_priority$A_0(NPObject * self, tuzo_SEL _cmd) {
+__attribute__((weak)) int N_SomaCore$CL_SchedulerTask$IM_priority$A_0(NPObject * self, tuzo_SEL _cmd) {
     return ((struct SomaCore__SchedulerTask *)self)->_priority;
 }
 
-__attribute__((weak)) void N_SomaCore$T_SchedulerTask$IM_setPriority$A_1(NPObject * self, tuzo_SEL _cmd, int value) {
+__attribute__((weak)) void N_SomaCore$CL_SchedulerTask$IM_setPriority$A_1(NPObject * self, tuzo_SEL _cmd, int value) {
     ((struct SomaCore__SchedulerTask *)self)->_priority = value;
 }
 
@@ -2184,7 +2184,7 @@ __attribute__((weak)) unsigned soma_rotl(unsigned x, unsigned n) {
 __attribute__((weak)) void soma_class_demo(void ) {
 #line 174 "orta/soma_core.tuzo"
     kputs("[tuzo] class method [SomaCore::Calculator compute:21] = ");
-    __auto_type __tuzo_eh_tmp_0 = N_SomaCore$T_Calculator$CM_compute$A_1(&TUZO_CLASS_$_SomaCore__Calculator, __tuzo_sel_compute_, 21);
+    __auto_type __tuzo_eh_tmp_0 = N_SomaCore$CL_Calculator$CM_compute$A_1(&TUZO_CLASS_$_SomaCore__Calculator, __tuzo_sel_compute_, 21);
 #line 175 "orta/soma_core.tuzo"
     kputdec(__tuzo_eh_tmp_0);
     kputs("\n");
@@ -2283,7 +2283,7 @@ __attribute__((weak)) void soma_exc_demo(NPObject * err) {
 
 __attribute__((weak)) void soma_heap_demo(void ) {
 #line 207 "orta/soma_core.tuzo"
-    SomaCore__HeapCounter * c = (SomaCore__HeapCounter *)({ NPObject *__tuzo_tmp_4 = ((NPObject *)(N_SomaCore$T_HeapCounter$CM_alloc$A_0(&TUZO_CLASS_$_SomaCore__HeapCounter, __tuzo_sel_alloc))); __tuzo_tmp_4 ? ((NPObject * (*)(NPObject *, tuzo_SEL))((struct tuzo_vtable *)__tuzo_tmp_4->isa->vtable)->init)(__tuzo_tmp_4, __tuzo_sel_init) : 0; });
+    SomaCore__HeapCounter * c = (SomaCore__HeapCounter *)({ NPObject *__tuzo_tmp_4 = ((NPObject *)(N_SomaCore$CL_HeapCounter$CM_alloc$A_0(&TUZO_CLASS_$_SomaCore__HeapCounter, __tuzo_sel_alloc))); __tuzo_tmp_4 ? ((NPObject * (*)(NPObject *, tuzo_SEL))((struct tuzo_vtable *)__tuzo_tmp_4->isa->vtable)->init)(__tuzo_tmp_4, __tuzo_sel_init) : 0; });
     kputs("[tuzo] alloc+init (bump allocator):\n");
     kputs("       [c add:10]=");
     __auto_type __tuzo_eh_tmp_8 = ({ NPObject *__tuzo_tmp_5 = ((NPObject *)(c)); __tuzo_tmp_5 ? ((int (*)(NPObject *, tuzo_SEL, int))((struct tuzo_vtable *)__tuzo_tmp_5->isa->vtable)->add_)(__tuzo_tmp_5, __tuzo_sel_add_, 10) : (int){0}; });
@@ -2306,7 +2306,7 @@ __attribute__((weak)) void soma_advanced_demo(void ) {
 #line 219 "orta/soma_core.tuzo"
     kputs("[tuzo] @protocol + @property + @synthesize + @public:\n");
     SomaCore__SchedulerTask * t;
-    t = (SomaCore__SchedulerTask *)N_SomaCore$T_SchedulerTask$CM_new$A_0(&TUZO_CLASS_$_SomaCore__SchedulerTask, __tuzo_sel_new);
+    t = (SomaCore__SchedulerTask *)N_SomaCore$CL_SchedulerTask$CM_new$A_0(&TUZO_CLASS_$_SomaCore__SchedulerTask, __tuzo_sel_new);
     ({ NPObject *__tuzo_tmp_8 = ((NPObject *)(t)); __tuzo_tmp_8 ? ((void (*)(NPObject *, tuzo_SEL, int))((struct tuzo_vtable *)__tuzo_tmp_8->isa->vtable)->setId_)(__tuzo_tmp_8, __tuzo_sel_setId_, 7) : 0; });
     ({ NPObject *__tuzo_tmp_9 = ((NPObject *)(t)); __tuzo_tmp_9 ? ((void (*)(NPObject *, tuzo_SEL, int))((struct tuzo_vtable *)__tuzo_tmp_9->isa->vtable)->setPriority_)(__tuzo_tmp_9, __tuzo_sel_setPriority_, 3) : 0; });
     kputs("       priority = ");

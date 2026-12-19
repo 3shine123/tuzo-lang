@@ -1133,6 +1133,7 @@ pub struct CgUnit {
     pub decls: Vec<CgDecl>,
     pub filename: String,
     pub c_headers: Vec<String>,
+    pub using_typedefs: Vec<(String, String)>,
     pub selectors: Vec<String>,
     pub classes: Vec<CgClassMeta>,
     pub global_instance_method_names: Vec<String>,
@@ -1537,6 +1538,9 @@ fn enum_member_c_name(name: &str) -> String {
 }
 
 fn free_function_symbol(name: &str) -> String {
+    if let Some(symbol) = VALUE_FUNCTION_LINKS.with(|links| links.borrow().get(name).cloned()) {
+        return symbol;
+    }
     ::ast::free_function_link_name(
         name,
         C_LINK_FUNCTIONS.with(|names| names.borrow().contains(name)),
@@ -1567,7 +1571,7 @@ fn method_symbol(class_name: &str, selector: &str, is_class: bool) -> String {
     let first = parts.next().unwrap_or("");
     let arity = selector.bytes().filter(|&byte| byte == b':').count();
     let mut symbol = format!(
-        "{}T_{}${}_{}$A_{}",
+        "{}CL_{}${}_{}$A_{}",
         prefix,
         link_name_component(&name_flat(leaf)),
         if is_class { "CM" } else { "IM" },
@@ -1583,6 +1587,8 @@ fn method_symbol(class_name: &str, selector: &str, is_class: bool) -> String {
 }
 
 thread_local! {
+    static VALUE_FUNCTION_LINKS: std::cell::RefCell<std::collections::HashMap<String, String>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
     static C_LINK_FUNCTIONS: std::cell::RefCell<std::collections::HashSet<String>> =
         std::cell::RefCell::new(std::collections::HashSet::new());
     static QUALIFIED_ENUM_MEMBERS: std::cell::RefCell<std::collections::HashSet<String>> =
@@ -4480,7 +4486,10 @@ fn convert_expr(
             // argument type and `%@` from the object description, both at
             // compile time. The runtime sees only ordinary C conversions.
             if callee.is_none()
-                && matches!(name.as_str(), "NPPrintf" | "__tuzo_println_format" | "NPScanf")
+                && matches!(
+                    name.as_str(),
+                    "NPPrintf" | "__tuzo_println_format" | "NPScanf"
+                )
                 && !args.is_empty()
             {
                 let mut literal = &args[0];
@@ -4489,7 +4498,11 @@ fn convert_expr(
                 }
                 if let AstExprData::AtString(fmt) = &literal.data {
                     return expand_tuzo_io_format(
-                        if name == "__tuzo_println_format" { "NPPrintln" } else { name },
+                        if name == "__tuzo_println_format" {
+                            "NPPrintln"
+                        } else {
+                            name
+                        },
                         fmt,
                         &args[1..],
                         class_infos,
@@ -7086,7 +7099,12 @@ fn convert_decl(
     let mut result = vec![];
     match ad.kind {
         AstDeclKind::Function => {
-            let name = free_function_symbol(&name);
+            let name = ad
+                .attributes
+                .iter()
+                .find_map(|attribute| attribute.strip_prefix("__tuzo_value_link_name="))
+                .map(str::to_owned)
+                .unwrap_or_else(|| free_function_symbol(&name));
             let (return_type, func_params, definition_param_decls, body, is_variadic, is_static) =
                 match &ad.data {
                     AstDeclData::Function {
@@ -8700,6 +8718,22 @@ pub fn ast_to_cg_unit_with_slots_ext(
     let slots_manifest = slots_manifest.filter(|manifest| !manifest.is_empty());
     CURRENT_BACKEND.store(backend as u8, Ordering::Relaxed);
     LINK_METHODS.with(|map| map.borrow_mut().clear());
+    VALUE_FUNCTION_LINKS.with(|links| {
+        let mut links = links.borrow_mut();
+        links.clear();
+        let mut decls = Vec::new();
+        for decl in &ast.decls {
+            flatten_namespace_decls(decl, &mut decls);
+        }
+        links.extend(decls.iter().filter_map(|decl| {
+            let name = decl.name.as_ref()?;
+            let link_name = decl
+                .attributes
+                .iter()
+                .find_map(|attribute| attribute.strip_prefix("__tuzo_value_link_name="))?;
+            Some((name.clone(), link_name.to_owned()))
+        }));
+    });
     C_LINK_FUNCTIONS.with(|names| {
         let mut names = names.borrow_mut();
         names.clear();
@@ -8959,7 +8993,11 @@ pub fn ast_to_cg_unit_with_slots_ext(
     // order (e.g. NPCollectionInspector implements collectionDidReachCapacity:
     // but NPDataContainer's method body that calls it is converted first).
     for d in &ast.decls {
-        if d.kind != AstDeclKind::Class {
+        if d.kind != AstDeclKind::Class
+            || d.attributes
+                .iter()
+                .any(|attribute| attribute == "__tuzo_value_no_class_metadata")
+        {
             continue;
         }
         let cls_name = d.name.clone().unwrap_or_default();
@@ -9033,7 +9071,11 @@ pub fn ast_to_cg_unit_with_slots_ext(
     }
 
     for d in &ast.decls {
-        if d.kind != AstDeclKind::Class {
+        if d.kind != AstDeclKind::Class
+            || d.attributes
+                .iter()
+                .any(|attribute| attribute == "__tuzo_value_no_class_metadata")
+        {
             continue;
         }
         let cls_name = d.name.clone().unwrap_or_default();
@@ -11543,6 +11585,19 @@ pub fn ast_to_cg_unit_with_slots_ext(
         decls,
         filename: ast.filename.clone(),
         c_headers: Vec::new(),
+        using_typedefs: {
+            let mut aliases = std::collections::HashSet::new();
+            ast.usings
+                .iter()
+                .filter_map(|using| {
+                    let alias = using.alias.as_ref()?;
+                    let target = using.resolved_type.as_deref()?;
+                    aliases
+                        .insert(alias.clone())
+                        .then(|| (alias.clone(), ast_type_to_c_str(target)))
+                })
+                .collect()
+        },
         selectors,
         classes,
         global_instance_method_names,
@@ -14607,7 +14662,10 @@ pub fn emit_unit_with_headers_provenance(
             let _ = write!(out, "typedef struct {} {};\n", fc, fc);
         }
     }
-    if !unit.classes.is_empty() {
+    for (alias, target) in &unit.using_typedefs {
+        let _ = writeln!(out, "typedef {} {};", target, name_flat(alias));
+    }
+    if !unit.classes.is_empty() || !unit.using_typedefs.is_empty() {
         out.push('\n');
     }
 
@@ -16547,23 +16605,23 @@ mod source_token_marker_tests {
         assert_eq!(free_function_symbol("main"), "main");
         assert_eq!(
             method_symbol("A::B::C", "hello", false),
-            "N_A$N_B$T_C$IM_hello$A_0"
+            "N_A$N_B$CL_C$IM_hello$A_0"
         );
-        assert_eq!(method_symbol("C", "hello", true), "T_C$CM_hello$A_0");
+        assert_eq!(method_symbol("C", "hello", true), "CL_C$CM_hello$A_0");
         assert_ne!(
             method_symbol("C", "hello", true),
             method_symbol("C", "hello", false)
         );
         assert_eq!(
             method_symbol("C", "hello_world", false),
-            "T_C$IM_hello_world$A_0"
+            "CL_C$IM_hello_world$A_0"
         );
-        assert_eq!(method_symbol("C", "hello:", false), "T_C$IM_hello$A_1");
+        assert_eq!(method_symbol("C", "hello:", false), "CL_C$IM_hello$A_1");
         assert_eq!(
             method_symbol("A::B::C", "hello:addX:withB:", true),
-            "N_A$N_B$T_C$CM_hello$A_3$A_addX$A_withB"
+            "N_A$N_B$CL_C$CM_hello$A_3$A_addX$A_withB"
         );
-        assert_eq!(method_symbol("C", "hello::", false), "T_C$IM_hello$A_2$A_");
+        assert_eq!(method_symbol("C", "hello::", false), "CL_C$IM_hello$A_2$A_");
         assert_eq!(link_name_component("A__N_B"), "A__N_B");
         assert_ne!(
             free_function_symbol("A::B::hello"),
@@ -17093,6 +17151,7 @@ mod vtable_sig_tests {
             decls: Vec::new(),
             filename: "probe.tuzo".to_string(),
             c_headers: vec!["#include <stdio.h>".to_string()],
+            using_typedefs: Vec::new(),
             selectors: Vec::new(),
             classes: vec![CgClassMeta {
                 class_name: "Probe".to_string(),
@@ -17255,6 +17314,7 @@ mod vtable_sig_tests {
             decls: Vec::new(),
             filename: "probe.tuzo".to_string(),
             c_headers: vec!["#include <stdio.h>".to_string()],
+            using_typedefs: Vec::new(),
             selectors: Vec::new(),
             classes: vec![CgClassMeta {
                 class_name: "Probe".to_string(),
@@ -17446,6 +17506,7 @@ mod eh_runtime_include_tests {
             decls: Vec::new(),
             filename: "c_superset.tuzo".to_string(),
             c_headers,
+            using_typedefs: Vec::new(),
             selectors: Vec::new(),
             classes: Vec::new(),
             global_instance_method_names: Vec::new(),

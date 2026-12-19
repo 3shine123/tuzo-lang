@@ -132,47 +132,47 @@ data @g58 bytes [78, 80, 68, 97, 116, 97, 67, 111, 110, 116, 97, 105, 110, 101, 
 global @g59 external %t24 "TUZO_VTABLE_$_NPCollectionInspector" { i64 0, i64 0, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f29, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f31, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f28, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f32, zero, zero, address @f33, address @f34, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f35, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f36, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, zero, address @f19, address @f20, zero, zero, address @f18, zero, zero, zero, zero, zero, zero, zero, zero, zero } origin "tests/tt.tuzo":171:1
 data @g60 bytes [78, 80, 67, 111, 108, 108, 101, 99, 116, 105, 111, 110, 73, 110, 115, 112, 101, 99, 116, 111, 114, 0] origin "tests/tt.tuzo":171:1
 
-declare @f0 "T_NPDataNode$IM_initWithKey$A_2$A_value" (%t29, %t22, %t21, %t28) -> %t28
+declare @f0 "CL_NPDataNode$IM_initWithKey$A_2$A_value" (%t29, %t22, %t21, %t28) -> %t28
 
-declare @f1 "T_NPDataNode$IM_dealloc$A_0" (%t29, %t22) -> %t0
+declare @f1 "CL_NPDataNode$IM_dealloc$A_0" (%t29, %t22) -> %t0
 
-declare @f2 "T_NPDataNode$IM_key$A_0" (%t29, %t22) -> %t21
+declare @f2 "CL_NPDataNode$IM_key$A_0" (%t29, %t22) -> %t21
 
-declare @f3 "T_NPDataNode$IM_setKey$A_1" (%t29, %t22, %t21) -> %t0
+declare @f3 "CL_NPDataNode$IM_setKey$A_1" (%t29, %t22, %t21) -> %t0
 
-declare @f4 "T_NPDataNode$IM_value$A_0" (%t29, %t22) -> %t28
+declare @f4 "CL_NPDataNode$IM_value$A_0" (%t29, %t22) -> %t28
 
-declare @f5 "T_NPDataNode$IM_setValue$A_1" (%t29, %t22, %t28) -> %t0
+declare @f5 "CL_NPDataNode$IM_setValue$A_1" (%t29, %t22, %t28) -> %t0
 
-declare @f6 "T_NPDataNode$IM_nextNode$A_0" (%t29, %t22) -> %t29
+declare @f6 "CL_NPDataNode$IM_nextNode$A_0" (%t29, %t22) -> %t29
 
-declare @f7 "T_NPDataNode$IM_setNextNode$A_1" (%t29, %t22, %t29) -> %t0
+declare @f7 "CL_NPDataNode$IM_setNextNode$A_1" (%t29, %t22, %t29) -> %t0
 
-declare @f8 "T_NPDataContainer$IM_initWithCapacity$A_1" (%t31, %t22, %t8) -> %t28
+declare @f8 "CL_NPDataContainer$IM_initWithCapacity$A_1" (%t31, %t22, %t8) -> %t28
 
-declare @f9 "T_NPDataContainer$IM_setObject$A_2$A_forKey" (%t31, %t22, %t28, %t21) -> %t2
+declare @f9 "CL_NPDataContainer$IM_setObject$A_2$A_forKey" (%t31, %t22, %t28, %t21) -> %t2
 
-declare @f10 "T_NPDataContainer$IM_objectForKey$A_1" (%t31, %t22, %t21) -> %t28
+declare @f10 "CL_NPDataContainer$IM_objectForKey$A_1" (%t31, %t22, %t21) -> %t28
 
-declare @f11 "T_NPDataContainer$IM_performSelectorTest$A_1" (%t31, %t22, %t21) -> %t0
+declare @f11 "CL_NPDataContainer$IM_performSelectorTest$A_1" (%t31, %t22, %t21) -> %t0
 
-declare @f12 "T_NPDataContainer$IM_dealloc$A_0" (%t31, %t22) -> %t0
+declare @f12 "CL_NPDataContainer$IM_dealloc$A_0" (%t31, %t22) -> %t0
 
-declare @f13 "T_NPDataContainer$IM_maxCapacity$A_0" (%t31, %t22) -> %t8
+declare @f13 "CL_NPDataContainer$IM_maxCapacity$A_0" (%t31, %t22) -> %t8
 
-declare @f14 "T_NPDataContainer$IM_setMaxCapacity$A_1" (%t31, %t22, %t8) -> %t0
+declare @f14 "CL_NPDataContainer$IM_setMaxCapacity$A_1" (%t31, %t22, %t8) -> %t0
 
-declare @f15 "T_NPDataContainer$IM_count$A_0" (%t31, %t22) -> %t8
+declare @f15 "CL_NPDataContainer$IM_count$A_0" (%t31, %t22) -> %t8
 
-declare @f16 "T_NPDataContainer$IM_delegate$A_0" (%t31, %t22) -> %t28
+declare @f16 "CL_NPDataContainer$IM_delegate$A_0" (%t31, %t22) -> %t28
 
-declare @f17 "T_NPDataContainer$IM_setDelegate$A_1" (%t31, %t22, %t28) -> %t0
+declare @f17 "CL_NPDataContainer$IM_setDelegate$A_1" (%t31, %t22, %t28) -> %t0
 
-declare @f18 "T_NPCollectionInspector$IM_initWithName$A_1" (%t33, %t22, %t21) -> %t28
+declare @f18 "CL_NPCollectionInspector$IM_initWithName$A_1" (%t33, %t22, %t21) -> %t28
 
-declare @f19 "T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1" (%t33, %t22, %t28) -> %t0
+declare @f19 "CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1" (%t33, %t22, %t28) -> %t0
 
-declare @f20 "T_NPCollectionInspector$IM_collection$A_2$A_didAddItem" (%t33, %t22, %t28, %t28) -> %t0
+declare @f20 "CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem" (%t33, %t22, %t28, %t28) -> %t0
 
 declare @f21 "main" (%t8, %t34) -> %t8
 
@@ -186,27 +186,27 @@ declare @f25 "tuzo_autoreleasepool_pop" (%t38) -> %t0 external "c" "tuzo_autorel
 
 declare @f26 "printf" (%t21, ...) -> %t8 external "c" "printf" "c"
 
-declare @f27 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t28 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+declare @f27 "CL_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t28 external "method" "CL_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
 
-declare @f28 "T_NPObject$IM_init$A_0" (%t28, %t22) -> %t28 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+declare @f28 "CL_NPObject$IM_init$A_0" (%t28, %t22) -> %t28 external "method" "CL_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
 
-declare @f29 "T_NPObject$IM_dealloc$A_0" (%t28, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+declare @f29 "CL_NPObject$IM_dealloc$A_0" (%t28, %t22) -> %t0 external "method" "CL_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
 
 declare @f30 "strcmp" (%t21, %t21) -> %t8 external "c" "strcmp" "c"
 
-declare @f31 "T_tuzo_root$IM_description$A_0" (%t66, %t22) -> %t28 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+declare @f31 "CL_tuzo_root$IM_description$A_0" (%t66, %t22) -> %t28 external "method" "CL_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
 
-declare @f32 "T_tuzo_root$IM_isEqual$A_1" (%t66, %t22, %t28) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+declare @f32 "CL_tuzo_root$IM_isEqual$A_1" (%t66, %t22, %t28) -> %t2 external "method" "CL_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
 
-declare @f33 "T_tuzo_root$IM_isKindOfClass$A_1" (%t66, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+declare @f33 "CL_tuzo_root$IM_isKindOfClass$A_1" (%t66, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
 
-declare @f34 "T_tuzo_root$IM_isKindOf$A_1" (%t66, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+declare @f34 "CL_tuzo_root$IM_isKindOf$A_1" (%t66, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
 
-declare @f35 "T_NPObject$IM_release$A_0" (%t28, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+declare @f35 "CL_NPObject$IM_release$A_0" (%t28, %t22) -> %t0 external "method" "CL_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
 
-declare @f36 "T_NPObject$IM_retain$A_0" (%t28, %t22) -> %t28 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+declare @f36 "CL_NPObject$IM_retain$A_0" (%t28, %t22) -> %t28 external "method" "CL_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
 
-function @f0 "T_NPDataNode$IM_initWithKey$A_2$A_value" weak (%v0: %t29, %v1: %t22, %v2: %t21, %v3: %t28) -> %t28 origin "tests/tt.tuzo":51:1 {
+function @f0 "CL_NPDataNode$IM_initWithKey$A_2$A_value" weak (%v0: %t29, %v1: %t22, %v2: %t21, %v3: %t28) -> %t28 origin "tests/tt.tuzo":51:1 {
   block ^b0 origin "tests/tt.tuzo":52:1 {
     %v4 = alloca %t29 origin "tests/tt.tuzo":51:1
     store %v4, %v0 origin "tests/tt.tuzo":51:1
@@ -246,7 +246,7 @@ function @f0 "T_NPDataNode$IM_initWithKey$A_2$A_value" weak (%v0: %t29, %v1: %t2
   }
 }
 
-function @f1 "T_NPDataNode$IM_dealloc$A_0" weak (%v24: %t29, %v25: %t22) -> %t0 origin "tests/tt.tuzo":62:1 {
+function @f1 "CL_NPDataNode$IM_dealloc$A_0" weak (%v24: %t29, %v25: %t22) -> %t0 origin "tests/tt.tuzo":62:1 {
   block ^b0 origin "tests/tt.tuzo":63:1 {
     %v26 = alloca %t29 origin "tests/tt.tuzo":62:1
     store %v26, %v24 origin "tests/tt.tuzo":62:1
@@ -300,7 +300,7 @@ function @f1 "T_NPDataNode$IM_dealloc$A_0" weak (%v24: %t29, %v25: %t22) -> %t0 
   }
 }
 
-function @f2 "T_NPDataNode$IM_key$A_0" weak (%v53: %t29, %v54: %t22) -> %t21 origin "tests/tt.tuzo":37:1 {
+function @f2 "CL_NPDataNode$IM_key$A_0" weak (%v53: %t29, %v54: %t22) -> %t21 origin "tests/tt.tuzo":37:1 {
   block ^b0 origin "tests/tt.tuzo":37:1 synthetic {
     %v55 = alloca %t29 origin "tests/tt.tuzo":37:1
     store %v55, %v53 origin "tests/tt.tuzo":37:1
@@ -311,7 +311,7 @@ function @f2 "T_NPDataNode$IM_key$A_0" weak (%v53: %t29, %v54: %t22) -> %t21 ori
   }
 }
 
-function @f3 "T_NPDataNode$IM_setKey$A_1" weak (%v59: %t29, %v60: %t22, %v61: %t21) -> %t0 origin "tests/tt.tuzo":37:1 {
+function @f3 "CL_NPDataNode$IM_setKey$A_1" weak (%v59: %t29, %v60: %t22, %v61: %t21) -> %t0 origin "tests/tt.tuzo":37:1 {
   block ^b0 origin "tests/tt.tuzo":37:1 synthetic {
     %v62 = alloca %t29 origin "tests/tt.tuzo":37:1
     store %v62, %v59 origin "tests/tt.tuzo":37:1
@@ -322,7 +322,7 @@ function @f3 "T_NPDataNode$IM_setKey$A_1" weak (%v59: %t29, %v60: %t22, %v61: %t
   }
 }
 
-function @f4 "T_NPDataNode$IM_value$A_0" weak (%v65: %t29, %v66: %t22) -> %t28 origin "tests/tt.tuzo":38:1 {
+function @f4 "CL_NPDataNode$IM_value$A_0" weak (%v65: %t29, %v66: %t22) -> %t28 origin "tests/tt.tuzo":38:1 {
   block ^b0 origin "tests/tt.tuzo":38:1 synthetic {
     %v67 = alloca %t29 origin "tests/tt.tuzo":38:1
     store %v67, %v65 origin "tests/tt.tuzo":38:1
@@ -333,7 +333,7 @@ function @f4 "T_NPDataNode$IM_value$A_0" weak (%v65: %t29, %v66: %t22) -> %t28 o
   }
 }
 
-function @f5 "T_NPDataNode$IM_setValue$A_1" weak (%v71: %t29, %v72: %t22, %v73: %t28) -> %t0 origin "tests/tt.tuzo":38:1 {
+function @f5 "CL_NPDataNode$IM_setValue$A_1" weak (%v71: %t29, %v72: %t22, %v73: %t28) -> %t0 origin "tests/tt.tuzo":38:1 {
   block ^b0 origin "tests/tt.tuzo":38:1 synthetic {
     %v74 = alloca %t29 origin "tests/tt.tuzo":38:1
     store %v74, %v71 origin "tests/tt.tuzo":38:1
@@ -344,7 +344,7 @@ function @f5 "T_NPDataNode$IM_setValue$A_1" weak (%v71: %t29, %v72: %t22, %v73: 
   }
 }
 
-function @f6 "T_NPDataNode$IM_nextNode$A_0" weak (%v77: %t29, %v78: %t22) -> %t29 origin "tests/tt.tuzo":39:1 {
+function @f6 "CL_NPDataNode$IM_nextNode$A_0" weak (%v77: %t29, %v78: %t22) -> %t29 origin "tests/tt.tuzo":39:1 {
   block ^b0 origin "tests/tt.tuzo":39:1 synthetic {
     %v79 = alloca %t29 origin "tests/tt.tuzo":39:1
     store %v79, %v77 origin "tests/tt.tuzo":39:1
@@ -355,7 +355,7 @@ function @f6 "T_NPDataNode$IM_nextNode$A_0" weak (%v77: %t29, %v78: %t22) -> %t2
   }
 }
 
-function @f7 "T_NPDataNode$IM_setNextNode$A_1" weak (%v83: %t29, %v84: %t22, %v85: %t29) -> %t0 origin "tests/tt.tuzo":39:1 {
+function @f7 "CL_NPDataNode$IM_setNextNode$A_1" weak (%v83: %t29, %v84: %t22, %v85: %t29) -> %t0 origin "tests/tt.tuzo":39:1 {
   block ^b0 origin "tests/tt.tuzo":39:1 synthetic {
     %v86 = alloca %t29 origin "tests/tt.tuzo":39:1
     store %v86, %v83 origin "tests/tt.tuzo":39:1
@@ -366,7 +366,7 @@ function @f7 "T_NPDataNode$IM_setNextNode$A_1" weak (%v83: %t29, %v84: %t22, %v8
   }
 }
 
-function @f8 "T_NPDataContainer$IM_initWithCapacity$A_1" weak (%v89: %t31, %v90: %t22, %v91: %t8) -> %t28 origin "tests/tt.tuzo":101:1 {
+function @f8 "CL_NPDataContainer$IM_initWithCapacity$A_1" weak (%v89: %t31, %v90: %t22, %v91: %t8) -> %t28 origin "tests/tt.tuzo":101:1 {
   block ^b0 origin "tests/tt.tuzo":102:1 {
     %v92 = alloca %t31 origin "tests/tt.tuzo":101:1
     store %v92, %v89 origin "tests/tt.tuzo":101:1
@@ -411,7 +411,7 @@ function @f8 "T_NPDataContainer$IM_initWithCapacity$A_1" weak (%v89: %t31, %v90:
   }
 }
 
-function @f9 "T_NPDataContainer$IM_setObject$A_2$A_forKey" weak (%v116: %t31, %v117: %t22, %v118: %t28, %v119: %t21) -> %t2 origin "tests/tt.tuzo":113:1 {
+function @f9 "CL_NPDataContainer$IM_setObject$A_2$A_forKey" weak (%v116: %t31, %v117: %t22, %v118: %t28, %v119: %t21) -> %t2 origin "tests/tt.tuzo":113:1 {
   block ^b0 origin "tests/tt.tuzo":114:1 {
     %v120 = alloca %t31 origin "tests/tt.tuzo":113:1
     %v121 = alloca %t29 origin "tests/tt.tuzo":124:5
@@ -610,7 +610,7 @@ function @f9 "T_NPDataContainer$IM_setObject$A_2$A_forKey" weak (%v116: %t31, %v
   }
 }
 
-function @f10 "T_NPDataContainer$IM_objectForKey$A_1" weak (%v232: %t31, %v233: %t22, %v234: %t21) -> %t28 origin "tests/tt.tuzo":139:1 {
+function @f10 "CL_NPDataContainer$IM_objectForKey$A_1" weak (%v232: %t31, %v233: %t22, %v234: %t21) -> %t28 origin "tests/tt.tuzo":139:1 {
   block ^b0 origin "tests/tt.tuzo":140:1 {
     %v235 = alloca %t31 origin "tests/tt.tuzo":139:1
     %v236 = alloca %t29 origin "tests/tt.tuzo":141:5
@@ -737,7 +737,7 @@ function @f10 "T_NPDataContainer$IM_objectForKey$A_1" weak (%v232: %t31, %v233: 
   }
 }
 
-function @f11 "T_NPDataContainer$IM_performSelectorTest$A_1" weak (%v299: %t31, %v300: %t22, %v301: %t21) -> %t0 origin "tests/tt.tuzo":152:1 {
+function @f11 "CL_NPDataContainer$IM_performSelectorTest$A_1" weak (%v299: %t31, %v300: %t22, %v301: %t21) -> %t0 origin "tests/tt.tuzo":152:1 {
   block ^b0 origin "tests/tt.tuzo":153:1 {
     %v302 = alloca %t31 origin "tests/tt.tuzo":152:1
     store %v302, %v299 origin "tests/tt.tuzo":152:1
@@ -747,7 +747,7 @@ function @f11 "T_NPDataContainer$IM_performSelectorTest$A_1" weak (%v299: %t31, 
   }
 }
 
-function @f12 "T_NPDataContainer$IM_dealloc$A_0" weak (%v305: %t31, %v306: %t22) -> %t0 origin "tests/tt.tuzo":159:1 {
+function @f12 "CL_NPDataContainer$IM_dealloc$A_0" weak (%v305: %t31, %v306: %t22) -> %t0 origin "tests/tt.tuzo":159:1 {
   block ^b0 origin "tests/tt.tuzo":160:1 {
     %v307 = alloca %t31 origin "tests/tt.tuzo":159:1
     store %v307, %v305 origin "tests/tt.tuzo":159:1
@@ -801,7 +801,7 @@ function @f12 "T_NPDataContainer$IM_dealloc$A_0" weak (%v305: %t31, %v306: %t22)
   }
 }
 
-function @f13 "T_NPDataContainer$IM_maxCapacity$A_0" weak (%v334: %t31, %v335: %t22) -> %t8 origin "tests/tt.tuzo":84:1 {
+function @f13 "CL_NPDataContainer$IM_maxCapacity$A_0" weak (%v334: %t31, %v335: %t22) -> %t8 origin "tests/tt.tuzo":84:1 {
   block ^b0 origin "tests/tt.tuzo":84:1 synthetic {
     %v336 = alloca %t31 origin "tests/tt.tuzo":84:1
     store %v336, %v334 origin "tests/tt.tuzo":84:1
@@ -812,7 +812,7 @@ function @f13 "T_NPDataContainer$IM_maxCapacity$A_0" weak (%v334: %t31, %v335: %
   }
 }
 
-function @f14 "T_NPDataContainer$IM_setMaxCapacity$A_1" weak (%v340: %t31, %v341: %t22, %v342: %t8) -> %t0 origin "tests/tt.tuzo":84:1 {
+function @f14 "CL_NPDataContainer$IM_setMaxCapacity$A_1" weak (%v340: %t31, %v341: %t22, %v342: %t8) -> %t0 origin "tests/tt.tuzo":84:1 {
   block ^b0 origin "tests/tt.tuzo":84:1 synthetic {
     %v343 = alloca %t31 origin "tests/tt.tuzo":84:1
     store %v343, %v340 origin "tests/tt.tuzo":84:1
@@ -823,7 +823,7 @@ function @f14 "T_NPDataContainer$IM_setMaxCapacity$A_1" weak (%v340: %t31, %v341
   }
 }
 
-function @f15 "T_NPDataContainer$IM_count$A_0" weak (%v346: %t31, %v347: %t22) -> %t8 origin "tests/tt.tuzo":85:1 {
+function @f15 "CL_NPDataContainer$IM_count$A_0" weak (%v346: %t31, %v347: %t22) -> %t8 origin "tests/tt.tuzo":85:1 {
   block ^b0 origin "tests/tt.tuzo":85:1 synthetic {
     %v348 = alloca %t31 origin "tests/tt.tuzo":85:1
     store %v348, %v346 origin "tests/tt.tuzo":85:1
@@ -834,7 +834,7 @@ function @f15 "T_NPDataContainer$IM_count$A_0" weak (%v346: %t31, %v347: %t22) -
   }
 }
 
-function @f16 "T_NPDataContainer$IM_delegate$A_0" weak (%v352: %t31, %v353: %t22) -> %t28 origin "tests/tt.tuzo":87:1 {
+function @f16 "CL_NPDataContainer$IM_delegate$A_0" weak (%v352: %t31, %v353: %t22) -> %t28 origin "tests/tt.tuzo":87:1 {
   block ^b0 origin "tests/tt.tuzo":87:1 synthetic {
     %v354 = alloca %t31 origin "tests/tt.tuzo":87:1
     store %v354, %v352 origin "tests/tt.tuzo":87:1
@@ -845,7 +845,7 @@ function @f16 "T_NPDataContainer$IM_delegate$A_0" weak (%v352: %t31, %v353: %t22
   }
 }
 
-function @f17 "T_NPDataContainer$IM_setDelegate$A_1" weak (%v358: %t31, %v359: %t22, %v360: %t28) -> %t0 origin "tests/tt.tuzo":87:1 {
+function @f17 "CL_NPDataContainer$IM_setDelegate$A_1" weak (%v358: %t31, %v359: %t22, %v360: %t28) -> %t0 origin "tests/tt.tuzo":87:1 {
   block ^b0 origin "tests/tt.tuzo":87:1 synthetic {
     %v361 = alloca %t31 origin "tests/tt.tuzo":87:1
     store %v361, %v358 origin "tests/tt.tuzo":87:1
@@ -856,7 +856,7 @@ function @f17 "T_NPDataContainer$IM_setDelegate$A_1" weak (%v358: %t31, %v359: %
   }
 }
 
-function @f18 "T_NPCollectionInspector$IM_initWithName$A_1" weak (%v364: %t33, %v365: %t22, %v366: %t21) -> %t28 origin "tests/tt.tuzo":180:1 {
+function @f18 "CL_NPCollectionInspector$IM_initWithName$A_1" weak (%v364: %t33, %v365: %t22, %v366: %t21) -> %t28 origin "tests/tt.tuzo":180:1 {
   block ^b0 origin "tests/tt.tuzo":181:1 {
     %v367 = alloca %t33 origin "tests/tt.tuzo":180:1
     store %v367, %v364 origin "tests/tt.tuzo":180:1
@@ -889,7 +889,7 @@ function @f18 "T_NPCollectionInspector$IM_initWithName$A_1" weak (%v364: %t33, %
   }
 }
 
-function @f19 "T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1" weak (%v382: %t33, %v383: %t22, %v384: %t28) -> %t0 origin "tests/tt.tuzo":190:1 {
+function @f19 "CL_NPCollectionInspector$IM_collectionDidReachCapacity$A_1" weak (%v382: %t33, %v383: %t22, %v384: %t28) -> %t0 origin "tests/tt.tuzo":190:1 {
   block ^b0 origin "tests/tt.tuzo":191:1 {
     %v385 = alloca %t33 origin "tests/tt.tuzo":190:1
     %v386 = alloca %t31 origin "tests/tt.tuzo":192:5
@@ -961,7 +961,7 @@ function @f19 "T_NPCollectionInspector$IM_collectionDidReachCapacity$A_1" weak (
   }
 }
 
-function @f20 "T_NPCollectionInspector$IM_collection$A_2$A_didAddItem" weak (%v427: %t33, %v428: %t22, %v429: %t28, %v430: %t28) -> %t0 origin "tests/tt.tuzo":198:1 {
+function @f20 "CL_NPCollectionInspector$IM_collection$A_2$A_didAddItem" weak (%v427: %t33, %v428: %t22, %v429: %t28, %v430: %t28) -> %t0 origin "tests/tt.tuzo":198:1 {
   block ^b0 origin "tests/tt.tuzo":199:1 {
     %v431 = alloca %t33 origin "tests/tt.tuzo":198:1
     store %v431, %v427 origin "tests/tt.tuzo":198:1

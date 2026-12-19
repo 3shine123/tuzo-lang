@@ -848,6 +848,7 @@ mod tests {
                 span: None,
             }],
             span: None,
+            function_suffix: false,
         }
     }
 

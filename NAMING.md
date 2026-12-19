@@ -123,9 +123,11 @@ Tuzo generates a set of ALL-CAPS metadata symbols per class; the separator depen
 
 ## 5.1 Linkage-Symbol ABI for Function and Method Implementations
 
-Implementation linkage names use the GNU extension allowing `$` in identifiers, rather than strict ISO C identifiers. Join typed segments with a single `$` (without wrapping the whole name): `N_name` for each namespace, `F_name` for a namespace function, `T_name` for the owning class, and `IM_base` / `CM_base` for an instance / class method's selector base. No `tuzo_` prefix is added. Global C functions, including `main`, keep their original names.
+Implementation linkage names use the GNU extension allowing `$` in identifiers, rather than strict ISO C identifiers. Join typed segments with a single `$` (without wrapping the whole name): `N_name` for each namespace, `F_name` for a namespace function, `CL_name` for the owning object class, `ST_tag` for a struct value-method receiver, and `IM_base` / `CM_base` for an instance / class method's selector base. No `tuzo_` prefix is added. Global C functions, including `main`, keep their original names.
 
-Source names (namespaces, functions, classes, selector bases, and later selector labels) are preserved verbatim, including all original underscores. For example, `-[A::B::C hello_world]` becomes `N_A$N_B$T_C$IM_hello_world$A_0`. Namespace path `A::B` and the single namespace `A__N_B` now encode differently, as `N_A$N_B` and `N_A__N_B`. This does not guarantee collision-free encoding: the source lexer allows `$`, so names containing `$` need an additional strategy and are not currently guaranteed; generic-name flattening also retains its existing rules.
+The `CL_` (class) segment replaces `T_`. Rebuild precompiled libraries and object files that define or reference object methods, and regenerate their C bridge headers before linking.
+
+Source names (namespaces, functions, classes, selector bases, and later selector labels) are preserved verbatim, including all original underscores. For example, `-[A::B::C hello_world]` becomes `N_A$N_B$CL_C$IM_hello_world$A_0`. Namespace path `A::B` and the single namespace `A__N_B` now encode differently, as `N_A$N_B` and `N_A__N_B`. This does not guarantee collision-free encoding: the source lexer allows `$`, so names containing `$` need an additional strategy and are not currently guaranteed; generic-name flattening also retains its existing rules.
 
 Every method appends `A_n`, where `n` is the total selector argument count (the number of colons), including `A_0` for a method with no arguments. Each second and later argument then appends `A_label` using its verbatim selector label. An empty later label appends `A_`. There is no separate empty segment for the first argument: its label is already the selector base. Parameter variable names do not participate in the ABI.
 
@@ -134,15 +136,19 @@ Every method appends `A_n`, where `n` is the total selector argument count (the 
 | Global function `hello` / `main` | `hello` / `main` |
 | `TestGeneric::hello` | `N_TestGeneric$F_hello` |
 | `A::B::hello` | `N_A$N_B$F_hello` |
-| `-[C hello]` | `T_C$IM_hello$A_0` |
-| `+[C hello]` | `T_C$CM_hello$A_0` |
-| `-[C hello:]` | `T_C$IM_hello$A_1` |
-| `-[C hello:add:]` | `T_C$IM_hello$A_2$A_add` |
-| `-[C hello:add:withB:]` | `T_C$IM_hello$A_3$A_add$A_withB` |
-| `+[C hello::]` | `T_C$CM_hello$A_2$A_` |
-| `-[A::B::C hello]` | `N_A$N_B$T_C$IM_hello$A_0` |
-| `+[A::B::C hello]` | `N_A$N_B$T_C$CM_hello$A_0` |
-| `-[C setObject:atIndex:]` | `T_C$IM_setObject$A_2$A_atIndex` |
+| `-[C hello]` | `CL_C$IM_hello$A_0` |
+| `-[struct C hello]` | `ST_C$IM_hello$A_0` |
+| `-[A::struct C hello]` | `N_A$ST_C$IM_hello$A_0` |
+| `+[struct C hello]` | `ST_C$CM_hello$A_0` |
+| `+[A::struct C hello]` | `N_A$ST_C$CM_hello$A_0` |
+| `+[C hello]` | `CL_C$CM_hello$A_0` |
+| `-[C hello:]` | `CL_C$IM_hello$A_1` |
+| `-[C hello:add:]` | `CL_C$IM_hello$A_2$A_add` |
+| `-[C hello:add:withB:]` | `CL_C$IM_hello$A_3$A_add$A_withB` |
+| `+[C hello::]` | `CL_C$CM_hello$A_2$A_` |
+| `-[A::B::C hello]` | `N_A$N_B$CL_C$IM_hello$A_0` |
+| `+[A::B::C hello]` | `N_A$N_B$CL_C$CM_hello$A_0` |
+| `-[C setObject:atIndex:]` | `CL_C$IM_setObject$A_2$A_atIndex` |
 
 Instance and class methods use the same argument encoding; only `IM` / `CM` differs. For example:
 
@@ -151,9 +157,9 @@ Instance and class methods use the same argument encoding; only `IM` / `CM` diff
 - (void)setObject:(id)object XX:(int)x atIndex:(int)index;
 ```
 
-These produce `T_Container$IM_setObject$A_2$A_atIndex` and `T_Container$IM_setObject$A_3$A_XX$A_atIndex`, respectively, when declared on `Container`. Renaming `object`, `x`, or `index` does not change the linkage names.
+These produce `CL_Container$IM_setObject$A_2$A_atIndex` and `CL_Container$IM_setObject$A_3$A_XX$A_atIndex`, respectively, when declared on `Container`. Renaming `object`, `x`, or `index` does not change the linkage names.
 
-Definitions, prototypes, calls, function address-of, implementation addresses stored in vtables, and internal implementation declarations and calls in bridge headers must use this encoding. C type names, metadata names, selector constants, and vtable slot keys keep their existing rules, including `$_` where already used. §10's readable C bridge wrapper names remain unchanged. Automatic bridge export of namespace free functions is not implemented yet.
+Definitions, prototypes, calls, function address-of, implementation addresses stored in vtables, and internal implementation declarations and calls in bridge headers must use this encoding. C type names, metadata names, selector constants, and vtable slot keys keep their existing rules, including `$_` where already used. C bridge wrappers use the same segmented name followed by `_bridge` (see §10). Automatic bridge export of namespace free functions is not implemented yet.
 
 Dollar signs in C identifiers are a GNU extension, not strict ISO C. For clangd, add the following to `.clangd` to suppress precisely the dollar-identifier extension warning:
 
@@ -220,10 +226,10 @@ Instance-method parameters / local variables do **not** use underscores; only sy
 
 | Role | Example |
 |---|---|
-| Method implementation | `T_Container$IM_sum$A_2$A_with` |
-| C bridge wrapper | `T_Container$IM_sum$A_2$A_with_bridge` |
-| C call | `T_Container$IM_sum$A_2$A_with_bridge(container, 10, 20)` |
-| Class-method bridge | `T_Counter$CM_add$A_2$A_to_bridge(10, 20)` |
+| Method implementation | `CL_Container$IM_sum$A_2$A_with` |
+| C bridge wrapper | `CL_Container$IM_sum$A_2$A_with_bridge` |
+| C call | `CL_Container$IM_sum$A_2$A_with_bridge(container, 10, 20)` |
+| Class-method bridge | `CL_Counter$CM_add$A_2$A_to_bridge(10, 20)` |
 
 Instance wrappers take a typed receiver and source method parameters. Class wrappers bind the named class receiver and take only source method parameters. Both hide `SEL _cmd` and receiver conversions. Names preserve namespace, owner, method kind, selector arity and labels; generic identity must follow the eventual structured generic encoding, not a new bridge-specific flattening.
 

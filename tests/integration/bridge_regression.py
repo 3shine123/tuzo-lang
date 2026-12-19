@@ -46,7 +46,7 @@ def main():
         declarations = header.read_text()
         assert "static inline" not in declarations
         assert "tuzo_BridgeBase_" not in declarations
-        assert "T_BridgeBase$CM_sum$A_2$A_with_bridge(int a, int b)" in declarations
+        assert "CL_BridgeBase$CM_sum$A_2$A_with_bridge(int a, int b)" in declarations
 
         tuir = work / "library.tuir"
         llvm_ir = work / "library.ll"
@@ -61,8 +61,8 @@ def main():
         tuir_text = tuir.read_text()
         llvm_text = llvm_ir.read_text()
         assembly_text = assembly.read_text()
-        for method in ("T_BridgeBase$IM_value$A_0", "T_BridgeBase$IM_fail$A_0",
-                       "T_BridgeBase$CM_sum$A_2$A_with", "T_BridgeChild$IM_value$A_0"):
+        for method in ("CL_BridgeBase$IM_value$A_0", "CL_BridgeBase$IM_fail$A_0",
+                       "CL_BridgeBase$CM_sum$A_2$A_with", "CL_BridgeChild$IM_value$A_0"):
             assert re.search(rf'^function @\w+ "{re.escape(method)}" ', tuir_text, re.M), (
                 f"native TUIR lacks owner method definition {method}"
             )
@@ -85,10 +85,10 @@ int main(int argc, char **argv) {
     (void)argv;
     BridgeBase *object = (BridgeBase *)tuzo_alloc(&TUZO_CLASS_$_BridgeChild);
     if (!object) return 1;
-    if (argc > 1) T_BridgeBase$IM_fail$A_0_bridge(object);
-    if (T_BridgeBase$IM_value$A_0_bridge(object) != 99) return 2;
-    if (T_BridgeBase$IM_value$A_0_bridge(0) != 0) return 3;
-    if (T_BridgeBase$CM_sum$A_2$A_with_bridge(19, 23) != 42) return 4;
+    if (argc > 1) CL_BridgeBase$IM_fail$A_0_bridge(object);
+    if (CL_BridgeBase$IM_value$A_0_bridge(object) != 99) return 2;
+    if (CL_BridgeBase$IM_value$A_0_bridge(0) != 0) return 3;
+    if (CL_BridgeBase$CM_sum$A_2$A_with_bridge(19, 23) != 42) return 4;
     tuzo_release((NPObject *)object);
     return 0;
 }
@@ -106,14 +106,14 @@ int main(int argc, char **argv) {
         # Check the compiler diagnostic in object-only mode, not a linker error.
         collision = work / "collision.tuzo"
         collision.write_text(source.read_text() +
-                             '\nint T_BridgeBase$IM_value$A_0_bridge(void) { return 0; }\n')
+                             '\nint CL_BridgeBase$IM_value$A_0_bridge(void) { return 0; }\n')
         conflict = subprocess.run(
             [*native, "-c", collision, "-o", work / "collision.o",
              "-emit-bridge-header", work / "collision.h"],
             capture_output=True, text=True,
         )
         assert conflict.returncode != 0, "bridge/C symbol conflict accepted"
-        assert "bridge symbol conflict: `T_BridgeBase$IM_value$A_0_bridge`" in conflict.stderr, (
+        assert "bridge symbol conflict: `CL_BridgeBase$IM_value$A_0_bridge`" in conflict.stderr, (
             conflict.stderr
         )
     print("native LLVM bridge regression: TUIR, LLVM IR, assembly, override, nil, "

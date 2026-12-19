@@ -76,7 +76,7 @@ macOS arm64 上，启用进程内 LLVM 的 `tuzoc` 默认直接调用 Apple `ld`
 - 跨编译单元调用时，在共享 `.htu` 中先定义 `struct EventRing` 的布局，再用 `@interface struct EventRing` 声明公开方法。实现文件导入该头文件，并用 `@implementation struct EventRing` 定义方法。仅在实现里定义的 `+` 和 `-` 方法只供当前编译单元发送。迁移时，在值方法的 `@interface` 和 `@implementation` 后加上 `struct`。更早使用 `for` 的代码还需要删除 `for` 后缀，并统一使用结构体名。
 - 同名形式中，`EventRing` 和 `struct EventRing` 在类型位置表示同一个结构体，`EventRing *` 是普通结构体指针。`[EventRing emptyRing]` 通过同名接口查找 `+` 方法；`[ring size]` 仍按值接收者的静态类型查找 `-` 方法。消息接收者位置的同名局部变量或参数按值表达式解析。结构体布局、按值复制和接收者限定沿用既有规则。
 - 同一个限定名只能声明一个消息接口。结构体标签可以与绑定到它的值接口同名；同一限定名上的普通对象接口（包括 `@class` 前置声明）与值接口冲突。每个结构体标签仍只绑定一个值接口。多个模块向同一个结构体添加独立接口留待后续设计。
-- 声明和实现沿用现有选择子、签名和 `const` 一致性规则。同名接口的 `+` 方法沿用现有类方法机制，编译器为其内部类使用独立名称，以免和结构体的 C 标签或 LLVM 类型混用。接口和实现分离时，两边按相同限定名生成链接符号。
+- 声明和实现沿用现有选择子、签名和 `const` 一致性规则。同名接口的 `+` 方法直接调用 `ST_…$CM_…` 函数，只传显式参数；方法体中的 `[self selector]` 静态绑定到当前结构体类型。`-` 方法仍调用 `ST_…$IM_…` 函数。两种结构体方法都不生成对象类元数据或 vtable。接口和实现分离时，两边按相同限定名生成链接符号。
 
 参见[值语义指南](../language/objects/README.zh.md#值语义与值类方法)和 [EventRing 示例](../../tests/golden/67_value_methods/value_receiver.tuzo)。
 
@@ -152,9 +152,9 @@ tuzoc app.tuzo -I include -L target/foundation -ltuzofoundation -o app
 
 ### 5.1 实现函数的链接符号 ABI
 
-实现函数链接名以单个 `$` 连接带类别的段，不在整段名称两侧添加 `$`：`N_name` 表示每一级命名空间，`F_name` 表示命名空间函数，`T_name` 表示类，`IM_base` / `CM_base` 分别表示实例方法 / 类方法的 selector 基名。不加 `tuzo_` 前缀。全局 C 函数与 `main` 保留原名。
+实现函数链接名以单个 `$` 连接带类别的段，不在整段名称两侧添加 `$`：`N_name` 表示每一级命名空间，`F_name` 表示命名空间函数，`CL_name` 表示所属对象类，`ST_tag` 表示值方法所属的结构体，`IM_base` / `CM_base` 分别表示实例方法 / 类方法的 selector 基名。不加 `tuzo_` 前缀。全局 C 函数与 `main` 保留原名。
 
-源码名称原样保留，包括所有原始下划线：`-[A::B::C hello_world]` 生成 `N_A$N_B$T_C$IM_hello_world$A_0`。命名空间路径 `A::B` 与单个命名空间 `A__N_B` 现在分别编码为 `N_A$N_B` 与 `N_A__N_B`，两者不同。但不能据此保证全部编码无碰撞：源码 lexer 允许 `$`，含 `$` 的源码名需要额外策略，当前不作保证；泛型名称扁平化也保留既有规则。
+源码名称原样保留，包括所有原始下划线：`-[A::B::C hello_world]` 生成 `N_A$N_B$CL_C$IM_hello_world$A_0`。命名空间路径 `A::B` 与单个命名空间 `A__N_B` 现在分别编码为 `N_A$N_B` 与 `N_A__N_B`，两者不同。但不能据此保证全部编码无碰撞：源码 lexer 允许 `$`，含 `$` 的源码名需要额外策略，当前不作保证；泛型名称扁平化也保留既有规则。
 
 每个方法追加 `A_n`，其中 `n` 是总参数数（selector 冒号数），无参方法也带 `A_0`。第二个及以后的每个参数追加 `A_label`，使用原样保留的 selector 标签；后续空标签编码为 `A_`。首个参数不另设空段，因为它的标签已经是 selector 基名。形参变量名不参与 ABI。
 
@@ -162,15 +162,15 @@ tuzoc app.tuzo -I include -L target/foundation -ltuzofoundation -o app
 |---|---|
 | `TestGeneric::hello` | `N_TestGeneric$F_hello` |
 | `A::B::hello` | `N_A$N_B$F_hello` |
-| `-[A::B::C hello]` | `N_A$N_B$T_C$IM_hello$A_0` |
-| `+[A::B::C hello]` | `N_A$N_B$T_C$CM_hello$A_0` |
-| `-[C hello]`（全局类） | `T_C$IM_hello$A_0` |
-| `+[C hello]`（全局类） | `T_C$CM_hello$A_0` |
-| `-[C hello:]`（全局类） | `T_C$IM_hello$A_1` |
-| `+[C hello:]`（全局类） | `T_C$CM_hello$A_1` |
-| `-[C hello:add:]`（全局类） | `T_C$IM_hello$A_2$A_add` |
-| `-[C hello:add:withB:]`（全局类） | `T_C$IM_hello$A_3$A_add$A_withB` |
-| `+[C hello::]`（全局类） | `T_C$CM_hello$A_2$A_` |
+| `-[A::B::C hello]` | `N_A$N_B$CL_C$IM_hello$A_0` |
+| `+[A::B::C hello]` | `N_A$N_B$CL_C$CM_hello$A_0` |
+| `-[C hello]`（全局类） | `CL_C$IM_hello$A_0` |
+| `+[C hello]`（全局类） | `CL_C$CM_hello$A_0` |
+| `-[C hello:]`（全局类） | `CL_C$IM_hello$A_1` |
+| `+[C hello:]`（全局类） | `CL_C$CM_hello$A_1` |
+| `-[C hello:add:]`（全局类） | `CL_C$IM_hello$A_2$A_add` |
+| `-[C hello:add:withB:]`（全局类） | `CL_C$IM_hello$A_3$A_add$A_withB` |
+| `+[C hello::]`（全局类） | `CL_C$CM_hello$A_2$A_` |
 
 定义、原型、调用、函数取地址、vtable 中的实现地址以及桥接头内部实现声明与调用统一使用此编码。C 类型名、metadata 名称与 vtable 槽位继续使用既有规则，包括原有的 `$_`。C 桥接包装保留可读的 `tuzo_Class_selector` 名称；命名空间自由函数的桥接自动导出尚未实现。
 

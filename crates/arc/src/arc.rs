@@ -102,6 +102,7 @@ fn make_release_stmt(target: &AstExpr) -> AstStmt {
             line: 0,
             col: 0,
             data: AstExprData::FuncCall {
+                value_type_receiver: None,
                 func: None,
                 name: "tuzo_release".to_string(),
                 callee: None,
@@ -1598,6 +1599,7 @@ fn autorelease_return_expr(expr: &AstExpr) -> AstExpr {
         line: expr.line,
         col: expr.col,
         data: AstExprData::FuncCall {
+            value_type_receiver: None,
             func: None,
             name: "tuzo_autorelease".to_string(),
             callee: None,

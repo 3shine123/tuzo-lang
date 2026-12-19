@@ -5140,7 +5140,7 @@ function @f1 "main" () -> %t0 {
 module "metadata"
 types { type %t0 = void type %t1 = i32 type %t2 = i64 type %t3 = i8 type %t4 = ptr<%t3> type %t5 = func() -> %t0 type %t6 = struct "Metadata" { "name": %t4, "hash": %t1, "callback": %t5, "peer": %t4, "extra": %t2 } type %t7 = ptr<%t6> }
 data @g0 bytes [104, 105, 0]
-global @g1 external %t6 "T_Meta$CM_make$A_0" { address @g0, i32 7, address @f0, address @g0, i64 300 }
+global @g1 external %t6 "CL_Meta$CM_make$A_0" { address @g0, i32 7, address @f0, address @g0, i64 300 }
 global @g2 weak %t6 "weak_meta" { zero, zero, zero, zero, zero }
 declare @f0 "make" () -> %t0
 function @f0 "make" () -> %t0 {
@@ -5152,7 +5152,7 @@ function @f0 "make" () -> %t0 {
 "#;
         let module = round_trip(input);
         let printed = print_text(&module, None).unwrap();
-        assert!(printed.contains(r#"global @g1 external %t6 "T_Meta$CM_make$A_0""#));
+        assert!(printed.contains(r#"global @g1 external %t6 "CL_Meta$CM_make$A_0""#));
         assert!(printed.contains(r#"global @g2 weak %t6 "weak_meta""#));
         assert!(printed.contains("i64 300"));
         assert!(module.dump().contains("global @g1"));
@@ -5168,10 +5168,10 @@ function @f0 "make" () -> %t0 {
             input.replace("address @f0", "address @f9"),
             input.replace("address @g0", "address @g7"),
             input.replace(
-                r#"external %t6 "T_Meta$CM_make$A_0""#,
-                r#"external %t3 "T_Meta$CM_make$A_0""#,
+                r#"external %t6 "CL_Meta$CM_make$A_0""#,
+                r#"external %t3 "CL_Meta$CM_make$A_0""#,
             ),
-            input.replace(r#""T_Meta$CM_make$A_0""#, r#""""#),
+            input.replace(r#""CL_Meta$CM_make$A_0""#, r#""""#),
         ] {
             let result = parse_text(&invalid);
             let rejected = match result {

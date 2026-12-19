@@ -261,6 +261,7 @@ impl AsyncSelScope {
     fn function_result(&self, expr: &AstExpr) -> Option<&AstType> {
         match &expr.data {
             AstExprData::FuncCall {
+                value_type_receiver: None,
                 func: Some(name),
                 callee: None,
                 ..
@@ -2206,6 +2207,7 @@ fn lower_task_starts_expr(e: &mut AstExpr, ctx: &AsyncCtx) {
             line,
             col,
             data: AstExprData::FuncCall {
+                value_type_receiver: None,
                 func: None,
                 name: start_fn.to_string(),
                 callee: None,
@@ -2861,6 +2863,7 @@ fn desugar_method_m2(
         line: body.line,
         col: body.col,
         data: AstExprData::FuncCall {
+            value_type_receiver: None,
             func: None,
             name: if self_source == Some("self") && self_cls.is_some_and(|(_, is_class)| !is_class)
             {
@@ -3684,6 +3687,7 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
                 line,
                 col,
                 data: AstExprData::FuncCall {
+                    value_type_receiver: None,
                     func: None,
                     name: await_name.to_string(),
                     callee: None,
@@ -4193,6 +4197,7 @@ fn rewrite_returns_stmt(
                                 line,
                                 col,
                                 data: AstExprData::FuncCall {
+                                    value_type_receiver: None,
                                     func: None,
                                     name: "tuzo_task_fail".to_string(),
                                     callee: None,
@@ -4403,6 +4408,7 @@ fn call_expr(name: &str, args: Vec<AstExpr>, line: usize, col: usize) -> AstExpr
         line,
         col,
         data: AstExprData::FuncCall {
+            value_type_receiver: None,
             func: None,
             name: name.to_string(),
             callee: None,
@@ -4973,6 +4979,7 @@ fn lower_toplevel_awaits_expr(e: &mut AstExpr, ctx: &AsyncCtx) {
             line,
             col,
             data: AstExprData::FuncCall {
+                value_type_receiver: None,
                 func: None,
                 name: await_name.to_string(),
                 callee: None,

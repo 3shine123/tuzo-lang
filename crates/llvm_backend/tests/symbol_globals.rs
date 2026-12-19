@@ -116,7 +116,7 @@ fn fixture() -> Module {
     let make = Function {
         external: None,
         linkage: tuir::Linkage::External,
-        name: "T_Meta$CM_make$A_0".into(),
+        name: "CL_Meta$CM_make$A_0".into(),
         signature: FunctionType {
             params: vec![],
             result: i32_ty,
@@ -288,11 +288,11 @@ fn fixture() -> Module {
 fn symbol_globals_emit_quoted_symbols_and_relocations() {
     let module = fixture();
     let ir = tuzo_llvm_backend::emit_llvm_ir(&module, None).unwrap();
-    assert!(ir.contains("@\"T_Meta$CM_make$A_0\""), "{ir}");
+    assert!(ir.contains("@\"CL_Meta$CM_make$A_0\""), "{ir}");
     assert!(ir.contains("internal global %t5"), "{ir}");
     assert!(ir.contains("weak global %t8"), "{ir}");
     assert!(ir.contains("ptr @.g0"), "{ir}");
-    assert!(ir.contains("ptr @\"T_Meta$CM_make$A_0\""), "{ir}");
+    assert!(ir.contains("ptr @\"CL_Meta$CM_make$A_0\""), "{ir}");
     assert!(
         ir.contains("getelementptr inbounds %t8, ptr @weak_table"),
         "{ir}"
@@ -367,7 +367,7 @@ fn llvm_symbol_globals_execute() {
         String::from_utf8_lossy(&compiled.stderr)
     );
     let result = std::process::Command::new(&executable).output().unwrap();
-    // main returns hash(42) + T_Meta$CM_make$A_0()(5)
+    // main returns hash(42) + CL_Meta$CM_make$A_0()(5)
     assert_eq!(result.status.code(), Some(47));
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -32,14 +32,14 @@ typedef int (^IntBin)(int, int) ;
 
 /* -------------- Section 5 · Struct definitions --------------- */
 /* -------------- Section 6 · Function prototypes -------------- */
-NPObject * T_Calc$IM_init$A_0(NPObject * self, SEL _cmd);
-void T_Calc$IM_add$A_1(NPObject * self, SEL _cmd, int v);
-int T_Calc$IM_total$A_0(NPObject * self, SEL _cmd);
-int T_Calc$IM_squareOf$A_1(NPObject * self, SEL _cmd, int v);
-int T_Calc$IM_scale$A_2$A_by(NPObject * self, SEL _cmd, int v, int k);
-int T_Calc$IM_mix$A_2$A_with(NPObject * self, SEL _cmd, int v, int k);
-int T_Calc$CM_sum$A_2$A_with(NPClass * self, SEL _cmd, int a, int b);
-int T_DerivedCalc$IM_total$A_0(NPObject * self, SEL _cmd);
+NPObject * CL_Calc$IM_init$A_0(NPObject * self, SEL _cmd);
+void CL_Calc$IM_add$A_1(NPObject * self, SEL _cmd, int v);
+int CL_Calc$IM_total$A_0(NPObject * self, SEL _cmd);
+int CL_Calc$IM_squareOf$A_1(NPObject * self, SEL _cmd, int v);
+int CL_Calc$IM_scale$A_2$A_by(NPObject * self, SEL _cmd, int v, int k);
+int CL_Calc$IM_mix$A_2$A_with(NPObject * self, SEL _cmd, int v, int k);
+int CL_Calc$CM_sum$A_2$A_with(NPClass * self, SEL _cmd, int a, int b);
+int CL_DerivedCalc$IM_total$A_0(NPObject * self, SEL _cmd);
 int asm_square(int v);
 int asm_add3(int a, int b, int c);
 int c_helper_mul(int a, int b);
@@ -552,7 +552,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Calc = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_Calc$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_Calc$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -748,11 +748,11 @@ struct tuzo_vtable TUZO_VTABLE_$_Calc = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .add_ = (void (*)(NPObject *, SEL, int))T_Calc$IM_add$A_1,
-    .total = (int (*)(NPObject *, SEL))T_Calc$IM_total$A_0,
-    .squareOf_ = (int (*)(NPObject *, SEL, int))T_Calc$IM_squareOf$A_1,
-    .scale_by_ = (int (*)(NPObject *, SEL, int, int))T_Calc$IM_scale$A_2$A_by,
-    .mix_with_ = (int (*)(NPObject *, SEL, int, int))T_Calc$IM_mix$A_2$A_with,
+    .add_ = (void (*)(NPObject *, SEL, int))CL_Calc$IM_add$A_1,
+    .total = (int (*)(NPObject *, SEL))CL_Calc$IM_total$A_0,
+    .squareOf_ = (int (*)(NPObject *, SEL, int))CL_Calc$IM_squareOf$A_1,
+    .scale_by_ = (int (*)(NPObject *, SEL, int, int))CL_Calc$IM_scale$A_2$A_by,
+    .mix_with_ = (int (*)(NPObject *, SEL, int, int))CL_Calc$IM_mix$A_2$A_with,
 };
 
 /* VTable instance: DerivedCalc */
@@ -882,7 +882,7 @@ struct tuzo_vtable TUZO_VTABLE_$_DerivedCalc = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))T_Calc$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))CL_Calc$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1078,22 +1078,22 @@ struct tuzo_vtable TUZO_VTABLE_$_DerivedCalc = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .add_ = (void (*)(NPObject *, SEL, int))T_Calc$IM_add$A_1,
-    .total = (int (*)(NPObject *, SEL))T_DerivedCalc$IM_total$A_0,
-    .squareOf_ = (int (*)(NPObject *, SEL, int))T_Calc$IM_squareOf$A_1,
-    .scale_by_ = (int (*)(NPObject *, SEL, int, int))T_Calc$IM_scale$A_2$A_by,
-    .mix_with_ = (int (*)(NPObject *, SEL, int, int))T_Calc$IM_mix$A_2$A_with,
+    .add_ = (void (*)(NPObject *, SEL, int))CL_Calc$IM_add$A_1,
+    .total = (int (*)(NPObject *, SEL))CL_DerivedCalc$IM_total$A_0,
+    .squareOf_ = (int (*)(NPObject *, SEL, int))CL_Calc$IM_squareOf$A_1,
+    .scale_by_ = (int (*)(NPObject *, SEL, int, int))CL_Calc$IM_scale$A_2$A_by,
+    .mix_with_ = (int (*)(NPObject *, SEL, int, int))CL_Calc$IM_mix$A_2$A_with,
 };
 
 /* Meta vtable instance: Calc */
 struct TUZO_META_VTABLE_$_Calc TUZO_META_VTABLE_$_Calc_inst = {
-    .sum_with_ = T_Calc$CM_sum$A_2$A_with,
+    .sum_with_ = CL_Calc$CM_sum$A_2$A_with,
     .class = TUZO_GETCLASS_$_Calc,
 };
 
 /* Meta vtable instance: DerivedCalc */
 struct TUZO_META_VTABLE_$_DerivedCalc TUZO_META_VTABLE_$_DerivedCalc_inst = {
-    .sum_with_ = T_Calc$CM_sum$A_2$A_with,
+    .sum_with_ = CL_Calc$CM_sum$A_2$A_with,
     .class = TUZO_GETCLASS_$_DerivedCalc,
 };
 
@@ -1168,38 +1168,38 @@ __attribute__((weak)) void tuzo_meta_init(void) { tuzo_metaInit(); }
 /* --------------- Section 12 · Runtime support ---------------- */
 /* --------------- Section 13 · Function bodies ---------------- */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * T_Calc$IM_init$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * CL_Calc$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 36 "lib.tuzo"
     ((struct Calc *)self)->_acc = 0;
     return self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void T_Calc$IM_add$A_1(NPObject * self, SEL _cmd, int v) {
+__attribute__((weak)) void CL_Calc$IM_add$A_1(NPObject * self, SEL _cmd, int v) {
 #line 37 "lib.tuzo"
     ((struct Calc *)self)->_acc = (((struct Calc *)self)->_acc + v);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_Calc$IM_total$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int CL_Calc$IM_total$A_0(NPObject * self, SEL _cmd) {
 #line 38 "lib.tuzo"
     return ((struct Calc *)self)->_acc;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_Calc$IM_squareOf$A_1(NPObject * self, SEL _cmd, int v) {
+__attribute__((weak)) int CL_Calc$IM_squareOf$A_1(NPObject * self, SEL _cmd, int v) {
 #line 39 "lib.tuzo"
     return asm_square(v);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_Calc$IM_scale$A_2$A_by(NPObject * self, SEL _cmd, int v, int k) {
+__attribute__((weak)) int CL_Calc$IM_scale$A_2$A_by(NPObject * self, SEL _cmd, int v, int k) {
 #line 40 "lib.tuzo"
     return c_helper_mul(v, k);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_Calc$IM_mix$A_2$A_with(NPObject * self, SEL _cmd, int v, int k) {
+__attribute__((weak)) int CL_Calc$IM_mix$A_2$A_with(NPObject * self, SEL _cmd, int v, int k) {
 #line 42 "lib.tuzo"
     IntBin f = (^int(int x, int y) { return ((x * y) + 1); });
 #line 43 "lib.tuzo"
@@ -1220,13 +1220,13 @@ __attribute__((weak)) int T_Calc$IM_mix$A_2$A_with(NPObject * self, SEL _cmd, in
     return 0;
 }
 
-__attribute__((weak)) int T_Calc$CM_sum$A_2$A_with(NPClass * self, SEL _cmd, int a, int b) {
+__attribute__((weak)) int CL_Calc$CM_sum$A_2$A_with(NPClass * self, SEL _cmd, int a, int b) {
 #line 35 "lib.tuzo"
     return (a + b);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int T_DerivedCalc$IM_total$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int CL_DerivedCalc$IM_total$A_0(NPObject * self, SEL _cmd) {
 #line 53 "lib.tuzo"
     return 123;
 }
@@ -1239,7 +1239,7 @@ __attribute__((weak)) int tuzo_add(int a, int b) {
 
 
 #line 1 "<tuzo-generated>"
-NPObject * T_Calc$IM_init$A_0_bridge(Calc *self) {
+NPObject * CL_Calc$IM_init$A_0_bridge(Calc *self) {
     SEL __tuzo_sel = sel_registerName("init");
     if (!self) { return 0; }
     NPObject * __tuzo_ret = ((NPObject * (*)(NPObject *, SEL))((struct tuzo_vtable *)self->isa->vtable)->init)((NPObject *)self, __tuzo_sel);
@@ -1247,14 +1247,14 @@ NPObject * T_Calc$IM_init$A_0_bridge(Calc *self) {
     return __tuzo_ret;
 }
 
-void T_Calc$IM_add$A_1_bridge(Calc *self, int v) {
+void CL_Calc$IM_add$A_1_bridge(Calc *self, int v) {
     SEL __tuzo_sel = sel_registerName("add:");
     if (!self) { return; }
     ((void (*)(NPObject *, SEL, int))((struct tuzo_vtable *)self->isa->vtable)->add_)((NPObject *)self, __tuzo_sel, v);
     if (__tuzo_eh_flag) { tuzo_eh_uncaught(); }
 }
 
-int T_Calc$IM_total$A_0_bridge(Calc *self) {
+int CL_Calc$IM_total$A_0_bridge(Calc *self) {
     SEL __tuzo_sel = sel_registerName("total");
     if (!self) { return (int){0}; }
     int __tuzo_ret = ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)self->isa->vtable)->total)((NPObject *)self, __tuzo_sel);
@@ -1262,7 +1262,7 @@ int T_Calc$IM_total$A_0_bridge(Calc *self) {
     return __tuzo_ret;
 }
 
-int T_Calc$IM_squareOf$A_1_bridge(Calc *self, int v) {
+int CL_Calc$IM_squareOf$A_1_bridge(Calc *self, int v) {
     SEL __tuzo_sel = sel_registerName("squareOf:");
     if (!self) { return (int){0}; }
     int __tuzo_ret = ((int (*)(NPObject *, SEL, int))((struct tuzo_vtable *)self->isa->vtable)->squareOf_)((NPObject *)self, __tuzo_sel, v);
@@ -1270,7 +1270,7 @@ int T_Calc$IM_squareOf$A_1_bridge(Calc *self, int v) {
     return __tuzo_ret;
 }
 
-int T_Calc$IM_scale$A_2$A_by_bridge(Calc *self, int v, int k) {
+int CL_Calc$IM_scale$A_2$A_by_bridge(Calc *self, int v, int k) {
     SEL __tuzo_sel = sel_registerName("scale:by:");
     if (!self) { return (int){0}; }
     int __tuzo_ret = ((int (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)self->isa->vtable)->scale_by_)((NPObject *)self, __tuzo_sel, v, k);
@@ -1278,7 +1278,7 @@ int T_Calc$IM_scale$A_2$A_by_bridge(Calc *self, int v, int k) {
     return __tuzo_ret;
 }
 
-int T_Calc$IM_mix$A_2$A_with_bridge(Calc *self, int v, int k) {
+int CL_Calc$IM_mix$A_2$A_with_bridge(Calc *self, int v, int k) {
     SEL __tuzo_sel = sel_registerName("mix:with:");
     if (!self) { return (int){0}; }
     int __tuzo_ret = ((int (*)(NPObject *, SEL, int, int))((struct tuzo_vtable *)self->isa->vtable)->mix_with_)((NPObject *)self, __tuzo_sel, v, k);
@@ -1286,7 +1286,7 @@ int T_Calc$IM_mix$A_2$A_with_bridge(Calc *self, int v, int k) {
     return __tuzo_ret;
 }
 
-int T_Calc$CM_sum$A_2$A_with_bridge(int a, int b) {
+int CL_Calc$CM_sum$A_2$A_with_bridge(int a, int b) {
     NPClass *__tuzo_class = &TUZO_CLASS_$_Calc;
     SEL __tuzo_sel = sel_registerName("sum:with:");
     if (!__tuzo_class->class_vtable) { return (int){0}; }
@@ -1295,7 +1295,7 @@ int T_Calc$CM_sum$A_2$A_with_bridge(int a, int b) {
     return __tuzo_ret;
 }
 
-int T_DerivedCalc$IM_total$A_0_bridge(DerivedCalc *self) {
+int CL_DerivedCalc$IM_total$A_0_bridge(DerivedCalc *self) {
     SEL __tuzo_sel = sel_registerName("total");
     if (!self) { return (int){0}; }
     int __tuzo_ret = ((int (*)(NPObject *, SEL))((struct tuzo_vtable *)self->isa->vtable)->total)((NPObject *)self, __tuzo_sel);

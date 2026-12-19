@@ -21,10 +21,10 @@ metadata=$(grep -F '@"TUZO_CLASS_$_Student" = global' "$WORK/class.ll")
 vtable=$(grep -F '@"TUZO_VTABLE_$_Student" = global' "$WORK/class.ll")
 check_contains "$metadata" 'ptr @"TUZO_CLASS_$_NPObject"'
 check_contains "$metadata" 'ptr @"TUZO_VTABLE_$_Student"'
-check_contains "$metadata" 'ptr @"T_NPObject$IM_dealloc$A_0"'
-check_contains "$vtable" 'ptr @"T_NPObject$IM_init$A_0"'
-check_contains "$vtable" 'ptr @"T_NPObject$IM_dealloc$A_0"'
-check_contains "$vtable" 'ptr @"T_Student$IM_grade$A_0"'
+check_contains "$metadata" 'ptr @"CL_NPObject$IM_dealloc$A_0"'
+check_contains "$vtable" 'ptr @"CL_NPObject$IM_init$A_0"'
+check_contains "$vtable" 'ptr @"CL_NPObject$IM_dealloc$A_0"'
+check_contains "$vtable" 'ptr @"CL_Student$IM_grade$A_0"'
 if [[ "$vtable" == *'$CM_'* ]]; then
     printf 'FAIL: class method in instance vtable\n' >&2
     exit 1

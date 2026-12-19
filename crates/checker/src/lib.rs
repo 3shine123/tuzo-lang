@@ -6473,24 +6473,30 @@ impl Checker {
                         .iter()
                         .find_map(|a| a.strip_prefix("__tuzo_value_method=")?.split_once('|'))
                     {
-                        let readonly = params
+                        let is_type_method = decl.attributes.iter().any(|a| a == "__tuzo_value_class_method=true");
+                        let readonly = !is_type_method && params
                             .as_ref()
                             .and_then(|p| p.par_type.as_deref())
                             .and_then(|t| t.subtype.as_deref())
                             .is_some_and(|t| t.is_const);
                         let key = (tag.to_owned(), selector.to_owned());
-                        if let Some((_, previous)) = self.value_methods.get(&key) {
+                        let previous = if is_type_method {
+                            self.function_params.contains_key(name).then_some(false)
+                        } else {
+                            self.value_methods.get(&key).map(|(_, readonly)| *readonly)
+                        };
+                        if let Some(previous) = previous {
                             let spelling = |ty: &AstType| {
                                 Self::qualifier_type_spelling(&self.qualifier_conversion_type(ty))
                             };
                             let parameters = |params: &[Option<AstType>]| {
                                 params
                                     .iter()
-                                    .skip(1)
+                                    .skip(usize::from(!is_type_method))
                                     .map(|p| p.as_ref().map(&spelling))
                                     .collect::<Vec<_>>()
                             };
-                            if *previous != readonly {
+                            if previous != readonly {
                                 self.check_error(
                                     decl.line,
                                     decl.col,
@@ -6514,7 +6520,9 @@ impl Checker {
                                 );
                             }
                         }
-                        self.value_methods.insert(key, (name.clone(), readonly));
+                        if !is_type_method {
+                            self.value_methods.insert(key, (name.clone(), readonly));
+                        }
                     }
                     self.function_params.insert(name.clone(), v);
                     self.function_designator_params
@@ -7676,6 +7684,7 @@ impl Checker {
             line,
             col,
             data: AstExprData::FuncCall {
+                value_type_receiver: None,
                 func: None,
                 name: fn_name,
                 callee: None,
@@ -7988,6 +7997,7 @@ impl Checker {
                                 call_args.insert(0, address);
                                 e.kind = AstExprKind::FuncCall;
                                 e.data = AstExprData::FuncCall {
+                                    value_type_receiver: None,
                                     func: None,
                                     name,
                                     callee: None,
@@ -15389,6 +15399,7 @@ mod tests {
             line: 1,
             col: 1,
             data: AstExprData::FuncCall {
+                value_type_receiver: None,
                 func: None,
                 name: "NPLog".into(),
                 callee: None,

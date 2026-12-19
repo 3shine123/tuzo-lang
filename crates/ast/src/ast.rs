@@ -871,6 +871,7 @@ pub enum AstExprData {
         args: Vec<AstExpr>,
     },
     FuncCall {
+        value_type_receiver: Option<((usize, usize), (usize, usize))>,
         func: Option<String>,
         name: String,
         callee: Option<Box<AstExpr>>,
@@ -1423,6 +1424,8 @@ pub struct AstUsing {
     /// The alias of `@using Alias = ...`; `None` for the forms that introduce a
     /// name from their own right-hand side instead.
     pub alias: Option<String>,
+    /// Resolved alias target, including pointer levels and qualified names.
+    pub resolved_type: Option<Box<AstType>>,
     /// Extent of the whole declaration — `@using` through `;` — in the shape
     /// [`AstDecl`] uses (1-based line, end exclusive).
     pub line: usize,

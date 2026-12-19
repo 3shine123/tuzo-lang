@@ -137,7 +137,7 @@ selector 必须保留完整冒号，不能用“去掉所有冒号后的字符�
 |---|---|
 | `N_name` | 一层命名空间 |
 | `F_name` | 命名空间自由函数 |
-| `T_name` | 方法所属类 |
+| `CL_name` | 方法所属类 |
 | `IM_base` | 实例方法 selector 首段 |
 | `CM_base` | 类方法 selector 首段 |
 | `A_n` | selector 的冒号总数，零参数也有 `A_0` |
@@ -145,7 +145,7 @@ selector 必须保留完整冒号，不能用“去掉所有冒号后的字符�
 
 各段用单个 `$` 连接；实现符号不添加 `tuzo_`。原始下划线保留，形参变量名不参与符号。普通全局 C 函数和 `main` 保留原名。类型、metadata、selector 常量仍遵循各自既有规则，不因为方法符号改变而统一改名。
 
-当前 C bridge 按 `NAMING.md` §10 生成外部 wrapper：名字为 §5.1 完整方法实现符号加 `_bridge`，例如 `T_Container$IM_sum$A_2$A_with_bridge`；原方法实现符号保持不变。C 端只传实例 receiver 和源方法参数，wrapper 经 receiver vtable 派发，遵循 override 和 nil 语义，并隐藏 `_cmd`；类方法绑定命名类对象。定义由请求桥接输出的 owner/specialization TU 发射，头文件只声明。独立 C 调用方回归覆盖 override、nil、类方法、checked EH 和 TU 内符号冲突。variadic wrapper 及最终结构化泛型身份编码仍未实现。
+当前 C bridge 按 `NAMING.md` §10 生成外部 wrapper：名字为 §5.1 完整方法实现符号加 `_bridge`，例如 `CL_Container$IM_sum$A_2$A_with_bridge`；原方法实现符号保持不变。C 端只传实例 receiver 和源方法参数，wrapper 经 receiver vtable 派发，遵循 override 和 nil 语义，并隐藏 `_cmd`；类方法绑定命名类对象。定义由请求桥接输出的 owner/specialization TU 发射，头文件只声明。独立 C 调用方回归覆盖 override、nil、类方法、checked EH 和 TU 内符号冲突。variadic wrapper 及最终结构化泛型身份编码仍未实现。
 
 #### Tuzo 原写法、实现符号与 C wrapper
 
@@ -155,13 +155,13 @@ selector 必须保留完整冒号，不能用“去掉所有冒号后的字符�
 |---|---|
 | 全局 `int add(int a, int b)` | `add` |
 | `TestGeneric::hello` | `N_TestGeneric$F_hello` |
-| `-[C hello]` | `T_C$IM_hello$A_0` |
-| `+[C hello]` | `T_C$CM_hello$A_0` |
-| `-[C hello:]` | `T_C$IM_hello$A_1` |
-| `-[C hello:add:]` | `T_C$IM_hello$A_2$A_add` |
-| `-[C hello:add:withB:]` | `T_C$IM_hello$A_3$A_add$A_withB` |
-| `+[C hello::]` | `T_C$CM_hello$A_2$A_` |
-| `-[A::B::C hello_world]` | `N_A$N_B$T_C$IM_hello_world$A_0` |
+| `-[C hello]` | `CL_C$IM_hello$A_0` |
+| `+[C hello]` | `CL_C$CM_hello$A_0` |
+| `-[C hello:]` | `CL_C$IM_hello$A_1` |
+| `-[C hello:add:]` | `CL_C$IM_hello$A_2$A_add` |
+| `-[C hello:add:withB:]` | `CL_C$IM_hello$A_3$A_add$A_withB` |
+| `+[C hello::]` | `CL_C$CM_hello$A_2$A_` |
+| `-[A::B::C hello_world]` | `N_A$N_B$CL_C$IM_hello_world$A_0` |
 
 例如 Tuzo 源码：
 
@@ -180,7 +180,7 @@ selector 必须保留完整冒号，不能用“去掉所有冒号后的字符�
 方法体的 C 形态（省略元数据、ARC 和运行时定义）为：
 
 ```c
-int T_Container$IM_sum$A_2$A_with(NPObject *self, SEL _cmd, int a, int b) {
+int CL_Container$IM_sum$A_2$A_with(NPObject *self, SEL _cmd, int a, int b) {
     return a + b;
 }
 ```
@@ -188,7 +188,7 @@ int T_Container$IM_sum$A_2$A_with(NPObject *self, SEL _cmd, int a, int b) {
 C 头文件声明参数简单的 bridge wrapper；方法实现符号保持不变：
 
 ```c
-int T_Container$IM_sum$A_2$A_with_bridge(
+int CL_Container$IM_sum$A_2$A_with_bridge(
     Container *self,
     int a,
     int b
@@ -198,13 +198,13 @@ int T_Container$IM_sum$A_2$A_with_bridge(
 其概念实现如下（实际生成代码还需按 Tuzo ABI 处理 ARC、异常和派发）：
 
 ```c
-int T_Container$IM_sum$A_2$A_with_bridge(
+int CL_Container$IM_sum$A_2$A_with_bridge(
     Container *self,
     int a,
     int b
 ) {
     SEL cmd = tuzo_sel_register_name("sum:with:");
-    return T_Container$IM_sum$A_2$A_with(
+    return CL_Container$IM_sum$A_2$A_with(
         (NPObject *)self,
         cmd,
         a,
@@ -219,7 +219,7 @@ C 调用方只需传 receiver 和源方法参数：
 #include "container_bridge.h"
 
 int total(Container *container) {
-    return T_Container$IM_sum$A_2$A_with_bridge(container, 10, 20);
+    return CL_Container$IM_sum$A_2$A_with_bridge(container, 10, 20);
 }
 ```
 
@@ -227,9 +227,9 @@ int total(Container *container) {
 
 ```text
 Tuzo 方法：       -[Container sum:with:]
-实现入口：         T_Container$IM_sum$A_2$A_with
-C bridge 入口：    T_Container$IM_sum$A_2$A_with_bridge
-C 实际调用：       T_Container$IM_sum$A_2$A_with_bridge(container, 10, 20)
+实现入口：         CL_Container$IM_sum$A_2$A_with
+C bridge 入口：    CL_Container$IM_sum$A_2$A_with_bridge
+C 实际调用：       CL_Container$IM_sum$A_2$A_with_bridge(container, 10, 20)
 ```
 
 两者是不同函数符号：实现入口保留现有 ABI；`_bridge` 明确表示 C 适配层，隐藏 `_cmd`，并只暴露 receiver 和源参数。wrapper 名仍完整编码类、方法种类、selector 基名、arity 和各标签。当前 `_bridge` wrapper 按 receiver 动态 class 的 vtable slot 派发，并遵循 override 与 nil-message 规则；类方法绑定命名类对象。生成头和 TUIR 函数签名必须保持一致。
@@ -246,7 +246,7 @@ C 实际调用：       T_Container$IM_sum$A_2$A_with_bridge(container, 10, 20)
 
 ```c
 /* 类方法实现入口，由编译器生成。 */
-int T_Counter$CM_add$A_2$A_to(
+int CL_Counter$CM_add$A_2$A_to(
     NPClass *self,
     SEL _cmd,
     int a,
@@ -254,9 +254,9 @@ int T_Counter$CM_add$A_2$A_to(
 );
 
 /* C bridge 入口，隐藏 SEL；绑定 Counter 类对象。 */
-int T_Counter$CM_add$A_2$A_to_bridge(int a, int b);
+int CL_Counter$CM_add$A_2$A_to_bridge(int a, int b);
 
-int sum = T_Counter$CM_add$A_2$A_to_bridge(10, 20);
+int sum = CL_Counter$CM_add$A_2$A_to_bridge(10, 20);
 ```
 
 类方法 wrapper 将接收者绑定为 `&TUZO_CLASS_$_Counter`。如果将来需要由 C 调用者传入动态 class receiver，应另行设计明确的 API。
@@ -1273,7 +1273,7 @@ tuzoc --backend llvm app.tuzo
 tuzoc --emit-ir app.tuzo -o app.tuzo.ir
 tuzoc --emit-llvm app.tuzo -o app.ll
 tuzoc --emit-bridge-header app.h app.tuzo
-tuzoc --demangle 'N_TestGeneric$T_Max_int$CM_max$A_2$A_b'
+tuzoc --demangle 'N_TestGeneric$CL_Max_int$CM_max$A_2$A_b'
 ```
 
 正式稳定前不引入 `-fstrong-metadata` 之类破坏当前 owner 规则的旗标。backend 选择不能改变：

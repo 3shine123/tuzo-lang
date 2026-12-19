@@ -186,7 +186,15 @@ pub fn build_specialized_module_and_header_report(
     report: Option<&mut Vec<HeaderEntry>>,
 ) -> Result<(Module, Vec<String>), Vec<BuildError>> {
     build_specialized_module_with_bridge(
-        unit, source_map, header_source_map, options, header, macros, c23, report, None,
+        unit,
+        source_map,
+        header_source_map,
+        options,
+        header,
+        macros,
+        c23,
+        report,
+        None,
     )
 }
 
@@ -263,7 +271,15 @@ pub fn build_specialized_module_with_bridge(
         header_source_map,
         c23,
         errors: Vec::new(),
-        typedefs: HashMap::new(),
+        typedefs: unit
+            .usings
+            .iter()
+            .filter_map(|using| {
+                let alias = using.alias.as_ref()?;
+                let target = using.resolved_type.as_deref()?;
+                Some((alias.clone(), target.clone()))
+            })
+            .collect(),
         capability_typedefs: HashMap::new(),
         header_functions: HashMap::new(),
         header_static_functions: HashSet::new(),
@@ -759,12 +775,26 @@ pub fn build_specialized_module_with_bridge(
     }
     builder.prepare_objects(unit, options);
     for &decl in &unit_function_decls {
-        let Some(name) = decl.name.as_ref().filter(|name| name.contains("::")) else {
+        if builder.emit_c || !matches!(decl.data, AstDeclData::Function { .. }) {
+            continue;
+        }
+        let Some(name) = decl.name.as_ref() else {
             continue;
         };
-        if !builder.emit_c && matches!(decl.data, AstDeclData::Function { .. }) {
-            let c_linkage = decl.attributes.iter().any(|attr| attr == "__tuzo_extern_c");
-            let symbol = ast::free_function_link_name(name, c_linkage);
+        let symbol = decl
+            .attributes
+            .iter()
+            .find_map(|attribute| attribute.strip_prefix("__tuzo_value_link_name="))
+            .map(str::to_owned)
+            .or_else(|| {
+                name.contains("::").then(|| {
+                    ast::free_function_link_name(
+                        name,
+                        decl.attributes.iter().any(|attr| attr == "__tuzo_extern_c"),
+                    )
+                })
+            });
+        if let Some(symbol) = symbol {
             builder
                 .qualified_function_symbols
                 .insert(name.clone(), symbol);
@@ -887,7 +917,10 @@ pub fn build_specialized_module_with_bridge(
                 })
                 .collect::<Vec<_>>()
         })?;
-        let slots = builder.objects.take().map_or_else(Vec::new, |model| model.slots);
+        let slots = builder
+            .objects
+            .take()
+            .map_or_else(Vec::new, |model| model.slots);
         Ok((builder.module, slots))
     } else {
         Err(builder.errors)
@@ -2912,6 +2945,7 @@ impl Builder<'_> {
             types.push(id);
         }
         let source_name = decl.name.as_deref().unwrap_or("<anonymous>");
+        let link_name = self.function_symbol(source_name).to_owned();
         let mut attributes = decl.attributes.clone();
         let mut lifecycle = [None; 2];
         for attribute in &attributes {
@@ -3090,7 +3124,12 @@ impl Builder<'_> {
             result_ownership,
             variadic: *has_variadic,
         };
-        if let Some(index) = self.module.functions.iter().position(|f| f.name == name) {
+        if let Some(index) = self
+            .module
+            .functions
+            .iter()
+            .position(|function| function.name == name || function.name == link_name)
+        {
             let prior = &self.module.functions[index].signature;
             let merged_params = (prior.params.len() == signature.params.len())
                 .then(|| {
@@ -3180,7 +3219,7 @@ impl Builder<'_> {
         self.module.functions.push(Function {
             external: body.is_none().then(|| tuir::ExternalSymbol {
                 domain: "c".into(),
-                link_name: name.clone(),
+                link_name: link_name.clone(),
                 calling_convention: "c".into(),
             }),
             linkage: if *is_static {
@@ -3190,7 +3229,7 @@ impl Builder<'_> {
             } else {
                 tuir::Linkage::External
             },
-            name,
+            name: link_name,
             signature,
             params: Vec::new(),
             blocks: Vec::new(),
@@ -9667,12 +9706,7 @@ impl Builder<'_> {
         expr: &AstExpr,
         value: &str,
     ) -> Option<Operand> {
-        self.build_string_bytes(
-            function_id,
-            function,
-            expr,
-            ast::decode_string_bytes(value),
-        )
+        self.build_string_bytes(function_id, function, expr, ast::decode_string_bytes(value))
     }
 
     fn build_string_bytes(
@@ -17022,7 +17056,12 @@ impl Builder<'_> {
             {
                 let plan = match name {
                     "NPScanf" => self.lower_np_input_format(text, args, expr)?,
-                    _ => self.lower_auto_output_format(text, args, expr, name == "__tuzo_println_format")?,
+                    _ => self.lower_auto_output_format(
+                        text,
+                        args,
+                        expr,
+                        name == "__tuzo_println_format",
+                    )?,
                 };
                 if let Some(plan) = plan {
                     let symbol = match name {

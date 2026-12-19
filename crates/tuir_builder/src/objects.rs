@@ -119,6 +119,7 @@ struct ClassInfo {
     /// Declared in this TU's main file without an `@implementation`. Such a
     /// class has no owner elsewhere, so this TU emits weak metadata for it.
     local_declaration: bool,
+    metadata_suppressed: bool,
     foundation: bool,
     line: usize,
     col: usize,
@@ -224,7 +225,7 @@ fn method_symbol(class_name: &str, selector: &str, is_class: bool) -> String {
     let first = parts.next().unwrap_or("");
     let arity = selector.bytes().filter(|&byte| byte == b':').count();
     let mut symbol = format!(
-        "{}T_{}${}_{}$A_{}",
+        "{}CL_{}${}_{}$A_{}",
         prefix,
         name_flat(leaf),
         if is_class { "CM" } else { "IM" },
@@ -276,6 +277,7 @@ impl Builder<'_> {
                     imported_interface: false,
                     implementation_ivar: None,
                     local_declaration: true,
+                    metadata_suppressed: false,
                     foundation: false,
                     line: child.line,
                     col: child.col,
@@ -1518,7 +1520,10 @@ impl Builder<'_> {
             return Some(name.to_string());
         }
         let short = name.rsplit("::").next()?;
-        model.protocols.contains_key(short).then(|| short.to_string())
+        model
+            .protocols
+            .contains_key(short)
+            .then(|| short.to_string())
     }
 
     // runtime.h's NPProtocol ABI, shared with the generated-C metadata tables.
@@ -1536,7 +1541,8 @@ impl Builder<'_> {
             required_methods,
             optional_methods,
             ..
-        } = decl.data else {
+        } = decl.data
+        else {
             return None;
         };
         let pointer = self.pointer_type(0);
@@ -1548,24 +1554,40 @@ impl Builder<'_> {
             ("required_count", 1),
             ("optional_methods", pointer),
             ("optional_count", 1),
-        ].into_iter().map(|(name, ty)| StructField {
-            name: name.into(), ty, bit_width: None, align: None,
-        }).collect();
+        ]
+        .into_iter()
+        .map(|(name, ty)| StructField {
+            name: name.into(),
+            ty,
+            bit_width: None,
+            align: None,
+        })
+        .collect();
         let ty = self.intern_type(Type::Struct {
-            name: "NPProtocol".into(), is_union: false, packed: false, align: None, fields,
+            name: "NPProtocol".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields,
         });
         let origin = Some(self.origin(decl.line, decl.col));
         let id = self.module.globals.len();
         self.module.globals.push(Global {
             data: GlobalData::Symbol(GlobalSymbol {
                 name: format!("TUZO_PROTO_$_{}", name_flat(&name)),
-                ty, linkage: Linkage::Weak, thread_local: false, align: None,
+                ty,
+                linkage: Linkage::Weak,
+                thread_local: false,
+                align: None,
                 init: vec![GlobalItem::Zero; 7],
             }),
             origin: origin.clone(),
         });
         // Cache before walking parents so references share the same static object.
-        self.objects.as_mut()?.protocol_globals.insert(name.clone(), id);
+        self.objects
+            .as_mut()?
+            .protocol_globals
+            .insert(name.clone(), id);
         let text = self.c_string_global(&name, origin.clone());
         let mut parent_items = Vec::new();
         for parent in parents {
@@ -1577,9 +1599,13 @@ impl Builder<'_> {
         }
         let parent_count = parent_items.len();
         let parents = self.protocol_array(
-            format!("__tuzo_protocol_parents.{name}"), pointer, parent_items, origin.clone(),
+            format!("__tuzo_protocol_parents.{name}"),
+            pointer,
+            parent_items,
+            origin.clone(),
         );
-        let required = self.protocol_methods(&name, "required", &required_methods, origin.clone())?;
+        let required =
+            self.protocol_methods(&name, "required", &required_methods, origin.clone())?;
         let optional = self.protocol_methods(&name, "optional", &optional_methods, origin)?;
         if let GlobalData::Symbol(symbol) = &mut self.module.globals[id].data {
             symbol.init = vec![
@@ -1605,11 +1631,19 @@ impl Builder<'_> {
         if items.is_empty() {
             return GlobalItem::Zero;
         }
-        let ty = self.intern_type(Type::Array { element, length: items.len() as u64 });
+        let ty = self.intern_type(Type::Array {
+            element,
+            length: items.len() as u64,
+        });
         let id = self.module.globals.len();
         self.module.globals.push(Global {
             data: GlobalData::Symbol(GlobalSymbol {
-                name, ty, linkage: Linkage::Internal, thread_local: false, align: None, init: items,
+                name,
+                ty,
+                linkage: Linkage::Internal,
+                thread_local: false,
+                align: None,
+                init: items,
             }),
             origin,
         });
@@ -1628,10 +1662,19 @@ impl Builder<'_> {
         }
         let pointer = self.pointer_type(0);
         let ty = self.intern_type(Type::Struct {
-            name: "NPProtocolMethod".into(), is_union: false, packed: false, align: None,
-            fields: ["name", "encoding"].into_iter().map(|name| StructField {
-                name: name.into(), ty: pointer, bit_width: None, align: None,
-            }).collect(),
+            name: "NPProtocolMethod".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: ["name", "encoding"]
+                .into_iter()
+                .map(|name| StructField {
+                    name: name.into(),
+                    ty: pointer,
+                    bit_width: None,
+                    align: None,
+                })
+                .collect(),
         });
         let encoding = self.c_string_global("", origin.clone());
         let mut items = Vec::new();
@@ -1655,8 +1698,13 @@ impl Builder<'_> {
         symbol: String,
     ) -> Option<(GlobalItem, usize)> {
         let expr = AstExpr {
-            kind: AstExprKind::Selector, data: AstExprData::Selector(String::new()), expr_type: None,
-            line: info.line, col: info.col, end_line: info.line, end_col: info.col,
+            kind: AstExprKind::Selector,
+            data: AstExprData::Selector(String::new()),
+            expr_type: None,
+            line: info.line,
+            col: info.col,
+            end_line: info.line,
+            end_col: info.col,
         };
         let mut items = Vec::new();
         for name in &info.protocols {
@@ -1678,7 +1726,12 @@ impl Builder<'_> {
 
     // Clang CGObjCGNU.cpp GenerateCategory associates conformance with the category TU; Tuzo uses a runtime constructor instead of ObjC metadata.
     fn emit_category_protocol_registration(&mut self, info: &ClassInfo) {
-        if !info.has_category_impl || self.objects.as_ref().is_some_and(|model| model.owned.contains(&info.name)) {
+        if !info.has_category_impl
+            || self
+                .objects
+                .as_ref()
+                .is_some_and(|model| model.owned.contains(&info.name))
+        {
             return;
         }
         let line = info.line;
@@ -1721,48 +1774,84 @@ impl Builder<'_> {
         let origin = self.synthetic_origin(line, col);
         let expr_origin = Some(origin.clone());
         let mut function = Function {
-            external: None, linkage: Linkage::Internal,
-            name: format!("__tuzo_register_category_protocols.{}", name_flat(&info.name)),
+            external: None,
+            linkage: Linkage::Internal,
+            name: format!(
+                "__tuzo_register_category_protocols.{}",
+                name_flat(&info.name)
+            ),
             signature: FunctionType {
-                params: Vec::new(), result: 0,
-                result_ownership: tuir::ResultOwnership::Unspecified, variadic: false,
+                params: Vec::new(),
+                result: 0,
+                result_ownership: tuir::ResultOwnership::Unspecified,
+                variadic: false,
             },
             params: Vec::new(),
             blocks: vec![tuir::Block {
-                name: "entry".into(), params: Vec::new(), instructions: Vec::new(),
+                name: "entry".into(),
+                params: Vec::new(),
+                instructions: Vec::new(),
                 terminator: Some(Terminator::Return(None)),
-                origin: expr_origin.clone(), terminator_origin: expr_origin.clone(),
+                origin: expr_origin.clone(),
+                terminator_origin: expr_origin.clone(),
             }],
             origin: expr_origin.clone(),
         };
         let class_address = self.module.add_value(Value {
             ty: npclass_pointer,
-            kind: ValueKind::Instruction { function: id, block: 0, index: 0 },
+            kind: ValueKind::Instruction {
+                function: id,
+                block: 0,
+                index: 0,
+            },
             origin: expr_origin.clone(),
         });
-        function.blocks[0].instructions.push(Instruction::GlobalAddress {
-            result: class_address, global: class_global, origin: expr_origin.clone(),
-        });
+        function.blocks[0]
+            .instructions
+            .push(Instruction::GlobalAddress {
+                result: class_address,
+                global: class_global,
+                origin: expr_origin.clone(),
+            });
         let table_address = self.module.add_value(Value {
             ty: table_pointer,
-            kind: ValueKind::Instruction { function: id, block: 0, index: 1 },
+            kind: ValueKind::Instruction {
+                function: id,
+                block: 0,
+                index: 1,
+            },
             origin: expr_origin.clone(),
         });
-        function.blocks[0].instructions.push(Instruction::GlobalAddress {
-            result: table_address, global: protocols_global, origin: expr_origin.clone(),
-        });
+        function.blocks[0]
+            .instructions
+            .push(Instruction::GlobalAddress {
+                result: table_address,
+                global: protocols_global,
+                origin: expr_origin.clone(),
+            });
         let protocol_address = self.module.add_value(Value {
             ty: protocols_pointer,
-            kind: ValueKind::Instruction { function: id, block: 0, index: 2 },
+            kind: ValueKind::Instruction {
+                function: id,
+                block: 0,
+                index: 2,
+            },
             origin: expr_origin.clone(),
         });
         function.blocks[0].instructions.push(Instruction::PtrCast {
-            result: protocol_address, value: Operand::Value(table_address),
-            target: protocols_pointer, origin: expr_origin.clone(),
+            result: protocol_address,
+            value: Operand::Value(table_address),
+            target: protocols_pointer,
+            origin: expr_origin.clone(),
         });
         function.blocks[0].instructions.push(Instruction::Call {
-            result: None, function: register,
-            args: vec![Operand::Value(class_address), Operand::Value(protocol_address), Operand::I32(count as i32)],
+            result: None,
+            function: register,
+            args: vec![
+                Operand::Value(class_address),
+                Operand::Value(protocol_address),
+                Operand::I32(count as i32),
+            ],
             origin: expr_origin,
         });
         self.module.functions.push(function);
@@ -2982,11 +3071,15 @@ impl Builder<'_> {
             let probe = match (selector, args) {
                 ("class", []) => Some(InstanceIntrospection::Class),
                 ("respondsToSelector:", [arg]) => match &arg.data {
-                    AstExprData::Selector(name) => Some(InstanceIntrospection::RespondsToSelector(name)),
+                    AstExprData::Selector(name) => {
+                        Some(InstanceIntrospection::RespondsToSelector(name))
+                    }
                     _ => None,
                 },
                 ("conformsToProtocol:", [arg]) => match &arg.data {
-                    AstExprData::Selector(name) => Some(InstanceIntrospection::ConformsToProtocol(name)),
+                    AstExprData::Selector(name) => {
+                        Some(InstanceIntrospection::ConformsToProtocol(name))
+                    }
                     _ => None,
                 },
                 _ => None,
@@ -3192,13 +3285,8 @@ impl Builder<'_> {
                 return None;
             };
             let protocol_pointer = self.pointer_type(symbol.ty);
-            let protocol = self.emit_global_address(
-                function_id,
-                function,
-                protocol,
-                protocol_pointer,
-                expr,
-            )?;
+            let protocol =
+                self.emit_global_address(function_id, function, protocol, protocol_pointer, expr)?;
             let c_int = self.intern_type(Type::CInt);
             let conforms = self.declare_external_call(
                 "tuzo_class_conformsToProtocol",
@@ -3206,7 +3294,13 @@ impl Builder<'_> {
                 c_int,
             );
             let call_origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
-            let result = self.emit_call(function_id, function, conforms, vec![isa, protocol], call_origin)?;
+            let result = self.emit_call(
+                function_id,
+                function,
+                conforms,
+                vec![isa, protocol],
+                call_origin,
+            )?;
             self.to_bool(function_id, function, result, expr)?
         } else {
             isa
@@ -3850,19 +3944,35 @@ impl Builder<'_> {
 
     pub(super) fn emit_bridge(&mut self, surface: &mut crate::BridgeSurface) {
         let Some(model) = &self.objects else { return };
-        surface.classes.extend(model.order.iter().chain(&model.forward_classes)
-            .filter(|class| class.as_str() != "tuzo_root")
-            .map(|class| name_flat(class)));
-        surface.metadata.extend(model.order.iter()
-            .filter(|class| model.owned.contains(*class))
-            .map(|class| name_flat(class)));
-        let methods: Vec<_> = model.order.iter()
+        surface.classes.extend(
+            model
+                .order
+                .iter()
+                .chain(&model.forward_classes)
+                .filter(|class| class.as_str() != "tuzo_root")
+                .map(|class| name_flat(class)),
+        );
+        surface.metadata.extend(
+            model
+                .order
+                .iter()
+                .filter(|class| model.owned.contains(*class))
+                .map(|class| name_flat(class)),
+        );
+        let methods: Vec<_> = model
+            .order
+            .iter()
             .filter(|class| class.as_str() != "tuzo_root" && model.has_implementation(class))
             .flat_map(|class| {
-                model.classes[class].methods.iter()
+                model.classes[class]
+                    .methods
+                    .iter()
                     .filter(|method| method.has_body && !method.has_variadic)
                     .cloned()
-                    .map(|method| ResolvedMethod { owner: class.clone(), method })
+                    .map(|method| ResolvedMethod {
+                        owner: class.clone(),
+                        method,
+                    })
             })
             .collect();
         for resolved in methods {
@@ -3875,13 +3985,21 @@ impl Builder<'_> {
                     _ => false,
                 })
             {
-                self.error(method.line, method.col, format!("C bridge symbol conflict: `{name}`"));
+                self.error(
+                    method.line,
+                    method.col,
+                    format!("C bridge symbol conflict: `{name}`"),
+                );
                 continue;
             }
             let error_count = self.errors.len();
             let Some(function) = self.build_bridge_function(&resolved, &name) else {
                 if error_count == self.errors.len() {
-                    self.error(method.line, method.col, format!("cannot lower C bridge `{name}`"));
+                    self.error(
+                        method.line,
+                        method.col,
+                        format!("cannot lower C bridge `{name}`"),
+                    );
                 }
                 continue;
             };
@@ -3905,7 +4023,10 @@ impl Builder<'_> {
         let (line, col) = (method.line, method.col);
         let expr = AstExpr {
             kind: ast::AstExprKind::VarRef,
-            data: AstExprData::VarRef { name: name.into(), sym: None },
+            data: AstExprData::VarRef {
+                name: name.into(),
+                sym: None,
+            },
             expr_type: None,
             line,
             col,
@@ -3928,13 +4049,22 @@ impl Builder<'_> {
             external: None,
             linkage: Linkage::External,
             name: name.into(),
-            params: bridge_signature.params.iter().enumerate().map(|(index, &ty)| {
-                self.module.add_value(Value {
-                    ty,
-                    kind: ValueKind::Parameter { function: function_id, index, noalias: false },
-                    origin: origin.clone(),
+            params: bridge_signature
+                .params
+                .iter()
+                .enumerate()
+                .map(|(index, &ty)| {
+                    self.module.add_value(Value {
+                        ty,
+                        kind: ValueKind::Parameter {
+                            function: function_id,
+                            index,
+                            noalias: false,
+                        },
+                        origin: origin.clone(),
+                    })
                 })
-            }).collect(),
+                .collect(),
             signature: bridge_signature,
             blocks: vec![self.new_block("entry", line, col)],
             origin: origin.clone(),
@@ -3944,13 +4074,31 @@ impl Builder<'_> {
         self.current_block = 0;
         let receiver = if method.is_class {
             let class = self.class_global(&resolved.owner, line, col)?;
-            self.emit_global_address(function_id, &mut function, class, signature.params[0], &expr)?
+            self.emit_global_address(
+                function_id,
+                &mut function,
+                class,
+                signature.params[0],
+                &expr,
+            )?
         } else {
             let receiver = Operand::Value(function.params[0]);
-            let null = self.emit_null_pointer(function_id, &mut function, signature.params[0], &expr)?;
-            let is_nil = self.compare(function_id, &mut function, receiver.clone(), null, false, &expr)?;
-            function.blocks.push(self.new_block("bridge.nil", line, col));
-            function.blocks.push(self.new_block("bridge.dispatch", line, col));
+            let null =
+                self.emit_null_pointer(function_id, &mut function, signature.params[0], &expr)?;
+            let is_nil = self.compare(
+                function_id,
+                &mut function,
+                receiver.clone(),
+                null,
+                false,
+                &expr,
+            )?;
+            function
+                .blocks
+                .push(self.new_block("bridge.nil", line, col));
+            function
+                .blocks
+                .push(self.new_block("bridge.dispatch", line, col));
             function.blocks[0].terminator = Some(Terminator::Branch {
                 condition: is_nil,
                 then_block: 1,
@@ -3964,7 +4112,13 @@ impl Builder<'_> {
                 None
             } else if self.is_struct_value(signature.result) {
                 let slot = self.emit_alloca(function_id, &mut function, signature.result, &expr)?;
-                if !self.zero_aggregate_slot(function_id, &mut function, &slot, signature.result, &expr) {
+                if !self.zero_aggregate_slot(
+                    function_id,
+                    &mut function,
+                    &slot,
+                    signature.result,
+                    &expr,
+                ) {
                     return None;
                 }
                 Some(self.emit_load(function_id, &mut function, slot, signature.result, &expr)?)
@@ -3978,23 +4132,52 @@ impl Builder<'_> {
         };
         let selector = self.sel_value(function_id, &mut function, &method.selector, &expr)?;
         let mut args = vec![receiver.clone(), selector];
-        args.extend(function.params.iter().skip(usize::from(!method.is_class)).map(|&p| Operand::Value(p)));
+        args.extend(
+            function
+                .params
+                .iter()
+                .skip(usize::from(!method.is_class))
+                .map(|&p| Operand::Value(p)),
+        );
         // Native class sends use the statically selected implementation with
         // its class metadata receiver. Instance sends share the normal slot ABI.
         let result = if method.is_class || method.direct {
-            self.emit_method_call(function_id, &mut function, resolved, args, signature.result, &expr)?
+            self.emit_method_call(
+                function_id,
+                &mut function,
+                resolved,
+                args,
+                signature.result,
+                &expr,
+            )?
         } else {
             let target = self.load_virtual_callee(
-                function_id, &mut function, &expr, &method.selector, receiver, &signature,
+                function_id,
+                &mut function,
+                &expr,
+                &method.selector,
+                receiver,
+                &signature,
             )?;
-            self.emit_call_indirect(function_id, &mut function, target, args, signature.result, &expr)?
+            self.emit_call_indirect(
+                function_id,
+                &mut function,
+                target,
+                args,
+                signature.result,
+                &expr,
+            )?
         };
         if self.checked_eh {
             let flag = self.build_bridge_eh_flag(function_id, &mut function, &expr)?;
             let failure = function.blocks.len();
             let success = failure + 1;
-            function.blocks.push(self.new_block("bridge.uncaught", line, col));
-            function.blocks.push(self.new_block("bridge.return", line, col));
+            function
+                .blocks
+                .push(self.new_block("bridge.uncaught", line, col));
+            function
+                .blocks
+                .push(self.new_block("bridge.return", line, col));
             let dispatch = &mut function.blocks[self.current_block];
             dispatch.terminator = Some(Terminator::Branch {
                 condition: flag,
@@ -4006,7 +4189,13 @@ impl Builder<'_> {
             dispatch.terminator_origin = origin.clone();
             self.current_block = failure;
             let uncaught = self.declare_external_call("tuzo_eh_uncaught", vec![], 0);
-            self.emit_call(function_id, &mut function, uncaught, vec![], origin.clone()?);
+            self.emit_call(
+                function_id,
+                &mut function,
+                uncaught,
+                vec![],
+                origin.clone()?,
+            );
             function.blocks[failure].terminator = Some(Terminator::Unreachable);
             function.blocks[failure].terminator_origin = origin.clone();
             self.current_block = success;
@@ -4024,11 +4213,15 @@ impl Builder<'_> {
         expr: &AstExpr,
     ) -> Option<Operand> {
         let name = "__tuzo_eh_flag";
-        let existing = self.module.globals.iter().position(|global| match &global.data {
-            GlobalData::Extern(symbol) => symbol.name == name,
-            GlobalData::Symbol(symbol) => symbol.name == name,
-            _ => false,
-        });
+        let existing = self
+            .module
+            .globals
+            .iter()
+            .position(|global| match &global.data {
+                GlobalData::Extern(symbol) => symbol.name == name,
+                GlobalData::Symbol(symbol) => symbol.name == name,
+                _ => false,
+            });
         let ty = self.intern_type(Type::CInt);
         let global = existing.unwrap_or_else(|| {
             let index = self.module.globals.len();
@@ -4303,12 +4496,12 @@ impl Builder<'_> {
                     .order
                     .iter()
                     .filter(|name| {
-                        model.has_implementation(name)
-                            || (model
-                                .classes
-                                .get(*name)
-                                .is_some_and(|info| info.local_declaration)
-                                && model.local_references.contains(*name))
+                        model.classes.get(*name).is_some_and(|info| {
+                            !info.metadata_suppressed
+                                && (info.implemented_here
+                                    || (info.local_declaration
+                                        && model.local_references.contains(*name)))
+                        })
                     })
                     .cloned()
                     .collect();
@@ -4348,10 +4541,19 @@ impl Builder<'_> {
             self.emit_class_metadata(&class);
         }
         if !self.emit_c {
-            let categories: Vec<_> = self.objects.as_ref().map(|model| {
-                model.order.iter().filter_map(|name| model.classes.get(name))
-                    .filter(|info| info.has_category_impl).cloned().collect()
-            }).unwrap_or_default();
+            let categories: Vec<_> = self
+                .objects
+                .as_ref()
+                .map(|model| {
+                    model
+                        .order
+                        .iter()
+                        .filter_map(|name| model.classes.get(name))
+                        .filter(|info| info.has_category_impl)
+                        .cloned()
+                        .collect()
+                })
+                .unwrap_or_default();
             for info in &categories {
                 self.emit_category_protocol_registration(info);
             }
@@ -4385,7 +4587,8 @@ impl Builder<'_> {
             for owner in owners.into_iter().rev() {
                 let end = offset + owner.ivars.len();
                 let manual = owner.methods.iter().any(|method| {
-                    !method.is_class && method.selector == "dealloc"
+                    !method.is_class
+                        && method.selector == "dealloc"
                         && (method.has_body || !model.defines_metadata(&owner.name))
                 });
                 if !manual {
@@ -5106,10 +5309,18 @@ fn collect_classes(
                     imported_interface: false,
                     implementation_ivar: None,
                     local_declaration: false,
+                    metadata_suppressed: decl
+                        .attributes
+                        .iter()
+                        .any(|attribute| attribute == "__tuzo_value_no_class_metadata"),
                     foundation: false,
                     line: decl.line,
                     col: decl.col,
                 });
+                entry.metadata_suppressed |= decl
+                    .attributes
+                    .iter()
+                    .any(|attribute| attribute == "__tuzo_value_no_class_metadata");
                 if !*is_category && file.contains("/Foundation/") {
                     entry.foundation = true;
                 }
@@ -5500,6 +5711,9 @@ fn build_slot_table(
         let Some(info) = classes.get(name) else {
             continue;
         };
+        if info.metadata_suppressed {
+            continue;
+        }
         for method in &info.methods {
             if method.is_class || method.direct {
                 continue;

@@ -59,24 +59,24 @@ struct Pair {
 };
 
 /* -------------- Section 6 · Function prototypes -------------- */
-NPObject * N_Freestanding$T_Base$CM_alloc$A_0(NPClass * self, SEL _cmd);
-NPObject * N_Freestanding$T_Base$IM_init$A_0(NPObject * self, SEL _cmd);
-NPObject * N_Freestanding$T_Base$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n);
-int N_Freestanding$T_Base$IM_n$A_0(NPObject * self, SEL _cmd);
-NPObject * N_Freestanding$T_Box$CM_alloc$A_0(NPClass * self, SEL _cmd);
-NPObject * N_Freestanding$T_Box$IM_init$A_0(NPObject * self, SEL _cmd);
-NPObject * N_Freestanding$T_Box$IM_initWithValue$A_1(NPObject * self, SEL _cmd, NPObject * v);
-NPObject * N_Freestanding$T_Box$IM_value$A_0(NPObject * self, SEL _cmd);
-NPObject * N_Freestanding$T_Cell$CM_alloc$A_0(NPClass * self, SEL _cmd);
-NPObject * N_Freestanding$T_Cell$IM_init$A_0(NPObject * self, SEL _cmd);
-NPObject * N_Freestanding$T_Cell$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n);
-int N_Freestanding$T_Cell$IM_n$A_0(NPObject * self, SEL _cmd);
-int N_Freestanding$T_Cell$IM_tag$A_0(NPObject * self, SEL _cmd);
-void N_Freestanding$T_Cell$IM_exerciceAll$A_0(NPObject * self, SEL _cmd);
-NPTask * N_Freestanding$T_Cell$IM_tickAsync$A_1(NPObject * self, SEL _cmd, int v);
-NPTask * N_Freestanding$T_Cell$CM_driveAsync$A_0(NPClass * self, SEL _cmd);
-int N_Freestanding$T_Cell$IM_superN$A_0(NPObject * self, SEL _cmd);
-NPTask * N_Freestanding$T_Cell$IM_stepAsync$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Base$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Base$IM_init$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Base$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n);
+int N_Freestanding$CL_Base$IM_n$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Box$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Box$IM_init$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Box$IM_initWithValue$A_1(NPObject * self, SEL _cmd, NPObject * v);
+NPObject * N_Freestanding$CL_Box$IM_value$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Cell$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Cell$IM_init$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Cell$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n);
+int N_Freestanding$CL_Cell$IM_n$A_0(NPObject * self, SEL _cmd);
+int N_Freestanding$CL_Cell$IM_tag$A_0(NPObject * self, SEL _cmd);
+void N_Freestanding$CL_Cell$IM_exerciceAll$A_0(NPObject * self, SEL _cmd);
+NPTask * N_Freestanding$CL_Cell$IM_tickAsync$A_1(NPObject * self, SEL _cmd, int v);
+NPTask * N_Freestanding$CL_Cell$CM_driveAsync$A_0(NPClass * self, SEL _cmd);
+int N_Freestanding$CL_Cell$IM_superN$A_0(NPObject * self, SEL _cmd);
+NPTask * N_Freestanding$CL_Cell$IM_stepAsync$A_0(NPObject * self, SEL _cmd);
 int tuzo_async_state_tickAsync_(NPTask * __tuzo_task);
 int tuzo_async_state_stepAsync(NPTask * __tuzo_task);
 int tuzo_async_state_driveAsync(NPTask * __tuzo_task);
@@ -86,10 +86,10 @@ void kputs(const char * s);
 void kputdec(int v);
 static int twice(int v);
 int main(void );
-NPObject * N_Freestanding$T_Box_int$CM_alloc$A_0(NPClass * self, SEL _cmd);
-NPObject * N_Freestanding$T_Box_int$IM_init$A_0(NPObject * self, SEL _cmd);
-NPObject * N_Freestanding$T_Box_int$IM_initWithValue$A_1(NPObject * self, SEL _cmd, int v);
-int N_Freestanding$T_Box_int$IM_value$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Box_int$CM_alloc$A_0(NPClass * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Box_int$IM_init$A_0(NPObject * self, SEL _cmd);
+NPObject * N_Freestanding$CL_Box_int$IM_initWithValue$A_1(NPObject * self, SEL _cmd, int v);
+int N_Freestanding$CL_Box_int$IM_value$A_0(NPObject * self, SEL _cmd);
 
 /* ------------- Section 7 · File-level variables -------------- */
 /* ------------ Section 8 · VTable & class layouts ------------- */
@@ -631,7 +631,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Base = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$T_Base$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$CL_Base$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -827,8 +827,8 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Base = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .initWithN_ = (NPObject * (*)(NPObject *, SEL, int))N_Freestanding$T_Base$IM_initWithN$A_1,
-    .n = (int (*)(NPObject *, SEL))N_Freestanding$T_Base$IM_n$A_0,
+    .initWithN_ = (NPObject * (*)(NPObject *, SEL, int))N_Freestanding$CL_Base$IM_initWithN$A_1,
+    .n = (int (*)(NPObject *, SEL))N_Freestanding$CL_Base$IM_n$A_0,
     .initWithValue_ = NULL,
     .value = NULL,
     .tag = NULL,
@@ -965,7 +965,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Box = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$T_Box$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$CL_Box$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1163,8 +1163,8 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Box = {
     .re_searchFrom_len_pos_length_ = NULL,
     .initWithN_ = NULL,
     .n = NULL,
-    .initWithValue_ = (NPObject * (*)(NPObject *, SEL, NPObject *))N_Freestanding$T_Box$IM_initWithValue$A_1,
-    .value = (NPObject * (*)(NPObject *, SEL))N_Freestanding$T_Box$IM_value$A_0,
+    .initWithValue_ = (NPObject * (*)(NPObject *, SEL, NPObject *))N_Freestanding$CL_Box$IM_initWithValue$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))N_Freestanding$CL_Box$IM_value$A_0,
     .tag = NULL,
     .exerciceAll = NULL,
     .tickAsync_ = NULL,
@@ -1299,7 +1299,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Box_int = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$T_Box_int$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$CL_Box_int$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1497,8 +1497,8 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Box_int = {
     .re_searchFrom_len_pos_length_ = NULL,
     .initWithN_ = NULL,
     .n = NULL,
-    .initWithValue_ = (NPObject * (*)(NPObject *, SEL, NPObject *))N_Freestanding$T_Box_int$IM_initWithValue$A_1,
-    .value = (NPObject * (*)(NPObject *, SEL))N_Freestanding$T_Box_int$IM_value$A_0,
+    .initWithValue_ = (NPObject * (*)(NPObject *, SEL, NPObject *))N_Freestanding$CL_Box_int$IM_initWithValue$A_1,
+    .value = (NPObject * (*)(NPObject *, SEL))N_Freestanding$CL_Box_int$IM_value$A_0,
     .tag = NULL,
     .exerciceAll = NULL,
     .tickAsync_ = NULL,
@@ -1633,7 +1633,7 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Cell = {
     .hour = NULL,
     .indexOfObjectMatchingPredicate_ = NULL,
     .indexOfObject_ = NULL,
-    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$T_Cell$IM_init$A_0,
+    .init = (NPObject * (*)(NPObject *, SEL))N_Freestanding$CL_Cell$IM_init$A_0,
     .initForReadingWithData_ = NULL,
     .initWithArray_ = NULL,
     .initWithBlock_ = NULL,
@@ -1829,39 +1829,39 @@ struct tuzo_vtable TUZO_VTABLE_$_Freestanding__Cell = {
     ._expandFormat_args_count_ = NULL,
     .valueForKey_ = NULL,
     .re_searchFrom_len_pos_length_ = NULL,
-    .initWithN_ = (NPObject * (*)(NPObject *, SEL, int))N_Freestanding$T_Cell$IM_initWithN$A_1,
-    .n = (int (*)(NPObject *, SEL))N_Freestanding$T_Cell$IM_n$A_0,
+    .initWithN_ = (NPObject * (*)(NPObject *, SEL, int))N_Freestanding$CL_Cell$IM_initWithN$A_1,
+    .n = (int (*)(NPObject *, SEL))N_Freestanding$CL_Cell$IM_n$A_0,
     .initWithValue_ = NULL,
     .value = NULL,
-    .tag = (int (*)(NPObject *, SEL))N_Freestanding$T_Cell$IM_tag$A_0,
-    .exerciceAll = (void (*)(NPObject *, SEL))N_Freestanding$T_Cell$IM_exerciceAll$A_0,
-    .tickAsync_ = (NPTask * (*)(NPObject *, SEL, int))N_Freestanding$T_Cell$IM_tickAsync$A_1,
-    .superN = (int (*)(NPObject *, SEL))N_Freestanding$T_Cell$IM_superN$A_0,
-    .stepAsync = (NPTask * (*)(NPObject *, SEL))N_Freestanding$T_Cell$IM_stepAsync$A_0,
+    .tag = (int (*)(NPObject *, SEL))N_Freestanding$CL_Cell$IM_tag$A_0,
+    .exerciceAll = (void (*)(NPObject *, SEL))N_Freestanding$CL_Cell$IM_exerciceAll$A_0,
+    .tickAsync_ = (NPTask * (*)(NPObject *, SEL, int))N_Freestanding$CL_Cell$IM_tickAsync$A_1,
+    .superN = (int (*)(NPObject *, SEL))N_Freestanding$CL_Cell$IM_superN$A_0,
+    .stepAsync = (NPTask * (*)(NPObject *, SEL))N_Freestanding$CL_Cell$IM_stepAsync$A_0,
 };
 
 /* Meta vtable instance: Freestanding::Base */
 struct TUZO_META_VTABLE_$_Freestanding__Base TUZO_META_VTABLE_$_Freestanding__Base_inst = {
-    .alloc = N_Freestanding$T_Base$CM_alloc$A_0,
+    .alloc = N_Freestanding$CL_Base$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Freestanding__Base,
 };
 
 /* Meta vtable instance: Freestanding::Box */
 struct TUZO_META_VTABLE_$_Freestanding__Box TUZO_META_VTABLE_$_Freestanding__Box_inst = {
-    .alloc = N_Freestanding$T_Box$CM_alloc$A_0,
+    .alloc = N_Freestanding$CL_Box$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Freestanding__Box,
 };
 
 /* Meta vtable instance: Freestanding::Box<int> */
 struct TUZO_META_VTABLE_$_Freestanding__Box_int TUZO_META_VTABLE_$_Freestanding__Box_int_inst = {
-    .alloc = N_Freestanding$T_Box_int$CM_alloc$A_0,
+    .alloc = N_Freestanding$CL_Box_int$CM_alloc$A_0,
     .class = TUZO_GETCLASS_$_Freestanding__Box_int,
 };
 
 /* Meta vtable instance: Freestanding::Cell */
 struct TUZO_META_VTABLE_$_Freestanding__Cell TUZO_META_VTABLE_$_Freestanding__Cell_inst = {
-    .alloc = N_Freestanding$T_Cell$CM_alloc$A_0,
-    .driveAsync = N_Freestanding$T_Cell$CM_driveAsync$A_0,
+    .alloc = N_Freestanding$CL_Cell$CM_alloc$A_0,
+    .driveAsync = N_Freestanding$CL_Cell$CM_driveAsync$A_0,
     .class = TUZO_GETCLASS_$_Freestanding__Cell,
 };
 
@@ -2002,19 +2002,19 @@ __attribute__((weak)) void tuzo_meta_init(void) { tuzo_metaInit(); }
 /* --------------- Section 12 · Runtime support ---------------- */
 /* --------------- Section 13 · Function bodies ---------------- */
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Base$CM_alloc$A_0(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Base$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 51 "freestanding_features.tuzo"
     return tuzo_alloc(self);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Base$IM_init$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Base$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 52 "freestanding_features.tuzo"
     return self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Base$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Base$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n) {
 #line 53 "freestanding_features.tuzo"
     ((struct Freestanding__Base *)self)->_n = n;
 #line 53 "freestanding_features.tuzo"
@@ -2022,25 +2022,25 @@ __attribute__((weak)) NPObject * N_Freestanding$T_Base$IM_initWithN$A_1(NPObject
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_Freestanding$T_Base$IM_n$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Freestanding$CL_Base$IM_n$A_0(NPObject * self, SEL _cmd) {
 #line 54 "freestanding_features.tuzo"
     return ((struct Freestanding__Base *)self)->_n;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Box$CM_alloc$A_0(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Box$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 67 "freestanding_features.tuzo"
     return tuzo_alloc(self);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Box$IM_init$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Box$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 68 "freestanding_features.tuzo"
     return self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Box$IM_initWithValue$A_1(NPObject * self, SEL _cmd, NPObject * v) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Box$IM_initWithValue$A_1(NPObject * self, SEL _cmd, NPObject * v) {
 #line 69 "freestanding_features.tuzo"
     ((struct Freestanding__Box *)self)->_value = v;
 #line 69 "freestanding_features.tuzo"
@@ -2048,25 +2048,25 @@ __attribute__((weak)) NPObject * N_Freestanding$T_Box$IM_initWithValue$A_1(NPObj
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Box$IM_value$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Box$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 70 "freestanding_features.tuzo"
     return ((struct Freestanding__Box *)self)->_value;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Cell$CM_alloc$A_0(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Cell$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 95 "freestanding_features.tuzo"
     return tuzo_alloc(self);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Cell$IM_init$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Cell$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 96 "freestanding_features.tuzo"
     return self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Cell$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Cell$IM_initWithN$A_1(NPObject * self, SEL _cmd, int n) {
 #line 97 "freestanding_features.tuzo"
     ((struct Freestanding__Cell *)self)->_n = n;
 #line 97 "freestanding_features.tuzo"
@@ -2074,19 +2074,19 @@ __attribute__((weak)) NPObject * N_Freestanding$T_Cell$IM_initWithN$A_1(NPObject
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_Freestanding$T_Cell$IM_n$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Freestanding$CL_Cell$IM_n$A_0(NPObject * self, SEL _cmd) {
 #line 98 "freestanding_features.tuzo"
     return ((struct Freestanding__Cell *)self)->_n;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_Freestanding$T_Cell$IM_tag$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Freestanding$CL_Cell$IM_tag$A_0(NPObject * self, SEL _cmd) {
 #line 99 "freestanding_features.tuzo"
     return (((struct Freestanding__Cell *)self)->_n * 10);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) void N_Freestanding$T_Cell$IM_exerciceAll$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) void N_Freestanding$CL_Cell$IM_exerciceAll$A_0(NPObject * self, SEL _cmd) {
 #line 103 "freestanding_features.tuzo"
     struct __tuzo_byref_acc {
         void *__isa;
@@ -2137,7 +2137,7 @@ __attribute__((weak)) void N_Freestanding$T_Cell$IM_exerciceAll$A_0(NPObject * s
                         {
                             {
 #line 117 "freestanding_features.tuzo"
-                                NPObject * __tuzo_eh_thrown_1 = (NPObject *)({ NPObject *__tuzo_tmp_2 = ((NPObject *)(N_Freestanding$T_Cell$CM_alloc$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_alloc))); __tuzo_tmp_2 ? ((NPObject * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_2->isa->vtable)->initWithN_)(__tuzo_tmp_2, __tuzo_sel_initWithN_, 9) : 0; });
+                                NPObject * __tuzo_eh_thrown_1 = (NPObject *)({ NPObject *__tuzo_tmp_2 = ((NPObject *)(N_Freestanding$CL_Cell$CM_alloc$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_alloc))); __tuzo_tmp_2 ? ((NPObject * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_2->isa->vtable)->initWithN_)(__tuzo_tmp_2, __tuzo_sel_initWithN_, 9) : 0; });
 #line 1 "<tuzo-generated>"
                                 __tuzo_eh_val = __tuzo_eh_thrown_1;
                                 tuzo_retain(__tuzo_eh_val);
@@ -2200,7 +2200,7 @@ __attribute__((weak)) void N_Freestanding$T_Cell$IM_exerciceAll$A_0(NPObject * s
     }
 }
 
-__attribute__((weak)) NPTask * N_Freestanding$T_Cell$IM_tickAsync$A_1(NPObject * self, SEL _cmd, int v) {
+__attribute__((weak)) NPTask * N_Freestanding$CL_Cell$IM_tickAsync$A_1(NPObject * self, SEL _cmd, int v) {
 #line 129 "freestanding_features.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_tickAsync_, (struct NPObject *)self, sizeof(struct tickAsync__frame)));
 #line 129 "freestanding_features.tuzo"
@@ -2210,7 +2210,7 @@ __attribute__((weak)) NPTask * N_Freestanding$T_Cell$IM_tickAsync$A_1(NPObject *
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * N_Freestanding$T_Cell$CM_driveAsync$A_0(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPTask * N_Freestanding$CL_Cell$CM_driveAsync$A_0(NPClass * self, SEL _cmd) {
 #line 134 "freestanding_features.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_driveAsync, (struct NPObject *)self, sizeof(struct driveAsync_frame)));
 #line 134 "freestanding_features.tuzo"
@@ -2218,13 +2218,13 @@ __attribute__((weak)) NPTask * N_Freestanding$T_Cell$CM_driveAsync$A_0(NPClass *
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_Freestanding$T_Cell$IM_superN$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Freestanding$CL_Cell$IM_superN$A_0(NPObject * self, SEL _cmd) {
 #line 100 "freestanding_features.tuzo"
     return (&TUZO_VTABLE_$_Freestanding__Base)->n(self, __tuzo_sel_n);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPTask * N_Freestanding$T_Cell$IM_stepAsync$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPTask * N_Freestanding$CL_Cell$IM_stepAsync$A_0(NPObject * self, SEL _cmd) {
 #line 133 "freestanding_features.tuzo"
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(tuzo_async_state_stepAsync, (struct NPObject *)self, sizeof(struct stepAsync_frame)));
 #line 133 "freestanding_features.tuzo"
@@ -2331,7 +2331,7 @@ __attribute__((weak)) int tuzo_async_state_driveAsync(NPTask * __tuzo_task) {
             {
 #line 134 "freestanding_features.tuzo"
                 struct driveAsync_frame * __tuzo_f = (struct driveAsync_frame *)__tuzo_task->frame;
-                Freestanding__Cell * c = (Freestanding__Cell *)({ NPObject *__tuzo_tmp_5 = ((NPObject *)(N_Freestanding$T_Cell$CM_alloc$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_alloc))); __tuzo_tmp_5 ? ((NPObject * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_5->isa->vtable)->initWithN_)(__tuzo_tmp_5, __tuzo_sel_initWithN_, 1) : 0; });
+                Freestanding__Cell * c = (Freestanding__Cell *)({ NPObject *__tuzo_tmp_5 = ((NPObject *)(N_Freestanding$CL_Cell$CM_alloc$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_alloc))); __tuzo_tmp_5 ? ((NPObject * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_5->isa->vtable)->initWithN_)(__tuzo_tmp_5, __tuzo_sel_initWithN_, 1) : 0; });
                 int r = (__tuzo_task->state = 2, (int)(long)tuzo_task_await_consume(({ NPObject *__tuzo_tmp_6 = ((NPObject *)(c)); __tuzo_tmp_6 ? ((NPTask * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_6->isa->vtable)->tickAsync_)(__tuzo_tmp_6, __tuzo_sel_tickAsync_, 5) : 0; })));
                 kputdec(r);
 #line 1 "<tuzo-generated>"
@@ -2368,7 +2368,7 @@ __attribute__((weak)) int tuzo_async_state_tuzo_async_block_0(NPTask * __tuzo_ta
 #line 163 "freestanding_features.tuzo"
                 struct tuzo_async_block_0_frame * __tuzo_f = (struct tuzo_async_block_0_frame *)__tuzo_task->frame;
 #line 163 "freestanding_features.tuzo"
-                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(N_Freestanding$T_Cell$CM_driveAsync$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_driveAsync)));
+                (void)(__tuzo_task->state = 2, (long)tuzo_task_await_consume(N_Freestanding$CL_Cell$CM_driveAsync$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_driveAsync)));
 #line 163 "freestanding_features.tuzo"
                 __tuzo_task->state = -1;
 #line 163 "freestanding_features.tuzo"
@@ -2411,14 +2411,14 @@ __attribute__((weak)) int main(void ) {
     tuzo_meta_init();
     kputs("freestanding features: ");
 #line 151 "freestanding_features.tuzo"
-    Freestanding__Box * box = (Freestanding__Box *)({ NPObject *__tuzo_tmp_7 = ((NPObject *)(({ NPObject *__tuzo_tmp_8 = ((NPObject *)(&TUZO_CLASS_$_Freestanding__Box_int)); __tuzo_tmp_8 ? N_Freestanding$T_Box_int$CM_alloc$A_0(__tuzo_tmp_8, __tuzo_sel_alloc) : 0; }))); __tuzo_tmp_7 ? ((NPObject * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_7->isa->vtable)->initWithValue_)(__tuzo_tmp_7, __tuzo_sel_initWithValue_, (NPObject *)(11)) : 0; });
-    Freestanding__Cell * c = (Freestanding__Cell *)({ NPObject *__tuzo_tmp_9 = ((NPObject *)(N_Freestanding$T_Cell$CM_alloc$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_alloc))); __tuzo_tmp_9 ? ((NPObject * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_9->isa->vtable)->initWithN_)(__tuzo_tmp_9, __tuzo_sel_initWithN_, twice(5)) : 0; });
+    Freestanding__Box * box = (Freestanding__Box *)({ NPObject *__tuzo_tmp_7 = ((NPObject *)(({ NPObject *__tuzo_tmp_8 = ((NPObject *)(&TUZO_CLASS_$_Freestanding__Box_int)); __tuzo_tmp_8 ? N_Freestanding$CL_Box_int$CM_alloc$A_0(__tuzo_tmp_8, __tuzo_sel_alloc) : 0; }))); __tuzo_tmp_7 ? ((NPObject * (*)(NPObject *, SEL, NPObject *))((struct tuzo_vtable *)__tuzo_tmp_7->isa->vtable)->initWithValue_)(__tuzo_tmp_7, __tuzo_sel_initWithValue_, (NPObject *)(11)) : 0; });
+    Freestanding__Cell * c = (Freestanding__Cell *)({ NPObject *__tuzo_tmp_9 = ((NPObject *)(N_Freestanding$CL_Cell$CM_alloc$A_0(&TUZO_CLASS_$_Freestanding__Cell, __tuzo_sel_alloc))); __tuzo_tmp_9 ? ((NPObject * (*)(NPObject *, SEL, int))((struct tuzo_vtable *)__tuzo_tmp_9->isa->vtable)->initWithN_)(__tuzo_tmp_9, __tuzo_sel_initWithN_, twice(5)) : 0; });
     ({ NPObject *__tuzo_tmp_10 = ((NPObject *)(c)); __tuzo_tmp_10 ? ((void (*)(NPObject *, SEL))((struct tuzo_vtable *)__tuzo_tmp_10->isa->vtable)->exerciceAll)(__tuzo_tmp_10, __tuzo_sel_exerciceAll) : 0; });
 #line 1 "<tuzo-generated>"
     if (__tuzo_eh_flag == 0) {
         {
 #line 154 "freestanding_features.tuzo"
-            __auto_type __tuzo_eh_tmp_4 = ({ NPObject *__tuzo_tmp_11 = ((NPObject *)(box)); __tuzo_tmp_11 ? N_Freestanding$T_Box_int$IM_value$A_0(__tuzo_tmp_11, __tuzo_sel_value) : (int){0}; });
+            __auto_type __tuzo_eh_tmp_4 = ({ NPObject *__tuzo_tmp_11 = ((NPObject *)(box)); __tuzo_tmp_11 ? N_Freestanding$CL_Box_int$IM_value$A_0(__tuzo_tmp_11, __tuzo_sel_value) : (int){0}; });
 #line 154 "freestanding_features.tuzo"
             kputdec(__tuzo_eh_tmp_4);
             kputs("/");
@@ -2452,19 +2452,19 @@ __attribute__((weak)) int main(void ) {
     tuzo_release((struct NPObject *)box);
 }
 
-__attribute__((weak)) NPObject * N_Freestanding$T_Box_int$CM_alloc$A_0(NPClass * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Box_int$CM_alloc$A_0(NPClass * self, SEL _cmd) {
 #line 67 "freestanding_features.tuzo"
     return tuzo_alloc(self);
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Box_int$IM_init$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Box_int$IM_init$A_0(NPObject * self, SEL _cmd) {
 #line 68 "freestanding_features.tuzo"
     return self;
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) NPObject * N_Freestanding$T_Box_int$IM_initWithValue$A_1(NPObject * self, SEL _cmd, int v) {
+__attribute__((weak)) NPObject * N_Freestanding$CL_Box_int$IM_initWithValue$A_1(NPObject * self, SEL _cmd, int v) {
 #line 69 "freestanding_features.tuzo"
     ((struct Freestanding__Box_int *)self)->_value = v;
 #line 69 "freestanding_features.tuzo"
@@ -2472,7 +2472,7 @@ __attribute__((weak)) NPObject * N_Freestanding$T_Box_int$IM_initWithValue$A_1(N
 }
 
 #line 1 "<tuzo-generated>"
-__attribute__((weak)) int N_Freestanding$T_Box_int$IM_value$A_0(NPObject * self, SEL _cmd) {
+__attribute__((weak)) int N_Freestanding$CL_Box_int$IM_value$A_0(NPObject * self, SEL _cmd) {
 #line 70 "freestanding_features.tuzo"
     return ((struct Freestanding__Box_int *)self)->_value;
 }

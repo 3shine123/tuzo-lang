@@ -23,7 +23,7 @@ declare void @tuzo_release(ptr)
 @__stdoutp = external global ptr
 @.g3 = private unnamed_addr constant [7 x i8] c"\1B\5B\3F\32\35\6C\00"
 @.g4 = private unnamed_addr constant [8 x i8] c"\1B\5B\32\4A\1B\5B\48\00"
-@"TUZO_CLASS_$_FlappyEngine" = global %t20 { ptr @.g62, ptr @"TUZO_CLASS_$_NPObject", i64 48, ptr @"TUZO_VTABLE_$_FlappyEngine", ptr null, ptr null, i32 0, ptr @"T_FlappyEngine$IM_dealloc$A_0", ptr null, ptr null }
+@"TUZO_CLASS_$_FlappyEngine" = global %t20 { ptr @.g62, ptr @"TUZO_CLASS_$_NPObject", i64 48, ptr @"TUZO_VTABLE_$_FlappyEngine", ptr null, ptr null, i32 0, ptr @"CL_FlappyEngine$IM_dealloc$A_0", ptr null, ptr null }
 @.g6 = private unnamed_addr constant [6 x i8] c"\61\6C\6C\6F\63\00"
 @__tuzo_sel_alloc = internal global %t22 { ptr @.g6, i32 -1162757354 }
 @.g8 = private unnamed_addr constant [22 x i8] c"\69\6E\69\74\57\69\74\68\57\69\64\74\68\3A\68\65\69\67\68\74\3A\00"
@@ -46,8 +46,8 @@ declare void @tuzo_release(ptr)
 @__tuzo_sel_release = internal global %t22 { ptr @.g24, i32 272019070 }
 @.g26 = private unnamed_addr constant [5 x i8] c"\69\6E\69\74\00"
 @__tuzo_sel_init = internal global %t22 { ptr @.g26, i32 380752755 }
-@"TUZO_CLASS_$_Bird" = global %t20 { ptr @.g57, ptr @"TUZO_CLASS_$_NPObject", i64 16, ptr @"TUZO_VTABLE_$_Bird", ptr null, ptr null, i32 0, ptr @"T_NPObject$IM_dealloc$A_0", ptr null, ptr null }
-@"TUZO_CLASS_$_Pipe" = global %t20 { ptr @.g60, ptr @"TUZO_CLASS_$_NPObject", i64 24, ptr @"TUZO_VTABLE_$_Pipe", ptr null, ptr null, i32 0, ptr @"T_NPObject$IM_dealloc$A_0", ptr null, ptr null }
+@"TUZO_CLASS_$_Bird" = global %t20 { ptr @.g57, ptr @"TUZO_CLASS_$_NPObject", i64 16, ptr @"TUZO_VTABLE_$_Bird", ptr null, ptr null, i32 0, ptr @"CL_NPObject$IM_dealloc$A_0", ptr null, ptr null }
+@"TUZO_CLASS_$_Pipe" = global %t20 { ptr @.g60, ptr @"TUZO_CLASS_$_NPObject", i64 24, ptr @"TUZO_VTABLE_$_Pipe", ptr null, ptr null, i32 0, ptr @"CL_NPObject$IM_dealloc$A_0", ptr null, ptr null }
 @.g30 = private unnamed_addr constant [23 x i8] c"\72\65\73\65\74\57\69\74\68\57\69\64\74\68\3A\68\65\69\67\68\74\3A\00"
 @__tuzo_sel_resetWithWidth_height_ = internal global %t22 { ptr @.g30, i32 2030000841 }
 @.g32 = private unnamed_addr constant [5 x i8] c"\66\6C\61\70\00"
@@ -74,15 +74,15 @@ declare void @tuzo_release(ptr)
 @.g53 = private unnamed_addr constant [56 x i8] c"\20\5B\43\55\52\52\45\4E\54\20\53\43\4F\52\45\5D\3A\20\25\64\20\70\74\73\20\7C\20\28\53\50\41\43\45\20\74\6F\20\46\6C\61\70\2C\20\51\20\74\6F\20\51\75\69\74\29\20\0A\00"
 @.g54 = private unnamed_addr constant [8 x i8] c"\64\65\61\6C\6C\6F\63\00"
 @__tuzo_sel_dealloc = internal global %t22 { ptr @.g54, i32 -644702541 }
-@"TUZO_VTABLE_$_Bird" = global %t24 { i64 0, i64 0, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_dealloc$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_tuzo_root$IM_description$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_Bird$IM_init$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_tuzo_root$IM_isEqual$A_1", ptr null, ptr null, ptr @"T_tuzo_root$IM_isKindOfClass$A_1", ptr @"T_tuzo_root$IM_isKindOf$A_1", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_release$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_retain$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_Bird$IM_fall$A_0", ptr @"T_Bird$IM_flap$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_Bird$IM_y$A_0" }
+@"TUZO_VTABLE_$_Bird" = global %t24 { i64 0, i64 0, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_dealloc$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_tuzo_root$IM_description$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_Bird$IM_init$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_tuzo_root$IM_isEqual$A_1", ptr null, ptr null, ptr @"CL_tuzo_root$IM_isKindOfClass$A_1", ptr @"CL_tuzo_root$IM_isKindOf$A_1", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_release$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_retain$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_Bird$IM_fall$A_0", ptr @"CL_Bird$IM_flap$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_Bird$IM_y$A_0" }
 @.g57 = private unnamed_addr constant [5 x i8] c"\42\69\72\64\00"
 @"TUZO_CLASS_$_NPObject" = external global %t20
-@"TUZO_VTABLE_$_Pipe" = global %t24 { i64 0, i64 0, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_dealloc$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_tuzo_root$IM_description$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_Pipe$IM_init$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_tuzo_root$IM_isEqual$A_1", ptr null, ptr null, ptr @"T_tuzo_root$IM_isKindOfClass$A_1", ptr @"T_tuzo_root$IM_isKindOf$A_1", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_release$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_retain$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_Pipe$IM_gapHeight$A_0", ptr @"T_Pipe$IM_gapY$A_0", ptr null, ptr @"T_Pipe$IM_moveLeft$A_0", ptr null, ptr null, ptr @"T_Pipe$IM_resetWithWidth$A_2$A_height", ptr null, ptr @"T_Pipe$IM_x$A_0", ptr null }
+@"TUZO_VTABLE_$_Pipe" = global %t24 { i64 0, i64 0, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_dealloc$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_tuzo_root$IM_description$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_Pipe$IM_init$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_tuzo_root$IM_isEqual$A_1", ptr null, ptr null, ptr @"CL_tuzo_root$IM_isKindOfClass$A_1", ptr @"CL_tuzo_root$IM_isKindOf$A_1", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_release$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_retain$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_Pipe$IM_gapHeight$A_0", ptr @"CL_Pipe$IM_gapY$A_0", ptr null, ptr @"CL_Pipe$IM_moveLeft$A_0", ptr null, ptr null, ptr @"CL_Pipe$IM_resetWithWidth$A_2$A_height", ptr null, ptr @"CL_Pipe$IM_x$A_0", ptr null }
 @.g60 = private unnamed_addr constant [5 x i8] c"\50\69\70\65\00"
-@"TUZO_VTABLE_$_FlappyEngine" = global %t24 { i64 0, i64 0, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_FlappyEngine$IM_dealloc$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_tuzo_root$IM_description$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_init$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_tuzo_root$IM_isEqual$A_1", ptr null, ptr null, ptr @"T_tuzo_root$IM_isKindOfClass$A_1", ptr @"T_tuzo_root$IM_isKindOf$A_1", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_release$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_NPObject$IM_retain$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"T_FlappyEngine$IM_gameOver$A_0", ptr null, ptr null, ptr @"T_FlappyEngine$IM_initWithWidth$A_2$A_height", ptr null, ptr @"T_FlappyEngine$IM_processInfut$A_1", ptr @"T_FlappyEngine$IM_renderWithScoreBlock$A_1", ptr null, ptr @"T_FlappyEngine$IM_update$A_0", ptr null, ptr null }
+@"TUZO_VTABLE_$_FlappyEngine" = global %t24 { i64 0, i64 0, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_FlappyEngine$IM_dealloc$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_tuzo_root$IM_description$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_init$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_tuzo_root$IM_isEqual$A_1", ptr null, ptr null, ptr @"CL_tuzo_root$IM_isKindOfClass$A_1", ptr @"CL_tuzo_root$IM_isKindOf$A_1", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_release$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_NPObject$IM_retain$A_0", ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr null, ptr @"CL_FlappyEngine$IM_gameOver$A_0", ptr null, ptr null, ptr @"CL_FlappyEngine$IM_initWithWidth$A_2$A_height", ptr null, ptr @"CL_FlappyEngine$IM_processInfut$A_1", ptr @"CL_FlappyEngine$IM_renderWithScoreBlock$A_1", ptr null, ptr @"CL_FlappyEngine$IM_update$A_0", ptr null, ptr null }
 @.g62 = private unnamed_addr constant [13 x i8] c"\46\6C\61\70\70\79\45\6E\67\69\6E\65\00"
 
-define weak ptr @"T_Bird$IM_init$A_0"(ptr %v247, [2 x i64] %a248) {
+define weak ptr @"CL_Bird$IM_init$A_0"(ptr %v247, [2 x i64] %a248) {
 bb0:
   %v249 = alloca ptr
   %sp248 = alloca [2 x i64], align 8
@@ -97,7 +97,7 @@ bb0:
   store [2 x i64] zeroinitializer, ptr %ca0.6.a1, align 8
   store %t22 %v253, ptr %ca0.6.a1, align 8
   %ca0.6.a1.v = load [2 x i64], ptr %ca0.6.a1, align 8
-  %v254 = call ptr @"T_NPObject$IM_init$A_0"(ptr %v251, [2 x i64] %ca0.6.a1.v)
+  %v254 = call ptr @"CL_NPObject$IM_init$A_0"(ptr %v251, [2 x i64] %ca0.6.a1.v)
   %v255 = bitcast ptr %v254 to ptr
   store ptr %v255, ptr %v249, align 8
   %v256 = load ptr, ptr %v249, align 8
@@ -119,7 +119,7 @@ bb3:
   ret ptr %v264
 }
 
-define weak i32 @"T_Bird$IM_y$A_0"(ptr %v265, [2 x i64] %a266) {
+define weak i32 @"CL_Bird$IM_y$A_0"(ptr %v265, [2 x i64] %a266) {
 bb0:
   %v267 = alloca ptr
   %sp266 = alloca [2 x i64], align 8
@@ -132,7 +132,7 @@ bb0:
   ret i32 %v270
 }
 
-define weak void @"T_Bird$IM_flap$A_0"(ptr %v271, [2 x i64] %a272) {
+define weak void @"CL_Bird$IM_flap$A_0"(ptr %v271, [2 x i64] %a272) {
 bb0:
   %v273 = alloca ptr
   %sp272 = alloca [2 x i64], align 8
@@ -163,7 +163,7 @@ bb3:
   ret void
 }
 
-define weak void @"T_Bird$IM_fall$A_0"(ptr %v287, [2 x i64] %a288) {
+define weak void @"CL_Bird$IM_fall$A_0"(ptr %v287, [2 x i64] %a288) {
 bb0:
   %v289 = alloca ptr
   %sp288 = alloca [2 x i64], align 8
@@ -179,7 +179,7 @@ bb0:
   ret void
 }
 
-define weak ptr @"T_Pipe$IM_init$A_0"(ptr %v295, [2 x i64] %a296) {
+define weak ptr @"CL_Pipe$IM_init$A_0"(ptr %v295, [2 x i64] %a296) {
 bb0:
   %v297 = alloca ptr
   %sp296 = alloca [2 x i64], align 8
@@ -194,7 +194,7 @@ bb0:
   store [2 x i64] zeroinitializer, ptr %ca0.6.a1, align 8
   store %t22 %v301, ptr %ca0.6.a1, align 8
   %ca0.6.a1.v = load [2 x i64], ptr %ca0.6.a1, align 8
-  %v302 = call ptr @"T_NPObject$IM_init$A_0"(ptr %v299, [2 x i64] %ca0.6.a1.v)
+  %v302 = call ptr @"CL_NPObject$IM_init$A_0"(ptr %v299, [2 x i64] %ca0.6.a1.v)
   %v303 = bitcast ptr %v302 to ptr
   store ptr %v303, ptr %v297, align 8
   %v304 = load ptr, ptr %v297, align 8
@@ -224,7 +224,7 @@ bb3:
   ret ptr %v318
 }
 
-define weak i32 @"T_Pipe$IM_x$A_0"(ptr %v319, [2 x i64] %a320) {
+define weak i32 @"CL_Pipe$IM_x$A_0"(ptr %v319, [2 x i64] %a320) {
 bb0:
   %v321 = alloca ptr
   %sp320 = alloca [2 x i64], align 8
@@ -237,7 +237,7 @@ bb0:
   ret i32 %v324
 }
 
-define weak i32 @"T_Pipe$IM_gapY$A_0"(ptr %v325, [2 x i64] %a326) {
+define weak i32 @"CL_Pipe$IM_gapY$A_0"(ptr %v325, [2 x i64] %a326) {
 bb0:
   %v327 = alloca ptr
   %sp326 = alloca [2 x i64], align 8
@@ -250,7 +250,7 @@ bb0:
   ret i32 %v330
 }
 
-define weak i32 @"T_Pipe$IM_gapHeight$A_0"(ptr %v331, [2 x i64] %a332) {
+define weak i32 @"CL_Pipe$IM_gapHeight$A_0"(ptr %v331, [2 x i64] %a332) {
 bb0:
   %v333 = alloca ptr
   %sp332 = alloca [2 x i64], align 8
@@ -263,7 +263,7 @@ bb0:
   ret i32 %v336
 }
 
-define weak void @"T_Pipe$IM_moveLeft$A_0"(ptr %v337, [2 x i64] %a338) {
+define weak void @"CL_Pipe$IM_moveLeft$A_0"(ptr %v337, [2 x i64] %a338) {
 bb0:
   %v339 = alloca ptr
   %sp338 = alloca [2 x i64], align 8
@@ -279,7 +279,7 @@ bb0:
   ret void
 }
 
-define weak void @"T_Pipe$IM_resetWithWidth$A_2$A_height"(ptr %v345, [2 x i64] %a346, i32 %v347, i32 %v348) {
+define weak void @"CL_Pipe$IM_resetWithWidth$A_2$A_height"(ptr %v345, [2 x i64] %a346, i32 %v347, i32 %v348) {
 bb0:
   %v349 = alloca ptr
   %sp346 = alloca [2 x i64], align 8
@@ -307,7 +307,7 @@ bb0:
   ret void
 }
 
-define weak ptr @"T_FlappyEngine$IM_initWithWidth$A_2$A_height"(ptr %v366, [2 x i64] %a367, i32 %v368, i32 %v369) {
+define weak ptr @"CL_FlappyEngine$IM_initWithWidth$A_2$A_height"(ptr %v366, [2 x i64] %a367, i32 %v368, i32 %v369) {
 bb0:
   %v370 = alloca ptr
   %v399 = alloca ptr
@@ -329,7 +329,7 @@ bb0:
   store [2 x i64] zeroinitializer, ptr %ca0.8.a1, align 8
   store %t22 %v374, ptr %ca0.8.a1, align 8
   %ca0.8.a1.v = load [2 x i64], ptr %ca0.8.a1, align 8
-  %v375 = call ptr @"T_NPObject$IM_init$A_0"(ptr %v372, [2 x i64] %ca0.8.a1.v)
+  %v375 = call ptr @"CL_NPObject$IM_init$A_0"(ptr %v372, [2 x i64] %ca0.8.a1.v)
   %v376 = bitcast ptr %v375 to ptr
   store ptr %v376, ptr %v370, align 8
   %v377 = load ptr, ptr %v370, align 8
@@ -361,7 +361,7 @@ bb1:
   store [2 x i64] zeroinitializer, ptr %ca1.20.a1, align 8
   store %t22 %v396, ptr %ca1.20.a1, align 8
   %ca1.20.a1.v = load [2 x i64], ptr %ca1.20.a1, align 8
-  %v397 = call ptr @"T_NPObject$CM_alloc$A_0"(ptr %v394, [2 x i64] %ca1.20.a1.v)
+  %v397 = call ptr @"CL_NPObject$CM_alloc$A_0"(ptr %v394, [2 x i64] %ca1.20.a1.v)
   %v398 = bitcast ptr %v397 to ptr
   %v400 = inttoptr i64 0 to ptr
   %v401 = inttoptr i64 0 to ptr
@@ -403,7 +403,7 @@ bb5:
   store [2 x i64] zeroinitializer, ptr %ca5.9.a1, align 8
   store %t22 %v420, ptr %ca5.9.a1, align 8
   %ca5.9.a1.v = load [2 x i64], ptr %ca5.9.a1, align 8
-  %v421 = call ptr @"T_NPObject$CM_alloc$A_0"(ptr %v418, [2 x i64] %ca5.9.a1.v)
+  %v421 = call ptr @"CL_NPObject$CM_alloc$A_0"(ptr %v418, [2 x i64] %ca5.9.a1.v)
   %v422 = bitcast ptr %v421 to ptr
   %v424 = inttoptr i64 0 to ptr
   %v425 = inttoptr i64 0 to ptr
@@ -473,7 +473,7 @@ bb12:
   ret ptr %v462
 }
 
-define weak i1 @"T_FlappyEngine$IM_gameOver$A_0"(ptr %v463, [2 x i64] %a464) {
+define weak i1 @"CL_FlappyEngine$IM_gameOver$A_0"(ptr %v463, [2 x i64] %a464) {
 bb0:
   %v465 = alloca ptr
   %sp464 = alloca [2 x i64], align 8
@@ -486,7 +486,7 @@ bb0:
   ret i1 %v468
 }
 
-define weak void @"T_FlappyEngine$IM_processInfut$A_1"(ptr %v469, [2 x i64] %a470, i8 %v471) {
+define weak void @"CL_FlappyEngine$IM_processInfut$A_1"(ptr %v469, [2 x i64] %a470, i8 %v471) {
 bb0:
   %v472 = alloca ptr
   %v477 = alloca i1
@@ -583,7 +583,7 @@ bb15:
   ret void
 }
 
-define weak void @"T_FlappyEngine$IM_update$A_0"(ptr %v518, [2 x i64] %a519) {
+define weak void @"CL_FlappyEngine$IM_update$A_0"(ptr %v518, [2 x i64] %a519) {
 bb0:
   %v520 = alloca ptr
   %v554 = alloca i32
@@ -944,7 +944,7 @@ bb44:
   ret void
 }
 
-define weak void @"T_FlappyEngine$IM_renderWithScoreBlock$A_1"(ptr %v726, [2 x i64] %a727, ptr %v728) {
+define weak void @"CL_FlappyEngine$IM_renderWithScoreBlock$A_1"(ptr %v726, [2 x i64] %a727, ptr %v728) {
 bb0:
   %v729 = alloca ptr
   %v738 = alloca i32
@@ -1264,7 +1264,7 @@ bb42:
   br label %bb19
 }
 
-define weak void @"T_FlappyEngine$IM_dealloc$A_0"(ptr %v910, [2 x i64] %a911) {
+define weak void @"CL_FlappyEngine$IM_dealloc$A_0"(ptr %v910, [2 x i64] %a911) {
 bb0:
   %v912 = alloca ptr
   %sp911 = alloca [2 x i64], align 8
@@ -1357,7 +1357,7 @@ bb12:
   store [2 x i64] zeroinitializer, ptr %ca12.4.a1, align 8
   store %t22 %v960, ptr %ca12.4.a1, align 8
   %ca12.4.a1.v = load [2 x i64], ptr %ca12.4.a1, align 8
-  call void @"T_NPObject$IM_dealloc$A_0"(ptr %v958, [2 x i64] %ca12.4.a1.v)
+  call void @"CL_NPObject$IM_dealloc$A_0"(ptr %v958, [2 x i64] %ca12.4.a1.v)
   ret void
 }
 
@@ -1467,7 +1467,7 @@ bb0:
   store [2 x i64] zeroinitializer, ptr %ca0.20.a1, align 8
   store %t22 %v103, ptr %ca0.20.a1, align 8
   %ca0.20.a1.v = load [2 x i64], ptr %ca0.20.a1, align 8
-  %v104 = call ptr @"T_NPObject$CM_alloc$A_0"(ptr %v101, [2 x i64] %ca0.20.a1.v)
+  %v104 = call ptr @"CL_NPObject$CM_alloc$A_0"(ptr %v101, [2 x i64] %ca0.20.a1.v)
   %v105 = bitcast ptr %v104 to ptr
   %v107 = inttoptr i64 0 to ptr
   %v108 = inttoptr i64 0 to ptr
@@ -1769,7 +1769,7 @@ declare ptr @tuzo_autoreleasepool_push()
 declare void @tuzo_autoreleasepool_pop(ptr)
 declare void @srand(i32)
 declare i64 @time(ptr)
-declare ptr @"T_NPObject$CM_alloc$A_0"(ptr, [2 x i64])
+declare ptr @"CL_NPObject$CM_alloc$A_0"(ptr, [2 x i64])
 define internal i32 @__tuzo_block_invoke_0(ptr %v128, i32 %v129) {
 bb0:
   %v130 = getelementptr inbounds i8, ptr %v128, i32 32
@@ -1780,12 +1780,12 @@ bb0:
 }
 
 declare i64 @read(i32, ptr, i64)
-declare ptr @"T_NPObject$IM_init$A_0"(ptr, [2 x i64])
+declare ptr @"CL_NPObject$IM_init$A_0"(ptr, [2 x i64])
 declare i32 @rand()
-declare void @"T_NPObject$IM_dealloc$A_0"(ptr, [2 x i64])
-declare ptr @"T_tuzo_root$IM_description$A_0"(ptr, [2 x i64])
-declare i1 @"T_tuzo_root$IM_isEqual$A_1"(ptr, [2 x i64], ptr)
-declare i1 @"T_tuzo_root$IM_isKindOfClass$A_1"(ptr, [2 x i64], ptr)
-declare i1 @"T_tuzo_root$IM_isKindOf$A_1"(ptr, [2 x i64], ptr)
-declare void @"T_NPObject$IM_release$A_0"(ptr, [2 x i64])
-declare ptr @"T_NPObject$IM_retain$A_0"(ptr, [2 x i64])
+declare void @"CL_NPObject$IM_dealloc$A_0"(ptr, [2 x i64])
+declare ptr @"CL_tuzo_root$IM_description$A_0"(ptr, [2 x i64])
+declare i1 @"CL_tuzo_root$IM_isEqual$A_1"(ptr, [2 x i64], ptr)
+declare i1 @"CL_tuzo_root$IM_isKindOfClass$A_1"(ptr, [2 x i64], ptr)
+declare i1 @"CL_tuzo_root$IM_isKindOf$A_1"(ptr, [2 x i64], ptr)
+declare void @"CL_NPObject$IM_release$A_0"(ptr, [2 x i64])
+declare ptr @"CL_NPObject$IM_retain$A_0"(ptr, [2 x i64])

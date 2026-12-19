@@ -141,17 +141,17 @@ global @g46 external %t24 "TUZO_VTABLE_$_TicTacToeEngine" { i64 0, i64 0, zero, 
 data @g47 bytes [84, 105, 99, 84, 97, 99, 84, 111, 101, 69, 110, 103, 105, 110, 101, 0] origin "tests/tic_tac_toe.tuzo":44:1
 extern @g48 %t20 "TUZO_CLASS_$_NPObject" origin "tests/tic_tac_toe.tuzo":44:1
 
-declare @f0 "T_TicTacToeEngine$IM_init$A_0" (%t29, %t22) -> %t31
+declare @f0 "CL_TicTacToeEngine$IM_init$A_0" (%t29, %t22) -> %t31
 
-declare @f1 "T_TicTacToeEngine$IM_gameOver$A_0" (%t29, %t22) -> %t2
+declare @f1 "CL_TicTacToeEngine$IM_gameOver$A_0" (%t29, %t22) -> %t2
 
-declare @f2 "T_TicTacToeEngine$IM_winner$A_0" (%t29, %t22) -> %t3
+declare @f2 "CL_TicTacToeEngine$IM_winner$A_0" (%t29, %t22) -> %t3
 
-declare @f3 "T_TicTacToeEngine$IM_processInfut$A_1" (%t29, %t22, %t3) -> %t0
+declare @f3 "CL_TicTacToeEngine$IM_processInfut$A_1" (%t29, %t22, %t3) -> %t0
 
-declare @f4 "T_TicTacToeEngine$IM_updateAndCheckWinWithBlock$A_1" (%t29, %t22, %t32) -> %t0
+declare @f4 "CL_TicTacToeEngine$IM_updateAndCheckWinWithBlock$A_1" (%t29, %t22, %t32) -> %t0
 
-declare @f5 "T_TicTacToeEngine$IM_render$A_0" (%t29, %t22) -> %t0
+declare @f5 "CL_TicTacToeEngine$IM_render$A_0" (%t29, %t22) -> %t0
 
 declare @f6 "disableRawMode" () -> %t0
 
@@ -193,33 +193,33 @@ declare @f24 "srand" (%t9) -> %t0 external "c" "srand" "c"
 
 declare @f25 "time" (%t54) -> %t10 external "c" "time" "c"
 
-declare @f26 "T_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t31 external "method" "T_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
+declare @f26 "CL_NPObject$CM_alloc$A_0" (%t25, %t22) -> %t31 external "method" "CL_NPObject$CM_alloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":21:1
 
 declare @f27 "__tuzo_block_invoke_0" (%t18, %t3) -> %t0
 
 declare @f28 "read" (%t8, %t40, %t11) -> %t10 external "c" "read" "c"
 
-declare @f29 "T_NPObject$IM_init$A_0" (%t31, %t22) -> %t31 external "method" "T_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
+declare @f29 "CL_NPObject$IM_init$A_0" (%t31, %t22) -> %t31 external "method" "CL_NPObject$IM_init$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":23:1
 
 declare @f30 "strcpy" (%t21, %t21) -> %t21 external "c" "strcpy" "c"
 
 declare @f31 "snprintf" (%t21, %t11, %t21, ...) -> %t8 external "c" "snprintf" "c"
 
-declare @f32 "T_NPObject$IM_dealloc$A_0" (%t31, %t22) -> %t0 external "method" "T_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
+declare @f32 "CL_NPObject$IM_dealloc$A_0" (%t31, %t22) -> %t0 external "method" "CL_NPObject$IM_dealloc$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":24:1
 
-declare @f33 "T_tuzo_root$IM_description$A_0" (%t87, %t22) -> %t31 external "method" "T_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
+declare @f33 "CL_tuzo_root$IM_description$A_0" (%t87, %t22) -> %t31 external "method" "CL_tuzo_root$IM_description$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":17:1
 
-declare @f34 "T_tuzo_root$IM_isEqual$A_1" (%t87, %t22, %t31) -> %t2 external "method" "T_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
+declare @f34 "CL_tuzo_root$IM_isEqual$A_1" (%t87, %t22, %t31) -> %t2 external "method" "CL_tuzo_root$IM_isEqual$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":16:1
 
-declare @f35 "T_tuzo_root$IM_isKindOfClass$A_1" (%t87, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
+declare @f35 "CL_tuzo_root$IM_isKindOfClass$A_1" (%t87, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOfClass$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":15:1
 
-declare @f36 "T_tuzo_root$IM_isKindOf$A_1" (%t87, %t22, %t25) -> %t2 external "method" "T_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
+declare @f36 "CL_tuzo_root$IM_isKindOf$A_1" (%t87, %t22, %t25) -> %t2 external "method" "CL_tuzo_root$IM_isKindOf$A_1" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":14:1
 
-declare @f37 "T_NPObject$IM_release$A_0" (%t31, %t22) -> %t0 external "method" "T_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
+declare @f37 "CL_NPObject$IM_release$A_0" (%t31, %t22) -> %t0 external "method" "CL_NPObject$IM_release$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":25:1
 
-declare @f38 "T_NPObject$IM_retain$A_0" (%t31, %t22) -> %t31 external "method" "T_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
+declare @f38 "CL_NPObject$IM_retain$A_0" (%t31, %t22) -> %t31 external "method" "CL_NPObject$IM_retain$A_0" "c" origin "/Users/cactus/Desktop/01_CodeProjects/tuzo-lang/include/Foundation/NPObject.htu":26:1
 
-function @f0 "T_TicTacToeEngine$IM_init$A_0" weak (%v0: %t29, %v1: %t22) -> %t31 origin "tests/tic_tac_toe.tuzo":62:1 debug_name "-[TicTacToeEngine init]" {
+function @f0 "CL_TicTacToeEngine$IM_init$A_0" weak (%v0: %t29, %v1: %t22) -> %t31 origin "tests/tic_tac_toe.tuzo":62:1 debug_name "-[TicTacToeEngine init]" {
   block ^b0 origin "tests/tic_tac_toe.tuzo":62:12 {
     %v2 = alloca %t29 origin "tests/tic_tac_toe.tuzo":62:1
     %v3 = alloca %t8 origin "tests/tic_tac_toe.tuzo":65:14
@@ -308,7 +308,7 @@ function @f0 "T_TicTacToeEngine$IM_init$A_0" weak (%v0: %t29, %v1: %t22) -> %t31
   }
 }
 
-function @f1 "T_TicTacToeEngine$IM_gameOver$A_0" weak (%v54: %t29, %v55: %t22) -> %t2 origin "tests/tic_tac_toe.tuzo":78:1 debug_name "-[TicTacToeEngine gameOver]" {
+function @f1 "CL_TicTacToeEngine$IM_gameOver$A_0" weak (%v54: %t29, %v55: %t22) -> %t2 origin "tests/tic_tac_toe.tuzo":78:1 debug_name "-[TicTacToeEngine gameOver]" {
   block ^b0 origin "tests/tic_tac_toe.tuzo":78:18 {
     %v56 = alloca %t29 origin "tests/tic_tac_toe.tuzo":78:1
     store %v56, %v54 origin "tests/tic_tac_toe.tuzo":78:1
@@ -319,7 +319,7 @@ function @f1 "T_TicTacToeEngine$IM_gameOver$A_0" weak (%v54: %t29, %v55: %t22) -
   }
 }
 
-function @f2 "T_TicTacToeEngine$IM_winner$A_0" weak (%v60: %t29, %v61: %t22) -> %t3 origin "tests/tic_tac_toe.tuzo":79:1 debug_name "-[TicTacToeEngine winner]" {
+function @f2 "CL_TicTacToeEngine$IM_winner$A_0" weak (%v60: %t29, %v61: %t22) -> %t3 origin "tests/tic_tac_toe.tuzo":79:1 debug_name "-[TicTacToeEngine winner]" {
   block ^b0 origin "tests/tic_tac_toe.tuzo":79:16 {
     %v62 = alloca %t29 origin "tests/tic_tac_toe.tuzo":79:1
     store %v62, %v60 origin "tests/tic_tac_toe.tuzo":79:1
@@ -330,7 +330,7 @@ function @f2 "T_TicTacToeEngine$IM_winner$A_0" weak (%v60: %t29, %v61: %t22) -> 
   }
 }
 
-function @f3 "T_TicTacToeEngine$IM_processInfut$A_1" weak (%v66: %t29, %v67: %t22, %v68: %t3) -> %t0 origin "tests/tic_tac_toe.tuzo":81:1 debug_name "-[TicTacToeEngine processInfut:]" {
+function @f3 "CL_TicTacToeEngine$IM_processInfut$A_1" weak (%v66: %t29, %v67: %t22, %v68: %t3) -> %t0 origin "tests/tic_tac_toe.tuzo":81:1 debug_name "-[TicTacToeEngine processInfut:]" {
   block ^b0 origin "tests/tic_tac_toe.tuzo":81:31 {
     %v69 = alloca %t29 origin "tests/tic_tac_toe.tuzo":81:1
     %v70 = alloca %t2 origin "tests/tic_tac_toe.tuzo":85:9
@@ -642,7 +642,7 @@ function @f3 "T_TicTacToeEngine$IM_processInfut$A_1" weak (%v66: %t29, %v67: %t2
   }
 }
 
-function @f4 "T_TicTacToeEngine$IM_updateAndCheckWinWithBlock$A_1" weak (%v225: %t29, %v226: %t22, %v227: %t32) -> %t0 origin "tests/tic_tac_toe.tuzo":104:1 debug_name "-[TicTacToeEngine updateAndCheckWinWithBlock:]" {
+function @f4 "CL_TicTacToeEngine$IM_updateAndCheckWinWithBlock$A_1" weak (%v225: %t29, %v226: %t22, %v227: %t32) -> %t0 origin "tests/tic_tac_toe.tuzo":104:1 debug_name "-[TicTacToeEngine updateAndCheckWinWithBlock:]" {
   block ^b0 origin "tests/tic_tac_toe.tuzo":104:64 {
     %v228 = alloca %t29 origin "tests/tic_tac_toe.tuzo":104:1
     %v229 = alloca %t3 origin "tests/tic_tac_toe.tuzo":107:5
@@ -1162,7 +1162,7 @@ function @f4 "T_TicTacToeEngine$IM_updateAndCheckWinWithBlock$A_1" weak (%v225: 
   }
 }
 
-function @f5 "T_TicTacToeEngine$IM_render$A_0" weak (%v550: %t29, %v551: %t22) -> %t0 origin "tests/tic_tac_toe.tuzo":149:1 debug_name "-[TicTacToeEngine render]" {
+function @f5 "CL_TicTacToeEngine$IM_render$A_0" weak (%v550: %t29, %v551: %t22) -> %t0 origin "tests/tic_tac_toe.tuzo":149:1 debug_name "-[TicTacToeEngine render]" {
   block ^b0 origin "tests/tic_tac_toe.tuzo":149:16 {
     %v552 = alloca %t29 origin "tests/tic_tac_toe.tuzo":149:1
     %v553 = alloca %t8 origin "tests/tic_tac_toe.tuzo":157:10

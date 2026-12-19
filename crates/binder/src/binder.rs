@@ -13,16 +13,6 @@ fn strip_ptr(fqn: &str) -> (String, usize) {
     (s.to_string(), ptr_level)
 }
 
-// Extract the base class name from a type expression (remove `<...>`)
-fn base_class_name(fqn: &str) -> String {
-    let s = fqn.trim();
-    if let Some(pos) = s.find('<') {
-        s[..pos].trim().to_string()
-    } else {
-        s.to_string()
-    }
-}
-
 pub struct Binder {
     pub symtab: SymbolTable,
     pub current_class: Option<String>,
@@ -826,14 +816,20 @@ impl Binder {
                 };
                 if kind == CstDeclKind::ClassImplementation {
                     // Clang SemaDeclObjC.cpp, ActOnStartClassImplementation: warn and allow an implicit class.
-                    if !self.seen_interfaces.contains(&(cls_name.clone(), value_implementation)) {
+                    if !self
+                        .seen_interfaces
+                        .contains(&(cls_name.clone(), value_implementation))
+                    {
                         let name = if value_implementation {
                             format!("struct {cls_name}")
                         } else {
                             cls_name.clone()
                         };
                         self.diagnostics.push(Diagnostic::new(
-                            Severity::Warning, "", d.line, d.column,
+                            Severity::Warning,
+                            "",
+                            d.line,
+                            d.column,
                             i18n::missing_implementation_interface(name),
                         ));
                     }
@@ -841,7 +837,8 @@ impl Binder {
                         self.reference_classes.insert(cls_name.clone());
                     }
                     if self.symtab.find_class(&cls_name).is_none() {
-                        self.symtab.declare(Symbol::new(SymbolKind::Class, &cls_name));
+                        self.symtab
+                            .declare(Symbol::new(SymbolKind::Class, &cls_name));
                     }
                 } else if self.symtab.find_class(&cls_name).is_none() {
                     self.error(d.line, d.column, i18n::cannot_find_class(cls_name));
@@ -1306,19 +1303,8 @@ impl Binder {
                         // Strip trailing `*` and type args for the find_class check,
                         // but store the base FQN (with type args) for later resolution.
                         let (base_fqn, ptr_level) = strip_ptr(fqn);
-                        let base_name = base_class_name(&base_fqn);
-                        if base_name == "id"
-                            || self.symtab.find_class(&base_name).is_some()
-                            || self.symtab.find_protocol(&base_name).is_some()
-                        {
-                            self.symtab.add_using(
-                                &base_fqn,
-                                a,
-                                ptr_level,
-                                false,
-                                target_type.clone(),
-                            );
-                        }
+                        self.symtab
+                            .add_using(&base_fqn, a, ptr_level, false, target_type.clone());
                     } else if fqn.contains("::") {
                         let short = fqn.rsplit("::").next().unwrap_or(fqn);
                         if self.symtab.find_class(fqn).is_some()

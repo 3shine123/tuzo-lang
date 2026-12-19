@@ -141,17 +141,21 @@ struct EventRing {
 
 @interface struct EventRing
 + (EventRing)emptyRing;
++ (unsigned)size;
 - (unsigned)size const;
 - (bool)pushEvent:(unsigned)event;
 @end
 
 @implementation struct EventRing
 + (EventRing)emptyRing {
-    return [EventRing makeEmpty];
+    return [self makeEmpty];
 }
 + (EventRing)makeEmpty {
     EventRing ring = {0};
     return ring;
+}
++ (unsigned)size {
+    return 8;
 }
 - (unsigned)size const {
     return self->count;
@@ -209,6 +213,208 @@ int main(void) {
 }
 
 #[test]
+fn pure_value_instance_methods_use_struct_linkage_without_class_metadata() {
+    let dir = temp_dir();
+    fs::write(
+        dir.join("point.htu"),
+        "struct Point { int x; };\n@interface struct Point\n- (int)length;\n@end\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("point.tuzo"),
+        "#import \"point.htu\"\n@implementation struct Point\n- (int)length { return self->x; }\n@end\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("main.tuzo"),
+        "#import \"point.htu\"\nint main(void) { struct Point p = {7}; return [p length] != 7; }\n",
+    )
+    .unwrap();
+    for args in [
+        ["-c", "point.tuzo", "-o", "point.o"],
+        ["main.tuzo", "point.o", "-o", "app"],
+    ] {
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-tuir-backend", "llvm"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "LLVM {args:?}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    assert!(Command::new(dir.join("app")).status().unwrap().success());
+    for (source, output) in [("point.tuzo", "point.c"), ("main.tuzo", "main.c")] {
+        let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .args(["-pipeline", "legacy", "-rewrite-tuzo", source, "-o", output])
+            .output()
+            .unwrap();
+        assert!(
+            result.status.success(),
+            "{source}: {}",
+            String::from_utf8_lossy(&result.stderr)
+        );
+    }
+    let runtime = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("target/debug/libtuzo.a");
+    let include = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap()
+        .join("include");
+    let result = Command::new("clang")
+        .current_dir(&dir)
+        .arg("-I")
+        .arg(include)
+        .args(["point.c", "main.c"])
+        .arg(runtime)
+        .arg("-o")
+        .arg("c-app")
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(Command::new(dir.join("c-app")).status().unwrap().success());
+    let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args([
+            "-pipeline",
+            "legacy",
+            "-rewrite-tuzo",
+            "point.tuzo",
+            "-o",
+            "point.c",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let generated_c = fs::read_to_string(dir.join("point.c")).unwrap();
+    assert!(generated_c.contains("ST_Point$IM_length$A_0"));
+    assert!(!generated_c.contains("TUZO_CLASS_$___tuzo_value_class_"));
+    assert!(!generated_c.contains("TUZO_VTABLE_$___tuzo_value_class_"));
+
+    let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args(["-S", "-emit-llvm", "point.tuzo", "-o", "point.ll"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let ir = fs::read_to_string(dir.join("point.ll")).unwrap();
+    assert!(ir.contains("ST_Point$IM_length$A_0"));
+    assert!(!ir.contains("TUZO_CLASS_$___tuzo_value_class_"));
+    assert!(!ir.contains("TUZO_VTABLE_$___tuzo_value_class_"));
+
+    fs::write(
+        dir.join("factory.tuzo"),
+        "struct Factory { int value; };\n@interface struct Factory\n+ (Factory)empty;\n- (int)value;\n@end\n@implementation struct Factory\n+ (Factory)empty { return (Factory){0}; }\n- (int)value { return self->value; }\n@end\n",
+    )
+    .unwrap();
+    let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args([
+            "-pipeline",
+            "legacy",
+            "-rewrite-tuzo",
+            "factory.tuzo",
+            "-o",
+            "factory.c",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let factory_c = fs::read_to_string(dir.join("factory.c")).unwrap();
+    assert!(factory_c.contains("ST_Factory$CM_empty$A_0"));
+    assert!(!factory_c.contains("__tuzo_value_class_"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn using_pointer_aliases_work_in_llvm_and_c_backends() {
+    let dir = temp_dir();
+    fs::write(
+        dir.join("main.tuzo"),
+        "@using IntPtr = int*;\nIntPtr identity(IntPtr value) { return value; }\nint main(void) { int x = 3; IntPtr value = &x; return *identity(value) - 3; }\n",
+    )
+    .unwrap();
+
+    let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args(["run", "main.tuzo"])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "LLVM: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+
+    let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args([
+            "-pipeline",
+            "legacy",
+            "-rewrite-tuzo",
+            "main.tuzo",
+            "-o",
+            "main.c",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "C transpilation: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let generated_c = fs::read_to_string(dir.join("main.c")).unwrap();
+    assert!(generated_c.contains("int * identity(IntPtr value)"));
+    assert!(generated_c.contains("int * value = &x;"));
+    assert_eq!(generated_c.matches("typedef int * IntPtr;").count(), 1);
+    let repo_root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let result = Command::new("clang")
+        .current_dir(&dir)
+        .arg("-I")
+        .arg(repo_root.join("include"))
+        .arg("main.c")
+        .arg(repo_root.join("target/debug/libtuzo.a"))
+        .arg("-o")
+        .arg("c-app")
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "C compile: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(Command::new(dir.join("c-app")).status().unwrap().success());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn llvm_same_name_value_interface_across_translation_units() {
     let dir = temp_dir();
     let (header, implementation) = VALUE_RING.split_once("@implementation").unwrap();
@@ -227,11 +433,58 @@ int main(void) {
     if (![ring pushEvent:42]) return 1;
     const struct EventRing snapshot = ring;
     if (![ring pushEvent:99]) return 2;
-    return !([ring size] == 2 && sizeOfRing(&snapshot) == 1 &&
+    return !([EventRing size] == 8 && [ring size] == 2 && sizeOfRing(&snapshot) == 1 &&
              shadow(snapshot) == 1 && snapshot.slots[1] == 0);
 }
 "#;
     fs::write(dir.join("main.tuzo"), client).unwrap();
+    let implementation_ir = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args(["-S", "-emit-llvm", "ring.tuzo", "-o", "ring.ll"])
+        .output()
+        .unwrap();
+    assert!(
+        implementation_ir.status.success(),
+        "{}",
+        String::from_utf8_lossy(&implementation_ir.stderr)
+    );
+    let implementation_ir = fs::read_to_string(dir.join("ring.ll")).unwrap();
+    assert!(
+        implementation_ir.contains("ST_EventRing$IM_size$A_0"),
+        "{implementation_ir}"
+    );
+    assert!(implementation_ir.contains("ST_EventRing$IM_pushEvent$A_1"));
+    assert!(implementation_ir.contains("ST_EventRing$CM_emptyRing$A_0"));
+    assert!(implementation_ir.lines().any(|line| {
+        line.contains("call ") && line.contains("@\"ST_EventRing$CM_makeEmpty$A_0\"(")
+    }));
+    assert!(!implementation_ir.contains("TUZO_CLASS_$___tuzo_value_class_"));
+    assert!(!implementation_ir.contains("TUZO_VTABLE_$___tuzo_value_class_"));
+    let c_implementation = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args([
+            "-pipeline",
+            "legacy",
+            "-rewrite-tuzo",
+            "ring.tuzo",
+            "-o",
+            "ring.c",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        c_implementation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&c_implementation.stderr)
+    );
+    let c_implementation = fs::read_to_string(dir.join("ring.c")).unwrap();
+    assert!(c_implementation.contains("ST_EventRing$IM_size$A_0"));
+    assert!(c_implementation.contains("ST_EventRing$IM_pushEvent$A_1"));
+    assert!(c_implementation.contains("ST_EventRing$CM_emptyRing$A_0"));
+    assert!(c_implementation.lines().any(|line| {
+        line.contains("return ") && line.contains("ST_EventRing$CM_makeEmpty$A_0()")
+    }));
+    assert!(!c_implementation.contains("__tuzo_value_class_"));
     for optimization in ["-O0", "-O2"] {
         for args in [
             &["-c", "ring.tuzo", "-o", "ring.o"][..],
@@ -239,17 +492,33 @@ int main(void) {
         ] {
             let result = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
                 .current_dir(&dir)
+                .args(["-tuir-backend", "llvm"])
                 .arg(optimization)
                 .args(args)
                 .output()
                 .unwrap();
-            assert!(
-                result.status.success(),
-                "{optimization} {args:?}: {}",
-                String::from_utf8_lossy(&result.stderr)
-            );
+            assert!(result.status.success(), "{optimization} {args:?}: {}", String::from_utf8_lossy(&result.stderr));
         }
         assert!(Command::new(dir.join("app")).status().unwrap().success());
+    }
+    let client_c = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+        .current_dir(&dir)
+        .args(["-pipeline", "legacy", "-rewrite-tuzo", "main.tuzo", "-o", "main.c"])
+        .output()
+        .unwrap();
+    assert!(client_c.status.success(), "{}", String::from_utf8_lossy(&client_c.stderr));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap();
+    for optimization in ["-O0", "-O2"] {
+        let result = Command::new("clang")
+            .current_dir(&dir)
+            .arg(optimization)
+            .arg("-I").arg(root.join("include"))
+            .args(["ring.c", "main.c"])
+            .arg(root.join("target/debug/libtuzo.a"))
+            .args(["-o", "c-app"])
+            .output().unwrap();
+        assert!(result.status.success(), "C {optimization}: {}", String::from_utf8_lossy(&result.stderr));
+        assert!(Command::new(dir.join("c-app")).status().unwrap().success());
     }
     for (send, selector) in [
         ("[EventRing makeEmpty]", "makeEmpty"),
@@ -5931,7 +6200,7 @@ int main(void) {
     let text = fs::read_to_string(input.with_extension("tuir")).unwrap();
     assert!(text.contains("TUZO_CLASS_$_Counter"));
     assert!(text.contains("TUZO_VTABLE_$_Counter"));
-    assert!(text.contains("T_Counter$IM_setValue$A_1"));
+    assert!(text.contains("CL_Counter$IM_setValue$A_1"));
     let module = tuir::parse_text(&text).unwrap().module;
     assert_eq!(tuir::print_text(&module, None).unwrap(), text);
 
@@ -6011,8 +6280,8 @@ fn pure_data_class_emits_weak_metadata_and_owner_stays_strong() {
     assert!(global_line(&ir, "TUZO_CLASS_$_Student").contains("weak global"));
     assert!(global_line(&ir, "TUZO_VTABLE_$_Student").contains("weak global"));
     assert!(global_line(&ir, "TUZO_CLASS_$_NPObject").contains("external global"));
-    assert!(ir.contains("define weak i32 @\"T_Student$IM_grade$A_0\""));
-    assert!(ir.contains("define weak void @\"T_Student$IM_setGrade$A_1\""));
+    assert!(ir.contains("define weak i32 @\"CL_Student$IM_grade$A_0\""));
+    assert!(ir.contains("define weak void @\"CL_Student$IM_setGrade$A_1\""));
 
     let boundary = dir.join("boundary.tuzo");
     fs::write(
@@ -6055,7 +6324,7 @@ int main(void) {
     assert!(global_line(&ir, "TUZO_VTABLE_$_Owned").contains("= global"));
     assert!(global_line(&ir, "TUZO_CLASS_$_DeclaredOnly").contains("weak global"));
     assert!(global_line(&ir, "TUZO_VTABLE_$_DeclaredOnly").contains("weak global"));
-    assert!(!ir.contains("T_DeclaredOnly$IM_absent"));
+    assert!(!ir.contains("CL_DeclaredOnly$IM_absent"));
 
     let shared = dir.join("shared.htu");
     let owner = dir.join("owner.tuzo");
@@ -6330,7 +6599,7 @@ int main(void) {
 #include <stdio.h>
 struct Selector { const char *name; unsigned hash; };
 int replacement(void *self, struct Selector selector, int delta)
-    __asm__("_T_ReplaceCounter$IM_stepBy$A_1");
+    __asm__("_CL_ReplaceCounter$IM_stepBy$A_1");
 int replacement(void *self, struct Selector selector, int delta) {
     return 20 + delta;
 }
@@ -6345,7 +6614,7 @@ void observe(int value) { printf("%d\n", value); }
 #include <stddef.h>
 struct Selector { const char *name; unsigned hash; };
 int replacement(void *, struct Selector, int)
-    __asm__("_T_ReplaceCounter$IM_stepBy$A_1");
+    __asm__("_CL_ReplaceCounter$IM_stepBy$A_1");
 void observe(int value);
 int main(void) {
     int object = 0;
@@ -6599,7 +6868,7 @@ int main(void) {
         .0;
     assert!(body.contains("numberWithInt"));
     assert!(body.contains("icmp eq ptr"));
-    assert!(body.contains("call i32 @\"T_NPNumber$IM_intValue$A_0\"("));
+    assert!(body.contains("call i32 @\"CL_NPNumber$IM_intValue$A_0\"("));
     assert!(body.contains("call i32 %"));
     build(&["-O3"], &executable);
     assert_eq!(run_status(&executable), 0);
@@ -6637,7 +6906,7 @@ int main(void) { return unbox(7) != 42 || unbox(0) != 0; }
         .split_once("\n}")
         .unwrap()
         .0;
-    assert!(body.contains("call i32 @\"T_NPNumber$IM_intValue$A_0\"("));
+    assert!(body.contains("call i32 @\"CL_NPNumber$IM_intValue$A_0\"("));
     assert!(body.contains("call i32 %"));
     build(&["-O3"], &executable);
     assert_eq!(run_status(&executable), 0);
@@ -6714,7 +6983,7 @@ int main(void) {
     let ir_path = dir.join("final.ll");
     build("-emit-llvm", &ir_path);
     let ir = fs::read_to_string(&ir_path).unwrap();
-    let symbol = "@\"T_FinalCounter$IM_step$A_1\"";
+    let symbol = "@\"CL_FinalCounter$IM_step$A_1\"";
     assert!(ir.contains(&format!("define internal i32 {symbol}(")));
     assert!(ir.contains(&format!("call i32 {symbol}(")));
     assert!(ir
@@ -7648,7 +7917,7 @@ int main(void) {
         );
         if mode == "-emit-llvm" {
             let ir = fs::read_to_string(output).unwrap();
-            let symbol = "@\"T_DirectCounter$IM_advanceBy$A_1\"";
+            let symbol = "@\"CL_DirectCounter$IM_advanceBy$A_1\"";
             assert!(ir.contains(&format!("define internal i32 {symbol}(")));
             assert!(ir.contains(&format!("call i32 {symbol}(")));
             assert!(ir
@@ -8884,8 +9153,8 @@ int main(void) {
                 "{output:?}"
             );
             assert!(stderr.contains("error: linking failed"), "{stderr}");
-            assert!(stderr.contains("T_LinkBase$IM_value$A_0"), "{stderr}");
-            assert!(stderr.contains("T_LinkChild$IM_value$A_0"), "{stderr}");
+            assert!(stderr.contains("CL_LinkBase$IM_value$A_0"), "{stderr}");
+            assert!(stderr.contains("CL_LinkChild$IM_value$A_0"), "{stderr}");
             assert!(
                 stderr.contains(&format!("was generated from {}", client.display())),
                 "{stderr}"
