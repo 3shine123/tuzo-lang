@@ -8596,6 +8596,12 @@ impl<'a> Parser<'a> {
             self.error_at(&opener, i18n::expected_attribute_open());
             return None;
         }
+        if self.pure_c && (!self.c23 || self.c89_mode) {
+            self.error_at(
+                &opener,
+                "standard attributes require the C23 dialect in pure C mode",
+            );
+        }
         let mut items = Vec::new();
         loop {
             if self.check(TokenKind::RBracket) || self.check(TokenKind::Eof) {

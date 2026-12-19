@@ -8,7 +8,63 @@
 //! Codegen's method metadata is a process-global `OnceLock`, so the whole
 //! fixture is transpiled once in a single test.
 
+use std::fs;
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tuzoc::pipeline::Pipeline;
+
+static NEXT_FILE: AtomicUsize = AtomicUsize::new(0);
+
+fn run_tuzoc(source: &str, flags: &[&str]) -> Output {
+    let id = NEXT_FILE.fetch_add(1, Ordering::Relaxed);
+    let input = std::env::temp_dir().join(format!("tuzo_c23_attributes_{id}.tuzo"));
+    fs::write(&input, source).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .args(flags)
+        .arg("-rewrite-tuzo")
+        .arg(&input)
+        .arg("-o")
+        .arg(input.with_extension("c"))
+        .output()
+        .unwrap();
+    let _ = fs::remove_file(&input);
+    let _ = fs::remove_file(input.with_extension("c"));
+    output
+}
+
+#[test]
+fn attribute_dialect_and_c89_output_rules_follow_the_frontend() {
+    let source = "[[deprecated]] int old_value(void);";
+
+    let tuzo_c89 = run_tuzoc(source, &["-x", "tuzo", "-std=c89"]);
+    assert!(!tuzo_c89.status.success());
+    assert!(String::from_utf8_lossy(&tuzo_c89.stderr)
+        .contains("cannot be represented in strict C89 output"));
+
+    let unchecked = run_tuzoc(source, &["-x", "tuzo", "-std=c89", "-fno-checker"]);
+    assert!(!unchecked.status.success());
+    assert!(String::from_utf8_lossy(&unchecked.stderr)
+        .contains("cannot be represented in strict C89 output"));
+
+    let pure_c_c89 = run_tuzoc(source, &["-x", "c", "-std=c89"]);
+    assert!(!pure_c_c89.status.success());
+    assert!(String::from_utf8_lossy(&pure_c_c89.stderr)
+        .contains("require the C23 dialect in pure C mode"));
+
+    let pure_c_c23 = run_tuzoc(source, &["-x", "c", "-std=c23"]);
+    assert!(
+        pure_c_c23.status.success(),
+        "{}",
+        String::from_utf8_lossy(&pure_c_c23.stderr)
+    );
+
+    let plain_c89 = run_tuzoc("int value(void) { return 1; }", &["-x", "tuzo", "-std=c89"]);
+    assert!(
+        plain_c89.status.success(),
+        "{}",
+        String::from_utf8_lossy(&plain_c89.stderr)
+    );
+}
 
 #[test]
 fn c23_attributes_are_self_parsed_and_regenerated_as_c23() {

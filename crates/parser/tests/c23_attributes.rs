@@ -47,6 +47,43 @@ fn single_group(decl: &CstDecl) -> &CstAttributeGroup {
 }
 
 #[test]
+fn standard_attributes_are_gated_by_pure_c_dialect_only() {
+    let src = "[[deprecated]] int x;\nint y;";
+
+    let mut pure_c_c17 = tuzo_parser::Parser::new(src);
+    pure_c_c17.set_pure_c(true);
+    let unit = pure_c_c17
+        .parse_translation_unit()
+        .expect("translation unit");
+    assert!(pure_c_c17.has_error());
+    assert!(pure_c_c17.last_error().contains("require the C23 dialect"));
+    assert!(unit
+        .decls
+        .iter()
+        .any(|decl| decl.name.as_deref() == Some("y")));
+
+    let mut pure_c_c23 = tuzo_parser::Parser::new(src);
+    pure_c_c23.set_pure_c(true);
+    pure_c_c23.set_c23_mode(true);
+    let unit = pure_c_c23
+        .parse_translation_unit()
+        .expect("translation unit");
+    assert!(!pure_c_c23.has_error(), "{}", pure_c_c23.last_error());
+    assert!(unit
+        .decls
+        .iter()
+        .any(|decl| decl.name.as_deref() == Some("x")));
+
+    let mut tuzo_c17 = tuzo_parser::Parser::new(src);
+    let unit = tuzo_c17.parse_translation_unit().expect("translation unit");
+    assert!(!tuzo_c17.has_error(), "{}", tuzo_c17.last_error());
+    assert!(unit
+        .decls
+        .iter()
+        .any(|decl| decl.name.as_deref() == Some("x")));
+}
+
+#[test]
 fn leading_attribute_on_variable_is_structured() {
     let decl = only(parse("[[deprecated]] int x;"), CstDeclKind::Variable);
     let group = single_group(&decl);

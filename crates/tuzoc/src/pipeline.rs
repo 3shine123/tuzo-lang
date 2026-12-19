@@ -853,7 +853,11 @@ impl Pipeline {
     }
 
     fn configure_parser(&self, parser: &mut Parser<'_>, source_map: &SourceMap) {
-        parser.set_c23_mode(self.c23);
+        parser.set_c23_mode(if self.pure_c {
+            self.source_dialect == SourceDialect::C23
+        } else {
+            self.c23
+        });
         parser.set_c89_mode(self.source_dialect == SourceDialect::C89);
         parser.set_tuir_constexpr_enums(self.llvm_constexpr_enums);
         parser.set_tuir_auto_for_in(self.llvm_auto_for_in);
@@ -1682,6 +1686,24 @@ impl Pipeline {
         for decl in &ast.decls {
             self.validate_decl_attrs(decl, &pre.source_map, diagnostics);
         }
+        if self.source_dialect == SourceDialect::C89 {
+            let mut spans = Vec::new();
+            for decl in &ast.decls {
+                collect_standard_attribute_spans(decl, &mut spans);
+            }
+            for span in spans {
+                if span.origin == cst::SpanOrigin::Synthetic {
+                    continue;
+                }
+                let (file, line) = pre.source_map.locate(span.start_line as usize);
+                diagnostics.push(Diagnostic::error(
+                    &file,
+                    line as usize,
+                    span.start_col as usize,
+                    "C23 standard attributes cannot be represented in strict C89 output",
+                ));
+            }
+        }
         if diagnostics[before_attributes..]
             .iter()
             .any(|d| d.severity == Severity::Error)
@@ -1904,6 +1926,144 @@ impl Pipeline {
             }
             _ => {}
         }
+    }
+}
+
+fn collect_standard_attribute_spans(decl: &AstDecl, spans: &mut Vec<cst::SourceSpan>) {
+    spans.extend(decl.std_attributes.iter().filter_map(|group| group.span));
+    fn collect_type(ty: &AstType, spans: &mut Vec<cst::SourceSpan>) {
+        spans.extend(
+            ty.anon_struct_std_attributes
+                .iter()
+                .chain(&ty.function_type_attributes)
+                .filter_map(|group| group.span),
+        );
+        for field in &ty.anon_struct_fields {
+            collect_standard_attribute_spans(field, spans);
+        }
+        if let Some(subtype) = &ty.subtype {
+            collect_type(subtype, spans);
+        }
+        if let Some(next) = &ty.next {
+            collect_type(next, spans);
+        }
+    }
+    match &decl.data {
+        AstDeclData::Class {
+            methods,
+            ivars,
+            properties,
+            impl_vars,
+            ..
+        } => {
+            for nested in methods
+                .iter()
+                .chain(ivars)
+                .chain(properties)
+                .chain(impl_vars)
+            {
+                collect_standard_attribute_spans(nested, spans);
+            }
+        }
+        AstDeclData::Aggregate { fields, .. } | AstDeclData::Namespace(fields) => {
+            for nested in fields {
+                collect_standard_attribute_spans(nested, spans);
+            }
+        }
+        _ => {}
+    }
+    if let AstDeclData::Variable {
+        next: Some(next), ..
+    } = &decl.data
+    {
+        collect_standard_attribute_spans(next, spans);
+    }
+    if let AstDeclData::Enum {
+        member_std_attributes,
+        ..
+    } = &decl.data
+    {
+        spans.extend(
+            member_std_attributes
+                .iter()
+                .flatten()
+                .filter_map(|group| group.span),
+        );
+    }
+    let declared_type = match &decl.data {
+        AstDeclData::Variable { var_type, .. } => var_type.as_deref(),
+        AstDeclData::Typedef { aliased_type, .. } => aliased_type.as_deref(),
+        AstDeclData::Function {
+            return_type, body, ..
+        } => {
+            if let Some(body) = body {
+                collect_statement_attribute_spans(body, spans);
+            }
+            return_type.as_deref()
+        }
+        AstDeclData::Property { prop_type, .. } => prop_type.as_deref(),
+        _ => None,
+    };
+    if let Some(ty) = declared_type {
+        collect_type(ty, spans);
+    }
+}
+
+fn collect_statement_attribute_spans(stmt: &AstStmt, spans: &mut Vec<cst::SourceSpan>) {
+    match &stmt.data {
+        AstStmtData::Attributed {
+            attributes,
+            statement,
+        } => {
+            spans.extend(attributes.iter().filter_map(|group| group.span));
+            if let Some(statement) = statement {
+                collect_statement_attribute_spans(statement, spans);
+            }
+        }
+        AstStmtData::Compound(statements) => {
+            for statement in statements {
+                collect_statement_attribute_spans(statement, spans);
+            }
+        }
+        AstStmtData::If { then, else_, .. } => {
+            collect_statement_attribute_spans(then, spans);
+            if let Some(statement) = else_ {
+                collect_statement_attribute_spans(statement, spans);
+            }
+        }
+        AstStmtData::Switch { body, .. }
+        | AstStmtData::While { body, .. }
+        | AstStmtData::Do { body, .. }
+        | AstStmtData::ForIn { body, .. }
+        | AstStmtData::Case { body, .. }
+        | AstStmtData::Default(body)
+        | AstStmtData::Finally(body)
+        | AstStmtData::Autoreleasepool(body)
+        | AstStmtData::NoArc(body)
+        | AstStmtData::Defer(body) => collect_statement_attribute_spans(body, spans),
+        AstStmtData::For { init, body, .. } => {
+            if let Some(init) = init {
+                collect_statement_attribute_spans(init, spans);
+            }
+            collect_statement_attribute_spans(body, spans);
+        }
+        AstStmtData::Try {
+            try_block,
+            catches,
+            finally_block,
+        } => {
+            collect_statement_attribute_spans(try_block, spans);
+            for catch in catches {
+                collect_statement_attribute_spans(catch, spans);
+            }
+            if let Some(finally_block) = finally_block {
+                collect_statement_attribute_spans(finally_block, spans);
+            }
+        }
+        AstStmtData::Catch { body, .. } => collect_statement_attribute_spans(body, spans),
+        AstStmtData::Synchronized { body, .. } => collect_statement_attribute_spans(body, spans),
+        AstStmtData::Decl(decl) => collect_standard_attribute_spans(decl, spans),
+        _ => {}
     }
 }
 
