@@ -167,9 +167,9 @@ static unsigned loopsum(int n) {
     - (int)  weight;
     - (void) setWeight:(int)w;
     - (int)  addTo:(int)v times:(int)k;           // multi-part instance method
-    - (async int) sumAsync:(int)v;             // async modifier (part of the signature)
-    + (async void) awaitMake;                  // async entries: await lives here,
-    + (async void) awaitSum:(Metal::Widget)ww;   // never in main (canonical pattern)
+    - async (int) sumAsync:(int)v;             // async modifier (part of the signature)
+    + async (void) awaitMake;                  // async entries: await lives here,
+    + async (void) awaitSum:(Metal::Widget)ww;   // never in main (canonical pattern)
     - (id)   retain;
     - (void) release;
     - (id)   autorelease;
@@ -190,17 +190,17 @@ static unsigned loopsum(int n) {
     - (int)  weight  { return weight; }
     - (void) setWeight:(int)w { weight = w; }
     - (int)  addTo:(int)v times:(int)k { return v + k * uid; }
-    - (async int) sumAsync:(int)v {
+    - async (int) sumAsync:(int)v {
         int r = [self addTo:v times:2];          // addTo: is sync — v1 rule 1: no fake await (5 + 2*7 = 19, v=5, uid=7)
         return r + v;                            // 24
     }
-    + (async void) awaitMake {
+    + async (void) awaitMake {
         int awaited = [Metal::Widget make:10 plus:3];   // sync call — v1 rule 1: no fake await
         kputs("[R5] await make:plus:=");
         kputdec(awaited);
         kputs("\n");
     }
-    + (async void) awaitSum:(Metal::Widget)ww {
+    + async (void) awaitSum:(Metal::Widget)ww {
         int av = await [ww sumAsync:5];
         kputs("[R8] async marker sum=");
         kputdec(av);

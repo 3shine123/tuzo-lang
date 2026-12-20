@@ -42,7 +42,7 @@ struct EventRing { int marker; };
 @interface Meter : NPObject <Reading>
 @property int value;
 - (int)bump:(int)delta;
-- (final int)readValue;
+- final (int)readValue;
 @end
 
 @implementation Meter

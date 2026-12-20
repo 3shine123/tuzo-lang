@@ -132,7 +132,7 @@ fn decl_contains_await(d: &AstDecl) -> bool {
 /// Per-class async selector table + superclass links.
 /// The name-keyed global set classified by selector alone, so two classes
 /// sharing a name (`NPRunLoop -run` sync vs a user class's
-/// `- (async void)run`) made the desugar drive the sync send as a task handle:
+/// `- async (void)run`) made the desugar drive the sync send as a task handle:
 /// `tuzo_task_await(<int>)` — a hard compile error for scalar returns and
 /// silent pointer mis-typing for object returns (probe x10_async_sel_scope).
 /// The receiver's static class decides, exactly like the checker's
@@ -578,7 +578,7 @@ fn collect_free_idents_expr(e: &AstExpr, out: &mut std::collections::HashSet<Str
         AstExprData::Cast { expr, .. }
         | AstExprData::Paren(expr)
         | AstExprData::Boxed(expr)
-        | AstExprData::Await { inner: expr } => {
+        | AstExprData::Await { inner: expr, .. } => {
             collect_free_idents_expr(expr, out);
         }
         AstExprData::ArrayLit(v) | AstExprData::InitList(v) | AstExprData::Comma(v) => {
@@ -887,6 +887,7 @@ fn receiver_class_name(recv: &AstExpr, ctx: &SelCtx) -> Option<String> {
             }
         }
         AstExprData::Paren(inner) => receiver_class_name(inner, ctx),
+        AstExprData::Comma(items) => receiver_class_name(items.last()?, ctx),
         _ => None,
     }
 }
@@ -957,7 +958,7 @@ fn expr_suspends(e: &AstExpr, ctx: &SelCtx) -> bool {
             receiver, selector, ..
         } => {
             // Receiver-class-scoped: a sync `[b run]` next to another class's
-            // `- (async void)run` is NOT a suspension point (see AsyncSelScope).
+            // `- async (void)run` is NOT a suspension point (see AsyncSelScope).
             let sel = selector.replace(':', "");
             let rc = receiver_class_name(receiver, ctx);
             ctx.scope.yields_task_for(rc.as_deref(), &sel) || expr_contains_await(e)
@@ -978,6 +979,36 @@ fn expr_suspends(e: &AstExpr, ctx: &SelCtx) -> bool {
 /// known from the declaration scan; async-block thunks don't exist yet at
 /// check time, but an async block IIFE still has its callee block — detect
 /// the call shape `FuncCall { callee: Block { is_async: true, … } }`.
+fn direct_outcome_operation(expr: &AstExpr) -> Option<&AstExpr> {
+    match &expr.data {
+        AstExprData::Paren(inner) => direct_outcome_operation(inner),
+        AstExprData::MsgSend { receiver, selector, args, .. }
+            if selector == "outcomeOf:"
+                && matches!(&receiver.data, AstExprData::VarRef { name, .. } if name == "NPTask") =>
+        {
+            match args.as_slice() {
+                [operation] => Some(operation),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn shared_outcome_task<'a>(expr: &'a AstExpr, ctx: &SelCtx) -> Option<&'a AstExpr> {
+    match &expr.data {
+        AstExprData::Paren(inner) => shared_outcome_task(inner, ctx),
+        AstExprData::MsgSend { receiver, selector, args, .. }
+            if selector == "outcome"
+                && args.is_empty()
+                && receiver_class_name(receiver, ctx).as_deref() == Some("NPTask") =>
+        {
+            Some(receiver)
+        }
+        _ => None,
+    }
+}
+
 fn expr_yields_task_static(e: &AstExpr, ctx: &SelCtx) -> bool {
     if ctx.scope.function_result(e).is_some() {
         return true;
@@ -1126,7 +1157,7 @@ fn warn_await_on_sync_decl(d: &AstDecl, ctx: &SelCtx, warns: &mut Vec<String>) {
 
 fn warn_await_on_sync_expr(e: &AstExpr, ctx: &SelCtx, warns: &mut Vec<String>) {
     match &e.data {
-        AstExprData::Await { inner } => {
+        AstExprData::Await { inner, .. } => {
             // Classify the operand: strip transparent wrappers first, then
             // apply the desugar's own task-yield rule.
             let mut op: &AstExpr = inner;
@@ -1134,7 +1165,12 @@ fn warn_await_on_sync_expr(e: &AstExpr, ctx: &SelCtx, warns: &mut Vec<String>) {
                 op = p;
             }
             let identifier_op = matches!(op.data, AstExprData::VarRef { .. });
-            if !identifier_op && !expr_yields_task_static(op, ctx) {
+            let yields_task = if let Some(operation) = direct_outcome_operation(op) {
+                expr_yields_task_static(operation, ctx)
+            } else {
+                shared_outcome_task(op, ctx).is_some() || expr_yields_task_static(op, ctx)
+            };
+            if !identifier_op && !yields_task {
                 warns.push(format!(
                     "{}:{}: 'await' has no effect here — the operand is not async and yields no task handle (Async Semantics v1 rule 6)",
                     e.line, e.col));
@@ -1305,6 +1341,10 @@ fn check_call_site_discipline_expr(
     let mut awaited = awaited;
     match &e.data {
         AstExprData::Await { inner, .. } => {
+            if let Some(operation) = direct_outcome_operation(inner) {
+                check_call_site_discipline_expr(operation, true, ctx, errs);
+                return;
+            }
             // The await site itself: its operand is consumed here — including
             // through grouping/casts, which pass `awaited` through below.
             // Identifier operands are NOT tracked (task vars are desugar-ctx
@@ -1793,7 +1833,7 @@ pub fn check_unit(unit: &ast::AstUnit) -> AsyncDiagnostics {
     // ── §6 migration: old `(async NPTask<T>)` spellings are a semantic
     // change under the new model (`async T`'s T is the business type, so
     // `async NPTask<int>` becomes "business type = task handle"). Error until
-    // existing uses migrate to `(async T)` — never silent.
+    // existing uses migrate to `- async (T)` — never silent.
     for decl in &unit.decls {
         let methods: Box<dyn Iterator<Item = &AstDecl>> = match &decl.data {
             AstDeclData::Class { methods, .. } => Box::new(methods.iter()),
@@ -2059,7 +2099,7 @@ fn check_async_nptask_spelling(
 ) {
     if rt.name.as_deref() == Some("NPTask") {
         diags.errors.push(format!(
-            "{}: {}: legacy spelling 'async NPTask<…>' is not valid under the new async model — the type after 'async' is the BUSINESS result type; write '(async T)' (e.g. '(async User *)'), the task handle is implied",
+            "{}: {}: legacy spelling 'async NPTask<…>' is not valid under the new async model — the type after 'async' is the BUSINESS result type; write '- async (T)' (e.g. '- async (User *)'), the task handle is implied",
             line, col));
     }
 }
@@ -2073,7 +2113,7 @@ fn check_async_nptask_spelling(
 ///                        cache hits and sync protocol impls are normal
 ///                        (docs/plans/async_semantics_v1.md §2-1)
 ///   await, unmarked    → error — the signature is lying: a suspending method
-///                        MUST be declared `(async T)`
+///                        MUST be declared `- async (T)`
 ///   unmarked, no await → ok
 fn reconcile_marker(
     marked: bool,
@@ -2163,8 +2203,8 @@ fn check_stmt_for_try_await(s: &AstStmt, owner: &str, diags: &mut AsyncDiagnosti
 /// is a runtime struct, not an NPObject — a vtable message send would be
 /// undefined (docs/plans/async_nptask_plan.md, stage D).
 fn is_task_start_send(e: &AstExpr) -> bool {
-    if let AstExprData::MsgSend { receiver, args, .. } = &e.data {
-        if args.is_empty() {
+    if let AstExprData::MsgSend { receiver, selector, args, .. } = &e.data {
+        if selector == "start" && args.is_empty() {
             if let Some(t) = &receiver.expr_type {
                 if t.is_pointer
                     && t.name
@@ -2190,9 +2230,10 @@ fn lower_task_starts_expr(e: &mut AstExpr, ctx: &AsyncCtx) {
     if is_task_start_send(e) || {
         // `[t start]` with t a known task var (desugar precedes the checker,
         // so expr_type is unannotated — decide from the collected context).
-        matches!(&e.data, AstExprData::MsgSend { receiver, .. }
-            if matches!(&receiver.data, AstExprData::VarRef { name, .. }
-                if ctx.task_vars.contains(name)))
+        matches!(&e.data, AstExprData::MsgSend { receiver, selector, args, .. }
+            if selector == "start" && args.is_empty()
+                && matches!(&receiver.data, AstExprData::VarRef { name, .. }
+                    if ctx.task_vars.contains(name)))
     } {
         let line = e.line;
         let col = e.col;
@@ -2497,7 +2538,15 @@ fn desugar_method_m2(
     // synchronously in M2's drive model).
     let mut state_counter: i32 = 1;
     let mut ctx = std::mem::take(async_ctx);
+    let business_ty = match return_type {
+        Some(t) if t.is_pointer && t.name.as_deref() == Some("NPTask") => t.type_args.first(),
+        other => other,
+    };
+    let owns_result = business_ty.is_some_and(|ty| ctx.scope.is_managed_result(ty));
+    let result_type = business_ty.filter(|_| self_source.is_none() || owns_result);
+    ctx.await_exit_result = (business_ty.is_some_and(type_is_object), owns_result, result_type.cloned());
     lower_awaits_m2(body, &entry_name, &mut state_counter, &mut ctx);
+    ctx.await_exit_result = Default::default();
     *async_ctx = ctx;
     // Final state number (the completion state).
     let final_state = state_counter;
@@ -2564,16 +2613,11 @@ fn desugar_method_m2(
     // §9 value typing for the RETURN path: the AST carries an async method's
     // return type as the task handle `NPTask<T> *`, so the business type is the
     // first type argument (a block thunk passes its business type directly).
-    let business_ty = match return_type {
-        Some(t) if t.is_pointer && t.name.as_deref() == Some("NPTask") => t.type_args.first(),
-        other => other,
-    };
-    let owns_result = business_ty.is_some_and(|ty| async_ctx.scope.is_managed_result(ty));
     rewrite_returns_to_result(
         &mut case_body_stmts,
         business_ty.is_some_and(type_is_object),
         owns_result,
-        business_ty.filter(|_| self_source.is_none() || owns_result),
+        result_type,
     );
     // struct <FT> *__tuzo_f = (struct <FT> *)__tuzo_task->frame;  (case 1 head)
     let f_decl = AstStmt {
@@ -2931,7 +2975,18 @@ fn desugar_method_m2(
         end_line: body.end_line,
         end_col: body.end_col,
     });
-    for (pname, _) in params {
+    for (pname, ty) in params {
+        if async_ctx.scope.is_managed_result(ty) {
+            pre.push(call_stmt(
+                "__tuzo_task_retain_capture",
+                vec![
+                    ident_expr("__tuzo_task", body.line, body.col),
+                    ident_expr(pname, body.line, body.col),
+                ],
+                body.line,
+                body.col,
+            ));
+        }
         // obj expr: (struct FT *)(__tuzo_task->frame)
         let frame_access = AstExpr {
             kind: AstExprKind::Cast,
@@ -3086,6 +3141,7 @@ fn desugar_method_m2(
 /// not annotated — all "does this yield a task?" decisions come from here.
 #[derive(Default)]
 struct AsyncCtx {
+    await_exit_result: (bool, bool, Option<AstType>),
     /// Receiver-class-scoped async selector table (`AsyncSelScope`): the
     /// name-keyed global set inside it is only the `id`-receiver fallback.
     scope: AsyncSelScope,
@@ -3555,6 +3611,13 @@ fn lower_awaits_m2(s: &mut AstStmt, entry: &str, state: &mut i32, ctx: &mut Asyn
             }
             lower_awaits_m2(body, entry, state, ctx);
         }
+        AstStmtData::Switch { expr, body } => {
+            lower_awaits_m2_expr(expr, state, ctx);
+            lower_awaits_m2(body, entry, state, ctx);
+        }
+        AstStmtData::Case { body, .. } | AstStmtData::Default(body) => {
+            lower_awaits_m2(body, entry, state, ctx);
+        }
         AstStmtData::Autoreleasepool(body) => lower_awaits_m2(body, entry, state, ctx),
         AstStmtData::Return(Some(e)) => lower_awaits_m2_expr(e, state, ctx),
         AstStmtData::Decl(d) => lower_awaits_m2_decl(d, state, ctx),
@@ -3614,8 +3677,10 @@ fn lower_awaits_m2_decl(d: &mut AstDecl, state: &mut i32, ctx: &mut AsyncCtx) {
 fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
     let line = e.line;
     let col = e.col;
+    let end_line = e.end_line;
+    let end_col = e.end_col;
     match &mut e.data {
-        AstExprData::Await { inner } => {
+        AstExprData::Await { inner, cancel_exit } => {
             lower_awaits_m2_expr(inner, state, ctx);
             *state += 1;
             let n = *state;
@@ -3637,6 +3702,41 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
                 end_col: 0,
             };
             let taken = std::mem::replace(&mut **inner, int_expr(0, line, col));
+            let observation = direct_outcome_operation(&taken)
+                .map(|task| (task, creates_the_awaited_task(task, ctx)))
+                .or_else(|| {
+                    let scope = SelCtx {
+                        scope: &ctx.scope,
+                        self_cls: ctx.current_class.as_deref(),
+                        locals: &ctx.local_classes,
+                    };
+                    shared_outcome_task(&taken, &scope).map(|task| (task, false))
+                });
+            if let Some((task, consume)) = observation {
+                if let Some(exit) = cancel_exit.as_deref_mut() {
+                    lower_awaits_m2(exit, "", state, ctx);
+                    let (returns_object, owns_result, result_type) = &ctx.await_exit_result;
+                    rewrite_returns_stmt(
+                        exit, *returns_object, *owns_result, result_type.as_ref(),
+                    );
+                }
+                let observe = AstExpr {
+                    kind: AstExprKind::Await,
+                    expr_type: None,
+                    line,
+                    col,
+                    end_line,
+                    end_col,
+                    data: AstExprData::TaskObserve {
+                        task: Box::new(task.clone()),
+                        consume,
+                        cancel_exit: cancel_exit.take(),
+                    },
+                };
+                e.kind = AstExprKind::Comma;
+                e.data = AstExprData::Comma(vec![state_assign, observe]);
+                return;
+            }
             // Only wrap when the awaited expression yields a task handle.
             // NOTE: desugar runs BEFORE the checker, so expr_type is not
             // annotated yet — decide from the AST shape: a message send whose
@@ -3650,11 +3750,12 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
                 self_cls: ctx.current_class.as_deref(),
                 locals: &ctx.local_classes,
             };
-            let function_result = ctx.scope.function_result(&taken);
+            let function_result = ctx.scope.function_result(&taken).cloned();
             let method_result = ctx
                 .scope
                 .method_result(&taken, &method_context)
-                .filter(|ty| type_is_object(ty) && ty.name.as_deref() != Some("NPTask"));
+                .filter(|ty| type_is_object(ty) && ty.name.as_deref() != Some("NPTask"))
+                .cloned();
             let result_is_object = awaited_result_is_object(&taken, ctx);
             let scalar_business = awaited_scalar_business_type(&taken, ctx);
             if !yields_task {
@@ -3676,25 +3777,33 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
             // task + frame (~80 B), forever. A held handle keeps the
             // non-consuming form so a second await stays legal.
             let fresh_task = creates_the_awaited_task(&taken, ctx);
-            let await_name = if fresh_task {
-                "tuzo_task_await_consume"
+            let (kind, data) = if let Some(mut exit) = cancel_exit.take() {
+                lower_awaits_m2(&mut exit, "", state, ctx);
+                let (returns_object, owns_result, result_type) = &ctx.await_exit_result;
+                rewrite_returns_stmt(&mut exit, *returns_object, *owns_result, result_type.as_ref());
+                (AstExprKind::Await, AstExprData::TaskAwait {
+                    task: Box::new(taken),
+                    consume: fresh_task,
+                    cancel_exit: exit,
+                })
             } else {
-                "tuzo_task_await"
+                let name = if fresh_task { "tuzo_task_await_consume" } else { "tuzo_task_await" };
+                (AstExprKind::FuncCall, AstExprData::FuncCall {
+                    value_type_receiver: None,
+                    func: None,
+                    name: name.into(),
+                    callee: None,
+                    args: vec![taken],
+                })
             };
             let await_call = AstExpr {
-                kind: AstExprKind::FuncCall,
+                kind,
                 expr_type: None,
                 line,
                 col,
-                data: AstExprData::FuncCall {
-                    value_type_receiver: None,
-                    func: None,
-                    name: await_name.to_string(),
-                    callee: None,
-                    args: vec![taken],
-                },
-                end_line: 0,
-                end_col: 0,
+                data,
+                end_line,
+                end_col,
             };
             // §9 value typing: the runtime carries every result in one
             // `void *` slot. A scalar business result must be cast back to a
@@ -3703,7 +3812,7 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
             // and an unconditional `(long)` made every object-returning await
             // an int-conversion error (`NPString *s = await [self make];`).
             let value_expr = if let Some(result) = function_result.or(method_result) {
-                function_await_value(await_call, result)
+                function_await_value(await_call, &result)
             } else if result_is_object {
                 await_call
             } else {
@@ -3765,6 +3874,11 @@ fn lower_awaits_m2_expr(e: &mut AstExpr, state: &mut i32, ctx: &mut AsyncCtx) {
         // `await (expr)` keeps the user's parens in the AST — an IIFE inside
         // them is still a task-yielding call to unwrap (§4.3).
         AstExprData::Paren(inner) => lower_awaits_m2_expr(inner, state, ctx),
+        AstExprData::StmtExpr(stmts) => {
+            for stmt in stmts {
+                lower_awaits_m2(stmt, "", state, ctx);
+            }
+        }
         AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
             for x in items.iter_mut() {
                 lower_awaits_m2_expr(x, state, ctx);
@@ -3994,7 +4108,22 @@ fn rewrite_entry_refs_expr(
         }
         // `await (expr)` keeps the user's parens in the AST — walk through them.
         AstExprData::Paren(inner) => rewrite_entry_refs_expr(inner, params, self_cls),
-        AstExprData::Await { inner, .. } => rewrite_entry_refs_expr(inner, params, self_cls),
+        AstExprData::Await { inner, cancel_exit }
+        | AstExprData::TaskObserve { task: inner, cancel_exit, .. } => {
+            rewrite_entry_refs_expr(inner, params, self_cls);
+            if let Some(exit) = cancel_exit {
+                rewrite_entry_refs_stmt(exit, params, self_cls);
+            }
+        }
+        AstExprData::TaskAwait { task, cancel_exit, .. } => {
+            rewrite_entry_refs_expr(task, params, self_cls);
+            rewrite_entry_refs_stmt(cancel_exit, params, self_cls);
+        }
+        AstExprData::StmtExpr(stmts) => {
+            for stmt in stmts {
+                rewrite_entry_refs_stmt(stmt, params, self_cls);
+            }
+        }
         AstExprData::InitList(items) | AstExprData::ArrayLit(items) => {
             for x in items.iter_mut() {
                 rewrite_entry_refs_expr(x, params, self_cls);
@@ -4591,7 +4720,7 @@ fn normalize_async_signatures(unit: &mut ast::AstUnit) {
 /// `type_args[0]`) and codegen's `NPTask *` render both read that one node;
 /// a pointer-wrapper shape would never match. `async void` → the bare handle
 /// (no type arg = void result, per the checker's NPTask<void> rule).
-fn normalize_task_handle(rt: &mut AstType) {
+pub fn normalize_task_handle(rt: &mut AstType) {
     if rt.name.as_deref() == Some("NPTask") {
         return; // already a task handle (legacy shape) — idempotent no-op
     }
@@ -4709,6 +4838,7 @@ pub fn desugar_unit_m2(
         }
     }
     let mut ctx = AsyncCtx {
+        await_exit_result: Default::default(),
         scope,
         block_arc,
         local_classes: std::collections::HashMap::new(),
@@ -5492,6 +5622,7 @@ fn lower_async_blocks_expr(
                                 col: e.col,
                                 data: AstExprData::Await {
                                     inner: Box::new(call),
+                                    cancel_exit: None,
                                 },
                                 end_line: 0,
                                 end_col: 0,

@@ -49,6 +49,6 @@
 
 - 顶层 async 函数路径的两个既有缺口：`static async void` 不被认作 async
   上下文；裸 `async void` 函数体内不被认作 async 上下文。入口走类方法
-  `+ (async void)`（full_syntax §5.10 同型）。
+  `+ async (void)`（full_syntax §5.10 同型）。
 - 块不捕获任意局部变量（只有参数 + 隐藏 self）——任意捕获留给阶段3
   spawn 会话。

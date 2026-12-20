@@ -358,6 +358,14 @@ impl<'a> Lexer<'a> {
         }
     }
 
+    fn make_integer_token(&self, start: usize, suffix_len: usize, suffix_bits: u8) -> Token {
+        // Clang Lexer.cpp, LexNumericConstant: the source range includes the suffix.
+        let mut token = self.make_token(TokenKind::Integer, start, self.pos - start, KeywordKind::None);
+        token.length -= suffix_len;
+        token.int_suffix = suffix_bits;
+        token
+    }
+
     fn make_eof(&self) -> Token {
         Token {
             kind: TokenKind::Eof,
@@ -584,14 +592,7 @@ impl<'a> Lexer<'a> {
         }
         if !has_point && !matches!(self.peek(), Some(b'p' | b'P')) {
             let (suffix, bits) = self.scan_int_suffix();
-            let mut token = self.make_token(
-                TokenKind::Integer,
-                start,
-                self.pos - start - suffix,
-                KeywordKind::None,
-            );
-            token.int_suffix = bits;
-            return Some(token);
+            return Some(self.make_integer_token(start, suffix, bits));
         }
         if !matches!(self.peek(), Some(b'p' | b'P')) {
             return None;
@@ -1033,14 +1034,7 @@ impl<'a> Lexer<'a> {
                     );
                 }
                 let (suf, suf_bits) = self.scan_int_suffix();
-                let mut tok = self.make_token(
-                    TokenKind::Integer,
-                    start,
-                    self.pos - start - suf,
-                    KeywordKind::None,
-                );
-                tok.int_suffix = suf_bits;
-                return tok;
+                return self.make_integer_token(start, suf, suf_bits);
             }
 
             // Detect 0x / 0X prefix
@@ -1161,14 +1155,7 @@ impl<'a> Lexer<'a> {
                 );
             }
             if int_suffix {
-                let mut tok = self.make_token(
-                    TokenKind::Integer,
-                    start,
-                    digits_end - start,
-                    KeywordKind::None,
-                );
-                tok.int_suffix = suf_bits;
-                return tok;
+                return self.make_integer_token(start, suf, suf_bits);
             }
             let kind = if is_float {
                 TokenKind::Float
@@ -1512,6 +1499,19 @@ mod tests {
         let t = l.next_token();
         assert_eq!(t.kind, TokenKind::Integer);
         assert_eq!(t.text("42 0x1A 0XFF"), "0XFF");
+    }
+
+    #[test]
+    fn integer_source_ranges_include_suffixes() {
+        for (literal, digits) in [("42UL", "42"), ("0x2ALL", "0x2A"), ("0b101U", "0b101")] {
+            let source = format!("  {literal};");
+            let mut lexer = Lexer::with_dialect(&source, true);
+            let token = lexer.next_token();
+            assert_eq!(token.kind, TokenKind::Integer);
+            assert_eq!(token.text(&source), digits);
+            assert_eq!((token.column, token.end_col), (3, 3 + literal.len()));
+            assert_eq!(lexer.next_token().column, token.end_col);
+        }
     }
 
     #[test]

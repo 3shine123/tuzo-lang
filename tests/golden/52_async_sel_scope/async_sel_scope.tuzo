@@ -1,7 +1,7 @@
 /* golden 52 —— async 通道「选择子按接收者类解析」（probe x10 转正）。
  *
  * 历史 bug：async pass 在选择子名上全局收集 async 方法，于是
- * 「AsyncA 有 - (async int)run、SyncB 有 - (int)run」时，任何 `await [b run]`
+ * 「AsyncA 有 - async (int)run、SyncB 有 - (int)run」时，任何 `await [b run]`
  * （b: SyncB）都被当成任务驱动 —— 标量返回是 clang 硬错误，指针返回是
  * 运行期静默 UB（对象指针被当 NPTask 交给 tuzo_task_await）。
  *
@@ -21,10 +21,10 @@
 #include <stdio.h>
 
 @interface AsyncA : NPObject
-- (async int)run;
+- async (int)run;
 @end
 @implementation AsyncA
-- (async int)run { return 7; }
+- async (int)run { return 7; }
 @end
 
 @interface SyncB : NPObject
@@ -36,17 +36,17 @@
 
 @interface Probe : NPObject
 - (int)run;                 /* 与 AsyncA 的 async run 同名，接收者类不同 */
-- (async int)goSyncLocal;
-- (async int)goSelf;
+- async (int)goSyncLocal;
+- async (int)goSelf;
 @end
 @implementation Probe
 - (int)run { return 5; }
-- (async int)goSyncLocal {
+- async (int)goSyncLocal {
     SyncB b = [[SyncB alloc] init];
     int v = await [b run];  /* 同步：不驱动（rule 6 警告预期内），v = 42 */
     return v;
 }
-- (async int)goSelf {
+- async (int)goSelf {
     int v = [self run];     /* 本类同步方法：rule 2 不得报错，签名按 Probe 解析 */
     return v + 100;
 }

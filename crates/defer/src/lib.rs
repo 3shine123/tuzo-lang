@@ -36,6 +36,7 @@
 //! Codegen sees ordinary statements afterwards; zero codegen changes.
 
 use ::ast::*;
+use cst::TypePrim;
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -178,9 +179,29 @@ fn desugar_body(stmt: &mut AstStmt, diags: &mut DeferDiagnostics) {
     desugar_stmt(stmt, &[], &[], diags, &mut asm);
 }
 
+fn desugar_callable(
+    body: &mut AstStmt,
+    is_async: bool,
+    return_type: Option<&AstType>,
+    diags: &mut DeferDiagnostics,
+) {
+    let was_async = std::mem::replace(&mut diags.in_async_body, is_async);
+    let saved_return = std::mem::replace(&mut diags.return_type, return_type.cloned());
+    let saved_cleanup = diags.task_cleanup_floor.take();
+    desugar_body(body, diags);
+    diags.task_cleanup_floor = saved_cleanup;
+    diags.return_type = saved_return;
+    diags.in_async_body = was_async;
+}
+
 pub struct DeferDiagnostics {
     pub errors: Vec<String>,
     asm_goto: bool,
+    task_cancellation: bool,
+    in_async_body: bool,
+    return_type: Option<AstType>,
+    next_return: usize,
+    task_cleanup_floor: Option<usize>,
 }
 
 impl DeferDiagnostics {
@@ -191,13 +212,22 @@ impl DeferDiagnostics {
 
 /// Validate + desugar every `@defer` in the unit (in place).
 pub fn desugar_unit(unit: &mut AstUnit) -> DeferDiagnostics {
-    desugar_unit_with_asm_goto(unit, false)
+    desugar_unit_with_options(unit, false, false)
 }
 
-pub fn desugar_unit_with_asm_goto(unit: &mut AstUnit, asm_goto: bool) -> DeferDiagnostics {
+pub fn desugar_unit_with_options(
+    unit: &mut AstUnit,
+    asm_goto: bool,
+    task_cancellation: bool,
+) -> DeferDiagnostics {
     let mut diags = DeferDiagnostics {
         errors: Vec::new(),
         asm_goto,
+        task_cancellation,
+        in_async_body: false,
+        return_type: None,
+        next_return: 0,
+        task_cleanup_floor: None,
     };
     for decl in &mut unit.decls {
         desugar_decl(decl, &mut diags);
@@ -211,13 +241,17 @@ fn desugar_decl(decl: &mut AstDecl, diags: &mut DeferDiagnostics) {
         // level runs at every `return` and at the implicit end.
         AstDeclData::Function {
             body: Some(ref mut b),
+            async_marker,
+            return_type,
             ..
         }
         | AstDeclData::Method {
             body: Some(ref mut b),
+            async_marker,
+            return_type,
             ..
         } => {
-            desugar_body(b, diags);
+            desugar_callable(b, *async_marker, return_type.as_deref(), diags);
         }
         AstDeclData::Class {
             ref mut methods, ..
@@ -251,9 +285,21 @@ fn desugar_stmt(
     asm: &mut GotoDefers,
 ) {
     match &mut s.data {
-        AstStmtData::Compound(stmts) => desugar_block(stmts, pending, jump, diags, asm),
+        AstStmtData::Compound(stmts) => {
+            if let [marker, body] = stmts.as_mut_slice() {
+                if marker.line == 0 && matches!(&marker.data, AstStmtData::Expr(AstExpr {
+                    data: AstExprData::FuncCall { name, .. }, ..
+                }) if name == "__tuzo_task_cleanup_body") {
+                    let saved = diags.task_cleanup_floor.replace(pending.len());
+                    desugar_stmt(body, pending, jump, diags, asm);
+                    diags.task_cleanup_floor = saved;
+                    return;
+                }
+            }
+            desugar_block(stmts, pending, jump, diags, asm);
+        }
         AstStmtData::If { cond, then, else_ } => {
-            desugar_expr(cond, diags);
+            desugar_expr(cond, pending, diags, asm);
             desugar_stmt(then, pending, jump, diags, asm);
             if let Some(el) = else_ {
                 desugar_stmt(el, pending, jump, diags, asm);
@@ -263,12 +309,12 @@ fn desugar_stmt(
         // OUTSIDE it must not fire on them — hence jump=[] for the body.
         // `return` inside the loop still fires everything (pending).
         AstStmtData::While { cond, body } => {
-            desugar_expr(cond, diags);
+            desugar_expr(cond, pending, diags, asm);
             desugar_stmt(body, pending, &[], diags, asm);
         }
         AstStmtData::Do { body, cond } => {
             desugar_stmt(body, pending, &[], diags, asm);
-            desugar_expr(cond, diags);
+            desugar_expr(cond, pending, diags, asm);
         }
         AstStmtData::For {
             init,
@@ -280,10 +326,10 @@ fn desugar_stmt(
                 desugar_stmt(i, pending, &[], diags, asm);
             }
             if let Some(c) = cond {
-                desugar_expr(c, diags);
+                desugar_expr(c, pending, diags, asm);
             }
             if let Some(x) = incr {
-                desugar_expr(x, diags);
+                desugar_expr(x, pending, diags, asm);
             }
             desugar_stmt(body, pending, &[], diags, asm);
         }
@@ -293,12 +339,12 @@ fn desugar_stmt(
             body,
             ..
         } => {
-            desugar_expr(var, diags);
-            desugar_expr(collection, diags);
+            desugar_expr(var, pending, diags, asm);
+            desugar_expr(collection, pending, diags, asm);
             desugar_stmt(body, pending, &[], diags, asm);
         }
         AstStmtData::Switch { expr, body } => {
-            desugar_expr(expr, diags);
+            desugar_expr(expr, pending, diags, asm);
             desugar_stmt(body, pending, &[], diags, asm);
         }
         // Pattern switch arms run before the pattern crate lowers them, but
@@ -309,10 +355,10 @@ fn desugar_stmt(
             default_body,
             ..
         } => {
-            desugar_expr(expr, diags);
+            desugar_expr(expr, pending, diags, asm);
             for arm in arms.iter_mut() {
                 if let Some(ref mut g) = arm.guard {
-                    desugar_expr(g, diags);
+                    desugar_expr(g, pending, diags, asm);
                 }
                 desugar_stmt(&mut arm.body, pending, &[], diags, asm);
             }
@@ -321,25 +367,39 @@ fn desugar_stmt(
             }
         }
         AstStmtData::Case { value, body } => {
-            desugar_expr(value, diags);
+            desugar_expr(value, pending, diags, asm);
             desugar_stmt(body, pending, jump, diags, asm);
         }
         AstStmtData::Default(body) => desugar_stmt(body, pending, jump, diags, asm),
         // break/continue also carry `Return` data — the AST distinguishes
         // them by `kind` (see elaborator's Return conversion).
-        AstStmtData::Return(_) => {
+        AstStmtData::Return(value) => {
+            if let Some(value) = value {
+                desugar_expr(value, pending, diags, asm);
+            }
             let is_jump = matches!(s.kind, AstStmtKind::Break | AstStmtKind::Continue);
             if is_jump {
                 if !jump.is_empty() {
                     splice_before(s, jump);
                 }
             } else if !pending.is_empty() {
+                let capture = if diags.task_cancellation && diags.in_async_body {
+                    capture_return(value, s.line, s.col, diags)
+                } else {
+                    None
+                };
                 splice_before(s, pending);
+                if let (Some(capture), AstStmtData::Compound(stmts)) = (capture, &mut s.data) {
+                    stmts.insert(0, capture);
+                }
             }
         }
         // Same-function `@throw`: run this block's defers before the throw
         // executes (the longjmp happens after the operand evaluates).
-        AstStmtData::Throw(_) => {
+        AstStmtData::Throw(value) => {
+            if let Some(value) = value {
+                desugar_expr(value, pending, diags, asm);
+            }
             if !pending.is_empty() {
                 splice_before(s, pending);
             }
@@ -360,7 +420,7 @@ fn desugar_stmt(
         AstStmtData::Catch { body, .. } => desugar_stmt(body, pending, jump, diags, asm),
         AstStmtData::Finally(body) => desugar_stmt(body, pending, jump, diags, asm),
         AstStmtData::Synchronized { lock, body } => {
-            desugar_expr(lock, diags);
+            desugar_expr(lock, pending, diags, asm);
             desugar_stmt(body, pending, jump, diags, asm);
         }
         AstStmtData::Autoreleasepool(body) => desugar_stmt(body, pending, jump, diags, asm),
@@ -375,8 +435,8 @@ fn desugar_stmt(
                 "'@defer' must appear directly inside a block — wrap it in '{ }'",
             );
         }
-        AstStmtData::Decl(d) => desugar_decl_exprs(d, diags),
-        AstStmtData::Expr(e) => desugar_expr(e, diags),
+        AstStmtData::Decl(d) => desugar_decl_exprs(d, pending, diags, asm),
+        AstStmtData::Expr(e) => desugar_expr(e, pending, diags, asm),
         AstStmtData::Attributed { statement, .. } => {
             if let Some(inner) = statement {
                 desugar_stmt(inner, pending, jump, diags, asm);
@@ -391,7 +451,7 @@ fn desugar_stmt(
             ..
         } => {
             for operand in inputs.iter_mut().chain(outputs) {
-                desugar_expr(&mut operand.expr, diags);
+                desugar_expr(&mut operand.expr, pending, diags, asm);
             }
             if !*is_goto || !diags.asm_goto {
                 return;
@@ -441,7 +501,13 @@ fn desugar_block(
                 // A block literal inside the defer body is its own function:
                 // desugar it so ITS defers attach to the literal's body, not
                 // to ours.
+                let masked = diags.task_cancellation && diags.in_async_body && node.line != 0;
+                let saved = std::mem::replace(&mut diags.task_cleanup_floor, masked.then_some(0));
                 desugar_body(&mut body, diags);
+                diags.task_cleanup_floor = saved;
+                if masked {
+                    *body = mask_cleanup(*body);
+                }
                 if diags.asm_goto {
                     registrations.push((i, asm.next_defer));
                 }
@@ -473,6 +539,113 @@ fn desugar_block(
         }
     }
     asm.active.truncate(floor);
+}
+
+fn capture_return(
+    value: &mut Option<Box<AstExpr>>,
+    line: usize,
+    col: usize,
+    diags: &mut DeferDiagnostics,
+) -> Option<AstStmt> {
+    let ty = diags.return_type.clone().or_else(|| value.as_deref()?.expr_type.as_deref().cloned())?;
+    let expr = value.take()?;
+    if ty.prim == TypePrim::Void && !ty.is_pointer && !ty.is_fn_ptr && !ty.is_block {
+        return Some(AstStmt {
+            kind: AstStmtKind::Expr,
+            data: AstStmtData::Expr(*expr),
+            line,
+            col,
+            end_line: 0,
+            end_col: 0,
+        });
+    }
+    let name = format!("__tuzo_defer_return_{}", diags.next_return);
+    diags.next_return += 1;
+    let declaration = AstDecl {
+        kind: AstDeclKind::Variable,
+        name: Some(name.clone()),
+        line,
+        col,
+        data: AstDeclData::Variable {
+            name_span: None,
+            var_type: Some(Box::new(ty.clone())),
+            init: Some(expr),
+            is_static: false,
+            is_extern: false,
+            is_const: false,
+            is_constexpr: false,
+            is_block_qual: false,
+            is_weak: false,
+            next: None,
+        },
+        attributes: Vec::new(),
+        std_attributes: Vec::new(),
+        end_line: 0,
+        end_col: 0,
+    };
+    *value = Some(Box::new(AstExpr {
+        kind: AstExprKind::VarRef,
+        data: AstExprData::VarRef { sym: None, name },
+        expr_type: Some(Box::new(ty)),
+        line,
+        col,
+        end_line: 0,
+        end_col: 0,
+    }));
+    Some(AstStmt {
+        kind: AstStmtKind::Decl,
+        data: AstStmtData::Decl(declaration),
+        line,
+        col,
+        end_line: 0,
+        end_col: 0,
+    })
+}
+
+fn runtime_call(name: &str) -> AstStmt {
+    AstStmt {
+        kind: AstStmtKind::Expr,
+        data: AstStmtData::Expr(AstExpr {
+            kind: ast::AstExprKind::FuncCall,
+            data: AstExprData::FuncCall {
+                value_type_receiver: None,
+                func: None,
+                name: name.into(),
+                callee: None,
+                args: Vec::new(),
+            },
+            expr_type: None,
+            line: 0, col: 0, end_line: 0, end_col: 0,
+        }),
+        line: 0, col: 0, end_line: 0, end_col: 0,
+    }
+}
+
+fn mask_cleanup(mut body: AstStmt) -> AstStmt {
+    let AstStmt { line, col, end_line, end_col, .. } = body;
+    let isolated = match &mut body.data {
+        AstStmtData::Compound(stmts) if matches!(stmts.as_slice(), [marker, _]
+            if marker.line == 0 && matches!(&marker.data, AstStmtData::Expr(AstExpr {
+                data: AstExprData::FuncCall { name, .. }, ..
+            }) if name == "__tuzo_task_defer_eh")) => stmts.pop(),
+        _ => None,
+    };
+    AstStmt {
+        kind: AstStmtKind::Compound,
+        line, col, end_line, end_col,
+        data: AstStmtData::Compound(vec![
+            runtime_call("__tuzo_task_enter_cancel_cleanup"),
+            isolated.unwrap_or_else(|| AstStmt {
+                kind: AstStmtKind::Compound,
+                line, col, end_line, end_col,
+                data: AstStmtData::Compound(vec![
+                    runtime_call("__tuzo_task_cleanup_body"),
+                    body,
+                ]),
+            }),
+            runtime_call("__tuzo_task_leave_cancel_cleanup"),
+        ]),
+    }
 }
 
 fn asm_cleanup_stmts(body: &AstStmt, exits: Vec<(String, String)>, resume: String) -> Vec<AstStmt> {
@@ -606,13 +779,18 @@ fn validate_defer_body(s: &AstStmt, diags: &mut DeferDiagnostics) {
 }
 
 /// Walk a declaration chain's initializers (block literals may hold defers).
-fn desugar_decl_exprs(d: &mut AstDecl, diags: &mut DeferDiagnostics) {
+fn desugar_decl_exprs(
+    d: &mut AstDecl,
+    pending: &[AstStmt],
+    diags: &mut DeferDiagnostics,
+    asm: &mut GotoDefers,
+) {
     let mut cur: Option<&mut AstDecl> = Some(d);
     while let Some(decl) = cur.take() {
         let mut next_opt: Option<&mut AstDecl> = None;
         if let AstDeclData::Variable { init, next, .. } = &mut decl.data {
             if let Some(e) = init {
-                desugar_expr(e, diags);
+                desugar_expr(e, pending, diags, asm);
             }
             next_opt = next.as_deref_mut();
         }
@@ -624,73 +802,105 @@ fn desugar_decl_exprs(d: &mut AstDecl, diags: &mut DeferDiagnostics) {
 /// contain statements. A block literal compiles to its own function, so its
 /// defers attach to the literal's body block with a FRESH pending set (outer
 /// defers do not fire inside it).
-fn desugar_expr(e: &mut AstExpr, diags: &mut DeferDiagnostics) {
+fn desugar_expr(
+    e: &mut AstExpr,
+    pending: &[AstStmt],
+    diags: &mut DeferDiagnostics,
+    asm: &mut GotoDefers,
+) {
     match &mut e.data {
         AstExprData::Block {
             body: Some(ref mut b),
+            is_async,
+            return_type,
             ..
         } => {
-            desugar_body(b, diags);
+            desugar_callable(b, *is_async, return_type.as_deref(), diags);
         }
         AstExprData::MsgSend { receiver, args, .. } => {
-            desugar_expr(receiver, diags);
+            desugar_expr(receiver, pending, diags, asm);
             for a in args.iter_mut() {
-                desugar_expr(a, diags);
+                desugar_expr(a, pending, diags, asm);
             }
         }
         AstExprData::FuncCall { callee, args, .. } => {
             if let Some(c) = callee {
-                desugar_expr(c, diags);
+                desugar_expr(c, pending, diags, asm);
             }
             for a in args.iter_mut() {
-                desugar_expr(a, diags);
+                desugar_expr(a, pending, diags, asm);
             }
         }
-        AstExprData::Unary { operand, .. } => desugar_expr(operand, diags),
+        AstExprData::Unary { operand, .. } => desugar_expr(operand, pending, diags, asm),
         AstExprData::Binary { left, right, .. } => {
-            desugar_expr(left, diags);
-            desugar_expr(right, diags);
+            desugar_expr(left, pending, diags, asm);
+            desugar_expr(right, pending, diags, asm);
         }
         AstExprData::Assign { target, value, .. } => {
-            desugar_expr(target, diags);
-            desugar_expr(value, diags);
+            desugar_expr(target, pending, diags, asm);
+            desugar_expr(value, pending, diags, asm);
         }
-        AstExprData::Cast { expr, .. } => desugar_expr(expr, diags),
+        AstExprData::Cast { expr, .. } => desugar_expr(expr, pending, diags, asm),
         AstExprData::ArrayLit(items) | AstExprData::InitList(items) => {
             for x in items.iter_mut() {
-                desugar_expr(x, diags);
+                desugar_expr(x, pending, diags, asm);
             }
         }
         AstExprData::DictLit { keys, values } => {
             for k in keys.iter_mut() {
-                desugar_expr(k, diags);
+                desugar_expr(k, pending, diags, asm);
             }
             for v in values.iter_mut() {
-                desugar_expr(v, diags);
+                desugar_expr(v, pending, diags, asm);
             }
         }
-        AstExprData::DesignatedInit { expr, .. } => desugar_expr(expr, diags),
+        AstExprData::DesignatedInit { expr, .. } => desugar_expr(expr, pending, diags, asm),
         AstExprData::Subscript { object, key } => {
-            desugar_expr(object, diags);
-            desugar_expr(key, diags);
+            desugar_expr(object, pending, diags, asm);
+            desugar_expr(key, pending, diags, asm);
         }
         AstExprData::Ternary { cond, then, else_ } => {
-            desugar_expr(cond, diags);
-            desugar_expr(then, diags);
-            desugar_expr(else_, diags);
+            desugar_expr(cond, pending, diags, asm);
+            desugar_expr(then, pending, diags, asm);
+            desugar_expr(else_, pending, diags, asm);
         }
         AstExprData::Comma(items) => {
             for x in items.iter_mut() {
-                desugar_expr(x, diags);
+                desugar_expr(x, pending, diags, asm);
             }
         }
-        AstExprData::Paren(inner) | AstExprData::Await { inner, .. } => desugar_expr(inner, diags),
+        AstExprData::Paren(inner) => desugar_expr(inner, pending, diags, asm),
+        AstExprData::StmtExpr(stmts) => desugar_block(stmts, pending, &[], diags, asm),
+        AstExprData::Await { inner, cancel_exit } => {
+            desugar_expr(inner, pending, diags, asm);
+            if let Some(exit) = cancel_exit {
+                desugar_stmt(exit, pending, &[], diags, asm);
+                if let Some(floor) = diags.task_cleanup_floor {
+                    let active = &pending[..pending.len() - floor];
+                    if !active.is_empty() {
+                        let original = std::mem::replace(exit.as_mut(), empty_stmt());
+                        let cleanup = AstStmt {
+                            data: AstStmtData::Compound(active.to_vec()),
+                            ..empty_stmt()
+                        };
+                        **exit = AstStmt {
+                            data: AstStmtData::Compound(vec![
+                                runtime_call("__tuzo_task_cleanup_wait_exit"),
+                                cleanup,
+                                original,
+                            ]),
+                            ..empty_stmt()
+                        };
+                    }
+                }
+            }
+        }
         AstExprData::Sizeof {
             expr: Some(ref mut x),
             ..
-        } => desugar_expr(x, diags),
+        } => desugar_expr(x, pending, diags, asm),
         AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
-            desugar_expr(obj, diags)
+            desugar_expr(obj, pending, diags, asm)
         }
         _ => {}
     }

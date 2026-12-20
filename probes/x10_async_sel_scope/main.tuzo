@@ -1,7 +1,7 @@
 /* x10 —— async 通道「选择子按接收者类解析」验收（.htu 多 TU 正规流程）。
  *
  * 背景：async pass 曾在选择子名上全局收集 async 方法（async_sels），于是
- * 「AsyncA 有 - (async int)run、SyncB 有 - (int)run」时，任何 `await [b run]`
+ * 「AsyncA 有 - async (int)run、SyncB 有 - (int)run」时，任何 `await [b run]`
  * （b: SyncB）都会被当成任务驱动 —— 标量返回是 clang 硬错误，指针返回是
  * 运行期静默 UB（把对象指针当 NPTask 交给 tuzo_task_await）。
  *
@@ -24,10 +24,10 @@
 #include <stdio.h>
 
 @interface AsyncA : NPObject
-- (async int)run;
+- async (int)run;
 @end
 @implementation AsyncA
-- (async int)run { return 7; }
+- async (int)run { return 7; }
 @end
 
 @interface SyncB : NPObject
@@ -39,17 +39,17 @@
 
 @interface Probe : NPObject
 - (int)run;                 /* 与 AsyncA 的 async run 同名，接收者类不同 */
-- (async int)goSyncLocal;
-- (async int)goSelf;
+- async (int)goSyncLocal;
+- async (int)goSelf;
 @end
 @implementation Probe
 - (int)run { return 5; }
-- (async int)goSyncLocal {
+- async (int)goSyncLocal {
     SyncB b = [[SyncB alloc] init];
     int v = await [b run];  /* 同步：不驱动（rule 6 警告），v = 42 */
     return v;
 }
-- (async int)goSelf {
+- async (int)goSelf {
     int v = [self run];     /* 同步调用，不得被 rule 2 要求 await */
     return v + 100;
 }

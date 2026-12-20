@@ -147,6 +147,23 @@ assert(ownershipAttribute.test('__attribute((np_returns_not_retained))'));
 assert(!ownershipAttribute.test('__attribute__((aligned(16)))'));
 
 const methodSignature = rules('method-signature')[0];
+const methodBegin = new RegExp(methodSignature.begin);
+for (const sign of ['-', '+']) {
+  assert.deepStrictEqual(methodBegin.exec(`${sign} final async (int)value;`).slice(1), ['final', 'async']);
+  assert.deepStrictEqual(methodBegin.exec(`${sign} async (int)value;`).slice(1), [undefined, 'async']);
+  assert.deepStrictEqual(methodBegin.exec(`${sign} (async)value;`).slice(1), [undefined, undefined]);
+  assert.deepStrictEqual(methodBegin.exec(`${sign} (int)value async throws;`).slice(1), [undefined, undefined]);
+}
+const asyncRules = rules('tuzo-soft-keywords').map((rule) => new RegExp(rule.match));
+for (const line of ['async int work(void);', 'static async Result work(void);', 'use(async ^{ return 1; });']) {
+  assert(asyncRules.some((rule) => rule.exec(line)?.[0].trim().endsWith('async')), line);
+}
+for (const line of ['int work(void) async;', 'int work(void) async throws;', '  async throws {', '- (int)work const async;', 'int async = 1;']) {
+  assert(!asyncRules.some((rule) => rule.exec(line)?.[0].trim().endsWith('async')), line);
+}
+const returnType = methodSignature.patterns.find((rule) => rule.name === 'meta.return-type.objc');
+assert(!returnType.patterns.some((rule) =>
+  rule.name === 'storage.modifier.tuzo' || rule.include === '#tuzo-soft-keywords'));
 const receiverConst = methodSignature.patterns.find(
   (rule) => rule.name === 'storage.modifier.tuzo' && new RegExp(rule.match).test('const'),
 );

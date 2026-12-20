@@ -13,17 +13,17 @@
 @implementation NetErr @end
 
 @interface Api : NPObject
-- (async int)load:(int)uid throws(NetErr);
-- (async int)probe:(int)uid throws;
-- (async Api)box:(int)uid;
+- async (int)load:(int)uid throws(NetErr);
+- async (int)probe:(int)uid throws;
+- async (Api)box:(int)uid;
 - (int)decode:(int)raw;
 - (int)wrap:(int)v;
 - (int)value;
-- (async void)run;
+- async (void)run;
 @end
 
 @implementation Api
-- (async int)load:(int)uid throws(NetErr) {
+- async (int)load:(int)uid throws(NetErr) {
     if (uid < 0) { @throw [[NetErr alloc] init]; }
     // decode: is a plain sync method — no await (v1 rule 1: an async body
     // MAY have zero suspension points; the old fake-await scaffolding is
@@ -31,12 +31,12 @@
     return [self decode:uid];
 }
 
-- (async int)probe:(int)uid throws {
+- async (int)probe:(int)uid throws {
     if (uid == 99) { @throw [[NetErr alloc] init]; }
     return [self wrap:uid];
 }
 
-- (async Api)box:(int)uid {
+- async (Api)box:(int)uid {
     (void)uid;
     // asObj is sync — v1 rule 1: no fake await on a non-async call.
     return [self asObj];
@@ -50,7 +50,7 @@
 
 - (int)value { return 7; }
 
-- (async void)run {
+- async (void)run {
     @try {
         printf("ok=%d\n", await [self load:3]);
     }

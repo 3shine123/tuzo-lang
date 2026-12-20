@@ -1,8 +1,8 @@
 # async/await 软关键字 + 异步代码块 设计定稿
 
-> 状态:**设计定稿(2026-10-10 定案),未实施**。
+> 历史设计稿（2026-10-10）。当前签名只接受前置 `async`：`async T f(...)`、`- async (T)f` 或 `+ async (T)f`；有 `final` 时放在 `async` 前。现行异步块语法和调用规则见 [async_semantics_v1.md](async_semantics_v1.md)。
 > 本文是 `docs/plans/async_nptask_plan.md` 的修正案:**取代**其三处定案——签名形态
-> (第四代 `(async NPTask<T>)`)、`@await` 拼写、以及"不引入 try await +
+> (第四代 `(async NPTask<T>)`，已移除的历史拼写)、`@await` 拼写、以及"不引入 try await +
 > `@try` 跨 await 禁止"(§9:`try await` 引入,与 `@try` 共存,用户示例实证);
 > 其余定案全部继续沿用:lazy 任务、语句位自动驱动(hosted)、机制/调度分层、
 > freestanding 不自动驱动、blocking wrapper。机制层(runtime `tuzo_task_*`)零改动。
@@ -15,7 +15,7 @@
 |---|---|---|
 | await 拼写 | `@await`(专用 token `AtAwait`) | `await`(**软关键字**,去 `@`) |
 | async 语法位 | 仅方法返回类型位 `(async NPTask<T>)` | 方法位 + **顶层普通函数位** + **block 字面量前缀**(三语法位) |
-| 签名形态 | `(async NPTask<int>)` —— async 后强制 `NPTask<T>` | `(async Result *)` —— async 后跟**业务结果类型 T**(`async T`) |
+| 签名形态 | `(async NPTask<int>)` —— async 后强制 `NPTask<T>` | `- async (Result *)` —— async 后跟**业务结果类型 T**(`async T`) |
 | 异步代码块 | 无 | `async Ret? ^ (params)? { body }`(完整形 `async void ^(...)`),体内可 `await` |
 | await 关键字属性 | `@` 前缀硬 token | 软关键词:C 里 `await` 仍是合法标识符 |
 | async 关键字属性 | raw-lookahead 上下文识别(仅方法位) | 软关键词,扩展到函数位与表达式位 |
@@ -30,10 +30,10 @@
 
 ```objc
 // 1. Objective-C 异步方法
-- (async Result *)performTask;
+- async (Result *)performTask;
 
 // 2. Objective-C 异步类方法
-+ (async Result *)loadConfiguration;
++ async (Result *)loadConfiguration;
 
 // 3. 普通 C 异步函数
 async Result *fetchResult(void);
@@ -107,9 +107,9 @@ Result *result2 = try await [service performTask];
 
 @interface UserService : NPObject
 
-- (async User *)fetchUser:(NPString *)userID throws;
+- async (User *)fetchUser:(NPString *)userID throws;
 
-- (async NPArray<NPString *> *)fetchFriends:(NPString *)userID throws;
+- async (NPArray<NPString *> *)fetchFriends:(NPString *)userID throws;
 
 @end
 
@@ -413,7 +413,7 @@ static int divide(int a, int b) throws(MathError *) {
 }
 
 // ── 异步方法:同一个标记,同一个位置语义 ──
-- (async int)fetchScore:(int)uid throws(ApiError *);
+- async (int)fetchScore:(int)uid throws(ApiError *);
 ```
 
 调用点三模式(全合法,零新关键字):

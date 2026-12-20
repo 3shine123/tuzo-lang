@@ -1,12 +1,12 @@
 # 37 — `async` 方法修饰符（软关键字设计 × Async Semantics v1）
 
 > 设计正典：`docs/plans/async_semantics_v1.md`（`async` 属签名，修饰**业务类型**）。
-> 源码写 `- (async int)compute:(int)n`，编译器内部归一化为任务句柄 `NPTask<int> *`；
+> 源码写 `- async (int)compute:(int)n`，编译器内部归一化为任务句柄 `NPTask<int> *`；
 > 裸 `(NPTask<int>)`（不带 async）仍是普通同步方法的合法返回类型。
 
 覆盖点：
 
-- `- (async int)compute:(int)n` —— 体内 `return raw * 2` **直接返回 `T`**，且**无
+- `- async (int)compute:(int)n` —— 体内 `return raw * 2` **直接返回 `T`**，且**无
   `await` 也合法**（v1 规则 1：`async` = 允许挂起的能力，缓存命中形态；旧的假
   `await n` 脚手架正是 rule-6 lint 存在要抓的东西）。
 - `int x = await [self compute:21];` —— `await [调用]` 解包到 `T`。

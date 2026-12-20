@@ -58,7 +58,7 @@ extern void oled_flush(void);
     }
     @property int errors;
     - (void)render;
-    - (async void)paint:(int)ticks;
+    - async (void)paint:(int)ticks;
     @end
 
     @implementation StatusScreen
@@ -68,7 +68,7 @@ extern void oled_flush(void);
         oled_value(1, "uptime", (int)ard_millis());
         oled_value(2, "errors", _errors);
     }
-    - (async void)paint:(int)ticks {
+    - async (void)paint:(int)ticks {
         for (int i = 0; i < ticks; i++) { [self render]; }
     }
     @end

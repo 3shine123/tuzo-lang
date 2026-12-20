@@ -10,20 +10,20 @@
 #import <stdio.h>
 
 @interface Work : NPObject
-- (async int)compute:(int)n;
-- (async int)fail:(int)c throws(NPError);
-- (async int)runFail:(int)c;
+- async (int)compute:(int)n;
+- async (int)fail:(int)c throws(NPError);
+- async (int)runFail:(int)c;
 @end
 
 @implementation Work
-- (async int)compute:(int)n { return n * 2; }
+- async (int)compute:(int)n { return n * 2; }
 
-- (async int)fail:(int)c throws(NPError) {
+- async (int)fail:(int)c throws(NPError) {
     (void)c;
     @throw [[NPError alloc] init];
 }
 
-- (async int)runFail:(int)c {
+- async (int)runFail:(int)c {
     @try {
         return await [NPTask spawn:async ^int { return await [self fail:c]; }];
     }

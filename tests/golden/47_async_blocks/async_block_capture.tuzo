@@ -10,13 +10,13 @@
 #import <stdio.h>
 
 @interface Svc : NPObject
-- (async int)add:(int)x;
-- (async int)lenOf:(NPString)s;
+- async (int)add:(int)x;
+- async (int)lenOf:(NPString)s;
 @end
 
 @implementation Svc
-- (async int)add:(int)x { return await x; }
-- (async int)lenOf:(NPString)s { return (int)[s length]; }
+- async (int)add:(int)x { return await x; }
+- async (int)lenOf:(NPString)s { return (int)[s length]; }
 @end
 
 int main(void) {

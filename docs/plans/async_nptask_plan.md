@@ -1,5 +1,7 @@
 # NPTask 异步设计定稿
 
+> Historical syntax: parenthesized `async` modifiers below have been removed. Current methods use `- async (T)` or `+ async (T)`.
+>
 > **2026-11-14 状态补注**：本文的 `@await` 语法与“语句位自动驱动”已被
 > `docs/plans/async_semantics_v1.md` 反转（`await` 是唯一调用形态，spawn 是唯一
 > 句柄来源）。调度实现见同文件 §5 阶段 3：hosted + checked EH 为栈式协程
@@ -60,14 +62,14 @@
 #import <Foundation/Foundation.htu>
 
 @interface Fetcher : NPObject
-- (async NPTask<int>)compute:(int)n;   // 异步方法：会挂起，完成后给 int
-- (async NPTask<void>)run;             // void 变体：无结果任务，只等完成
+- async (NPTask<int>)compute:(int)n;   // 异步方法：会挂起，完成后给 int
+- async (NPTask<void>)run;             // void 变体：无结果任务，只等完成
 - (NPTask<int>)loadCachedValue;        // 同步方法：只返回任务对象，承诺不挂起
 - (int)plain:(int)n;                   // 普通同步方法
 @end
 
 @implementation Fetcher
-- (async NPTask<int>)compute:(int)n {
+- async (NPTask<int>)compute:(int)n {
     int raw = @await someOperation(n);  // 挂起点（沿用 M1/M2 的 @await 表达式）
     return raw * 2;
 }

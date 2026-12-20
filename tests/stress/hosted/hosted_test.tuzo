@@ -77,21 +77,21 @@ static void check_struct_eq(void) {
 @interface Fetcher : NPObject {
     int _base;
 }
-- (async int) compute:(int)n;
-- (async int) fetchRemote:(int)seed;
-- (async void) runAll;
+- async (int) compute:(int)n;
+- async (int) fetchRemote:(int)seed;
+- async (void) runAll;
 @end
 
 @implementation Fetcher
-- (async int) compute:(int)n {
+- async (int) compute:(int)n {
     int raw = await n;                  // suspension point
     return raw * 2;
 }
-- (async int) fetchRemote:(int)seed {
+- async (int) fetchRemote:(int)seed {
     int doubled = await [self compute:seed];   // await across a call chain
     return doubled + 1;
 }
-- (async void) runAll {                 // async void entry
+- async (void) runAll {                 // async void entry
     int x = await [self fetchRemote:21];
     printf("[ASY] result=%d (expect 43)\n", x);
 }

@@ -109,6 +109,20 @@ __thread int __tuzo_eh_flag;
 __thread tuzo_id_t   __tuzo_eh_val;
 #endif
 
+#ifdef __TUZO_FREESTANDING
+static const char *eh_origin;
+#else
+static __thread const char *eh_origin;
+#endif
+
+const char *__tuzo_eh_get_origin(void) {
+    return __tuzo_eh_flag ? eh_origin : NULL;
+}
+
+void __tuzo_eh_set_origin(const char *origin) {
+    eh_origin = origin;
+}
+
 int __tuzo_eh_isa(NPObject *obj, NPClass *cls) {
     if (!obj || !cls) return 0;
     return tuzo_isKindOf(obj, cls) ? 1 : 0;
@@ -568,6 +582,10 @@ void tuzo_release(NPObject *obj) {
         if (obj->isa && obj->isa->dealloc) {
             int pending = __tuzo_eh_flag;
             tuzo_id_t exception = pending ? __tuzo_eh_val : NULL;
+#if defined(TUZO_STACKFUL_ASYNC)
+            const char *origin = __tuzo_eh_get_origin();
+            if (pending) eh_origin = NULL;
+#endif
             // The callback must run outside the caller's checked unwind.
             if (pending) {
                 __tuzo_eh_flag = 0;
@@ -577,6 +595,9 @@ void tuzo_release(NPObject *obj) {
             if (pending) {
                 if (__tuzo_eh_flag) tuzo_eh_uncaught();
                 __tuzo_eh_val = exception;
+#if defined(TUZO_STACKFUL_ASYNC)
+                eh_origin = origin;
+#endif
                 __tuzo_eh_flag = pending;
             }
         }
@@ -630,6 +651,32 @@ void tuzo_task_set_allocator(tuzo_task_alloc_fn alloc, tuzo_task_free_fn free_fn
 
 size_t tuzo_task_live_count(void) { return task_live; }
 
+struct tuzo_task_capture {
+    NPObject *object;
+    struct tuzo_task_capture *next;
+};
+
+void __tuzo_task_retain_capture(NPTask *task, NPObject *object) {
+    if (!object) return;
+    struct tuzo_task_capture *capture = task_alloc(sizeof(*capture));
+    if (!capture) abort();
+    tuzo_retain(object);
+    capture->object = object;
+    capture->next = task->owned_captures;
+    task->owned_captures = capture;
+}
+
+static void task_release_captures(NPTask *task) {
+    struct tuzo_task_capture *capture = task->owned_captures;
+    task->owned_captures = NULL;
+    while (capture) {
+        struct tuzo_task_capture *next = capture->next;
+        tuzo_release(capture->object);
+        task_free_fn(capture);
+        capture = next;
+    }
+}
+
 /* READY → RUNNING → SUSPENDED → … → DONE, as a tiny explicit queue. Declared
  * up here because the stackful scheduler paths (resume/join/await) use them
  * before the queue helpers below. */
@@ -655,16 +702,52 @@ static NPTask *sched_current = NULL;
 #define TUZO_TASK_STACK_BYTES (256u * 1024u)
 #define TUZO_TASK_STACK_POOL 8
 
+typedef struct tuzo_cleanup_exception {
+    struct tuzo_cleanup_exception *next;
+    tuzo_id_t object;
+    const char *origin;
+} tuzo_cleanup_exception;
+
+static tuzo_cleanup_exception *cleanup_reports;
+static tuzo_cleanup_exception *cleanup_reports_tail;
+
+static void report_cleanup_exceptions(void) {
+    tuzo_cleanup_exception *record = cleanup_reports;
+    cleanup_reports = NULL;
+    cleanup_reports_tail = NULL;
+    while (record) {
+        tuzo_cleanup_exception *next = record->next;
+        tuzo_id_t object = record->object;
+        const char *name = object && object->isa && object->isa->name ? object->isa->name : "?";
+        fprintf(stderr, "Tuzo: exception escaped cancellation cleanup: %s%s%s\n", name,
+                record->origin ? " at " : "", record->origin ? record->origin : "");
+        tuzo_release(object);
+        free(record);
+        record = next;
+    }
+}
+
 typedef struct tuzo_coro {
     ucontext_t ctx;
     void *stack;
     size_t stack_size;
     int started;         /* trampoline not entered yet */
+    int cancel_requested;
+    int cancelled;
+    unsigned cancel_cleanup_depth;
+    int child_cancelled_in_cleanup;
+    tuzo_cleanup_exception *cleanup_head;
+    tuzo_cleanup_exception *cleanup_tail;
+    int interruptible_wait;
+    size_t observation_refs;
+    int dispose_pending;
     NPTask *waiting;     /* child this task is suspended on (NULL = runnable) */
     NPTask *wait_next;   /* link in that child's waiter list */
     NPTask *waiters;     /* tasks suspended on THIS task */
     int eh_flag;         /* saved checked-EH flag/value across a switch */
     tuzo_id_t eh_val;
+    const char *eh_origin;
+    const char *failure_origin;
     tuzo_autoreleasepool_t *pool; /* saved autorelease-pool stack top */
 } tuzo_coro;
 
@@ -680,6 +763,52 @@ static void *stack_pool[TUZO_TASK_STACK_POOL];
 static int stack_pool_n = 0;
 
 static tuzo_coro *coro_of(NPTask *t) { return (tuzo_coro *)t->coro; }
+
+static int coro_accept_cancel(tuzo_coro *c) {
+    if (!c || !c->cancel_requested || c->cancelled || c->cancel_cleanup_depth) return 0;
+    c->cancelled = 1;
+    return 1;
+}
+
+int __tuzo_task_accept_cancel(void) {
+    return sched_current && coro_accept_cancel(coro_of(sched_current));
+}
+
+int __tuzo_task_accept_cleanup_cancel(void) {
+    tuzo_coro *c = sched_current ? coro_of(sched_current) : NULL;
+    if (!c || c->cancel_cleanup_depth || !c->child_cancelled_in_cleanup) return 0;
+    c->child_cancelled_in_cleanup = 0;
+    if (c->cancelled || __tuzo_eh_flag) return 0;
+    c->cancelled = 1;
+    return 1;
+}
+
+void __tuzo_task_enter_cancel_cleanup(void) {
+    tuzo_coro *c = sched_current ? coro_of(sched_current) : NULL;
+    if (c) ++c->cancel_cleanup_depth;
+}
+
+void __tuzo_task_leave_cancel_cleanup(void) {
+    tuzo_coro *c = sched_current ? coro_of(sched_current) : NULL;
+    if (c) --c->cancel_cleanup_depth;
+}
+
+void __tuzo_task_record_cancel_cleanup_exception(void) {
+    tuzo_coro *c = sched_current ? coro_of(sched_current) : NULL;
+    if (!c || !c->cancelled || !c->cancel_cleanup_depth || !__tuzo_eh_flag) return;
+    tuzo_cleanup_exception *record = malloc(sizeof(*record));
+    if (record) {
+        record->next = NULL;
+        record->object = tuzo_retain(__tuzo_eh_val);
+        record->origin = eh_origin;
+        if (c->cleanup_tail) c->cleanup_tail->next = record;
+        else c->cleanup_head = record;
+        c->cleanup_tail = record;
+    }
+    __tuzo_eh_flag = 0;
+    __tuzo_eh_val = NULL;
+    eh_origin = NULL;
+}
 
 static void *coro_stack_acquire(void) {
     if (stack_pool_n > 0) return stack_pool[--stack_pool_n];
@@ -719,8 +848,15 @@ static int coro_init(NPTask *t) {
  * The entry function has returned (int protocol ignored: `finished` is the
  * single completion source; `tuzo_task_fail` may already have set it). */
 static void coro_finish(NPTask *t) {
-    t->finished = 1;
     tuzo_coro *c = coro_of(t);
+    if (c && c->cleanup_head) {
+        if (cleanup_reports_tail) cleanup_reports_tail->next = c->cleanup_head;
+        else cleanup_reports = c->cleanup_head;
+        cleanup_reports_tail = c->cleanup_tail;
+        c->cleanup_head = NULL;
+        c->cleanup_tail = NULL;
+    }
+    t->finished = 1;
     NPTask *w = c ? c->waiters : NULL;
     if (c) c->waiters = NULL;
     while (w) {
@@ -745,7 +881,23 @@ static void coro_trampoline(void) {
      * autoreleased temporaries from escaping into (or outliving) the
      * creator's stack-bound pool. */
     tuzo_autoreleasepool_t *pool = tuzo_autoreleasepool_push();
-    if (t->entry) (void)t->entry(t);
+    tuzo_coro *c = coro_of(t);
+    if (!coro_accept_cancel(c) && t->entry) {
+        (void)t->entry(t);
+    }
+    if (!t->failed && __tuzo_task_accept_cleanup_cancel()) {
+        NPObject *result = t->owns_result ? (NPObject *)t->result : NULL;
+        t->result = NULL;
+        t->owns_result = 0;
+        tuzo_release(result);
+    }
+    if (c->cancelled && t->owns_self) {
+        NPObject *receiver = t->self_obj;
+        t->self_obj = NULL;
+        t->owns_self = 0;
+        tuzo_release(receiver);
+    }
+    task_release_captures(t);
     tuzo_autoreleasepool_pop(pool);
     coro_finish(t);
 }
@@ -757,6 +909,7 @@ static void coro_trampoline(void) {
  * injectable allocator (bare-metal pool included). */
 static void task_destroy(NPTask *t) {
     if (!t) return;
+    task_release_captures(t);
     if (t->owns_result) tuzo_release((NPObject *)t->result);
     ensure_default_allocator();
 #if defined(TUZO_STACKFUL_ASYNC)
@@ -788,6 +941,7 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
     t->owns_result = 0;
+    t->owned_captures = NULL;
     t->parent = NULL;
     t->qnext = NULL;
     t->coro = NULL;
@@ -820,9 +974,11 @@ int tuzo_task_resume(NPTask *task) {
     sched_home = &home;
     int sched_eh_flag = __tuzo_eh_flag;
     tuzo_id_t sched_eh_val = __tuzo_eh_val;
+    const char *sched_eh_origin = eh_origin;
     tuzo_autoreleasepool_t *sched_pool = current_pool;
     __tuzo_eh_flag = c->eh_flag;
     __tuzo_eh_val = c->eh_val;
+    eh_origin = c->eh_origin;
     current_pool = c->pool;
     if (!c->started) {
         c->started = 1;
@@ -831,12 +987,16 @@ int tuzo_task_resume(NPTask *task) {
     swapcontext(&home, &c->ctx);
     c->eh_flag = __tuzo_eh_flag;
     c->eh_val = __tuzo_eh_val;
+    c->eh_origin = eh_origin;
     c->pool = current_pool;
     __tuzo_eh_flag = sched_eh_flag;
     __tuzo_eh_val = sched_eh_val;
+    eh_origin = sched_eh_origin;
     current_pool = sched_pool;
     sched_home = previous_home;
-    return task->finished ? 1 : 0;
+    int finished = task->finished;
+    if (!sched_current && !sched_home) report_cleanup_exceptions();
+    return finished ? 1 : 0;
 #else
     if (task->entry) {
         if (task->entry(task) != 0) {
@@ -845,6 +1005,7 @@ int tuzo_task_resume(NPTask *task) {
     } else {
         task->finished = 1;
     }
+    if (task->finished) task_release_captures(task);
     return task->finished ? 1 : 0;
 #endif
 }
@@ -883,6 +1044,10 @@ static void *task_result_for_caller(NPTask *task) {
  * in tuzo_task_await keeps the object alive across the task boundary. */
 void tuzo_task_fail(NPTask *task, NPObject *err) {
     if (!task) return;
+#if defined(TUZO_STACKFUL_ASYNC)
+    tuzo_coro *c = coro_of(task);
+    if (c) c->failure_origin = task == sched_current && err == __tuzo_eh_val ? __tuzo_eh_get_origin() : NULL;
+#endif
     tuzo_task_set_object_result(task, err);
     task->failed = 1;
     task->finished = 1;
@@ -910,7 +1075,7 @@ void *tuzo_task_join(NPTask *task) {
     }
 #endif
     void *result = task_result_for_caller(task);
-    task_destroy(task);
+    tuzo_task_dispose(task);
     return result;
 }
 
@@ -918,6 +1083,13 @@ void tuzo_task_dispose(NPTask *task) {
     /* A task still linked in the ready queue keeps its memory: the queue walks
      * `qnext` and would step into a freed object. Join/await it first. */
     if (!task || !task->finished || task->queued) return;
+#if defined(TUZO_STACKFUL_ASYNC)
+    tuzo_coro *c = coro_of(task);
+    if (c && c->observation_refs) {
+        c->dispose_pending = 1;
+        return;
+    }
+#endif
     task_destroy(task);
 }
 
@@ -982,6 +1154,26 @@ void tuzo_task_mark_ready(NPTask *task) {
     (void)tuzo_task_start(task);
 }
 
+#if defined(TUZO_STACKFUL_ASYNC)
+void tuzo_task_request_cancel(NPTask *task) {
+    if (!task || task->finished) return;
+    if (coro_init(task) != 0) {
+        fprintf(stderr, "fatal: cannot allocate a task coroutine stack\n");
+        abort();
+    }
+    tuzo_coro *c = coro_of(task);
+    c->cancel_requested = 1;
+    if (c->waiting && c->interruptible_wait && !c->cancel_cleanup_depth && !c->cancelled) {
+        NPTask **link = &coro_of(c->waiting)->waiters;
+        while (*link != task) link = &coro_of(*link)->wait_next;
+        *link = c->wait_next;
+        c->wait_next = NULL;
+        c->waiting = NULL;
+        tuzo_task_start(task);
+    }
+}
+#endif
+
 void tuzo_sched_run(void) {
     /* due timers first: a timer callback may enqueue tasks, and the queue
      * below is what carries them; timers added during that queue run wait
@@ -996,14 +1188,21 @@ void tuzo_sched_run(void) {
         sched_current = t;
         (void)tuzo_task_resume(t);
         sched_current = NULL;
+#if defined(TUZO_STACKFUL_ASYNC)
+        if (!sched_home) report_cleanup_exceptions();
+#endif
         /* finished tasks are dropped (frame/task freed by stage-D desugar at
          * the join point; legacy join still owns its own lifetime) */
     }
 }
 
-void *tuzo_task_await(NPTask *task) {
-    if (!task) return NULL;
+static int task_wait_until_finished(NPTask *task, int interruptible) {
     NPTask *current = sched_current;
+#if defined(TUZO_STACKFUL_ASYNC)
+    if (interruptible && __tuzo_task_accept_cancel()) return 0;
+#else
+    (void)interruptible;
+#endif
     if (task == current) {
         /* self-await cycle: fatal by design (no thread to make progress) */
         fprintf(stderr, "fatal: task awaits itself\n");
@@ -1023,10 +1222,12 @@ void *tuzo_task_await(NPTask *task) {
                 abort();
             }
             self->waiting = task;
+            self->interruptible_wait = interruptible;
             self->wait_next = child->waiters;
             child->waiters = current;
             swapcontext(&self->ctx, sched_home);
-            /* coro_finish cleared waiting and re-enqueued us. */
+            self->interruptible_wait = 0;
+            if (interruptible && coro_accept_cancel(self)) return 0;
         } else {
             /* Top-level synchronous context: block-drive the scheduler. */
             while (!task->finished) {
@@ -1054,6 +1255,10 @@ void *tuzo_task_await(NPTask *task) {
         (void)tuzo_task_resume(task);
     }
 #endif
+    return 1;
+}
+
+static void *task_deliver_await(NPTask *task) {
     /* try-await error propagation (§9): a failed child re-arms the checked-EH
      * flag with its error value. The awaiting site's ordinary EH call-site
      * guard then routes the failure outward (@catch / @finally / further
@@ -1063,6 +1268,10 @@ void *tuzo_task_await(NPTask *task) {
     if (task->failed) {
         __tuzo_eh_flag = 1;
         __tuzo_eh_val = (tuzo_id_t)task->result;
+#if defined(TUZO_STACKFUL_ASYNC)
+        tuzo_coro *c = coro_of(task);
+        eh_origin = c ? c->failure_origin : NULL;
+#endif
         /* Re-raise with @throw's ownership contract: the in-flight
          * reference is an autorelease in the WAITING task's pool (which
          * drains after the @catch body ran), not the finished child's. */
@@ -1075,6 +1284,12 @@ void *tuzo_task_await(NPTask *task) {
     return task_result_for_caller(task);
 }
 
+void *tuzo_task_await(NPTask *task) {
+    if (!task) return NULL;
+    task_wait_until_finished(task, 0);
+    return task_deliver_await(task);
+}
+
 void *tuzo_task_await_consume(NPTask *task) {
     void *result = tuzo_task_await(task);
     /* After the await the task is finished by definition; the failure value
@@ -1083,6 +1298,97 @@ void *tuzo_task_await_consume(NPTask *task) {
     return result;
 }
 
+static int task_wait_for_payload(NPTask *task, int consume, int interruptible,
+                                 int observe, void **payload) {
+    if (!task) abort();
+    if (!task_wait_until_finished(task, interruptible)) {
+#if defined(TUZO_STACKFUL_ASYNC)
+        if (consume) {
+            if (!task->finished && (task->queued || (task->coro && coro_of(task)->started))) {
+                tuzo_task_request_cancel(task);
+                task_wait_until_finished(task, 0);
+            }
+            if (task->finished) tuzo_task_dispose(task);
+            else task_destroy(task);
+        }
+#endif
+        return TUZO_TASK_WAIT_CANCELLED;
+    }
+#if defined(TUZO_STACKFUL_ASYNC)
+    tuzo_coro *c = coro_of(task);
+    if (c && c->cancelled) {
+        if (observe) {
+            if (consume) tuzo_task_dispose(task);
+            *payload = NULL;
+            return NPTaskCancelled;
+        }
+        tuzo_coro *waiter = sched_current ? coro_of(sched_current) : NULL;
+        if (interruptible && waiter) {
+            if (consume) tuzo_task_dispose(task);
+            if (waiter->cancel_cleanup_depth) {
+                waiter->child_cancelled_in_cleanup = 1;
+                return TUZO_TASK_WAIT_CHILD_CANCELLED_IN_CLEANUP;
+            }
+            waiter->cancelled = 1;
+            return TUZO_TASK_WAIT_CANCELLED;
+        }
+    }
+#endif
+    if (!observe) {
+        *payload = task_deliver_await(task);
+        if (consume) tuzo_task_dispose(task);
+        return 0;
+    }
+    int kind = task->failed ? TUZO_TASK_OUTCOME_FAILED : TUZO_TASK_OUTCOME_SUCCEEDED;
+    void *result = task->result;
+    if (task->owns_result && result) tuzo_retain((NPObject *)result);
+    if (consume) tuzo_task_dispose(task);
+    *payload = result;
+    return kind;
+}
+
+
+int __tuzo_task_observe(NPTask *task, int consume, void **payload) {
+    return task_wait_for_payload(task, consume, 0, 1, payload);
+}
+
+int __tuzo_task_observe_direct_interruptible(NPTask *task, void **payload) {
+    return task_wait_for_payload(task, 1, 1, 1, payload);
+}
+
+static int task_wait_shared_interruptible(NPTask *task, int observe, void **payload) {
+#if defined(TUZO_STACKFUL_ASYNC)
+    if (__tuzo_task_accept_cancel()) return TUZO_TASK_WAIT_CANCELLED;
+    if (!task) abort();
+    if (coro_init(task) != 0) {
+        fprintf(stderr, "fatal: cannot allocate a task coroutine stack\n");
+        abort();
+    }
+    tuzo_coro *c = coro_of(task);
+    ++c->observation_refs;
+    int status = task_wait_for_payload(task, 0, 1, observe, payload);
+    if (!--c->observation_refs && c->dispose_pending) task_destroy(task);
+    return status;
+#else
+    return task_wait_for_payload(task, 0, 1, observe, payload);
+#endif
+}
+
+int __tuzo_task_observe_shared_interruptible(NPTask *task, void **payload) {
+    return task_wait_shared_interruptible(task, 1, payload);
+}
+
+int __tuzo_task_await_interruptible(NPTask *task, int consume, void **payload) {
+    if (!task) {
+#if defined(TUZO_STACKFUL_ASYNC)
+        if (__tuzo_task_accept_cancel()) return TUZO_TASK_WAIT_CANCELLED;
+#endif
+        *payload = NULL;
+        return 0;
+    }
+    if (consume) return task_wait_for_payload(task, 1, 1, 0, payload);
+    return task_wait_shared_interruptible(task, 0, payload);
+}
 // ─── Timer scheduling layer (Foundation/NPTimer) ─────────────────────────────
 // Deadlined callbacks beside the ready queue: a sorted intrusive singly-linked
 // list, no locks, no allocation beyond the timer nodes. The clock defaults to

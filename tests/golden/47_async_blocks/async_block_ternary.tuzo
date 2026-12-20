@@ -8,15 +8,15 @@
 #import <stdio.h>
 
 @interface Svc : NPObject
-- (async int)a:(int)x;
-- (async int)b:(int)x;
-- (async void)run;
+- async (int)a:(int)x;
+- async (int)b:(int)x;
+- async (void)run;
 @end
 
 @implementation Svc
-- (async int)a:(int)x { return await x; }
-- (async int)b:(int)x { return await x; }
-- (async void)run {
+- async (int)a:(int)x { return await x; }
+- async (int)b:(int)x { return await x; }
+- async (void)run {
     int cond = 1;
     int r = await (cond ? [self a:10] : [self b:20]);
     printf("r=%d\n", r);

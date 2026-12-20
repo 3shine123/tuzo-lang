@@ -92,14 +92,14 @@ static int host_read(int pin) { return pin + 1; }
     }
     + (id)alloc;
     - (id)init;
-    - (async int)oneSweep:(int)v;
+    - async (int)oneSweep:(int)v;
     - (int)sweeps;
     @end
 
     @implementation Sweeper
     + (id)alloc { return tuzo_alloc(self); }
     - (id)init { sweeps = 0; return self; }
-    - (async int)oneSweep:(int)v {
+    - async (int)oneSweep:(int)v {
         sweeps = sweeps + 1;
         return v * 2;
     }

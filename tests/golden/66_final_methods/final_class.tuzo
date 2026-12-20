@@ -2,8 +2,8 @@
 #include <stdio.h>
 
 @interface FinalBase : NPObject
-+ (final int)classValue;
-- (final int)value;
++ final (int)classValue;
+- final (int)value;
 @end
 
 @implementation FinalBase

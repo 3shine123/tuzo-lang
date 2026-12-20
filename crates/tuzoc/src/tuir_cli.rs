@@ -171,6 +171,7 @@ impl MacosLink {
             "__STDC__ 1",
             "__CHAR_BIT__ 8",
             "__SIZEOF_POINTER__ 8",
+            "__LONG_WIDTH__ 64",
             "__SIZEOF_INT128__ 16",
             "__SIZE_TYPE__ long unsigned int",
             "__PTRDIFF_TYPE__ long int",

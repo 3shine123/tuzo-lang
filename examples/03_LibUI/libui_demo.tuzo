@@ -59,18 +59,18 @@ struct LoadStats {
 
 /* The button enters the async loader through [NPTask blockOn:async ^...]. */
 @interface Loader : NPObject
-- (async int)fetchChunk:(int)n;
-- (async NPString)loadReport;
+- async (int)fetchChunk:(int)n;
+- async (NPString)loadReport;
 - (void)saveReport:(const char *)text;
 @end
 
 @implementation Loader
-- (async int)fetchChunk:(int)n {
+- async (int)fetchChunk:(int)n {
     int raw = await n;                    /* a real suspension point */
     return raw * 2;                       /* body returns T, not a task */
 }
 
-- (async NPString)loadReport {
+- async (NPString)loadReport {
     /* Boxing literals: each @n is a real NPNumber. All-same-type array
      * literals infer their element type, so no annotation is needed. */
     NPArray<NPNumber> chunks = @[ @8, @16, @32, @64];

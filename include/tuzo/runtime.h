@@ -213,6 +213,8 @@ extern tuzo_id_t   __tuzo_eh_val;
 extern __thread int  __tuzo_eh_flag;
 extern __thread tuzo_id_t   __tuzo_eh_val;
 #endif
+const char *__tuzo_eh_get_origin(void);
+void __tuzo_eh_set_origin(const char *origin);
 /* Isa check for typed catches: 1 when obj's isa chain matches cls.
  * NULL obj never matches. The desugar passes &TUZO_CLASS_$_<Flat> for the
  * catch type (codegen emits the extern declaration in the same TU). */
@@ -290,7 +292,10 @@ struct NPTask {
                                            (M2 fallback / bare metal) */
     int owns_self;
     int owns_result;
+    struct tuzo_task_capture *owned_captures;
 };
+
+void __tuzo_task_retain_capture(NPTask *task, NPObject *object);
 
 /* Create a task. `frame_size` is the size of the method's lifted-locals
  * struct; the frame is zero-initialized and owned by the task. */
@@ -378,6 +383,35 @@ void *tuzo_task_await(NPTask *task);
  * legal (promise/future-box semantics). Its owner is whoever holds it —
  * release with tuzo_task_dispose when the handle outlives its awaits. */
 void *tuzo_task_await_consume(NPTask *task);
+
+typedef enum NPTaskOutcomeKind {
+    NPTaskSucceeded = 0,
+    NPTaskFailed = 1,
+    NPTaskCancelled = 2
+} NPTaskOutcomeKind;
+
+enum {
+    TUZO_TASK_OUTCOME_SUCCEEDED = NPTaskSucceeded,
+    TUZO_TASK_OUTCOME_FAILED = NPTaskFailed
+};
+
+/* The caller owns any ARC payload, independently of the task cache. */
+int __tuzo_task_observe(NPTask *task, int consume, void **payload);
+
+/* Neither cancellation status writes the payload slot. */
+enum { TUZO_TASK_WAIT_CANCELLED = -1, TUZO_TASK_WAIT_CHILD_CANCELLED_IN_CLEANUP = -2 };
+int __tuzo_task_observe_direct_interruptible(NPTask *task, void **payload);
+int __tuzo_task_observe_shared_interruptible(NPTask *task, void **payload);
+/* A delivered wait returns 0; target failure still uses checked EH. */
+int __tuzo_task_await_interruptible(NPTask *task, int consume, void **payload);
+
+void tuzo_task_request_cancel(NPTask *task);
+/* A true result requires the caller to take the cancellation cleanup exit. */
+int __tuzo_task_accept_cancel(void);
+int __tuzo_task_accept_cleanup_cancel(void);
+void __tuzo_task_enter_cancel_cleanup(void);
+void __tuzo_task_leave_cancel_cleanup(void);
+void __tuzo_task_record_cancel_cleanup_exception(void);
 
 /* Free a finished task's frame and the task object. NULL is a no-op.
  * An unfinished (or still queued) task is ignored on purpose: its frame may

@@ -826,9 +826,7 @@ pub enum CstDeclData {
         /// Trailing `throws` / `throws(T)` annotation (declaration position).
         /// `None` = not annotated. Compile-time only — never emitted to C.
         throws: Option<Box<CstType>>,
-        /// `async` return-type modifier (docs/plans/async_nptask_plan.md). Always
-        /// false for plain C functions — the modifier is method syntax;
-        /// kept on the node for uniformity.
+        /// Prefix `async` on a Tuzo function (`async T f(...)`).
         async_marker: bool,
     },
     Variable {
@@ -862,6 +860,7 @@ pub enum CstDeclData {
     Enum {
         members: Vec<String>,
         values: Vec<CstExpr>,
+        initializers: Vec<Option<CstExpr>>,
         /// C23 standard attribute groups written after each enumerator
         /// (`A [[deprecated]], B`), aligned with `members`. An enumerator
         /// has no attribute position before its identifier, so these are
@@ -877,6 +876,7 @@ pub enum CstDeclData {
         underlying_col: usize,
         underlying_end_line: usize,
         underlying_end_col: usize,
+        is_forward: bool,
     },
     Class {
         superclass: Option<String>,
@@ -934,7 +934,7 @@ pub enum CstDeclData {
         /// before `;` or `{`). `None` = not annotated. Compile-time only —
         /// never emitted to C. Distinct from the `@throw` statement.
         throws: Option<Box<CstType>>,
-        /// `async` return-type modifier (see Function / docs/plans/async_nptask_plan.md).
+        /// Prefix `async` before the method's return-type parentheses.
         async_marker: bool,
     },
     Namespace(Vec<CstDecl>),

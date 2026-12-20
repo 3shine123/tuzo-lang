@@ -34,9 +34,16 @@ enum F : short;
 enum F : short { B = 1 };
 int main(void) { enum E e = A; return (int)e + B - 256; }
 ";
-    let c = c23_pipeline()
-        .transpile(src, "c23_enum.tuzo")
-        .expect("transpile");
+    let dir = std::env::temp_dir().join(format!("tuzo_fixed_enum_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("fixed_enum.tuzo");
+    let output = dir.join("fixed_enum.c");
+    std::fs::write(&source, src).unwrap();
+    let rewrite = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .args(["-std=c23", "-rewrite-tuzo", source.to_str().unwrap(), "-o", output.to_str().unwrap()])
+        .output().expect("rewrite runs");
+    assert!(rewrite.status.success(), "rewrite failed:\n{}", String::from_utf8_lossy(&rewrite.stderr));
+    let c = std::fs::read_to_string(output).unwrap();
 
     // Enums are hoisted ahead of typedefs (an ivar may name the enum type), so
     // the underlying typedef is expanded to its own integer spelling.
@@ -237,5 +244,57 @@ int main(void) {
         "tuzoc and clang disagree"
     );
 
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn enum_definition_keeps_trailing_declarators_in_the_same_scope() {
+    let src = "\
+int main(void) {
+    enum { Value = 40 } local = Value, *p = &local;
+    enum Mode : unsigned char { Next = 2 } step = Next;
+    {
+        enum { Value = 9 } shadow = Value;
+        if (shadow != 9) return 10;
+    }
+    enum Plain { PlainValue = 3 } ordinary = PlainValue, *ordinary_ptr = &ordinary;
+    return *p + step != 42 || sizeof(step) != 1 || Value != 40
+        || *ordinary_ptr != 3;
+}
+";
+    let mut c17 = Pipeline::new();
+    c17.c23 = false;
+    let c17_source = "int main(void) { enum Plain { PlainValue = 3 } ordinary = PlainValue, *p = &ordinary; return *p != 3; }";
+    let c17_generated = c17.transpile(c17_source, "enum_c17_declarators.tuzo").expect("ordinary C17 enum declarators");
+    assert!(c17_generated.contains("enum Plain ordinary"), "C17 tag identity was lost:\n{c17_generated}");
+
+    let dir = std::env::temp_dir().join(format!("tuzo_enum_decl_group_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("enum_group.tuzo");
+    std::fs::write(&source, src).unwrap();
+    for optimization in ["-O0", "-O2"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+            .args(["-std=c23", optimization, "run", source.to_str().unwrap()])
+            .output()
+            .expect("tuzoc runs");
+        assert!(output.status.success(), "tuzoc {optimization} failed:\n{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(output.status.code(), Some(0));
+    }
+    let rewritten = dir.join("enum_group.c");
+    let rewrite = Command::new(env!("CARGO_BIN_EXE_tuzoc"))
+        .args(["-std=c23", "-rewrite-tuzo", source.to_str().unwrap(), "-o", rewritten.to_str().unwrap()])
+        .output().expect("rewrite runs");
+    assert!(rewrite.status.success(), "rewrite failed:\n{}", String::from_utf8_lossy(&rewrite.stderr));
+    let generated = std::fs::read_to_string(&rewritten).unwrap();
+    assert!(generated.contains("__tuzo_anon_enum_"), "anonymous enum needs a stable synthetic tag:\n{generated}");
+    assert!(generated.contains("* p = &local"), "pointer declarator was lost:\n{generated}");
+    for optimization in ["-O0", "-O2"] {
+        let exe = dir.join(format!("clang_{optimization}"));
+        let compile = Command::new("clang")
+            .args(["-std=c23", optimization, rewritten.to_str().unwrap(), "-o", exe.to_str().unwrap()])
+            .output().expect("clang compiles rewritten source");
+        assert!(compile.status.success(), "clang {optimization} rejected generated C:\n{}", String::from_utf8_lossy(&compile.stderr));
+        assert_eq!(Command::new(exe).status().unwrap().code(), Some(0));
+    }
     std::fs::remove_dir_all(&dir).ok();
 }

@@ -400,7 +400,7 @@ fn vtable_sig_segment(
 /// §8-④ (`docs/plans/async_soft_keywords_plan.md`): the shared-segment
 /// fingerprint must encode the async part of a method's signature, because the
 /// generated C signature does not show it — every async method is emitted with
-/// the uniform `NPTask *` return, so `(async int) fetch` and `(async long)
+/// the uniform `NPTask *` return, so `- async (int) fetch` and `- async (long)
 /// fetch` (and a plain synchronous `fetch`) are byte-identical to the `__sig`
 /// guard. A client that disagrees with the owner would pass the startup check
 /// and then mis-dispatch the awaited value — exactly what R3 exists to catch.
@@ -416,7 +416,7 @@ fn vtable_sig_segment(
 ///
 /// Every declaration of a selector contributes a mark (`None` = declared
 /// synchronously), and the caller only stamps the fingerprint when all of
-/// them agree. A private-tail `- (async void)run` next to Foundation's
+/// them agree. A private-tail `- async (void)run` next to Foundation's
 /// synchronous `-run` is a *different method* that happens to share the slot
 /// name; letting either stamp the other's fingerprint makes two TUs that
 /// agree on the shared segment disagree on `__sig` (that was the NPRunLoop
@@ -493,7 +493,7 @@ static CLASS_METHOD_PARAMS: OnceLock<HashMap<String, HashMap<String, Vec<String>
 /// `expr_type` — without this table an ordinary `Svc *s` fell through to the
 /// any-class-with-this-selector guess, which let an unrelated class's
 /// signature (e.g. NPRunLoop's `- (void)run`) be cast onto a send whose
-/// receiver class declares `- (async void)run`. Last-writer-wins on shadowing;
+/// receiver class declares `- async (void)run`. Last-writer-wins on shadowing;
 /// a stale entry is harmless because the lookup still walks class_infos and
 /// falls back when the recorded class never declared the selector.
 static LOCAL_VAR_CLASS: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
@@ -3575,6 +3575,13 @@ fn convert_expr(
         // codegen. This arm is the passthrough safety net (e.g. -fno-async or
         // an await outside any method): treat as its inner expression.
         AstExprData::Await { inner, .. } => convert_expr(inner, class_infos),
+        AstExprData::TaskObserve { .. } | AstExprData::TaskAwait { .. } => CgExpr {
+            kind: CgExprKind::Ident,
+            type_str,
+            line,
+            col,
+            data: CgExprData::Ident("__tuzo_task_observation_requires_tuir_llvm".into()),
+        },
         // `@(expr)`: the checker rewrites this into the `NPNumber` factory
         // matching the operand's static type — only the checker has types, and
         // the C99 backend has no `_Generic` to fall back on. This arm is the
@@ -3650,12 +3657,16 @@ fn convert_expr(
                 data: CgExprData::Raw(format!("({{ {} }})", inner.trim_end())),
             }
         }
-        AstExprData::Int(val) => CgExpr {
-            kind: CgExprKind::Int,
-            type_str,
-            line,
-            col,
-            data: CgExprData::Int(*val),
+        AstExprData::Int(val) => {
+            // Clang SemaExpr.cpp, ActOnNumericConstant: the suffix affects the operand type.
+            let data = match ae.expr_type.as_deref() {
+                Some(ty) if !ty.is_bitint
+                    && (ty.prim == TypePrim::Unsigned
+                        || (ty.is_unsigned && matches!(ty.prim, TypePrim::Int | TypePrim::Signed)))
+                    && u32::try_from(*val).is_ok() => CgExprData::Raw(format!("{val}U")),
+                _ => CgExprData::Int(*val),
+            };
+            CgExpr { kind: CgExprKind::Int, type_str, line, col, data }
         },
         AstExprData::Float(val) => CgExpr {
             kind: CgExprKind::Float,
@@ -4139,7 +4150,7 @@ fn convert_expr(
                             // any-class-with-this-selector guess — letting an
                             // unrelated class's signature (e.g. NPRunLoop's
                             // `- (void)run`) be cast onto a send whose receiver
-                            // class declares `- (async void)run`.
+                            // class declares `- async (void)run`.
                             if let Some(cr) = t.class_ref.as_ref() {
                                 return Some(cr.clone());
                             }
@@ -4184,7 +4195,7 @@ fn convert_expr(
                 // the receiver's static class. Without this arm the send fell
                 // through to the any-class-with-this-selector guess, which
                 // could pick a DIFFERENT class sharing the selector name
-                // (`[self run]` in Probe hitting AsyncA's `- (async int)run`)
+                // (`[self run]` in Probe hitting AsyncA's `- async (int)run`)
                 // and cast the call to that class's signature.
                 if vtable_class.is_none() {
                     if let AstExprData::Cast { target_type, .. } = &receiver.data {
@@ -7669,6 +7680,7 @@ fn convert_decl(
                     values,
                     member_std_attributes,
                     underlying,
+                    is_forward: _enum_is_forward,
                     ..
                 } => {
                     let members: Vec<(String, String, Vec<CstAttributeGroup>)> = members

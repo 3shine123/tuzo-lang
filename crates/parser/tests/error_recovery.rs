@@ -398,3 +398,137 @@ int main(void) {
     let _ = p.parse_translation_unit().unwrap();
     assert_eq!(p.error_count(), 0, "{}", p.last_error());
 }
+
+#[test]
+fn removed_method_modifiers_report_once_and_recover() {
+    let spellings = [
+        "- (async int)",
+        "+ (async int)",
+        "- (final int)",
+        "+ (final int)",
+        "- (final async int)",
+        "+ (async /* comment */ final int)",
+        "- final (async int)",
+        "+ async (final int)",
+        "- final async (final async const int)",
+    ];
+    let mut source = String::from("@interface Probe\n");
+    for (i, spelling) in spellings.iter().enumerate() {
+        source.push_str(&format!("{spelling}method{i};\n"));
+    }
+    source.push_str("- (int)good;\n@end\nint next;\n");
+    let mut parser = Parser::new(&source);
+    let unit = parser.parse_translation_unit().unwrap();
+    assert_eq!(parser.error_count(), spellings.len(), "{}", parser.last_error());
+    for (i, (diagnostic, spelling)) in parser.diagnostics().iter().zip(spellings).enumerate() {
+        assert_eq!((diagnostic.line, diagnostic.col), (i + 2, spelling.find('(').unwrap() + 2));
+        assert!(diagnostic.message.contains("before '('"));
+    }
+    assert_eq!(unit.decls.len(), 2);
+    let cst::CstDeclData::Class { methods, .. } = &unit.decls[0].data else {
+        panic!("expected interface");
+    };
+    assert_eq!(methods.len(), spellings.len() + 1);
+}
+
+#[test]
+fn method_modifiers_leave_contextual_return_type_names_alone() {
+    let source = r#"
+typedef int async;
+typedef int final;
+@interface Probe
+- (async)plain;
++ (final *)pointer;
+- (async const *)qualified;
++ (final volatile)qualifiedClass;
+- final async (async)leading;
++ final async (final)leadingClass;
+- (final)async;
++ (async)combine:(int)async async:(int)other;
+@end
+async int leading_function(void);
+int use_block(int async) { int (^block)(void) = ^{ return async; }; return block(); }
+"#;
+    let mut parser = Parser::new(source);
+    parser.parse_translation_unit().unwrap();
+    assert_eq!(parser.error_count(), 0, "{}", parser.last_error());
+}
+
+#[test]
+fn trailing_async_is_rejected_at_the_modifier_and_declarations_recover() {
+    use cst::CstDeclData::{Class, Function, Method};
+
+    let source = "\
+@interface Probe
+- (int)read:(int)x const async throws(int);
++ (int)prepare async;
+- final async (int)prefixed async;
+@end
+@implementation Probe
+- (int)read:(int)x const throws(int) async { return x; }
++ (int)prepare async throws { return 1; }
+@end
+int calculate(void) async throws(int);
+int calculate(void) throws(int) async { return 1; }
+int next(void) { return 2; }
+";
+    let mut parser = Parser::new(source);
+    let unit = parser.parse_translation_unit().unwrap();
+    let bad_lines = [2, 3, 4, 7, 8, 10, 11];
+    assert_eq!(parser.error_count(), bad_lines.len(), "{}", parser.last_error());
+    for (diagnostic, line) in parser.diagnostics().iter().zip(bad_lines) {
+        let col = source.lines().nth(line - 1).unwrap().rfind("async").unwrap() + 1;
+        assert_eq!(
+            (diagnostic.line, diagnostic.col, diagnostic.end_col),
+            (line, col, Some(col + 5))
+        );
+        assert!(diagnostic.message.contains("trailing 'async' is no longer supported"));
+        let expected = if line < 10 {
+            "method return-type parentheses"
+        } else {
+            "function return type"
+        };
+        assert!(diagnostic.message.contains(expected));
+    }
+
+    // Recovery keeps the declarations, bodies and throws annotations but never
+    // turns a rejected suffix into an async marker.
+    let [interface, implementation, declaration, definition, next] = unit.decls.as_slice() else {
+        panic!("expected to recover all five declarations");
+    };
+    let (Class { methods: declared, .. }, Class { methods: defined, .. }) =
+        (&interface.data, &implementation.data)
+    else {
+        panic!("expected interface and implementation");
+    };
+    assert_eq!((declared.len(), defined.len()), (3, 2));
+    for (method, has_body, has_throws, async_marker) in [
+        (&declared[0], false, true, false),
+        (&declared[1], false, false, false),
+        (&declared[2], false, false, true),
+        (&defined[0], true, true, false),
+        (&defined[1], true, true, false),
+    ] {
+        let Method {
+            body,
+            throws,
+            async_marker: marker,
+            ..
+        } = &method.data else {
+            panic!("expected method");
+        };
+        assert_eq!(
+            (body.is_some(), throws.is_some(), *marker),
+            (has_body, has_throws, async_marker)
+        );
+    }
+    assert!(matches!(
+        &declaration.data,
+        Function { body: None, throws: Some(_), async_marker: false, .. }
+    ));
+    assert!(matches!(
+        &definition.data,
+        Function { body: Some(_), throws: Some(_), async_marker: false, .. }
+    ));
+    assert_eq!(next.name.as_deref(), Some("next"));
+}

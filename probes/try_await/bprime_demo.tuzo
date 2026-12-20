@@ -27,17 +27,17 @@ static int divide(int a, int b) throws(MathError) {
 
 // ── 异步方法:同一个标记(B′ 统一后的形态)──
 @interface Svc : NPObject
-- (async int)fetchScore:(int)uid throws(ApiError);
-- (async void)run;
+- async (int)fetchScore:(int)uid throws(ApiError);
+- async (void)run;
 @end
 
 @implementation Svc
-- (async int)fetchScore:(int)uid throws(ApiError) {
+- async (int)fetchScore:(int)uid throws(ApiError) {
     if (uid < 0) { @throw [[ApiError alloc] init]; }
     return await uid;
 }
 
-- (async void)run {
+- async (void)run {
     // ① 正常路径:不加任何处理——失败会向上传播
     int a = await [self fetchScore:7];
     printf("a=%d\n", a);

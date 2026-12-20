@@ -16,27 +16,27 @@
 
 // Async method used as an await target inside block bodies.
 @interface Worker : NPObject
-- (async int)compute:(int)x;
-- (async int)compute2:(int)x;
-- (async void)run;
+- async (int)compute:(int)x;
+- async (int)compute2:(int)x;
+- async (void)run;
 @end
 
 @implementation Worker
 
-- (async int)compute:(int)x {
+- async (int)compute:(int)x {
     int y = await [self compute2:x];
     return y * 2;
 }
 
 // Leaf: suspends via a statement-position async block IIFE (auto-drive).
-- (async int)compute2:(int)x {
+- async (int)compute2:(int)x {
     async int ^(int n) {
         return n * 10;
     }(x);
     return x;
 }
 
-- (async void)run {
+- async (void)run {
     printf("run begin\n");
 
     // 5a full form, void return, param; IIFE with argument (statement position

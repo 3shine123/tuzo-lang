@@ -1,7 +1,7 @@
 # 34 — async/await golden（Async Semantics v1）
 
 > 设计正典：`docs/plans/async_semantics_v1.md`（Swift 模型六规则，2026-10-14 冻结）。
-> 方法签名写 `- (async int)compute:(int)n`（`async` 属签名，修饰业务类型），体内
+> 方法签名写 `- async (int)compute:(int)n`（`async` 属签名，修饰业务类型），体内
 > `await [f …]` 是唯一挂起点形态。编译器内部仍归一化为任务句柄 `NPTask<int> *`
 > （`crates/async` `normalize_async_signatures`）。
 
@@ -32,11 +32,11 @@
 
 ## 实现形态（本目录覆盖）
 
-desugar 在 AST 层把 async 方法体改写为 M2 状态机；签名 `(async T)` 归一化为
+desugar 在 AST 层把 async 方法体改写为 M2 状态机；签名 `- async (T)` 归一化为
 `NPTask<T> *` 后，生成 C 如下：
 
 ```c
-/* 调用点：- (async int)compute:(int)n → 任务工厂（句柄只来自显式 spawn，阶段3） */
+/* 调用点：- async (int)compute:(int)n → 任务工厂（句柄只来自显式 spawn，阶段3） */
 NPTask * compute_(NPObject * self, SEL _cmd, int n) {
     NPTask * __tuzo_task = (NPTask *)(tuzo_task_create(
         tuzo_async_state_compute_, self, sizeof(struct compute__frame)));

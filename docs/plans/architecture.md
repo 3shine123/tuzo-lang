@@ -68,7 +68,7 @@ macOS arm64 上，启用进程内 LLVM 的 `tuzoc` 默认直接调用 Apple `ld`
 先声明 `struct EventRing`，再用 `@implementation struct EventRing` 直接定义它的值方法，不需要单独的 `@interface`。编译器按同一限定名匹配此前独立声明的结构体标签；方法定义同时提供当前编译单元可见的签名。`+` 方法通过类型名发送，例如 `[EventRing emptyRing]`；`-` 方法绑定到结构体值，例如 `[ring size]`。普通结构体保留 C 布局、聚合初始化和按值复制。内嵌数组随聚合复制，指针字段复制地址。
 
 - Elaborator 将值实例方法降低为函数，保留方法源位置和结构体标签、选择子元数据。Checker 按接收者的静态类型和选择子解析消息，将接收者地址作为首个参数。值消息使用直接函数调用，省去对象派发、装箱和接收者的 ARC 操作。
-- 值实例方法需要可取地址的接收者，`register` 和 `volatile` 接收者会被拒绝。尾随 `const` 使隐式 `self` 为指向只读结构体的指针；可变方法要求可写接收者。同一值方法的声明与定义须使用一致的签名和接收者限定。
+- 值实例方法需要可取地址的接收者，`register` 和 `volatile` 接收者会被拒绝。尾随 `const` 使隐式 `self` 为指向只读结构体的指针；可变方法要求可写接收者。同一值方法的声明与定义须使用一致的签名和接收者限定。新布局把已存在的 `final`（仅声明适用）和 `async` 放在返回类型前，签名后放 `const` 与 `throws`；`const` 限定只作用于实例方法 receiver，对象与值语义实例方法均支持。
 - LSP 从同一次编译器分析读取值方法和源码位置，显示原选择子、所属结构体与接收者 `const`。源码签名只显示显式参数。
 
 #### 同名值接口契约
@@ -313,7 +313,7 @@ tuzoc -ffreestanding kernel.tuzo -o kernel          # 链接（-nostdlib）
 
 - **结构**：按 deadline 排序的侵入式单链表；无锁、零 libc（`runtime_freestanding.c` 同步一份完整实现）。
 - **时钟可注入**：`tuzo_sched_set_clock`。hosted 默认内建单调毫秒时钟（`clock_gettime(CLOCK_MONOTONIC)`）；freestanding **无默认时钟**——未注入前任何 timer 永不到期（`poll` 直接返回），时钟源与泵一样归裸机持有者。
-- **泵**：`tuzo_sched_poll()` 非阻塞触发全部到期 timer；`tuzo_sched_run()` 先 poll 再清就绪队列；`tuzo_sched_has_work()` 是退出条件。**Foundation 面是 `NPRunLoop`**（`+mainRunLoop` / `-run`（包 `tuzo_sched_run_loop`，**hosted only**，freestanding 无定义）在 deadline 之间 nanosleep，注册表与队列全空才返回——`[[NSRunLoop mainRunLoop] run]` 的形态；`-poll`（包 `tuzo_sched_run()`）给 GUI/嵌入式宿主每轮事件循环驱一泵）。**用户代码不出现 `tuzo_sched_*`**——那是机制层，只服务 GUI 宿主与裸机主循环；Tuzo 无 run loop mode。**同名选择子按接收者类解析**：`run` 与用户类自己的 `- (async void)run`/`+ (void)run` 同名共存合法——选择子的 `+`/`-` 种类（checker `method_kinds_by_class`）与调用点强转签名（codegen 按接收者静态类 + `LOCAL_VAR_CLASS`）都沿接收者的类链解析；`__sig` 的 async 标记只在全 TU 声明一致时写入（`async_sig_marks`）。
+- **泵**：`tuzo_sched_poll()` 非阻塞触发全部到期 timer；`tuzo_sched_run()` 先 poll 再清就绪队列；`tuzo_sched_has_work()` 是退出条件。**Foundation 面是 `NPRunLoop`**（`+mainRunLoop` / `-run`（包 `tuzo_sched_run_loop`，**hosted only**，freestanding 无定义）在 deadline 之间 nanosleep，注册表与队列全空才返回——`[[NSRunLoop mainRunLoop] run]` 的形态；`-poll`（包 `tuzo_sched_run()`）给 GUI/嵌入式宿主每轮事件循环驱一泵）。**用户代码不出现 `tuzo_sched_*`**——那是机制层，只服务 GUI 宿主与裸机主循环；Tuzo 无 run loop mode。**同名选择子按接收者类解析**：`run` 与用户类自己的 `- async (void)run`/`+ (void)run` 同名共存合法——选择子的 `+`/`-` 种类（checker `method_kinds_by_class`）与调用点强转签名（codegen 按接收者静态类 + `LOCAL_VAR_CLASS`）都沿接收者的类链解析；`__sig` 的 async 标记只在全 TU 声明一致时写入（`async_sig_marks`）。
 - **语义（ObjC 对齐）**：一次性 fire 完 `isValid` 归 0；`-fire` 不改排程节奏；回调前节点先摘表——回调内 add/cancel（含自我 cancel）安全；重复 timer 沿**原 cadence** 重排，错过的拍收敛为一次迟到触发、不漂移不补发（NSTimer 模型）。句柄在 fire/cancel 后仍可查询（节点不回收，量级 = timer 个数）。
 - **诚实边界**：Tuzo 无 run loop mode；排程中的 timer 不被运行期 retain，排程期间调用方须持有对象；NPTimer 的 block ivar 因块指针 ivar 的解析器缺口（NPNotificationCenter 同款）以 `id` 存储并在调用点强转。
 - **回归**：`tests/golden/13_foundation/13_timer/`（虚拟时钟驱动 A1 一次性 / A2 逐拍重复 / A3 fire / A4 未排程 + B 真实时钟阻塞泵）+ 探针 `probes/x7_nptimer/`。新方法进公共段，`libtuzofoundation.slots` 从 135 条增至 **141 条**（NPTimer 4 + NPRunLoop 2），升级后需重建库并重编客户端。

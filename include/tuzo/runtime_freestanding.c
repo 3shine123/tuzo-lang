@@ -264,10 +264,37 @@ void tuzo_task_set_allocator(tuzo_task_alloc_fn alloc, tuzo_task_free_fn free_fn
 
 size_t tuzo_task_live_count(void) { return task_live; }
 
+struct tuzo_task_capture {
+    NPObject *object;
+    struct tuzo_task_capture *next;
+};
+
+void __tuzo_task_retain_capture(NPTask *task, NPObject *object) {
+    if (!object) return;
+    struct tuzo_task_capture *capture = task_alloc(sizeof(*capture));
+    if (!capture) __builtin_trap();
+    tuzo_retain(object);
+    capture->object = object;
+    capture->next = task->owned_captures;
+    task->owned_captures = capture;
+}
+
+static void task_release_captures(NPTask *task) {
+    struct tuzo_task_capture *capture = task->owned_captures;
+    task->owned_captures = NULL;
+    while (capture) {
+        struct tuzo_task_capture *next = capture->next;
+        tuzo_release(capture->object);
+        task_free_fn(capture);
+        capture = next;
+    }
+}
+
 /* One place frees a task (bump allocator: tuzo_free is a no-op, kept for API
  * parity), so the live counter can never drift from the injected allocator. */
 static void task_destroy(NPTask *t) {
     if (!t) return;
+    task_release_captures(t);
     if (t->owns_result) tuzo_release((NPObject *)t->result);
     ensure_default_allocator();
     if (t->owns_self) tuzo_release(t->self_obj);
@@ -291,6 +318,7 @@ NPTask *tuzo_task_create(tuzo_task_entry_fn entry, NPObject *self_obj, size_t fr
     t->frame = frame_size ? task_alloc(frame_size) : NULL;
     t->result = NULL;
     t->owns_result = 0;
+    t->owned_captures = NULL;
     t->parent = NULL;
     t->qnext = NULL;
     t->coro = NULL;  /* stackful scheduler is hosted-only; M2 drives here */
@@ -316,6 +344,7 @@ int tuzo_task_resume(NPTask *task) {
     } else {
         task->finished = 1;
     }
+    if (task->finished) task_release_captures(task);
     return task->finished ? 1 : 0;
 }
 

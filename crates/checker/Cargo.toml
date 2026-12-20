@@ -8,4 +8,6 @@ license = "Apache-2.0"
 lexer = { package = "tuzo-lexer", path = "../lexer" }
 cst = { package = "tuzo-cst", path = "../cst" }
 ast = { package = "tuzo-ast", path = "../ast" }
+async_pass = { package = "tuzo-async", path = "../async" }
+elaborator = { package = "tuzo-elaborator", path = "../elaborator" }
 symbol = { package = "tuzo-symbol", path = "../symbol" }

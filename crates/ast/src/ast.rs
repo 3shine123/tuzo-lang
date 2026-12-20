@@ -942,6 +942,17 @@ pub enum AstExprData {
     /// `await <expr>` — the awaited expression (message send / call).
     Await {
         inner: Box<AstExpr>,
+        cancel_exit: Option<Box<AstStmt>>,
+    },
+    TaskAwait {
+        task: Box<AstExpr>,
+        consume: bool,
+        cancel_exit: Box<AstStmt>,
+    },
+    TaskObserve {
+        task: Box<AstExpr>,
+        consume: bool,
+        cancel_exit: Option<Box<AstStmt>>,
     },
     /// `@(expr)` — the boxed expression, before the checker rewrites it into
     /// the `NPNumber` factory matching its static type.
@@ -1310,6 +1321,7 @@ pub enum AstDeclData {
     Enum {
         members: Vec<String>,
         values: Vec<AstExpr>,
+        initializers: Vec<Option<AstExpr>>,
         /// C23 standard attribute groups written after each enumerator,
         /// aligned with `members`. Suffix-only: the grammar has no position
         /// before an enumerator identifier.
@@ -1322,6 +1334,7 @@ pub enum AstDeclData {
         underlying_col: usize,
         underlying_end_line: usize,
         underlying_end_col: usize,
+        is_forward: bool,
     },
     Namespace(Vec<AstDecl>),
     ForwardClass {

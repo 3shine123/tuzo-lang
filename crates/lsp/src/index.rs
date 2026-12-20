@@ -1339,8 +1339,21 @@ impl SymbolIndex {
         }
         // A soft keyword in keyword position colors as a keyword; the same
         // spelling in identifier position falls through to the usual rules.
-        if let Some(t) = soft_keyword_token(word, rest) {
-            return Some((t, 0));
+        // `async` followed by `throws` looks like `async` followed by a type
+        // to the lookahead alone. A function modifier must lead its declaration;
+        // method prefixes are colored by the grammar's signature rule.
+        let async_head = || {
+            before
+                .rsplit([';', '{', '}'])
+                .next()
+                .unwrap_or_default()
+                .split_whitespace()
+                .all(|word| matches!(word, "static" | "extern" | "inline" | "\"C\""))
+        };
+        if word != "async" || rest.trim_start().starts_with('^') || async_head() {
+            if let Some(t) = soft_keyword_token(word, rest) {
+                return Some((t, 0));
+            }
         }
         // Numbers never take a semantic color (`1.5` would otherwise make the
         // `5` a "member" — the digit-start guard is what keeps floats whole).
@@ -4955,7 +4968,9 @@ impl BodyWalk<'_> {
             AstExprData::Cast { expr, .. }
             | AstExprData::Boxed(expr)
             | AstExprData::Paren(expr)
-            | AstExprData::Await { inner: expr } => self.expr(expr),
+            | AstExprData::Await { inner: expr, .. }
+            | AstExprData::TaskAwait { task: expr, .. }
+            | AstExprData::TaskObserve { task: expr, .. } => self.expr(expr),
             AstExprData::ArrayLit(items)
             | AstExprData::InitList(items)
             | AstExprData::Comma(items) => {
@@ -6033,6 +6048,14 @@ pub(crate) fn soft_keyword_token(word: &str, rest: &str) -> Option<u8> {
     match word {
         "async" => {
             let c = after.chars().next()?;
+            // Also exclude a removed suffix on its own line before a `throws`
+            // annotation. A typedef named `throws` can still precede a declarator.
+            if after.strip_prefix("throws").is_some_and(|tail| {
+                let tail = tail.trim_start();
+                tail.is_empty() || tail.starts_with([';', '{'])
+            }) {
+                return None;
+            }
             // `async ^…` block literal, or `async` + a type start.
             if c == '^' {
                 return Some(9);

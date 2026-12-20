@@ -331,6 +331,8 @@ pub fn build_specialized_module_with_bridge(
         checked_eh: options.checked_eh,
         uses_checked_eh_runtime: options.uses_checked_eh_runtime,
         scope_cleanups: Vec::new(),
+        outcome_owners: HashMap::new(),
+        task_cleanup_target: None,
     };
     builder.module.add_type(Type::Void);
     builder.module.add_type(Type::I32);
@@ -832,6 +834,37 @@ pub fn build_specialized_module_with_bridge(
             }
         }
     }
+    if builder.local_arc && !builder.emit_c && !builder.freestanding {
+        for &decl in &unit_function_decls {
+            let AstDeclData::Function {
+                body: Some(body),
+                is_static: true,
+                async_marker: false,
+                name_line,
+                ..
+            } = &decl.data
+            else {
+                continue;
+            };
+            if *name_line == 0
+                || decl.attributes.iter().any(|attr| {
+                    matches!(attr.as_str(), "__tuzo_export" | "__tuzo_extern_c")
+                        || attr.starts_with("__tuzo_value_method=")
+                })
+            {
+                continue;
+            }
+            let Some(id) = decl.name.as_deref().and_then(|name| builder.function_index(name)) else {
+                continue;
+            };
+            if builder.module.functions[id].signature.result_ownership == ResultOwnership::Unspecified
+                && builder.is_object_pointer(builder.module.functions[id].signature.result)
+                && function_returns_owned_object(body)
+            {
+                builder.module.functions[id].signature.result_ownership = ResultOwnership::Retained;
+            }
+        }
+    }
     builder.register_file_globals(&unit.decls);
     for function in &builder.module.functions {
         let supported = |ty: &Type| {
@@ -1117,6 +1150,8 @@ struct Builder<'a> {
     checked_eh: bool,
     uses_checked_eh_runtime: bool,
     scope_cleanups: Vec<ScopeCleanup>,
+    outcome_owners: HashMap<tuir::ValueId, Operand>,
+    task_cleanup_target: Option<(usize, usize, usize)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1167,6 +1202,21 @@ struct NpIoPlan {
     format: Vec<u8>,
     steps: Vec<NpIoArg>,
     slots: usize,
+}
+
+fn function_returns_owned_object(stmt: &AstStmt) -> bool {
+    let AstStmtData::Compound(statements) = &stmt.data else {
+        return false;
+    };
+    let [statement] = statements.as_slice() else {
+        return false;
+    };
+    let AstStmtData::Return(Some(value)) = &statement.data else {
+        return false;
+    };
+    let value = without_parens(value);
+    matches!(value.data, AstExprData::MsgSend { .. })
+        && ownership::ownership_for_expr(value) == ownership::Ownership::Retained
 }
 
 fn result_ownership_attribute(spelling: &str) -> Option<ResultOwnership> {
@@ -1252,9 +1302,10 @@ enum CleanupAction {
         line: usize,
         col: usize,
     },
-    LocalArrayTypedef {
+    LocalTypedef {
         name: String,
         ty: usize,
+        array: bool,
         variable: bool,
     },
     Pool {
@@ -1309,7 +1360,7 @@ impl CleanupAction {
             },
             Self::VariableRow(_)
             | Self::VariableRowAliasPointer { .. }
-            | Self::LocalArrayTypedef { .. } => return None,
+            | Self::LocalTypedef { .. } => return None,
             Self::Pool { pop, token } | Self::Monitor { unlock: pop, token } => Instruction::Call {
                 result: None,
                 function: *pop,
@@ -3764,6 +3815,7 @@ impl Builder<'_> {
         function: &mut Function,
         decl: &AstDecl,
         inherited: Option<&AstType>,
+        captured_typeof: Option<usize>,
         names: &mut HashMap<String, tuir::ValueId>,
         locals: &mut HashMap<String, (Operand, usize)>,
     ) -> bool {
@@ -3950,6 +4002,44 @@ impl Builder<'_> {
                     .build_local_array_typedef(function_id, function, decl, ty, names, locals)
                     .is_some();
             }
+            let Some(name) = decl.name.as_deref() else {
+                self.error(decl.line, decl.col, cst::i18n::tuir_local_name());
+                return false;
+            };
+            if let Some(attribute) =
+                definition_attribute_capability(&decl.attributes, &decl.std_attributes, false)
+            {
+                self.error(
+                    decl.line,
+                    decl.col,
+                    format!("local typedef `{name}` carries unsupported attribute {attribute}"),
+                );
+                return false;
+            }
+            let Some(id) = self.storage_type_id(ty, decl.line, decl.col) else {
+                return false;
+            };
+            let lowered = &self.module.types[id];
+            if !(lowered.is_c_integer()
+                || lowered.is_float()
+                || matches!(lowered, Type::Bool | Type::Nullptr)
+                || self.outcome_owner_type(id).is_some())
+                || self.type_is_volatile(ty)
+            {
+                self.error(decl.line, decl.col, "unsupported local scalar typedef type");
+                return false;
+            }
+            // Clang SemaDecl.cpp, getTypeName: a typedef binds in the declaration's scope.
+            self.scope_cleanups.push(ScopeCleanup {
+                function: function_id,
+                action: CleanupAction::LocalTypedef {
+                    name: name.to_owned(),
+                    ty: id,
+                    array: false,
+                    variable: false,
+                },
+            });
+            return true;
         }
         let AstDeclData::Variable {
             var_type,
@@ -4160,7 +4250,7 @@ impl Builder<'_> {
                 return false;
             }
             return next.as_deref().is_none_or(|next| {
-                self.build_local_decl(function_id, function, next, Some(ty_ast), names, locals)
+                self.build_local_decl(function_id, function, next, Some(ty_ast), captured_typeof, names, locals)
             });
         }
 
@@ -4203,7 +4293,7 @@ impl Builder<'_> {
                 return false;
             }
             return next.as_deref().is_none_or(|next| {
-                self.build_local_decl(function_id, function, next, Some(ty_ast), names, locals)
+                self.build_local_decl(function_id, function, next, Some(ty_ast), captured_typeof, names, locals)
             });
         }
 
@@ -4274,7 +4364,7 @@ impl Builder<'_> {
                     return false;
                 }
                 return next.as_deref().is_none_or(|next| {
-                    self.build_local_decl(function_id, function, next, Some(ty_ast), names, locals)
+                    self.build_local_decl(function_id, function, next, Some(ty_ast), captured_typeof, names, locals)
                 });
             }
             if let Some(row) = fixed_row {
@@ -4289,6 +4379,7 @@ impl Builder<'_> {
                     function,
                     &fixed_decl,
                     inherited,
+                    captured_typeof,
                     names,
                     locals,
                 );
@@ -4340,7 +4431,7 @@ impl Builder<'_> {
                 },
             });
             return next.as_deref().is_none_or(|next| {
-                self.build_local_decl(function_id, function, next, Some(ty_ast), names, locals)
+                self.build_local_decl(function_id, function, next, Some(ty_ast), captured_typeof, names, locals)
             });
         }
 
@@ -4357,6 +4448,7 @@ impl Builder<'_> {
             typeof_base = element;
         }
         let mut pointer_depth = 0;
+        let mut outer_pointer_volatile = false;
         while typeof_base.is_pointer
             && !typeof_base.is_array
             && !typeof_base.is_fn_ptr
@@ -4366,13 +4458,100 @@ impl Builder<'_> {
             let Some(pointee) = typeof_base.subtype.as_deref() else {
                 break;
             };
-            unsupported_qualifier |=
-                typeof_base.is_volatile || typeof_base.is_atomic || typeof_base.is_atomic_type;
+            // Clang CGExpr.cpp, EmitLoadOfScalar and EmitStoreOfScalar: the outer pointer's qualifier applies to its storage accesses.
+            let outer_pointer = pointer_depth == 0 && arrays.is_empty();
+            outer_pointer_volatile |= outer_pointer && typeof_base.is_volatile;
+            unsupported_qualifier |= typeof_base.is_atomic || typeof_base.is_atomic_type
+                || (!outer_pointer && typeof_base.is_volatile);
             pointer_depth += 1;
             typeof_base = pointee;
         }
-        let resolved_type = if let Some(operand) = typeof_base.typeof_expr.as_deref() {
+        let mut captured_typeof = captured_typeof;
+        let mut typeof_dimensions = None;
+        if let Some(operand) = typeof_base.typeof_type.as_deref().filter(|_| captured_typeof.is_none()) {
+            let pointer = operand.is_pointer && !operand.is_array && !operand.is_fn_ptr;
+            let row = if pointer { operand.subtype.as_deref() } else { Some(operand) };
+            if let Some(row) = row {
+                let scope = ConstantScope { names, locals, initializing: None };
+                let Some((fixed, bounds)) = self.resolve_array_bounds(row, scope, ArrayBounds::Local) else {
+                    return false;
+                };
+                let row = fixed.as_ref().unwrap_or(row);
+                let saved = self.local_array_typedef(row).filter(|ty| self.variable_rows.contains_key(ty));
+                if saved.is_some() || !bounds.is_empty() || self.array_has_vla_element(row) {
+                    if self.emit_c || *is_static || *is_extern || self.vla_lifetime_unsupported(function)
+                        || decl.attributes.iter().any(|attr| attr == "__tuzo_thread_local")
+                        || matches!(decl.data, AstDeclData::Variable { is_constexpr: true, .. })
+                    {
+                        self.error(decl.line, decl.col, "variably modified `typeof` requires automatic storage in the TUIR LLVM slice");
+                        return false;
+                    }
+                    // Clang CodeGenFunction.cpp, EmitVariablyModifiedType: capture new bounds once per type specifier.
+                    let row = if let Some(saved) = saved {
+                        saved
+                    } else {
+                        let origin = Self::array_decl_origin(decl, name);
+                        if !arrays.is_empty() {
+                            let Some((fixed, _)) = self.resolve_array_bounds(ty_ast, scope, ArrayBounds::Local) else {
+                                return false;
+                            };
+                            let Some(dimensions) = self.build_typeof_array_dimensions(
+                                function_id, function, fixed.as_ref().unwrap_or(ty_ast), names, locals, &origin,
+                            ) else {
+                                return false;
+                            };
+                            typeof_dimensions = Some(dimensions);
+                        }
+                        let Some((element, count)) = self.build_variable_array_shape(
+                            function_id, function, row, &bounds, names, locals, &origin,
+                        ) else {
+                            return false;
+                        };
+                        self.register_variable_array_type(element, count)
+                    };
+                    captured_typeof = Some(if pointer { self.pointer_type(row) } else { row });
+                }
+            }
+        }
+        let typeof_operand = typeof_base.typeof_expr.as_deref();
+        let direct_vla = typeof_operand
+            .and_then(|expr| self.variable_array_object(expr, locals))
+            .map(|array| array.ty);
+        let operand_type = captured_typeof.or(direct_vla).or_else(|| {
+            typeof_operand.and_then(|expr| self.unevaluated_operand_type(expr, names, locals))
+        });
+        let operand_vla = operand_type.filter(|ty| self.variable_rows.contains_key(ty));
+        let operand_vm_pointer = operand_vla.is_none()
+            && operand_type.is_some_and(|ty| self.has_variable_array_type(ty));
+        let typeof_vm_pointer = operand_vm_pointer || (operand_vla.is_some() && pointer_depth != 0);
+        let typeof_vla = operand_vla.filter(|_| pointer_depth == 0);
+        let mut resolved_type = if operand_vla.is_some() || operand_vm_pointer {
             if unsupported_qualifier
+                || typeof_base.is_pointer
+                || typeof_base.is_array
+                || typeof_base.is_atomic
+                || typeof_base.is_atomic_type
+                || typeof_base.is_volatile
+            {
+                self.error(
+                    decl.line,
+                    decl.col,
+                    "derived or qualified `typeof` VLA declarations are outside the TUIR slice",
+                );
+                return false;
+            }
+            if typeof_vla.is_some() {
+                None
+            } else {
+                let mut ty = operand_type.unwrap();
+                for _ in 0..pointer_depth {
+                    ty = self.pointer_type(ty);
+                }
+                Some(ty)
+            }
+        } else if let Some(operand) = typeof_operand {
+            if unsupported_qualifier
+                || outer_pointer_volatile
                 || typeof_base.is_pointer
                 || typeof_base.is_array
                 || typeof_base.is_atomic
@@ -4386,23 +4565,7 @@ impl Builder<'_> {
                 );
                 return false;
             }
-            if self.variable_array_object(operand, locals).is_some() {
-                self.error(
-                    operand.line,
-                    operand.col,
-                    "typeof on a variable-length array is outside the TUIR slice",
-                );
-                return false;
-            }
-            let bound = match &without_parens(operand).data {
-                AstExprData::VarRef { name, .. } => locals
-                    .get(name)
-                    .map(|(_, ty)| *ty)
-                    .or_else(|| names.get(name).map(|value| self.module.values[*value].ty)),
-                _ => None,
-            };
-            let Some(ty) = bound.or_else(|| self.unevaluated_operand_type(operand, names, locals))
-            else {
+            let Some(ty) = operand_type else {
                 self.error(
                     decl.line,
                     decl.col,
@@ -4466,10 +4629,64 @@ impl Builder<'_> {
             return false;
         };
         let ty_ast = fixed_type.as_ref().unwrap_or(ty_ast);
-        let saved_row = self.local_array_typedef(ty_ast).and_then(|ty| {
-            let (element, count) = self.variable_rows.get(&ty)?;
-            Some((ty, *element, count.clone()))
-        });
+        let runtime_pointer_array = typeof_vm_pointer && !arrays.is_empty() && !runtime_bound.is_empty();
+        if typeof_vm_pointer && !arrays.is_empty() && !runtime_pointer_array {
+            // Clang CodeGenFunction.cpp, EmitVariablyModifiedType: carry the VLA bound through pointer and constant-array layers.
+            let fixed_arrays: Vec<_> = std::iter::successors(Some(ty_ast), |ty| ty.subtype.as_deref())
+                .take(arrays.len())
+                .collect();
+            if !runtime_bound.is_empty() || fixed_arrays.iter().any(|node| node.array_size <= 0 || node.array_size_name.is_some()) {
+                self.error(decl.line, decl.col, "arrays of variably modified `typeof` pointers require fixed bounds in TUIR");
+                return false;
+            }
+            let Some(ty) = self.wrap_array_declarators(
+                &fixed_arrays, resolved_type.unwrap(), None, decl.line, decl.col,
+            ) else {
+                return false;
+            };
+            resolved_type = Some(ty);
+        }
+        if typeof_vm_pointer
+            && (*is_static
+                || *is_extern
+                || self.emit_c
+                || self.vla_lifetime_unsupported(function)
+                || decl.attributes.iter().any(|attr| attr == "__tuzo_thread_local")
+                || matches!(decl.data, AstDeclData::Variable { is_constexpr: true, .. }))
+        {
+            self.error(decl.line, decl.col, "variably modified expression `typeof` requires automatic storage in the TUIR LLVM slice");
+            return false;
+        }
+        if runtime_pointer_array && typeof_dimensions.is_none() {
+            // Clang CodeGenFunction.cpp, EmitVariablyModifiedType: outer bounds precede the operand.
+            let origin = Self::array_decl_origin(decl, name);
+            typeof_dimensions = self.build_typeof_array_dimensions(
+                function_id, function, ty_ast, names, locals, &origin,
+            );
+            if typeof_dimensions.is_none() {
+                return false;
+            }
+        }
+        // Clang CodeGenFunction.cpp, EmitVariablyModifiedType: evaluate operand effects, not captured bounds.
+        if let Some(operand) = typeof_operand {
+            if operand_vla.is_some() {
+                if typeof_vm_pointer && direct_vla.is_none()
+                    && self.build_lvalue(function_id, function, operand, names, locals).is_none()
+                {
+                    return false;
+                }
+            } else if typeof_vm_pointer
+                && !self.build_discarded_expr(function_id, function, operand, names, locals)
+            {
+                return false;
+            }
+        }
+        let saved_row = typeof_vla
+            .or_else(|| self.local_array_typedef(ty_ast))
+            .and_then(|ty| {
+                let (element, count) = self.variable_rows.get(&ty)?;
+                Some((ty, *element, count.clone()))
+            });
         let handled = if saved_row.is_some()
             || !runtime_bound.is_empty()
             || self.array_has_vla_element(ty_ast)
@@ -4487,7 +4704,7 @@ impl Builder<'_> {
             }
             if *is_static
                 || *is_extern
-                || resolved_type.is_some()
+                || (resolved_type.is_some() && !runtime_pointer_array)
                 || ty_ast.is_volatile
                 || ty_ast.is_atomic
                 || ty_ast.is_atomic_type
@@ -4527,7 +4744,35 @@ impl Builder<'_> {
                 return false;
             }
             let origin = Self::array_decl_origin(decl, name);
-            let (element, count, ty) = if let Some((ty, element, count)) = saved_row {
+            let (element, count, ty) = if runtime_pointer_array {
+                let mut row = resolved_type.unwrap();
+                let mut dimensions = typeof_dimensions.unwrap().into_iter();
+                let count = dimensions.next().unwrap();
+                for dimension in dimensions.rev() {
+                    row = self.register_variable_array_type(row, dimension);
+                }
+                let ty = self.register_variable_array_type(row, count.clone());
+                (row, count, ty)
+            } else if let Some((ty, element, count)) = saved_row {
+                let (mut element, mut count, mut ty) = (element, count, ty);
+                if typeof_vla.is_some() {
+                    // Clang CodeGenFunction.cpp, EmitVariablyModifiedType: outer declarator bounds precede operand effects.
+                    let Some(dimensions) = typeof_dimensions.or_else(|| {
+                        self.build_typeof_array_dimensions(function_id, function, ty_ast, names, locals, &origin)
+                    }) else {
+                        return false;
+                    };
+                    if let Some(operand) = typeof_operand.filter(|_| direct_vla.is_none()) {
+                        if self.build_lvalue(function_id, function, operand, names, locals).is_none() {
+                            return false;
+                        }
+                    }
+                    for dimension in dimensions.into_iter().rev() {
+                        element = ty;
+                        count = dimension;
+                        ty = self.register_variable_array_type(element, count.clone());
+                    }
+                }
                 (element, count, ty)
             } else {
                 let Some((element, count)) = self.build_variable_array_shape(
@@ -4661,9 +4906,18 @@ impl Builder<'_> {
         if !handled {
             return false;
         }
+        if typeof_vm_pointer {
+            self.scope_cleanups.push(ScopeCleanup {
+                function: function_id,
+                action: CleanupAction::VariableRowAliasPointer {
+                    line: decl.line,
+                    col: decl.col,
+                },
+            });
+        }
         match next {
             Some(next) => {
-                self.build_local_decl(function_id, function, next, Some(ty_ast), names, locals)
+                self.build_local_decl(function_id, function, next, Some(ty_ast), captured_typeof, names, locals)
             }
             None => true,
         }
@@ -4694,7 +4948,7 @@ impl Builder<'_> {
                 self.scope_cleanups
                     .iter()
                     .filter_map(|binding| match &binding.action {
-                        CleanupAction::LocalArrayTypedef { name, .. } => Some(name.clone()),
+                        CleanupAction::LocalTypedef { name, .. } => Some(name.clone()),
                         _ => None,
                     }),
             )
@@ -4927,8 +5181,16 @@ impl Builder<'_> {
         true
     }
 
-    fn local_array_typedef(&self, ty: &AstType) -> Option<usize> {
-        if ty.prim != TypePrim::Named || ty.is_pointer || ty.is_array || ty.tag != TagKind::None {
+    fn local_typedef(&self, ty: &AstType) -> Option<(usize, bool)> {
+        if self.local_enum_scopes.is_empty()
+            || ty.prim != TypePrim::Named
+            || ty.is_pointer
+            || ty.is_array
+            || ty.is_function_type
+            || ty.tag != TagKind::None
+            || ty.typeof_type.is_some()
+            || ty.typeof_expr.is_some()
+        {
             return None;
         }
         let name = ty.name.as_deref()?;
@@ -4936,11 +5198,16 @@ impl Builder<'_> {
             .iter()
             .rev()
             .find_map(|binding| match &binding.action {
-                CleanupAction::LocalArrayTypedef {
-                    name: alias, ty, ..
-                } if alias == name => Some(*ty),
+                CleanupAction::LocalTypedef {
+                    name: alias, ty, array, ..
+                } if alias == name => Some((*ty, *array)),
                 _ => None,
             })
+    }
+
+    fn local_array_typedef(&self, ty: &AstType) -> Option<usize> {
+        let (id, array) = self.local_typedef(ty)?;
+        array.then_some(id)
     }
 
     fn array_has_vla_element(&self, ty: &AstType) -> bool {
@@ -5019,13 +5286,26 @@ impl Builder<'_> {
         let variable = self.variable_rows.contains_key(&id);
         self.scope_cleanups.push(ScopeCleanup {
             function: function_id,
-            action: CleanupAction::LocalArrayTypedef {
+            action: CleanupAction::LocalTypedef {
                 name: name.to_owned(),
                 ty: id,
+                array: true,
                 variable,
             },
         });
         Some(())
+    }
+
+    fn has_variable_array_type(&self, mut ty: usize) -> bool {
+        loop {
+            if self.variable_rows.contains_key(&ty) {
+                return true;
+            }
+            match self.module.types[ty] {
+                Type::Pointer(element) | Type::Array { element, .. } => ty = element,
+                _ => return false,
+            }
+        }
     }
 
     fn register_variable_array_type(&mut self, element: usize, count: Operand) -> usize {
@@ -5116,6 +5396,33 @@ impl Builder<'_> {
             ty
         });
         Some((fixed_type, runtime_bound))
+    }
+
+    fn build_typeof_array_dimensions(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        ty: &AstType,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+        origin: &AstExpr,
+    ) -> Option<Vec<Operand>> {
+        let mut dimensions = Vec::new();
+        for node in std::iter::successors(Some(ty), |ty| ty.subtype.as_deref())
+            .take_while(|ty| ty.is_array && ty.typeof_expr.is_none() && ty.typeof_type.is_none())
+        {
+            let count = if let Some(bound) = node.array_bound.as_deref() {
+                self.build_array_count(function_id, function, bound, names, locals)?
+            } else if node.array_size > 0 && node.array_size_name.is_none() {
+                let size_ty = self.intern_type(Type::CULong);
+                self.convert(function_id, function, Operand::I32(node.array_size), size_ty, origin)?
+            } else {
+                self.error(origin.line, origin.col, "derived `typeof` VLA arrays require complete bounds");
+                return None;
+            };
+            dimensions.push(count);
+        }
+        Some(dimensions)
     }
 
     fn build_variable_array_shape(
@@ -5454,6 +5761,29 @@ impl Builder<'_> {
         }
         let address_id = address;
         let address = Operand::Value(address_id);
+        if let Some(object) = self.outcome_owner_type(ty) {
+            let Some(init) = init else {
+                self.error(decl.line, decl.col, "NPTaskOutcome requires an initializer");
+                return false;
+            };
+            let Some(owner) = self.emit_alloca(function_id, function, object, init) else {
+                return false;
+            };
+            let Some(value) = self.build_outcome_store(
+                function_id, function, init, names, locals, ty, owner.clone(), false,
+            ) else {
+                return false;
+            };
+            self.emit_store(function_id, function, address.clone(), value, init);
+            self.scope_cleanups.push(ScopeCleanup {
+                function: function_id,
+                action: CleanupAction::ArcSlot(owner.clone()),
+            });
+            self.outcome_owners.insert(address_id, owner);
+            names.remove(name);
+            locals.insert(name.to_string(), (address, ty));
+            return true;
+        }
         if let (Some(constant), Some(init)) = (constant, init) {
             let Some(value) = self.emit_constexpr_value(function_id, function, constant, ty, init)
             else {
@@ -5725,6 +6055,11 @@ impl Builder<'_> {
         cleanups: &mut Vec<(Operand, SourceOrigin)>,
         failures: &mut Vec<usize>,
     ) -> Option<Operand> {
+        if let Some((receiver, selector)) = Self::temporary_outcome_accessor(arg) {
+            return self.build_outcome_access(
+                function_id, function, arg, receiver, selector, names, locals, Some(cleanups),
+            );
+        }
         if let Some((expr, target, rhs)) = self.retained_property_assignment(arg, names, locals) {
             return self.build_property_assign(
                 function_id,
@@ -6028,6 +6363,18 @@ impl Builder<'_> {
         names: &HashMap<String, tuir::ValueId>,
         locals: &HashMap<String, (Operand, usize)>,
     ) -> bool {
+        self.build_discarded_expr_in_context(function_id, function, expr, names, locals, true)
+    }
+
+    fn build_discarded_expr_in_context(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+        allow_unreachable: bool,
+    ) -> bool {
         let checked_weak_assignment = expr.kind == AstExprKind::CheckedWeakByrefArgument;
         let mut expr = without_parens(expr);
         while let AstExprData::Cast {
@@ -6044,13 +6391,38 @@ impl Builder<'_> {
             return self
                 .select_generic(expr, names, locals)
                 .is_some_and(|selected| {
-                    self.build_discarded_expr(function_id, function, selected, names, locals)
+                    self.build_discarded_expr_in_context(function_id, function, selected, names, locals, allow_unreachable)
                 });
         }
         if let AstExprData::Comma(items) = &expr.data {
-            return items
-                .iter()
-                .all(|item| self.build_discarded_expr(function_id, function, item, names, locals));
+            return items.iter().all(|item| {
+                self.build_discarded_expr_in_context(function_id, function, item, names, locals, allow_unreachable)
+            });
+        }
+        if let Some((receiver, selector)) = Self::temporary_outcome_accessor(expr) {
+            let mut cleanups = Vec::new();
+            if self
+                .build_outcome_access(
+                    function_id, function, expr, receiver, selector, names, locals,
+                    Some(&mut cleanups),
+                )
+                .is_none()
+            {
+                return false;
+            }
+            self.release_call_args(function, &cleanups);
+            return true;
+        }
+        if matches!(expr.data, AstExprData::TaskObserve { .. }) {
+            return self
+                .build_expr(function_id, function, expr, names, locals)
+                .and_then(|value| {
+                    let ty = self.module.operand_type(&value)?;
+                    let payload = self.load_outcome_owner(function_id, function, value, ty, expr)?;
+                    self.settle_arc_value(function, payload, tuir::ArcLocalOp::Release, expr);
+                    Some(())
+                })
+                .is_some();
         }
         if let AstExprData::StmtExpr(body) = &expr.data {
             if matches!(
@@ -6108,7 +6480,7 @@ impl Builder<'_> {
                     Some(self.node_origin(cond.line, cond.col, cond.end_line, cond.end_col));
                 for (block, arm) in [(then_block, then), (else_block, else_)] {
                     self.current_block = block;
-                    if !self.build_discarded_expr(function_id, function, arm, names, locals) {
+                    if !self.build_discarded_expr_in_context(function_id, function, arm, names, locals, allow_unreachable) {
                         return false;
                     }
                     self.jump(function, merge, &stmt);
@@ -6137,6 +6509,14 @@ impl Builder<'_> {
                         call.line,
                         call.col,
                         "`__builtin_unreachable` requires no arguments",
+                    );
+                    return false;
+                }
+                if !allow_unreachable {
+                    self.error(
+                        call.line,
+                        call.col,
+                        "`__builtin_unreachable` is supported only as a standalone statement in TUIR",
                     );
                     return false;
                 }
@@ -6234,6 +6614,13 @@ impl Builder<'_> {
             ..
         } = &expr.data
         {
+            if !*is_class_method && self.is_outcome_receiver(receiver, locals) {
+                return self
+                    .build_outcome_access(
+                        function_id, function, expr, receiver, selector, names, locals, None,
+                    )
+                    .is_some();
+            }
             let Some(result) = self.lower_msg_send(
                 function_id,
                 function,
@@ -6439,6 +6826,22 @@ impl Builder<'_> {
             }
             AstStmtData::Compound(stmts) => {
                 let cleanup_floor = self.scope_cleanups.len();
+                if let [marker, body] = stmts.as_slice() {
+                    if marker.line == 0 && matches!(&marker.data, AstStmtData::Expr(AstExpr {
+                        data: AstExprData::FuncCall { name, .. }, ..
+                    }) if name == "__tuzo_task_cleanup_body") {
+                        let exit = function.blocks.len();
+                        function.blocks.push(self.new_block("task.cleanup.exit", stmt.line, stmt.col));
+                        let previous = self.task_cleanup_target.replace((function_id, exit, cleanup_floor));
+                        let built = self.build_stmt(function_id, function, block_id, body, &mut names.clone(), &mut locals.clone());
+                        self.task_cleanup_target = previous;
+                        if built && function.blocks[self.current_block].terminator.is_none() {
+                            self.jump(function, exit, stmt);
+                        }
+                        self.current_block = exit;
+                        return built;
+                    }
+                }
                 let mut scope_names = names.clone();
                 let mut scope_locals = locals.clone();
                 self.local_enum_scopes.push(LocalEnumScope::default());
@@ -6749,7 +7152,7 @@ impl Builder<'_> {
             }
             AstStmtData::Decl(decl) => {
                 self.current_block = block_id;
-                self.build_local_decl(function_id, function, decl, None, names, locals)
+                self.build_local_decl(function_id, function, decl, None, None, names, locals)
             }
             AstStmtData::Expr(expr) => {
                 self.build_discarded_expr(function_id, function, expr, names, locals)
@@ -7178,7 +7581,7 @@ impl Builder<'_> {
             if let Some(action) = target_state.iter().find(|target| {
                 !matches!(
                     target,
-                    CleanupAction::LocalArrayTypedef {
+                    CleanupAction::LocalTypedef {
                         variable: false,
                         ..
                     } | CleanupAction::WeakCapture { .. }
@@ -7193,7 +7596,7 @@ impl Builder<'_> {
                     | CleanupAction::VariableRowAliasPointer { .. } => {
                         "a variable-length array pointer's scope"
                     }
-                    CleanupAction::LocalArrayTypedef { .. } => {
+                    CleanupAction::LocalTypedef { .. } => {
                         "a variable-length array typedef's scope"
                     }
                     CleanupAction::StackRestore(_) => "a variable-length array's scope",
@@ -7659,7 +8062,7 @@ impl Builder<'_> {
                 CleanupAction::StackRestore(_)
                     | CleanupAction::VariableRow(_)
                     | CleanupAction::VariableRowAliasPointer { .. }
-                    | CleanupAction::LocalArrayTypedef { variable: true, .. }
+                    | CleanupAction::LocalTypedef { variable: true, .. }
             )
         }) {
             self.error(
@@ -8393,6 +8796,10 @@ impl Builder<'_> {
             return None;
         }
         let (address, ty) = self.build_lvalue(function_id, function, operand, names, locals)?;
+        if self.outcome_owner_type(ty).is_some() {
+            self.error(operand.line, operand.col, "cannot take the address of an NPTaskOutcome value");
+            return None;
+        }
         if self.reject_managed_ivar_address(operand, function, &address) {
             return None;
         }
@@ -10589,6 +10996,360 @@ impl Builder<'_> {
         }
     }
 
+    fn is_outcome_receiver(
+        &self,
+        receiver: &AstExpr,
+        locals: &HashMap<String, (Operand, usize)>,
+    ) -> bool {
+        if let AstExprData::VarRef { name, .. } = &without_parens(receiver).data {
+            if let Some((_, ty)) = locals.get(name) {
+                return self.outcome_owner_type(*ty).is_some();
+            }
+        }
+        receiver.expr_type.as_deref().is_some_and(|ty| {
+            let ty = self.typedef_chain(ty).last().unwrap_or(ty);
+            !ty.is_pointer && !ty.is_array && ty.tag == TagKind::None
+                && ty.name.as_deref() == Some("NPTaskOutcome")
+        })
+    }
+
+    fn outcome_owner_type(&self, ty: usize) -> Option<usize> {
+        match &self.module.types[ty] {
+            Type::Struct { name, fields, .. } if name.starts_with("__tuzo_outcome_") =>
+                fields.get(3).map(|field| field.ty),
+            _ => None,
+        }
+    }
+
+    fn load_outcome_owner(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        value: Operand,
+        ty: usize,
+        expr: &AstExpr,
+    ) -> Option<Operand> {
+        let object = self.outcome_owner_type(ty)?;
+        let temporary = self.emit_alloca(function_id, function, ty, expr)?;
+        self.emit_store(function_id, function, temporary.clone(), value, expr);
+        let field = self.emit_field_address(function_id, function, temporary, 3, object, expr)?;
+        self.emit_load(function_id, function, field, object, expr)
+    }
+
+    fn build_outcome_store(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+        ty: usize,
+        owner: Operand,
+        replace: bool,
+    ) -> Option<Operand> {
+        let source = Self::outcome_expression_tail(expr);
+        let adopt = matches!(source.data, AstExprData::TaskObserve { .. });
+        if !adopt && !matches!(source.data, AstExprData::VarRef { .. } | AstExprData::Assign { .. }) {
+            self.error(expr.line, expr.col, "NPTaskOutcome requires an observation or a local copy");
+            return None;
+        }
+        let value = self.build_expr(function_id, function, expr, names, locals)?;
+        if self.module.operand_type(&value) != Some(ty) {
+            self.error(expr.line, expr.col, "NPTaskOutcome copy requires the same payload type");
+            return None;
+        }
+        let object = self.outcome_owner_type(ty)?;
+        let payload = self.load_outcome_owner(function_id, function, value.clone(), ty, expr)?;
+        let origin = self.synthetic_origin(expr.line, expr.col);
+        let op = if adopt || !replace {
+            let owned = if adopt {
+                payload
+            } else {
+                let retain = self.declare_external_call("tuzo_retain", vec![object], object);
+                self.emit_call(function_id, function, retain, vec![payload], origin.clone())?
+            };
+            function.blocks[self.current_block].instructions.push(Instruction::ArcLocal {
+                op: tuir::ArcLocalOp::Acquire,
+                value: owned.clone(),
+                origin: Some(origin.clone()),
+            });
+            if replace { tuir::ArcSlotOp::ReplaceOwned(owned) } else { tuir::ArcSlotOp::Init(owned) }
+        } else {
+            tuir::ArcSlotOp::ReplaceBorrowed(payload)
+        };
+        function.blocks[self.current_block].instructions.push(Instruction::ArcSlot {
+            address: owner, op, origin: Some(origin),
+        });
+        Some(value)
+    }
+
+    fn outcome_expression_tail(mut expr: &AstExpr) -> &AstExpr {
+        expr = without_parens(expr);
+        while let AstExprData::Comma(items) = &expr.data {
+            let Some(last) = items.last() else { break };
+            expr = without_parens(last);
+        }
+        expr
+    }
+
+    fn temporary_outcome_accessor(expr: &AstExpr) -> Option<(&AstExpr, &str)> {
+        let AstExprData::MsgSend { receiver, selector, args, .. } = &without_parens(expr).data else {
+            return None;
+        };
+        (args.is_empty() && matches!(Self::outcome_expression_tail(receiver).data, AstExprData::TaskObserve { .. }))
+            .then_some((receiver, selector.as_str()))
+    }
+
+    fn build_outcome_access(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        receiver: &AstExpr,
+        selector: &str,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+        cleanups: Option<&mut Vec<(Operand, SourceOrigin)>>,
+    ) -> Option<Operand> {
+        let (index, expected) = match selector {
+            "kind" => (0, None),
+            "value" => (1, Some(0)),
+            "exception" => (2, Some(1)),
+            _ => return None,
+        };
+        let value = self.build_expr(function_id, function, receiver, names, locals)?;
+        let ty = self.module.operand_type(&value)?;
+        let Type::Struct { fields, .. } = &self.module.types[ty] else { return None };
+        let kind_ty = fields[0].ty;
+        let field_ty = fields[index].ty;
+        let slot = self.emit_alloca(function_id, function, ty, expr)?;
+        self.emit_store(function_id, function, slot.clone(), value, expr);
+        if let Some(expected) = expected {
+            let addr = self.emit_field_address(function_id, function, slot.clone(), 0, kind_ty, expr)?;
+            let kind = self.emit_load(function_id, function, addr, kind_ty, expr)?;
+            let expected = self.emit_int_const(function_id, function, kind_ty, expected.to_string(), expr)?;
+            let condition = self.compare(function_id, function, kind, expected, false, expr)?;
+            let valid = function.blocks.len();
+            function.blocks.push(self.new_block("outcome.access", expr.line, expr.col));
+            let invalid = function.blocks.len();
+            function.blocks.push(self.new_block("outcome.invalid", expr.line, expr.col));
+            let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
+            let source = &mut function.blocks[self.current_block];
+            source.terminator = Some(Terminator::Branch {
+                condition, then_block: valid, then_args: Vec::new(), else_block: invalid, else_args: Vec::new(),
+            });
+            source.terminator_origin = Some(origin.clone());
+            self.current_block = invalid;
+            let abort = self.declare_external_call("abort", Vec::new(), 0);
+            self.emit_call(function_id, function, abort, Vec::new(), origin.clone());
+            function.blocks[invalid].terminator = Some(Terminator::Unreachable);
+            function.blocks[invalid].terminator_origin = Some(origin);
+            self.current_block = valid;
+        }
+        let address = self.emit_field_address(function_id, function, slot.clone(), index, field_ty, expr)?;
+        let result = self.emit_load(function_id, function, address, field_ty, expr)?;
+        if matches!(Self::outcome_expression_tail(receiver).data, AstExprData::TaskObserve { .. }) {
+            let object = self.outcome_owner_type(ty)?;
+            let field = self.emit_field_address(function_id, function, slot, 3, object, expr)?;
+            let payload = self.emit_load(function_id, function, field, object, expr)?;
+            if let Some(cleanups) = cleanups {
+                let origin = self.synthetic_origin(expr.line, expr.col);
+                function.blocks[self.current_block].instructions.push(Instruction::ArcLocal {
+                    op: tuir::ArcLocalOp::Acquire,
+                    value: payload.clone(),
+                    origin: Some(origin.clone()),
+                });
+                cleanups.push((payload, origin));
+            } else if selector == "exception" || self.is_object_pointer(field_ty) {
+                self.error(expr.line, expr.col, "bind the temporary NPTaskOutcome to a local before accessing its object payload here");
+                return None;
+            } else {
+                self.settle_arc_value(function, payload, tuir::ArcLocalOp::Release, expr);
+            }
+        }
+        Some(result)
+    }
+
+    fn build_task_wait(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        task: &AstExpr,
+        consume: bool,
+        cancel_exit: Option<&AstStmt>,
+        observe: bool,
+        kind_ty: usize,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+    ) -> Option<(Operand, Operand)> {
+        let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
+        let cancelled = if cancel_exit.is_some() {
+            let accept = self.declare_external_call("__tuzo_task_accept_cancel", vec![], kind_ty);
+            let accepted = self.emit_call(function_id, function, accept, vec![], origin.clone())?;
+            let condition = self.to_bool(function_id, function, accepted, expr)?;
+            let cancelled = function.blocks.len();
+            function.blocks.push(self.new_block("task.wait.cancel", expr.line, expr.col));
+            let evaluate = function.blocks.len();
+            function.blocks.push(self.new_block("task.wait.operand", expr.line, expr.col));
+            let source = &mut function.blocks[self.current_block];
+            source.terminator = Some(Terminator::Branch {
+                condition, then_block: cancelled, then_args: Vec::new(), else_block: evaluate, else_args: Vec::new(),
+            });
+            source.terminator_origin = Some(origin.clone());
+            self.current_block = evaluate;
+            Some(cancelled)
+        } else { None };
+        let task = self.build_expr(function_id, function, task, names, locals)?;
+        let task_ty = self.module.operand_type(&task)?;
+        let raw_ty = self.pointer_type(0);
+        let raw_slot_ty = self.pointer_type(raw_ty);
+        let raw_slot = self.emit_alloca(function_id, function, raw_ty, expr)?;
+        let kind = if let (Some(cancelled), Some(exit)) = (cancelled, cancel_exit) {
+            let name = if consume {
+                "__tuzo_task_observe_direct_interruptible"
+            } else {
+                "__tuzo_task_observe_shared_interruptible"
+            };
+            let (callee, args) = if observe {
+                (self.declare_external_call(name, vec![task_ty, raw_slot_ty], kind_ty),
+                    vec![task, raw_slot.clone()])
+            } else {
+                let consume = self.emit_int_const(function_id, function, kind_ty, i32::from(consume).to_string(), expr)?;
+                (self.declare_external_call("__tuzo_task_await_interruptible", vec![task_ty, kind_ty, raw_slot_ty], kind_ty),
+                    vec![task, consume, raw_slot.clone()])
+            };
+            let kind = self.emit_call(function_id, function, callee, args, origin.clone())?;
+            let sentinel = self.emit_int_const(function_id, function, kind_ty, "-1".into(), expr)?;
+            let condition = self.compare(function_id, function, kind.clone(), sentinel, false, expr)?;
+            let delivered = function.blocks.len();
+            function.blocks.push(self.new_block("task.wait.delivered", expr.line, expr.col));
+            let source = &mut function.blocks[self.current_block];
+            source.terminator = Some(Terminator::Branch {
+                condition, then_block: cancelled, then_args: Vec::new(), else_block: delivered, else_args: Vec::new(),
+            });
+            source.terminator_origin = Some(origin.clone());
+            let (exit, nested_cleanup) = match &exit.data {
+                AstStmtData::Compound(stmts) => match stmts.as_slice() {
+                    [marker, cleanup, task_exit] if marker.line == 0 && matches!(
+                        &marker.data, AstStmtData::Expr(AstExpr {
+                            data: AstExprData::FuncCall { name, .. }, ..
+                        }) if name == "__tuzo_task_cleanup_wait_exit"
+                    ) => (task_exit, Some(cleanup)),
+                    _ => (exit, None),
+                },
+                _ => (exit, None),
+            };
+            self.current_block = cancelled;
+            if !self.build_stmt(function_id, function, cancelled, exit, &mut names.clone(), &mut locals.clone()) {
+                return None;
+            }
+            self.current_block = delivered;
+            if let Some((owner, target, floor)) = self.task_cleanup_target {
+                if !observe && owner == function_id {
+                    let sentinel = self.emit_int_const(function_id, function, kind_ty, "-2".into(), expr)?;
+                    let condition = self.compare(function_id, function, kind.clone(), sentinel, false, expr)?;
+                    let cleanup = function.blocks.len();
+                    function.blocks.push(self.new_block("task.wait.cancel_cleanup", expr.line, expr.col));
+                    let payload = function.blocks.len();
+                    function.blocks.push(self.new_block("task.wait.payload", expr.line, expr.col));
+                    let source = &mut function.blocks[self.current_block];
+                    source.terminator = Some(Terminator::Branch {
+                        condition, then_block: cleanup, then_args: Vec::new(), else_block: payload, else_args: Vec::new(),
+                    });
+                    source.terminator_origin = Some(origin.clone());
+                    self.current_block = cleanup;
+                    if let Some(nested) = nested_cleanup {
+                        if !self.build_stmt(function_id, function, cleanup, nested, &mut names.clone(), &mut locals.clone()) {
+                            return None;
+                        }
+                    }
+                    self.emit_scope_cleanups(function_id, function, floor, None, exit);
+                    self.jump(function, target, exit);
+                    self.current_block = payload;
+                }
+            }
+            kind
+        } else {
+            let callee = self.declare_external_call(
+                "__tuzo_task_observe", vec![task_ty, kind_ty, raw_slot_ty], kind_ty,
+            );
+            let consume = self.emit_int_const(function_id, function, kind_ty, i32::from(consume).to_string(), expr)?;
+            self.emit_call(function_id, function, callee, vec![task, consume, raw_slot.clone()], origin.clone())?
+        };
+        let raw = self.emit_load(function_id, function, raw_slot, raw_ty, expr)?;
+        Some((kind, raw))
+    }
+
+    fn build_task_observe(
+        &mut self,
+        function_id: usize,
+        function: &mut Function,
+        expr: &AstExpr,
+        task: &AstExpr,
+        consume: bool,
+        cancel_exit: Option<&AstStmt>,
+        names: &HashMap<String, tuir::ValueId>,
+        locals: &HashMap<String, (Operand, usize)>,
+    ) -> Option<Operand> {
+        let ty = self.type_id(expr.expr_type.as_deref(), expr.line, expr.col)?;
+        let Type::Struct { fields, .. } = &self.module.types[ty] else { return None };
+        let [kind_ty, value_ty, exception_ty, owner_ty] =
+            [fields[0].ty, fields[1].ty, fields[2].ty, fields[3].ty];
+        let owns_value = self.is_object_pointer(value_ty) || expr.expr_type.as_ref()?.type_args
+            .first().is_some_and(|payload| payload.prim == TypePrim::Id && !payload.is_pointer);
+        let has_value = expr.expr_type.as_ref()?.type_args.first()
+            .is_some_and(|payload| payload.prim != TypePrim::Void || payload.is_pointer);
+        let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
+        let (kind, raw) = self.build_task_wait(
+            function_id, function, expr, task, consume, cancel_exit, true, kind_ty, names, locals,
+        )?;
+        let slot = self.emit_alloca(function_id, function, ty, expr)?;
+        let kind_addr = self.emit_field_address(function_id, function, slot.clone(), 0, kind_ty, expr)?;
+        let value_addr = self.emit_field_address(function_id, function, slot.clone(), 1, value_ty, expr)?;
+        let exception_addr = self.emit_field_address(function_id, function, slot.clone(), 2, exception_ty, expr)?;
+        let owner_addr = self.emit_field_address(function_id, function, slot.clone(), 3, owner_ty, expr)?;
+        self.emit_store(function_id, function, kind_addr, kind.clone(), expr);
+        let zero = self.checked_zero(function_id, function, value_ty, expr)?;
+        self.emit_store(function_id, function, value_addr.clone(), zero, expr);
+        let null = self.emit_null_pointer(function_id, function, exception_ty, expr)?;
+        self.emit_store(function_id, function, exception_addr.clone(), null, expr);
+        let null = self.emit_null_pointer(function_id, function, owner_ty, expr)?;
+        self.emit_store(function_id, function, owner_addr.clone(), null, expr);
+
+        for (tag, address, payload_ty) in [(0, value_addr, value_ty), (1, exception_addr, exception_ty)] {
+            if tag == 0 && !has_value { continue; }
+            let expected = self.emit_int_const(function_id, function, kind_ty, tag.to_string(), expr)?;
+            let condition = self.compare(function_id, function, kind.clone(), expected, false, expr)?;
+            let active = function.blocks.len();
+            function.blocks.push(self.new_block("outcome.payload", expr.line, expr.col));
+            let next = function.blocks.len();
+            function.blocks.push(self.new_block("outcome.next", expr.line, expr.col));
+            let source = &mut function.blocks[self.current_block];
+            source.terminator = Some(Terminator::Branch {
+                condition, then_block: active, then_args: Vec::new(), else_block: next, else_args: Vec::new(),
+            });
+            source.terminator_origin = Some(origin.clone());
+            self.current_block = active;
+            let payload = if matches!(self.module.types[payload_ty], Type::Pointer(_)) {
+                self.convert(function_id, function, raw.clone(), payload_ty, expr)?
+            } else if self.module.types[payload_ty] == Type::Bool {
+                self.to_bool(function_id, function, raw.clone(), expr)?
+            } else {
+                self.emit_ptr_int_cast(function_id, function, raw.clone(), payload_ty, expr)
+            };
+            if tag == 1 || owns_value {
+                let owner = self.convert(function_id, function, raw.clone(), owner_ty, expr)?;
+                self.emit_store(function_id, function, owner_addr.clone(), owner, expr);
+            }
+            self.emit_store(function_id, function, address, payload, expr);
+            function.blocks[active].terminator = Some(Terminator::Jump { target: next, args: Vec::new() });
+            function.blocks[active].terminator_origin = Some(origin.clone());
+            self.current_block = next;
+        }
+        self.emit_load(function_id, function, slot, ty, expr)
+    }
+
     fn build_expr(
         &mut self,
         function_id: usize,
@@ -10605,6 +11366,15 @@ impl Builder<'_> {
             return Some(Operand::I32(0));
         }
         match &expr.data {
+            AstExprData::TaskAwait { task, consume, cancel_exit } => {
+                let kind_ty = self.type_id(Some(&AstType::new(TypePrim::Int)), expr.line, expr.col)?;
+                self.build_task_wait(
+                    function_id, function, expr, task, *consume, Some(cancel_exit), false, kind_ty, names, locals,
+                ).map(|(_, raw)| raw)
+            }
+            AstExprData::TaskObserve { task, consume, cancel_exit } => {
+                self.build_task_observe(function_id, function, expr, task, *consume, cancel_exit.as_deref(), names, locals)
+            }
             AstExprData::Block {
                 params,
                 return_type,
@@ -11269,19 +12039,13 @@ impl Builder<'_> {
                 selector,
                 args,
                 ..
-            } => self.lower_msg_send(
-                function_id,
-                function,
-                expr,
-                receiver,
-                selector,
-                args,
-                *is_class_method,
-                *is_super,
-                names,
-                locals,
-                true,
-            )?,
+            } => {
+                if !*is_class_method && self.is_outcome_receiver(receiver, locals) {
+                    return self.build_outcome_access(function_id, function, expr, receiver, selector, names, locals, None);
+                }
+                self.lower_msg_send(function_id, function, expr, receiver, selector, args,
+                    *is_class_method, *is_super, names, locals, true)?
+            }
             AstExprData::FuncCall {
                 name, callee, args, ..
             } => {
@@ -11345,11 +12109,13 @@ impl Builder<'_> {
                 self.build_deref(function_id, function, address, expr)
             }
             AstExprData::Comma(exprs) => {
-                let mut last = None;
-                for item in exprs {
-                    last = Some(self.build_expr(function_id, function, item, names, locals)?);
+                let (last, prefix) = exprs.split_last()?;
+                for item in prefix {
+                    if !self.build_discarded_expr_in_context(function_id, function, item, names, locals, false) {
+                        return None;
+                    }
                 }
-                last
+                self.build_expr(function_id, function, last, names, locals)
             }
             AstExprData::Ternary { cond, then, else_ } => self.build_ternary(
                 function_id,
@@ -11986,6 +12752,15 @@ impl Builder<'_> {
                 }
                 self.check_constexpr_write(target, names, locals)?;
                 if let AstExprData::VarRef { name, .. } = &target.data {
+                    if let Some((address @ Operand::Value(id), ty)) = locals.get(name) {
+                        if let Some(owner) = self.outcome_owners.get(id).cloned() {
+                            let result = self.build_outcome_store(
+                                function_id, function, value, names, locals, *ty, owner, true,
+                            )?;
+                            self.emit_store(function_id, function, address.clone(), result.clone(), expr);
+                            return Some(result);
+                        }
+                    }
                     if let Some((address, ty)) = locals.get(name).filter(|(address, _)| {
                         self.scope_cleanups.iter().any(|local| {
                             local.function == function_id
@@ -17420,6 +18195,7 @@ impl Builder<'_> {
             static_local_seq: self.static_local_seq,
         };
         let local_enum_scopes = std::mem::take(&mut self.local_enum_scopes);
+        let scope_cleanups = std::mem::take(&mut self.scope_cleanups);
         let errors_before = self.errors.len();
         self.header_static_stack.push(HeaderStaticContext {
             name: name.to_string(),
@@ -17431,6 +18207,7 @@ impl Builder<'_> {
             self.build_function(decl);
         }
         self.header_static_stack.pop();
+        self.scope_cleanups = scope_cleanups;
         self.local_enum_scopes = local_enum_scopes;
         self.current_block = saved.current_block;
         self.current_function_variadic = saved.current_function_variadic;
@@ -18453,6 +19230,10 @@ impl Builder<'_> {
     ) -> Option<Operand> {
         let value = self.promote_bitfield_operand(function_id, function, value, expr)?;
         let ty = self.module.operand_type(&value)?;
+        if self.outcome_owner_type(ty).is_some() {
+            self.error(expr.line, expr.col, "NPTaskOutcome cannot be passed as a variadic argument");
+            return None;
+        }
         if self.is_struct_value(ty) || matches!(self.module.types[ty], Type::Complex(_)) {
             // clang/lib/Sema/SemaExpr.cpp, DefaultArgumentPromotion: only
             // scalar float widens; float _Complex is unchanged.
@@ -19376,7 +20157,7 @@ impl Builder<'_> {
                 current = ty
                     .name
                     .as_deref()
-                    .filter(|name| seen.insert(*name))
+                    .filter(|name| self.local_typedef(ty).is_none() && seen.insert(*name))
                     .and_then(|name| self.typedefs.get(name));
             }
             Some(ty)
@@ -20547,7 +21328,7 @@ impl Builder<'_> {
     }
 
     fn layout_type_id(&mut self, ty: &AstType, line: usize, col: usize) -> Option<usize> {
-        if let Some(id) = self.local_array_typedef(ty) {
+        if let Some((id, _)) = self.local_typedef(ty) {
             return Some(id);
         }
         let mut resolved = ty;
@@ -20588,6 +21369,9 @@ impl Builder<'_> {
 
     fn storage_type_id(&mut self, ty: &AstType, line: usize, col: usize) -> Option<usize> {
         if !(ty.is_atomic || ty.is_atomic_type) {
+            if self.local_typedef(ty).is_some() {
+                return self.type_id(Some(ty), line, col);
+            }
             let mut current = ty.clone();
             let mut seen = HashSet::new();
             while current.prim == TypePrim::Named && !current.is_pointer && !current.is_struct {
@@ -20710,6 +21494,61 @@ impl Builder<'_> {
         {
             return Some(self.intern_type(Type::Nullptr));
         }
+        if !ty.is_pointer
+            && !ty.is_array
+            && ty.tag == TagKind::None
+            && ty.name.as_deref() == Some("NPTaskOutcome")
+        {
+            let [payload] = ty.type_args.as_slice() else {
+                self.error(line, col, "NPTaskOutcome requires one payload type");
+                return None;
+            };
+            if self.emit_c {
+                self.error(line, col, "NPTaskOutcome requires the TUIR LLVM backend");
+                return None;
+            }
+            let payload_id = self.type_id(Some(payload), line, col)?;
+            let supported = match &self.module.types[payload_id] {
+                Type::Void | Type::Pointer(_) => true,
+                value if value.is_integer() || *value == Type::Bool => {
+                    tuir::type_size_align(&self.module, payload_id, tuir::DataModel::host())
+                        .is_some_and(|(size, _)| size <= std::mem::size_of::<usize>() as u64)
+                }
+                _ => false,
+            };
+            if !supported {
+                self.error(line, col, "Outcome payload must be void, a word-sized integer, or a pointer");
+                return None;
+            }
+            let kind = self.intern_type(Type::CInt);
+            let value = if self.module.types[payload_id] == Type::Void {
+                self.i8_type()?
+            } else {
+                payload_id
+            };
+            // Outcome carries an opaque runtime object even without a source class model.
+            let exception = if self.objects.is_none() {
+                let root = self.intern_type(Type::Opaque("class NPObject".into()));
+                self.pointer_type(root)
+            } else {
+                self.type_id(Some(&AstType::new(TypePrim::Id)), line, col)?
+            };
+            return Some(self.intern_type(Type::Struct {
+                name: format!("__tuzo_outcome_{payload_id}"),
+                is_union: false,
+                packed: false,
+                align: None,
+                fields: [("kind", kind), ("value", value), ("exception", exception), ("owner", exception)]
+                    .into_iter()
+                    .map(|(name, ty)| StructField {
+                        name: name.into(),
+                        ty,
+                        bit_width: None,
+                        align: None,
+                    })
+                    .collect(),
+            }));
+        }
         if ty.is_pointer
             && ty.name.as_deref() == Some("NPTask")
             && ty
@@ -20720,7 +21559,7 @@ impl Builder<'_> {
             let task = self.struct_type_id("NPTask", line, col, true)?;
             return Some(self.intern_type(Type::Pointer(task)));
         }
-        if let Some(id) = self.local_array_typedef(ty) {
+        if let Some((id, _)) = self.local_typedef(ty) {
             return Some(id);
         }
         if let Some(resolved) = self.object_type_override(ty, line, col) {
@@ -20908,6 +21747,10 @@ impl Builder<'_> {
                 self.error(line, col, cst::i18n::tuir_pointer_pointee_type());
                 return None;
             };
+            if self.local_typedef(pointee).is_some() && !pointee.is_atomic {
+                let pointee = self.type_id_in(Some(pointee), line, col, true)?;
+                return Some(self.pointer_type(pointee));
+            }
             let mut resolved_pointee = pointee;
             let mut seen = HashSet::new();
             while resolved_pointee.prim == TypePrim::Named
@@ -21667,7 +22510,7 @@ fn expr_has_sizeof_bound(expr: &AstExpr) -> bool {
         | AstExprData::Unary { operand: inner, .. }
         | AstExprData::Cast { expr: inner, .. }
         | AstExprData::DesignatedInit { expr: inner, .. }
-        | AstExprData::Await { inner }
+        | AstExprData::Await { inner, .. }
         | AstExprData::Boxed(inner)
         | AstExprData::Paren(inner) => expr_has_sizeof_bound(inner),
         AstExprData::Binary { left, right, .. }
@@ -21887,7 +22730,7 @@ fn expr_collect_written(expr: &AstExpr, written: &mut HashSet<String>) {
             }
         }
         AstExprData::Cast { expr, .. }
-        | AstExprData::Await { inner: expr }
+        | AstExprData::Await { inner: expr, .. }
         | AstExprData::Boxed(expr)
         | AstExprData::Paren(expr) => expr_collect_written(expr, written),
         AstExprData::Subscript { object, key } => {
@@ -22843,6 +23686,8 @@ mod tests {
             checked_eh: false,
             uses_checked_eh_runtime: false,
             scope_cleanups: Vec::new(),
+            outcome_owners: HashMap::new(),
+            task_cleanup_target: None,
             header_struct_tags: HashSet::new(),
             enum_constants: HashMap::new(),
             local_enum_scopes: Vec::new(),

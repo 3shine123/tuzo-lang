@@ -5,7 +5,7 @@
     int value;
 }
 - (int)advanceBy:(int)amount;
-- (final int)readValue;
+- final (int)readValue;
 @end
 
 @implementation Counter

@@ -2155,6 +2155,31 @@ impl Builder<'_> {
         locals: &HashMap<String, (tuir::Operand, usize)>,
         want_value: bool,
     ) -> Option<Option<tuir::Operand>> {
+        if !is_class_method
+            && !is_super
+            && selector == "cancel"
+            && args.is_empty()
+            && receiver.expr_type.as_ref().is_some_and(|ty| {
+                ty.is_pointer && !ty.is_array && ty.name.as_deref() == Some("NPTask")
+            })
+        {
+            if self.emit_c || self.freestanding || !cfg!(any(target_os = "macos", target_os = "linux")) {
+                self.error(expr.line, expr.col, "task cancellation requires hosted TUIR LLVM with stackful async");
+                return None;
+            }
+            if want_value {
+                self.error(expr.line, expr.col, "void message send cannot be used as a TUIR value");
+                return None;
+            }
+            let task = self.build_expr(function_id, function, receiver, names, locals)?;
+            let task_ty = self.module.operand_type(&task)?;
+            let callee = self.declare_external_call("tuzo_task_request_cancel", vec![task_ty], 0);
+            let param = *self.module.functions[callee].signature.params.first()?;
+            let task = self.convert(function_id, function, task, param, expr)?;
+            let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
+            self.emit_call(function_id, function, callee, vec![task], origin);
+            return Some(None);
+        }
         if self.objects.is_none() {
             self.error(
                 expr.line,
@@ -3031,7 +3056,7 @@ impl Builder<'_> {
         let call_entry = self.current_block;
         let mut cleanups = Vec::new();
         let mut failures = Vec::new();
-        let receive = if matches!(
+        let receive = if Self::temporary_outcome_accessor(receiver).is_some() || matches!(
             receiver.kind,
             AstExprKind::BorrowedCallArgument | AstExprKind::CheckedCallArgument
         ) {

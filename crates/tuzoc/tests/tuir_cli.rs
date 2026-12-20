@@ -1747,10 +1747,10 @@ fn bare_object_reference_and_explicit_slot_run_with_llvm() {
 @namespace UI
     @class Window;
     @interface Window : NPObject { @public int x; }
-    - (int)read;
+    - (int)read const;
     @end
     @implementation Window
-    - (int)read { return x; }
+    - (int)read const { return x; }
     @end
 @endns
 @using UI::Window;
@@ -6921,7 +6921,7 @@ fn object_final_method_preserves_slot_and_nil_semantics() {
     let dir = temp_dir();
     let input = dir.join("final.tuzo");
     let interface =
-        "@interface FinalCounter : NPObject { int value; }\n- (final int)step:(int)x;\n@end";
+        "@interface FinalCounter : NPObject { int value; }\n- final (int)step:(int)x;\n@end";
     let source = format!(
         r#"
 #import <Foundation/Foundation.htu>
@@ -7083,7 +7083,7 @@ int main(void){main}
         &input,
         r#"
 @interface Base
-+ (final int)value;
++ final (int)value;
 @end
 @interface Child : Base
 - (int)value;
@@ -7107,9 +7107,9 @@ int main(void){main}
         );
     }
     for (source, diagnostic) in [
-        ("@interface Base\n+ (final int)value;\n@end\n@interface Child : Base\n+ (int)value;\n@end", "cannot override final method `+[Base value]`"),
+        ("@interface Base\n+ final (int)value;\n@end\n@interface Child : Base\n+ (int)value;\n@end", "cannot override final method `+[Base value]`"),
         ("final int value(void);", "'final' can only modify a method return type"),
-        ("@interface Base\n- (int)value final;\n@end", "write 'final' inside the method return-type parentheses"),
+        ("@interface Base\n- (int)value final;\n@end", "write 'final' before the method return-type parentheses"),
     ] {
         fs::write(&input, source).unwrap();
         for mode in ["-rewrite-tuzo", "-emit-tuir"] {
@@ -7118,6 +7118,125 @@ int main(void){main}
             assert!(!result.status.success());
             assert!(String::from_utf8_lossy(&result.stderr).contains(diagnostic), "{}", String::from_utf8_lossy(&result.stderr));
         }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn object_receiver_const_checks() {
+    let dir = temp_dir();
+    let input = dir.join("receiver.tuzo");
+    let declarations = r#"
+struct Point { int x; };
+@interface Base {
+    @public
+    int scalar;
+    struct Point point;
+    int array[2];
+    int *pointer;
+}
+- (int)read const;
+- (void)mutate;
+- (id)objectAtIndex:(int)index const;
+- (void)setObject:(id)value atIndex:(int)index;
+@property int score;
+@end
+@interface Child : Base
+- (int)read const;
+@end
+@interface Other
+- (int)read;
+@end
+"#;
+    let combined = r#"
+@interface Failure
+@end
+@interface Loader
+- final async (int)load:(int)x with:(int)y const throws(Failure);
+- async (int)read:(int)x const throws;
+@end
+@implementation Loader
+- async (int)load:(int)x with:(int)y const throws(Failure) { return x + y; }
+- async (int)read:(int)x const throws { return x; }
+@end
+"#;
+    let valid = r#"
+@implementation Base
+- (int)read const { *pointer = 2; pointer[0]++; return scalar + point.x + array[0]; }
+- (void)mutate { scalar++; }
+- (id)objectAtIndex:(int)index const { return (id)0; }
+- (void)setObject:(id)value atIndex:(int)index {}
+@end
+@implementation Child
+- (int)read const { return [super read] + ([self objectAtIndex:0] != (id)0); }
+@end
+int use(Base * const fixed, Base mutable, const Base view, Other other) {
+    [*fixed mutate];
+    mutable.score = 2;
+    mutable[0] = (id)0;
+    return [view read] + [*fixed read] + [other read];
+}
+"#;
+    let compile = |mode: &str, source: &str, flags: &[&str]| {
+        fs::write(&input, source).unwrap();
+        compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .args((mode == "-emit-tuir").then_some("-S"))
+            .arg(mode)
+            .args(flags)
+            .arg(&input)
+            .arg("-o")
+            .arg(dir.join("receiver-output"))
+            .output()
+            .unwrap()
+    };
+    for mode in ["-rewrite-tuzo", "-emit-tuir"] {
+        for source in [&format!("{declarations}{valid}")[..], combined] {
+            let result = compile(mode, source, &[]);
+            assert!(
+                result.status.success(),
+                "{mode}: {source}\n{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+        }
+        for (source, diagnostic) in [
+            ("void f(const Base x) { [x mutate]; }", "method 'mutate' on a const-qualified receiver"),
+            ("int f(const Other x) { return [x read]; }", "method 'read' on a const-qualified receiver"),
+            ("void f(const Base x) { x.score = 2; }", "method 'setScore:' on a const-qualified receiver"),
+            ("void f(const Base x) { (x)[0] = (id)0; }", "method 'setObject:atIndex:' on a const-qualified receiver"),
+            ("void f(const Base x) { x->point.x++; }", "cannot modify a const-qualified member"),
+            ("void f(const Base x) { ++x->array[0]; }", "cannot modify a const-qualified element"),
+            ("@implementation Base
+- (int)read const { scalar = 1; return scalar; }
+@end", "cannot modify a const-qualified member"),
+            ("@implementation Base
+- (int)read const { [self mutate]; return 0; }
+@end", "method 'mutate' on a const-qualified receiver"),
+            ("@implementation Child
+- (int)read const { [super mutate]; return 0; }
+@end", "method 'mutate' on a const-qualified receiver"),
+            ("@implementation Base
+- (int)read { return 0; }
+@end", "conflicting receiver 'const'"),
+            ("@interface Bad : Base
+- (int)read;
+@end", "overriding a receiver 'const' method"),
+            ("@interface Bad
++ (int)read const;
+@end", "receiver 'const' requires an instance method"),
+            ("@interface Bad
+- (int)read throws();
+@end", "empty 'throws()' is invalid"),
+            ("int f(void) throws();", "empty 'throws()' is invalid"),
+            ("int f(void) const;", "expected ';' after function decl"),
+            ("int f(void) const { return 0; }", "expected ';' after function decl"),
+        ] {
+            let result = compile(mode, &format!("{declarations}{source}\n"), &[]);
+            let stderr = String::from_utf8_lossy(&result.stderr);
+            assert!(!result.status.success() && stderr.contains(diagnostic), "{mode}: {source}\n{stderr}");
+        }
+        let result = compile(mode, &format!("{declarations}Base drop(const Base x) {{ return x; }}"), &["-Werror"]);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(!result.status.success() && stderr.contains("discards qualifiers"), "{mode}: {stderr}");
     }
     fs::remove_dir_all(dir).unwrap();
 }
@@ -7726,23 +7845,23 @@ fn async_methods_dispatch_and_cache_on_c_and_llvm() {
     fs::write(&input, r#"
 #import <Foundation/Foundation.htu>
 @interface Base : NPObject
-- (async int)value;
-- (async int)nested;
-+ (async int)classValue;
-+ (async int)classNested;
+- async (int)value;
+- async (int)nested;
++ async (int)classValue;
++ async (int)classNested;
 @end
 @implementation Base
-- (async int)value { return 1; }
-- (async int)nested { return await [self value]; }
-+ (async int)classValue { return 2; }
-+ (async int)classNested {
+- async (int)value { return 1; }
+- async (int)nested { return await [self value]; }
++ async (int)classValue { return 2; }
++ async (int)classNested {
     return await [self classValue] + [NPTask blockOn:async ^int { return await [self classValue]; }];
 }
 @end
 @interface Child : Base
 @end
 @implementation Child
-- (async int)value { return 40; }
+- async (int)value { return 40; }
 @end
 int main(void) {
     int result = [NPTask blockOn:async ^int (void) {
@@ -7994,6 +8113,7 @@ static ReturnProbe make(int tag) {
     [owner setTag:tag];
     return (owner);
 }
+ReturnProbe exported_factory(void) { return [[ReturnProbe alloc] init]; }
 __attribute__((np_returns_retained)) ReturnProbe forward(int tag) {
     if (tag == 0) return (ReturnProbe)0;
     return (make(tag));
@@ -8107,6 +8227,7 @@ int main(void) { return exercise() || trace != 132 ? 1 : 42; }
     let parsed = tuir::parse_text(&text).unwrap();
     for (name, expected) in [
         ("make", tuir::ResultOwnership::Retained),
+        ("exported_factory", tuir::ResultOwnership::Unspecified),
         ("forward", tuir::ResultOwnership::Retained),
         ("borrow", tuir::ResultOwnership::NotRetained),
     ] {
@@ -8118,6 +8239,17 @@ int main(void) { return exercise() || trace != 132 ? 1 : 42; }
             .unwrap();
         assert_eq!(function.signature.result_ownership, expected, "{name}");
     }
+    let exported_factory = parsed
+        .module
+        .functions
+        .iter()
+        .find(|function| function.name == "exported_factory")
+        .unwrap();
+    assert_eq!(
+        exported_factory.signature.result_ownership,
+        tuir::ResultOwnership::Unspecified,
+        "non-static function return ownership stays unspecified, and inferred ownership does not extend to function addresses"
+    );
     for (from, to, diagnostic) in [
         (
             "static ReturnProbe make(int tag) {",
@@ -14640,6 +14772,167 @@ int main(void) { return sample(3); }
 }
 
 #[test]
+fn c23_typeof_vla_object_matches_clang() {
+    let dir = temp_dir();
+    let input = dir.join("captured_shape.tuzo");
+    let reference = dir.join("captured_shape.c");
+    let source = r#"
+static int check(int rows, int cols) {
+    int original[rows++][cols++];
+    typeof((original)) other;
+    typeof_unqual(other) third;
+    if (rows != 3 || cols != 4 || sizeof other != 6 * sizeof(int)
+        || sizeof third[0] != 3 * sizeof(int))
+        return 1;
+    original[1][2] = 11;
+    other[1][2] = 22;
+    third[1][2] = 33;
+    int row_index = 0, pointer_effects = 0, fixed_effects = 0;
+    int fixed[2][3];
+    typeof(original[row_index++]) selected;
+    typeof(fixed[fixed_effects++]) fixed_row;
+    typeof(&original[0]) p = &original[0];
+    typeof_unqual((++pointer_effects, p)) copy = p;
+    selected[2] = 44;
+    return original[1][2] != 11 || other[1][2] != 22 || third[1][2] != 33
+        || row_index != 1 || sizeof selected != 3 * sizeof(int) || selected[2] != 44
+        || fixed_effects != 0 || sizeof fixed_row != sizeof selected
+        || pointer_effects != 1 || copy[1][2] != 11;
+}
+static int type_names(int n) {
+    typeof(int[n++][2]) first, second;
+    if (n != 4 || sizeof first != 6 * sizeof(int) || sizeof first != sizeof second)
+        return 1;
+    typedef int Row[n++];
+    typeof_unqual(Row) saved;
+    int actual[2][5];
+    typeof(int (*)[n++]) pointer = actual, other = actual;
+    typeof(Row *) alias_pointer = &saved;
+    (*alias_pointer)[3] = 55;
+    return n != 6 || sizeof saved != 4 * sizeof(int) || saved[3] != 55
+        || sizeof *pointer != 5 * sizeof(int) || sizeof *other != sizeof *pointer;
+}
+static int derived(int n) {
+    int a[2][n];
+    int index = 0;
+    typeof(a[index++]) *p = a;
+    p[1][2] = 7;
+    int order = 0;
+    typeof(a[order++]) b[++order];
+    b[0][2] = 8;
+    typeof(int[n++]) c, *q = &c;
+    typeof(c) d[2];
+    int outer_first = 2;
+    typeof(int[outer_first++]) e[outer_first++];
+    (*q)[2] = 9;
+    d[1][2] = 10;
+    return index != 1 || order != 2 || n != 4 || sizeof b != 3 * sizeof(int)
+        || sizeof d != 6 * sizeof(int) || a[1][2] != 7 || b[0][2] != 8
+        || c[2] != 9 || d[1][2] != 10 || outer_first != 4
+        || sizeof e != 6 * sizeof(int) || sizeof e[0] != 3 * sizeof(int);
+}
+static int qualified(int n) {
+    int a[2][n];
+    int i = 0;
+    typeof(a[i++]) *volatile p = a;
+    p[1][n - 1] = 7;
+    return i != 1 || sizeof *p != n * sizeof(int) || a[1][n - 1] != 7;
+}
+static int pointer_arrays(int n) {
+    int a[2][n];
+    int effects = 0;
+    typeof(a[effects++]) *rows[2] = {&a[0], &a[1]};
+    typeof((++effects, rows[0])) copies[2] = {rows[1], rows[0]};
+    (*copies[0])[n - 1] = 9;
+    return effects != 2 || sizeof *copies[1] != n * sizeof(int)
+        || sizeof rows != 2 * sizeof rows[0] || a[1][n - 1] != 9;
+}
+static int runtime_pointer_arrays(int n) {
+    int a[2][n];
+    int ticks = 1;
+    typeof(a[ticks++]) *rows[ticks++];
+    rows[0] = &a[1];
+    (*rows[0])[n - 1] = 23;
+    int dims = 2;
+    typeof(int (*)[dims++]) grid[dims++][2];
+    int b[3];
+    grid[1][1] = &b;
+    (*grid[1][1])[2] = 19;
+    return ticks != 3 || sizeof rows != sizeof rows[0]
+        || sizeof *rows[0] != n * sizeof(int) || a[1][n - 1] != 23
+        || dims != 4 || sizeof grid != 4 * sizeof grid[0][0]
+        || sizeof *grid[1][1] != sizeof b || b[2] != 19;
+}
+int main(void) { return check(2, 3) || type_names(3) || derived(3) || qualified(5)
+    || pointer_arrays(4) || runtime_pointer_arrays(4); }
+"#;
+    fs::write(&input, source).unwrap();
+    fs::write(&reference, source).unwrap();
+    let clang = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
+    let tuzoc = env!("CARGO_BIN_EXE_tuzoc");
+    let run = |command: &mut Command| {
+        let output = command.output().unwrap();
+        assert!(
+            output.status.success(),
+            "{command:?}: {} {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    for opt in ["-O0", "-O2"] {
+        let oracle = dir.join("oracle");
+        let program = dir.join("program");
+        run(Command::new(&clang)
+            .args(["-std=c23", "-pedantic-errors", opt])
+            .arg(&reference)
+            .arg("-o")
+            .arg(&oracle));
+        run(&mut Command::new(oracle));
+        run(compiler_command(tuzoc)
+            .args(["-std=c23", "-tuir-backend", "llvm", opt])
+            .arg(&input)
+            .arg("-o")
+            .arg(&program));
+        run(&mut Command::new(program));
+        let llvm = dir.join("captured_shape.ll");
+        run(compiler_command(tuzoc)
+            .args(["-std=c23", "-tuir-backend", "llvm", opt, "-S", "-emit-llvm"])
+            .arg(&input)
+            .arg("-o")
+            .arg(&llvm));
+        let ir = fs::read_to_string(llvm).unwrap();
+        assert!(ir.contains("load volatile ptr"), "{opt}: missing volatile pointer load");
+        assert!(ir.contains("store volatile ptr"), "{opt}: missing volatile pointer store");
+    }
+    for (source, diagnostic) in [
+        ("int f(int n) { int a[n]; typeof(a) *volatile *p; return 0; }\n",
+         "derived or qualified `typeof` VLA"),
+        ("int f(int n) { int a[n]; typeof(a) *p = &a; typeof(p) b[n] = {p}; return 0; }\n",
+         "variable-length arrays only support an empty initializer in C23"),
+    ] {
+        fs::write(&input, source).unwrap();
+        let output = compiler_command(tuzoc)
+            .args(["-std=c23", "-S", "-emit-tuir"])
+            .arg(&input)
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{source}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(diagnostic), "{source}: {stderr}");
+    }
+    fs::write(&input, "int f(int n) { typedef int Row[n]; Row *p = 0; goto skip; typeof(p) q = p; skip: return 0; }\n").unwrap();
+    let output = compiler_command(tuzoc)
+        .args(["-std=c23", "-S", "-emit-tuir"])
+        .arg(&input)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("enters a variable-length array pointer's scope"), "{stderr}");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn c3b_multidimensional_vla_typedef_matches_clang() {
     let dir = temp_dir();
     let input = dir.join("matrix.tuzo");
@@ -19302,16 +19595,16 @@ fn llvm_awaited_receiver_uses_its_own_method_return_type() {
         r#"
 #import <Foundation/Foundation.htu>
 @interface Api : NPObject
-- (async Api)box;
-- (async int)load throws;
+- async (Api)box;
+- async (int)load throws;
 - (int)value;
-+ (async void)go;
++ async (void)go;
 @end
 @implementation Api
-- (async Api)box { return self; }
-- (async int)load throws { return 30; }
+- async (Api)box { return self; }
+- async (int)load throws { return 30; }
 - (int)value { return 7; }
-+ (async void)go {
++ async (void)go {
     Api api = [[Api alloc] init];
     NPPrintf(@"%d %d\n", await [api load], [(await [api box]) value]);
 }
@@ -20647,7 +20940,45 @@ fn c23_local_typeof_pointer_and_array_declarators_match_clang() {
         r#"
 #include <stdio.h>
 static int saved = 11;
+typedef unsigned char Word;
+typedef unsigned char Width;
+static int parameter_scope(long Width) {
+    typeof_unqual(Width) value = Width;
+    return sizeof value != sizeof(long) || value != 65536;
+}
 int main(void) {
+    {
+        long Width = 65536, result = sizeof(Width);
+        typeof(Width) value = Width;
+        if (result != sizeof(long) || value != 65536) return 5;
+    }
+    for (long Width = 65536; Width; Width = 0) {
+        typeof_unqual(Width) value = Width;
+        if (value != 65536) return 6;
+    }
+    typeof_unqual(Width) restored = 200;
+    if (sizeof restored != sizeof(unsigned char) || restored != 200 || parameter_scope(65536)) return 7;
+    typedef long Word;
+    typedef const Word Stable;
+    Word ordinary = 65536;
+    Word *address = &ordinary;
+    {
+        typedef unsigned short Word;
+        typeof_unqual(Stable) value = 65536;
+        value += 1;
+        if (sizeof(Word) != sizeof(unsigned short) || value != 65537) return 1;
+    }
+    {
+        typedef int Row[3];
+        {
+            typedef short Row;
+            Row item = 5;
+            if (sizeof(Row) != sizeof(short) || item != 5) return 2;
+        }
+        Row items = {1, 2, 3};
+        if (items[2] != 3 || sizeof(Row) != 3 * sizeof(int)) return 3;
+    }
+    if (sizeof(Word) != sizeof(long) || *address != 65536) return 4;
     int n = 3;
     typeof(n++) *p = &n;
     typeof(n++) **pp = &p;

@@ -670,8 +670,18 @@
     "tuzo-soft-keywords": {
       "patterns": [
         {
+          "match": "^\\s*(?:(?:static|extern|inline)\\s+)*(async)\\b(?=\\s+[A-Za-z_])(?!\\s+throws\\s*(?:[;{]|$))",
+          "captures": {
+            "1": { "name": "keyword.control.async" }
+          }
+        },
+        {
           "name": "keyword.control.async",
-          "match": "\\b(?:async|await|throws|when)\\b"
+          "match": "\\basync\\b(?=\\s*\\^)"
+        },
+        {
+          "name": "keyword.control.async",
+          "match": "\\b(?:await|throws|when)\\b"
         }
       ]
     },
@@ -1110,7 +1120,11 @@
       "patterns": [
         {
           "name": "meta.function.objc",
-          "begin": "^\\s*[-+]\\s*(?=\\()",
+          "begin": "^\\s*[-+]\\s*(?:(final)\\b\\s*)?(?:(async)\\b\\s*)?(?=\\()",
+          "beginCaptures": {
+            "1": { "name": "storage.modifier.tuzo" },
+            "2": { "name": "keyword.control.async" }
+          },
           "end": "(?=\\{|#)|;",
           "patterns": [
             {
@@ -1131,13 +1145,6 @@
                 }
               },
               "patterns": [
-                {
-                  "name": "storage.modifier.tuzo",
-                  "match": "\\bfinal\\b(?=\\s+[A-Za-z_])"
-                },
-                {
-                  "include": "#tuzo-soft-keywords"
-                },
                 {
                   "include": "#objc-protocol-qualifiers"
                 },

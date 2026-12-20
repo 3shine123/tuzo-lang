@@ -79,8 +79,8 @@ typedef int (*BinOp)(int, int);
 - (int)n;
 - (int)tag;
 - (void)exerciceAll;
-- (async int) tickAsync:(int)v;
-+ (async void) driveAsync;
+- async (int) tickAsync:(int)v;
++ async (void) driveAsync;
 @end
 
 @implementation Cell
@@ -118,12 +118,12 @@ typedef int (*BinOp)(int, int);
     struct Pair p = { 3, 4 };
     _n += p.a + p.b;
 }
-- (async int)tickAsync:(int)v {
+- async (int)tickAsync:(int)v {
     int step = await [self stepAsync];
     return v + step;
 }
-- (async int)stepAsync { return 100; }
-+ (async void)driveAsync {
+- async (int)stepAsync { return 100; }
++ async (void)driveAsync {
     Cell c = [[Cell alloc] initWithN:1];
     int r = await [c tickAsync:5];
     kputdec(r);

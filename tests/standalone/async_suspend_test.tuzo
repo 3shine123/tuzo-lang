@@ -10,17 +10,17 @@
 size_t tuzo_task_live_count(void);
 
 @interface Chain : NPObject
-- (async int)leaf:(int)n;
-- (async int)middle:(int)n;
-- (async int)outer:(int)n;
+- async (int)leaf:(int)n;
+- async (int)middle:(int)n;
+- async (int)outer:(int)n;
 @end
 
 @implementation Chain
-- (async int)leaf:(int)n {
+- async (int)leaf:(int)n {
     return n + 1;
 }
 
-- (async int)middle:(int)n {
+- async (int)middle:(int)n {
     int keep = n * 100;
     int got = await [self leaf:n];
     if (keep != n * 100) return -1;
@@ -28,7 +28,7 @@ size_t tuzo_task_live_count(void);
     return keep + got;
 }
 
-- (async int)outer:(int)n {
+- async (int)outer:(int)n {
     int base = n + 1000;
     int mid = await [self middle:n];
     if (base != n + 1000) return -1;

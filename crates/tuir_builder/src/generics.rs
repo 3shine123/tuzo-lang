@@ -672,8 +672,18 @@ impl Specializer<'_> {
             }
             AstExprData::Unary { operand, .. }
             | AstExprData::Paren(operand)
-            | AstExprData::Await { inner: operand }
+            | AstExprData::Await { inner: operand, .. }
             | AstExprData::Boxed(operand) => self.expr(operand),
+            AstExprData::TaskAwait { task, cancel_exit, .. } => {
+                self.expr(task);
+                self.stmt(cancel_exit);
+            }
+            AstExprData::TaskObserve { task, cancel_exit, .. } => {
+                self.expr(task);
+                if let Some(exit) = cancel_exit {
+                    self.stmt(exit);
+                }
+            },
             AstExprData::IvarRef { cls, obj, .. } | AstExprData::PropRef { cls, obj, .. } => {
                 self.expr(obj);
                 if let Some(class) = obj

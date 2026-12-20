@@ -56,6 +56,17 @@ fn multiplication_statement_is_not_a_declaration_when_table_is_authoritative() {
     );
 }
 
+#[test]
+fn nearest_ordinary_name_controls_statement_classification() {
+    let src = "int main(void) { int T = 2, y = 3; T * y; return 0; }";
+    for complete in [false, true] {
+        assert_eq!(
+            statements(src, &type_names(&["T"]), complete),
+            ["Decl(T)", "Expr", "Return"],
+        );
+    }
+}
+
 /// `FILE *fp = ...` IS a declaration — but only because `FILE` is a known type
 /// name, which is exactly how C decides it.
 #[test]

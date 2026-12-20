@@ -13,11 +13,11 @@
 #import <stdio.h>
 
 @interface Api : NPObject
-- (async int)compute;
+- async (int)compute;
 @end
 
 @implementation Api
-- (async int)compute { return 42; }
+- async (int)compute { return 42; }
 @end
 
 int main(void) {

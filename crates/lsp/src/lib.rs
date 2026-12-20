@@ -2723,11 +2723,8 @@ fn async_method_modifier(line: &str, start: usize) -> bool {
     let Some(before) = line[..start].trim_start().strip_prefix(['-', '+']) else {
         return false;
     };
-    let Some(before) = before.trim_start().strip_prefix('(') else {
-        return false;
-    };
     matches!(before.trim(), "" | "final")
-        && index::soft_keyword_token("async", &line[start + "async".len()..]).is_some()
+        && line[start + "async".len()..].trim_start().starts_with('(')
 }
 
 pub(crate) fn method_modifier(line: &str, start: usize, word: &str) -> bool {
@@ -2736,15 +2733,16 @@ pub(crate) fn method_modifier(line: &str, start: usize, word: &str) -> bool {
     }
     let before = line[..start].trim_start();
     let after = line[start + word.len()..].trim_start();
-    let Some(return_type) = before
-        .strip_prefix(['-', '+'])
-        .and_then(|rest| rest.trim_start().strip_prefix('('))
-    else {
+    let Some(method) = before.strip_prefix(['-', '+']) else {
         return false;
     };
     if word == "final" {
-        return matches!(return_type.trim(), "" | "async")
-            && after.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_');
+        return method.trim().is_empty()
+            && (after.starts_with('(')
+                || after.strip_prefix("async").is_some_and(|rest| rest.trim_start().starts_with('(')));
+    }
+    if !method.trim_start().starts_with('(') {
+        return false;
     }
     before
         .trim_end()
@@ -6113,7 +6111,7 @@ People :: Person outside;
         let src = "\
 @interface Foo
 - (void)bar:(int)x other:(id)y;
-- (async int)load:(int)uid throws(int);
+- async (int)load:(int)uid throws(int);
 @end
 @implementation Foo
 - (void)bar:(int)x other:(id)y {
@@ -6352,14 +6350,14 @@ People :: Person outside;
 
     #[test]
     fn recently_added_syntax_hover_is_contextual() {
-        let source = "#embed \"asset.bin\" limit(4) prefix(suffix) __suffix__(1) if_empty(0)\n- (async int)load;\nint async = 0;\n";
+        let source = "#embed \"asset.bin\" limit(4) prefix(suffix) __suffix__(1) if_empty(0)\n- async (int)load;\nint async = 0;\n";
         for (needle, fragment) in [
             ("#embed", "binary resource"),
             ("limit", "maximum"),
             ("prefix", "before"),
             ("__suffix__", "after"),
             ("if_empty", "zero bytes"),
-            ("async int", "await"),
+            ("async (int)", "await"),
         ] {
             assert!(
                 recent_syntax_hover(source, position(source, needle, 1), true)
@@ -6616,9 +6614,9 @@ People :: Person outside;
 
     #[test]
     fn llvm_syntax_hover_and_backend_diagnostics() {
-        let source = "#import <Foundation/Foundation.htu>\n@interface Probe : NPObject\n- (final int)value;\n@end\n@implementation Probe\n- (int)value { return 1; }\n- (int)helper direct { return 2; }\n@end\n__attribute__((np_returns_retained)) Probe make(void);\n__attribute__((np_returns_not_retained)) Probe borrow(Probe p);\nint final = 1;\n";
+        let source = "#import <Foundation/Foundation.htu>\n@interface Probe : NPObject\n- final (int)value;\n@end\n@implementation Probe\n- (int)value { return 1; }\n- (int)helper direct { return 2; }\n@end\n__attribute__((np_returns_retained)) Probe make(void);\n__attribute__((np_returns_not_retained)) Probe borrow(Probe p);\nint final = 1;\n";
         for (needle, expected) in [
-            ("final int", "cannot override"),
+            ("final (int)", "cannot override"),
             ("direct {", "direct dispatch"),
             ("np_returns_retained", "owned (+1)"),
             ("np_returns_not_retained", "borrowed (+0)"),
@@ -6687,7 +6685,7 @@ People :: Person outside;
             }
         }
         let options = options_for(Some("llvm"));
-        let invalid = "#import <Foundation/Foundation.htu>\n@interface Base : NPObject\n- (final int)value;\n@end\n@interface Child : Base\n- (int)value;\n@end\n";
+        let invalid = "#import <Foundation/Foundation.htu>\n@interface Base : NPObject\n- final (int)value;\n@end\n@interface Child : Base\n- (int)value;\n@end\n";
         let analyzed = analyze_for_editor(path, invalid, &options, &|_| None);
         let messages = analyzed
             .diagnostics
@@ -7475,6 +7473,36 @@ int main(void) {
                 Some(KEYWORD),
                 "{line}:{col} is an identifier: {tokens:?}"
             );
+        }
+    }
+
+    #[test]
+    fn trailing_async_has_no_keyword_token_or_hover() {
+        let src = "\
+int work(void) async throws;
+int split(void)
+    async throws { return 0; }
+@interface Worker
+- (int)work const async throws(int);
++ (int)load throws async;
+@end
+";
+        let analyzed = analyze(src);
+        let tokens = semantic_token_triples(&analyzed.index.semantic_tokens(src));
+        for line in [
+            "int work(void)",
+            "async throws {",
+            "- (int)work",
+            "+ (int)load",
+        ] {
+            assert_ne!(
+                token_for(src, &tokens, line, "async"),
+                Some((9, 0)),
+                "{line}"
+            );
+        }
+        for phrase in ["async throws;", "async throws {", "async throws(int)", "async;"] {
+            assert!(recent_syntax_hover(src, position(src, phrase, 0), true).is_none());
         }
     }
 

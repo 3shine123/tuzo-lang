@@ -67,6 +67,63 @@ fn attribute_dialect_and_c89_output_rules_follow_the_frontend() {
 }
 
 #[test]
+fn deprecated_enumerator_diagnostics_follow_lexical_bindings() {
+    let src = r#"enum E { Old [[deprecated("use New")]] = 1, New = 2 };
+int param(int Old) { return Old; }
+int f(void) {
+    int sum = Old + New;
+    { int Old = 3; sum += Old; }
+    { enum { Old = 4 }; sum += Old; }
+    { enum { Old [[deprecated]] = 5 }; sum += Old; }
+    return sum + Old;
+}
+"#;
+    let mut pipeline = Pipeline::new();
+    pipeline.c23 = true;
+    let diagnostics = pipeline.analyze(src, "deprecated_enumerator.tuzo");
+    assert!(diagnostics.iter().all(|d| d.severity != cst::Severity::Error), "{diagnostics:?}");
+    let warnings: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.message.contains("is deprecated"))
+        .map(|d| (d.line, d.col, d.message.as_str()))
+        .collect();
+    assert_eq!(warnings, [
+        (4, 15, "'Old' is deprecated: use New"),
+        (7, 47, "'Old' is deprecated"),
+        (8, 18, "'Old' is deprecated: use New"),
+    ]);
+
+}
+
+#[test]
+fn deprecated_enumerator_diagnostics_in_checked_constant_expressions() {
+    let src = r#"enum E { Old [[deprecated("use New")]] = 1 };
+constexpr int Value = Old;
+int a[Old];
+int f(int x) { switch (x) { case Old: return Value; } return Old; }
+static_assert(Old == 1);
+enum Later { Other = Old };
+enum Pair { First [[deprecated]] = 3, Second = First, Third };
+enum Legacy { Alias [[deprecated]] = Old, Current = Old };
+int shadow(void) { enum { Old = Old, Local = Old }; return Local; }
+"#;
+    let mut pipeline = Pipeline::new();
+    pipeline.c23 = true;
+    let diagnostics = pipeline.analyze(src, "deprecated_enum_constants.tuzo");
+    assert!(diagnostics.iter().all(|d| d.severity != cst::Severity::Error), "{diagnostics:?}");
+    let sites: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.severity == cst::Severity::Warning && d.message.contains("is deprecated"))
+        .map(|d| (d.line, d.col, d.message.as_str()))
+        .collect();
+    let old = "'Old' is deprecated: use New";
+    assert_eq!(sites, [
+        (2, 23, old), (3, 7, old), (4, 34, old), (4, 62, old), (5, 15, old),
+        (6, 22, old), (7, 48, "'First' is deprecated"), (8, 53, old), (9, 33, old),
+    ]);
+}
+
+#[test]
 fn c23_attributes_are_self_parsed_and_regenerated_as_c23() {
     let src = "\
 [[deprecated]] int old_value(void) { return 1; }

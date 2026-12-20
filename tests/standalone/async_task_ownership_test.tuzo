@@ -13,11 +13,11 @@
 size_t tuzo_task_live_count(void);
 
 @interface Worker : tuzo_root
-- (async int)compute:(int)n;
+- async (int)compute:(int)n;
 @end
 
 @implementation Worker
-- (async int)compute:(int)n {
+- async (int)compute:(int)n {
     return n * 2;
 }
 @end

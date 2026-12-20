@@ -75,6 +75,7 @@ pub struct Parser<'a> {
     inlay_suppression: Option<InlaySuppression>,
     panic_mode: bool,
     type_names: Vec<String>,
+    scoped_type_names: Vec<std::collections::HashMap<String, bool>>,
     /// True when `type_names` is known to be *complete* — i.e. it came from the
     /// C preprocessor's own view of this TU's `#include`d headers (tuzoc's
     /// `ctype_probe`). Only then may the parser let the symbol table decide the
@@ -183,6 +184,7 @@ pub struct Parser<'a> {
     /// the parser never invents target data; the default is the probed arm64
     /// value (128).
     bitint_max_width: u32,
+    long_width: u32,
     module_name: Option<String>,
     primary_filename: Option<String>,
     linkage_depth: usize,
@@ -230,6 +232,7 @@ impl<'a> Parser<'a> {
             block_ends: Vec::new(),
             inlay_suppression: None,
             panic_mode: false,
+            scoped_type_names: Vec::new(),
             type_names: vec![
                 // Built-in C types (from old C parser's register_builtin_types)
                 "fd_set".into(),
@@ -322,6 +325,7 @@ impl<'a> Parser<'a> {
             constexpr_consts: std::collections::HashMap::new(),
             constexpr_scope_stack: Vec::new(),
             bitint_max_width: 128,
+            long_width: 64,
             module_name: None,
             primary_filename: None,
             linkage_depth: 0,
@@ -390,6 +394,10 @@ impl<'a> Parser<'a> {
     /// target ABI (see `docs/plans/c23_bitint_evidence.md` §3.1).
     pub fn set_bitint_max_width(&mut self, max: u32) {
         self.bitint_max_width = max;
+    }
+
+    pub fn set_long_width(&mut self, width: u32) {
+        self.long_width = width;
     }
 
     /// Give the parser the pipeline's line→file map so an `NP_ASSUME_NONNULL`
@@ -1048,8 +1056,19 @@ impl<'a> Parser<'a> {
     }
 
     fn add_type_name(&mut self, name: &str) {
-        if !name.is_empty() && !self.type_names.iter().any(|n| n == name) {
-            self.type_names.push(name.to_string());
+        if name.is_empty() {
+            return;
+        }
+        if let Some(scope) = self.scoped_type_names.last_mut() {
+            scope.insert(name.to_owned(), true);
+        } else if !self.type_names.iter().any(|n| n == name) {
+            self.type_names.push(name.to_owned());
+        }
+    }
+
+    fn shadow_type_name(&mut self, name: &str) {
+        if let Some(scope) = self.scoped_type_names.last_mut() {
+            scope.insert(name.to_owned(), false);
         }
     }
 
@@ -1092,8 +1111,18 @@ impl<'a> Parser<'a> {
         }
     }
 
+    fn scoped_type_name(&self, name: &str) -> Option<bool> {
+        self.scoped_type_names
+            .iter()
+            .rev()
+            .find_map(|scope| scope.get(name).copied())
+    }
+
+    // Clang SemaDecl.cpp, Sema::getTypeName: the nearest ordinary name decides.
     fn is_type_name(&self, name: &str) -> bool {
-        self.type_names.iter().any(|n| n == name)
+        self.scoped_type_name(name).unwrap_or_else(|| {
+            (!self.pure_c && name == "NPTaskOutcome") || self.type_names.iter().any(|n| n == name)
+        })
     }
 
     /// Textual lookahead for the case-binding shape `Type [*] name :` —
@@ -1453,6 +1482,8 @@ impl<'a> Parser<'a> {
         let start = self.current.start;
         let mut probe = Parser::new(&self.source[start..]);
         probe.type_names = self.type_names.clone();
+        probe.scoped_type_names = self.scoped_type_names.clone();
+        probe.long_width = self.long_width;
         probe.type_params = self.type_params.clone();
         probe.generic_class_names = self.generic_class_names.clone();
         probe.type_table_complete = self.type_table_complete;
@@ -1475,7 +1506,8 @@ impl<'a> Parser<'a> {
     }
 
     fn is_generic_class(&self, name: &str) -> bool {
-        self.generic_class_names.iter().any(|n| n == name)
+        (!self.pure_c && name == "NPTaskOutcome")
+            || self.generic_class_names.iter().any(|n| n == name)
     }
 
     // ─── Type parsing ─────────────────────────────────────────────────────
@@ -2169,6 +2201,11 @@ impl<'a> Parser<'a> {
             }
         }
 
+        self.parse_type_declarator_tail(t)
+    }
+
+    /// Continue from an already parsed type specifier, preserving its identity.
+    fn parse_type_declarator_tail(&mut self, mut t: CstType) -> Option<CstType> {
         // C17 6.7.2: a qualifier BETWEEN the base type and the declarator
         // stars (`int const *p`, `int const w`) qualifies the BASE type —
         // it never names a variable. `const`/`volatile` are contextual
@@ -3501,7 +3538,7 @@ impl<'a> Parser<'a> {
             let mut expr_type = None;
             for (rank, prim, bits) in [
                 (0, TypePrim::Int, 32),
-                (1, TypePrim::Long, 64),
+                (1, TypePrim::Long, self.long_width),
                 (2, TypePrim::LongLong, 64),
             ] {
                 if rank < first_rank {
@@ -3919,6 +3956,7 @@ impl<'a> Parser<'a> {
             // written; the value is the last expression statement.
             if self.check(TokenKind::LBrace) {
                 self.advance(); // consume `{`
+                self.scoped_type_names.push(Default::default());
                 let mut body = Vec::new();
                 while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
                     let start = self.current.start;
@@ -3946,6 +3984,7 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
+                self.scoped_type_names.pop();
                 self.consume(TokenKind::RBrace, i18n::expected_statement_expr_brace());
                 self.consume(TokenKind::RParen, i18n::expected_statement_expr_paren());
                 return Some(CstExpr {
@@ -6120,6 +6159,7 @@ impl<'a> Parser<'a> {
         let (start_line, start_col) = (self.current.line, self.current.column);
         self.consume(TokenKind::LBrace, i18n::expected_token("'{'"));
         self.block_depth += 1;
+        self.scoped_type_names.push(Default::default());
         self.local_enum_consts.push(Default::default());
         self.constexpr_scope_stack
             .push(self.constexpr_consts.clone());
@@ -6158,6 +6198,7 @@ impl<'a> Parser<'a> {
         }
         self.consume(TokenKind::RBrace, i18n::expected_token("'}'"));
         self.block_depth -= 1;
+        self.scoped_type_names.pop();
         self.local_enum_consts.pop();
         if let Some(outer) = self.constexpr_scope_stack.pop() {
             self.constexpr_consts = outer;
@@ -6937,6 +6978,10 @@ impl<'a> Parser<'a> {
                     }
                 }
             }
+            // Clang ParseStmt.cpp, ParseForStatement: the init declaration lives through the body only.
+            self.scoped_type_names.push(Default::default());
+            self.local_enum_consts.push(Default::default());
+            let outer_constexpr_consts = self.constexpr_consts.clone();
             let init = if !self.check(TokenKind::Semicolon) {
                 // Check for decl: type name = expr;  (uses the same declaration-start
                 // detection as regular statements, so class-name types like
@@ -6986,6 +7031,9 @@ impl<'a> Parser<'a> {
                     end_column: self.previous.end_col,
                 })
             });
+            self.scoped_type_names.pop();
+            self.local_enum_consts.pop();
+            self.constexpr_consts = outer_constexpr_consts;
             return Some(CstStmt {
                 kind: CstStmtKind::For,
                 line: stmt_line,
@@ -7593,6 +7641,9 @@ impl<'a> Parser<'a> {
             {
                 return false;
             }
+            if self.scoped_type_name(&tname) == Some(false) && !self.peek_colon_colon() {
+                return false;
+            }
             // Check if it's a known type name, a type parameter, or a namespace-qualified name
             // Also: `IDENT IDENT` (e.g. `clock_t t0 = ...`) is a declaration —
             // the first identifier is a typedef from an included C header.
@@ -7760,6 +7811,24 @@ impl<'a> Parser<'a> {
         i < bytes.len() && bytes[i] == b'^'
     }
 
+    fn reject_trailing_async(&mut self, before_result: &str) {
+        if self.pure_c
+            || self.current.kind != TokenKind::Identifier
+            || self.current_text() != "async"
+        {
+            return;
+        }
+        let was_recovering = self.panic_mode;
+        let token = self.current.clone();
+        self.error_at(
+            &token,
+            format!("trailing 'async' is no longer supported; write 'async' {before_result}"),
+        );
+        // Discard the removed modifier without losing the rest of the declaration.
+        self.panic_mode = was_recovering;
+        self.advance();
+    }
+
     fn at_async_modifier(&self) -> bool {
         if self.current.kind != TokenKind::Identifier || self.current_text() != "async" {
             return false;
@@ -7887,8 +7956,15 @@ impl<'a> Parser<'a> {
     ) -> Option<CstDecl> {
         let mut params = Vec::new();
         let mut has_variadic = false;
+        self.shadow_type_name(&name);
+        self.scoped_type_names.push(Default::default());
 
         if let Some(pp) = pre_params {
+            for param in &pp {
+                if let Some(name) = &param.name {
+                    self.shadow_type_name(name);
+                }
+            }
             params = pp;
         } else {
             self.consume(TokenKind::LParen, i18n::expected_token("'('"));
@@ -7951,6 +8027,9 @@ impl<'a> Parser<'a> {
                     param_attrs.splice(0..0, std::mem::take(&mut leading_param_attrs));
                     let mut param_std_attrs = std::mem::take(&mut leading_param_std_attrs);
                     param_std_attrs.extend(self.parse_c23_attribute_specifiers());
+                    if !pname.is_empty() {
+                        self.shadow_type_name(&pname);
+                    }
                     params.push(CstParam {
                         par_type: Some(Box::new(pt)),
                         name: if pname.is_empty() { None } else { Some(pname) },
@@ -7992,6 +8071,10 @@ impl<'a> Parser<'a> {
             trailing_std_attrs.extend(self.parse_c23_attribute_specifiers());
         }
 
+        let async_marker = top_level_async;
+        let async_position = "before the function return type (e.g. 'async int f(void)')";
+        self.reject_trailing_async(async_position);
+
         // Trailing declaration annotation: bare `throws` / `throws(T *)` before
         // `;` or `{` — same soft keyword as the method tail (2026-10-13: the
         // @-prefix was dropped). `@throws` here gets the removal diagnostic.
@@ -8006,13 +8089,18 @@ impl<'a> Parser<'a> {
         } else if self.current.kind == TokenKind::Identifier && self.current_text() == "throws" {
             self.advance(); // consume the soft keyword
             if self.match_token(TokenKind::LParen) {
-                throws = self.parse_type_full().map(Box::new);
+                if self.check(TokenKind::RParen) {
+                    self.error("empty 'throws()' is invalid; use bare 'throws' or specify an exception type");
+                } else {
+                    throws = self.parse_type_full().map(Box::new);
+                }
                 self.consume(TokenKind::RParen, i18n::expected_throws_close());
             } else {
                 // Bare `throws` — "declared to throw, type unstated" (void
                 // encoding, see the method tail for the rationale).
                 throws = Some(Box::new(CstType::new(TypePrim::Void)));
             }
+            self.reject_trailing_async(async_position);
             if !self.check(TokenKind::LBrace) && !self.check(TokenKind::Semicolon) {
                 self.error(i18n::expected_throws_type_or_semicolon());
             }
@@ -8033,6 +8121,7 @@ impl<'a> Parser<'a> {
             None
         };
         self.constexpr_consts = outer_constexpr_consts;
+        self.scoped_type_names.pop();
 
         // Link params via next
         let mut head = None;
@@ -8060,9 +8149,7 @@ impl<'a> Parser<'a> {
                 name_line,
                 name_column,
                 throws,
-                // async_marker: true for a top-level `async T f(...)` function
-                // (§4.2); method-position async is set in parse_method.
-                async_marker: top_level_async,
+                async_marker,
             },
             attributes: trailing_attrs,
             std_attributes: trailing_std_attrs,
@@ -9382,39 +9469,6 @@ impl<'a> Parser<'a> {
                 return None;
             }
         }
-        if self.check_keyword(KeywordKind::Enum) {
-            // `enum Tag v;` / `enum Tag *p;` / `enum Tag f(void);` — with a
-            // declarator following, the tag is a declaration SPECIFIER and the
-            // regular path reads it through `parse_type_full`. `parse_enum`
-            // only knows the stand-alone forms (`enum Tag;`, `enum Tag {…}`,
-            // `enum {…}`), so peek past the optional tag first.
-            let saved_lex = self.lexer.save_pos();
-            let saved_tok = self.current.clone();
-            self.advance(); // `enum`
-            let mut specifier = false;
-            if self.current.kind == TokenKind::Identifier {
-                let tag_lex = self.lexer.save_pos();
-                let tag_tok = self.current.clone();
-                self.advance();
-                // A `:` can never continue a legal declaration, so both
-                // dialects route it to the stand-alone path: C23 parses the
-                // fixed underlying type there, C17 reports the dialect
-                // requirement. Treating it as a specifier (the pre-C23
-                // behaviour) lost the whole declaration without a diagnostic.
-                specifier = !matches!(
-                    self.current.kind,
-                    TokenKind::LBrace | TokenKind::Semicolon | TokenKind::Colon | TokenKind::Eof
-                );
-                self.lexer.restore_pos(tag_lex);
-                self.current = tag_tok;
-            }
-            self.lexer.restore_pos(saved_lex);
-            self.current = saved_tok;
-            if !specifier {
-                self.advance();
-                return self.parse_enum();
-            }
-        }
 
         // `async` detection moved to the top of parse_declaration_inner
         // (struct fallthrough path needs it too).
@@ -9447,6 +9501,57 @@ impl<'a> Parser<'a> {
             self.note_register_storage("typedef");
             return self.parse_typedef((decl_line, decl_col));
         }
+        // Clang ParseDecl.cpp, Parser::ParseEnumSpecifier and ParseDeclGroup:
+        // an enum definition is a type specifier followed by ordinary declarators.
+        // Parse it once and retain the definition as the head of the CST group.
+        if self.check_keyword(KeywordKind::Enum) {
+            let saved_lex = self.lexer.save_pos();
+            let saved_tok = self.current.clone();
+            self.advance();
+            if self.current.kind == TokenKind::Identifier {
+                self.advance();
+            }
+            let definition = matches!(
+                self.current.kind,
+                TokenKind::LBrace | TokenKind::Colon | TokenKind::Semicolon
+            ) || self.at_c23_attribute_specifier();
+            self.lexer.restore_pos(saved_lex);
+            self.current = saved_tok;
+            if definition {
+                let origin = self.current.start;
+                self.advance();
+                let mut enumeration = self.parse_enum()?;
+                if enumeration.name.is_none() && self.check(TokenKind::Semicolon) {
+                    self.advance();
+                    return Some(enumeration);
+                }
+                if self.previous.kind == TokenKind::Semicolon {
+                    return Some(enumeration);
+                }
+                if self.check(TokenKind::Semicolon) {
+                    self.advance();
+                    return Some(enumeration);
+                }
+                if enumeration.name.is_none() {
+                    // Synthetic tag in C's implementation-reserved namespace.
+                    // The unique source offset identifies this anonymous enum;
+                    // the definition keeps its original source coordinates.
+                    enumeration.name = Some(format!("__tuzo_anon_enum_{origin}"));
+                    enumeration.attributes.push("__tuzo_synthetic_enum_tag".into());
+                }
+                let mut base = CstType::new(TypePrim::Named);
+                base.is_struct = true;
+                base.tag = TagKind::Enum;
+                base.name = enumeration.name.clone();
+                base.is_const = qualifiers.2;
+                let ty = self.parse_type_declarator_tail(base)?;
+                enumeration.next = self.parse_declaration_after_type(
+                    ty, qualifiers, pre_type_attrs, top_level_async,
+                    (decl_line, decl_col), false, false,
+                ).map(Box::new);
+                return Some(enumeration);
+            }
+        }
         // Annotated: a top-level function's return type is a nullability
         // position (`nullable NPString *f(void)` / `NPString * _Nullable f(void)`).
         // Without this the annotation landed nowhere and the return direction of
@@ -9466,7 +9571,7 @@ impl<'a> Parser<'a> {
             self.advance();
         }
         let inferred = inferred || gnu_inferred;
-        let mut return_type = if inferred {
+        let return_type = if inferred {
             self.pending_auto = None;
             let mut t = CstType::new(TypePrim::Named);
             t.name = Some("auto".into());
@@ -9491,6 +9596,22 @@ impl<'a> Parser<'a> {
                 }
             }
         };
+        self.parse_declaration_after_type(
+            return_type, qualifiers, pre_type_attrs, top_level_async,
+            (decl_line, decl_col), inferred, gnu_inferred,
+        )
+    }
+
+    fn parse_declaration_after_type(
+        &mut self,
+        mut return_type: CstType,
+        mut qualifiers: (bool, bool, bool, bool, bool, bool, bool),
+        pre_type_attrs: Vec<String>,
+        top_level_async: bool,
+        (decl_line, decl_col): (usize, usize),
+        inferred: bool,
+        gnu_inferred: bool,
+    ) -> Option<CstDecl> {
         // (Declarator-position `const`/`volatile` are consumed inside
         // parse_type_full — qualifier between base and stars qualifies the
         // base, and must not be read as the declarator's name.)
@@ -9704,6 +9825,9 @@ impl<'a> Parser<'a> {
             var.std_attributes
                 .extend(self.parse_c23_attribute_specifiers());
 
+            // Clang ParseDecl.cpp, ParseDeclarationAfterDeclaratorAndAttributes:
+            // the complete declarator becomes visible before its initializer.
+            self.shadow_type_name(&name);
             // Initializer
             if self.match_token(TokenKind::Assign) {
                 let init = self.required_expression(|p| p.parse_assignment());
@@ -9870,6 +9994,9 @@ impl<'a> Parser<'a> {
                             *var_type = Some(Box::new(array_type));
                         }
                         self.consume(TokenKind::RBracket, i18n::expected_token("']'"));
+                    }
+                    if let Some(name) = &next_var.name {
+                        self.shadow_type_name(name);
                     }
                     // Attribute on this declarator: `extern const T a
                     // __attribute__((x)), b __attribute__((y));`
@@ -11518,12 +11645,14 @@ impl<'a> Parser<'a> {
                 data: CstDeclData::Enum {
                     members,
                     values,
+                    initializers: Vec::new(),
                     member_std_attributes: Vec::new(),
                     underlying,
                     underlying_line: ul_line,
                     underlying_col: ul_col,
                     underlying_end_line: ul_end_line,
                     underlying_end_col: ul_end_col,
+                    is_forward: true,
                 },
                 attributes: enum_attrs,
                 std_attributes: enum_std_attrs,
@@ -11551,6 +11680,7 @@ impl<'a> Parser<'a> {
                 self.error_at(&closing, "use of empty enum");
             }
             let mut next_val: i64 = 0;
+            let mut initializers = Vec::new();
             let mut member_std_attributes: Vec<Vec<CstAttributeGroup>> = Vec::new();
             let namespace = self.enum_namespace.clone();
             while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
@@ -11579,6 +11709,7 @@ impl<'a> Parser<'a> {
                     // CoreServices/hfs headers). Only a genuinely
                     // non-constant value is reported.
                     let mut value_expr: Option<CstExpr> = None;
+                    let mut diagnostic_initializer: Option<CstExpr> = None;
                     let mut opaque = false;
                     if self.match_token(TokenKind::Assign) {
                         // C: an enumerator value is a `constant-expression`
@@ -11594,9 +11725,13 @@ impl<'a> Parser<'a> {
                         let val_token = self.current.clone();
                         match self.parse_conditional() {
                             Some(e) => match self.fold_enum_const(&e, &self.enum_consts) {
-                                Folded::Value(v) => next_val = v,
+                                Folded::Value(v) => {
+                                    next_val = v;
+                                    diagnostic_initializer = Some(e);
+                                }
                                 Folded::Opaque => {
                                     opaque = true;
+                                    diagnostic_initializer = Some(e.clone());
                                     value_expr = Some(e);
                                 }
                                 Folded::NotConstant => self.error_at(
@@ -11653,6 +11788,7 @@ impl<'a> Parser<'a> {
                         self.enum_consts
                             .insert(format!("{namespace}::{mname}"), value);
                     }
+                    initializers.push(diagnostic_initializer);
                     values.push(value_expr.unwrap_or_else(|| CstExpr {
                         kind: CstExprKind::Integer,
                         expr_type: None,
@@ -11689,12 +11825,14 @@ impl<'a> Parser<'a> {
                 data: CstDeclData::Enum {
                     members,
                     values,
+                    initializers,
                     member_std_attributes,
                     underlying,
                     underlying_line: ul_line,
                     underlying_col: ul_col,
                     underlying_end_line: ul_end_line,
                     underlying_end_col: ul_end_col,
+                    is_forward: false,
                 },
                 attributes: enum_attrs,
                 std_attributes: enum_std_attrs,
@@ -12725,6 +12863,37 @@ impl<'a> Parser<'a> {
         None
     }
 
+    fn at_removed_method_modifier(&mut self) -> bool {
+        if self.current.kind != TokenKind::Identifier
+            || !matches!(self.current_text(), "final" | "async")
+        {
+            return false;
+        }
+        let saved = self.lexer.save_pos();
+        let mut next = self.lexer.next_token();
+        // A typedef can be followed by postfix qualifiers. Only treat the
+        // contextual word as misplaced when a separate type follows.
+        while next.kind == TokenKind::Keyword
+            && matches!(
+                next.keyword,
+                KeywordKind::Const | KeywordKind::Volatile | KeywordKind::Restrict
+            )
+        {
+            next = self.lexer.next_token();
+        }
+        let atomic_type = next.kind == TokenKind::Keyword
+            && next.keyword == KeywordKind::Atomic
+            && self.lexer.next_token().kind == TokenKind::LParen;
+        self.lexer.restore_pos(saved);
+        atomic_type
+            || next.kind == TokenKind::Identifier
+                && !matches!(
+                    &self.source[next.start..next.start + next.length],
+                    "_Nullable" | "_Nonnull" | "_Null_unspecified" | "nullable" | "nonnull"
+                )
+            || next.kind == TokenKind::Keyword && next.keyword != KeywordKind::Atomic
+    }
+
     fn parse_method(&mut self, allow_direct: bool, allow_final: bool) -> Option<CstDecl> {
         let (m_line, m_col) = (self.current.line, self.current.column);
         let is_class_method = if self.match_token(TokenKind::Plus) {
@@ -12735,30 +12904,31 @@ impl<'a> Parser<'a> {
             return None;
         };
 
-        // Parse return type: (type) or plain type. Inside the parens, a bare
-        // `async` identifier followed by `NPTask` is the async return-type
-        // modifier (docs/plans/async_nptask_plan.md), not part of the type.
-        let mut async_modifier = false;
-        let mut is_final = false;
+        // Method modifiers precede the parenthesized return type.
+        let is_final = self.current.kind == TokenKind::Identifier
+            && self.current_text() == "final";
+        if is_final {
+            self.advance();
+        }
+        let async_modifier = self.current.kind == TokenKind::Identifier
+            && self.current_text() == "async"
+            && self.next_is_lparen();
+        if async_modifier {
+            self.advance();
+        }
         let return_type = if self.match_token(TokenKind::LParen) {
-            loop {
-                if !is_final
-                    && self.current.kind == TokenKind::Identifier
-                    && self.current_text() == "final"
-                {
-                    let saved = self.lexer.save_pos();
-                    let next = self.lexer.next_token();
-                    self.lexer.restore_pos(saved);
-                    if matches!(next.kind, TokenKind::RParen | TokenKind::Star) {
-                        break;
-                    }
-                    is_final = true;
+            // Recover the return type and the rest of the method, but do not
+            // give removed spellings the semantics of valid modifiers.
+            if self.at_removed_method_modifier() {
+                let token = self.current.clone();
+                let was_recovering = self.panic_mode;
+                self.error_at(
+                    &token,
+                    "method modifiers inside return-type parentheses are no longer supported; write 'final' and/or 'async' before '(' (in that order)",
+                );
+                self.panic_mode = was_recovering;
+                while self.at_removed_method_modifier() {
                     self.advance();
-                } else if !async_modifier && self.at_async_modifier() {
-                    async_modifier = true;
-                    self.advance();
-                } else {
-                    break;
                 }
             }
             let rt = if self.match_keyword(KeywordKind::Auto) {
@@ -12775,21 +12945,13 @@ impl<'a> Parser<'a> {
                 self.parse_type_annotated()
             };
             self.consume(TokenKind::RParen, i18n::expected_token("')'"));
-            if async_modifier {
-                match rt {
-                    Some(t) => Some(t),
-                    None => {
-                        self.error("'async' requires a return type");
-                        None
-                    }
-                }
-            } else {
-                rt
+            if async_modifier && rt.is_none() {
+                self.error("'async' requires a return type");
             }
+            rt
         } else {
             self.parse_type_annotated()
         };
-        let async_marker = async_modifier;
 
         // Parse method selector and params
         let mut params: Option<Box<CstParam>> = None;
@@ -13023,10 +13185,14 @@ impl<'a> Parser<'a> {
             self.consume(TokenKind::RParen, i18n::expected_token("')'"));
         }
 
+        let async_marker = async_modifier;
+        let async_position = "before the method return-type parentheses (e.g. '- async (int)f')";
+        self.reject_trailing_async(async_position);
         let receiver_const = self.match_keyword(KeywordKind::Const);
         if receiver_const && is_class_method {
-            self.error("receiver 'const' requires a value instance method");
+            self.error("receiver 'const' requires an instance method");
         }
+        self.reject_trailing_async(async_position);
 
         // Trailing declaration annotation: bare `throws` / `throws(T *)` before
         // `;` or `{` — the SAME soft-keyword spelling on methods and functions
@@ -13055,7 +13221,11 @@ impl<'a> Parser<'a> {
         } else if self.current.kind == TokenKind::Identifier && self.current_text() == "throws" {
             self.advance(); // consume the soft keyword
             if self.match_token(TokenKind::LParen) {
-                throws = self.parse_type_full().map(Box::new);
+                if self.check(TokenKind::RParen) {
+                    self.error("empty 'throws()' is invalid; use bare 'throws' or specify an exception type");
+                } else {
+                    throws = self.parse_type_full().map(Box::new);
+                }
                 self.consume(TokenKind::RParen, i18n::expected_throws_close());
             } else {
                 // Bare `throws` — "declared to throw, type unstated". Encoded
@@ -13064,6 +13234,7 @@ impl<'a> Parser<'a> {
                 // body to really contain a `@throw` and does not check types.
                 throws = Some(Box::new(CstType::new(TypePrim::Void)));
             }
+            self.reject_trailing_async(async_position);
             if !self.check(TokenKind::LBrace) && !self.check(TokenKind::Semicolon) {
                 self.error(i18n::expected_throws_type_or_semicolon());
             }
@@ -13080,7 +13251,7 @@ impl<'a> Parser<'a> {
         }
 
         if self.current.kind == TokenKind::Identifier && self.current_text() == "final" {
-            self.error("write 'final' inside the method return-type parentheses");
+            self.error("write 'final' before the method return-type parentheses");
             self.advance();
         }
         if is_final && (!allow_final || direct || !self.check(TokenKind::Semicolon)) {
@@ -13899,6 +14070,31 @@ mod tests {
         // without assuming the old tuple form `Await(`.
         let dbg = format!("{:?}", unit);
         dbg.contains("Await {") || dbg.contains("Await(")
+    }
+
+    #[test]
+    fn task_outcome_payload_is_a_type_argument() {
+        for (source, prim) in [("NPTaskOutcome<void>", TypePrim::Void), ("NPTaskOutcome<Payload>", TypePrim::Named)] {
+            let mut parser = Parser::new(source);
+            parser.add_type_name("Payload");
+            let ty = parser.parse_type_full().unwrap();
+            assert!(parser.diagnostics().is_empty(), "{:?}", parser.diagnostics());
+            assert_eq!(ty.name.as_deref(), Some("NPTaskOutcome"));
+            assert!(!ty.is_pointer);
+            assert!(ty.protocols.is_empty());
+            assert_eq!(ty.type_args.len(), 1);
+            assert_eq!(ty.type_args[0].prim, prim);
+        }
+    }
+
+    #[test]
+    fn task_outcome_is_an_ordinary_identifier_in_c() {
+        let mut parser = Parser::new("int NPTaskOutcome(int n) { return n; }");
+        parser.set_pure_c(true);
+        assert!(!parser.is_type_name("NPTaskOutcome"));
+        assert!(!parser.is_generic_class("NPTaskOutcome"));
+        assert!(parser.parse_translation_unit().is_some());
+        assert!(parser.diagnostics().is_empty(), "{:?}", parser.diagnostics());
     }
 
     #[test]

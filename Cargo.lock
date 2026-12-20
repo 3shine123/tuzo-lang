@@ -335,7 +335,9 @@ name = "tuzo-checker"
 version = "0.1.0"
 dependencies = [
  "tuzo-ast",
+ "tuzo-async",
  "tuzo-cst",
+ "tuzo-elaborator",
  "tuzo-lexer",
  "tuzo-symbol",
 ]

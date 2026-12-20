@@ -34,10 +34,42 @@ Save this as `counter.tuzo` and run `tuzoc run counter.tuzo` after building Foun
 - `@protocol` declares a contract. `@interface Shape : NPObject <Drawable>` declares conformance. `P & Q` expresses a protocol composition.
 - `@property` declares an accessor interface. Use `readonly` for a getter-only property and `@synthesize` for explicitly synthesized accessors.
 - A category adds methods using `@interface Class (Name)` and `@implementation Class (Name)`. Put declarations for cross-TU calls in the shared header.
-- A method can declare `final` in its return-type parentheses, as in `- (final int)value;`. See the [final methods example](../../../tests/golden/66_final_methods/final_class.tuzo).
 - `@selector(add:)` produces a `SEL`. `isKindOfClass:` and `respondsToSelector:` query Foundation objects.
 
 Browse the [golden examples](../../../tests/golden) for inheritance, protocol conformance, categories, properties, and blocks.
+
+### Method modifiers
+
+Read a method signature from left to right: `-` or `+` → optional `final` then optional `async` → `(Result)` → complete selector and parameters → optional receiver `const` → optional `throws` or `throws(Type)`. These are independent declarations, not overloads:
+
+```tuzo
+- (void)refresh;
+- (int)size const;
+- final async (int)load:(int)count withLimit:(int)limit const throws(LoadError);
++ async (void)prepare throws;
+```
+
+`final` is for instance or class method declarations in a non-category `@interface`; it forbids subclass overrides and category replacements of the same method kind and selector without introducing a different dispatch syntax. Omit `final` in the definition; repeat the applicable `async` and receiver `const` there. `const` qualifies only an instance receiver, never a `+` method or free function. Struct value **instance** methods currently accept receiver `const`, not `async` or `throws`. See the [final method example](../../../tests/golden/66_final_methods/final_class.tuzo) and the [async and exception rules](../runtime/README.md#async-functions-and-methods).
+
+**Compatibility and design.** The `-` or `+` comes first so the kind of method is immediately visible. `final` and `async` describe the method, not its return type. Moving them out of the return parentheses leaves that slot for C-style types, including typedefs named `async` or `final` such as `(async)` and `(final *)`. The old modifier forms `- (async int)read;` and `- (final int)read;` are errors, not alternate type spellings. Migrate them to `- async (int)read;` and `- final (int)read;`. The older `(async NPTask<T>)` convention must also change its result to `(T)`: the declaration names the delivered value, not its task container.
+
+The complete Objective-C-style selector stays together, including multi-part selectors. C++-style trailing `const` clearly applies to `self`, and the exception contract goes last, in the same place as for functions. Tuzo does not put `async throws` together before the result as a new prefix. Trailing `async` is rejected. Move it before the return-type parentheses (and after `final` if present), leaving `const` and `throws` in place: `- async (int)read const throws;`. `throws` elsewhere can still be a name, for example `- (int)throws;` or a `throws:` selector segment. The layout does not itself change the selector, vtable slot or ARC convention. This change does not introduce `virtual` or `override` modifiers.
+
+### Read-only receivers
+
+A writable object reference can send both kinds of instance message; through `const Widget` or `self` inside a `const` method, send only methods declared with receiver `const`. `super` uses the same receiver restriction. Inside the method, you can read direct state, but not write ivars, embedded fields or array elements, invoke a mutating setter, or implicitly discard the receiver qualifier when passing it elsewhere. Taking the address of an embedded field preserves its qualifier. `@property (readonly)` only omits the setter; it does not make the getter's result immutable or imply a `const` receiver. `Widget * const` instead fixes a pointer to a reference slot, not the object reached through the slot.
+
+Shallow read-only is intentional: a `const` method cannot replace a `Widget child` ivar, but it can read that writable reference and send `[child setValue:100]`. A pointer ivar is similar: the pointer slot is protected, not its pointee unless its own type says so. Even a writable alias that points back to `self` is still writable through that alias. This is not a deep freeze, a stable snapshot or a thread-safety guarantee. The same distinction applies to a value receiver: `const Struct *self` protects inline storage, not objects or other data reached through separately writable references. Copying a struct, not qualifying a receiver, creates the independent inline state shown in the [snapshot example below](#value-methods-in-place-updates-and-read-only-snapshots).
+
+`const` is not part of the selector and does not create a C++-style overload or a second vtable slot. Object calls check the visible declaration while dispatch still uses the actual object's implementation at the existing slot. Keep declarations and definitions consistent; the compiler also rejects a non-`const` override of a `const` superclass method. The broader contract below is not yet a guarantee.
+
+### Future object qualifier and linkage design
+
+**Not implemented.** The design uses `immutable Widget`, not the earlier `readonly Widget` proposal, for an object-level guarantee. `- (immutable Widget)child const` would spell two independent contracts: an immutable result and shallow read-only access to the receiver. Existing C `const` and property `(readonly)` are unchanged. Neither a writable alias nor C's `const struct Widget *` proves immutability; reference rebinding, writing a reference slot, and rebinding a pointer are separate permissions. The design does not add pointer-to-slot covariance or allow regaining write access across a C bridge.
+
+Shallow freezing would fix the root's own fields but allow changes to referenced children; transitive immutability would also protect the reachable data within its guarantee. The design favors starting with provably transitive types (values and already immutable references), constructed and then published without leaking writable `self`, field addresses or child aliases. It does not freeze arbitrary objects in place or ship shallow semantics now and silently strengthen them later. The scope for raw pointers, external resources and runtime state is open. ARC only proves lifetime; safe publication is separate, and even an immutable object need not make effects on unrelated state safe.
+
+The proposed dispatch contract also checks overrides, protocols and category replacements for matching qualifiers, preserves them through protocol conversions, and rejects messages through read-only `id` if the declaration cannot be verified. A layout signature alone cannot detect a qualifier change that leaves the slot intact. The proposed solution is separate, versioned records for public contracts (not vtable fields or new slots), checked at the `tuzoc`-managed final link, before any user code can dispatch. Match class or protocol, method kind and full selector, or the ordinary function's link identity; check receiver, parameter and result qualifiers, including generated accessors. Compare the actual owner and all relevant replaceable implementations, including selected archive members and target architecture; an unused archive member need not be loaded. Missing, unsupported, mismatched or ambiguous evidence at a relevant boundary requires rebuilding the participants with compatible tools, not just editing a header. A symbol name or link map need not uniquely identify an archive member. Unrelated old code and private slots are outside that check; unmanaged links and dynamic loading are outside the proposed guarantee.
 
 ## Object references and value types
 

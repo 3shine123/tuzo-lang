@@ -19,7 +19,7 @@
   between deadlines until the registry and queue both drain (the
   `[[NSRunLoop mainRunLoop] run]` shape); `-poll` is the GUI/embedded
   host's entry. Same-name selectors on user classes
-  (`- (async void)run`, `+ (void)run`) coexist legally: the `+`/`-`
+  (`- async (void)run`, `+ (void)run`) coexist legally: the `+`/`-`
   kind and the dispatch-cast signature resolve along the receiver's
   own class chain. `tuzo_sched_*` never appears in application code.
 

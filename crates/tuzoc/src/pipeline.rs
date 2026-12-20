@@ -852,7 +852,42 @@ impl Pipeline {
         declarations
     }
 
+    fn supports_task_cancellation(&self) -> bool {
+        self.ordered_c_macros
+            && self.eh_checked
+            && !self.no_libc
+            && !self.pure_c
+            && self.target_supports_stackful_async()
+    }
+
+    fn target_supports_stackful_async(&self) -> bool {
+        let predefines = if let Some(native) = &self.native_c_headers {
+            &native.predefines
+        } else {
+            &crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23)
+        };
+        predefines.iter().any(|line| {
+            line.starts_with("#define __APPLE__ ") || line.starts_with("#define __linux__ ")
+        })
+    }
+
+    fn c_long_width(&self) -> Option<u32> {
+        let predefines = if let Some(native) = &self.native_c_headers {
+            &native.predefines
+        } else {
+            &crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23)
+        };
+        // Clang InitPreprocessor.cpp, InitializePredefinedMacros: expose the target's long width.
+        predefines.iter().find_map(|line| {
+            let width = line.strip_prefix("#define __LONG_WIDTH__ ")?.trim().parse().ok()?;
+            matches!(width, 32 | 64).then_some(width)
+        })
+    }
+
     fn configure_parser(&self, parser: &mut Parser<'_>, source_map: &SourceMap) {
+        if let Some(width) = self.c_long_width() {
+            parser.set_long_width(width);
+        }
         parser.set_c23_mode(if self.pure_c {
             self.source_dialect == SourceDialect::C23
         } else {
@@ -1000,6 +1035,7 @@ impl Pipeline {
         // Step 3: Elaborate CST → AST
         let symtab_for_checker = binder.symtab.clone();
         let mut elaborator = Elaborator::new(Some(binder.symtab));
+        elaborator.task_cancellation_checkpoints = self.supports_task_cancellation();
         if elaborator.run(&cst) != 0 {
             diags.extend(parse_stage_string_diags(
                 &elaborator.last_error(),
@@ -1023,6 +1059,7 @@ impl Pipeline {
             autotype_checker.no_arc = self.no_arc;
             autotype_checker.source_map = Some(sm.clone());
             autotype_checker.eh_checked = self.eh_checked;
+            autotype_checker.task_cancellation = self.supports_task_cancellation();
             autotype_checker.wall = self.wall;
             autotype_checker.feed_included_headers(&pre.c_headers);
             autotype_checker.feed_header_declarations(header_externs);
@@ -1053,7 +1090,10 @@ impl Pipeline {
             checked_eh = !self.ordered_c_macros || eh.has_eh_syntax;
             if checked_eh {
                 if self.ordered_c_macros {
-                    eh::desugar_unit_for_tuir(&mut ast);
+                    eh::desugar_unit_for_tuir(
+                        &mut ast,
+                        self.supports_task_cancellation().then_some(&sm),
+                    );
                 } else {
                     eh::desugar_unit(&mut ast);
                 }
@@ -1061,7 +1101,11 @@ impl Pipeline {
         } else {
             eh::splice_finally_exits(&mut ast);
         }
-        let defer_diags = defer::desugar_unit_with_asm_goto(&mut ast, self.ordered_c_macros);
+        let defer_diags = defer::desugar_unit_with_options(
+            &mut ast,
+            self.ordered_c_macros,
+            self.supports_task_cancellation(),
+        );
         if !defer_diags.errors.is_empty() {
             diags.extend(parse_stage_string_diags(
                 &translate_lines(&defer_diags.errors.join("\n"), &sm),
@@ -1157,8 +1201,10 @@ impl Pipeline {
             checker.no_arc = self.no_arc;
             checker.source_map = Some(sm.clone());
             checker.eh_checked = checked_eh;
+            checker.task_cancellation = self.supports_task_cancellation();
             checker.wall = self.wall;
             checker.llvm_pointer_equality = self.llvm_pointer_equality;
+            checker.long_width = self.c_long_width();
             // Passthrough includes gate the undeclared-function check (the
             // stdlib callee whitelist); the parsed header index adds the
             // names it actually read, so `-I` headers need no curated list.
@@ -1308,6 +1354,7 @@ impl Pipeline {
         }
         let symtab_for_checker = binder.symtab.clone();
         let mut elaborator = Elaborator::new(Some(binder.symtab));
+        elaborator.task_cancellation_checkpoints = self.supports_task_cancellation();
         elaborator.verbose = self.verbose;
         if elaborator.run(&cst) != 0 {
             diagnostics.extend(parse_stage_string_diags(
@@ -1340,6 +1387,7 @@ impl Pipeline {
             autotype_checker.no_arc = self.no_arc;
             autotype_checker.source_map = Some(pre.source_map.clone());
             autotype_checker.eh_checked = self.eh_checked;
+            autotype_checker.task_cancellation = self.supports_task_cancellation();
             autotype_checker.wall = self.wall;
             autotype_checker.feed_included_headers(&pre.c_headers);
             autotype_checker.feed_header_declarations(&header_externs);
@@ -1647,8 +1695,10 @@ impl Pipeline {
             // bare `throws` "must really throw" rule cannot see the
             // statements it is meant to reconcile.
             checker.eh_checked = self.eh_checked;
+            checker.task_cancellation = self.supports_task_cancellation();
             checker.wall = self.wall;
             checker.llvm_pointer_equality = self.llvm_pointer_equality;
+            checker.long_width = self.c_long_width();
             // Passthrough includes gate the undeclared-function check (the
             // stdlib callee whitelist); the parsed header index adds the
             // names it actually read, so `-I` headers need no curated list.

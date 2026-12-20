@@ -15,6 +15,9 @@ pub struct Elaborator {
     active_type_aliases: std::collections::HashSet<String>,
     same_name_value_interfaces: std::collections::HashMap<String, String>,
     value_type_self: Option<String>,
+    pub task_cancellation_checkpoints: bool,
+    checkpoint_return_type: Option<AstType>,
+    in_defer_cleanup: bool,
     /// The `@namespace` blocks seen while flattening, in source order (see
     /// [`AstNamespace`]). They are the one thing flattening drops: a namespace's
     /// members become top-level declarations, the block itself is recorded here
@@ -47,6 +50,9 @@ impl Elaborator {
             active_type_aliases: std::collections::HashSet::new(),
             same_name_value_interfaces: std::collections::HashMap::new(),
             value_type_self: None,
+            task_cancellation_checkpoints: false,
+            checkpoint_return_type: None,
+            in_defer_cleanup: false,
             namespaces: Vec::new(),
             usings: Vec::new(),
             verbose: false,
@@ -270,7 +276,7 @@ impl Elaborator {
         }
     }
 
-    fn convert_type(&mut self, ct: &CstType) -> Option<AstType> {
+    pub fn convert_type(&mut self, ct: &CstType) -> Option<AstType> {
         let mut at = AstType::new(ct.prim);
         at.is_pointer = ct.is_pointer;
         at.is_const = ct.is_const;
@@ -497,6 +503,10 @@ impl Elaborator {
                 col,
                 data: AstExprData::Await {
                     inner: Box::new(self.convert_expr(inner).unwrap_or_else(make_int_expr)),
+                    cancel_exit: self.checkpoint_return_type.as_ref().map(|ret| {
+                        Box::new(Self::task_cancellation_exit(
+                            ret, (line, col, ce.end_line, ce.end_col)))
+                    }),
                 },
                 end_line: ce.end_line,
                 end_col: ce.end_col,
@@ -1226,7 +1236,7 @@ impl Elaborator {
                             .map(Box::new),
                         body: body
                             .as_ref()
-                            .and_then(|b| self.convert_stmt(b))
+                            .and_then(|b| self.convert_callable_body(b, *is_async, return_type.as_deref()))
                             .map(Box::new),
                         is_async: *is_async,
                     },
@@ -1682,10 +1692,102 @@ impl Elaborator {
         })
     }
 
+    fn convert_callable_body(
+        &mut self,
+        body: &CstStmt,
+        is_async: bool,
+        return_type: Option<&CstType>,
+    ) -> Option<AstStmt> {
+        let saved = self.checkpoint_return_type.take();
+        let saved_cleanup = std::mem::take(&mut self.in_defer_cleanup);
+        if self.task_cancellation_checkpoints && is_async {
+            self.checkpoint_return_type = Some(return_type
+                .and_then(|ty| self.convert_type(ty))
+                .unwrap_or_else(|| AstType::new(TypePrim::Void)));
+        }
+        let body = self.convert_stmt(body);
+        self.checkpoint_return_type = saved;
+        self.in_defer_cleanup = saved_cleanup;
+        body
+    }
+
+    fn task_checkpoint(&self, mut expr: &CstExpr) -> Option<&AstType> {
+        let ret = self.checkpoint_return_type.as_ref()?;
+        while let CstExprData::Paren(inner) = &expr.data {
+            expr = inner;
+        }
+        let CstExprData::Message { receiver, selector, args } = &expr.data else {
+            return None;
+        };
+        let CstExprData::Ident(name) = &receiver.data else {
+            return None;
+        };
+        if name != "NPTask" || selector != "checkCancellation" || !args.is_empty()
+            || self.lookup_local_type(name).is_some()
+        {
+            return None;
+        }
+        let qualified = self.ns_fqn(name);
+        if qualified != *name && self.symtab.as_ref().is_some_and(|symbols| {
+            symbols.find_class(&qualified).is_some() || symbols.lookup(&qualified).is_some()
+        }) {
+            return None;
+        }
+        Some(ret)
+    }
+
+    fn convert_task_checkpoint(cs: &CstStmt, ret: &AstType, checkpoint: &str) -> AstStmt {
+        let (line, col, end_line, end_col) = (cs.line, cs.column, cs.end_line, cs.end_column);
+        let cond = AstExpr {
+            kind: AstExprKind::FuncCall, expr_type: None, line, col, end_line, end_col,
+            data: AstExprData::FuncCall {
+                value_type_receiver: None, func: None,
+                name: checkpoint.into(), callee: None, args: Vec::new(),
+            },
+        };
+        let exit = Self::task_cancellation_exit(ret, (line, col, end_line, end_col));
+        AstStmt {
+            kind: AstStmtKind::If, line, col, end_line, end_col,
+            data: AstStmtData::If { cond: Box::new(cond), then: Box::new(exit), else_: None },
+        }
+    }
+
+    fn task_cancellation_exit(ret: &AstType, (line, col, end_line, end_col): (usize, usize, usize, usize)) -> AstStmt {
+        let value = if ret.prim == TypePrim::Void && !ret.is_pointer {
+            None
+        } else if !ret.is_pointer && !ret.is_block && !ret.is_fn_ptr && !ret.is_array
+            && (ret.prim == TypePrim::Sel || (ret.prim == TypePrim::Named && ret.name.is_some()))
+        {
+            Some(Box::new(AstExpr {
+                kind: AstExprKind::Cast, expr_type: None, line: 0, col: 0, end_line: 0, end_col: 0,
+                data: AstExprData::Cast {
+                    target_type: ret.clone(),
+                    expr: Box::new(AstExpr {
+                        kind: AstExprKind::InitList, expr_type: None,
+                        line: 0, col: 0, end_line: 0, end_col: 0,
+                        data: AstExprData::InitList(vec![make_int_expr()]),
+                    }),
+                },
+            }))
+        } else {
+            Some(Box::new(make_int_expr()))
+        };
+        AstStmt {
+            kind: AstStmtKind::Return, line, col, end_line, end_col,
+            data: AstStmtData::Return(value),
+        }
+    }
+
     fn convert_stmt(&mut self, cs: &CstStmt) -> Option<AstStmt> {
         let line = cs.line;
         let col = cs.column;
         let as_ = match &cs.data {
+            CstStmtData::Expr(ce) if self.in_defer_cleanup && self.task_checkpoint(ce).is_some() => {
+                make_compound_stmt()
+            }
+            CstStmtData::Expr(ce) if self.task_checkpoint(ce).is_some() => {
+                Self::convert_task_checkpoint(cs, self.task_checkpoint(ce).unwrap(), "__tuzo_task_accept_cancel")
+            }
             CstStmtData::Expr(ce) => AstStmt {
                 kind: AstStmtKind::Expr,
                 line,
@@ -1695,19 +1797,47 @@ impl Elaborator {
                 end_col: cs.end_column,
             },
             CstStmtData::Compound(stmts) => {
+                self.push_local_scope();
                 let mut ast_stmts = Vec::new();
                 for s in stmts {
-                    if let Some(a) = self.convert_stmt(s) {
+                    if let CstStmtData::Decl(cd) = &s.data {
+                        let mut declarations = Vec::new();
+                        self.flatten_decls(cd, &mut declarations);
+                        ast_stmts.extend(declarations.into_iter().map(|decl| AstStmt {
+                            kind: AstStmtKind::Decl,
+                            line: decl.line,
+                            col: decl.col,
+                            end_line: decl.end_line,
+                            end_col: decl.end_col,
+                            data: AstStmtData::Decl(decl),
+                        }));
+                    } else if let Some(a) = self.convert_stmt(s) {
                         ast_stmts.push(a);
                     }
                 }
-                AstStmt {
+                self.pop_local_scope();
+                let block = AstStmt {
                     kind: AstStmtKind::Compound,
                     line,
                     col,
                     data: AstStmtData::Compound(ast_stmts),
                     end_line: cs.end_line,
                     end_col: cs.end_column,
+                };
+                if let Some(ret) = self.checkpoint_return_type.as_ref().filter(|_| {
+                    !self.in_defer_cleanup && stmts.iter().any(|s| matches!(s.data, CstStmtData::Defer(_)))
+                }) {
+                    let exit = Self::convert_task_checkpoint(cs, ret, "__tuzo_task_accept_cleanup_cancel");
+                    AstStmt {
+                        kind: AstStmtKind::Compound,
+                        line,
+                        col,
+                        data: AstStmtData::Compound(vec![block, exit]),
+                        end_line: cs.end_line,
+                        end_col: cs.end_column,
+                    }
+                } else {
+                    block
                 }
             }
             CstStmtData::If {
@@ -2001,25 +2131,35 @@ impl Elaborator {
                 try_block,
                 catches,
                 finally_block,
-            } => AstStmt {
-                kind: AstStmtKind::Try,
-                line,
-                col,
-                data: AstStmtData::Try {
-                    try_block: Box::new(
-                        self.convert_stmt(try_block)
-                            .unwrap_or_else(make_compound_stmt),
-                    ),
-                    catches: catches
-                        .iter()
-                        .filter_map(|c| self.convert_stmt(c))
-                        .collect(),
-                    finally_block: finally_block
-                        .as_ref()
-                        .map(|f| Box::new(self.convert_stmt(f).unwrap_or_else(make_compound_stmt))),
-                },
-                end_line: cs.end_line,
-                end_col: cs.end_column,
+            } => {
+                let stmt = AstStmt {
+                    kind: AstStmtKind::Try,
+                    line,
+                    col,
+                    data: AstStmtData::Try {
+                        try_block: Box::new(self.convert_stmt(try_block).unwrap_or_else(make_compound_stmt)),
+                        catches: catches.iter().filter_map(|c| self.convert_stmt(c)).collect(),
+                        finally_block: finally_block.as_ref().map(|f| {
+                            Box::new(self.convert_stmt(f).unwrap_or_else(make_compound_stmt))
+                        }),
+                    },
+                    end_line: cs.end_line,
+                    end_col: cs.end_column,
+                };
+                if let Some(ret) = self.checkpoint_return_type.as_ref().filter(|_| {
+                    finally_block.is_some() && !self.in_defer_cleanup
+                }) {
+                    let exit = Self::convert_task_checkpoint(cs, ret, "__tuzo_task_accept_cleanup_cancel");
+                    AstStmt {
+                        kind: AstStmtKind::Compound,
+                        line, col,
+                        end_line: cs.end_line,
+                        end_col: cs.end_column,
+                        data: AstStmtData::Compound(vec![stmt, exit]),
+                    }
+                } else {
+                    stmt
+                }
             },
             CstStmtData::Catch { param, body } => {
                 let mut resolved_param = param.clone();
@@ -2083,9 +2223,12 @@ impl Elaborator {
                 kind: AstStmtKind::Defer,
                 line,
                 col,
-                data: AstStmtData::Defer(Box::new(
-                    self.convert_stmt(body).unwrap_or_else(make_compound_stmt),
-                )),
+                data: AstStmtData::Defer(Box::new({
+                    let saved = std::mem::replace(&mut self.in_defer_cleanup, true);
+                    let body = self.convert_stmt(body).unwrap_or_else(make_compound_stmt);
+                    self.in_defer_cleanup = saved;
+                    body
+                })),
                 end_line: cs.end_line,
                 end_col: cs.end_column,
             },
@@ -2331,7 +2474,7 @@ impl Elaborator {
                         }
                         p = param.next.as_deref();
                     }
-                    let ast = self.convert_stmt(b);
+                    let ast = self.convert_callable_body(b, *async_marker, return_type.as_deref());
                     self.pop_local_scope();
                     ast
                 });
@@ -2559,7 +2702,7 @@ impl Elaborator {
                             .filter(|tag| self.same_name_value_interfaces.contains_key(*tag))
                             .cloned();
                     }
-                    let ast = self.convert_stmt(b);
+                    let ast = self.convert_callable_body(b, *async_marker, return_type.as_deref());
                     self.value_type_self = saved_self;
                     self.pop_local_scope();
                     ast
@@ -2755,13 +2898,16 @@ impl Elaborator {
             CstDeclData::Enum {
                 members,
                 values,
+                initializers,
                 member_std_attributes,
                 underlying,
+                is_forward,
                 underlying_line,
                 underlying_col,
                 underlying_end_line,
                 underlying_end_col,
             } => {
+                let is_forward = *is_forward;
                 let in_namespace = !self.ns_prefix.is_empty() && self.local_types.is_empty();
                 let tag_name = cd.name.as_ref().map(|tag| {
                     if let Some(tags) = self.local_enum_tags.last_mut() {
@@ -2777,8 +2923,11 @@ impl Elaborator {
                 });
                 let mut resolved_members = Vec::with_capacity(members.len());
                 let mut resolved_values = Vec::with_capacity(values.len());
-                for (member, value) in members.iter().zip(values) {
+                let mut resolved_initializers = Vec::with_capacity(members.len());
+                for (index, (member, value)) in members.iter().zip(values).enumerate() {
                     resolved_values.extend(self.convert_expr(value));
+                    resolved_initializers.push(initializers.get(index).and_then(Option::as_ref)
+                        .and_then(|expr| self.convert_expr(expr)));
                     let resolved = if in_namespace {
                         let qualified = self.decl_name(member);
                         self.enum_names.insert(qualified.clone(), qualified.clone());
@@ -2805,6 +2954,7 @@ impl Elaborator {
                     data: AstDeclData::Enum {
                         members: resolved_members,
                         values: resolved_values,
+                        initializers: resolved_initializers,
                         member_std_attributes: member_std_attributes.clone(),
                         underlying: underlying
                             .as_ref()
@@ -2814,6 +2964,7 @@ impl Elaborator {
                         underlying_col: *underlying_col,
                         underlying_end_line: *underlying_end_line,
                         underlying_end_col: *underlying_end_col,
+                        is_forward,
                     },
                     attributes: cd.attributes.clone(),
                     std_attributes: cd.std_attributes.clone(),
@@ -3042,6 +3193,14 @@ impl Elaborator {
         if let Some(ad) = self.convert_decl(cd) {
             out.push(ad);
         }
+        // An enum declaration group shares the enclosing lexical scope. Its
+        // trailing object declarations are siblings, with their variable chain
+        // retained by convert_decl in the usual way.
+        if matches!(cd.data, CstDeclData::Enum { .. }) {
+            if let Some(next) = cd.next.as_deref() {
+                self.flatten_decls(next, out);
+            }
+        }
     }
 
     fn collect_same_name_value_interfaces(&mut self, decls: &[CstDecl]) {
@@ -3172,10 +3331,10 @@ impl Elaborator {
                         .attributes
                         .iter()
                         .any(|a| a == "__tuzo_receiver_const");
-                    if readonly && (receiver.is_none() || *is_class_method) {
+                    if readonly && *is_class_method {
                         self.has_error = true;
                         self.err_msg = format!(
-                            "{}:{}: receiver 'const' requires a value instance method",
+                            "{}:{}: receiver 'const' requires an instance method",
                             method.line, method.col
                         );
                     }

@@ -2,7 +2,7 @@
 #include <stdio.h>
 
 // async method modifier (soft keywords, docs/plans/async_soft_keywords_plan.md):
-// - `(async T)` — the modifier is part of the signature: the method
+// - `- async (T)` — the modifier is part of the signature: the method
 //   suspends, its body returns T directly, `await` unwraps to T
 // - bare `(NPTask<T>)` — an ORDINARY sync method that merely returns a task
 //   object (the two forms are statically distinguishable)
@@ -11,19 +11,19 @@
 // - NPTask<void>: await-able, no value
 
 @interface Fetcher : NPObject
-- (async int)compute:(int)n;
-- (async void)runAll;
+- async (int)compute:(int)n;
+- async (void)runAll;
 - (int)plain:(int)n;
 @end
 
 @implementation Fetcher
-- (async int)compute:(int)n {
+- async (int)compute:(int)n {
     // v1 rule 1: an async body MAY have zero suspension points — no fake
     // `await n` scaffolding (the await-on-sync lint flags exactly that).
     int raw = n;
     return raw * 2;
 }
-- (async void)runAll {
+- async (void)runAll {
     int x = await [self compute:21];          // await across a call chain
     int y = await [self compute:42];          // v1 rule 2: the old form-A
                                               // handle capture is gone —

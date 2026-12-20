@@ -19,17 +19,17 @@
 @end
 
 @interface EhFetcher : NPObject
-- (async int)compute:(int)n;
-- (async void)runAll;
+- async (int)compute:(int)n;
+- async (void)runAll;
 @end
 
 @implementation EhFetcher
-- (async int)compute:(int)n {
+- async (int)compute:(int)n {
     int raw = await n;              // suspension point
     return raw * 2;
 }
 
-- (async void)runAll {
+- async (void)runAll {
     int x = await [self compute:21];   // 42
     @try {                               // does not span the await above
         EhBoom b = [[EhBoom alloc] init];

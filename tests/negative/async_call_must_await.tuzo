@@ -16,14 +16,14 @@
 #import <Foundation/Foundation.htu>
 
 @interface Bearer : NPObject
-- (async int)compute:(int)v;
-- (async void)tick;
+- async (int)compute:(int)v;
+- async (void)tick;
 - (int)syncCall;
 @end
 
 @implementation Bearer
-- (async int)compute:(int)v { return v * 2; }
-- (async void)tick { }
+- async (int)compute:(int)v { return v * 2; }
+- async (void)tick { }
 - (int)syncCall {
     return [self compute:1];     // bare async call in return position
 }

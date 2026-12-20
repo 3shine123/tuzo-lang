@@ -824,18 +824,18 @@ static void fs_take_fn(nonnull NPString s) { printf("5.4 fn %s\n", [s UTF8String
 // await / async 软关键字：async 修饰符是签名一部分（头文件可见）；入口 = async void 方法
 // 被同步上下文调用 → 自动 blocking wrapper（体内泵调度器），main 照常调用
 @interface FsFetcher : NPObject
-- (async int)compute:(int)n;                             // async 修饰符 + 体内 await
+- async (int)compute:(int)n;                             // async 修饰符 + 体内 await
 - (int)helper:(int)n;                                    // 纯同步（无修饰符无 await）
-+ (async void)runAll;                                    // 入口（类方法 async void）
++ async (void)runAll;                                    // 入口（类方法 async void）
 @end
 
 @implementation FsFetcher
 - (int)helper:(int)n { return n + 1; }
-- (async int)compute:(int)n {
+- async (int)compute:(int)n {
     int a = [self helper:n];                             // 同步调用（await 打在非 async 操作数上是 rule 6 警告）
     return a * 2;
 }
-+ (async void)runAll {
++ async (void)runAll {
     FsFetcher f = [[FsFetcher alloc] init];
     int x = await [f compute:20];                        // 跨方法 await 链
     printf("5.7 async %d\n", x);
@@ -942,23 +942,23 @@ after:
 @implementation FsNetErr @end
 
 @interface FsApi : NPObject
-- (async int)load:(int)uid throws(FsNetErr);           // async + 带类型注解
-- (async FsApi)box:(int)uid;                           // async 对象结果（接收者位用）
+- async (int)load:(int)uid throws(FsNetErr);           // async + 带类型注解
+- async (FsApi)box:(int)uid;                           // async 对象结果（接收者位用）
 - (int)decode:(int)raw;
 - (int)wrap:(int)v;
 - (int)value;
 - (FsApi)asObj;
-+ (async void)runAll10;                                  // §5.10 入口（同步调 async void → blocking wrapper）
++ async (void)runAll10;                                  // §5.10 入口（同步调 async void → blocking wrapper）
 @end
 
 @implementation FsApi
 // 注意：本文件是三后端汇测，async 方法体内不放裸 @throw——legacy 模式下
 // throws 注解不随降级传入 tuzo_async_state_* 合成函数，checker 对账会报
 // escapes（checked 下 EH 改写先行所以无此问题）。真抛+传播钉在 golden/48。
-- (async int)load:(int)uid throws(FsNetErr) {
+- async (int)load:(int)uid throws(FsNetErr) {
     return await [self decode:uid];
 }
-- (async FsApi)box:(int)uid {
+- async (FsApi)box:(int)uid {
     (void)uid;
     return await [self asObj];
 }
@@ -970,7 +970,7 @@ after:
 // 入口走类方法 async void（与 5.7 同型、已验证路径；顶层 async 函数路径
 // 的两个既有缺口——static 修饰符不被认作 async、await 同步调用误驱动——
 // 不在本文件钉住范围）
-+ (async void)runAll10 {
++ async (void)runAll10 {
     printf("== §5.10 async throws / msg-await ==\n");
     FsApi api = [[FsApi alloc] init];
     // 注解拼写（throws/throws(T)）在此钉住；失败 await 的传播语义不在
