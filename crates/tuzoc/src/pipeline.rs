@@ -1049,6 +1049,7 @@ impl Pipeline {
         };
 
         diags.extend(final_method_diagnostics(&ast, &sm));
+        diags.extend(arc_cleanup_diagnostics(&ast, &sm, self.llvm_strong_ivar_arc && !self.no_arc));
 
         // `autotype` deduction runs before the async pre-pass and the checker,
         // matching `transpile`'s order: every later consumer reads the real
@@ -1368,7 +1369,8 @@ impl Pipeline {
             .take_ast()
             .ok_or_else(|| "Elaboration produced no AST".to_string())?;
 
-        let final_diagnostics = final_method_diagnostics(&ast, &pre.source_map);
+        let mut final_diagnostics = final_method_diagnostics(&ast, &pre.source_map);
+        final_diagnostics.extend(arc_cleanup_diagnostics(&ast, &pre.source_map, false));
         if !final_diagnostics.is_empty() {
             diagnostics.extend(final_diagnostics);
             return Err(String::new());
@@ -2115,6 +2117,47 @@ fn collect_statement_attribute_spans(stmt: &AstStmt, spans: &mut Vec<cst::Source
         AstStmtData::Decl(decl) => collect_standard_attribute_spans(decl, spans),
         _ => {}
     }
+}
+
+fn arc_cleanup_diagnostics(ast: &AstUnit, map: &SourceMap, supported: bool) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let mut pending: Vec<_> = ast.decls.iter().rev().collect();
+    while let Some(decl) = pending.pop() {
+        match &decl.data {
+            AstDeclData::Namespace(decls) => pending.extend(decls.iter().rev()),
+            AstDeclData::Class { methods, ivars, properties, impl_vars, .. } => {
+                pending.extend(impl_vars.iter().rev());
+                pending.extend(properties.iter().rev());
+                pending.extend(ivars.iter().rev());
+                pending.extend(methods.iter().rev());
+            }
+            _ => {}
+        }
+        let mut seen = false;
+        for attr in decl.std_attributes.iter().flat_map(|group| &group.items) {
+            if attr.namespace.as_deref() != Some("tuzo") || attr.name != "arc_cleanup" {
+                continue;
+            }
+            let message = if !matches!(decl.data, AstDeclData::Class {
+                is_implementation: false, is_category: false, ..
+            }) || decl.attributes.iter().any(|attr| attr.starts_with("__tuzo_value_receiver=")) {
+                "[[tuzo::arc_cleanup]] requires a primary object @interface"
+            } else if attr.arguments.is_some() {
+                "[[tuzo::arc_cleanup]] does not take arguments"
+            } else if seen {
+                "duplicate [[tuzo::arc_cleanup]] attribute"
+            } else if !supported {
+                "[[tuzo::arc_cleanup]] requires TUIR LLVM with ARC enabled"
+            } else {
+                seen = true;
+                continue;
+            };
+            seen = true;
+            let (file, line) = map.locate(decl.line);
+            diagnostics.push(Diagnostic::error(&file, line as usize, decl.col, message));
+        }
+    }
+    diagnostics
 }
 
 fn final_method_diagnostics(ast: &AstUnit, map: &SourceMap) -> Vec<Diagnostic> {

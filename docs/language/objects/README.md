@@ -92,6 +92,38 @@ Counter alias = counter;
 
 A struct copy also copies any pointer or reference fields, so those fields still point to the same data or objects. If a struct name is available without the `struct` keyword, `Point p` still declares a value. An explicit `struct Point` names a C tag. A class reference declaration reserves storage for the reference. In the example, `[Counter alloc]` allocates the object and `init` initializes it. ARC continues to apply its strong and weak ownership rules to the references.
 
+### ARC cleanup after a custom `dealloc`
+
+In the TUIR → LLVM pipeline with ARC enabled, put `[[tuzo::arc_cleanup]]` before a class's primary `@interface` to let ARC release the strong fields declared by that class after the existing `dealloc` chain returns. For a class used across translation units, put the attribute on its interface in the shared `.htu`. The C backends and builds with ARC disabled reject the attribute.
+
+For example, a SQLite statement wrapper can hold a strong reference to a `SQLiteDatabase` wrapper. Assuming that wrapper closes the connection in its own `dealloc`, the statement can finalize its raw handle before ARC drops the database reference:
+
+```tuzo
+#import <Foundation/Foundation.htu>
+#include <sqlite3.h>
+@class SQLiteDatabase;
+
+[[tuzo::arc_cleanup]]
+@interface SQLiteStatement : NPObject {
+    @private
+    SQLiteDatabase _database;
+    sqlite3_stmt *_stmt;
+}
+- (void)dealloc;
+@end
+
+@implementation SQLiteStatement
+- (void)dealloc {
+    if (_stmt) sqlite3_finalize(_stmt);
+    [super dealloc];
+}
+@end
+```
+
+The attribute is not inherited: each class's declaration determines the policy for its own fields. An unmarked class with a custom `dealloc` still manages its own strong fields; an unmarked class without one keeps its existing automatic cleanup. ARC visits eligible fields from base class to derived class, in reverse declaration order within each class. `[super dealloc]` keeps its existing meaning; it does not trigger this automatic field cleanup early.
+
+Do not manually release a strong field managed by this attribute. To release it early, assign `nil`; ARC releases the old reference at the assignment. Raw C handles such as `sqlite3_stmt *` are not managed by the attribute. If closing a resource can fail and callers need to handle that error, expose a separate `close` method.
+
 ### Pointers to reference slots
 
 Each written `*` adds one pointer level. `struct Point *` points to a struct value. `Counter *` points to storage holding a `Counter` reference. Dereference the slot before sending a message to the object:

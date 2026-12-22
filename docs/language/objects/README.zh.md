@@ -94,6 +94,38 @@ Counter alias = counter;
 
 `Counter counter` 声明了存放引用的变量。示例中的 `[Counter alloc]` 分配对象，`init` 初始化对象。ARC 继续按强引用和弱引用的规则管理对象引用。
 
+### 自定义 `dealloc` 之后的 ARC 清理
+
+在启用 ARC 的 TUIR → LLVM 管线中，把 `[[tuzo::arc_cleanup]]` 写在类的主 `@interface` 前，可以让 ARC 在现有 `dealloc` 调用链返回后，自动释放该类声明的强引用字段。跨翻译单元使用的类应把属性写在共享 `.htu` 的主接口上。C 后端和关闭 ARC 的构建会拒绝此属性。
+
+例如，SQLite statement 可以强持有 `SQLiteDatabase` 包装对象。假设数据库包装对象在自己的 `dealloc` 中关闭连接，statement 就可以先释放原始句柄，再由 ARC 放掉数据库引用：
+
+```tuzo
+#import <Foundation/Foundation.htu>
+#include <sqlite3.h>
+@class SQLiteDatabase;
+
+[[tuzo::arc_cleanup]]
+@interface SQLiteStatement : NPObject {
+    @private
+    SQLiteDatabase _database;
+    sqlite3_stmt *_stmt;
+}
+- (void)dealloc;
+@end
+
+@implementation SQLiteStatement
+- (void)dealloc {
+    if (_stmt) sqlite3_finalize(_stmt);
+    [super dealloc];
+}
+@end
+```
+
+属性不会继承：每个类只决定自己声明的字段如何清理。未标注的类如果自行实现了 `dealloc`，仍负责清理本类的强引用字段；没有自定义 `dealloc` 则沿用原有的自动清理。ARC 从基类到派生类处理需要自动清理的字段，同一个类中按声明的逆序释放。`[super dealloc]` 的含义不变，不会提前触发这一步字段清理。
+
+不要对由此属性管理的强引用字段手动调用 `release`。若需要提前释放，给字段赋 `nil`，ARC 会在赋值时释放旧引用。`sqlite3_stmt *` 这类裸 C 句柄仍由包装类负责。关闭资源可能失败且调用方需要处理错误时，应提供独立的 `close` 方法。
+
 ### 指向引用槽的指针
 
 每写一个 `*` 就多一层指针。`struct Point *` 指向结构体值，`Counter *` 指向存放 `Counter` 引用的槽。要通过槽给对象发消息，先解引用：

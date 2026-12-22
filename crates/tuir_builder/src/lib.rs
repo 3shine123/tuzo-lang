@@ -17575,6 +17575,11 @@ impl Builder<'_> {
         result_use: CallResultUse,
     ) -> Option<Option<Operand>> {
         let discard = result_use == CallResultUse::Discard;
+        if matches!(name, "tuzo_release" | "NPObject_release")
+            && args.first().is_some_and(|arg| self.reject_arc_cleanup_release(function, arg, expr))
+        {
+            return None;
+        }
         if name == "__builtin_offsetof" && !self.emit_c {
             let scope = ConstantScope {
                 names,

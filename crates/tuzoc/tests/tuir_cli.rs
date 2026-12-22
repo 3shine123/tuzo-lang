@@ -22544,6 +22544,194 @@ int main(void) {
 }
 
 #[test]
+fn llvm_arc_cleanup_closes_sqlite_database_after_statement_finalize() {
+    if std::process::Command::new("pkg-config").args(["--exists", "sqlite3"]).status().ok().is_none_or(|status| !status.success()) {
+        return;
+    }
+    let dir = temp_dir();
+    let input = dir.join("sqlite_cleanup.tuzo");
+    fs::write(&input, r#"
+#import <Foundation/Foundation.htu>
+#include <sqlite3.h>
+#include <stdio.h>
+static int finalized;
+static int closed;
+@interface SqliteDatabase : NPObject {
+@private
+    sqlite3 *_db;
+}
+- (int)open;
+- (int)prepare:(sqlite3_stmt **)stmt;
+- (void)dealloc;
+@end
+[[tuzo::arc_cleanup]]
+@interface SqliteStatement : NPObject {
+@private
+    SqliteDatabase _database;
+    sqlite3_stmt *_stmt;
+}
+- (int)prepareOn:(SqliteDatabase)database;
+- (int)value;
+- (void)dealloc;
+@end
+@implementation SqliteDatabase
+- (int)open { return sqlite3_open(":memory:", &_db); }
+- (int)prepare:(sqlite3_stmt **)stmt { return sqlite3_prepare_v2(_db, "SELECT 42", -1, stmt, 0); }
+- (void)dealloc {
+    int rc = sqlite3_close(_db);
+    printf("database close %d after finalize %d\n", rc, finalized);
+    if (rc == SQLITE_OK && finalized == 1) ++closed;
+}
+@end
+@implementation SqliteStatement
+- (int)prepareOn:(SqliteDatabase)database {
+    int rc = [database prepare:&_stmt];
+    if (rc == SQLITE_OK) _database = database;
+    return rc;
+}
+- (int)value { return sqlite3_step(_stmt) == SQLITE_ROW ? sqlite3_column_int(_stmt, 0) : -1; }
+- (void)dealloc {
+    int rc = sqlite3_finalize(_stmt);
+    printf("statement finalize %d before close %d\n", rc, closed);
+    if (rc == SQLITE_OK && closed == 0) ++finalized;
+}
+@end
+int main(void) {
+    {
+        SqliteStatement statement = [[SqliteStatement alloc] init];
+        {
+            SqliteDatabase database = [[SqliteDatabase alloc] init];
+            if ([database open] != SQLITE_OK || [statement prepareOn:database] != SQLITE_OK) return 1;
+        }
+        if (closed || finalized || [statement value] != 42) return 2;
+        puts("statement remains usable after external database reference ends");
+    }
+    return finalized == 1 && closed == 1 ? 0 : 3;
+}
+"#).unwrap();
+    let flags = std::process::Command::new("pkg-config").args(["--cflags", "--libs", "sqlite3"]).output().unwrap();
+    let flags = String::from_utf8(flags.stdout).unwrap();
+    let flags: Vec<_> = flags.split_whitespace().collect();
+    let app = dir.join("sqlite_cleanup");
+    for opt in ["-O0", "-O2"] {
+        let output = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir).arg(opt).arg(&input).args(&flags).arg("-o").arg(&app).output().unwrap();
+        assert!(output.status.success(), "{opt}: {}", String::from_utf8_lossy(&output.stderr));
+        let output = compiler_command(&app).output().unwrap();
+        assert!(output.status.success(), "{opt}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "statement remains usable after external database reference ends\nstatement finalize 0 before close 0\ndatabase close 0 after finalize 1\n");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn llvm_arc_cleanup_across_translation_units() {
+    let dir = temp_dir();
+    fs::write(dir.join("owner.htu"), r#"
+#import <Foundation/Foundation.htu>
+@interface CleanupToken : NPObject {
+@public
+    int number;
+}
+@end
+[[tuzo::arc_cleanup]]
+@interface CleanupBase : NPObject {
+@public
+    CleanupToken first;
+    CleanupToken second;
+}
+- (void)dealloc;
+@end
+@interface CleanupLeaf : CleanupBase {
+@public
+    CleanupToken manual;
+}
+@end
+"#).unwrap();
+    let owner = dir.join("owner.tuzo");
+    fs::write(&owner, r#"
+#import "owner.htu"
+#include <stdio.h>
+@implementation CleanupToken
+- (void)dealloc { printf("token %d\n", number); [super dealloc]; }
+@end
+@implementation CleanupBase
+- (void)dealloc { puts("base body"); [super dealloc]; }
+@end
+"#).unwrap();
+    let client = dir.join("client.tuzo");
+    fs::write(&client, r#"
+#import "owner.htu"
+#include <stdio.h>
+@implementation CleanupLeaf
+- (void)dealloc {
+    puts("leaf body");
+    NPObject_release(manual);
+    [super dealloc];
+}
+@end
+int main(void) {
+    CleanupLeaf leaf = [[CleanupLeaf alloc] init];
+    leaf->first = [[CleanupToken alloc] init];
+    leaf->first->number = 1;
+    leaf->second = [[CleanupToken alloc] init];
+    leaf->second->number = 2;
+    leaf->manual = [[CleanupToken alloc] init];
+    leaf->manual->number = 3;
+    return 0;
+}
+"#).unwrap();
+    let app = dir.join("app");
+    for opt in ["-O0", "-O2"] {
+        let output = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir)
+            .arg(opt)
+            .args([&client, &owner])
+            .arg("-o")
+            .arg(&app)
+            .output().unwrap();
+        assert!(output.status.success(), "{opt}: {}", String::from_utf8_lossy(&output.stderr));
+        let output = compiler_command(&app).output().unwrap();
+        assert!(output.status.success(), "{opt}: {output:?}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout), "leaf body\ntoken 3\nbase body\ntoken 2\ntoken 1\n");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn llvm_arc_cleanup_rejects_invalid_usage() {
+    let dir = temp_dir();
+    let input = dir.join("cleanup.tuzo");
+    let source = r#"
+#import <Foundation/Foundation.htu>
+[[tuzo::arc_cleanup]]
+@interface CleanupHolder : NPObject { @public NPObject payload; }
+@end
+@implementation CleanupHolder
+- (void)dealloc { CLEANUP; [super dealloc]; }
+@end
+int main(void) { return 0; }
+"#;
+    for (cleanup, attribute, flags, expected) in [
+        ("tuzo_release((NPObject *)(payload))", "arc_cleanup", vec![], "cannot manually release strong ivar"),
+        ("NPObject_release(self->payload)", "arc_cleanup", vec![], "cannot manually release strong ivar"),
+        ("@noarc { [payload release]; }", "arc_cleanup", vec![], "cannot manually release strong ivar"),
+        ("payload = nil", "arc_cleanup()", vec![], "does not take arguments"),
+        ("payload = nil", "arc_cleanup", vec!["-fno-tuzo-arc"], "requires TUIR LLVM with ARC enabled"),
+        ("payload = nil", "arc_cleanup", vec!["-tuir-backend", "c"], "requires TUIR LLVM with ARC enabled"),
+        ("payload = nil", "arc_cleanup", vec!["-pipeline", "legacy"], "requires TUIR LLVM with ARC enabled"),
+    ] {
+        fs::write(&input, source.replace("CLEANUP", cleanup).replace("arc_cleanup", attribute)).unwrap();
+        let output = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir).args(flags).arg(&input).args(["-o", "cleanup"])
+            .output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(!output.status.success() && stderr.contains(expected), "{cleanup}: {stderr}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn llvm_scanner_can_reassign_its_last_reference() {
     let dir = temp_dir();
     let input = dir.join("scanner_lifetime.tuzo");

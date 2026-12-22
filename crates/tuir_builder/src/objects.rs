@@ -112,6 +112,7 @@ struct ClassInfo {
     properties: Vec<(AstDecl, bool)>,
     synthesized_methods: Vec<(String, AstStmt)>,
     implemented_here: bool,
+    arc_cleanup: bool,
     protocols: Vec<String>,
     has_category_impl: bool,
     imported_interface: bool,
@@ -272,6 +273,7 @@ impl Builder<'_> {
                     properties: Vec::new(),
                     synthesized_methods: Vec::new(),
                     implemented_here: false,
+                    arc_cleanup: false,
                     protocols: Vec::new(),
                     has_category_impl: false,
                     imported_interface: false,
@@ -1018,6 +1020,47 @@ impl Builder<'_> {
             self.ivar_layout_field(function, address)
                 .is_some_and(|field| model.strong_ivars.contains(&field))
         })
+    }
+
+    pub(super) fn reject_arc_cleanup_release(
+        &mut self,
+        function: &Function,
+        value: &AstExpr,
+        call: &AstExpr,
+    ) -> bool {
+        fn unwrapped(mut expr: &AstExpr) -> &AstExpr {
+            while let AstExprData::Paren(inner) | AstExprData::Cast { expr: inner, .. } = &expr.data {
+                expr = inner;
+            }
+            expr
+        }
+
+        let (name, receiver) = match &unwrapped(value).data {
+            AstExprData::IvarRef { ivar: Some(name), obj, .. } => (name, obj),
+            AstExprData::PropRef { name, obj, is_arrow: true, .. } => (name, obj),
+            _ => return false,
+        };
+        if unwrapped(receiver).kind != AstExprKind::Self_ {
+            return false;
+        }
+        let Some(model) = &self.objects else { return false };
+        let Some(class) = model.classes.values().find(|class| {
+            class.arc_cleanup && function.name == method_symbol(&class.name, "dealloc", false)
+        }) else { return false };
+        if !class.ivars.iter().any(|ivar| &ivar.name == name) {
+            return false;
+        }
+        let Some(&layout) = model.class_structs.get(&class.name) else { return false };
+        let Type::Struct { fields, .. } = &self.module.types[layout] else { return false };
+        if !fields.iter().position(|field| &field.name == name)
+            .is_some_and(|index| model.strong_ivars.contains(&(layout, index)))
+        {
+            return false;
+        }
+        self.error(call.line, call.col, format!(
+            "cannot manually release strong ivar `{name}` in [[tuzo::arc_cleanup]] dealloc; assign nil to release it early"
+        ));
+        true
     }
 
     pub(crate) fn is_weak_ivar_address(&self, function: &Function, address: &Operand) -> bool {
@@ -2155,6 +2198,9 @@ impl Builder<'_> {
         locals: &HashMap<String, (tuir::Operand, usize)>,
         want_value: bool,
     ) -> Option<Option<tuir::Operand>> {
+        if !is_class_method && selector == "release" && self.reject_arc_cleanup_release(function, receiver, expr) {
+            return None;
+        }
         if !is_class_method
             && !is_super
             && selector == "cancel"
@@ -4616,7 +4662,7 @@ impl Builder<'_> {
                         && method.selector == "dealloc"
                         && (method.has_body || !model.defines_metadata(&owner.name))
                 });
-                if !manual {
+                if owner.arc_cleanup || !manual {
                     for index in (offset..end).rev() {
                         if model.strong_ivars.contains(&(layout, index)) {
                             owned.push((index, fields[index].ty));
@@ -5329,6 +5375,7 @@ fn collect_classes(
                     properties: Vec::new(),
                     synthesized_methods: Vec::new(),
                     implemented_here: false,
+                    arc_cleanup: false,
                     protocols: Vec::new(),
                     has_category_impl: false,
                     imported_interface: false,
@@ -5346,6 +5393,10 @@ fn collect_classes(
                     .attributes
                     .iter()
                     .any(|attribute| attribute == "__tuzo_value_no_class_metadata");
+                if !*is_category && !*is_implementation {
+                    entry.arc_cleanup |= decl.std_attributes.iter().flat_map(|group| &group.items)
+                        .any(|attr| attr.namespace.as_deref() == Some("tuzo") && attr.name == "arc_cleanup");
+                }
                 if !*is_category && file.contains("/Foundation/") {
                     entry.foundation = true;
                 }
