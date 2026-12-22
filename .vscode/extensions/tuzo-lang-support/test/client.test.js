@@ -99,8 +99,8 @@ async function main() {
     );
     assert.deepStrictEqual(
       init.capabilities.completionProvider.triggerCharacters,
-      [':', '(', ',', '-'],
-      'expected completion on selector colons, argument lists, and method prefixes',
+      [':', '(', ',', '-', '['],
+      'expected completion on selector colons, argument lists, method prefixes, and attribute brackets',
     );
     assert.strictEqual(init.serverInfo.name, 'tuzo-lsp');
     console.log('ok  initialize handshake');

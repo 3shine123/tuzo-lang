@@ -881,7 +881,7 @@ impl Server {
                         // for argument lists, `-` for method prefixes.
                         "completionProvider": {
                             "resolveProvider": false,
-                            "triggerCharacters": [":", "(", ",", "-"],
+                            "triggerCharacters": [":", "(", ",", "-", "["],
                         },
                         // `:` is where a keyword selector's next parameter
                         // starts, so the popup appears exactly when it can say
@@ -1042,9 +1042,11 @@ impl Server {
                 let position = request_position(message);
                 let uri = request_uri(message);
                 let mut hover = Value::Null;
-                let c23 = self.docs.get(uri).map(|doc| doc.path.clone())
-                    .map_or(self.options.c23, |path| self.effective_options(&path).c23);
-                if let (Some(doc), Some(index)) = (self.docs.get(uri), self.indexes.get(uri)) {
+                let options = self.docs.get(uri).map(|doc| doc.path.clone())
+                    .map(|path| self.effective_options(&path));
+                if let (Some(doc), Some(index), Some(options)) =
+                    (self.docs.get(uri), self.indexes.get(uri), options)
+                {
                     let text_of = self.text_of();
                     let resolve = |path: &str| text_or_disk(&text_of, path);
                     // An include path under the cursor: not a symbol and not a
@@ -1058,8 +1060,8 @@ impl Server {
                     // `[[gnu::packed]]`) there is no declaration to index, so
                     // the attribute itself is the answer.
                     if hover.is_null() {
-                        if let Some(markdown) = attribute_hover_markdown(&doc.text, position)
-                            .or_else(|| recent_syntax_hover(&doc.text, position, c23))
+                        if let Some(markdown) = attribute_hover_markdown(&doc.text, position, options.pure_c != Some(true))
+                            .or_else(|| recent_syntax_hover(&doc.text, position, options.c23))
                             .or_else(|| index.is_for_in_separator(position).then(|| {
                                 "**`in`**\n\nSeparates a for-in loop binding from the collection or range it iterates. In an inferred binding (`auto`), the collection element or range bounds determine the variable type.".into()
                             }))
@@ -1260,10 +1262,8 @@ impl Server {
                 if let Some((path, text)) = document {
                     let options = self.effective_options(&path);
                     c23 = options.c23;
-                    if c23 {
-                        if let Some(items) = attribute_completion(&text, position) {
-                            return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
-                        }
+                    if let Some(items) = attribute_completion(&text, position, c23, options.pure_c != Some(true)) {
+                        return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
                     }
                     if options.pure_c != Some(true) {
                         let roots = Path::new(&path).parent().into_iter()
@@ -2288,23 +2288,52 @@ fn c23_keyword_markdown(word: &str) -> Option<String> {
 /// The attribute under the cursor inside a C23 `[[...]]` list. Attribute names
 /// are not declarations and the index has no entry for them, so the card comes
 /// from the attribute table — the same answer clangd gives.
-fn attribute_hover_markdown(text: &str, position: LspPosition) -> Option<String> {
-    let offset = cst::source_map::SourceFile::lsp_to_offset(text, position)?;
-    let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
-    let before = &text[line_start..offset];
-    let open = before.rfind("[[")?;
-    // Only while the list is still open: no `]]` and no nested `[[` between.
-    if before[open + 2..].contains("]]") {
-        return None;
+fn attribute_hover_markdown(text: &str, position: LspPosition, tuzo: bool) -> Option<String> {
+    let offset = SourceFile::lsp_to_offset(text, position)?;
+    let (scope, start, end, qualifier_only) = attribute_context_at(text, offset)?;
+    let name = &text[start..end];
+    match (scope, name, qualifier_only) {
+        (Some("tuzo"), "arc_cleanup", false) if tuzo => Some(ARC_CLEANUP_MARKDOWN.into()),
+        (None, "tuzo", true) if tuzo => {
+            let mut lexer = lexer::Lexer::new(&text[end..]);
+            lexer.next_token();
+            let name = lexer.next_token();
+            let start = end + name.start;
+            let end = start + name.length;
+            let (scope, _, _, _) = attribute_context_at(text, end)?;
+            (scope == Some("tuzo") && &text[start..end] == "arc_cleanup")
+                .then(|| ARC_CLEANUP_MARKDOWN.into())
+        }
+        (Some("tuzo"), _, _) | (None, "tuzo", true) => None,
+        _ => attribute_markdown(name),
     }
-    let after = &text[offset..];
-    after.find("]]")?;
-    let word = word_at(text, position)?;
-    attribute_markdown(&word)
 }
 
-fn attribute_completion(text: &str, position: LspPosition) -> Option<Vec<Value>> {
+const ARC_CLEANUP_MARKDOWN: &str = "**`[[tuzo::arc_cleanup]]`**\n\n\
+Place this attribute before a class's primary `@interface` (in the shared `.htu` for cross-TU use). \
+ARC releases that class's strong fields after the existing `dealloc` chain returns, in reverse declaration order. \
+The opt-in is not inherited; when multiple classes opt in, cleanup runs base-to-derived.\n\n\
+Do not manually release those fields in `dealloc`. Assigning `nil` is allowed to release a field early. \
+Raw C handles still need manual cleanup.\n\nRequires the TUIR → LLVM backend with ARC enabled.";
+
+fn attribute_completion(text: &str, position: LspPosition, c23: bool, tuzo: bool) -> Option<Vec<Value>> {
+    if !c23 && !tuzo {
+        return None;
+    }
     let offset = SourceFile::lsp_to_offset(text, position)?;
+    let (scope, start, end, qualifier_only) = attribute_context_at(text, offset)?;
+    let range = LspRange {
+        start: SourceFile::offset_to_lsp(text, start),
+        end: SourceFile::offset_to_lsp(text, end),
+    };
+    let items = attribute_candidates(scope, &text[start..offset], range, qualifier_only, c23, tuzo);
+    if items.is_empty() && (!c23 || (scope.is_none() && end == text.len())) {
+        return None;
+    }
+    Some(items)
+}
+
+fn attribute_context_at(text: &str, offset: usize) -> Option<(Option<&str>, usize, usize, bool)> {
     let before = &text[..offset];
     let mut mask = None;
     for (second, _) in before.rmatch_indices('[') {
@@ -2328,17 +2357,7 @@ fn attribute_completion(text: &str, position: LspPosition) -> Option<Vec<Value>>
         {
             return None;
         }
-        let prefix = &text[base + start..offset];
-        let range = LspRange {
-            start: SourceFile::offset_to_lsp(text, base + start),
-            end: SourceFile::offset_to_lsp(text, base + end),
-        };
-        let items = attribute_candidates(scope, prefix, range, qualifier_only);
-        // At EOF, `[[Box` might be a nested send; leave unknown bare prefixes to it.
-        if items.is_empty() && scope.is_none() && base + end == text.len() {
-            return None;
-        }
-        return Some(items);
+        return Some((scope, base + start, base + end, qualifier_only));
     }
     None
 }
@@ -2417,10 +2436,14 @@ fn attribute_candidates(
     prefix: &str,
     range: LspRange,
     qualifier_only: bool,
+    c23: bool,
+    tuzo: bool,
 ) -> Vec<Value> {
     // Clang ParseDeclCXX.cpp: TryParseCXX11AttributeIdentifier passes the C23 syntax and scope to completion.
     // Clang SemaCodeComplete.cpp: CodeCompleteAttribute offers spellings for that scope without reinserting it.
     let names: &[&str] = match scope {
+        Some("tuzo") if tuzo => &["arc_cleanup"],
+        _ if !c23 => &[],
         None => &[
             "deprecated", "fallthrough", "maybe_unused", "nodiscard", "noreturn",
             "reproducible", "unsequenced", "nonnull", "likely", "unlikely", "gnu::", "clang::",
@@ -2440,9 +2463,16 @@ fn attribute_candidates(
     };
     names
         .iter()
+        .copied()
+        .chain((tuzo && scope.is_none()).then_some(if qualifier_only {
+            "tuzo::"
+        } else {
+            "tuzo::arc_cleanup"
+        }))
         .filter(|name| name.starts_with(prefix) && (!qualifier_only || name.ends_with("::")))
-        .map(|&name| {
+        .map(|name| {
             let detail = match scope {
+                Some("tuzo") | None if name.ends_with("arc_cleanup") => "Tuzo attribute (requires LLVM and ARC)",
                 Some("gnu" | "__gnu__") => "GNU attribute (compiler-dependent)",
                 Some(_) => "Clang attribute (compiler-dependent)",
                 None if name.ends_with("::") => "attribute namespace",
@@ -6377,6 +6407,10 @@ People :: Person outside;
             ("[[no|]] int f(void);", "nodiscard", "[[nodiscard]] int f(void);"),
             ("[[de|pr]]", "deprecated", "[[deprecated]]"),
             ("[[gn|::packed]]", "gnu", "[[gnu::packed]]"),
+            ("[[tu|]]", "tuzo::arc_cleanup", "[[tuzo::arc_cleanup]]"),
+            ("[[tu|::arc_cleanup]]", "tuzo", "[[tuzo::arc_cleanup]]"),
+            ("[[tuzo::|]]", "arc_cleanup", "[[tuzo::arc_cleanup]]"),
+            ("[[tuzo::arc_cl|eanup]]", "arc_cleanup", "[[tuzo::arc_cleanup]]"),
             ("struct [[gnu::pa|]] S;", "packed", "struct [[gnu::packed]] S;"),
             ("[[__clang__::life|]]", "lifetimebound", "[[__clang__::lifetimebound]]"),
             ("[[gnu::warn_un|]]", "warn_unused_result", "[[gnu::warn_unused_result]]"),
@@ -6394,7 +6428,7 @@ People :: Person outside;
         ] {
             let caret = marked.find('|').unwrap();
             let text = marked.replacen('|', "", 1);
-            let items = attribute_completion(&text, SourceFile::offset_to_lsp(&text, caret))
+            let items = attribute_completion(&text, SourceFile::offset_to_lsp(&text, caret), true, true)
                 .unwrap_or_else(|| panic!("expected attribute context for {marked}"));
             let item = items.iter().find(|item| item["label"] == name)
                 .unwrap_or_else(|| panic!("expected {name} for {marked}: {items:?}"));
@@ -6430,7 +6464,7 @@ People :: Person outside;
         ] {
             let caret = marked.find('|').unwrap();
             let text = marked.replacen('|', "", 1);
-            assert!(attribute_completion(&text, SourceFile::offset_to_lsp(&text, caret)).is_none(), "{marked}");
+            assert!(attribute_completion(&text, SourceFile::offset_to_lsp(&text, caret), true, true).is_none(), "{marked}");
         }
     }
 
@@ -6453,6 +6487,52 @@ People :: Person outside;
             }));
             let items = result[0]["result"]["items"].as_array().unwrap();
             assert_eq!(items.iter().any(|item| item["detail"] == "C23 attribute"), c23);
+        }
+    }
+
+    #[test]
+    fn arc_cleanup_completion_and_hover_follow_tuzo_mode() {
+        let uri = "file:///tmp/arc_cleanup_attribute.htu";
+        let text = "[[\n  tuzo::arc_cleanup\n]]\n@interface Widget\n@end\n";
+        for (c23, pure_c) in [(false, None), (true, Some(false)), (true, Some(true))] {
+            let tuzo = pure_c != Some(true);
+            let mut server = Server::new(AnalysisOptions { c23, pure_c, ..Default::default() });
+            server.handle(&json!({
+                "jsonrpc": "2.0", "method": "textDocument/didOpen",
+                "params": { "textDocument": { "uri": uri, "text": text, "version": 1, "languageId": "tuzo" } },
+            }));
+            let result = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 1, "method": "textDocument/completion",
+                "params": { "textDocument": { "uri": uri }, "position": position_json(position(text, "arc_cleanup", 4)) },
+            }));
+            let items = result[0]["result"]["items"].as_array().unwrap();
+            assert_eq!(items.iter().any(|item| item["label"] == "arc_cleanup"), tuzo);
+            for word in ["tuzo", "arc_cleanup"] {
+                let result = server.handle(&json!({
+                    "jsonrpc": "2.0", "id": 2, "method": "textDocument/hover",
+                    "params": { "textDocument": { "uri": uri }, "position": position_json(position(text, word, 2)) },
+                }));
+                let card = result[0]["result"]["contents"]["value"].as_str();
+                assert_eq!(card, tuzo.then_some(ARC_CLEANUP_MARKDOWN), "{word}");
+            }
+        }
+    }
+
+    #[test]
+    fn arc_cleanup_hover_requires_the_scoped_attribute_name() {
+        for marked in [
+            "[[arc_|cleanup]]",
+            "[[other::arc_|cleanup]]",
+            "[[tuzo::arc_clean|up_extra]]",
+            "[[tuzo::deprecated(arc_|cleanup)]]",
+            "// [[tuzo::arc_|cleanup]]",
+            "const char *s = \"[[tuzo::arc_|cleanup]]\";",
+            "int arc_|cleanup;",
+            "[[tuzo::arc_|cleanup alloc] init]",
+        ] {
+            let caret = marked.find('|').unwrap();
+            let text = marked.replacen('|', "", 1);
+            assert!(attribute_hover_markdown(&text, SourceFile::offset_to_lsp(&text, caret), true).is_none(), "{marked}");
         }
     }
 
