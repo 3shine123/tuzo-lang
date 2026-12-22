@@ -10,6 +10,7 @@ innermost-first (LIFO).
 | section | verifies |
 |---------|----------|
 | LIFO + early return | multiple defers run LIFO; `return` from an inner block fires them |
+| return value order | return expressions are evaluated exactly once before deferred cleanup; cleanup runs after the value is captured |
 | loop body | body defers fire every iteration AND on `continue`/`break` |
 | outer defer fires once | `break` does NOT fire defers registered outside the loop (no double-fire) |
 | nested blocks | inner block end vs outer block end ordering |

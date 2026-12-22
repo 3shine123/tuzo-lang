@@ -1,0 +1,6 @@
+#import "sdl2_image.htu"
+
+int main(int argc, char **argv) {
+    if (argc < 2 || argc > 3) return 2;
+    return ![SDLImageViewer showBMP:argv[1] once:(argc == 3)];
+}

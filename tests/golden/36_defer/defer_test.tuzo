@@ -31,6 +31,11 @@ static int lifo(int x) {
     return 20;
 }
 
+static int return_value_order(int *state, int *evaluations) {
+    @defer { *state = 9; }
+    return (++*evaluations, *state);
+}
+
 // 2. loop body: defer fires EVERY iteration; continue and break fire it too
 static int loops(void) {
     for (int i = 0; i < 3; i++) {
@@ -106,6 +111,12 @@ int main() {
     int a = lifo(1);
     int b = lifo(0);
     printf("  a=%d b=%d\n", a, b);
+
+    section("return value order");
+    int state = 7;
+    int evaluations = 0;
+    int returned = return_value_order(&state, &evaluations);
+    printf("  returned=%d state=%d evaluations=%d\n", returned, state, evaluations);
 
     section("loop body");
     loops();

@@ -1,0 +1,5 @@
+#import <Foundation/Foundation.htu>
+
+@interface SDLImageViewer : NPObject
++ (int)showBMP:(const char *)path once:(int)once;
+@end

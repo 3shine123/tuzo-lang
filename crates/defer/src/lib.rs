@@ -383,11 +383,7 @@ fn desugar_stmt(
                     splice_before(s, jump);
                 }
             } else if !pending.is_empty() {
-                let capture = if diags.task_cancellation && diags.in_async_body {
-                    capture_return(value, s.line, s.col, diags)
-                } else {
-                    None
-                };
+                let capture = capture_return(value, s.line, s.col, diags);
                 splice_before(s, pending);
                 if let (Some(capture), AstStmtData::Compound(stmts)) = (capture, &mut s.data) {
                     stmts.insert(0, capture);

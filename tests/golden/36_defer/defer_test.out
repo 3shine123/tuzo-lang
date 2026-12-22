@@ -1,0 +1,41 @@
+== LIFO + early return ==
+  early body
+  early defer
+  normal body
+  first (LIFO first)
+  second (LIFO last)
+  a=10 b=20
+== return value order ==
+  returned=7 state=9 evaluations=1
+== loop body ==
+  iter 0
+  iter-defer 0
+  continue at 1
+  iter-defer 1
+  break at 2
+  iter-defer 2
+  loops done
+  fn defer (after loop)
+== outer defer fires once ==
+  before break
+  inner defer
+  after loop
+  outer defer
+== nested blocks ==
+  inner body
+  inner-block defer
+  after inner
+  outer-block defer
+== defer before throw ==
+  before throw
+  defer-before-throw
+  caught
+== ARC order ==
+  arc body end
+  defer sees tracker alive
+  tracker dealloc
+== block literal scope ==
+  block body
+  block defer
+  after block
+ALL OK
