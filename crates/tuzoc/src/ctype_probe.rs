@@ -463,7 +463,12 @@ pub fn predefined_macros(cc: &[String], arch: Option<&str>, c23: bool) -> Vec<St
         .map(|out| {
             String::from_utf8_lossy(&out.stdout)
                 .lines()
-                .filter(|line| line.starts_with("#define "))
+                .filter(|line| {
+                    // Clang InitPreprocessor.cpp:InitializePredefinedMacros can alias Tuzo's __block and __weak keywords.
+                    line.strip_prefix("#define ").is_some_and(|definition| {
+                        !matches!(definition.split_ascii_whitespace().next(), Some("__block" | "__weak"))
+                    })
+                })
                 .map(str::to_string)
                 .collect::<Vec<_>>()
         })
@@ -555,6 +560,23 @@ mod tests {
 
     fn names(src: &str) -> Vec<String> {
         scan_c_type_names(src)
+    }
+
+    #[test]
+    fn predefined_macros_preserve_tuzo_ownership_keywords() {
+        let cc = [
+            "clang",
+            "-D__block=__attribute__((__blocks__(byref)))",
+            "-D__weak=__attribute__((objc_gc(weak)))",
+            "-D__weak_control=1",
+        ]
+        .map(str::to_owned);
+        let macros = predefined_macros(&cc, None, false);
+        assert!(macros.iter().any(|line| line == "#define __weak_control 1"));
+        for keyword in ["__block", "__weak"] {
+            let prefix = format!("#define {keyword} ");
+            assert!(!macros.iter().any(|line| line.starts_with(&prefix)));
+        }
     }
 
     #[test]
