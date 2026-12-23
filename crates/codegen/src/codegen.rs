@@ -2180,7 +2180,7 @@ fn cst_type_to_c_str(ct: &cst::CstType) -> String {
             }
         }
         TypePrim::Double => {
-            if ct.is_complex && ct.is_long_double {
+            if ct.is_long_double {
                 s.push_str("long ");
             }
             s.push_str("double");
@@ -2496,7 +2496,7 @@ fn render_ast_c_type(
             }
         }
         TypePrim::Double => {
-            if t.is_complex && t.is_long_double {
+            if t.is_long_double {
                 s.push_str("long ");
             }
             s.push_str("double");

@@ -10,22 +10,31 @@ use crate::{Module, Type, TypeId};
 /// C data model parameters that affect aggregate layout.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DataModel {
-    /// `long double` size and alignment: 16 on x86_64, 8 on Darwin arm64.
+    /// `long double` size and alignment: 8 on Darwin arm64, 16 on x86_64 and Linux AArch64.
     pub long_double_size: u64,
+    pub aapcs64: bool,
 }
 
 impl DataModel {
     pub const X86_64: Self = Self {
         long_double_size: 16,
+        aapcs64: false,
     };
     pub const AARCH64: Self = Self {
         long_double_size: 8,
+        aapcs64: false,
+    };
+    pub const AARCH64_LINUX: Self = Self {
+        long_double_size: 16,
+        aapcs64: true,
     };
 
     /// The model of the host the compiler runs on, which is also the target the
     /// C3d clang differential compares against.
     pub fn host() -> Self {
-        if cfg!(target_arch = "aarch64") {
+        if cfg!(all(target_arch = "aarch64", target_os = "linux")) {
+            Self::AARCH64_LINUX
+        } else if cfg!(target_arch = "aarch64") {
             Self::AARCH64
         } else {
             Self::X86_64
@@ -91,7 +100,7 @@ pub fn type_size_align(module: &Module, ty: TypeId, model: DataModel) -> Option<
             let layout = aggregate_layout(module, ty, model)?;
             (layout.size, layout.align)
         }
-        Type::VaList => (8, 8),
+        Type::VaList => if model.aapcs64 { (32, 8) } else { (8, 8) },
         // An `_Atomic T` object has the size and natural alignment of `T` on
         // this target (C11 7.17.1); it never differs from the plain type here.
         Type::Atomic(inner) => return type_size_align(module, *inner, model),

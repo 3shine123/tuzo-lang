@@ -5,6 +5,7 @@ edition = "2021"
 license = "Apache-2.0"
 
 [dependencies]
+rustc_apfloat = "0.2.3"
 ownership = { package = "tuzo-ownership", path = "../ownership" }
 ast = { package = "tuzo-ast", path = "../ast" }
 cst = { package = "tuzo-cst", path = "../cst" }

@@ -1089,19 +1089,11 @@ impl<'a> Lexer<'a> {
                         }
                     }
                     Some(b'l' | b'L') if is_float => {
-                        let suffix_start = self.pos;
                         self.scan_float_suffix();
-                        // Preserve the existing real-literal spelling, but keep
-                        // the precision suffix when an imaginary marker follows.
-                        let end = if self.pos == suffix_start + 1 {
-                            suffix_start
-                        } else {
-                            self.pos
-                        };
                         return self.make_token(
                             TokenKind::Float,
                             start,
-                            end - start,
+                            self.pos - start,
                             KeywordKind::None,
                         );
                     }
@@ -1532,20 +1524,13 @@ mod tests {
 
     #[test]
     fn test_float_long_double_suffix() {
-        let source = "1.5L 3.5l 1e3L .5L 2.0E+2l";
-        let expected = [
-            ("1.5", 1.5),
-            ("3.5", 3.5),
-            ("1e3", 1000.0),
-            (".5", 0.5),
-            ("2.0E+2", 200.0),
-        ];
+        let source = "1.5L 3.5l 1e3L .5L 2.0E+2l 0x1.0000000000000000000000001p0L";
         let mut lexer = Lexer::new(source);
-        for (text, value) in expected {
+        for text in source.split_ascii_whitespace() {
             let token = lexer.next_token();
             assert_eq!(token.kind, TokenKind::Float, "{text}");
             assert_eq!(token.text(source), text);
-            assert_eq!(token.text(source).parse::<f64>().unwrap(), value);
+            assert_eq!(token.end_col - token.column, text.len());
         }
 
         let source = "123L 123l";

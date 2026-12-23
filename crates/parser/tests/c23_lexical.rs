@@ -59,6 +59,31 @@ fn separators_carry_the_float_value() {
 }
 
 #[test]
+fn long_double_literals_keep_their_type_spelling_and_span() {
+    let src = "long double a = 1.000'000000000000000000000000001L; long double b = 0x1.0000000000000000000000001p0l;";
+    let (decls, has_error, errors) = parse(src, true);
+    assert!(!has_error, "{errors:?}");
+    for (name, spelling) in [
+        ("a", "1.000'000000000000000000000000001L"),
+        ("b", "0x1.0000000000000000000000001p0l"),
+    ] {
+        let init = initializer(&decls, name);
+        assert_eq!((init.line, init.end_line), (1, 1));
+        assert_eq!(
+            &src[(init.col - 1) as usize..(init.end_col - 1) as usize],
+            spelling
+        );
+        let ty = init.expr_type.as_ref().expect("long double type");
+        assert_eq!(ty.prim, TypePrim::Double);
+        assert!(ty.is_long_double && !ty.is_complex);
+        match &init.data {
+            CstExprData::FloatRaw(raw) => assert_eq!(*raw, spelling.replace('\'', "")),
+            other => panic!("not a raw float literal: {other:?}"),
+        }
+    }
+}
+
+#[test]
 fn imaginary_literal_keeps_its_spelling_without_separators() {
     let (decls, has_error, errors) = parse("double z = 1'000.0i;", true);
     assert!(!has_error, "{errors:?}");

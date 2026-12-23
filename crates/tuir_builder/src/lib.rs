@@ -3679,7 +3679,7 @@ impl Builder<'_> {
             .constant_value_in(condition, scope)
             .and_then(|(value, _)| match value {
                 ConstantValue::Integer(value) => Some(value),
-                ConstantValue::Float(_) | ConstantValue::Null => None,
+                ConstantValue::Float(_) | ConstantValue::Quad(_) | ConstantValue::Null => None,
             });
         match value {
             Some(value) if value != 0 => true,
@@ -8156,15 +8156,17 @@ impl Builder<'_> {
                     }
                 };
                 // clang/lib/CodeGen/CGExprComplex.cpp, EmitComplexBinOpLibCall: compiler-rt handles exceptional inputs.
-                let name = match (op, &self.module.types[component]) {
-                    (1, Type::CFloat) => "__mulsc3",
-                    (1, _) => "__muldc3",
-                    (2, Type::CFloat) => "__divsc3",
+                let long_double = self.module.types[component] == Type::CLongDouble;
+                let quad = long_double && tuir::DataModel::host().aapcs64;
+                let name = match (op, &self.module.types[component], quad) {
+                    (1, _, true) => "__multc3",
+                    (2, _, true) => "__divtc3",
+                    (1, Type::CFloat, _) => "__mulsc3",
+                    (2, Type::CFloat, _) => "__divsc3",
+                    (1, _, _) => "__muldc3",
                     _ => "__divdc3",
                 };
-                // CGExprComplex.cpp, EmitComplexBinOpLibCall: binary64
-                // long double shares the double runtime entry points on Darwin.
-                let abi_component = if self.module.types[component] == Type::CLongDouble {
+                let abi_component = if long_double && !quad {
                     self.intern_type(Type::CDouble)
                 } else {
                     component
@@ -11527,10 +11529,21 @@ impl Builder<'_> {
                 let ty = self.literal_type(expr, Type::CDouble, Type::is_float)?;
                 self.emit_float_const(function_id, function, ty, format!("{value:?}"), expr)
             }
+            AstExprData::FloatRaw(raw) if raw.ends_with(['l', 'L']) && cst::imaginary_float_parts(raw).is_none() => {
+                let ty = self.intern_type(Type::CLongDouble);
+                let spelling = raw.trim_end_matches(['l', 'L']).to_owned();
+                self.emit_float_const(function_id, function, ty, spelling, expr)
+            }
             AstExprData::FloatRaw(raw) => {
-                let Some((value, suffix)) = cst::imaginary_float_value(raw)
-                    .filter(|(value, _)| value.is_finite() && !self.emit_c)
-                else {
+                let spelling = cst::imaginary_float_parts(raw).and_then(|(text, suffix)| {
+                    if matches!(suffix, Some(b'l' | b'L')) {
+                        Some((text.to_owned(), suffix))
+                    } else {
+                        let (value, _) = cst::imaginary_float_value(raw)?;
+                        value.is_finite().then(|| (format!("{value:?}"), suffix))
+                    }
+                });
+                let Some((spelling, suffix)) = spelling.filter(|_| !self.emit_c) else {
                     self.error(
                         expr.line,
                         expr.col,
@@ -11550,7 +11563,7 @@ impl Builder<'_> {
                     function_id,
                     function,
                     component,
-                    format!("{value:?}"),
+                    spelling,
                     expr,
                 )?;
                 self.complex_value(function_id, function, component, real, imaginary, expr)
@@ -21851,6 +21864,11 @@ impl Builder<'_> {
                 Type::CLongLong
             })),
             TypePrim::Float => Some(self.intern_type(Type::CFloat)),
+            TypePrim::Double
+                if ty.is_long_double && cfg!(all(target_arch = "aarch64", target_os = "linux")) =>
+            {
+                Some(self.intern_type(Type::CLongDouble))
+            }
             TypePrim::Double => Some(self.intern_type(Type::CDouble)),
             _ => {
                 self.error(line, col, "type is outside the TUIR minimum slice");

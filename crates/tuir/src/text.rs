@@ -372,6 +372,7 @@ fn print_global_item(out: &mut String, item: &GlobalItem) {
         GlobalItem::I128(value) => write!(out, "i128 {value}").unwrap(),
         GlobalItem::F32(bits) => write!(out, "f32 {:?}", f32::from_bits(*bits)).unwrap(),
         GlobalItem::F64(bits) => write!(out, "f64 {:?}", f64::from_bits(*bits)).unwrap(),
+        GlobalItem::F128(bits) => write!(out, "f128 {bits:032x}").unwrap(),
         GlobalItem::Zero => out.push_str("zero"),
         GlobalItem::Address(GlobalRef::Function(function)) => {
             write!(out, "address @f{function}").unwrap()
@@ -538,7 +539,7 @@ fn module_uses_c3c_globals(module: &Module) -> bool {
                 || symbol.init.iter().any(|item| {
                     matches!(
                         item,
-                        GlobalItem::F32(_) | GlobalItem::F64(_) | GlobalItem::Aggregate(_)
+                        GlobalItem::F32(_) | GlobalItem::F64(_) | GlobalItem::F128(_) | GlobalItem::Aggregate(_)
                     )
                 })
         }
@@ -2838,10 +2839,8 @@ impl Parser {
                 self.require_type(ty)?;
                 self.punct(',')?;
                 let value = self.take_word()?;
-                if !crate::is_finite_decimal_float(&value) {
-                    return self.fail_at_previous(format!(
-                        "float.const value `{value}` is not a finite decimal"
-                    ));
+                if !crate::is_float_const_spelling(self.module().types.get(ty), &value) {
+                    return self.fail_at_previous(format!("invalid float.const spelling `{value}`"));
                 }
                 let origin = self.origin()?;
                 let result = self.expect_result(result_id)?;
@@ -4566,6 +4565,16 @@ impl Parser {
                 }
                 GlobalItem::F64(parsed.to_bits())
             }
+            "f128" => {
+                if self.version < 7 {
+                    return self.fail("`f128` initializers require tuir 0.7");
+                }
+                let value = self.take_word()?;
+                if value.len() != 32 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return self.fail_at_previous("f128 initializers require 32 hexadecimal digits");
+                }
+                GlobalItem::F128(u128::from_str_radix(&value, 16).unwrap())
+            }
             "zero" => GlobalItem::Zero,
             "address" => {
                 let target = self.take_word()?;
@@ -5180,6 +5189,27 @@ function @f0 "make" () -> %t0 {
             };
             assert!(rejected, "accepted: {invalid}");
         }
+    }
+
+    #[test]
+    fn round_trips_binary128_global_bits() {
+        let input = r#"tuir 0.7
+module "quad-globals"
+types {
+  type %t0 = c_longdouble
+}
+global @g0 internal %t0 "precise" { f128 3fff0000000000000000000000001448 }
+global @g1 internal %t0 "negative_zero" { f128 80000000000000000000000000000000 }
+"#;
+        let module = round_trip(input);
+        assert_eq!(
+            module.globals[0].symbol().unwrap().init,
+            vec![GlobalItem::F128(0x3fff_0000_0000_0000_0000_0000_0000_1448)]
+        );
+        assert_eq!(
+            module.globals[1].symbol().unwrap().init,
+            vec![GlobalItem::F128(1u128 << 127)]
+        );
     }
 
     #[test]

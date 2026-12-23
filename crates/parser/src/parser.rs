@@ -3581,7 +3581,7 @@ impl<'a> Parser<'a> {
                 // The imaginary part is preserved verbatim; C23 separators are
                 // still folded so no `'` leaks into the C17 output.
                 let raw: String = raw.chars().filter(|c| *c != '\'').collect();
-                if raw.starts_with("0x") || raw.starts_with("0X") {
+                if !ty.is_long_double && (raw.starts_with("0x") || raw.starts_with("0X")) {
                     if imaginary_float_value(&raw).is_some_and(|(value, _)| !value.is_finite()) {
                         let token = self.previous.clone();
                         self.error_at(
@@ -3602,8 +3602,22 @@ impl<'a> Parser<'a> {
                     end_col: self.previous.end_col,
                 });
             }
+            if raw.ends_with(['l', 'L']) {
+                // clang/lib/Sema/SemaExpr.cpp, BuildFloatingLiteral: round in the target's type.
+                let mut ty = CstType::new(TypePrim::Double);
+                ty.is_long_double = true;
+                return Some(CstExpr {
+                    kind: CstExprKind::Float,
+                    expr_type: Some(Box::new(ty)),
+                    line: pri_line,
+                    col: pri_col,
+                    data: CstExprData::FloatRaw(raw.chars().filter(|c| *c != '\'').collect()),
+                    end_line: self.previous.end_line,
+                    end_col: self.previous.end_col,
+                });
+            }
             let single = raw.ends_with(['f', 'F']);
-            let text = raw.trim_end_matches(['f', 'F', 'l', 'L']);
+            let text = raw.trim_end_matches(['f', 'F']);
             let text: String = text.chars().filter(|c| *c != '\'').collect();
             let val = if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"))
             {
@@ -3622,7 +3636,7 @@ impl<'a> Parser<'a> {
             };
             return Some(CstExpr {
                 kind: CstExprKind::Float,
-                expr_type: Some(Box::new(CstType::new(if raw.ends_with(['f', 'F']) {
+                expr_type: Some(Box::new(CstType::new(if single {
                     TypePrim::Float
                 } else {
                     TypePrim::Double

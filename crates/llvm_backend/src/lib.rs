@@ -48,6 +48,10 @@ fn is_apple_arm64(triple: &str) -> bool {
     os.is_some_and(|os| os.starts_with("darwin") || os.starts_with("macosx"))
 }
 
+fn is_aarch64_linux(triple: &str) -> bool {
+    matches!(triple, "aarch64-unknown-linux-gnu" | "aarch64-linux-gnu")
+}
+
 pub fn emit_llvm_ir(module: &Module, target_triple: Option<&str>) -> Result<String, String> {
     emit_llvm_ir_with_debug(module, target_triple, None)
 }
@@ -100,7 +104,8 @@ pub fn emit_llvm_ir_with_debug(
             )
         });
     let c4c = variadic_definition || variadic_indirect_call || uses_va_list || uses_va_instructions;
-    if c4c && !target_triple.is_some_and(is_apple_arm64) {
+    let aapcs64 = target_triple.is_some_and(is_aarch64_linux);
+    if c4c && !aapcs64 && !target_triple.is_some_and(is_apple_arm64) {
         let feature = if variadic_definition {
             "variadic definitions"
         } else if variadic_indirect_call {
@@ -108,7 +113,9 @@ pub fn emit_llvm_ir_with_debug(
         } else {
             "va_list operations and storage"
         };
-        return Err(format!("{feature} require arm64-apple-darwin (TUIR C4c)"));
+        return Err(format!(
+            "{feature} require arm64-apple-darwin, aarch64-unknown-linux-gnu, or aarch64-linux-gnu (TUIR C4c)"
+        ));
     }
     let uses_atomics = module.types.iter().any(|ty| matches!(ty, Type::Atomic(_)))
         || module.functions.iter().flat_map(|f| &f.blocks).any(|b| {
@@ -162,19 +169,9 @@ pub fn emit_llvm_ir_with_debug(
         .unwrap_or_else(DataModel::host);
     // The frozen C4b ABI exists only for Darwin arm64; other targets reject a
     // by-value aggregate signature instead of approximating it.
-    let abi_enabled = target.as_ref().is_some_and(|target| target.arm64);
-    if target.is_some()
-        && !abi_enabled
-        && module
-            .functions
-            .iter()
-            .any(|function| signature_contains_aggregate(module, &function.signature))
-    {
-        return Err(
-            "by-value aggregate signatures require arm64-apple-darwin (`tuir_spec.md` §8.22)"
-                .into(),
-        );
-    }
+    let abi_enabled = target
+        .as_ref()
+        .is_some_and(|target| target.arm64 || target.linux_aarch64);
     if module
         .functions
         .iter()
@@ -215,6 +212,9 @@ pub fn emit_llvm_ir_with_debug(
     let mut out = String::new();
     if let Some(triple) = target_triple {
         writeln!(out, "target triple = \"{triple}\"\n").unwrap();
+    }
+    if data_model.aapcs64 && uses_va_list {
+        out.push_str("%tuzo.va_list = type { ptr, ptr, ptr, i32, i32 }\n");
     }
     for (id, ty_entry) in module.types.iter().enumerate() {
         if let Type::Struct { fields, .. } = ty_entry {
@@ -520,7 +520,7 @@ pub fn emit_llvm_ir_with_debug(
                     )
                     .trim_end()
                     .to_string(),
-                    ParamAbi::Aggregate(info) => info.class.param_ty(),
+                    ParamAbi::Aggregate(info) => info.param_ty_with_attrs(),
                 });
             }
             let params = if function.signature.variadic {
@@ -568,6 +568,9 @@ pub fn emit_llvm_ir_with_debug(
             }
             first_param = false;
             match abi.params[index] {
+                ParamAbi::Plain if data_model.aapcs64 && module.types[module.values[*value].ty] == Type::VaList => {
+                    write!(out, "ptr %v{value}").unwrap();
+                }
                 ParamAbi::Plain => {
                     let parameter = &module.values[*value];
                     let attr = if matches!(
@@ -587,7 +590,7 @@ pub fn emit_llvm_ir_with_debug(
                     .unwrap();
                 }
                 ParamAbi::Aggregate(info) => {
-                    write!(out, "{} %a{value}", info.class.param_ty()).unwrap();
+                    write!(out, "{} %a{value}", info.param_ty_with_attrs()).unwrap();
                 }
             }
         }
@@ -770,7 +773,25 @@ pub fn emit_llvm_ir_with_debug(
                                 if !parsed.is_finite() {
                                     return Err(format!("float.const {value} rounds to infinity"));
                                 }
-                                ("i32", u64::from(parsed.to_bits()))
+                                ("i32", u128::from(parsed.to_bits()))
+                            } else if llvm == "fp128" {
+                                use rustc_apfloat::{ieee::Quad, Float};
+                                let parsed: Quad = value
+                                    .parse()
+                                    .map_err(|_| format!("invalid float.const `{value}`"))?;
+                                if !parsed.is_finite() {
+                                    return Err(format!("float.const {value} rounds to infinity"));
+                                }
+                                ("i128", parsed.to_bits())
+                            } else if matches!(module.types.get(*const_ty), Some(Type::CLongDouble)) {
+                                use rustc_apfloat::{ieee::Double, Float};
+                                let parsed: Double = value
+                                    .parse()
+                                    .map_err(|_| format!("invalid float.const `{value}`"))?;
+                                if !parsed.is_finite() {
+                                    return Err(format!("float.const {value} rounds to infinity"));
+                                }
+                                ("i64", parsed.to_bits())
                             } else {
                                 let parsed: f64 = value
                                     .parse()
@@ -778,7 +799,7 @@ pub fn emit_llvm_ir_with_debug(
                                 if !parsed.is_finite() {
                                     return Err(format!("float.const {value} rounds to infinity"));
                                 }
-                                ("i64", parsed.to_bits())
+                                ("i64", u128::from(parsed.to_bits()))
                             };
                         writeln!(out, "  %v{result} = bitcast {int_ty} {bits} to {llvm}").unwrap();
                     }
@@ -1076,7 +1097,7 @@ pub fn emit_llvm_ir_with_debug(
                         let source_llvm = llvm_ty(source)?;
                         let target_llvm = llvm_ty(*target_ty)?;
                         let opcode =
-                            match (float_width(module, source), float_width(module, *target_ty)) {
+                            match (float_width(&source_llvm), float_width(&target_llvm)) {
                                 _ if source == *target_ty => "bitcast",
                                 (Some(source), Some(target)) if target > source => "fpext",
                                 (Some(source), Some(target)) if target < source => "fptrunc",
@@ -1148,7 +1169,7 @@ pub fn emit_llvm_ir_with_debug(
                             .ok_or("unknown fp.to_bool source")?;
                         writeln!(
                             out,
-                            "  %v{result} = fcmp une {} {}, 0.0",
+                            "  %v{result} = fcmp une {} {}, zeroinitializer",
                             llvm_ty(source)?,
                             operand(value)
                         )
@@ -1253,7 +1274,17 @@ pub fn emit_llvm_ir_with_debug(
                                 module.types.get(ty),
                                 Some(Type::Struct { .. } | Type::Complex(_))
                             );
-                        if let Some((storage, _)) = bitint_storage(module, ty) {
+                        if data_model.aapcs64 && !is_aggregate {
+                            emit_aapcs64_va_arg(
+                                &mut out,
+                                module,
+                                ty,
+                                *result,
+                                *list,
+                                target.as_ref(),
+                                data_model,
+                            )?;
+                        } else if let Some((storage, _)) = bitint_storage(module, ty) {
                             writeln!(
                                 out,
                                 "  %va{result}.integer = va_arg ptr %v{list}, {storage}"
@@ -1480,7 +1511,11 @@ pub fn emit_llvm_ir_with_debug(
                         let align = format!(", align {}", address_alignment(address));
                         let address = operand(address);
                         let value_ty = llvm_ty(*element)?;
-                        if let Some((storage, _)) = bitint_storage(module, *element) {
+                        if module.types.get(*element) == Some(&Type::VaList)
+                            && target.as_ref().is_some_and(|target| target.linux_aarch64)
+                        {
+                            writeln!(out, "  %v{result} = load{qualifier} %tuzo.va_list, ptr {address}{align}").unwrap();
+                        } else if let Some((storage, _)) = bitint_storage(module, *element) {
                             writeln!(out, "  %bitint.load.{result} = load{qualifier} {storage}, ptr {address}{align}").unwrap();
                             writeln!(out, "  %v{result} = trunc {storage} %bitint.load.{result} to {value_ty}").unwrap();
                         } else {
@@ -2422,10 +2457,11 @@ fn debug_string(value: &str) -> String {
     quoted
 }
 
-/// C1 target data model. Only Darwin LP64 is frozen; anything else is rejected
-/// rather than inferred from "same width".
+/// C1 target data model. Aggregate and scalar variadic lowering cover the verified
+/// Darwin arm64 and Linux AArch64 slices.
 struct Target {
     arm64: bool,
+    linux_aarch64: bool,
     long_double_is_double: bool,
 }
 
@@ -2434,24 +2470,32 @@ impl Target {
         if is_apple_arm64(triple) {
             Ok(Self {
                 arm64: true,
+                linux_aarch64: false,
                 long_double_is_double: true,
+            })
+        } else if is_aarch64_linux(triple) {
+            Ok(Self {
+                arm64: false,
+                linux_aarch64: true,
+                long_double_is_double: false,
             })
         } else if triple.starts_with("x86_64-apple-darwin")
             || triple.starts_with("x86_64-apple-macosx")
         {
             Ok(Self {
                 arm64: false,
+                linux_aarch64: false,
                 long_double_is_double: false,
             })
         } else {
-            Err(format!(
-                "C1 supports Darwin LP64 targets only, got `{triple}`"
-            ))
+            Err(format!("unsupported C1 data model for `{triple}`"))
         }
     }
 
     fn data_model(&self) -> DataModel {
-        if self.long_double_is_double {
+        if self.linux_aarch64 {
+            DataModel::AARCH64_LINUX
+        } else if self.long_double_is_double {
             DataModel::AARCH64
         } else {
             DataModel::X86_64
@@ -2482,6 +2526,7 @@ enum AggregateAbi {
 enum HfaBase {
     Float,
     Double,
+    Quad,
 }
 
 impl HfaBase {
@@ -2489,6 +2534,7 @@ impl HfaBase {
         match self {
             Self::Float => "float",
             Self::Double => "double",
+            Self::Quad => "fp128",
         }
     }
 
@@ -2496,6 +2542,7 @@ impl HfaBase {
         match self {
             Self::Float => 4,
             Self::Double => 8,
+            Self::Quad => 16,
         }
     }
 }
@@ -2505,6 +2552,17 @@ struct AggregateInfo {
     align: u64,
     size: u64,
     class: AggregateAbi,
+    stack_align: Option<u64>,
+}
+
+impl AggregateInfo {
+    fn param_ty_with_attrs(self) -> String {
+        let ty = self.class.param_ty();
+        match self.stack_align {
+            Some(align) => format!("{ty} alignstack({align})"),
+            None => ty,
+        }
+    }
 }
 
 impl AggregateAbi {
@@ -2543,17 +2601,6 @@ impl AggregateAbi {
     }
 }
 
-/// Classifies one aggregate for the Darwin arm64 by-value ABI. Rejects what C
-/// cannot pass by value: empty, incomplete and flexible-array aggregates.
-fn aggregate_info(
-    module: &Module,
-    id: usize,
-    model: DataModel,
-    long_double_is_double: bool,
-) -> Result<AggregateInfo, String> {
-    classify_aggregate_shape(module, id, model, long_double_is_double)
-}
-
 /// Pure layout classification shared by the fixed-parameter (§8.22) and
 /// anonymous-argument (§8.23) ABI paths. The classes are shape tags only:
 /// each caller applies its own parameter/result or vararg coercion.
@@ -2561,16 +2608,17 @@ fn classify_aggregate_shape(
     module: &Module,
     id: usize,
     model: DataModel,
-    long_double_is_double: bool,
+    long_double_base: Option<HfaBase>,
 ) -> Result<AggregateInfo, String> {
     if matches!(module.types.get(id), Some(Type::Complex(_))) {
         // clang/lib/CodeGen/Targets/AArch64.cpp, classifyArgumentType: complex values use the HFA argument ABI.
-        let (base, count) = hfa_info(module, id, long_double_is_double)
+        let (base, count) = hfa_info(module, id, long_double_base)
             .ok_or("unsupported complex aggregate element")?;
         return Ok(AggregateInfo {
             align: base.size(),
             size: base.size() * u64::from(count),
             class: AggregateAbi::Hfa { base, count },
+            stack_align: None,
         });
     }
     let Some(Type::Struct { .. }) = module.types.get(id) else {
@@ -2588,12 +2636,13 @@ fn classify_aggregate_shape(
             "aggregate %t{id} contains a flexible array member and cannot be passed by value"
         ));
     }
-    if let Some((base, count)) = hfa_info(module, id, long_double_is_double) {
+    if let Some((base, count)) = hfa_info(module, id, long_double_base) {
         if layout.size == u64::from(count) * base.size() {
             return Ok(AggregateInfo {
                 align: layout.align,
                 size: layout.size,
                 class: AggregateAbi::Hfa { base, count },
+                stack_align: None,
             });
         }
     }
@@ -2612,15 +2661,16 @@ fn classify_aggregate_shape(
         align: layout.align,
         size: layout.size,
         class,
+        stack_align: None,
     })
 }
 
 /// Darwin arm64 anonymous-argument classification (`tuir_spec.md` §8.23).
-/// Variadic arguments are laid out in the stack argument area and `va_arg`
-/// walks that area, so the coercion and cursor rules live in `VarargClass`
-/// rather than reusing the fixed-parameter plan. The shape tags coincide with
-/// §8.22 for the shapes below (measured against clang); any shape whose
-/// coercion is not covered here stays an explicit error.
+/// Linux AArch64 aggregate varargs deliberately remain outside this classifier;
+/// only its scalar `va_arg` path is enabled there. Darwin variadic arguments are
+/// laid out in the stack argument area and `va_arg` walks that area, so the
+/// coercion and cursor rules live here rather than reusing the fixed-parameter
+/// plan. Any shape whose coercion is not covered here stays an explicit error.
 fn variadic_aggregate_info(
     module: &Module,
     id: usize,
@@ -2641,7 +2691,7 @@ fn variadic_aggregate_info(
         module,
         id,
         model,
-        target.is_none_or(|target| target.long_double_is_double),
+        long_double_hfa_base(target),
     )
 }
 
@@ -2675,17 +2725,25 @@ fn aggregate_contains_flexible_array(module: &Module, id: usize) -> bool {
 /// HFA membership: homogeneous `CFloat`/`CDouble` (Darwin `long double` is a
 /// double) with 1–4 effective members. Zero-width anonymous bit-fields are
 /// skipped; any other bit-field, FAM or mixed base fails the classification.
-fn hfa_info(module: &Module, id: usize, long_double_is_double: bool) -> Option<(HfaBase, u32)> {
+fn long_double_hfa_base(target: Option<&Target>) -> Option<HfaBase> {
+    match target {
+        Some(target) if target.linux_aarch64 => Some(HfaBase::Quad),
+        Some(target) if !target.long_double_is_double => None,
+        _ => Some(HfaBase::Double),
+    }
+}
+
+fn hfa_info(module: &Module, id: usize, long_double_base: Option<HfaBase>) -> Option<(HfaBase, u32)> {
     match module.types.get(id)? {
         Type::CFloat => Some((HfaBase::Float, 1)),
         Type::CDouble => Some((HfaBase::Double, 1)),
-        Type::CLongDouble if long_double_is_double => Some((HfaBase::Double, 1)),
+        Type::CLongDouble => long_double_base.map(|base| (base, 1)),
         Type::Complex(element) => {
-            let (base, _) = hfa_info(module, *element, long_double_is_double)?;
+            let (base, _) = hfa_info(module, *element, long_double_base)?;
             Some((base, 2))
         }
         Type::Array { element, length } => {
-            let (base, count) = hfa_info(module, *element, long_double_is_double)?;
+            let (base, count) = hfa_info(module, *element, long_double_base)?;
             let total = count.checked_mul(u32::try_from(*length).ok()?)?;
             (total > 0 && total <= 4).then_some((base, total))
         }
@@ -2701,7 +2759,7 @@ fn hfa_info(module: &Module, id: usize, long_double_is_double: bool) -> Option<(
                 if field.bit_width.is_some() {
                     return None;
                 }
-                let (field_base, field_count) = hfa_info(module, field.ty, long_double_is_double)?;
+                let (field_base, field_count) = hfa_info(module, field.ty, long_double_base)?;
                 if base.is_some_and(|base| base != field_base) {
                     return None;
                 }
@@ -2747,8 +2805,11 @@ struct SignatureAbi {
 }
 
 fn scalar_abi_extension(module: &Module, id: usize, target: Option<&Target>) -> &'static str {
+    // Clang CodeGen/Targets/AArch64.cpp classifyArgumentType/classifyReturnType omit scalar extension attributes under AAPCS64.
+    if target.is_some_and(|target| target.linux_aarch64) {
+        return "";
+    }
     match module.types.get(id) {
-        // Clang Targets/AArch64.cpp classifyArgumentType/classifyReturnType extend Darwin _Bool.
         Some(Type::Bool) if target.is_some() => "zeroext ",
         Some(Type::BitInt {
             bits: 1..=31,
@@ -2785,7 +2846,10 @@ fn signature_abi(
             "_BitInt parameters and results of 33 to 63 bits require arm64-apple-darwin".into(),
         );
     }
-    let long_double_is_double = target.is_none_or(|target| target.long_double_is_double);
+    if target.is_some() && !lower_aggregates && signature_contains_aggregate(module, signature) {
+        return Err("by-value aggregate signatures require arm64-apple-darwin or AArch64 Linux (`tuir_spec.md` §8.22)".into());
+    }
+    let long_double_base = long_double_hfa_base(target);
     let mut params = Vec::with_capacity(signature.params.len());
     for id in &signature.params {
         if lower_aggregates
@@ -2794,12 +2858,34 @@ fn signature_abi(
                 Some(Type::Struct { .. } | Type::Complex(_))
             )
         {
-            params.push(ParamAbi::Aggregate(aggregate_info(
-                module,
-                *id,
-                model,
-                long_double_is_double,
-            )?));
+            let mut info = classify_aggregate_shape(module, *id, model, long_double_base)?;
+            if target.is_some_and(|target| target.linux_aarch64) {
+                // Clang AArch64.cpp classifyArgumentType uses member alignment before the record-level override.
+                let member_align = match &module.types[*id] {
+                    Type::Struct { fields, packed, .. } => fields
+                        .iter()
+                        .filter(|field| field.bit_width != Some(0))
+                        .map(|field| {
+                            let natural = if *packed {
+                                1
+                            } else {
+                                tuir::type_size_align(module, field.ty, model).unwrap().1
+                            };
+                            natural.max(field.align.unwrap_or(1))
+                        })
+                        .max()
+                        .unwrap_or(1),
+                    _ => info.align,
+                };
+                match info.class {
+                    AggregateAbi::Hfa { .. } => {
+                        info.stack_align = Some(if member_align >= 16 { 16 } else { 8 });
+                    }
+                    AggregateAbi::I128 if member_align < 16 => info.class = AggregateAbi::Pair,
+                    _ => {}
+                }
+            }
+            params.push(ParamAbi::Aggregate(info));
         } else {
             params.push(ParamAbi::Plain);
         }
@@ -2809,7 +2895,8 @@ fn signature_abi(
             module.types.get(signature.result),
             Some(Type::Struct { .. } | Type::Complex(_))
         ) {
-        let info = aggregate_info(module, signature.result, model, long_double_is_double)?;
+        let info =
+            classify_aggregate_shape(module, signature.result, model, long_double_base)?;
         match info.class {
             AggregateAbi::Hfa { .. } => ResultAbi::Hfa(ty(module, signature.result, target)?),
             AggregateAbi::Indirect => ResultAbi::Sret {
@@ -2912,6 +2999,11 @@ fn abi_slot_declarations(
                 }
             }
             for (arg_index, param) in abi.params.iter().enumerate() {
+                if data_model.aapcs64 && module.types[signature.params[arg_index]] == Type::VaList {
+                    let slot = call_slot(block_id, index, &format!("a{arg_index}"));
+                    slots.push(format!("  {slot} = alloca %tuzo.va_list, align 8"));
+                    continue;
+                }
                 let ParamAbi::Aggregate(info) = param else {
                     continue;
                 };
@@ -2990,6 +3082,7 @@ fn emit_lowered_call(
         }
         for (param, lowered) in signature.params.iter().zip(&abi.params) {
             params.push(match lowered {
+                ParamAbi::Plain if data_model.aapcs64 && module.types[*param] == Type::VaList => "ptr".into(),
                 ParamAbi::Plain => ty(module, *param, target)?,
                 ParamAbi::Aggregate(info) => info.class.param_ty(),
             });
@@ -3016,6 +3109,15 @@ fn emit_lowered_call(
     }
     for (arg_index, arg) in args.iter().enumerate() {
         let text = operand(arg, fn_symbols);
+        if abi.params.get(arg_index).is_some()
+            && data_model.aapcs64
+            && module.types[signature.params[arg_index]] == Type::VaList
+        {
+            let slot = call_slot(block_id, index, &format!("a{arg_index}"));
+            writeln!(out, "  store %tuzo.va_list {text}, ptr {slot}, align 8").unwrap();
+            lowered_args.push(format!("ptr {slot}"));
+            continue;
+        }
         match abi.params.get(arg_index) {
             Some(ParamAbi::Aggregate(info)) => {
                 let value_ty = module
@@ -3056,7 +3158,7 @@ fn emit_lowered_call(
                             info.align
                         )
                         .unwrap();
-                        lowered_args.push(format!("{class_ty} {slot}.v"));
+                        lowered_args.push(format!("{} {slot}.v", info.param_ty_with_attrs()));
                     }
                 }
             }
@@ -3777,10 +3879,11 @@ fn integer_width(module: &Module, id: usize) -> Option<u32> {
     }
 }
 
-fn float_width(module: &Module, id: usize) -> Option<u32> {
-    match module.types.get(id) {
-        Some(Type::CFloat) => Some(32),
-        Some(Type::CDouble | Type::CLongDouble) => Some(64),
+fn float_width(llvm_ty: &str) -> Option<u32> {
+    match llvm_ty {
+        "float" => Some(32),
+        "double" => Some(64),
+        "fp128" => Some(128),
         _ => None,
     }
 }
@@ -3798,7 +3901,76 @@ fn bitint_storage(module: &Module, id: usize) -> Option<(String, &'static str)> 
     })
 }
 
+fn emit_aapcs64_va_arg(
+    out: &mut String,
+    module: &Module,
+    id: usize,
+    result: usize,
+    list: usize,
+    target: Option<&Target>,
+    model: DataModel,
+) -> Result<(), String> {
+    // Clang CodeGen/Targets/AArch64.cpp EmitAAPCSVAArg uses separate GP and FP cursors.
+    let (top, offset, stride) = match module.types[id] {
+        Type::CDouble | Type::CLongDouble => (2, 4, 16),
+        Type::I32
+        | Type::CInt
+        | Type::CUInt
+        | Type::I64
+        | Type::CLong
+        | Type::CULong
+        | Type::CLongLong
+        | Type::CULongLong
+        | Type::Pointer(_)
+        | Type::Nullptr => (1, 3, 8),
+        _ => {
+            return Err(
+                "Linux AArch64 va.arg requires a supported promoted scalar type (TUIR C4c)".into(),
+            )
+        }
+    };
+    let value_ty = ty(module, id, target)?;
+    let (size, align) = tuir::type_size_align(module, id, model).unwrap();
+    let b = format!("va{result}");
+    let v = format!("%{b}");
+    let advance = size.max(8);
+    let stack_align = if align > 8 {
+        format!("  {v}.stackint = ptrtoint ptr {v}.stackbase to i64\n  {v}.stackoff = add i64 {v}.stackint, 15\n  {v}.stackaligned = and i64 {v}.stackoff, -16\n  {v}.stackarg = inttoptr i64 {v}.stackaligned to ptr\n")
+    } else {
+        format!("  {v}.stackarg = getelementptr i8, ptr {v}.stackbase, i64 0\n")
+    };
+    writeln!(
+        out,
+        "  {v}.offs = getelementptr %tuzo.va_list, ptr %v{list}, i32 0, i32 {offset}
+  {v}.offset = load i32, ptr {v}.offs, align 4
+  {v}.inreg = icmp slt i32 {v}.offset, 0
+  br i1 {v}.inreg, label %{b}.reg, label %{b}.stack
+{b}.reg:
+  {v}.top = getelementptr %tuzo.va_list, ptr %v{list}, i32 0, i32 {top}
+  {v}.base = load ptr, ptr {v}.top, align 8
+  {v}.regarg = getelementptr i8, ptr {v}.base, i32 {v}.offset
+  {v}.nextoff = add i32 {v}.offset, {stride}
+  store i32 {v}.nextoff, ptr {v}.offs, align 4
+  br label %{b}.end
+{b}.stack:
+  {v}.stackbase = load ptr, ptr %v{list}, align 8
+{stack_align}  {v}.nextstack = getelementptr i8, ptr {v}.stackarg, i64 {advance}
+  store ptr {v}.nextstack, ptr %v{list}, align 8
+  br label %{b}.end
+{b}.end:
+  {v}.arg = phi ptr [ {v}.regarg, %{b}.reg ], [ {v}.stackarg, %{b}.stack ]
+  %v{result} = load {value_ty}, ptr {v}.arg, align {align}"
+    )
+    .unwrap();
+    Ok(())
+}
+
 fn storage_ty(module: &Module, id: usize, target: Option<&Target>) -> Result<String, String> {
+    if module.types.get(id) == Some(&Type::VaList)
+        && target.is_some_and(|target| target.linux_aarch64)
+    {
+        return Ok("%tuzo.va_list".into());
+    }
     match bitint_storage(module, id) {
         Some((storage, _)) => Ok(storage),
         None => ty(module, id, target),
@@ -3822,6 +3994,8 @@ fn ty(module: &Module, id: usize, target: Option<&Target>) -> Result<String, Str
         Some(Type::CDouble) => Ok("double".into()),
         Some(Type::CLongDouble) => match target {
             Some(target) if target.long_double_is_double => Ok("double".into()),
+            // clang/lib/Basic/Targets/AArch64.cpp, AArch64TargetInfo: AAPCS64 uses IEEE quad.
+            Some(target) if target.linux_aarch64 => Ok("fp128".into()),
             _ => Err("c_longdouble has no value semantics on this target".into()),
         },
         Some(Type::VaList) => Ok("ptr".into()),
@@ -3836,8 +4010,9 @@ fn ty(module: &Module, id: usize, target: Option<&Target>) -> Result<String, Str
         Some(Type::Block(_)) => Ok("ptr".into()),
         Some(Type::Struct { .. }) => Ok(format!("%t{id}")),
         Some(Type::Complex(element)) => {
-            if !target.is_some_and(|target| target.arm64) {
-                return Err("C complex values require arm64-apple-darwin".into());
+            // Clang CodeGen/ABIInfo.cpp ABIInfo::isHomogeneousAggregate counts complex values as two elements.
+            if !target.is_some_and(|target| target.arm64 || target.linux_aarch64) {
+                return Err("C complex values require AArch64".into());
             }
             let component = ty(module, *element, target)?;
             Ok(format!("{{ {component}, {component} }}"))
@@ -3877,10 +4052,15 @@ fn llvm_float(value: f64) -> String {
     text
 }
 
-fn zero_literal(ty: &Type) -> Result<String, String> {
+fn llvm_quad(bits: u128) -> String {
+    format!("0xL{:016X}{:016X}", bits as u64, (bits >> 64) as u64)
+}
+
+fn zero_literal(ty: &Type, target: Option<&Target>) -> Result<String, String> {
     Ok(match ty {
         Type::Bool => "i1 false".into(),
         Type::CFloat => "float 0.0".into(),
+        Type::CLongDouble if target.is_some_and(|t| t.linux_aarch64) => "fp128 zeroinitializer".into(),
         Type::CDouble | Type::CLongDouble => "double 0.0".into(),
         Type::Pointer(_) | Type::Function(_) | Type::Block(_) | Type::Nullptr => "ptr null".into(),
         other => match int_width(other) {
@@ -3937,7 +4117,7 @@ fn global_initializer(
             }
             // The declaration already spells `global <type>`; a scalar's
             // initializer is a bare literal there, not a typed constant.
-            bare_global_value(module, &symbol.init[0], symbol.ty)
+            bare_global_value(module, &symbol.init[0], symbol.ty, target)
         }
     }
 }
@@ -4111,7 +4291,8 @@ fn custom_struct_initializer(
     })
 }
 
-fn bare_global_value(module: &Module, item: &GlobalItem, ty: usize) -> Result<String, String> {
+fn bare_global_value(module: &Module, item: &GlobalItem, id: usize, target: Option<&Target>) -> Result<String, String> {
+    let ty = id;
     let Some(reference) = module.types.get(ty) else {
         return Err("global initializer references a missing type".into());
     };
@@ -4156,13 +4337,9 @@ fn bare_global_value(module: &Module, item: &GlobalItem, ty: usize) -> Result<St
             let [real, imaginary] = items.as_slice() else {
                 return Err("complex initializer requires two components".into());
             };
-            let component_ty = match module.types[*component] {
-                Type::CFloat => "float",
-                Type::CDouble | Type::CLongDouble => "double",
-                _ => return Err("unsupported complex component type".into()),
-            };
-            let real = bare_global_value(module, real, *component)?;
-            let imaginary = bare_global_value(module, imaginary, *component)?;
+            let component_ty = self::ty(module, *component, target)?;
+            let real = bare_global_value(module, real, *component, target)?;
+            let imaginary = bare_global_value(module, imaginary, *component, target)?;
             Ok(format!(
                 "{{ {component_ty} {real}, {component_ty} {imaginary} }}"
             ))
@@ -4197,7 +4374,16 @@ fn bare_global_value(module: &Module, item: &GlobalItem, ty: usize) -> Result<St
             if !matches!(expected, Type::CDouble | Type::CLongDouble) {
                 return Err("f64 initializer requires a c_double field".into());
             }
+            if *expected == Type::CLongDouble && target.is_some_and(|t| t.linux_aarch64) {
+                return Err("binary128 storage requires an f128 initializer".into());
+            }
             Ok(llvm_float(f64::from_bits(*bits)))
+        }
+        GlobalItem::F128(bits) => {
+            if *expected != Type::CLongDouble || !target.is_some_and(|t| t.linux_aarch64) {
+                return Err("f128 initializer requires binary128 long double storage".into());
+            }
+            Ok(llvm_quad(*bits))
         }
         GlobalItem::Address(GlobalRef::Function(function)) => {
             let target = module
@@ -4237,7 +4423,7 @@ fn global_value(
         return Ok(format!(
             "{} {}",
             storage_ty(module, ty, target)?,
-            bare_global_value(module, item, ty)?
+            bare_global_value(module, item, ty, target)?
         ));
     }
     match item {
@@ -4252,7 +4438,7 @@ fn global_value(
                 storage_ty(module, ty, target)?
             ))
         }
-        GlobalItem::Zero => zero_literal(expected),
+        GlobalItem::Zero => zero_literal(expected, target),
         GlobalItem::I32(value) => {
             if *expected == Type::Bool {
                 return Ok(format!("i1 {}", *value != 0));
@@ -4280,12 +4466,11 @@ fn global_value(
                 llvm_float(f32::from_bits(*bits) as f64)
             ))
         }
-        GlobalItem::F64(bits) => {
-            if !matches!(expected, Type::CDouble | Type::CLongDouble) {
-                return Err("f64 initializer requires a c_double field".into());
-            }
-            Ok(format!("double {}", llvm_float(f64::from_bits(*bits))))
-        }
+        GlobalItem::F64(_) | GlobalItem::F128(_) => Ok(format!(
+            "{} {}",
+            storage_ty(module, ty, target)?,
+            bare_global_value(module, item, ty, target)?
+        )),
         GlobalItem::Address(GlobalRef::Function(function)) => {
             let target = module
                 .functions
@@ -4313,7 +4498,7 @@ fn global_value(
             Type::Complex(_) => Ok(format!(
                 "{} {}",
                 storage_ty(module, ty, target)?,
-                bare_global_value(module, item, ty)?
+                bare_global_value(module, item, ty, target)?
             )),
             Type::Struct { .. } if struct_is_custom(module, ty, model) => Ok(format!(
                 "%t{ty} {}",

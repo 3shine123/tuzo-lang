@@ -83,10 +83,23 @@ fn c1_requires_an_explicit_target() {
 }
 
 #[test]
-fn c1_rejects_non_darwin_and_ilp64_targets() {
-    for triple in ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"] {
+fn c1_rejects_unsupported_targets() {
+    for triple in ["x86_64-unknown-linux-gnu", "i386-apple-darwin", "aarch64-unknown-linux-gnu_ilp32"] {
         let error = emit_llvm_ir(&module(), Some(triple)).unwrap_err();
-        assert!(error.contains("Darwin LP64"), "{triple}: {error}");
+        assert!(error.contains("unsupported C1 data model"), "{triple}: {error}");
+    }
+}
+
+#[test]
+fn aarch64_linux_long_double_lowers_to_binary128() {
+    let text = MIX
+        .replace("%v16 = size.of %t7 to %t5", "%v16 = fp.convert %v2 to %t7")
+        .replace("    return %v4", "    %v22 = float.const %t7, 0x1.0000000000000000000000000001p0\n    return %v4");
+    let module = parse_text(&text).unwrap().module;
+    for triple in ["aarch64-unknown-linux-gnu", "aarch64-linux-gnu"] {
+        let ir = emit_llvm_ir(&module, Some(triple)).unwrap();
+        assert!(ir.contains("fpext double %v2 to fp128"), "{ir}");
+        assert!(ir.contains("bitcast i128 85065399433376081038215121361612832769 to fp128"), "{ir}");
     }
 }
 

@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use ast::{AstDecl, AstDeclData, AstDesignator, AstExpr, AstExprData, AstType};
+use rustc_apfloat::{ieee::{Double, Quad, Single}, Float, FloatConvert, Round, Status};
 use tuir::{
     ExternGlobal, Function, Global, GlobalData, GlobalItem, GlobalRef, GlobalSymbol, Linkage,
     Operand, Type,
@@ -44,11 +45,64 @@ enum InitNode<'e> {
     Patch(BTreeMap<usize, InitNode<'e>>),
 }
 
+// Clang ExprConstant.cpp, HandleComplexComplexDiv: normalize before squaring the divisor.
+fn complex_quad(op: i32, a: Quad, b: Option<Quad>, c: Quad, d: Option<Quad>) -> Option<(Quad, Quad)> {
+    let mul = |x: Quad, y: Quad| (x * y).value;
+    let add = |x: Quad, y: Quad| (x + y).value;
+    let sub = |x: Quad, y: Quad| (x - y).value;
+    let div = |x: Quad, y: Quad| (x / y).value;
+    Some(match (op, b, d) {
+        (4, Some(b), Some(d)) => (add(a, c), add(b, d)),
+        (4, Some(b), None) => (add(a, c), b),
+        (4, None, Some(d)) => (add(a, c), d),
+        (5, Some(b), Some(d)) => (sub(a, c), sub(b, d)),
+        (5, Some(b), None) => (sub(a, c), b),
+        (5, None, Some(d)) => (sub(a, c), -d),
+        (1, Some(b), Some(d)) => (sub(mul(a, c), mul(b, d)), add(mul(a, d), mul(b, c))),
+        (1, Some(b), None) => (mul(a, c), mul(b, c)),
+        (1, None, Some(d)) => (mul(a, c), mul(a, d)),
+        (2, Some(b), None) => (div(a, c), div(b, c)),
+        (2, b, Some(d)) => {
+            let b = b.unwrap_or(Quad::ZERO);
+            let magnitude = if c.abs() > d.abs() { c.abs() } else { d.abs() };
+            if magnitude.is_zero() || ![a, b, c, d].into_iter().all(|v| v.is_finite()) {
+                return None;
+            }
+            let shift = magnitude.ilogb();
+            let (c, d) = (c.scalbn(-shift), d.scalbn(-shift));
+            let denominator = add(mul(c, c), mul(d, d));
+            let component = |x: Quad, y: Quad, combine: fn(Quad, Quad) -> Quad| {
+                let numerator = |x, y| combine(mul(x, c), mul(y, d));
+                let value = numerator(x, y);
+                if value.is_finite() {
+                    div(value, denominator).scalbn(-shift)
+                } else {
+                    div(numerator(x.scalbn(-3), y.scalbn(-3)), denominator).scalbn(3 - shift)
+                }
+            };
+            (component(a, b, add), component(b, a, sub))
+        }
+        _ => return None,
+    })
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum ConstantValue {
     Integer(i128),
     Float(f64),
+    Quad(Quad),
     Null,
+}
+
+impl ConstantValue {
+    fn is_zero(self) -> bool {
+        match self {
+            Self::Integer(n) => n == 0,
+            Self::Float(n) => n == 0.0,
+            Self::Quad(n) => n.is_zero(),
+            Self::Null => true,
+        }
+    }
 }
 
 fn integer_mask(bits: u32) -> u128 {
@@ -867,13 +921,21 @@ impl<'a> Builder<'a> {
         }
         let (real, imag, ty) = match &expr.data {
             AstExprData::FloatRaw(raw) => {
-                let (imag, suffix) = cst::imaginary_float_value(raw)?;
+                let (body, suffix) = cst::imaginary_float_parts(raw)?;
                 let ty = self.intern_type(match suffix {
                     Some(b'f' | b'F') => Type::CFloat,
                     Some(b'l' | b'L') => Type::CLongDouble,
                     _ => Type::CDouble,
                 });
-                (0.0, imag, ty)
+                if suffix.is_some_and(|suffix| matches!(suffix, b'l' | b'L'))
+                    && tuir::DataModel::host().aapcs64
+                {
+                    let value: Quad = body.parse().ok()?;
+                    (ConstantValue::Quad(Quad::ZERO), Some(ConstantValue::Quad(value)), ty)
+                } else {
+                    let (imag, _) = cst::imaginary_float_value(raw)?;
+                    (ConstantValue::Float(0.0), Some(ConstantValue::Float(imag)), ty)
+                }
             }
             AstExprData::Cast {
                 target_type,
@@ -910,21 +972,34 @@ impl<'a> Builder<'a> {
                 operand,
                 is_postfix: false,
             } => {
-                let (ConstantValue::Float(real), Some(ConstantValue::Float(imag)), ty) =
-                    self.constexpr_complex_parts(operand, scope)?
-                else {
-                    return None;
-                };
-                if *op == 5 {
-                    (-real, -imag, ty)
-                } else {
-                    (real, imag, ty)
+                let (real, imag, ty) = self.constexpr_complex_parts(operand, scope)?;
+                if *op == 6 {
+                    return Some((real, imag, ty));
                 }
+                let (real, imag) = match (real, imag?) {
+                    (ConstantValue::Float(a), ConstantValue::Float(b)) =>
+                        (ConstantValue::Float(-a), ConstantValue::Float(-b)),
+                    (ConstantValue::Quad(a), ConstantValue::Quad(b)) =>
+                        (ConstantValue::Quad(-a), ConstantValue::Quad(-b)),
+                    _ => return None,
+                };
+                return Some((real, Some(imag), ty));
             }
             AstExprData::Binary { op, left, right } if matches!(op, 1 | 2 | 4 | 5) => {
                 let (a, b, lhs) = self.constexpr_complex_parts(left, scope)?;
                 let (c, d, rhs) = self.constexpr_complex_parts(right, scope)?;
                 let ty = self.constant_arithmetic_type(lhs, rhs)?;
+                if self.module.types[ty] == Type::CLongDouble && tuir::DataModel::host().aapcs64 {
+                    let part = |value, source| match self.convert_constant(value, source, ty)? {
+                        ConstantValue::Quad(value) => Some(value),
+                        _ => None,
+                    };
+                    let (a, c) = (part(a, lhs)?, part(c, rhs)?);
+                    let b = match b { Some(value) => Some(part(value, lhs)?), None => None };
+                    let d = match d { Some(value) => Some(part(value, rhs)?), None => None };
+                    let (real, imag) = complex_quad(*op, a, b, c, d)?;
+                    return Some((ConstantValue::Quad(real), Some(ConstantValue::Quad(imag)), ty));
+                }
                 let part = |value, source| match self.convert_constant(value, source, ty)? {
                     ConstantValue::Float(value) => Some(value),
                     _ => None,
@@ -995,12 +1070,16 @@ impl<'a> Builder<'a> {
                     (2, Some(b), None) => (a / c, b? / c),
                     _ => return None,
                 };
-                (real, imag, ty)
+                (
+                    ConstantValue::Float(real),
+                    Some(ConstantValue::Float(imag)),
+                    ty,
+                )
             }
             _ => return None,
         };
-        let real = self.convert_constant(ConstantValue::Float(real), ty, ty)?;
-        let imag = self.convert_constant(ConstantValue::Float(imag), ty, ty)?;
+        let real = self.convert_constant(real, ty, ty)?;
+        let imag = self.convert_constant(imag?, ty, ty)?;
         Some((real, Some(imag), ty))
     }
 
@@ -1789,6 +1868,19 @@ impl<'a> Builder<'a> {
                     _ => (crate::without_parens(expr), false),
                 };
                 if let AstExprData::FloatRaw(raw) = &literal.data {
+                    let (_, suffix) = cst::imaginary_float_parts(raw)?;
+                    if tuir::DataModel::host().aapcs64
+                        && (self.module.types[component] == Type::CLongDouble
+                            || matches!(suffix, Some(b'l' | b'L')))
+                    {
+                        let (real, imag, source) = self.constexpr_complex_parts(expr, None)?;
+                        let real = self.convert_constant(real, source, component)?;
+                        let imag = self.convert_constant(imag?, source, component)?;
+                        return Some(GlobalItem::Aggregate(vec![
+                            self.constexpr_item(real, component),
+                            self.constexpr_item(imag, component),
+                        ]));
+                    }
                     let (value, _) = cst::imaginary_float_value(raw)?;
                     // clang/lib/CodeGen/CGExprComplex.cpp, VisitImaginaryLiteral
                     // and VisitUnaryMinus: negate both components, including zero.
@@ -1822,27 +1914,20 @@ impl<'a> Builder<'a> {
                 {
                     if matches!(inner.data, AstExprData::InitList(_)) {
                         let source = self.type_id(Some(target_type), expr.line, expr.col)?;
-                        if source != ty && matches!(self.module.types[source], Type::Complex(_)) {
-                            let GlobalItem::Aggregate(parts) =
-                                self.constant_item(expr, source, in_aggregate, file_scope)?
-                            else {
-                                return Some(GlobalItem::Zero);
-                            };
-                            let single = self.module.types[component] == Type::CFloat;
-                            return Some(GlobalItem::Aggregate(
-                                parts
-                                    .into_iter()
-                                    .map(|part| match part {
-                                        GlobalItem::F32(bits) if !single => {
-                                            GlobalItem::F64((f32::from_bits(bits) as f64).to_bits())
-                                        }
-                                        GlobalItem::F64(bits) if single => {
-                                            GlobalItem::F32((f64::from_bits(bits) as f32).to_bits())
-                                        }
-                                        part => part,
-                                    })
-                                    .collect(),
-                            ));
+                        if let Type::Complex(source_component) = self.module.types[source] {
+                            if source != ty {
+                                let GlobalItem::Aggregate(parts) =
+                                    self.constant_item(expr, source, in_aggregate, file_scope)?
+                                else {
+                                    return Some(GlobalItem::Zero);
+                                };
+                                let parts = parts.into_iter().map(|part| {
+                                    let value = self.constexpr_item_value(&part, source_component)?;
+                                    let value = self.convert_constant(value, source_component, component)?;
+                                    Some(self.constexpr_item(value, component))
+                                }).collect::<Option<Vec<_>>>()?;
+                                return Some(GlobalItem::Aggregate(parts));
+                            }
                         }
                         if source == ty {
                             let node = self.build_init_node(inner, ty, None)?;
@@ -1874,7 +1959,10 @@ impl<'a> Builder<'a> {
                 Some(GlobalItem::I32(value as i32))
             }
             Type::CFloat => {
-                let value = self.constant_float(expr)?;
+                let (value, source) = self.constant_value(expr)?;
+                let ConstantValue::Float(value) = self.convert_constant(value, source, ty)? else {
+                    return None;
+                };
                 let value = value as f32;
                 if !value.is_finite() {
                     self.error(
@@ -1885,6 +1973,13 @@ impl<'a> Builder<'a> {
                     return None;
                 }
                 Some(GlobalItem::F32(value.to_bits()))
+            }
+            Type::CLongDouble if tuir::DataModel::host().aapcs64 => {
+                let (value, source) = self.constant_value(expr)?;
+                let ConstantValue::Quad(value) = self.convert_constant(value, source, ty)? else {
+                    return None;
+                };
+                Some(GlobalItem::F128(value.to_bits()))
             }
             Type::CDouble | Type::CLongDouble => {
                 let value = self.constant_float(expr)?;
@@ -2297,7 +2392,7 @@ impl<'a> Builder<'a> {
     ) -> Option<i64> {
         match self.constant_value_in(expr, scope)?.0 {
             ConstantValue::Integer(value) => i64::try_from(value).ok(),
-            ConstantValue::Float(_) | ConstantValue::Null => None,
+            ConstantValue::Float(_) | ConstantValue::Quad(_) | ConstantValue::Null => None,
         }
     }
 
@@ -2312,6 +2407,10 @@ impl<'a> Builder<'a> {
     fn constant_as_float(&self, value: ConstantValue, ty: usize) -> f64 {
         match value {
             ConstantValue::Float(value) => value,
+            ConstantValue::Quad(value) => {
+                let double: Double = value.convert(&mut false).value;
+                f64::from_bits(double.to_bits() as u64)
+            }
             ConstantValue::Null => 0.0,
             ConstantValue::Integer(value) if self.module.types[ty].is_unsigned_integer_kind() => {
                 value as u128 as f64
@@ -2334,6 +2433,16 @@ impl<'a> Builder<'a> {
         if matches!(value, ConstantValue::Null) && *ty != Type::Bool {
             return None;
         }
+        if *ty == Type::CLongDouble && tuir::DataModel::host().aapcs64 {
+            let quad = match value {
+                ConstantValue::Quad(value) => value,
+                ConstantValue::Float(value) => Double::from_bits(value.to_bits().into()).convert(&mut false).value,
+                ConstantValue::Integer(value) if self.module.types[source].is_unsigned_integer_kind() => Quad::from_u128(value as u128).value,
+                ConstantValue::Integer(value) => Quad::from_i128(value).value,
+                ConstantValue::Null => return None,
+            };
+            return Some(ConstantValue::Quad(quad));
+        }
         if ty.is_float() {
             let rounded = match (ty, value) {
                 (Type::CFloat, ConstantValue::Integer(n))
@@ -2343,13 +2452,17 @@ impl<'a> Builder<'a> {
                 }
                 (Type::CFloat, ConstantValue::Integer(n)) => (n as f32) as f64,
                 (Type::CFloat, ConstantValue::Float(n)) => (n as f32) as f64,
+                (Type::CFloat, ConstantValue::Quad(n)) => {
+                    let single: Single = n.convert(&mut false).value;
+                    f32::from_bits(single.to_bits() as u32) as f64
+                }
                 _ => self.constant_as_float(value, source),
             };
             return Some(ConstantValue::Float(rounded));
         }
         if *ty == Type::Bool {
             return Some(ConstantValue::Integer(i128::from(
-                self.constant_as_float(value, source) != 0.0,
+                !value.is_zero(),
             )));
         }
         let (_, bits, unsigned) = integer_shape(ty)?;
@@ -2365,6 +2478,18 @@ impl<'a> Builder<'a> {
                 integer_from_bits(numeric & integer_mask(bits), ty)?
             }
             ConstantValue::Null => return None,
+            ConstantValue::Quad(value) => {
+                let mut exact = false;
+                let result = if unsigned {
+                    value.to_u128_r(bits as usize, Round::TowardZero, &mut exact)
+                } else {
+                    value.to_i128_r(bits as usize, Round::TowardZero, &mut exact).map(|n| n as u128)
+                };
+                if result.status.contains(Status::INVALID_OP) {
+                    return None;
+                }
+                integer_from_bits(result.value & integer_mask(bits), ty)?
+            }
             ConstantValue::Float(value) => {
                 let truncated = value.trunc();
                 let bound = 2f64.powi(if unsigned { bits } else { bits - 1 } as i32);
@@ -2466,6 +2591,24 @@ impl<'a> Builder<'a> {
                     Some(operand)
                 }
             }
+            ConstantValue::Quad(value) => {
+                let bits = value.abs().to_bits();
+                let exponent = ((bits >> 112) as i32 & 0x7fff) - 16383;
+                let fraction = bits & ((1u128 << 112) - 1);
+                let magnitude = if exponent == -16383 {
+                    format!("0x0.{fraction:028x}p-16382")
+                } else if value.is_finite() {
+                    format!("0x1.{fraction:028x}p{exponent}")
+                } else {
+                    return None;
+                };
+                let operand = self.emit_float_const(function_id, function, ty, magnitude, expr)?;
+                if value.is_negative() {
+                    self.emit_float_neg(function_id, function, operand, ty, expr)
+                } else {
+                    Some(operand)
+                }
+            }
             ConstantValue::Null => self.emit_null_pointer(function_id, function, ty, expr),
         }
     }
@@ -2480,6 +2623,7 @@ impl<'a> Builder<'a> {
                 GlobalItem::F32((value as f32).to_bits())
             }
             ConstantValue::Float(value) => GlobalItem::F64(value.to_bits()),
+            ConstantValue::Quad(value) => GlobalItem::F128(value.to_bits()),
         }
     }
 
@@ -2612,6 +2756,29 @@ impl<'a> Builder<'a> {
             return None;
         }
         let converted = self.convert_constant(value, source, target)?;
+        match (value, converted) {
+            (ConstantValue::Quad(_), ConstantValue::Quad(_)) => return Some(converted),
+            (ConstantValue::Quad(from), ConstantValue::Float(_)) => {
+                let mut loses = false;
+                if *dst == Type::CFloat {
+                    let _: Single = from.convert(&mut loses).value;
+                } else {
+                    let _: Double = from.convert(&mut loses).value;
+                }
+                return (!loses).then_some(converted);
+            }
+            (ConstantValue::Quad(_), _) => return None,
+            (ConstantValue::Float(_), ConstantValue::Quad(_)) => return Some(converted),
+            (ConstantValue::Integer(n), ConstantValue::Quad(_)) => {
+                let rounded = if src.is_unsigned_integer_kind() {
+                    Quad::from_u128(n as u128)
+                } else {
+                    Quad::from_i128(n)
+                };
+                return (!rounded.status.contains(Status::INEXACT)).then_some(converted);
+            }
+            _ => {}
+        }
         use ast::{ConstexprNumber as Number, ConstexprNumericType as NumericType};
         let exact = match (value, converted) {
             (_, ConstantValue::Null) => true,
@@ -2634,7 +2801,7 @@ impl<'a> Builder<'a> {
                         }
                     }
                     ConstantValue::Float(n) => Number::Float(n),
-                    ConstantValue::Null => return None,
+                    ConstantValue::Null | ConstantValue::Quad(_) => return None,
                 };
                 let target = match dst {
                     Type::CFloat => NumericType::Float32,
@@ -3030,6 +3197,7 @@ impl<'a> Builder<'a> {
             GlobalItem::I128(value) => ConstantValue::Integer(*value as i128),
             GlobalItem::F32(bits) => ConstantValue::Float(f64::from(f32::from_bits(*bits))),
             GlobalItem::F64(bits) => ConstantValue::Float(f64::from_bits(*bits)),
+            GlobalItem::F128(bits) => ConstantValue::Quad(Quad::from_bits(*bits)),
             _ => return None,
         };
         self.convert_constant(value, ty, ty)
@@ -3162,6 +3330,17 @@ impl<'a> Builder<'a> {
                 let ty = self.literal_type(expr, Type::CDouble, Type::is_float)?;
                 (ConstantValue::Float(*value), ty)
             }
+            AstExprData::FloatRaw(raw) if cst::imaginary_float_parts(raw).is_none() => {
+                let text = raw.strip_suffix(['l', 'L'])?;
+                let ty = self.intern_type(Type::CLongDouble);
+                let value = if tuir::DataModel::host().aapcs64 {
+                    ConstantValue::Quad(text.parse().ok()?)
+                } else {
+                    let value: Double = text.parse().ok()?;
+                    ConstantValue::Float(f64::from_bits(value.to_bits() as u64))
+                };
+                (value, ty)
+            }
             AstExprData::Sizeof {
                 type_expr,
                 expr: operand,
@@ -3280,8 +3459,8 @@ impl<'a> Builder<'a> {
                     initializing: None,
                 });
                 let target = self.constant_conditional_type(then, else_, operand_scope)?;
-                let (test, test_ty) = self.constant_value_in(cond, scope)?;
-                let selected = if self.constant_as_float(test, test_ty) != 0.0 {
+                let (test, _) = self.constant_value_in(cond, scope)?;
+                let selected = if !test.is_zero() {
                     then
                 } else {
                     else_
@@ -3316,7 +3495,7 @@ impl<'a> Builder<'a> {
                 if *op == 8 {
                     return Some((
                         ConstantValue::Integer(i128::from(
-                            self.constant_as_float(value, source) == 0.0,
+                            value.is_zero(),
                         )),
                         self.intern_type(Type::CInt),
                     ));
@@ -3325,6 +3504,7 @@ impl<'a> Builder<'a> {
                 let value = self.convert_constant(value, source, ty)?;
                 let value = match (op, value) {
                     (5, ConstantValue::Float(value)) => ConstantValue::Float(-value),
+                    (5, ConstantValue::Quad(value)) => ConstantValue::Quad(-value),
                     (5, ConstantValue::Integer(value)) => {
                         if self.module.types[ty].is_unsigned_integer_kind() {
                             ConstantValue::Integer(value.wrapping_neg())
@@ -3346,8 +3526,8 @@ impl<'a> Builder<'a> {
             }
             AstExprData::Binary { op, left, right } => {
                 let (lhs, lhs_ty) = self.constant_value_in(left, scope)?;
-                if (*op == 17 && self.constant_as_float(lhs, lhs_ty) == 0.0)
-                    || (*op == 18 && self.constant_as_float(lhs, lhs_ty) != 0.0)
+                if (*op == 17 && lhs.is_zero())
+                    || (*op == 18 && !lhs.is_zero())
                 {
                     return Some((
                         ConstantValue::Integer(i128::from(*op == 18)),
@@ -3358,7 +3538,7 @@ impl<'a> Builder<'a> {
                 if matches!(*op, 17 | 18) {
                     return Some((
                         ConstantValue::Integer(i128::from(
-                            self.constant_as_float(rhs, rhs_ty) != 0.0,
+                            !rhs.is_zero(),
                         )),
                         self.intern_type(Type::CInt),
                     ));
@@ -3385,6 +3565,20 @@ impl<'a> Builder<'a> {
                 let rhs = self.convert_constant(rhs, rhs_ty, rhs_target)?;
                 let comparison = matches!(*op, 8..=13);
                 let value = match (lhs, rhs) {
+                    (ConstantValue::Quad(a), ConstantValue::Quad(b)) => {
+                        if comparison {
+                            ConstantValue::Integer(i128::from(match *op {
+                                8 => a < b, 9 => a > b, 10 => a <= b, 11 => a >= b,
+                                12 => a == b, _ => a != b,
+                            }))
+                        } else {
+                            ConstantValue::Quad(match *op {
+                                1 => (a * b).value, 2 => (a / b).value,
+                                4 => (a + b).value, 5 => (a - b).value,
+                                _ => return None,
+                            })
+                        }
+                    }
                     (ConstantValue::Float(a), ConstantValue::Float(b)) => {
                         if comparison {
                             ConstantValue::Integer(i128::from(match *op {

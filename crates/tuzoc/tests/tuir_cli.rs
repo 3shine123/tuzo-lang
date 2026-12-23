@@ -3466,10 +3466,17 @@ fn long_double_literal_suffix_matches_clang_c() {
 #include <stdio.h>
 long double g = 1.5L;
 static long double s = 2.5l;
+static volatile long double decimal = 1.000000000000000000000000000001L;
+static volatile long double hexadecimal = 0x1.0000000000000000000000001p0L;
+static volatile long double negative_zero = -0.0L;
 int main(void) {
     static long double t = 1e3L;
+    volatile long double one = 1.0L;
+    volatile long double delta = 0x1p-100L;
     double d = 1.5L + 2.5l;
     printf("%d %d %d %d %d\n", (int)g, (int)s, (int)t, (int)d, (int)(2.0L > 1.0L));
+    printf("%d %d %d %d\n", decimal > one, hexadecimal > one,
+           one + delta == hexadecimal, one / negative_zero < 0.0L);
     return (g == 1.5L && s == 2.5 && t == 1000.0L && d == 4.0 && (2.0L > 1.0L)) ? 0 : 1;
 }
 "#;
@@ -3530,7 +3537,19 @@ int main(void) {
         String::from_utf8_lossy(&exported.stderr)
     );
     let text = fs::read_to_string(input.with_extension("tuir")).unwrap();
-    for initializer in ["{ f64 1.5 }", "{ f64 2.5 }", "{ f64 1000.0 }"] {
+    let initializers: &[&str] = if cfg!(all(target_arch = "aarch64", target_os = "linux")) {
+        &[
+            "{ f128 3fff8000000000000000000000000000 }",
+            "{ f128 40004000000000000000000000000000 }",
+            "{ f128 4008f400000000000000000000000000 }",
+            "{ f128 3fff0000000000000000000000001448 }",
+            "{ f128 3fff0000000000000000000000001000 }",
+            "{ f128 80000000000000000000000000000000 }",
+        ]
+    } else {
+        &["{ f64 1.5 }", "{ f64 2.5 }", "{ f64 1000.0 }"]
+    };
+    for initializer in initializers {
         assert!(text.contains(initializer), "{initializer}\n{text}");
     }
     fs::remove_dir_all(dir).unwrap();
@@ -21198,6 +21217,120 @@ int main(void) {
             .contains("must be initialized by a constant expression"),
         "{output:?}"
     );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+fn aarch64_linux_quad_complex_matches_clang() {
+    let dir = temp_dir();
+    let source = dir.join("quad-complex.c");
+    fs::write(&source, r#"
+#define Q 0x1.0000000000000000000000001p0L
+#define QI 0x1.0000000000000000000000001p0Li
+#define WI 0x1p2000Li
+static long double _Complex global = QI;
+static volatile float narrowed = 0x1.0000010000000000000000001p0L;
+int main(void) {
+    constexpr long double _Complex folded = (1.0L + QI) * 2.0L;
+    static constexpr long double _Complex divided = (2.0L + QI) / (2.0L + 0.5Li);
+    volatile long double one = 1.0L;
+    long double _Complex a = one + QI;
+    long double _Complex b = 2.0L + 0.5Li;
+    long double _Complex w = WI;
+    long double _Complex product = a * b;
+    long double _Complex ratio = (a + 1.0L) / b;
+    return narrowed != 0x1.000002p0f || global != QI || global == 1.0Li
+        || folded != 2.0L + 2.0L * QI
+        || divided != ratio || w == 0.0L || w != WI
+        || product != (2.0L - Q * 0.5L) + (0.5Li + QI * 2.0L);
+}
+"#).unwrap();
+    for optimization in ["-O0", "-O2"] {
+        let reference = dir.join("clang-quad-complex");
+        let compiled = Command::new("clang")
+            .args(["-std=c23", "-ffp-contract=off", optimization])
+            .arg(&source).arg("-o").arg(&reference).output().unwrap();
+        assert!(compiled.status.success(), "{optimization}: {compiled:?}");
+        assert!(Command::new(reference).status().unwrap().success(), "{optimization}");
+        let actual = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir).env("TMPDIR", &dir).args(["run", "-std=c23", optimization])
+            .arg(&source).output().unwrap();
+        assert!(actual.status.success(), "{optimization}: {actual:?}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+fn aarch64_linux_quad_cross_tu_abi_matches_clang() {
+    let dir = temp_dir();
+    let definition = dir.join("definition.c");
+    let caller = dir.join("caller.c");
+    let shared = r#"
+#define Q 0x1.0000000000000000000000001p0L
+#define R 0x1.0000000000000000000000002p0L
+struct Pair { long double x, y; };
+long double scalar(long double x);
+struct Pair pair(struct Pair p);
+long double _Complex complex_pair(long double _Complex z);
+int variadic(int tag, ...);
+"#;
+    fs::write(&definition, format!("{shared}{}", r#"
+#include <stdarg.h>
+long double scalar(long double x) { return x + 0x1p-100L; }
+struct Pair pair(struct Pair p) { return (struct Pair){ p.y, p.x }; }
+long double _Complex complex_pair(long double _Complex z) { return z + 0x1p-100L; }
+int variadic(int tag, ...) {
+    va_list ap;
+    va_start(ap, tag);
+    long double reg = va_arg(ap, long double);
+    for (int i = 0; i < 8; ++i) (void) va_arg(ap, int);
+    for (int i = 0; i < 7; ++i) (void) va_arg(ap, double);
+    long double stack = va_arg(ap, long double);
+    int tail = va_arg(ap, int);
+    va_end(ap);
+    return reg == Q && stack == R && tail == 42;
+}
+"#)).unwrap();
+    fs::write(&caller, format!("{shared}{}", r#"
+int main(void) {
+    struct Pair swapped = pair((struct Pair){Q, R});
+    long double _Complex z = Q + 0x1.0000000000000000000000001p0Li;
+    if (scalar(Q) != R) return 1;
+    if (swapped.x != R || swapped.y != Q) return 2;
+    if (complex_pair(z) != R + 0x1.0000000000000000000000001p0Li) return 3;
+    if (!variadic(0, Q, 1, 2, 3, 4, 5, 6, 7, 8,
+                  1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, R, 42)) return 4;
+    return 0;
+}
+"#)).unwrap();
+    for optimization in ["-O0", "-O2"] {
+        for tuzo_caller in [false, true] {
+            let definition_obj = dir.join("definition.o");
+            let caller_obj = dir.join("caller.o");
+            for (is_tuzo, input, object) in [
+                (!tuzo_caller, &definition, &definition_obj),
+                (tuzo_caller, &caller, &caller_obj),
+            ] {
+                let mut compiler = if is_tuzo {
+                    compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+                } else {
+                    Command::new("clang")
+                };
+                let output = compiler.current_dir(&dir).env("TMPDIR", &dir)
+                    .args(["-std=c23", optimization, "-c"]).arg(input).arg("-o").arg(object)
+                    .output().unwrap();
+                assert!(output.status.success(), "{optimization} {is_tuzo} {input:?}: {output:?}");
+            }
+            let executable = dir.join("abi");
+            let linked = Command::new("clang").arg(&definition_obj).arg(&caller_obj)
+                .arg("-o").arg(&executable).output().unwrap();
+            assert!(linked.status.success(), "{optimization} {tuzo_caller}: {linked:?}");
+            let status = Command::new(executable).status().unwrap();
+            assert!(status.success(), "{optimization} {tuzo_caller}: {status}");
+        }
+    }
     fs::remove_dir_all(dir).unwrap();
 }
 

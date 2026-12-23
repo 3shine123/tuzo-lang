@@ -96,7 +96,8 @@ pub enum Type {
         element: TypeId,
         length: u64,
     },
-    /// Darwin arm64 `va_list` object and its loaded cursor (C4c, `tuir 0.9`).
+    /// Darwin arm64 or Linux AArch64 `va_list` object and its loaded cursor
+    /// (C4c, `tuir 0.9`).
     VaList,
     /// C11 `_Atomic T` object storage (C5c, `tuir 0.11`). It is an object type
     /// only: `alloca` and global storage may hold it, it is addressed as
@@ -1055,6 +1056,8 @@ pub enum GlobalItem {
     F32(u32),
     /// IEEE-754 binary64 payload bits (`tuir 0.7`).
     F64(u64),
+    /// IEEE-754 binary128 payload bits (`tuir 0.7`).
+    F128(u128),
     /// Zero-initialized value of whatever field or element this item lands on.
     Zero,
     Address(GlobalRef),
@@ -1904,6 +1907,16 @@ impl Module {
                     Ok(())
                 } else {
                     Err("requires a c_double or c_longdouble field".into())
+                }
+            }
+            GlobalItem::F128(bits) => {
+                if (bits >> 112) & 0x7fff == 0x7fff {
+                    return Err("has a non-finite f128 initializer".into());
+                }
+                if *expected == Type::CLongDouble {
+                    Ok(())
+                } else {
+                    Err("requires a c_longdouble field".into())
                 }
             }
             GlobalItem::Address(GlobalRef::Function(function)) => {
@@ -3491,11 +3504,11 @@ impl Module {
                         message: "float.const requires a floating type".into(),
                     });
                 }
-                if !is_finite_decimal_float(value) {
+                if !is_float_const_spelling(self.types.get(*ty), value) {
                     errors.push(VerifyError {
                         function: Some(function_id),
                         block: Some(block_id),
-                        message: format!("float.const value `{value}` is not a finite decimal"),
+                        message: format!("invalid float.const spelling `{value}`"),
                     });
                 }
                 self.check_result(function_id, block_id, *result, *ty, errors);
@@ -5991,6 +6004,33 @@ pub fn is_finite_decimal_float(value: &str) -> bool {
         return false;
     }
     value.parse::<f64>().is_ok_and(f64::is_finite)
+}
+
+fn is_float_const_spelling(ty: Option<&Type>, value: &str) -> bool {
+    if ty != Some(&Type::CLongDouble) {
+        return is_finite_decimal_float(value);
+    }
+    let (mantissa, exponent, radix) =
+        if let Some(hex) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+            let Some((mantissa, exponent)) = hex.split_once(['p', 'P']) else {
+                return false;
+            };
+            (mantissa, Some(exponent), 16)
+        } else if let Some((mantissa, exponent)) = value.split_once(['e', 'E']) {
+            (mantissa, Some(exponent), 10)
+        } else {
+            if !value.contains('.') {
+                return false;
+            }
+            (value, None, 10)
+        };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    !(whole.is_empty() && fraction.is_empty())
+        && whole.chars().chain(fraction.chars()).all(|c| c.is_digit(radix))
+        && exponent.is_none_or(|exponent| {
+            let digits = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
+            !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit())
+        })
 }
 
 pub fn instruction_origin(instruction: &Instruction) -> Option<&SourceOrigin> {

@@ -36,7 +36,7 @@ function @f0 "probe" (%v0: %t0, ...) -> %t0 {
 "#;
 
 #[test]
-fn c4c_indirect_variadic_call_requires_darwin_arm64() {
+fn c4c_indirect_variadic_call_supports_aarch64_apple_and_linux() {
     let module = parse_text(
         r#"tuir 0.9
 module "indirect-varargs"
@@ -56,18 +56,13 @@ function @f0 "relay" (%v0: %t1, %v1: %t0) -> %t0 {
     .unwrap()
     .module;
 
-    let llvm = emit_llvm_ir(&module, Some(TARGET)).unwrap();
-    assert!(llvm.contains("call i32 (i32, ...)"), "{llvm}");
-    for target in [
-        None,
-        Some("x86_64-apple-darwin"),
-        Some("aarch64-unknown-linux-gnu"),
-    ] {
+    for target in [TARGET, "aarch64-unknown-linux-gnu", "aarch64-linux-gnu"] {
+        let llvm = emit_llvm_ir(&module, Some(target)).unwrap();
+        assert!(llvm.contains("call i32 (i32, ...)"), "{target}: {llvm}");
+    }
+    for target in [None, Some("x86_64-apple-darwin"), Some("aarch64-linux-gnu_ilp32")] {
         let error = emit_llvm_ir(&module, target).unwrap_err();
-        assert!(
-            error.contains("variadic indirect calls require arm64-apple-darwin"),
-            "{error}"
-        );
+        assert!(error.contains("variadic indirect calls require"), "{error}");
     }
 }
 
@@ -81,11 +76,9 @@ fn c4c_round_trip_and_rejections() {
     assert!(printed.starts_with("tuir 0.9\n"));
     let parsed = parse_text(&printed).unwrap();
     assert_eq!(print_text(&parsed.module, Some(TARGET)).unwrap(), printed);
-    for target in [
-        None,
-        Some("x86_64-apple-darwin"),
-        Some("aarch64-unknown-linux-gnu"),
-    ] {
+    let linux_ir = emit_llvm_ir(&module, Some("aarch64-unknown-linux-gnu")).unwrap();
+    assert!(linux_ir.contains("%tuzo.va_list = type { ptr, ptr, ptr, i32, i32 }"), "{linux_ir}");
+    for target in [None, Some("x86_64-apple-darwin")] {
         assert!(emit_llvm_ir(&module, target).unwrap_err().contains("C4c"));
     }
     for (input, expected) in [
@@ -353,12 +346,15 @@ fn c4c_aggregate_va_arg_rejections_and_round_trip() {
         }
     }
 
-    for target in [
-        None,
-        Some("x86_64-apple-darwin"),
-        Some("aarch64-unknown-linux-gnu"),
-    ] {
+    for target in [None, Some("x86_64-apple-darwin")] {
         assert!(emit_llvm_ir(&module, target).unwrap_err().contains("C4c"));
+    }
+    for target in ["aarch64-unknown-linux-gnu", "aarch64-linux-gnu"] {
+        let error = emit_llvm_ir(&module, Some(target)).unwrap_err();
+        assert!(
+            error.contains("aggregate variadic arguments require arm64-apple-darwin"),
+            "{target}: {error}"
+        );
     }
 
     let family = parse_text(FAM_IR).unwrap().module;
