@@ -115,14 +115,16 @@ libraries, and linker.
   `docs/plans/tuir_spec.md` §8.10; C2a–C2e, C3a–C3d (including the
   layout-only struct function-pointer slice) and C4a (switch/goto/label,
   do-while, comma, ++/--, compound assignment, ternary — frozen in §8.21) and
-  C4b (by-value aggregate ABI, Darwin arm64 — frozen in §8.22) are implemented
-  and differential-tested against clang; C4c (variadic definitions, `va_list`,
-  and aggregate variadic arguments/`va_arg`, Darwin arm64 — frozen in §8.23) is
-  implemented and differential-tested against independent handwritten C oracles
-  (direct calls, register-spill fixed-param overflow, HFA, small, pair, indirect,
-  packed and 16-byte-aligned aggregates; O0/O2), completing C4. Darwin arm64
-  also supports indirect calls through prototyped variadic function pointers,
-  including default argument promotions and aggregate varargs (§8.23). The staging
+  C4b (by-value aggregate ABI, Darwin arm64 and the verified Linux AArch64
+  fixed-aggregate slice — frozen in §8.22) are implemented and differential-tested
+  against clang; C4c (variadic definitions, `va_list`, and aggregate variadic
+  arguments/`va_arg`, Darwin arm64 — frozen in §8.23) is implemented and
+  differential-tested against independent handwritten C oracles (direct calls,
+  register-spill fixed-param overflow, HFA, small, pair, indirect, packed and
+  16-byte-aligned aggregates; O0/O2). Linux AArch64 additionally supports
+  binary128 `long double`, scalar/pointer `va_arg`, and prototyped variadic
+  indirect calls; aggregate varargs and aggregate `va_arg` remain explicit
+  rejections there. The staging
   order is recorded in `docs/plans/tuir_c_sdk_plan.md`; the C5 capability
   boundary is frozen in §8.24. C5a is implemented — the capability fence names
   `file:line: capability` rejections with no silent type degradation (main TU
