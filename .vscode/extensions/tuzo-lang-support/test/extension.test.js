@@ -374,9 +374,7 @@ async function main() {
     for (const type of ['namespace', 'class', 'type', 'enum', 'function', 'variable', 'property', 'macro', 'enumMember', 'keyword']) {
       assert.ok(legend.tokenTypes.includes(type), `client legend must include "${type}"`);
     }
-    for (const modifier of ['static', 'defaultLibrary']) {
-      assert.ok(legend.tokenModifiers.includes(modifier), `client legend must include modifier "${modifier}"`);
-    }
+    assert.deepStrictEqual(legend.tokenModifiers, ['static', 'defaultLibrary', 'tuzoAsyncAnnotation']);
     console.log('ok  semantic tokens legend covers all server token types');
 
     // didOpen → diagnostics rendered into the collection (LSP → VS Code).

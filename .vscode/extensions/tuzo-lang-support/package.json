@@ -44,6 +44,12 @@
         "path": "./syntaxes/tuzo.tmLanguage.json"
       }
     ],
+    "semanticTokenModifiers": [
+      {
+        "id": "tuzoAsyncAnnotation",
+        "description": "Tuzo async keyword in a function or block literal."
+      }
+    ],
     "semanticTokenScopes": [
       {
         "language": "tuzo",

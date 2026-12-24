@@ -672,16 +672,22 @@
         {
           "match": "^\\s*(?:(?:static|extern|inline)\\s+)*(async)\\b(?=\\s+[A-Za-z_])(?!\\s+throws\\s*(?:[;{]|$))",
           "captures": {
-            "1": { "name": "keyword.control.async" }
+            "1": { "name": "keyword.control.async.annotation.tuzo" }
           }
         },
         {
-          "name": "keyword.control.async",
+          "name": "keyword.control.async.annotation.tuzo",
           "match": "\\basync\\b(?=\\s*\\^)"
         },
         {
           "name": "keyword.control.async",
-          "match": "\\b(?:await|throws|when)\\b"
+          "match": "\\b(?:await|when)\\b"
+        },
+        {
+          "match": "(?<=\\))\\s*(throws)\\b(?=\\s*[(;{])",
+          "captures": {
+            "1": { "name": "keyword.control.async.annotation.tuzo" }
+          }
         }
       ]
     },
@@ -931,6 +937,13 @@
               "name": "entity.name.function.objc"
             }
           }
+        },
+        {
+          "name": "variable.parameter.variadic.tuzo",
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\b(?=\\s*\\.\\.\\.)",
+          "captures": {
+            "1": { "name": "variable.parameter.function.objc" }
+          }
         }
       ]
     },
@@ -1123,13 +1136,13 @@
           "begin": "^\\s*[-+]\\s*(?:(final)\\b\\s*)?(?:(async)\\b\\s*)?(?=\\()",
           "beginCaptures": {
             "1": { "name": "storage.modifier.tuzo" },
-            "2": { "name": "keyword.control.async" }
+            "2": { "name": "keyword.control.async.annotation.tuzo" }
           },
           "end": "(?=\\{|#)|;",
           "patterns": [
             {
               "name": "meta.return-type.objc",
-              "begin": "(\\()",
+              "begin": "\\G(\\()",
               "beginCaptures": {
                 "1": {
                   "name": "punctuation.definition.type.begin.objc"
@@ -1170,6 +1183,12 @@
               "name": "entity.name.function.name-of-parameter.objc"
             },
             {
+              "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*(?=\\.\\.\\.)",
+              "captures": {
+                "1": { "name": "variable.parameter.function.objc" }
+              }
+            },
+            {
               "name": "meta.argument-type.objc",
               "begin": "(:)\\s*(\\()",
               "beginCaptures": {
@@ -1180,7 +1199,7 @@
                   "name": "punctuation.definition.type.begin.objc"
                 }
               },
-              "end": "(\\))\\s*((?!(?:const|throws|when)\\b)\\w+\\b)?",
+              "end": "(\\))\\s*((?!(?:const|when)\\b|throws\\b\\s*\\()\\w+\\b(?!\\s*:))?",
               "endCaptures": {
                 "1": {
                   "name": "punctuation.definition.type.end.objc"
@@ -1209,6 +1228,30 @@
                   "include": "#comments"
                 }
               ]
+            },
+            {
+              "comment": "A typed throws annotation owns its parentheses; never reopen the method return type here.",
+              "name": "meta.exception-type.tuzo",
+              "begin": "\\b(throws)\\b\\s*(\\()",
+              "beginCaptures": {
+                "1": { "name": "keyword.control.async.annotation.tuzo" },
+                "2": { "name": "punctuation.definition.type.begin.objc" }
+              },
+              "end": "(\\))|(?=[;{}])",
+              "endCaptures": {
+                "1": { "name": "punctuation.definition.type.end.objc" }
+              },
+              "patterns": [
+                { "include": "#tuzo-types" },
+                { "include": "#c-types" },
+                { "include": "#objc-types" },
+                { "include": "#namespace-access" },
+                { "include": "#comments" }
+              ]
+            },
+            {
+              "name": "keyword.control.async.annotation.tuzo",
+              "match": "\\bthrows\\b(?=\\s*(?:[;{]|$))"
             },
             {
               "name": "storage.modifier.tuzo",

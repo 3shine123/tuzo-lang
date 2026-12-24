@@ -16,7 +16,21 @@
                 "settings": {
                     "foreground": "#FF5A5F"
                 }
+            },
+            {
+                "scope": "keyword.control.async.annotation.tuzo",
+                "settings": {
+                    "fontStyle": "italic"
+                }
             }
         ]
+    },
+    "editor.semanticTokenColorCustomizations": {
+        "rules": {
+            "keyword.tuzoAsyncAnnotation:tuzo": {
+                "italic": true,
+                "bold": false
+            }
+        }
     }
 }
