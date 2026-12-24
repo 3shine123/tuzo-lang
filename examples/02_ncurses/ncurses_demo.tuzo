@@ -2,7 +2,7 @@
 #include <string.h>
 #include <ncurses.h>
 #import <Foundation/Foundation.tuzo>
-#import <Terminal/Ncurses.h>
+#import <Terminal/Ncurses.htu>
 #import <Terminal/Ncurses.tuzo>
 
 int main() {

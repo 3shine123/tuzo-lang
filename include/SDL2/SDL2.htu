@@ -1,0 +1,56 @@
+#import <Foundation/Foundation.htu>
+#include <SDL.h>
+
+@namespace SDL2
+
+    @interface Video : NPObject {
+            @private
+            int _started;
+        }
+        - (int)start;
+        - (int)isStarted;
+        - (void)dealloc;
+        - (int)shouldQuit;
+        - (void)delayMilliseconds:(unsigned int)milliseconds;
+        + (const char *)lastError;
+    @end
+
+    @interface Bitmap : NPObject {
+            @private
+            SDL_Surface *_surface;
+        }
+        - (int)loadBMP:(const char *)path;
+        - (int)width;
+        - (int)height;
+        - (SDL_Surface *)surface;
+        - (void)dealloc;
+    @end
+
+    [[tuzo::arc_cleanup]]
+    @interface Window : NPObject {
+            @private
+            Video _video;
+            SDL_Window *_window;
+            SDL_Renderer *_renderer;
+        }
+        - (int)openWithVideo:(Video)video title:(const char *)title width:(int)width height:(int)height;
+        - (int)setDrawRed:(int)red green:(int)green blue:(int)blue;
+        - (int)clear;
+        - (void)dealloc;
+        - (int)fillRectAtX:(int)x y:(int)y width:(int)width height:(int)height;
+        - (void)present;
+        - (SDL_Renderer *)renderer;
+    @end
+
+    [[tuzo::arc_cleanup]]
+    @interface Texture : NPObject {
+            @private
+            Window _window;
+            SDL_Texture *_texture;
+        }
+        - (int)loadBitmap:(Bitmap)bitmap inWindow:(Window)window;
+        - (int)draw;
+        - (int)drawAtX:(int)x y:(int)y width:(int)width height:(int)height;
+        - (void)dealloc;
+    @end
+@endns

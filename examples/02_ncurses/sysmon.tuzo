@@ -4,7 +4,7 @@
 #include <unistd.h>
 #include <ncurses.h>
 #import <Foundation/Foundation.tuzo>
-#import <Terminal/Ncurses.h>
+#import <Terminal/Ncurses.htu>
 #import <Terminal/Ncurses.tuzo>
 
 /* C helpers from sysinfo.c */

@@ -1,30 +1,32 @@
-# System Monitor
-# Run: make run
+TUZOC ?= ../../target/debug/tuzoc
+BUILD ?= ../../target/examples/ncurses
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
+NCURSES ?= /opt/homebrew/opt/ncurses
+NCURSES_CFLAGS = -I$(NCURSES)/include
+NCURSES_LIBS = -L$(NCURSES)/lib -lncurses
+else
+NCURSES_CFLAGS = $(shell pkg-config --cflags ncurses)
+NCURSES_LIBS = $(shell pkg-config --libs ncurses)
+endif
 
-TUZOC = ../../target/debug/tuzoc
-NCURSES = /opt/homebrew/opt/ncurses
+WRAPPER = ../../include/Terminal/Ncurses.htu ../../include/Terminal/Ncurses.tuzo
 
 all: sysmon
 
-sysmon.c: sysmon.tuzo
-	$(TUZOC) -rewrite-tuzo sysmon.tuzo -o sysmon.c -fno-tuzo-arc
+sysmon: $(BUILD)/sysmon
 
-sysmon: sysmon.c
-	clang -std=c99 -fblocks \
-		-I ../../include -I ../../include/Foundation -I ../../include/Terminal \
-		-I $(NCURSES)/include \
-		sysmon.c \
-		../../include/tuzo/runtime.c \
-		../../include/Terminal/ncurses_mouse.c \
-		../../include/Terminal/sysinfo.c \
-		$(NCURSES)/lib/libncurses.dylib \
-		-Wl,-rpath,$(NCURSES)/lib \
-		-o sysmon -w
+$(BUILD)/sysmon: sysmon.tuzo $(WRAPPER) $(BUILD)/sysinfo.o $(TUZOC) Makefile.sysmon
+	$(TUZOC) $(NCURSES_CFLAGS) -fno-tuzo-arc $< "$(BUILD)/sysinfo.o" $(NCURSES_LIBS) -o "$@"
+
+$(BUILD)/sysinfo.o: ../../include/Terminal/sysinfo.c Makefile.sysmon
+	mkdir -p "$(BUILD)"
+	clang -std=c99 $(NCURSES_CFLAGS) -c $< -o "$@"
 
 run: sysmon
-	./sysmon
+	"$(BUILD)/sysmon"
 
 clean:
-	rm -f sysmon.c sysmon
+	rm -f "$(BUILD)/sysmon" "$(BUILD)/sysinfo.o"
 
-.PHONY: all run clean
+.PHONY: all sysmon run clean

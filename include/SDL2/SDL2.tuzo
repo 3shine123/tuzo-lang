@@ -1,0 +1,118 @@
+#import "SDL2.htu"
+
+@namespace SDL2
+
+    @implementation Video
+        - (int)start {
+            if (!_started) _started = SDL_InitSubSystem(SDL_INIT_VIDEO) == 0;
+            return _started;
+        }
+
+        - (int)isStarted { return _started; }
+
+        - (int)shouldQuit {
+            SDL_Event event;
+            while (SDL_PollEvent(&event)) {
+                if (event.type == SDL_QUIT) return 1;
+            }
+            return 0;
+        }
+
+        - (void)delayMilliseconds:(unsigned int)milliseconds { SDL_Delay(milliseconds); }
+
+        + (const char *)lastError { return SDL_GetError(); }
+
+        - (void)dealloc {
+            if (_started) SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            [super dealloc];
+        }
+    @end
+
+    @implementation Bitmap
+        - (int)loadBMP:(const char *)path {
+            SDL_Surface *loaded = SDL_LoadBMP(path);
+            if (!loaded) return 0;
+            if (_surface) SDL_FreeSurface(_surface);
+            _surface = loaded;
+            return 1;
+        }
+
+        - (int)width { return _surface ? _surface->w : 0; }
+        - (int)height { return _surface ? _surface->h : 0; }
+        - (SDL_Surface *)surface { return _surface; }
+
+        - (void)dealloc {
+            if (_surface) SDL_FreeSurface(_surface);
+            [super dealloc];
+        }
+    @end
+
+    @implementation Window
+        - (int)openWithVideo:(Video)video title:(const char *)title width:(int)width height:(int)height {
+            if (_window || ![video isStarted]) return 0;
+            SDL_Window *window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED,
+                SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_SHOWN);
+            if (!window) return 0;
+            SDL_Renderer *renderer = SDL_CreateRenderer(window, -1, 0);
+            if (!renderer) {
+                SDL_DestroyWindow(window);
+                return 0;
+            }
+            _video = video;
+            _window = window;
+            _renderer = renderer;
+            return 1;
+        }
+
+        - (int)setDrawRed:(int)red green:(int)green blue:(int)blue {
+            if (!_renderer || red < 0 || red > 255 || green < 0 || green > 255 || blue < 0 || blue > 255) return 0;
+            return SDL_SetRenderDrawColor(_renderer, red, green, blue, 255) == 0;
+        }
+
+        - (int)clear { return _renderer && SDL_RenderClear(_renderer) == 0; }
+
+        - (int)fillRectAtX:(int)x y:(int)y width:(int)width height:(int)height {
+            SDL_Rect rect = {x, y, width, height};
+            return _renderer && SDL_RenderFillRect(_renderer, &rect) == 0;
+        }
+
+        - (void)present {
+            if (_renderer) SDL_RenderPresent(_renderer);
+        }
+
+        - (SDL_Renderer *)renderer { return _renderer; }
+
+        - (void)dealloc {
+            if (_renderer) SDL_DestroyRenderer(_renderer);
+            if (_window) SDL_DestroyWindow(_window);
+            [super dealloc];
+        }
+    @end
+
+    @implementation Texture
+        - (int)loadBitmap:(Bitmap)bitmap inWindow:(Window)window {
+            if (_texture) return 0;
+            SDL_Renderer *renderer = [window renderer];
+            SDL_Surface *surface = [bitmap surface];
+            if (!renderer || !surface) return 0;
+            _texture = SDL_CreateTextureFromSurface(renderer, surface);
+            if (!_texture) return 0;
+            _window = window;
+            return 1;
+        }
+
+        - (int)draw {
+            return _texture && SDL_RenderCopy([_window renderer], _texture, 0, 0) == 0;
+        }
+
+        - (int)drawAtX:(int)x y:(int)y width:(int)width height:(int)height {
+            SDL_Rect rect = {x, y, width, height};
+            return _texture && SDL_RenderCopy([_window renderer], _texture, 0, &rect) == 0;
+        }
+
+        - (void)dealloc {
+            if (_texture) SDL_DestroyTexture(_texture);
+            [super dealloc];
+        }
+    @end
+@endns

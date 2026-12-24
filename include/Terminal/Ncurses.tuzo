@@ -1,0 +1,174 @@
+#import "Ncurses.htu"
+#include <string.h>
+#include <stdlib.h>
+
+@namespace Terminal::Ncurses
+
+static Screen activeScreen = NULL;
+
+@implementation Screen
++ (Screen)screen {
+    if (activeScreen) return [activeScreen retain];
+    activeScreen = [[Screen alloc] init];
+    return activeScreen;
+}
+
+- (id)init {
+    self = [super init];
+    if (!self) return NULL;
+    initscr();
+    cbreak();
+    noecho();
+    keypad(stdscr, TRUE);
+    curs_set(0);
+    mousemask(ALL_MOUSE_EVENTS, NULL);
+    getmaxyx(stdscr, _rows, _cols);
+    _mouseX = 0;
+    _mouseY = 0;
+    _mouseBtn = 0;
+    return self;
+}
+
+- (void)update { refresh(); }
+- (void)clearScr { clear(); }
+- (int)readChar { return getch(); }
+- (int)rows { return _rows; }
+- (int)cols { return _cols; }
+- (int)mouseEvent {
+    MEVENT event;
+    if (getmouse(&event) != OK) return 0;
+    _mouseX = event.x;
+    _mouseY = event.y;
+    _mouseBtn = (int)event.bstate;
+    return 1;
+}
+- (int)mouseX { return _mouseX; }
+- (int)mouseY { return _mouseY; }
+- (void)dealloc {
+    if (activeScreen == self) activeScreen = NULL;
+    endwin();
+    [super dealloc];
+}
+@end
+
+@implementation Window
+- (id)initWithRect:(int)x y:(int)y w:(int)w h:(int)h {
+    self = [super init];
+    if (!self) return NULL;
+    if (w <= 0 || h <= 0) { [self release]; return NULL; }
+    _x = x; _y = y; _w = w; _h = h;
+    _win = newwin(h, w, y, x);
+    if (!_win) { [self release]; return NULL; }
+    keypad(_win, TRUE);
+    return self;
+}
+- (void)update { if (_win) wrefresh(_win); }
+- (void)drawBox { if (_win) box(_win, 0, 0); }
+- (void)moveTo:(int)y x:(int)x {
+    if (_win && y >= 0 && y < _h && x >= 0 && x < _w) wmove(_win, y, x);
+}
+- (void)print:(int)y x:(int)x text:(NPString)text {
+    if (!_win || !text || y < 0 || y >= _h || x < 0 || x >= _w) return;
+    const char *s = [text UTF8String];
+    if (s) mvwaddnstr(_win, y, x, s, _w - x);
+}
+- (int)readChar { return _win ? wgetch(_win) : ERR; }
+- (WINDOW *)handle { return _win; }
+- (void)dealloc { if (_win) delwin(_win); _win = NULL; [super dealloc]; }
+@end
+
+@implementation Label
+- (id)initWithWindow:(Window)win x:(int)x y:(int)y text:(NPString)text {
+    self = [super init];
+    if (!self) return NULL;
+    if (!win) { [self release]; return NULL; }
+    _owner = [win retain]; _win = [_owner handle]; _x = x; _y = y; _text = text ? [text retain] : NULL;
+    return self;
+}
+- (void)draw {
+    if (_win && _text) mvwaddnstr(_win, _y, _x, [_text UTF8String], getmaxx(_win) - _x);
+}
+- (void)setText:(NPString)text {
+    if (text == _text) return;
+    if (_text) [_text release];
+    _text = text ? [text retain] : NULL;
+}
+- (void)dealloc {
+    if (_text) [_text release];
+    _text = NULL;
+    if (_owner) [_owner release];
+    _owner = NULL;
+    [super dealloc];
+}
+@end
+
+@implementation Button
+- (id)initWithWindow:(Window)win x:(int)x y:(int)y w:(int)w text:(NPString)text {
+    self = [super init];
+    if (!self) return NULL;
+    if (!win || w <= 0) { [self release]; return NULL; }
+    _owner = [win retain]; _win = [_owner handle]; _x = x; _y = y; _w = w;
+    _text = text ? [text retain] : NULL;
+    _highlighted = 0;
+    return self;
+}
+- (int)draw {
+    if (!_win || !_text) return 0;
+    if (_highlighted) wattron(_win, A_REVERSE);
+    mvwaddnstr(_win, _y, _x, [_text UTF8String], _w);
+    if (_highlighted) wattroff(_win, A_REVERSE);
+    return 1;
+}
+- (void)setHighlight:(int)highlighted { _highlighted = highlighted != 0; }
+- (void)dealloc {
+    if (_text) [_text release];
+    _text = NULL;
+    if (_owner) [_owner release];
+    _owner = NULL;
+    [super dealloc];
+}
+@end
+
+@implementation TextBox
+- (id)initWithWindow:(Window)win x:(int)x y:(int)y w:(int)w {
+    self = [super init];
+    if (!self) return NULL;
+    if (!win || w < 2) { [self release]; return NULL; }
+    _owner = [win retain]; _win = [_owner handle]; _x = x; _y = y; _w = w; _len = 0; _buf[0] = '\0';
+    return self;
+}
+- (const char *)edit {
+    if (!_win) return _buf;
+    int ch;
+    int old_cursor = curs_set(1);
+    wmove(_win, _y, _x);
+    wclrtoeol(_win);
+    mvwaddnstr(_win, _y, _x, _buf, _w - 1);
+    wmove(_win, _y, _x + _len);
+    wrefresh(_win);
+    while ((ch = wgetch(_win)) != ERR) {
+        if (ch == '\n' || ch == KEY_ENTER || ch == 27) break;
+        if ((ch == KEY_BACKSPACE || ch == 127 || ch == 8) && _len > 0) {
+            _len--;
+            _buf[_len] = '\0';
+        } else if (ch >= 32 && ch < 127 && _len < _w - 1 && _len < 255) {
+            _buf[_len++] = (char)ch;
+            _buf[_len] = '\0';
+        }
+        mvwaddnstr(_win, _y, _x, _buf, _w - 1);
+        wclrtoeol(_win);
+        wmove(_win, _y, _x + _len);
+        wrefresh(_win);
+    }
+    curs_set(old_cursor);
+    return _buf;
+}
+- (const char *)text { return _buf; }
+- (void)dealloc {
+    if (_owner) [_owner release];
+    _owner = NULL;
+    [super dealloc];
+}
+@end
+
+@endns

@@ -47,11 +47,18 @@ if [ "$(uname)" = "Darwin" ]; then
 else
     FOUNDATION_LINK=(-Wl,--whole-archive "$FOUNDATION_A" -Wl,--no-whole-archive)
 fi
+RUNTIME_LINK=()
+if [ "$(uname -s)" = Linux ]; then
+    RUNTIME_LINK=(-lm -lBlocksRuntime)
+    if [ "$(uname -m)" = aarch64 ]; then
+        RUNTIME_LINK+=(-latomic)
+    fi
+fi
 
 clang -std=c99 -fblocks -I "$TUZOLANG/include" \
     "$BUILD/libui_demo.o" "$TUZOLANG/include/tuzo/runtime.c" \
     "${FOUNDATION_LINK[@]}" -L "$LIBUI_LIB" -lui "-Wl,-rpath,$LIBUI_LIB" \
-    -o "$BUILD/libui_demo"
+    "${RUNTIME_LINK[@]}" -o "$BUILD/libui_demo"
 
 echo "==> Run..."
 "$BUILD/libui_demo"

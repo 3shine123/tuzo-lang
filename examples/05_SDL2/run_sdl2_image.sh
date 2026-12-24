@@ -28,7 +28,7 @@ fi
 
 pkg-config --exists sdl2 || { echo "SDL2 development files not found" >&2; exit 1; }
 
-"$TUZOC" -tuir-backend llvm -native-link $(pkg-config --cflags sdl2) \
-    "$SCRIPT_DIR/sdl2_image_lib.tuzo" "$SCRIPT_DIR/sdl2_image.tuzo" \
+"$TUZOC" -tuir-backend llvm $(pkg-config --cflags sdl2) \
+    "$ROOT/include/SDL2/SDL2.tuzo" "$SCRIPT_DIR/sdl2_image_lib.tuzo" "$SCRIPT_DIR/sdl2_image.tuzo" \
     $(pkg-config --libs-only-L --libs-only-l sdl2) -o "$BUILD/sdl2_image"
 "$BUILD/sdl2_image" "$IMAGE" ${ONCE:+--once}

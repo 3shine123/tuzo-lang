@@ -1,0 +1,90 @@
+#ifndef TERMINAL_NCURSES_HTU
+#define TERMINAL_NCURSES_HTU
+
+#include <ncurses.h>
+#import <Foundation/Foundation.htu>
+
+@namespace Terminal::Ncurses
+
+@interface Screen : NPObject {
+@public
+    int _rows;
+    int _cols;
+    int _mouseX;
+    int _mouseY;
+    int _mouseBtn;
+}
++ (Screen)screen;
+- (void)update;
+- (void)clearScr;
+- (int)readChar;
+- (int)rows;
+- (int)cols;
+- (int)mouseEvent;
+- (int)mouseX;
+- (int)mouseY;
+@end
+
+@interface Window : NPObject {
+@public
+    int _x;
+    int _y;
+    int _w;
+    int _h;
+    WINDOW *_win;
+}
+- (Window)initWithRect:(int)x y:(int)y w:(int)w h:(int)h;
+- (void)update;
+- (void)drawBox;
+- (void)moveTo:(int)y x:(int)x;
+- (void)print:(int)y x:(int)x text:(NPString)text;
+- (int)readChar;
+- (WINDOW *)handle;
+@end
+
+@interface Label : NPObject {
+@public
+    WINDOW *_win;
+    int _x;
+    int _y;
+    NPString _text;
+    Window _owner;
+}
+- (Label)initWithWindow:(Window)win x:(int)x y:(int)y text:(NPString)text;
+- (void)draw;
+- (void)setText:(NPString)text;
+@end
+
+@interface Button : NPObject {
+@public
+    WINDOW *_win;
+    int _x;
+    int _y;
+    int _w;
+    NPString _text;
+    int _highlighted;
+    Window _owner;
+}
+- (Button)initWithWindow:(Window)win x:(int)x y:(int)y w:(int)w text:(NPString)text;
+- (int)draw;
+- (void)setHighlight:(int)highlighted;
+@end
+
+@interface TextBox : NPObject {
+@public
+    WINDOW *_win;
+    int _x;
+    int _y;
+    int _w;
+    char _buf[256];
+    int _len;
+    Window _owner;
+}
+- (TextBox)initWithWindow:(Window)win x:(int)x y:(int)y w:(int)w;
+- (const char *)edit;
+- (const char *)text;
+@end
+
+@endns
+
+#endif

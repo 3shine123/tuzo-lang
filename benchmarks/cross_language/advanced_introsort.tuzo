@@ -1,0 +1,365 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef unsigned long long U64;
+
+struct NPNumber {
+    int value;
+};
+
+@implementation struct NPNumber
+- (int)intValue const {
+    return self->value;
+}
+@end
+
+struct Scorer {
+    U64 state;
+};
+
+@implementation struct Scorer
+- (int)score {
+    self->state ^= self->state << 13;
+    self->state ^= self->state >> 7;
+    self->state ^= self->state << 17;
+    return (int)((self->state ^ (self->state >> 23)) & 65535);
+}
+@end
+
+static void swap_numbers(NPNumber *a, NPNumber *b) {
+    NPNumber value = *a;
+    *a = *b;
+    *b = value;
+}
+
+static void insertion_sort(NPNumber *values, int first, int last) {
+    for (int i = first + 1; i < last; ++i) {
+        NPNumber value = values[i];
+        int j = i;
+        while (j > first && values[j - 1].value > value.value) {
+            values[j] = values[j - 1];
+            --j;
+        }
+        values[j] = value;
+    }
+}
+
+static void sift_down(NPNumber *values, int first, int root, int count) {
+    while (root < count / 2) {
+        int child = root * 2 + 1;
+        if (child + 1 < count && values[first + child].value < values[first + child + 1].value) {
+            ++child;
+        }
+        if (values[first + root].value >= values[first + child].value) {
+            return;
+        }
+        swap_numbers(&values[first + root], &values[first + child]);
+        root = child;
+    }
+}
+
+static void heap_sort(NPNumber *values, int first, int last) {
+    int count = last - first;
+    for (int start = count / 2; start > 0; --start) {
+        sift_down(values, first, start - 1, count);
+    }
+    for (int end = count - 1; end > 0; --end) {
+        swap_numbers(&values[first], &values[first + end]);
+        sift_down(values, first, 0, end);
+    }
+}
+
+#ifndef SORT_FEATURES
+#define SORT_FEATURES 0
+#endif
+
+#ifndef SORT_THRESHOLD
+#define SORT_THRESHOLD 24
+#endif
+
+#if SORT_FEATURES & 2
+static int median_value(int a, int b, int c) {
+    if (a < b) {
+        if (b < c) return b;
+        return a < c ? c : a;
+    }
+    if (a < c) return a;
+    return b < c ? c : b;
+}
+
+static int ninther(NPNumber *values, int first, int last) {
+    int middle = first + (last - first) / 2;
+    int step = (last - first) / 8;
+    int a = median_value(values[first].value, values[first + step].value, values[first + 2 * step].value);
+    int b = median_value(values[middle - step].value, values[middle].value, values[middle + step].value);
+    int c = median_value(values[last - 1 - 2 * step].value, values[last - 1 - step].value, values[last - 1].value);
+    return median_value(a, b, c);
+}
+#endif
+
+#if SORT_FEATURES & 4
+static int incomplete_insertion_sort(NPNumber *values, int first, int last) {
+    int insertions = 0;
+    for (int i = first + 1; i < last; ++i) {
+        NPNumber value = values[i];
+        if (values[i - 1].value <= value.value) continue;
+        int j = i;
+        do {
+            values[j] = values[j - 1];
+            --j;
+        } while (j > first && values[j - 1].value > value.value);
+        values[j] = value;
+        if (++insertions == 8) return i + 1 == last;
+    }
+    return 1;
+}
+#endif
+
+#if SORT_FEATURES & 8
+static int lowest_bit_index(U64 bits) {
+    // A de Bruijn multiply maps an isolated bit to a unique table index.
+    static const unsigned char indices[64] = {
+        0, 1, 48, 2, 57, 49, 28, 3, 61, 58, 50, 42, 38, 29, 17, 4,
+        62, 55, 59, 36, 53, 51, 43, 22, 45, 39, 33, 30, 24, 18, 12, 5,
+        63, 47, 56, 27, 60, 41, 37, 16, 54, 35, 52, 21, 44, 32, 23, 11,
+        46, 26, 40, 15, 34, 20, 31, 10, 25, 14, 19, 9, 13, 8, 7, 6
+    };
+    return indices[((bits & (0ULL - bits)) * 0x03f79d71b4cb0a89ULL) >> 58];
+}
+
+#if SORT_FEATURES & 16
+static int highest_bit_index(U64 bits) {
+#ifdef SORT_SOFTWARE_CLZ
+    bits |= bits >> 1;
+    bits |= bits >> 2;
+    bits |= bits >> 4;
+    bits |= bits >> 8;
+    bits |= bits >> 16;
+    bits |= bits >> 32;
+    return lowest_bit_index(bits ^ (bits >> 1));
+#else
+    return 63 - __builtin_clzll(bits);
+#endif
+}
+#endif
+#endif
+
+static void introsort_loop(NPNumber *values, int first, int last, int depth) {
+#if SORT_FEATURES & 1
+    int threshold = SORT_THRESHOLD;
+#else
+    int threshold = 16;
+#endif
+    while (last - first > threshold) {
+        if (depth == 0) {
+            heap_sort(values, first, last);
+            return;
+        }
+        --depth;
+        int middle = first + (last - first) / 2;
+        int pivot;
+#if SORT_FEATURES & 2
+        if (last - first > 128) {
+            pivot = ninther(values, first, last);
+        } else
+#endif
+        {
+            if (values[middle].value < values[first].value) swap_numbers(&values[middle], &values[first]);
+            if (values[last - 1].value < values[middle].value) swap_numbers(&values[last - 1], &values[middle]);
+            if (values[middle].value < values[first].value) swap_numbers(&values[middle], &values[first]);
+            pivot = values[middle].value;
+        }
+#if SORT_FEATURES & 64
+        // The predecessor is a lower bound, so every remaining key is at least pivot.
+        if (first > 0 && values[first - 1].value == pivot) {
+            int low = first;
+            int high = last;
+            while (low < high) {
+                while (low < high && values[low].value == pivot) ++low;
+                while (low < high && values[high - 1].value > pivot) --high;
+                if (low < high) {
+                    --high;
+                    swap_numbers(&values[low], &values[high]);
+                    ++low;
+                }
+            }
+            first = low;
+            continue;
+        }
+#endif
+        int left = first;
+        int right = last - 1;
+#if SORT_FEATURES & 4
+        int exchanged = 0;
+#endif
+#if SORT_FEATURES & 8
+        U64 left_mask = 0;
+        U64 right_mask = 0;
+        while (right - left >= 127) {
+            if (left_mask == 0) {
+                for (int offset = 0; offset < 64; ++offset) {
+                    left_mask |= (U64)(values[left + offset].value >= pivot) << offset;
+                }
+            }
+            if (right_mask == 0) {
+                for (int offset = 0; offset < 64; ++offset) {
+                    right_mask |= (U64)(values[right - offset].value <= pivot) << offset;
+                }
+            }
+#if SORT_FEATURES & 4
+            if (left_mask && right_mask) exchanged = 1;
+#endif
+            while (left_mask && right_mask) {
+                int a = left + lowest_bit_index(left_mask);
+                int b = right - lowest_bit_index(right_mask);
+                swap_numbers(&values[a], &values[b]);
+                left_mask &= left_mask - 1;
+                right_mask &= right_mask - 1;
+            }
+            if (left_mask == 0) left += 64;
+            if (right_mask == 0) right -= 64;
+        }
+#endif
+#if (SORT_FEATURES & 24) == 24
+        int remaining = right - left + 1;
+        // A pending mask reserves its original 64-element block.
+        int left_size = remaining / 2;
+        if (left_mask) left_size = 64;
+        if (right_mask) left_size = remaining - 64;
+        int right_size = remaining - left_size;
+        if (!left_mask) {
+            for (int i = 0; i < left_size; ++i) {
+                left_mask |= (U64)(values[left + i].value > pivot) << i;
+            }
+        }
+        if (!right_mask) {
+            for (int i = 0; i < right_size; ++i) {
+                right_mask |= (U64)(values[right - i].value < pivot) << i;
+            }
+        }
+#if SORT_FEATURES & 4
+        if (left_mask || right_mask) exchanged = 1;
+#endif
+        int split = left + left_size;
+        while (left_mask && right_mask) {
+            swap_numbers(&values[left + lowest_bit_index(left_mask)],
+                         &values[right - lowest_bit_index(right_mask)]);
+            left_mask &= left_mask - 1;
+            right_mask &= right_mask - 1;
+        }
+        while (left_mask) {
+            int bit = highest_bit_index(left_mask);
+            --split;
+            if (left + bit != split) swap_numbers(&values[left + bit], &values[split]);
+            left_mask ^= 1ULL << bit;
+        }
+        while (right_mask) {
+            int bit = highest_bit_index(right_mask);
+            if (right - bit != split) swap_numbers(&values[right - bit], &values[split]);
+            ++split;
+            right_mask ^= 1ULL << bit;
+        }
+        left = split;
+        right = split - 1;
+#else
+        while (left <= right) {
+#if SORT_FEATURES & 8
+            while (left <= right && values[left].value < pivot) ++left;
+            while (left <= right && values[right].value > pivot) --right;
+#else
+            while (values[left].value < pivot) ++left;
+            while (values[right].value > pivot) --right;
+#endif
+            if (left <= right) {
+#if SORT_FEATURES & 4
+                if (left < right && values[left].value != values[right].value) exchanged = 1;
+#endif
+                swap_numbers(&values[left], &values[right]);
+                ++left;
+                --right;
+            }
+        }
+#endif
+#if SORT_FEATURES & 4
+        if (!exchanged) {
+            int left_sorted = incomplete_insertion_sort(values, first, right + 1);
+            int right_sorted = incomplete_insertion_sort(values, left, last);
+            if (left_sorted && right_sorted) return;
+            if (left_sorted) {
+                first = left;
+                continue;
+            }
+            if (right_sorted) {
+                last = right + 1;
+                continue;
+            }
+        }
+#endif
+        if (right - first < last - left) {
+            if (first < right + 1) introsort_loop(values, first, right + 1, depth);
+            first = left;
+        } else {
+            if (left < last) introsort_loop(values, left, last, depth);
+            last = right + 1;
+        }
+    }
+#if SORT_FEATURES & 32
+    // The preceding partition leaves a lower bound at first - 1.
+    if (first > 0) {
+        for (int i = first + 1; i < last; ++i) {
+            NPNumber value = values[i];
+            int hole = i;
+            while (values[hole - 1].value > value.value) {
+                values[hole] = values[hole - 1];
+                --hole;
+            }
+            values[hole] = value;
+        }
+        return;
+    }
+#endif
+    insertion_sort(values, first, last);
+}
+
+static void sort_numbers(NPNumber *values, int count) {
+    int depth = 0;
+    for (int size = count; size > 1; size /= 2) ++depth;
+    introsort_loop(values, 0, count, depth * 2);
+}
+
+static U64 digest(Scorer scorer) {
+    NPNumber values[20000];
+    int count = 0;
+    for (int i = 0; i < 20000; ++i) {
+        int score = [scorer score];
+        if (score >= 32768) {
+#ifdef SORT_REPEATED_KEYS
+            score = 32768 | (score & 31);
+#endif
+            NPNumber value = {score};
+            values[count++] = value;
+        }
+    }
+    sort_numbers(values, count);
+    U64 hash = 14695981039346656037ULL;
+    for (int i = 0; i < count; ++i) {
+        hash = (hash ^ (U64)[values[i] intValue]) * 1099511628211ULL;
+    }
+    return hash;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 3) return 2;
+    char *end = 0;
+    U64 seed = strtoull(argv[1], &end, 10);
+    if (seed == 0 || *end) return 2;
+    int count = atoi(argv[2]);
+    if (count != 1 && count != 40) return 2;
+    U64 total = 0;
+    for (int i in 0..<count) {
+        Scorer scorer = {seed + (U64)i};
+        total = total * 33 + digest(scorer);
+    }
+    printf("%llu\n", total);
+    return 0;
+}

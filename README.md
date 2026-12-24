@@ -12,13 +12,41 @@ Tuzo is an ahead-of-time compiled programming language built on Objective-C synt
 
 </div>
 
+## How Tuzo Came to Be
+
+I kept coming back to one question: **Could Objective-C-style messages work in low-level systems programming?** I even imagined writing bare-metal programs for a development board that way. That part is still an idea; what I've actually tried with Tuzo is developing an operating system kernel.
+
+I like Objective-C's square brackets, and not just because they look different. You can see at a glance who receives a message, and the selector tells you what the arguments mean right at the call site. Imagine a kernel getting a process ready to run (the APIs here are illustrative):
+
+```tuzo
+[process setName:"init"];
+
+[[process addressSpace] mapPage:stackPage
+                             at:stackTop - pageSize
+                    permissions:PageRead | PageWrite];
+
+[scheduler enqueue:[process mainThread] withPriority:NormalPriority];
+```
+
+The first message tells you right away which object gets named. Read the second from the inside out: get the process's address space, then map its stack page. The address calculation and bitwise OR are still plain C. The third uses the result of one message as an argument to another: get the process's main thread and add it to the scheduler's queue.
+
+It was a little sad to watch Objective-C fade from the mainstream. Some of its syntax could have been easier to use, and the runtime that gave it so much dynamism was heavier than I wanted for low-level systems code. Could I keep that readable message syntax and modernize the parts that needed it without bringing along the whole dynamic runtime?
+
+After turning that question over for a while, I finally went and designed Tuzo myself—in a bit of a huff, you could say.
+
+**Tuzo is a compiled, statically typed superset of C. It keeps Objective-C's expressive message syntax, but resolves method calls at compile time instead of relying on a large dynamic runtime.** Most valid C code is also valid Tuzo code. `tuzoc` can compile C source files directly and parse C headers itself. Supporting C23 as fully as possible is an ongoing goal.
+
 ## Hello, Tuzo!
 
 ```tuzo
-#import <tuzo/runtime.h>
+#include <stdio.h>
+@import Foundation;
 
 int main(void) {
-    NPPrintln(@"Hello, Tuzo!");
+    char name[64];
+    printf("What is your name? ");
+    if (scanf("%63s", name) != 1) return 1;
+    NPPrintln(@"Hello, {}!", name);
     return 0;
 }
 ```
@@ -136,7 +164,7 @@ For a virtual message send, the compiler fixes the vtable slot. At runtime, the 
 
 ## Explore the Project
 
-- [JSON Editor](examples/01_JSONEditor/) and the [LibUI examples](examples/03_LibUI/) use C GUI libraries, while the [ncurses examples](examples/02_ncurses/) use a C terminal library.
+- [JSON Editor](examples/01_JSONEditor/) and the [LibUI examples](examples/03_LibUI/) use C GUI libraries, while the [ncurses examples](examples/02_ncurses/) use a C terminal library. The [SDL2 image viewer](examples/05_SDL2/) uses Tuzo objects for window and texture lifetimes and a value type for preview sizing. It reads the public SDL2 headers directly without a C adapter. With SDL2 installed, run `bash examples/05_SDL2/run_sdl2_image.sh` to preview the sample, or pass your own BMP path.
 - The compiler uses LLVM by default. Use `tuzoc -rewrite-tuzo` to inspect generated C or `tuzoc -S -emit-llvm` to inspect LLVM IR. [Compilation guide](docs/language/getting-started/README.md)
 - Tuzo is under active development. C23 support is partial, and feature availability varies by compilation path. [TUIR support and backlog](docs/tuir_pending_support.md) · [Roadmap](ROADMAP.md)
 

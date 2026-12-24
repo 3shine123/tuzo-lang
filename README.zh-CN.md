@@ -12,13 +12,41 @@ Tuzo 是一门以 Objective-C 语法为基础、可与 C 互操作的静态编�
 
 </div>
 
+## Tuzo 是怎么来的
+
+我一直在想：**能不能把 Objective-C 式的消息语法带进更底层的系统开发？** 我甚至幻想过用这套语法给开发板写裸机程序。那还只是一个设想；目前我实际验证过的是用 Tuzo 开发操作系统内核。
+
+我喜欢 Objective-C 的方括号，不只是因为它长得不一样。消息一眼就能看出是发给谁的，选择子还能把参数的意思直接写在调用处。比如，想象一下内核在准备启动一个进程（这里的接口仅作语法示意）：
+
+```tuzo
+[process setName:"init"];
+
+[[process addressSpace] mapPage:stackPage
+                             at:stackTop - pageSize
+                    permissions:PageRead | PageWrite];
+
+[scheduler enqueue:[process mainThread] withPriority:NormalPriority];
+```
+
+第一句一眼就能看出是给哪个对象起名字。第二句从里往外读：先取得进程的地址空间，再把栈页映射进去；地址计算和按位或用的还是普通的 C。第三句把一条消息的返回值直接用作另一条消息的参数：取得进程的主线程，再把它加入调度队列。
+
+可看着 Objective-C 逐渐淡出主流，我总觉得有点可惜。有些语法明明还可以变得更顺手，而它那套为动态性而生的运行时，对我想写的底层系统代码来说又太重了。我反复琢磨：能不能保留这种好读的消息语法，把该现代化的地方重新设计一遍，又不用带上整套动态运行时？
+
+想来想去，最后索性「一气之下」，自己设计了 Tuzo。
+
+**Tuzo 是一门编译型、静态类型的 C 超集语言。它保留 Objective-C 式的消息表达力，但方法调用在编译期确定，不依赖庞大的动态运行时。** 大部分合法的 C 代码也是合法的 Tuzo 代码；`tuzoc` 可以直接编译 C 源文件，也能自行解析 C 头文件。尽可能完整地支持 C23，是 Tuzo 持续推进的目标。
+
 ## Hello, Tuzo!
 
 ```tuzo
-#import <tuzo/runtime.h>
+#include <stdio.h>
+@import Foundation;
 
 int main(void) {
-    NPPrintln(@"Hello, Tuzo!");
+    char name[64];
+    printf("请输入你的名字：");
+    if (scanf("%63s", name) != 1) return 1;
+    NPPrintln(@"你好，{}！", name);
     return 0;
 }
 ```
@@ -137,7 +165,7 @@ Tuzo 兼容 Objective-C 的类声明、协议声明和方括号消息发送等�
 
 ## 探索项目
 
-- [JSON 编辑器](examples/01_JSONEditor/)和 [LibUI 示例](examples/03_LibUI/)展示了如何调用 C 图形界面库，[ncurses 示例](examples/02_ncurses/)展示了如何使用 C 终端库。
+- [JSON 编辑器](examples/01_JSONEditor/)和 [LibUI 示例](examples/03_LibUI/)展示了如何调用 C 图形界面库，[ncurses 示例](examples/02_ncurses/)展示了如何使用 C 终端库。[SDL2 图片查看器](examples/05_SDL2/)用 Tuzo 对象管理窗口与纹理，用值类型计算预览尺寸，直接读取 SDL2 公共头文件，无需 C 桥接。安装 SDL2 后，可运行 `bash examples/05_SDL2/run_sdl2_image.sh` 查看样图，也可传入自己的 BMP 路径。
 - 编译器默认使用 LLVM。可以用 `tuzoc -rewrite-tuzo` 查看生成的 C，也可以用 `tuzoc -S -emit-llvm` 查看 LLVM IR。[编译指南](docs/language/getting-started/README.zh.md)
 - Tuzo 仍在开发中，目前支持部分 C23 特性，各编译路径的功能覆盖也有差异。[TUIR 待支持清单](docs/tuir_pending_support.md) · [路线图](ROADMAP.md)
 

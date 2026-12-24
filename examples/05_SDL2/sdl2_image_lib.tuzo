@@ -1,19 +1,6 @@
 #import "sdl2_image.htu"
-#include <SDL.h>
+#import <SDL2/SDL2.htu>
 #include <stdio.h>
-
-@interface SDLImageWindow : NPObject {
-    @private
-    SDL_Window *_window;
-    SDL_Renderer *_renderer;
-    SDL_Texture *_image;
-}
-- (int)openBMP:(const char *)path;
-- (int)present;
-- (int)run;
-- (int)shouldQuit;
-- (void)close;
-@end
 
 struct ImageSize { int width; int height; };
 
@@ -30,71 +17,34 @@ struct ImageSize { int width; int height; };
 }
 @end
 
-@implementation SDLImageWindow
-- (int)openBMP:(const char *)path {
-    if (_window) return 0;
-    SDL_Surface *surface = SDL_LoadBMP(path);
-    if (!surface) return 0;
-    @defer { SDL_FreeSurface(surface); }
-
-    struct ImageSize size = {surface->w, surface->h};
-    [size fitForPreview];
-    _window = SDL_CreateWindow("Tuzo + SDL2", SDL_WINDOWPOS_CENTERED,
-        SDL_WINDOWPOS_CENTERED, size.width, size.height, SDL_WINDOW_SHOWN);
-    if (!_window) return 0;
-    _renderer = SDL_CreateRenderer(_window, -1, 0);
-    if (!_renderer) return 0;
-    _image = SDL_CreateTextureFromSurface(_renderer, surface);
-    return _image != 0;
-}
-
-- (int)present {
-    if (SDL_RenderClear(_renderer) != 0 || SDL_RenderCopy(_renderer, _image, 0, 0) != 0) return 0;
-    SDL_RenderPresent(_renderer);
-    return 1;
-}
-
-- (int)run {
-    while (![self shouldQuit]) {
-        if (![self present]) return 0;
-        SDL_Delay(16);
-    }
-    return 1;
-}
-
-- (int)shouldQuit {
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_QUIT) return 1;
-    }
-    return 0;
-}
-
-- (void)close {
-    if (_image) SDL_DestroyTexture(_image);
-    if (_renderer) SDL_DestroyRenderer(_renderer);
-    if (_window) SDL_DestroyWindow(_window);
-    _image = 0;
-    _renderer = 0;
-    _window = 0;
-}
-@end
-
 @implementation SDLImageViewer
 + (int)showBMP:(const char *)path once:(int)once {
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
-        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+    SDL2::Video video = [[SDL2::Video alloc] init];
+    SDL2::Bitmap bitmap = [[SDL2::Bitmap alloc] init];
+    if (![video start] || ![bitmap loadBMP:path]) {
+        fprintf(stderr, "SDL2: %s\n", [SDL2::Video lastError]);
         return 0;
     }
-    SDLImageWindow window = [[SDLImageWindow alloc] init];
-    if (![window openBMP:path]) {
-        [window close];
-        SDL_Quit();
+
+    struct ImageSize size = {[bitmap width], [bitmap height]};
+    [size fitForPreview];
+    SDL2::Window window = [[SDL2::Window alloc] init];
+    SDL2::Texture image = [[SDL2::Texture alloc] init];
+    if (![window openWithVideo:video title:"Tuzo + SDL2" width:size.width height:size.height]
+        || ![image loadBitmap:bitmap inWindow:window]) {
+        fprintf(stderr, "SDL2: %s\n", [SDL2::Video lastError]);
         return 0;
     }
-    int ok = once ? [window present] : [window run];
-    [window close];
-    SDL_Quit();
-    return ok;
+    bitmap = nil;
+
+    do {
+        if (![window setDrawRed:0 green:0 blue:0] || ![window clear] || ![image draw]) {
+            fprintf(stderr, "SDL2: %s\n", [SDL2::Video lastError]);
+            return 0;
+        }
+        [window present];
+        if (!once) [video delayMilliseconds:16];
+    } while (!once && ![video shouldQuit]);
+    return 1;
 }
 @end

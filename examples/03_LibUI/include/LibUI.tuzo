@@ -154,7 +154,11 @@ static int nk_fire_win_close(void *w, void *data) {
 - (void)onClosing:(int (^)(void))handler {
     uiWindowOnClosing(_handle, nk_fire_win_close, _Block_copy((const void *)handler));
 }
-- (void)bringToFront { [Cocoa::NPAppActivation activateApp]; }
+- (void)bringToFront {
+#if defined(__APPLE__)
+    [Cocoa::NPAppActivation activateApp];
+#endif
+}
 @end
 
 /* ════════════════════════════════ Box ════════════════════════════════ */
