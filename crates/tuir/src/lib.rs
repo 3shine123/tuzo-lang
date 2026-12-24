@@ -1058,6 +1058,8 @@ pub enum GlobalItem {
     F64(u64),
     /// IEEE-754 binary128 payload bits (`tuir 0.7`).
     F128(u128),
+    /// x87 extended-precision payload bits (`tuir 0.36`).
+    F80(u128),
     /// Zero-initialized value of whatever field or element this item lands on.
     Zero,
     Address(GlobalRef),
@@ -1919,6 +1921,19 @@ impl Module {
             GlobalItem::F128(bits) => {
                 if (bits >> 112) & 0x7fff == 0x7fff {
                     return Err("has a non-finite f128 initializer".into());
+                }
+                if *expected == Type::CLongDouble {
+                    Ok(())
+                } else {
+                    Err("requires a c_longdouble field".into())
+                }
+            }
+            GlobalItem::F80(bits) => {
+                let exponent = (bits >> 64) & 0x7fff;
+                if bits >> 80 != 0 || exponent == 0x7fff
+                    || ((bits >> 63) & 1 != 0) != (exponent != 0)
+                {
+                    return Err("has an invalid or non-finite f80 initializer".into());
                 }
                 if *expected == Type::CLongDouble {
                     Ok(())

@@ -85,7 +85,7 @@ fn c1_requires_an_explicit_target() {
 #[test]
 fn c1_rejects_unsupported_targets() {
     for triple in [
-        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-gnux32",
         "i386-apple-darwin",
         "aarch64-unknown-linux-gnu_ilp32",
     ] {
@@ -180,7 +180,7 @@ function @f0 "aggregate" (%v0: %t2) -> %t0 {
 }
 
 #[test]
-fn x86_64_long_double_is_layout_only() {
+fn darwin_x86_64_long_double_is_layout_only() {
     let layout_only = r#"tuir 0.2
 module "ld"
 types {

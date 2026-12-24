@@ -13,21 +13,29 @@ pub struct DataModel {
     /// `long double` size and alignment: 8 on Darwin arm64, 16 on x86_64 and Linux AArch64.
     pub long_double_size: u64,
     pub aapcs64: bool,
+    pub long_double_x87: bool,
 }
 
 impl DataModel {
     pub const X86_64: Self = Self {
         long_double_size: 16,
         aapcs64: false,
+        long_double_x87: false,
+    };
+    pub const X86_64_LINUX: Self = Self {
+        long_double_x87: true,
+        ..Self::X86_64
     };
     pub const AARCH64: Self = Self {
         long_double_size: 8,
         aapcs64: false,
+        long_double_x87: false,
     };
     pub const AARCH64_LINUX: Self = Self::AARCH64_ELF;
     pub const AARCH64_ELF: Self = Self {
         long_double_size: 16,
         aapcs64: true,
+        long_double_x87: false,
     };
 
     /// The model of the host the compiler runs on, which is also the target the
@@ -35,6 +43,8 @@ impl DataModel {
     pub fn host() -> Self {
         if cfg!(all(target_arch = "aarch64", target_os = "linux")) {
             Self::AARCH64_LINUX
+        } else if cfg!(all(target_arch = "x86_64", target_os = "linux")) {
+            Self::X86_64_LINUX
         } else if cfg!(target_arch = "aarch64") {
             Self::AARCH64
         } else {

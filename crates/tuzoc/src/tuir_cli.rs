@@ -854,6 +854,7 @@ impl Options {
                 || target.starts_with("x86_64-apple-macosx")
                 || target.starts_with("x86_64-unknown-linux-gnu")
                 || target.starts_with("x86_64-pc-linux-gnu")
+                || target == "x86_64-linux-gnu"
                 || target.starts_with("aarch64-unknown-linux-gnu")
                 || bare_elf)
         {

@@ -3750,7 +3750,7 @@ impl Builder<'_> {
             .constant_value_in(condition, scope)
             .and_then(|(value, _)| match value {
                 ConstantValue::Integer(value) => Some(value),
-                ConstantValue::Float(_) | ConstantValue::Quad(_) | ConstantValue::Null => None,
+                ConstantValue::Float(_) | ConstantValue::Quad(_) | ConstantValue::X87(_) | ConstantValue::Null => None,
             });
         match value {
             Some(value) if value != 0 => true,
@@ -5781,7 +5781,7 @@ impl Builder<'_> {
             return false;
         };
         if volatile
-            && !self.supports_volatile_scalar(ty)
+            && !self.supports_volatile_scalar_access(ty)
             && self.module.atomic_element(ty).is_none()
             && !matches!(
                 self.module.types[ty],
@@ -20310,10 +20310,11 @@ impl Builder<'_> {
             });
     }
 
-    fn supports_volatile_scalar(&self, ty: usize) -> bool {
+    fn supports_volatile_scalar_access(&self, ty: usize) -> bool {
         let storage = &self.module.types[ty];
         storage.is_integer()
             || storage.is_float()
+            || matches!(storage, Type::Complex(_))
             || (matches!(
                 storage,
                 Type::Bool | Type::Pointer(_) | Type::Function(_) | Type::Nullptr
@@ -22032,7 +22033,7 @@ impl Builder<'_> {
             })),
             TypePrim::Float => Some(self.intern_type(Type::CFloat)),
             TypePrim::Double
-                if ty.is_long_double && self.data_model.aapcs64 =>
+                if ty.is_long_double && (self.data_model.aapcs64 || self.data_model.long_double_x87) =>
             {
                 Some(self.intern_type(Type::CLongDouble))
             }
@@ -23847,6 +23848,7 @@ mod tests {
         let builder = Builder {
             source_map: &map,
             header_source_map: None,
+            data_model: tuir::DataModel::host(),
             c23: true,
             qualified_function_symbols: HashMap::new(),
         typed_function_tails: HashMap::new(),

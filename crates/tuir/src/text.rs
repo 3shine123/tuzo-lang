@@ -57,6 +57,15 @@ pub fn parse_text(input: &str) -> Result<ParsedText, TextError> {
     .parse()
 }
 
+fn contains_f80(item: &GlobalItem) -> bool {
+    match item {
+        GlobalItem::F80(_) => true,
+        GlobalItem::Aggregate(items) => items.iter().any(contains_f80),
+        GlobalItem::Union { value, .. } => contains_f80(value),
+        _ => false,
+    }
+}
+
 pub fn print_text(
     module: &Module,
     target: Option<&str>,
@@ -69,7 +78,10 @@ pub fn print_text(
     writeln!(
         out,
         "tuir {}",
-        if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
+        if module.globals.iter().any(|global| matches!(&global.data,
+            GlobalData::Symbol(symbol) if symbol.init.iter().any(contains_f80))) {
+            "0.36"
+        } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
             .any(|inst| matches!(inst, Instruction::AtomicFence { .. })) {
             "0.35"
         } else if module.functions.iter().flat_map(|f| &f.blocks).flat_map(|b| &b.instructions)
@@ -372,6 +384,7 @@ fn print_global_item(out: &mut String, item: &GlobalItem) {
         GlobalItem::I128(value) => write!(out, "i128 {value}").unwrap(),
         GlobalItem::F32(bits) => write!(out, "f32 {:?}", f32::from_bits(*bits)).unwrap(),
         GlobalItem::F64(bits) => write!(out, "f64 {:?}", f64::from_bits(*bits)).unwrap(),
+        GlobalItem::F80(bits) => write!(out, "f80 {bits:020x}").unwrap(),
         GlobalItem::F128(bits) => write!(out, "f128 {bits:032x}").unwrap(),
         GlobalItem::Zero => out.push_str("zero"),
         GlobalItem::Address(GlobalRef::Function(function)) => {
@@ -539,7 +552,7 @@ fn module_uses_c3c_globals(module: &Module) -> bool {
                 || symbol.init.iter().any(|item| {
                     matches!(
                         item,
-                        GlobalItem::F32(_) | GlobalItem::F64(_) | GlobalItem::F128(_) | GlobalItem::Aggregate(_)
+                        GlobalItem::F32(_) | GlobalItem::F64(_) | GlobalItem::F128(_) | GlobalItem::F80(_) | GlobalItem::Aggregate(_)
                     )
                 })
         }
@@ -1815,11 +1828,16 @@ fn tokenize(input: &str) -> Result<Vec<Token>, TextError> {
                 break;
             }
             if *next == '-' {
-                // Keep a signed exponent (`1e-3`) inside one word; every other
+                // Keep a signed exponent (`1e-3` or `0x1p-3`) inside one word; every other
                 // `-` still starts its own token (negative literals, arrows).
                 let mut after = chars.clone();
                 after.next();
-                if (word.ends_with('e') || word.ends_with('E'))
+                let exponent = if word.starts_with("0x") || word.starts_with("0X") {
+                    word.ends_with(['p', 'P'])
+                } else {
+                    word.ends_with(['e', 'E'])
+                };
+                if exponent
                     && after
                         .peek()
                         .is_some_and(|(_, digit)| digit.is_ascii_digit())
@@ -1888,6 +1906,7 @@ impl Parser {
             "0.31" => 31,
             "0.32" => 32,
             "0.33" => 33,
+            "0.36" => 36,
             "0.35" => 35,
             "0.34" => 34,
             "0.20" => 20,
@@ -4565,6 +4584,16 @@ impl Parser {
                 }
                 GlobalItem::F64(parsed.to_bits())
             }
+            "f80" => {
+                if self.version < 36 {
+                    return self.fail("`f80` initializers require tuir 0.36");
+                }
+                let value = self.take_word()?;
+                if value.len() != 20 || !value.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    return self.fail_at_previous("f80 initializers require 20 hexadecimal digits");
+                }
+                GlobalItem::F80(u128::from_str_radix(&value, 16).unwrap())
+            }
             "f128" => {
                 if self.version < 7 {
                     return self.fail("`f128` initializers require tuir 0.7");
@@ -5189,6 +5218,26 @@ function @f0 "make" () -> %t0 {
             };
             assert!(rejected, "accepted: {invalid}");
         }
+    }
+
+    #[test]
+    fn round_trips_x87_global_bits() {
+        let input = r#"tuir 0.36
+module "x87-globals"
+types {
+  type %t0 = c_longdouble
+}
+global @g0 internal %t0 "precise" { f80 3fff8000000000000001 }
+global @g1 internal %t0 "negative_zero" { f80 80000000000000000000 }
+"#;
+        let module = round_trip(input);
+        assert_eq!(module.globals[0].symbol().unwrap().init,
+            vec![GlobalItem::F80(0x3fff_8000_0000_0000_0001)]);
+        assert_eq!(module.globals[1].symbol().unwrap().init, vec![GlobalItem::F80(1u128 << 79)]);
+        assert!(parse_text(&input.replace("0.36", "0.35")).is_err());
+        assert!(parse_text(&input.replace("3fff8000000000000001", "3fff800000000000001")).is_err());
+        let invalid = input.replace("3fff8000000000000001", "7fff8000000000000000");
+        assert!(parse_text(&invalid).map_or(true, |parsed| parsed.module.verify().is_err()));
     }
 
     #[test]

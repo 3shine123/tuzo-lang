@@ -2843,6 +2843,63 @@ int main(void) {
     fs::remove_dir_all(dir).unwrap();
 }
 
+#[cfg(target_arch = "aarch64")]
+#[test]
+fn llvm_volatile_automatic_complex_accesses() {
+    let dir = temp_dir();
+    let input = dir.join("volatile_complex.tuzo");
+    let llvm = dir.join("volatile_complex.ll");
+    let clang = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
+    fs::write(&input, r#"
+int main(void) {
+    _Alignas(32) volatile double _Complex value = 1.0 + 2.0i;
+    value = 3.0 - 4.0i;
+    double _Complex copy = value;
+    return copy != (3.0 - 4.0i);
+}
+"#).unwrap();
+    let compiler = env!("CARGO_BIN_EXE_tuzoc");
+    let accesses = |ir: &str| {
+        ir.lines().filter_map(|line| {
+            if line.contains("load volatile double") {
+                Some('L')
+            } else if line.contains("store volatile double") {
+                Some('S')
+            } else {
+                None
+            }
+        }).collect::<String>()
+    };
+    let oracle = dir.join("volatile_complex.c");
+    fs::copy(&input, &oracle).unwrap();
+    for optimization in ["-O0", "-O2"] {
+        let reference = Command::new(&clang)
+            .args(["-std=c23", "-S", "-emit-llvm", optimization])
+            .arg(&oracle).args(["-o", "-"]).output().unwrap();
+        assert!(reference.status.success(), "{optimization}: {reference:?}");
+        let reference = String::from_utf8(reference.stdout).unwrap();
+        assert_eq!(accesses(&reference), "SSSSLL", "{optimization}: {reference}");
+        let result = compiler_command(compiler)
+            .current_dir(&dir)
+            .args(["-S", "-emit-llvm", optimization])
+            .arg(&input).arg("-o").arg(&llvm).output().unwrap();
+        assert!(result.status.success(), "{optimization}: {result:?}");
+        let ir = fs::read_to_string(&llvm).unwrap();
+        assert_eq!(accesses(&ir), "SSSSLL");
+        assert!(ir.lines().any(|line| line.contains("store volatile double") && line.ends_with("align 32")));
+        assert!(ir.lines().any(|line| line.contains("store volatile double") && line.ends_with("align 8")));
+        let result = Command::new(&clang)
+            .args(["-x", "ir", "-S", "-emit-llvm", optimization])
+            .arg(&llvm).args(["-o", "-"]).output().unwrap();
+        assert!(result.status.success(), "{optimization}: {result:?}");
+        assert_eq!(accesses(&String::from_utf8(result.stdout).unwrap()), "SSSSLL");
+        let result = compiler_command(compiler)
+            .current_dir(&dir).args(["run", "-tuir-backend", "llvm", optimization]).arg(&input).output().unwrap();
+        assert!(result.status.success(), "{optimization}: {result:?}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn llvm_volatile_automatic_scalar_accesses() {
     let dir = temp_dir();
@@ -11710,7 +11767,7 @@ int main(void) {
 "#;
 
 #[test]
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux")))]
 fn c4c_source_aggregate_va_arg_matches_handwritten_clang() {
     let dir = temp_dir();
     let source = dir.join("callee.tuzo");
@@ -11735,8 +11792,15 @@ fn c4c_source_aggregate_va_arg_matches_handwritten_clang() {
         tuir::print_text(&parsed.module, parsed.target.as_deref()).unwrap(),
         text
     );
-    let ir = llvm_backend::emit_llvm_ir(&parsed.module, Some("arm64-apple-darwin")).unwrap();
-    assert!(ir.contains("@llvm.memcpy.p0.p0.i64"), "{ir}");
+    let target = if cfg!(target_os = "linux") {
+        "aarch64-unknown-linux-gnu"
+    } else {
+        "arm64-apple-darwin"
+    };
+    let ir = llvm_backend::emit_llvm_ir(&parsed.module, Some(target)).unwrap();
+    if cfg!(target_os = "macos") {
+        assert!(ir.contains("@llvm.memcpy.p0.p0.i64"), "{ir}");
+    }
     let ir_path = dir.join("callee.ll");
     fs::write(&ir_path, ir).unwrap();
     let clang = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
@@ -11834,7 +11898,7 @@ int main(void) {
 "#;
 
 #[test]
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux")))]
 fn c4c_source_aggregate_vararg_calls_match_handwritten_clang() {
     let dir = temp_dir();
     let source = dir.join("caller.tuzo");
@@ -11863,7 +11927,12 @@ fn c4c_source_aggregate_vararg_calls_match_handwritten_clang() {
             .unwrap_err()
             .contains("arm64-apple-darwin"),
     );
-    let ir = llvm_backend::emit_llvm_ir(&parsed.module, Some("arm64-apple-darwin")).unwrap();
+    let target = if cfg!(target_os = "linux") {
+        "aarch64-unknown-linux-gnu"
+    } else {
+        "arm64-apple-darwin"
+    };
+    let ir = llvm_backend::emit_llvm_ir(&parsed.module, Some(target)).unwrap();
     let ir_path = dir.join("caller.ll");
     fs::write(&ir_path, ir).unwrap();
     let clang = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
@@ -11882,6 +11951,126 @@ fn c4c_source_aggregate_vararg_calls_match_handwritten_clang() {
             "{opt}: {}",
             String::from_utf8_lossy(&built.stderr)
         );
+        assert_eq!(run_status(&executable), 0, "{opt}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+#[test]
+fn c4c_linux_aggregate_register_exhaustion_matches_clang() {
+    let dir = temp_dir();
+    let input = dir.join("spill.tuzo");
+    let harness = dir.join("spill.c");
+    let common = r#"
+struct Pair { long first, second; };
+struct Hfa { double first, second; };
+long tuzo_take(int tag, ...);
+long c_take(int tag, ...);
+#define PASS(tag) tag, 1L, 2L, 3L, 4L, 5L, 6L, \
+  1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, pair, hfa, 82L, 91.0
+"#;
+    let take = r#"(int tag, ...) {
+    va_list ap;
+    va_start(ap, tag);
+    for (long i = 1; i <= 6; ++i) if (va_arg(ap, long) != i) return 1;
+    for (int i = 1; i <= 7; ++i) if (va_arg(ap, double) != (double)i) return 2;
+    struct Pair pair = va_arg(ap, struct Pair);
+    struct Hfa hfa = va_arg(ap, struct Hfa);
+    long integer = va_arg(ap, long);
+    double real = va_arg(ap, double);
+    va_end(ap);
+    return pair.first != 13 || pair.second != 19 || hfa.first != 23.5 ||
+        hfa.second != 47.75 || integer != 82 || real != 91.0;
+}
+"#;
+    fs::write(&input, format!("#import <stdarg.h>\n{common}\nlong tuzo_take{take}\n{}", r#"
+long tuzo_call(void) {
+    struct Pair pair = {13, 19};
+    struct Hfa hfa = {23.5, 47.75};
+    return c_take(PASS(0));
+}
+"#)).unwrap();
+    fs::write(&harness, format!("#include <stdarg.h>\n{common}\nlong c_take{take}\n{}", r#"
+extern long tuzo_call(void);
+int main(void) {
+    struct Pair pair = {13, 19};
+    struct Hfa hfa = {23.5, 47.75};
+    if (c_take(PASS(0)) != 0) return 10;
+    if (tuzo_take(PASS(0)) != 0) return 20;
+    return tuzo_call() != 0 ? 30 : 0;
+}
+"#)).unwrap();
+    for opt in ["-O0", "-O2"] {
+        let object = dir.join("spill.o");
+        let executable = dir.join("spill");
+        let built = compiler_command(env!("CARGO_BIN_EXE_tuzoc"))
+            .current_dir(&dir).args(["-tuir-backend", "llvm", "-c", opt]).arg(&input)
+            .arg("-o").arg(&object).output().unwrap();
+        assert!(built.status.success(), "{opt}: {}", String::from_utf8_lossy(&built.stderr));
+        let built = Command::new("clang").arg(opt).arg(&harness).arg(&object)
+            .arg("-o").arg(&executable).output().unwrap();
+        assert!(built.status.success(), "{opt}: {}", String::from_utf8_lossy(&built.stderr));
+        assert_eq!(run_status(&executable), 0, "{opt}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[test]
+fn llvm_linux_x86_long_double_matches_clang() {
+    let dir = temp_dir();
+    let input = dir.join("wide.tuzo");
+    let harness = dir.join("wide.c");
+    fs::write(&input, r#"
+extern long double clang_step(long double);
+long double precise = 1.0L + 0x1p-63L;
+long double large = 0x1p10000L;
+long double negative_zero = -0.0L;
+long double tuzo_step(long double x) {
+    long double delta = 0x1p-63L;
+    return x + delta;
+}
+int tuzo_calls_clang(void) {
+    constexpr long double fixed = 1.0L + 0x1p-63L;
+    long double local = fixed;
+    return clang_step((long double)1) == local && (int)(local * 3.0L) == 3 &&
+        (double)local == 1.0 && sizeof(local) == 16 && _Alignof(long double) == 16;
+}
+"#).unwrap();
+    fs::write(&harness, r#"
+extern long double tuzo_step(long double);
+extern int tuzo_calls_clang(void);
+extern long double precise, large, negative_zero;
+long double clang_step(long double x) { return x + 0x1p-63L; }
+int main(void) {
+    long double expected = 0x1.0000000000000002p0L;
+    if (clang_step(1.0L) != expected || expected == 1.0L) return 10;
+    if (tuzo_step(1.0L) != expected || precise != expected) return 20;
+    if (large != 0x1p10000L || !__builtin_signbit(negative_zero)) return 30;
+    return tuzo_calls_clang() ? 0 : 40;
+}
+"#).unwrap();
+    let compiler = env!("CARGO_BIN_EXE_tuzoc");
+    let clang = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
+    let emitted = compiler_command(compiler).current_dir(&dir)
+        .args(["-S", "-emit-tuir"]).arg(&input).output().unwrap();
+    assert!(emitted.status.success(), "{}", String::from_utf8_lossy(&emitted.stderr));
+    let text = fs::read_to_string(input.with_extension("tuir")).unwrap();
+    assert!(text.starts_with("tuir 0.36\n") && text.contains("f80 3fff8000000000000001"), "{text}");
+    let parsed = tuir::parse_text(&text).unwrap();
+    assert_eq!(tuir::print_text(&parsed.module, parsed.target.as_deref()).unwrap(), text);
+    let ir = llvm_backend::emit_llvm_ir(&parsed.module, Some("x86_64-pc-linux-gnu")).unwrap();
+    assert!(ir.contains("define x86_fp80 @tuzo_step(x86_fp80") && ir.contains("fadd x86_fp80"), "{ir}");
+    for opt in ["-O0", "-O2"] {
+        let object = dir.join("wide.o");
+        let executable = dir.join("wide");
+        let built = compiler_command(compiler).current_dir(&dir)
+            .args(["-tuir-backend", "llvm", "-c", opt]).arg(&input).arg("-o").arg(&object).output().unwrap();
+        assert!(built.status.success(), "{opt}: {}", String::from_utf8_lossy(&built.stderr));
+        let built = Command::new(&clang).args(["-std=c23", opt]).arg(&harness)
+            .arg(&object).arg("-o").arg(&executable).output().unwrap();
+        assert!(built.status.success(), "{opt}: {}", String::from_utf8_lossy(&built.stderr));
         assert_eq!(run_status(&executable), 0, "{opt}");
     }
     fs::remove_dir_all(dir).unwrap();

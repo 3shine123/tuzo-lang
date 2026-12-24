@@ -1012,10 +1012,11 @@ C1 的 target-aware 阶段必须接收显式 target；不得使用 host 默认�
 | `c_double` | 64 | 8 | IEEE binary64 |
 | `c_longdouble` (Darwin arm64) | 64 | 8 | binary64 |
 | `c_longdouble` (GNU AArch64) | 128 | 16 | IEEE binary128 / `fp128` |
-| `c_longdouble` (x86_64) | 80 | 16 | 仅布局/`sizeof`；值运算拒绝 |
+| `c_longdouble` (GNU/Linux x86_64) | 80 | 16 | x87 / `x86_fp80`；对象大小 16 字节 |
+| `c_longdouble` (Darwin x86_64) | 80 | 16 | 仅布局/`sizeof`；值运算拒绝 |
 
 - LP64 下 `size_t` 的底层类型为 `c_ulong`；`ptrdiff_t` 为 `c_long`。`size.of`/`align.of` 的结果类型必须使用该 target 的 `size_t` 底层 C 类型。
-- `c_longdouble` 的值类型、常量、load/store、算术、转换及函数签名在 Darwin arm64 使用 binary64，在 GNU AArch64 使用 IEEE binary128；x86_64 仅开放布局。任何未列入目标模型的值语义都给 capability error，不得静默降级为 `double`。
+- `c_longdouble` 的值类型、常量、load/store、算术、转换及函数签名在 Darwin arm64 使用 binary64，在 GNU AArch64 使用 IEEE binary128，在 GNU/Linux x86_64 使用 x87 扩展精度；Darwin x86_64 仅开放布局。任何未列入目标模型的值语义都给 capability error，不得静默降级为 `double`。
 - 其它 data model（LLP64、ILP32、非支持目标）在 C1 中一律拒绝，直到显式布局与 ABI 契约冻结；不得用“同宽即可”推断。
 - 文本中的 `target "..."` 若存在，target-aware 阶段必须与调用方 target 一致；不一致即编译错误。它不参与 typed 类型的身份比较。
 
@@ -1113,6 +1114,7 @@ LP64 Darwin 的冻结映射：
 | `c_double` | `double` |
 | `c_longdouble` (Darwin arm64) | `double` |
 | `c_longdouble` (GNU/Linux AArch64) | `fp128` |
+| `c_longdouble` (GNU/Linux x86_64) | `x86_fp80` |
 
 - 整数 `add`/`sub`/`mul`/`ineg`：有符号类型发射带 `nsw` 的指令（C 有符号溢出为 UB），无符号类型发射普通 wrapping 指令（无符号按模 2^N 回绕）。`sdiv`/`udiv`/`srem`/`urem`、`shl`/`ashr`/`lshr`、`and`/`or`/`xor`/`not` 直接对应 LLVM 指令；有符号 `shl` 可带 `nsw`，UB 输入不要求特定结果。
 - 浮点 `fadd`/`fsub`/`fmul`/`fdiv`/`fneg` 直接对应 LLVM 浮点指令；**不得添加 fast-math、`nnan`/`ninf` 等标志**，C1 默认也不做 FP contraction（差分 oracle 用 `-ffp-contract=off` 对齐）。`fcmp.eq/lt/le/gt/ge` 使用 ordered 谓词；`fcmp.ne` 必须使用 **unordered-or-not-equal**（`une`），以匹配 C 中 NaN != x 为真。
@@ -1166,7 +1168,7 @@ LP64 Darwin 的冻结映射：
 5. 有符号/无符号除法、余数、右移、比较使用不同指令类别；有符号溢出按 UB 降低（`nsw`），无符号按模回绕。
 6. 浮点使用独立 `f*`/`fcmp` 指令，无 fast-math；`fcmp.ne` 按 C 的 NaN 语义使用 unordered-or-not-equal。
 7. 常量携带源类型；`sizeof`/`_Alignof` 是 target-aware 折叠的显式指令；C1 不支持 hex float、NaN/Inf 常量与 `_BitInt`/128-bit。
-8. `c_longdouble` 在 Darwin arm64 使用 binary64，在 GNU/Linux AArch64 使用 binary128；x86_64 仍仅支持布局。
+8. `c_longdouble` 在 Darwin arm64 使用 binary64，在 GNU/Linux AArch64 使用 binary128；GNU/Linux x86_64 使用 x87 扩展精度，支持标量值与 SysV 标量调用；Darwin x86_64 仍仅支持布局。
 9. C1 文本版本为 `tuir 0.2`，0.1 保持可读；C 源 lowering 从机器类型迁移到 C 类型会更新 golden，属于 C1 契约内变更。
 10. C1 只开放标量；header extern/variadic/聚合/ABI、`_Bool` extern ABI 与 ObjC SDK 均明确留待后续切片。
 
@@ -1323,6 +1325,7 @@ LP64 Darwin 的冻结映射：
 - **`_Thread_local`**：`GlobalSymbol.thread_local` / `ExternGlobal.thread_local`；文本在 linkage 后写 `thread_local`，LLVM 为 `thread_local global`。对 TLS 对象的 `global.address` 由 LLVM 后端发射 `llvm.threadlocal.address.p0` 内建（并声明该内建），绝不直接对 TLS 全局做 GEP。
 - **初始化器树**：`GlobalItem` 新增 `F32(u32)` / `F64(u64)`（IEEE 位模式）与 `Aggregate(Vec<GlobalItem>)`；顶层 `init` 仍是对象自身的字段/元素列表，标量/指针/函数对象恰好 1 项，单元素 `[Zero]` 表示整体零初始化。`Aggregate` 递归匹配数组元素或 struct 字段，长度必须精确；该结构同时服务对象元数据（§O1）的既有字段列表，旧文本不变。
 - **文本 0.7**：`thread_local`；`f32 1.5` / `f64 1.5`（最短十进制往返，禁止 NaN/Inf）；`f128 3fff0000000000000000000000001448`（binary128 原始位，从最高位到最低位恰好 32 个十六进制数字，用于 binary128 目标的 `c_longdouble`）；聚合用嵌套 `{ ... }`。reader 继续接受 0.1–0.6，0.6 及更早文本不得出现这些项。
+- **文本 0.36**：`f80 3fff8000000000000001` 表示 x87 扩展精度原始位（恰好 20 个十六进制数字，不含对象填充），仅用于 x87 目标的 `c_longdouble`；旧版文本不接受该项。
 - **静态初始化常量表达式**（全局对象与静态局部）：整数常量表达式（含枚举常量、字符/布尔、括号、cast、整数算术与移位）、浮点字面量与浮点常量算术、地址常量（字符串字面量、函数设计符/`&function`、全局对象名（数组自动退化）、`&global`）、指针目标的 `0`/`nullptr`。数值按目标 C kind 的宽度截断为位模式，verifier 做范围检查；非有限浮点与非常量表达式拒绝。
 - **聚合初始化**：数组（含 `char s[4] = "hi"`、无长度 `char s[] = "hi"` / `int a[] = {...}` 推断、嵌套数组）、struct（含嵌套、designated `.field =` / `[i] =` / 链式），未提及成员按 C 6.7.9 零填充；C23 空 `{}` 接受为零填充；**花括号省略（brace elision）不实现**，聚合用标量初始化时报具名错误。
 - **局部初始化器**：元素/字段逐项求值并 store，未提及成员运行时零填充（含函数指针字段写 null——这是初始化语义，不是 §8.18 禁止的字段访问）；局部字符串数组逐字节 store；局部无长度数组由初始化器推断长度。
@@ -1433,9 +1436,9 @@ LP64 Darwin 的冻结映射：
   - `c4b_aggregate_by_value_matches_clang`：覆盖普通 struct、嵌套聚合、union、HFA（float/double、嵌套与数组形态）、9–16 字节整数对、16 字节对齐、packed 与 >16 字节 sret；O0/O2 与 clang C23 参照程序差分一致；再用 `-emit-tuir` 的 LLVM 产物与 clang 编译的 `support.c` 双向链接（Tuzo 调用 C、C 调用 Tuzo）运行差分；`tuir 0.8` roundtrip 与 verifier 通过；C 后端显式拒绝。
   - `c4b_aggregate_rejections_are_explicit`：非 arm64、聚合 variadic 实参、block 聚合、FAM/空/不完整聚合按值等各自报具名错误且不产出 `.tuir`。
 
-### 8.23 C4c variadic 定义与 va_list 契约（Darwin arm64 / Linux AArch64 标量子集，已冻结）
+### 8.23 C4c variadic 定义与 va_list 契约（Darwin arm64 / Linux AArch64，已冻结）
 
-**状态：2026-12-24 冻结并实现、验收通过。** `tuir 0.9` schema、LLVM lowering、Darwin arm64 variadic 定义与 `va_list` 指令、源级 `va_start`/`va_arg`/`va_copy`/`va_end` 接入、聚合 variadic 实参的调用方强制转换与聚合 `va_arg` 均已实现；后端与源级差分验收由独立手写 Clang C oracle 覆盖 Darwin arm64 的直接调用、固定参数寄存器耗尽溢出、HFA、small、pair、indirect、packed 与 16 字节对齐聚合，O0/O2 通过。Linux AArch64 另支持 IEEE binary128 `long double`、标量/指针 `va_arg`、独立 GP/FP 游标、寄存器保存区与栈溢出区，以及带原型的 variadic 函数地址和间接调用；这些 Linux 路径已在原生 Ubuntu AArch64 上与 Clang 双向链接并运行验证。带聚合变参实参或聚合 `va_arg` 的 Linux module 仍显式拒绝。仅支持 `arm64-apple-darwin*` / `aarch64-apple-darwin*` 与 `aarch64-unknown-linux-gnu` / `aarch64-linux-gnu` 的 LLVM 路径；不扩展 TUIR→C。目标和 ABI 必须在 module/backend-ready 检查中显式确认，不允许在其它目标上近似运行。
+**状态：2026-12-24 冻结并实现、验收通过。** `tuir 0.9` schema、LLVM lowering、Darwin arm64 variadic 定义与 `va_list` 指令、源级 `va_start`/`va_arg`/`va_copy`/`va_end` 接入、聚合 variadic 实参的调用方强制转换与聚合 `va_arg` 均已实现；后端与源级差分验收由独立手写 Clang C oracle 覆盖 Darwin arm64 的直接调用、固定参数寄存器耗尽溢出、HFA、small、pair、indirect、packed 与 16 字节对齐聚合，O0/O2 通过。Linux AArch64 另支持 IEEE binary128 `long double`、标量/指针 `va_arg`、独立 GP/FP 游标、寄存器保存区与栈溢出区，以及带原型的 variadic 函数地址和间接调用；这些 Linux 路径已在原生 Ubuntu AArch64 上与 Clang 双向链接并运行验证。Linux AArch64 也支持聚合变参实参与聚合 `va_arg`：小型直接参数、HFA、间接大聚合，以及 GP/FP 寄存器不足后各自转入栈。仅支持 `arm64-apple-darwin*` / `aarch64-apple-darwin*` 与 `aarch64-unknown-linux-gnu` / `aarch64-linux-gnu` 的 LLVM 路径；不扩展 TUIR→C。目标和 ABI 必须在 module/backend-ready 检查中显式确认，不允许在其它目标上近似运行。
 
 - **Schema 与文本格式**
   - 变参函数继续由 `FunctionType.variadic` 表示，固定参数列表不含省略号实参。variadic 定义的 entry 参数数必须与固定参数数严格相等；定义签名末尾必须为 `...`。外部声明沿用既有 `external "c"` 表示。
@@ -1446,12 +1449,12 @@ LP64 Darwin 的冻结映射：
 - **调用与默认实参提升**
   - variadic 直接调用与带原型的间接调用共用签名规则：实参数不少于固定参数数，固定参数逐项匹配签名；省略号实参先执行 C 默认实参提升（整数提升、`float` 转 `double`、数组/函数退化），再按提升后类型验证和发射。间接调用从 callee 的完整 `FunctionType` 取得签名，LLVM 发射显式 variadic 调用签名。
   - variadic 实参允许 C4b 已支持且满足本节取参约束的完整 struct/union 值。Darwin arm64 的匿名参数分类必须独立于 §8.22 固定参数分类：普通非 HFA 聚合、HFA、packed/显式对齐聚合及超过一个机器字的聚合，可能分别按整数寄存器单元、浮点寄存器单元、对齐后的多个单元或溢出区传递。调用方与 `va_arg` 必须使用同一套 Darwin variadic ABI 分类，遵守 C ABI 的寄存器保存区/栈溢出区和对齐规则；不得直接复用固定参数的扩宽/间接参数约定，也不得将 aggregate vararg 静默降为指针。现实实现把匿名参数强制转换为对应的 LLVM 类值：HFA→`[N x float|double]`、≤8 字节非 HFA→`i64`、9–16 字节非 HFA 且对齐 <16→`[2 x i64]`、16 字节对齐聚合→`i128`、更大的非 HFA→指向私有副本的 `ptr`；除 indirect 外均经按类大小的暂存槽零初始化后存入实参，避免尾部脏字节。数组和函数表达式按 C 规则退化后参与实参提升。任何未被独立 Clang oracle 覆盖的聚合形状都保持显式拒绝。
-  - 不支持把 block 当作 variadic callee；block variadic 签名仍为具名拒绝。Darwin arm64 与 GNU AArch64 之外的 variadic 定义、间接调用和 `va_*` 操作均在生成 LLVM 前报 target capability 错误；Linux AArch64 的聚合 variadic 调用与聚合 `va_arg` 也保持具名拒绝。既有非聚合 variadic 外部声明/调用仅沿用当前已验收 target 行为，不因 C4c 扩张其承诺范围。
+  - 不支持把 block 当作 variadic callee；block variadic 签名仍为具名拒绝。Darwin arm64 与 GNU AArch64 之外的 variadic 定义、间接调用和 `va_*` 操作均在生成 LLVM 前报 target capability 错误。既有非聚合 variadic 外部声明/调用仅沿用当前已验收 target 行为，不因 C4c 扩张其承诺范围。
 
 - **LLVM lowering 与语义边界**
-  - `VaStart`/`VaCopy`/`VaEnd` 分别发射 `llvm.va_start`/`llvm.va_copy`/`llvm.va_end` intrinsic；Linux AArch64 的标量/指针 `VaArg` 使用 AAPCS64 的独立 GP/FP 游标、寄存器保存区和栈溢出区路径，Darwin arm64 标量 `VaArg` 继续由 LLVM intrinsic 处理。聚合 `VaArg` 不能用 LLVM `va_arg`（该指令在目标上携带聚合类型会崩溃），Darwin arm64 改为按 clang 的匿名参数遍历展开：加载游标、对 16 字节对齐聚合先用 `llvm.ptrmask` 对齐、按 `round_up(size, 8)`（indirect 为 8 字节指针槽）推进并回写、`llvm.memcpy` 拷贝到入口块分配的聚合槽、再按原聚合类型 load。Linux AArch64 聚合 `VaArg` 与聚合变参实参保持显式拒绝。保留 list 的实际存储对象地址，不传递加载后的游标值；不得在 TUIR builder 中推算寄存器分配或栈偏移。
+  - `VaStart`/`VaCopy`/`VaEnd` 分别发射 `llvm.va_start`/`llvm.va_copy`/`llvm.va_end` intrinsic；Linux AArch64 的标量/指针 `VaArg` 使用 AAPCS64 的独立 GP/FP 游标、寄存器保存区和栈溢出区路径，Darwin arm64 标量 `VaArg` 继续由 LLVM intrinsic 处理。聚合 `VaArg` 不能用 LLVM `va_arg`（该指令在目标上携带聚合类型会崩溃），Darwin arm64 改为按 clang 的匿名参数遍历展开：加载游标、对 16 字节对齐聚合先用 `llvm.ptrmask` 对齐、按 `round_up(size, 8)`（indirect 为 8 字节指针槽）推进并回写、`llvm.memcpy` 拷贝到入口块分配的聚合槽、再按原聚合类型 load。Linux AArch64 按 ABI 分类选择 GP/FP 保存区或栈；HFA 的寄存器元素按 16 字节槽重组为连续对象，大聚合从单个指针槽间接读取。保留 list 的实际存储对象地址，不传递加载后的游标值；不得在 TUIR builder 中推算寄存器分配或栈偏移。
   - LLVM 负责按 ABI 处理固定参数占用、寄存器与溢出区游标、聚合分类以及对齐。TUIR verifier 检查类型/控制边界，不尝试证明所有 C 的动态游标生命周期路径。
-  - `va_arg` 要求所请求类型是完整、可按值传递的对象类型，并匹配调用方经默认提升后的实际类型；不匹配遵从 C 未定义行为，不要求运行时检查。明确拒绝 void、不完整/opaque、数组、函数、block、含 FAM 的聚合以及不支持的 ABI 类型；Darwin arm64 允许经其 variadic ABI 分类器验证支持的 struct/union，Linux AArch64 当前只允许支持的提升后标量与指针类型。C4b 的固定参数分类结果不能单独证明某聚合可用于 `va_arg`。`va_arg(ap, float)` 等因默认提升后类型不匹配仍属调用方 UB，不做隐式反向转换。
+  - `va_arg` 要求所请求类型是完整、可按值传递的对象类型，并匹配调用方经默认提升后的实际类型；不匹配遵从 C 未定义行为，不要求运行时检查。明确拒绝 void、不完整/opaque、数组、函数、block、含 FAM 的聚合以及不支持的 ABI 类型；Darwin arm64 和 Linux AArch64 均允许经各自 variadic ABI 分类器验证支持的 struct/union。C4b 的固定参数分类结果不能单独证明某聚合可用于 `va_arg`。`va_arg(ap, float)` 等因默认提升后类型不匹配仍属调用方 UB，不做隐式反向转换。
   - source-level `va_start`/`va_arg`/`va_copy`/`va_end` 必须由头文件 builtin/宏语义识别，不作为可链接外部 C 函数调用。`VaStart` 不携带 `last` 操作数：C23 允许省略 `va_start` 的第二个源级参数，旧方言的最后固定参数约束由前端在识别 builtin/macro 语义时检查并直接反映为合法性诊断，不编码成 TUIR operand。调用其后不再读取该参数的要求属于源程序语义约束；动态游标生命周期也不由 TUIR 静态证明。
   - 文本 verifier 对 variadic 定义、形参/签名一致、list 地址类型、`VaStart` 所在函数及 `VaArg` 结果类型合法性实施结构性检查；旧方言的最后固定参数约束由前端完成，不在 `VaStart` 中保留可验证的 `last` 身份。builder 转换固定实参并提升省略号实参；`Call` 和 `CallIndirect` 的 verifier 检查固定参数前缀与省略号实参的提升后类型。对动态游标生命周期误用遵循 C 约束/未定义行为，不伪造静态保证。文本 reader 对未知新指令按版本规则硬错误。
 

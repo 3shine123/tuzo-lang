@@ -465,11 +465,9 @@ fn c4c_aggregate_va_arg_rejections_and_round_trip() {
         assert!(emit_llvm_ir(&module, target).unwrap_err().contains("C4c"));
     }
     for target in ["aarch64-unknown-linux-gnu", "aarch64-linux-gnu"] {
-        let error = emit_llvm_ir(&module, Some(target)).unwrap_err();
-        assert!(
-            error.contains("aggregate variadic arguments require arm64-apple-darwin"),
-            "{target}: {error}"
-        );
+        let ir = emit_llvm_ir(&module, Some(target)).unwrap();
+        assert!(ir.contains(".reserve:"), "{target}");
+        assert!(ir.contains(".member.src.1"), "{target}");
     }
 
     let family = parse_text(FAM_IR).unwrap().module;
