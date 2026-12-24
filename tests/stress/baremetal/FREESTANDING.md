@@ -4,6 +4,13 @@
 `tests/stress/baremetal/freestanding_features.tuzo`（host 构建、运行到 PASS），
 与 ARM64 交叉构建的 `baremetal_test.tuzo` 互为补充。
 
+ARM64 交互内核示例位于 [`examples/06_arm64-kernel`](../../../examples/06_arm64-kernel/)。
+从仓库根目录运行 `bash examples/06_arm64-kernel/run.sh` 启动 QEMU；需要支持
+`aarch64-none-elf` 的 Clang、AArch64 ELF 链接器和 `qemu-system-aarch64`。
+示例先由 `tuzoc` 生成 C，再交叉编译为 AArch64 ELF，不是原生 LLVM 裸机目标验证。
+运行 `bash tests/stress/baremetal/run-kernel-guess.sh --check` 检查启动、队列自测和串口交互；
+`bash tests/stress/baremetal/build.sh` 仍独立运行宿主机上的 freestanding LLVM 回归。
+
 ```sh
 tuzoc -rewrite-tuzo -ffreestanding -o /tmp/fsf.c tests/stress/baremetal/freestanding_features.tuzo
 clang -I include -include tuzo/runtime.h -D_FORTIFY_SOURCE=0 \
