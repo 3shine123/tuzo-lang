@@ -422,6 +422,7 @@ def main():
         if "04_soma-kernel" not in p.parts
         and "02_ncurses" not in p.parts
         and "03_LibUI" not in p.parts
+        and "05_SDL2" not in p.parts  # Requires pkg-config flags and the viewer runner.
     )
     ex_pass = 0
     ex_fail = 0

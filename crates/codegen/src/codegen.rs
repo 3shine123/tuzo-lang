@@ -2155,6 +2155,8 @@ fn cst_type_to_c_str(ct: &cst::CstType) -> String {
     }
     if ct.is_unsigned && ct.prim != TypePrim::Unsigned {
         s.push_str("unsigned ");
+    } else if ct.is_signed_char {
+        s.push_str("signed ");
     }
     match ct.prim {
         TypePrim::Void => s.push_str("void"),
@@ -2470,6 +2472,8 @@ fn render_ast_c_type(
 
     if t.is_unsigned && t.prim != TypePrim::Unsigned {
         s.push_str("unsigned ");
+    } else if t.is_signed_char {
+        s.push_str("signed ");
     }
 
     match t.prim {

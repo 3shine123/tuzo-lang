@@ -69,6 +69,7 @@
 65_llvm_methods/    对象方法 direct 派发和返回值所有权
 66_final_methods/   final 类方法与实例方法
 67_value_methods/   值语义 struct 工厂与接收者消息
+68_typed_variadic/  类型化具名尾参（函数与方法 zero/one/many、逗号尾参无新选择子、显式选择子尾参、for-in）
 ```
 
 ### 新语法示例

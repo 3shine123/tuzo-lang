@@ -1332,6 +1332,8 @@ impl Module {
                             }
                             element = *inner;
                         }
+                        // Clang CodeGenTypes.cpp, ConvertRecordDeclType: a record's
+                        // identity may be reserved before its storage is resolved.
                         // Clang CGRecordLayoutBuilder.cpp, CGRecordLowering::accumulateFields: callback fields use pointer storage.
                         let forward_field = matches!(
                             self.types.get(element),
@@ -1339,9 +1341,14 @@ impl Module {
                         ) || matches!(
                             self.types.get(field.ty),
                             Some(Type::Function(_))
-                        ) || (!is_union
-                            && name.starts_with("@class ")
-                            && (element < type_id || self.is_native_record_storage(element)));
+                        ) || (field.ty >= type_id
+                            && (self.is_native_record_storage(element)
+                                || (element < type_id
+                                    && element != field.ty
+                                    && !matches!(
+                                        self.types.get(element),
+                                        Some(Type::Struct { name, .. }) if name.starts_with("@class ")
+                                    ))));
                         if field.ty >= self.types.len() || (field.ty >= type_id && !forward_field) {
                             errors.push(VerifyError {
                                 function: None,
@@ -2073,8 +2080,8 @@ impl Module {
         if !matches!(self.types.get(id), Some(Type::Struct { .. })) {
             return false;
         }
-        // Class IDs are reserved before their ivars are resolved. A forward
-        // ivar must not lead back into a class through by-value storage.
+        // Forward native storage must not lead into a class by value. Cycles
+        // are checked separately, including those involving earlier fields.
         let mut pending = vec![id];
         let mut visited = std::collections::HashSet::new();
         while let Some(id) = pending.pop() {
@@ -2091,6 +2098,51 @@ impl Module {
             }
         }
         true
+    }
+
+    // Clang SemaDecl.cpp, Sema::CheckFieldDecl: a field (or its array
+    // element) must have complete storage. In TUIR, check the entire
+    // by-value graph before any recursive storage queries; TypeIds are
+    // identities, not a topological order. Pointer-like types are leaves.
+    fn cyclic_storage_type(&self) -> Option<usize> {
+        #[derive(Clone, Copy, PartialEq)]
+        enum State {
+            Unseen,
+            Active,
+            Done,
+        }
+
+        let mut states = vec![State::Unseen; self.types.len()];
+        for root in 0..self.types.len() {
+            if states[root] != State::Unseen {
+                continue;
+            }
+            let mut pending = vec![(root, 0usize)];
+            while let Some((id, edge)) = pending.pop() {
+                if states[id] == State::Unseen {
+                    states[id] = State::Active;
+                }
+                let child = match &self.types[id] {
+                    Type::Struct { fields, .. } => fields.get(edge).map(|field| field.ty),
+                    Type::Array { element, .. } | Type::Atomic(element) if edge == 0 => Some(*element),
+                    _ => None,
+                };
+                if let Some(child) = child {
+                    pending.push((id, edge + 1));
+                    let Some(state) = states.get(child) else {
+                        continue;
+                    };
+                    match state {
+                        State::Active => return Some(child),
+                        State::Done => {}
+                        State::Unseen => pending.push((child, 0)),
+                    }
+                } else {
+                    states[id] = State::Done;
+                }
+            }
+        }
+        None
     }
 
     pub fn contains_flexible_array(&self, id: usize) -> bool {
@@ -2330,6 +2382,13 @@ impl Module {
     }
 
     pub fn verify(&self) -> Result<(), Vec<VerifyError>> {
+        if let Some(id) = self.cyclic_storage_type() {
+            return Err(vec![VerifyError {
+                function: None,
+                block: None,
+                message: format!("type {id} has a by-value storage cycle"),
+            }]);
+        }
         let mut errors = Vec::new();
         self.verify_types(&mut errors);
         self.verify_function_aggregate_signatures(&mut errors);
@@ -6982,13 +7041,57 @@ mod tests {
         });
         module.verify().unwrap();
 
+        // An earlier type may be completed after the forward class field was
+        // validated; repeat verification against the completed type graph.
         let Type::Struct { fields, .. } = &mut module.types[record] else {
             unreachable!();
         };
         fields[0].ty = class;
         assert!(module.verify().unwrap_err().iter().any(|error| error
             .message
-            .contains("field `records` must reference an earlier type")));
+            .contains("by-value storage cycle")));
+    }
+
+    #[test]
+    fn accepts_later_native_record_fields_and_arrays_but_rejects_storage_cycles() {
+        let int = 0;
+        let mut module = Module::new("forward-records");
+        module.add_type(Type::CInt);
+        let surface = module.add_type(Type::Struct {
+            name: "SDL_Surface".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: vec![StructField::new("clip_rect", 3), StructField::new("rects", 4)],
+        });
+        module.add_type(Type::Pointer(surface));
+        let rect = module.add_type(Type::Struct {
+            name: "SDL_Rect".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: vec![StructField::new("x", int)],
+        });
+        module.add_type(Type::Array { element: rect, length: 2 });
+        assert!(module.verify().is_ok());
+        assert_eq!(crate::aggregate_layout(&module, surface, DataModel::host()).unwrap().size, 12);
+
+        let mut cyclic = Module::new("record-cycle");
+        let a = cyclic.add_type(Type::Struct {
+            name: "A".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: vec![StructField::new("b", 1)],
+        });
+        cyclic.add_type(Type::Struct {
+            name: "B".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: vec![StructField::new("a", a)],
+        });
+        assert!(cyclic.verify().unwrap_err()[0].message.contains("by-value storage cycle"));
     }
 
     #[test]
@@ -7054,18 +7157,19 @@ mod tests {
         });
         let mut forward = Module::new("forward");
         forward.add_type(Type::Struct {
-            name: "Recursive".into(),
+            name: "A".into(),
             is_union: false,
             packed: false,
             align: None,
-            fields: vec![StructField {
-                name: "next".into(),
-                ty: 1,
-                bit_width: None,
-                align: None,
-            }],
+            fields: vec![StructField::new("b", 1)],
         });
-        forward.add_type(Type::I32);
+        forward.add_type(Type::Struct {
+            name: "B".into(),
+            is_union: false,
+            packed: false,
+            align: None,
+            fields: vec![StructField::new("a", 0)],
+        });
         let mut void_field = Module::new("void-field");
         void_field.add_type(Type::Void);
         void_field.add_type(Type::Struct {
@@ -7088,7 +7192,7 @@ mod tests {
                 unnamed_field,
                 "anonymous member 0 must be a struct or union",
             ),
-            (forward, "must reference an earlier type"),
+            (forward, "by-value storage cycle"),
             (void_field, "cannot be void"),
         ] {
             assert!(

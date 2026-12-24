@@ -541,11 +541,11 @@ int main() {
     kputs("\n");
 
     int goto_val = 5;
-    asm goto ("cmp %w0, #5; b.eq %l1" : : "r"(goto_val) : "cc" : asm_hit);
+    asm goto ("cmp %w0, #5\n\tb.eq %l1" : : "r"(goto_val) : "cc" : asm_hit);
     kputs("[A3] asm goto: not taken\n");
     goto skip_hit;
 asm_hit:
-    kputs("[A3] asm goto: TAKEN (wrong branch!)\n");
+    kputs("[A3] asm goto: taken\n");
     goto skip_hit;
     // (fallthrough impossible — both paths jump past)
 skip_hit:

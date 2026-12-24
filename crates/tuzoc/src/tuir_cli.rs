@@ -370,6 +370,7 @@ pub(super) struct Options {
     native_entry: Option<String>,
     pub run_pos: Option<usize>,
     pub program_args: Vec<String>,
+    pub defines: Vec<preprocessor::CommandLineDefine>,
 }
 
 impl Options {
@@ -397,6 +398,17 @@ impl Options {
             if args[i] == "--" {
                 retained.extend_from_slice(&args[i..]);
                 break;
+            }
+            if let Some(joined) = args[i].strip_prefix("-D") {
+                let operand = if joined.is_empty() {
+                    i += 1;
+                    args.get(i).ok_or_else(|| "missing macro operand for -D".to_string())?
+                } else {
+                    joined
+                };
+                options.defines.push(preprocessor::CommandLineDefine::parse(operand)?);
+                i += 1;
+                continue;
             }
             if matches!(
                 args[i].as_str(),
@@ -892,7 +904,7 @@ impl Options {
                     } else if standalone {
                         None
                     } else {
-                        tuzoc::ctype_probe::predefined_macros(cc, None, _c23)
+                        tuzoc::ctype_probe::predefined_macros(cc, None, _c23, freestanding)
                             .iter()
                             .find_map(|line| {
                                 line.strip_prefix(
@@ -1052,7 +1064,13 @@ impl Options {
                     driver.args(&cc[1..]);
                     driver
                 };
+                if target.ends_with("-linux-gnu") && !freestanding {
+                    command.arg("-D_DEFAULT_SOURCE");
+                }
                 command.args(&toolchain_inputs);
+                if !llvm && native_link.is_none() {
+                    command.args(self.defines.iter().map(preprocessor::CommandLineDefine::flag));
+                }
                 if dead_strip
                     && !freestanding
                     && !object_only
@@ -1142,6 +1160,25 @@ impl Options {
                 command
                     .args(lib_dirs.iter().flat_map(|d| ["-L".to_string(), d.clone()]))
                     .args(libs.iter().map(|l| format!("-l{l}")));
+                if llvm
+                    && target.ends_with("-linux-gnu")
+                    && !freestanding
+                    && !object_only
+                    && !assembly_only
+                {
+                    if !libs.iter().any(|lib| lib == "m") {
+                        command.arg("-lm");
+                    }
+                    if !libs.iter().any(|lib| lib == "BlocksRuntime") {
+                        command.arg("-lBlocksRuntime");
+                    }
+                    if target.starts_with("aarch64-")
+                        && !libs.iter().any(|lib| lib == "atomic")
+                    {
+                        // LLVM emits libatomic calls when an atomic address lacks natural alignment.
+                        command.arg("-latomic");
+                    }
+                }
                 // Darwin.cpp Linker::ConstructJob skips default runtime libraries for -nostdlib.
                 if native_link.is_some() && !freestanding {
                     command.arg("-lSystem");

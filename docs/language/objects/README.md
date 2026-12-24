@@ -38,6 +38,86 @@ Save this as `counter.tuzo` and run `tuzoc run counter.tuzo` after building Foun
 
 Browse the [golden examples](../../../tests/golden) for inheritance, protocol conformance, categories, properties, and blocks.
 
+### Typed named variadic tails
+
+**Tuzo supports both forms** for functions and methods. These examples sum the same three integers.
+
+**Traditional C / Objective-C: `, ...` and `va_list`.** The caller supplies the count explicitly, and the implementation must know which type to read with `va_arg`. C default argument promotions still apply.
+
+```c
+#include <stdarg.h>
+
+int sum(int count, ...) {
+    va_list args;
+    va_start(args, count);
+    int total = 0;
+    for (int i = 0; i < count; i++) total += va_arg(args, int);
+    va_end(args);
+    return total;
+}
+
+// sum(3, 1, 2, 3) returns 6.
+```
+
+```objc
+// Objective-C method declaration (inside @interface)
+- (int)sumCount:(int)count, ...;
+
+// [summer sumCount:3, 1, 2, 3] returns 6 with the same va_list loop.
+```
+
+**Tuzo typed named tail: `values...`.** The body style—initialize an accumulator, iterate the named tail, and update the result—takes inspiration from Java's `for (int value : rest)` loop. The design that allows the variadic parameter to stand alone, with no required fixed `first` parameter, takes inspiration from Swift. Tuzo places `...` after the name (`int values...`) and exposes a length-aware sequence; these are design inspirations, not claims of Java- or Swift-compatible type or ABI semantics. The compiler checks each trailing argument against the declared element type. The body uses `for-in` without a separate count, sentinel, or `va_list`.
+
+```java
+static int sum(int first, int... rest) {
+    int total = first;
+    for (int value : rest) total += value;
+    return total;
+}
+```
+
+For a direct comparison with Swift's variadic-only function shape, Tuzo also allows `int sum(int values...)`, with no fixed `first` parameter. The same named tail form is available on methods.
+
+```tuzo
+int sum(int values...) {
+    int total = 0;
+    for (int value in values) total += value;
+    return total;
+}
+
+// Tuzo method declaration (inside @interface)
+- (int)sum:(int)values...;
+
+// sum(1, 2, 3) and [summer sum:1, 2, 3] return 6.
+```
+
+The named tail must be last and may receive zero, one, or many values. `sum()` and `[summer sum:]` explicitly pass an empty named variadic collection; in `[summer sum:]`, the colon is the call site for the `sum:` selector segment, not an omitted argument, and the tail collection has size zero. An ordinary Objective-C method call requires an argument for every selector colon, so it does not allow this empty-tail call; Tuzo defines it as passing an empty collection. The method still uses the `sum:` selector. Use `, ...` when you need the C variadic ABI, and `values...` when the arguments share one declared element type. See the runnable [function](../../../tests/golden/68_typed_variadic/typed_tail.tuzo) and [method](../../../tests/golden/68_typed_variadic/method_tail.tuzo) examples.
+
+A fixed method argument can have a different type from the tail. Write a comma before the tail to keep it under the preceding selector segment. **A message send writes a separate selector label only if the declaration writes one.**
+
+| Method declaration | Message send | Selector |
+| --- | --- | --- |
+| `- (int)print:(const char *)format, (int)values...;` | `[printer print:"%d %d", a, b]` | `print:` |
+| `- (int)print:(const char *)format values:(int)items...;` | `[printer print:"%d %d" values:a, b]` | `print:values:` |
+
+With no tail values, the first form is `[printer print:"ready"]`; the second still writes the declared label: `[printer print:"ready" values:]`. In both forms, `format` is still required. The tail's local name (`values` or `items`) does not determine the selector.
+
+The [runnable method example](../../../tests/golden/68_typed_variadic/method_tail.tuzo) covers empty, single-value, and multi-value tails. The following calls are from that example: `print:` keeps the tail under the original selector, while `sumFrom:values:` has an explicitly declared `values:` segment.
+
+```tuzo
+[worker print:"ready"];
+[worker print:"%d", a];
+[worker print:"%d %d", a, b];
+[worker sumFrom:1 values:];
+[worker sumFrom:1 values:a, b];
+```
+
+Run it with the default TUIR/LLVM backend from the repository root:
+
+```sh
+tuzoc run tests/golden/68_typed_variadic/method_tail.tuzo
+```
+
 ### Method modifiers
 
 Read a method signature from left to right: `-` or `+` → optional `final` then optional `async` → `(Result)` → complete selector and parameters → optional receiver `const` → optional `throws` or `throws(Type)`. These are independent declarations, not overloads:

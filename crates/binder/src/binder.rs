@@ -632,7 +632,10 @@ impl Binder {
 
                 let is_category = matches!(d.data, CstDeclData::Class { ref category_name, .. } if category_name.is_some());
                 if !is_category {
-                    let is_value = d.attributes.iter().any(|a| a.starts_with("__tuzo_value_receiver="));
+                    let is_value = d
+                        .attributes
+                        .iter()
+                        .any(|a| a.starts_with("__tuzo_value_receiver="));
                     self.seen_interfaces.insert((cls_name.clone(), is_value));
                 }
                 // Capture superclass from the CST so the elaborator's ivar resolver
@@ -904,11 +907,15 @@ impl Binder {
                 if let CstDeclData::Method {
                     ref mut return_type,
                     ref mut params,
+                    ref mut typed_variadic,
                     ..
                 } = d.data
                 {
                     self.bind_type_opt(return_type);
                     self.bind_params(params);
+                    if let Some(tail) = typed_variadic {
+                        self.bind_type(&mut tail.par_type);
+                    }
                 }
                 self.bind_method_body(d);
             }
@@ -1141,12 +1148,16 @@ impl Binder {
                 if let CstDeclData::Function {
                     ref mut return_type,
                     ref mut params,
+                    ref mut typed_variadic,
                     ref mut body,
                     ..
                 } = d.data
                 {
                     self.bind_type_opt(return_type);
                     self.bind_params(params);
+                    if let Some(tail) = typed_variadic {
+                        self.bind_type(&mut tail.par_type);
+                    }
                     if let Some(ref mut b) = body {
                         self.bind_stmt(b);
                     }
@@ -1435,11 +1446,7 @@ impl Binder {
         // this runs as a post-pass over the finished tree.
         let decls = &mut unit.decls;
         self.propagate_protocol_methods(decls, "");
-        if self.has_error {
-            -1
-        } else {
-            0
-        }
+        if self.has_error { -1 } else { 0 }
     }
 }
 

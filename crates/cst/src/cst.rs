@@ -202,6 +202,8 @@ pub struct CstType {
     pub is_block_qual: bool,
     pub is_weak_qual: bool,
     pub is_unsigned: bool,
+    /// Explicit `signed char`; plain `char` remains target-dependent.
+    pub is_signed_char: bool,
     pub array_size: i32,
     /// Symbolic array size identifier (e.g. `MAX_CHILDREN` in
     /// `FSNode *_children[MAX_CHILDREN];`). When Some, codegen emits the
@@ -288,6 +290,7 @@ impl CstType {
             is_block_qual: false,
             is_weak_qual: false,
             is_unsigned: false,
+            is_signed_char: false,
             array_size: 0,
             subtype: None,
             name: None,
@@ -448,6 +451,14 @@ pub enum CstDeclKind {
     Using,
     Asm,
     RawLine,
+}
+
+/// Typed named tail of a Tuzo method variadic parameter list (`...(int)values`).
+#[derive(Debug, Clone)]
+pub struct CstTypedVariadicParam {
+    pub par_type: Box<CstType>,
+    pub name: String,
+    pub span: Option<SourceSpan>,
 }
 
 // Parameter
@@ -817,6 +828,8 @@ pub enum CstDeclData {
         return_type: Option<Box<CstType>>,
         params: Option<Box<CstParam>>,
         has_variadic: bool,
+        /// Typed named tail for Tuzo variadic functions, distinct from C ellipsis.
+        typed_variadic: Option<CstTypedVariadicParam>,
         body: Option<Box<CstStmt>>,
         is_static: bool,
         is_inline: bool,
@@ -929,6 +942,8 @@ pub enum CstDeclData {
         return_type: Option<Box<CstType>>,
         params: Option<Box<CstParam>>,
         has_variadic: bool,
+        /// Typed named method variadic tail, separate from fixed selector params.
+        typed_variadic: Option<CstTypedVariadicParam>,
         body: Option<Box<CstStmt>>,
         /// Trailing `throws` / `throws(T)` annotation (declaration position,
         /// before `;` or `{`). `None` = not annotated. Compile-time only —

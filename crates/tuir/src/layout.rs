@@ -153,12 +153,12 @@ fn struct_layout(
 
         match field.bit_width {
             Some(0) => {
-                // Zero-width: align the next allocation unit, store nothing.
-                let unit_bits = if packed { 8 } else { field_size * 8 };
-                if let Some(explicit) = field.align {
-                    bit_pos = round_up(bit_pos, explicit * 8);
+                // Clang RecordLayoutBuilder.cpp LayoutBitField: packing does not lower the zero-width boundary.
+                let boundary = natural_align.max(field_align);
+                if model.aapcs64 {
+                    align = align.max(boundary);
                 }
-                bit_pos = round_up(bit_pos, unit_bits.max(1));
+                bit_pos = round_up(bit_pos, boundary * 8);
                 out.push(FieldLayout {
                     offset: bit_pos / 8,
                     bit_offset: 0,
@@ -224,6 +224,9 @@ fn union_layout(
         if field.bit_width != Some(0) {
             align = align.max(field_align);
             size = size.max(field_size);
+        } else if model.aapcs64 {
+            // Clang RecordLayoutBuilder.cpp LayoutBitField: zero-width union fields contribute alignment but no storage.
+            align = align.max(natural_align.max(field_align));
         }
         out.push(FieldLayout {
             offset: 0,
@@ -396,6 +399,26 @@ mod tests {
         let layout = aggregate_layout(&module, zero_char_tail, model()).unwrap();
         assert_eq!((layout.size, layout.align), (5, 1));
         assert_eq!(layout.fields[2].offset, 4);
+        let linux_layout = aggregate_layout(&module, zero_char_tail, DataModel::AARCH64_LINUX).unwrap();
+        assert_eq!((linux_layout.size, linux_layout.align), (8, 4));
+        assert_eq!(linux_layout.fields[2].offset, 4);
+
+        let packed_zero = module.add_type(struct_type(
+            "PackedZero",
+            false,
+            true,
+            None,
+            vec![
+                StructField::new("c", byte),
+                zero_width(uint),
+                StructField::new("d", byte),
+            ],
+        ));
+        let packed_linux = aggregate_layout(&module, packed_zero, DataModel::AARCH64_LINUX).unwrap();
+        assert_eq!((packed_linux.size, packed_linux.align), (8, 4));
+        assert_eq!(packed_linux.fields[2].offset, 4);
+        let packed_darwin = aggregate_layout(&module, packed_zero, model()).unwrap();
+        assert_eq!((packed_darwin.size, packed_darwin.align), (5, 1));
 
         let field_aligned = module.add_type(struct_type(
             "FieldAligned",
@@ -461,6 +484,8 @@ mod tests {
         ));
         let layout = aggregate_layout(&module, zero_union, model()).unwrap();
         assert_eq!((layout.size, layout.align), (1, 1));
+        let linux_layout = aggregate_layout(&module, zero_union, DataModel::AARCH64_LINUX).unwrap();
+        assert_eq!((linux_layout.size, linux_layout.align), (4, 4));
 
         let flex_array = module.add_type(Type::Array {
             element: byte,

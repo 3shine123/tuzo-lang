@@ -38,6 +38,86 @@ int main(void) {
 
 [Golden 测试示例](../../../tests/golden)包含继承、协议一致性、类别、属性和 Block 的用法。
 
+### 类型化具名尾参
+
+**Tuzo 的函数和方法都支持这两种写法。** 下面用同一组整数求和，比较声明、调用和函数体的区别。
+
+**传统 C / Objective-C：`, ...` 加 `va_list`。** 本例由调用方显式传入个数；实现必须知道用什么类型调用 `va_arg`。尾部实参仍遵循 C 的默认实参提升。
+
+```c
+#include <stdarg.h>
+
+int sum(int count, ...) {
+    va_list args;
+    va_start(args, count);
+    int total = 0;
+    for (int i = 0; i < count; i++) total += va_arg(args, int);
+    va_end(args);
+    return total;
+}
+
+// sum(3, 1, 2, 3) returns 6.
+```
+
+```objc
+// Objective-C method declaration (inside @interface)
+- (int)sumCount:(int)count, ...;
+
+// [summer sumCount:3, 1, 2, 3] returns 6 with the same va_list loop.
+```
+
+**Tuzo 现代写法：类型化具名尾参 `values...`。** 函数体采用“初始化累加值，再遍历尾参并更新结果”的写法，借鉴了 Java 的 `for (int value : rest)` 循环。允许变参独立存在、不要求前面必须有固定的 `first` 参数这一设计，则借鉴了 Swift。Tuzo 把 `...` 放在参数名之后（`int values...`），并将尾参表示为带长度的序列；这里说的是设计借鉴，不表示与 Java 或 Swift 具有相同的类型或 ABI 语义。编译器会按声明的元素类型检查每个尾部实参，函数体或方法体直接用 `for-in` 遍历，不用单独传入个数、哨兵值或 `va_list`。
+
+```java
+static int sum(int first, int... rest) {
+    int total = first;
+    for (int value : rest) total += value;
+    return total;
+}
+```
+
+为了对应 Swift 中变参可以单独作为参数的形式，Tuzo 也允许 `int sum(int values...)`，不必声明固定的 `first` 参数。方法同样支持这种具名尾参形式。
+
+```tuzo
+int sum(int values...) {
+    int total = 0;
+    for (int value in values) total += value;
+    return total;
+}
+
+// Tuzo method declaration (inside @interface)
+- (int)sum:(int)values...;
+
+// sum(1, 2, 3) and [summer sum:1, 2, 3] return 6.
+```
+
+具名尾参必须放在最后，可以接收零个、一个或多个值。`sum()` 和 `[summer sum:]` 都明确传入一个空的具名可变参数集合；`[summer sum:]` 中的冒号不是省略参数，而是 `sum:` 选择子段对应的调用位置，其尾参集合大小为零。Objective-C 的普通方法调用要求每个选择子冒号都有对应实参，因此不允许这种空尾参调用；Tuzo 将其定义为传入空集合。方法的选择子仍是 `sum:`。需要 C 变参 ABI 时保留 `, ...`；尾部实参应共享同一个声明类型时，用 `values...`。参见可运行的[函数示例](../../../tests/golden/68_typed_variadic/typed_tail.tuzo)和[方法示例](../../../tests/golden/68_typed_variadic/method_tail.tuzo)。
+
+固定参数可以和尾参使用不同类型。在尾参前写逗号，表示它和前一个参数共用一个选择子段，调用时用逗号隔开。**只有声明中明确写出的选择子段，才会在消息发送时单独写出来。**
+
+| 方法声明 | 消息发送 | 选择子 |
+| --- | --- | --- |
+| `- (int)print:(const char *)format, (int)values...;` | `[printer print:"%d %d", a, b]` | `print:` |
+| `- (int)print:(const char *)format values:(int)items...;` | `[printer print:"%d %d" values:a, b]` | `print:values:` |
+
+尾参为空时，第一种写成 `[printer print:"ready"]`，第二种仍须保留声明中的标签，写成 `[printer print:"ready" values:]`。两种写法都不能省略固定参数 `format`；尾参在方法体里的名字（`values` 或 `items`）不决定选择子。
+
+[可运行的方法示例](../../../tests/golden/68_typed_variadic/method_tail.tuzo)覆盖空尾参、单值和多值。下面的调用取自该示例：`print:` 的尾参沿用原选择子，`sumFrom:values:` 则显式声明了 `values:` 段。
+
+```tuzo
+[worker print:"ready"];
+[worker print:"%d", a];
+[worker print:"%d %d", a, b];
+[worker sumFrom:1 values:];
+[worker sumFrom:1 values:a, b];
+```
+
+在仓库根目录用默认的 TUIR/LLVM 后端运行：
+
+```sh
+tuzoc run tests/golden/68_typed_variadic/method_tail.tuzo
+```
+
 ### 方法修饰符
 
 从左到右读方法签名：`-` 或 `+` → 可选的 `final`、`async`（按此顺序）→ `(Result)` → 完整选择子及参数 → 可选的接收者 `const` → 可选的 `throws` 或 `throws(Type)`。下列是独立声明，不是重载：

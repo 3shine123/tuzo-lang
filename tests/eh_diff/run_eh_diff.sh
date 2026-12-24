@@ -4,6 +4,10 @@ export LC_ALL=C
 set -u
 cd "$(dirname "$0")"
 ROOT="$(cd ../.. && pwd)"
+if [[ "$(uname -s)" != Darwin ]]; then
+    echo "SKIP: Objective-C ARC/Foundation EH comparison requires macOS"
+    exit 0
+fi
 TUZOC="${TUZOC:-$ROOT/target/debug/tuzoc}"
 case "${EH_FLAG:--eh checked}" in
     '-eh checked') ;;

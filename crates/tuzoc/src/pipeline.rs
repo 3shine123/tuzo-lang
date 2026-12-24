@@ -12,7 +12,7 @@ use cst::diagnostic::{Diagnostic, Severity};
 use cst::{CstDecl, CstDeclData, CstDeclKind, CstType, SourceMap, TranslationUnit, TypePrim};
 use elaborator::Elaborator;
 use parser::{InlaySuppression, Parser};
-use preprocessor::Preprocessor;
+use preprocessor::{CommandLineDefine, Preprocessor};
 use std::fs;
 use std::io::IsTerminal;
 use std::path::Path;
@@ -357,6 +357,7 @@ pub struct Pipeline {
     pub has_error: bool,
     pub error_msg: String,
     pub search_dirs: Vec<String>,
+    pub command_line_defines: Vec<CommandLineDefine>,
     pub no_arc: bool,
     pub llvm_strong_ivar_arc: bool,
     pub llvm_constexpr_enums: bool,
@@ -457,6 +458,7 @@ impl Pipeline {
             has_error: false,
             error_msg: String::new(),
             search_dirs: vec!["include".into(), ".".into(), "include/Foundation".into()],
+            command_line_defines: Vec::new(),
             no_arc: false,
             llvm_strong_ivar_arc: true,
             llvm_constexpr_enums: false,
@@ -507,8 +509,12 @@ impl Pipeline {
             if !self.nostdinc {
                 dirs.extend(crate::ctype_probe::system_include_dirs(&self.c_cc, arch));
             }
-            crate::ctype_probe::predefined_macros(&self.c_cc, arch, self.c23)
+            crate::ctype_probe::predefined_macros(&self.c_cc, arch, self.c23, self.no_libc)
         };
+        let mut predefines = predefines;
+        if !self.no_libc && predefines.iter().any(|line| line.starts_with("#define __linux__ ")) {
+            predefines.push("#define _DEFAULT_SOURCE 1".into());
+        }
         (dirs, predefines)
     }
 
@@ -536,6 +542,7 @@ impl Pipeline {
             // Clang CodeGenModule.cpp:setTLSMode gives hosted __thread symbols a distinct ABI.
             prelude.push("#define __TUZO_FREESTANDING 1".into());
         }
+        prelude.extend(self.command_line_defines.iter().map(CommandLineDefine::directive));
         let native = crate::header_index::parse_included_headers_with_prelude(
             &header_source,
             filename,
@@ -722,7 +729,7 @@ impl Pipeline {
         macros: &[&str],
     ) -> Result<Preprocessor, String> {
         let (c_dirs, prelude) = self.c_header_environment();
-        Preprocessor::process_with_ordered_c_macros(
+        Preprocessor::process_with_command_line_defines(
             source,
             filename,
             &self.search_dirs,
@@ -730,6 +737,7 @@ impl Pipeline {
             &c_dirs,
             &prelude,
             self.ordered_c_macros,
+            &self.command_line_defines,
         )
     }
 
@@ -864,7 +872,12 @@ impl Pipeline {
         let predefines = if let Some(native) = &self.native_c_headers {
             &native.predefines
         } else {
-            &crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23)
+            &crate::ctype_probe::predefined_macros(
+                &self.c_cc,
+                self.c_arch.as_deref(),
+                self.c23,
+                self.no_libc,
+            )
         };
         predefines.iter().any(|line| {
             line.starts_with("#define __APPLE__ ") || line.starts_with("#define __linux__ ")
@@ -875,7 +888,12 @@ impl Pipeline {
         let predefines = if let Some(native) = &self.native_c_headers {
             &native.predefines
         } else {
-            &crate::ctype_probe::predefined_macros(&self.c_cc, self.c_arch.as_deref(), self.c23)
+            &crate::ctype_probe::predefined_macros(
+                &self.c_cc,
+                self.c_arch.as_deref(),
+                self.c23,
+                self.no_libc,
+            )
         };
         // Clang InitPreprocessor.cpp, InitializePredefinedMacros: expose the target's long width.
         predefines.iter().find_map(|line| {

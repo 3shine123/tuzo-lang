@@ -433,14 +433,19 @@ fn parse_search_list(stderr: &str) -> Vec<String> {
 /// real compile does: `sys/cdefs.h` rejects an unknown architecture, and
 /// `__GNUC__` / `__STDC_VERSION__` gates select different declaration shapes.
 /// This is a macro-table query, not semantic parsing of the headers — the
-/// header text itself is still parsed in Rust. Cached per (compiler, arch, dialect).
-pub fn predefined_macros(cc: &[String], arch: Option<&str>, c23: bool) -> Vec<String> {
-    type CacheKey = (String, String, bool);
+/// header text itself is still parsed in Rust. Cached per (compiler, arch, dialect, hosted mode).
+pub fn predefined_macros(
+    cc: &[String],
+    arch: Option<&str>,
+    c23: bool,
+    freestanding: bool,
+) -> Vec<String> {
+    type CacheKey = (String, String, bool, bool);
     static CACHE: OnceLock<Mutex<HashMap<CacheKey, Vec<String>>>> = OnceLock::new();
     if cc.is_empty() {
         return Vec::new();
     }
-    let key = (cc.join(" "), arch.unwrap_or_default().to_string(), c23);
+    let key = (cc.join(" "), arch.unwrap_or_default().to_string(), c23, freestanding);
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
     if let Ok(guard) = cache.lock() {
         if let Some(hit) = guard.get(&key) {
@@ -452,6 +457,10 @@ pub fn predefined_macros(cc: &[String], arch: Option<&str>, c23: bool) -> Vec<St
     cmd.args(&cc[1..]);
     if let Some(a) = arch {
         cmd.arg("-arch").arg(a);
+    }
+    // Clang InitPreprocessor.cpp:InitializeStandardPredefinedMacros uses the language mode for __STDC_HOSTED__.
+    if freestanding {
+        cmd.arg("-ffreestanding");
     }
     cmd.args(["-dM", "-E"]);
     cmd.arg(if c23 { "-std=c23" } else { "-std=c17" });
@@ -571,7 +580,7 @@ mod tests {
             "-D__weak_control=1",
         ]
         .map(str::to_owned);
-        let macros = predefined_macros(&cc, None, false);
+        let macros = predefined_macros(&cc, None, false, false);
         assert!(macros.iter().any(|line| line == "#define __weak_control 1"));
         for keyword in ["__block", "__weak"] {
             let prefix = format!("#define {keyword} ");

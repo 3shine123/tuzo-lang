@@ -272,6 +272,9 @@ for gm in include/Foundation/*.tuzo; do
     rebuilt=$((rebuilt + 1))
     wrap="$tus/$name.tuzo"
     {
+        if [[ "$(uname -s)" == Linux ]]; then
+            printf '#ifndef _DEFAULT_SOURCE\n#define _DEFAULT_SOURCE 1\n#endif\n'
+        fi
         echo '#import <Foundation/Foundation.htu>'
         cat "$gm"
         # Foundation promises an erased compatibility class even without local demand.

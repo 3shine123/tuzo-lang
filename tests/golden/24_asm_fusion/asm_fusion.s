@@ -10,6 +10,8 @@
 // Known vectors: crc32("123456789")=0xCBF43926  crc32("hello")=0x3610A686
 // ─────────────────────────────────────────────────────────────
     .globl _asm_crc32
+    .globl asm_crc32
+asm_crc32:
 _asm_crc32:
     movz w5, #0xEDB8, lsl #16
     movk w5, #0x8320              // w5 = 0xEDB88320
@@ -40,6 +42,8 @@ _asm_crc32:
 // unsigned asm_rotl32(unsigned x, int n)   — rotate left by (n & 31)
 // ─────────────────────────────────────────────────────────────
     .globl _asm_rotl32
+    .globl asm_rotl32
+asm_rotl32:
 _asm_rotl32:
     and  w2, w1, #31
     neg  w2, w2                   // -n  =>  ror (32-n)
@@ -50,6 +54,8 @@ _asm_rotl32:
 // unsigned asm_clz32(unsigned x)  — count leading zero bits
 // ─────────────────────────────────────────────────────────────
     .globl _asm_clz32
+    .globl asm_clz32
+asm_clz32:
 _asm_clz32:
     clz  w0, w0
     ret
@@ -58,6 +64,8 @@ _asm_clz32:
 // unsigned asm_bitrev32(unsigned x)  — reverse all 32 bits
 // ─────────────────────────────────────────────────────────────
     .globl _asm_bitrev32
+    .globl asm_bitrev32
+asm_bitrev32:
 _asm_bitrev32:
     rbit  w0, w0
     ret

@@ -17,10 +17,10 @@
 /* ── 虚拟时钟注入（C 机制层 API 直接可达：runtime.h 已在伞头里）──
  * 注入/推进/恢复包成 C 桥函数：从 Tuzo 侧裸传函数名，代码生成会当成调用
  * （返回值当指针），取址语义须在纯 C 里落。 */
-static unsigned long long g_fake_now = 0;
-static unsigned long long fake_clock(void) { return g_fake_now; }
+static uint64_t g_fake_now = 0;
+static uint64_t fake_clock(void) { return g_fake_now; }
 static void probe_use_virtual_clock(void) { tuzo_sched_set_clock(&fake_clock); }
-static void probe_advance(int ms) { g_fake_now += (unsigned long long)ms; }
+static void probe_advance(int ms) { g_fake_now += (uint64_t)ms; }
 static void probe_restore_clock(void) { tuzo_sched_set_clock(0); }
 
 /* ── 计数器（块捕获标量是 const 拷贝，跨回调累加用文件级全局）── */

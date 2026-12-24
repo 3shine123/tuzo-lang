@@ -46,7 +46,7 @@ fn c5c_lowering_structure_and_target_gate() {
     for target in [
         None,
         Some("x86_64-apple-darwin"),
-        Some("aarch64-unknown-linux-gnu"),
+        Some("x86_64-unknown-linux-gnu"),
     ] {
         assert!(emit_llvm_ir(&module, target).unwrap_err().contains("C5c"));
     }
@@ -115,13 +115,23 @@ fn c5c_verifier_rejects_global_atomic_address_escape() {
     );
 }
 
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+#[test]
+fn c5c_pointer_rmw_matches_handwritten_clang_on_linux() {
+    c5c_pointer_rmw_matches_clang("aarch64-unknown-linux-gnu");
+}
+
 #[cfg(all(target_arch = "aarch64", target_os = "macos"))]
 #[test]
 fn c5c_pointer_rmw_matches_handwritten_clang() {
+    c5c_pointer_rmw_matches_clang(TARGET);
+}
+
+fn c5c_pointer_rmw_matches_clang(target: &str) {
     use std::{fs, process::Command};
 
     let module = parse_text(IR).unwrap().module;
-    let ir = emit_llvm_ir(&module, Some(TARGET)).unwrap();
+    let ir = emit_llvm_ir(&module, Some(target)).unwrap();
     let clang = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
     let dir = std::env::temp_dir().join(format!("tuir-c5c-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();

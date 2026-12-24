@@ -15,7 +15,7 @@ fn main() {
     let arch = std::env::var("TUZO_ARCH").ok();
     let mut dirs = system_include_dirs(&cc, arch.as_deref());
     dirs.insert(0, ".".to_string());
-    let prelude = predefined_macros(&cc, arch.as_deref(), true);
+    let prelude = predefined_macros(&cc, arch.as_deref(), true, false);
     let source = format!("#include <{}>\n", header);
     if std::env::var("TUZO_PRE").is_ok() {
         let pre = preprocessor::Preprocessor::process_c_header_with_prelude(

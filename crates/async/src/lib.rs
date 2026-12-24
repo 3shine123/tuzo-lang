@@ -1735,13 +1735,19 @@ pub fn check_unit(unit: &ast::AstUnit) -> AsyncDiagnostics {
                 ..
             } => {
                 for m in methods {
-                    let (marker, body) = match &m.data {
+                    let (marker, has_variadic, body) = match &m.data {
                         AstDeclData::Method {
-                            async_marker, body, ..
-                        } => (*async_marker, body),
+                            async_marker, has_variadic, body, ..
+                        } => (*async_marker, *has_variadic, body),
                         _ => continue,
                     };
                     let Some(sym) = &m.name else { continue };
+                    if marker && has_variadic {
+                        diags.errors.push(format!(
+                            "{}:{}: {sym}: variadic async methods are not supported",
+                            m.line, m.col
+                        ));
+                    }
                     // The marker is part of the signature: @interface and
                     // @implementation must agree.
                     let key = format!("{}::{}", cls, sym);
@@ -2872,6 +2878,7 @@ fn desugar_method_m2(
                 ]),
             })),
             has_variadic: false,
+            typed_variadic: None,
             throws: None,
             async_marker: false,
         },
@@ -2981,7 +2988,18 @@ fn desugar_method_m2(
                 "__tuzo_task_retain_capture",
                 vec![
                     ident_expr("__tuzo_task", body.line, body.col),
-                    ident_expr(pname, body.line, body.col),
+                    AstExpr {
+                        kind: AstExprKind::Cast,
+                        expr_type: None,
+                        line: body.line,
+                        col: body.col,
+                        data: AstExprData::Cast {
+                            target_type: npobject_ptr_type(),
+                            expr: Box::new(ident_expr(pname, body.line, body.col)),
+                        },
+                        end_line: 0,
+                        end_col: 0,
+                    },
                 ],
                 body.line,
                 body.col,
@@ -6030,6 +6048,7 @@ fn build_async_block_thunk(
             params: head,
             body: Some(Box::new(*driver_body)),
             has_variadic: false,
+            typed_variadic: None,
             is_static: true,
             name_line: 0,
             name_col: 0,

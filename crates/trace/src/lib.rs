@@ -1574,6 +1574,7 @@ mod tests {
                     end_col: 0,
                 })),
                 has_variadic: false,
+                typed_variadic: None,
                 throws: None,
                 async_marker: false,
             },

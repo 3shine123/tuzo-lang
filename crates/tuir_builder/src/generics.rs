@@ -195,6 +195,9 @@ fn encode_type(ty: &AstType, key: &mut String) {
         ty.array_size,
         ty.bitint_width,
     );
+    if ty.is_signed_char {
+        key.push('s');
+    }
     if !ty.is_pointer || ty.subtype.is_none() {
         let name = ty
             .class_ref

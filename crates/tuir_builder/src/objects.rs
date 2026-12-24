@@ -83,6 +83,7 @@ struct MethodInfo {
     is_class: bool,
     return_type: Option<AstType>,
     params: Vec<(AstType, Option<String>)>,
+    typed_variadic: Option<ast::AstTypedVariadicParam>,
     has_variadic: bool,
     async_or_throwing: bool,
     has_body: bool,
@@ -1317,6 +1318,7 @@ impl Builder<'_> {
             return_type,
             params,
             has_variadic,
+            typed_variadic,
             throws,
             async_marker,
             ..
@@ -1324,11 +1326,11 @@ impl Builder<'_> {
         else {
             unreachable!();
         };
-        if *has_variadic || *async_marker || throws.is_some() {
+        if *has_variadic || *async_marker || throws.is_some() || typed_variadic.is_some() {
             self.error(
                 expr.line,
                 expr.col,
-                "variadic, async and throwing protocol sends are not yet supported by TUIR",
+                "variadic, typed-tail, async and throwing protocol sends are not yet supported by TUIR",
             );
             return None;
         }
@@ -1337,7 +1339,7 @@ impl Builder<'_> {
             self.object_pointer_type(line, col)?,
             self.sel_struct_type()?,
         ];
-        for (ty, _) in collect_method_params(params.as_deref()) {
+        for (ty, _) in collect_method_params(params.as_deref(), None) {
             lowered.push(self.type_id(Some(&ty), line, col)?);
         }
         let result = match return_type.as_deref() {
@@ -1440,8 +1442,28 @@ impl Builder<'_> {
         };
         let sel_ty = self.sel_struct_type()?;
         let mut params = vec![self_ty, sel_ty];
-        for (ty, _) in &method.params {
+        for (ty, name) in &method.params {
+            if method
+                .typed_variadic
+                .as_ref()
+                .is_some_and(|tail| name.as_deref() == Some(tail.name.as_str()))
+            {
+                continue;
+            }
             params.push(self.type_id(Some(ty), line, col)?);
+        }
+        if method.has_variadic && method.typed_variadic.is_some() {
+            self.error(line, col, "typed method tails cannot be combined with C variadic parameters");
+            return None;
+        }
+        if let Some(tail) = &method.typed_variadic {
+            if tail.par_type.is_array || tail.par_type.is_pointer {
+                self.error(line, col, "TUIR typed method tails currently require a scalar element type");
+                return None;
+            }
+            let element = self.type_id(Some(&tail.par_type), line, col)?;
+            params.push(self.pointer_type(element));
+            params.push(self.intern_type(Type::CULong));
         }
         let result = match &method.return_type {
             Some(ty) => self.type_id(Some(ty), line, col)?,
@@ -2359,6 +2381,7 @@ impl Builder<'_> {
             receiver,
             args,
             &signature,
+            resolved.method.typed_variadic.as_ref().map(|tail| tail.par_type.as_ref()),
             names,
             locals,
         )?;
@@ -2483,6 +2506,7 @@ impl Builder<'_> {
             self_value,
             args,
             &signature,
+            resolved.method.typed_variadic.as_ref().map(|tail| tail.par_type.as_ref()),
             names,
             locals,
         )?;
@@ -2510,11 +2534,18 @@ impl Builder<'_> {
         receiver: Operand,
         args: &[AstExpr],
         signature: &FunctionType,
+        typed_tail: Option<&AstType>,
         names: &HashMap<String, tuir::ValueId>,
         locals: &HashMap<String, (Operand, usize)>,
     ) -> Option<MethodOperands> {
-        let fixed = &signature.params[2..];
-        if args.len() < fixed.len() || (!signature.variadic && args.len() != fixed.len()) {
+        let lowered = &signature.params[2..];
+        let tail_arity = if typed_tail.is_some() { 2 } else { 0 };
+        if lowered.len() < tail_arity {
+            self.error(expr.line, expr.col, "invalid lowered typed method tail ABI");
+            return None;
+        }
+        let fixed = &lowered[..lowered.len() - tail_arity];
+        if args.len() < fixed.len() || (!signature.variadic && typed_tail.is_none() && args.len() != fixed.len()) {
             self.error(
                 expr.line,
                 expr.col,
@@ -2528,7 +2559,12 @@ impl Builder<'_> {
         ];
         let mut cleanups = Vec::new();
         let mut failures = Vec::new();
-        for (index, arg) in args.iter().enumerate() {
+        let fixed_arg_count = if typed_tail.is_some() {
+            fixed.len()
+        } else {
+            args.len()
+        };
+        for (index, arg) in args.iter().take(fixed_arg_count).enumerate() {
             let value = if matches!(
                 arg.kind,
                 AstExprKind::BorrowedCallArgument | AstExprKind::CheckedCallArgument
@@ -2551,6 +2587,44 @@ impl Builder<'_> {
                 None => self.promote_vararg(function_id, function, value, arg)?,
             };
             operands.push(operand);
+        }
+        if let Some(tail_type) = typed_tail {
+            let element_ty = self.type_id(Some(tail_type), expr.line, expr.col)?;
+            let pointer_ty = *lowered.last().and_then(|_| lowered.get(lowered.len() - 2))?;
+            let count_ty = *lowered.last()?;
+            if !matches!(self.module.types.get(pointer_ty), Some(Type::Pointer(pointee)) if *pointee == element_ty)
+                || !self.module.types.get(count_ty).is_some_and(Type::is_integer)
+            {
+                self.error(expr.line, expr.col, "invalid typed method tail ABI types");
+                return None;
+            }
+            let tail_args = &args[fixed.len()..];
+            let tail_pointer = if tail_args.is_empty() {
+                self.emit_null_pointer(function_id, function, pointer_ty, expr)?
+            } else {
+                let array_ty = self.intern_type(Type::Array {
+                    element: element_ty,
+                    length: tail_args.len() as u64,
+                });
+                let storage = self.emit_alloca(function_id, function, array_ty, expr)?;
+                let storage = self.emit_array_decay(function_id, function, expr, storage, array_ty)?;
+                let storage_pointer_ty = self.module.operand_type(&storage)?;
+                for (index, arg) in tail_args.iter().enumerate() {
+                    let value = if matches!(arg.kind, AstExprKind::BorrowedCallArgument | AstExprKind::CheckedCallArgument) {
+                        self.build_borrowing_call_arg(function_id, function, arg, names, locals, &mut cleanups, &mut failures)?
+                    } else {
+                        self.build_expr(function_id, function, arg, names, locals)?
+                    };
+                    self.guard_call_arg(function_id, function, arg, &cleanups, &mut failures)?;
+                    let value = self.convert(function_id, function, value, element_ty, arg)?;
+                    let address = self.emit_ptr_offset(function_id, function, arg, storage.clone(), storage_pointer_ty, Operand::I32(index as i32))?;
+                    self.emit_store(function_id, function, address, value, arg);
+                }
+                storage
+            };
+            let count = self.convert(function_id, function, Operand::I32(tail_args.len() as i32), count_ty, expr)?;
+            operands.push(tail_pointer);
+            operands.push(count);
         }
         Some(MethodOperands {
             args: operands,
@@ -2825,6 +2899,7 @@ impl Builder<'_> {
                         recv,
                         &[],
                         signature,
+                        None,
                         names,
                         locals,
                     )
@@ -3242,6 +3317,10 @@ impl Builder<'_> {
             None
         };
         let retain_result = own_init_result && init_receiver.is_none();
+        let typed_tail = resolved
+            .as_ref()
+            .and_then(|method| method.method.typed_variadic.as_ref())
+            .map(|tail| tail.par_type.as_ref());
         let value = self.emit_instance_send(
             function_id,
             function,
@@ -3263,6 +3342,7 @@ impl Builder<'_> {
                     recv,
                     args,
                     signature,
+                    typed_tail,
                     names,
                     locals,
                 )
@@ -3736,6 +3816,7 @@ impl Builder<'_> {
                     recv,
                     &[],
                     signature,
+                    None,
                     names,
                     locals,
                 )
@@ -3764,6 +3845,7 @@ impl Builder<'_> {
                     recv,
                     &[],
                     signature,
+                    None,
                     names,
                     locals,
                 )
@@ -4435,6 +4517,16 @@ impl Builder<'_> {
                 }
             }
         }
+        if let Some(tail) = &resolved.method.typed_variadic {
+            let fixed = resolved.method.params.len() + 2;
+            if let (Some(pointer), Some(count)) = (
+                parameter_values.get(fixed),
+                parameter_values.get(fixed + 1),
+            ) {
+                names.insert(tail.name.clone(), *pointer);
+                names.insert(format!("__tuzo_tail_count_{}", tail.name), *count);
+            }
+        }
         let mut function = Function {
             external: None,
             linkage: if resolved.method.direct || resolved.method.has_local_final_body() {
@@ -4868,6 +4960,7 @@ impl Builder<'_> {
             .filter_map(|method| {
                 if method.is_class
                     || method.has_variadic
+                    || method.typed_variadic.is_some()
                     || method.async_or_throwing
                     || !method.params.is_empty()
                     || !method.has_body
@@ -5472,6 +5565,7 @@ fn collect_classes(
                         return_type,
                         params,
                         has_variadic,
+                        typed_variadic,
                         body,
                         throws,
                         async_marker,
@@ -5504,7 +5598,10 @@ fn collect_classes(
                     let key = sanitize_selector(&selector);
                     let direct = method.attributes.iter().any(|attr| attr == "__tuzo_direct");
                     let is_final = method.attributes.iter().any(|attr| attr == "__tuzo_final");
-                    let params = collect_method_params(params.as_deref());
+                    let params = collect_method_params(
+                        params.as_deref(),
+                        typed_variadic.as_ref().map(|tail| tail.name.as_str()),
+                    );
                     if let Some(existing) = entry
                         .methods
                         .iter_mut()
@@ -5537,6 +5634,7 @@ fn collect_classes(
                             existing.return_type = return_type.as_deref().cloned();
                             existing.params = params;
                             existing.has_variadic = *has_variadic;
+                            existing.typed_variadic = typed_variadic.clone();
                             existing.async_or_throwing = *async_marker || throws.is_some();
                             existing.line = method.line;
                             existing.col = method.col;
@@ -5551,6 +5649,7 @@ fn collect_classes(
                         is_class: *is_class_method,
                         return_type: return_type.as_deref().cloned(),
                         params,
+                        typed_variadic: typed_variadic.clone(),
                         has_variadic: *has_variadic,
                         async_or_throwing: *async_marker || throws.is_some(),
                         has_body: body.is_some(),
@@ -5663,6 +5762,7 @@ fn synthesize_accessors(class: &mut ClassInfo, public_methods: &mut HashSet<Stri
                     (**ty).clone()
                 }),
                 params,
+                typed_variadic: None,
                 has_variadic: false,
                 async_or_throwing: false,
                 has_body,
@@ -5725,7 +5825,10 @@ fn synthesize_accessors(class: &mut ClassInfo, public_methods: &mut HashSet<Stri
     }
 }
 
-fn collect_method_params(param: Option<&CstParam>) -> Vec<(AstType, Option<String>)> {
+fn collect_method_params(
+    param: Option<&CstParam>,
+    typed_tail_name: Option<&str>,
+) -> Vec<(AstType, Option<String>)> {
     if let Some(single) = param {
         if single.next.is_none()
             && single.name.is_none()
@@ -5741,7 +5844,9 @@ fn collect_method_params(param: Option<&CstParam>) -> Vec<(AstType, Option<Strin
     let mut current = param;
     while let Some(param) = current {
         if let Some(ty) = &param.par_type {
-            result.push((AstType::from_cst_type(ty), param.name.clone()));
+            if param.name.as_deref() != typed_tail_name {
+                result.push((AstType::from_cst_type(ty), param.name.clone()));
+            }
         }
         current = param.next.as_deref();
     }

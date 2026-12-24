@@ -1,0 +1,2 @@
+lang=tuzo score=13 null=0/1 kind=2 packed=5 c=a i=7 generic=10 copy=15 local=4 binary=10 big=1000 tiny=5
+tuzo+c23 interop: ALL OK

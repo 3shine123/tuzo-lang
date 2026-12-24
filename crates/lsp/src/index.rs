@@ -29,11 +29,11 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ast::{
     AstDecl, AstDeclData, AstDesignator, AstExpr, AstExprData, AstStmt, AstStmtData, AstType,
-    AstUnit, AstUsing,
+    AstTypedVariadicParam, AstUnit, AstUsing,
 };
 use cst::source_map::{LspPosition, LspRange, SourceMap, SourceSpan};
 use cst::{CstAttributeToken, CstParam, CstType, TypePrim};
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 
 use crate::same_file;
 
@@ -603,7 +603,10 @@ impl SymbolIndex {
             else {
                 continue;
             };
-            let is_type_method = decl.attributes.iter().any(|a| a == "__tuzo_value_class_method=true");
+            let is_type_method = decl
+                .attributes
+                .iter()
+                .any(|a| a == "__tuzo_value_class_method=true");
             let (readonly, explicit_params) = if is_type_method {
                 (false, params.as_deref())
             } else {
@@ -623,6 +626,7 @@ impl SymbolIndex {
                 return_type.as_deref(),
                 explicit_params,
                 false,
+                None,
                 &index.reference_classes,
             );
             if readonly {
@@ -1350,9 +1354,32 @@ impl SymbolIndex {
                 .split_whitespace()
                 .all(|word| matches!(word, "static" | "extern" | "inline" | "\"C\""))
         };
+        if word == "throws" {
+            let prefix = before.trim_end();
+            let after = rest.trim_start();
+            let method_tail = prefix
+                .trim_start()
+                .strip_prefix(['-', '+'])
+                .and_then(|head| head.split_once(')'))
+                .is_some_and(|(_, tail)| !tail.trim().is_empty())
+                && (!prefix.ends_with(')') || after.starts_with('('));
+            // TextMate owns method annotations, with the same scope for bare
+            // and typed throws. An identifier immediately after a parameter
+            // type can instead be the parameter name.
+            if method_tail && after.starts_with(['(', ';', '{']) {
+                return None;
+            }
+        }
         if word != "async" || rest.trim_start().starts_with('^') || async_head() {
             if let Some(t) = soft_keyword_token(word, rest) {
-                return Some((t, 0));
+                return Some((
+                    t,
+                    if word == "async" {
+                        MOD_TUZO_ASYNC_ANNOTATION
+                    } else {
+                        0
+                    },
+                ));
             }
         }
         // Numbers never take a semantic color (`1.5` would otherwise make the
@@ -2070,6 +2097,7 @@ impl SymbolIndex {
                     return_type,
                     params,
                     has_variadic,
+                    typed_variadic,
                     ..
                 },
             ) = (&decl.name, &decl.data)
@@ -2081,6 +2109,7 @@ impl SymbolIndex {
                             return_type.as_deref(),
                             params.as_deref(),
                             *has_variadic,
+                            typed_variadic.as_ref(),
                             &self.reference_classes,
                         )
                     });
@@ -2976,9 +3005,16 @@ impl SymbolIndex {
                 type_args: local.type_args.clone(),
             });
         }
-        if self.value_methods.values().any(|method| method.is_type_method && method.tag == name) {
+        if self
+            .value_methods
+            .values()
+            .any(|method| method.is_type_method && method.tag == name)
+        {
             return Some(ReceiverInfo {
-                value_receiver: Some(ValueReceiver { tag: name.to_owned(), readonly: false }),
+                value_receiver: Some(ValueReceiver {
+                    tag: name.to_owned(),
+                    readonly: false,
+                }),
                 is_class_receiver: true,
                 ..ReceiverInfo::default()
             });
@@ -3681,6 +3717,7 @@ fn ast_type_spell(ty: &AstType, reference_classes: &HashSet<String>) -> String {
             TypePrim::Named => base.name.as_deref().unwrap_or(""),
             TypePrim::Param => base.name.as_deref().unwrap_or("T"),
             TypePrim::Void => "void",
+            TypePrim::Char if base.is_signed_char => "signed char",
             TypePrim::Char => "char",
             TypePrim::Short => "short",
             TypePrim::Int => "int",
@@ -3983,6 +4020,7 @@ fn class_member(decl: &AstDecl, reference_classes: &HashSet<String>) -> Option<M
                 return_type,
                 params,
                 has_variadic,
+                typed_variadic,
                 ..
             },
             name,
@@ -3992,6 +4030,7 @@ fn class_member(decl: &AstDecl, reference_classes: &HashSet<String>) -> Option<M
             return_type.as_deref(),
             params.as_deref(),
             *has_variadic,
+            typed_variadic.as_ref(),
             reference_classes,
         )),
         _ => None,
@@ -4027,6 +4066,7 @@ fn method_signature(
     return_type: Option<&AstType>,
     params: Option<&CstParam>,
     has_variadic: bool,
+    typed_variadic: Option<&AstTypedVariadicParam>,
     reference_classes: &HashSet<String>,
 ) -> Signature {
     let mut label = format!(
@@ -4050,12 +4090,30 @@ fn method_signature(
             label.push(' ');
         }
     }
-    // A colon-less method carries its selector in the declaration's name.
-    if parameters.is_empty() {
-        label.push_str(name);
-    }
-    if has_variadic {
-        label.push_str(", ...");
+    if let Some(tail) = typed_variadic {
+        let tail_label = format!(
+            "({}){}...",
+            ast_type_spell(&tail.par_type, reference_classes),
+            tail.name
+        );
+        if let Some(selector) = name.split_terminator(':').nth(parameters.len()) {
+            if !parameters.is_empty() {
+                label.push(' ');
+            }
+            label.push_str(selector);
+            label.push(':');
+        } else {
+            label.push_str(", ");
+        }
+        label.push_str(&tail_label);
+        parameters.push(tail_label);
+    } else {
+        if parameters.is_empty() {
+            label.push_str(name);
+        }
+        if has_variadic {
+            label.push_str(", ...");
+        }
     }
     Signature { label, parameters }
 }
@@ -4079,6 +4137,7 @@ fn function_signature(
     return_type: Option<&AstType>,
     params: Option<&CstParam>,
     has_variadic: bool,
+    typed_variadic: Option<&AstTypedVariadicParam>,
     reference_classes: &HashSet<String>,
 ) -> Signature {
     let mut parameters: Vec<String> = Vec::new();
@@ -4098,7 +4157,10 @@ fn function_signature(
         parameters.push(label_text);
         param = current.next.as_deref();
     }
-    if has_variadic {
+    if let Some(tail) = typed_variadic {
+        let ty = ast_type_spell(&tail.par_type, reference_classes);
+        parts.push(format!("{ty} {}...", tail.name));
+    } else if has_variadic {
         parts.push("...".to_string());
     }
     let label = format!(
@@ -4585,13 +4647,10 @@ impl BodyWalk<'_> {
         let AstStmtData::Compound(items) = &body.data else {
             return None;
         };
-        let [
-            AstStmt {
-                data: AstStmtData::Decl(decl),
-                ..
-            },
-            rest @ ..,
-        ] = items.as_slice()
+        let [AstStmt {
+            data: AstStmtData::Decl(decl),
+            ..
+        }, rest @ ..] = items.as_slice()
         else {
             return None;
         };
@@ -4811,7 +4870,10 @@ impl BodyWalk<'_> {
             }
             AstExprData::FuncCall {
                 value_type_receiver,
-                name, callee, args, ..
+                name,
+                callee,
+                args,
+                ..
             } => {
                 if let Some((start, end)) = value_type_receiver {
                     if let Some(method) = self.value_methods.get(name) {
@@ -4828,9 +4890,14 @@ impl BodyWalk<'_> {
                                     receiver_protocols: Vec::new(),
                                     receiver_type_args: Vec::new(),
                                     selector: method.selector.clone(),
-                                    args: args.iter().filter_map(|arg| self.expr_range(arg)).collect(),
+                                    args: args
+                                        .iter()
+                                        .filter_map(|arg| self.expr_range(arg))
+                                        .collect(),
                                 });
-                                for arg in args { self.expr(arg); }
+                                for arg in args {
+                                    self.expr(arg);
+                                }
                                 return;
                             }
                         }
@@ -6107,10 +6174,6 @@ pub(crate) fn soft_keyword_token(word: &str, rest: &str) -> Option<u8> {
             };
             ok.then_some(9)
         }
-        // Declaration suffix: `throws`, `throws(Err * )` — never valid as a
-        // type name or call elsewhere, so `(`/`{` after the word is the
-        // parser's own shape test.
-        "throws" => matches!(after.chars().next()?, '(' | '{').then_some(9),
         _ => None,
     }
 }
@@ -6129,6 +6192,7 @@ pub(crate) fn selector_part_matches(word: &str, label: &str) -> bool {
 /// apart (the italic/underline distinctions), so the server must carry them.
 const MOD_STATIC: u8 = 1;
 const MOD_DEFAULT_LIBRARY: u8 = 2;
+const MOD_TUZO_ASYNC_ANNOTATION: u8 = 4;
 
 /// C23 keywords that have no C17 spelling and are not already covered by
 /// [`BUILTIN_AND_KEYWORDS`]. `bool`/`_Bool`/`true`/`false` stay out on
@@ -6332,11 +6396,9 @@ mod tests {
             }
         }
         assert_eq!(typed_autotype.len(), 2, "{typed_autotype:?}");
-        assert!(
-            typed_autotype
-                .iter()
-                .all(|(_, token_type)| *token_type == 2)
-        );
+        assert!(typed_autotype
+            .iter()
+            .all(|(_, token_type)| *token_type == 2));
     }
 
     /// `auto` colors as a type wherever the parser accepts it as one: an
@@ -6904,6 +6966,54 @@ int main() {
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "known(3)", 6));
         assert_eq!(hints[0].label, "x:");
+    }
+
+    #[test]
+    fn typed_variadic_signatures_show_the_named_tail_without_a_selector_part() {
+        let src = "int sum(int values...) { return 0; } @interface Summer : NPObject - (int)sum:(int)values...; @end int main() { Summer s; int a = sum(1, 2); int b = [s sum:1, 2]; return a + b; }";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/typed-tail.tuzo");
+        let index = SymbolIndex::build(
+            analysis.ast.as_ref().expect("ast"),
+            &analysis.source_map,
+            &|_| Some(src.to_string()),
+            "/tmp/typed-tail.tuzo",
+        );
+        assert_eq!(index.functions["sum"].label, "int sum(int values...)");
+        let method_call = src.find("[s sum:").expect("method call");
+        let method_position = LspPosition {
+            line: 0,
+            character: (method_call + "[s sum:1, ".len()) as u32,
+        };
+        let method = index
+            .signature_help(method_position)
+            .expect("method signature help");
+        assert_eq!(method.signatures[0].label, "- (int)sum:(int)values...");
+        assert_eq!(method.active_parameter, 0);
+    }
+
+    #[test]
+    fn comma_typed_tail_signature_preserves_the_separator() {
+        let src = "@interface Printer : NPObject - (int)print:(int)first, (int)values...; @end int main() { Printer p; return [p print:1, 2, 3]; }";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/comma-tail.tuzo");
+        let index = SymbolIndex::build(
+            analysis.ast.as_ref().expect("ast"),
+            &analysis.source_map,
+            &|_| Some(src.to_string()),
+            "/tmp/comma-tail.tuzo",
+        );
+        let method = index
+            .signature_help(LspPosition {
+                line: 0,
+                character: (src.find("[p print:").unwrap() + "[p print:1, 2, ".len()) as u32,
+            })
+            .expect("method signature help");
+        assert_eq!(
+            method.signatures[0].label,
+            "- (int)print:(int)first, (int)values..."
+        );
+        assert_eq!(method.active_parameter, 1);
     }
 
     #[test]

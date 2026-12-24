@@ -265,6 +265,7 @@ pub fn build_specialized_module_with_bridge(
     let (structs, struct_aliases) = collect_structs(decls);
     let mut builder = Builder {
         qualified_function_symbols: HashMap::new(),
+        typed_function_tails: HashMap::new(),
         module: Module::new(&unit.filename),
         filename: unit.filename.clone(),
         source_map,
@@ -981,11 +982,17 @@ fn block_capture_size_align(ty: &Type) -> Option<(usize, usize)> {
     }
 }
 
-/// `(rank, width in bits, unsigned)` for Darwin LP64 C integers.
+/// `(rank, width in bits, unsigned)` for native LP64 C integers.
 /// Standard types outrank bit-precise types of the same width.
 fn integer_shape(ty: &Type) -> Option<(u8, u32, bool)> {
     Some(match ty {
-        Type::CChar | Type::CSChar => (8 * 3 + 1, 8, false),
+        // Clang Driver/ToolChains/Clang.cpp isSignedCharDefault makes Linux AArch64 plain char unsigned.
+        Type::CChar => (
+            8 * 3 + 1,
+            8,
+            cfg!(all(target_arch = "aarch64", target_os = "linux")),
+        ),
+        Type::CSChar => (8 * 3 + 1, 8, false),
         Type::CUChar => (8 * 3 + 1, 8, true),
         Type::CShort => (16 * 3 + 1, 16, false),
         Type::CUShort => (16 * 3 + 1, 16, true),
@@ -1051,6 +1058,7 @@ struct Builder<'a> {
     c23: bool,
     module: Module,
     qualified_function_symbols: HashMap<String, String>,
+    typed_function_tails: HashMap<String, (usize, usize)>,
     filename: String,
     errors: Vec<BuildError>,
     typedefs: HashMap<String, AstType>,
@@ -2759,6 +2767,7 @@ fn builtin_integer_type(spelling: &str) -> Option<AstType> {
     };
     let mut ty = AstType::new(prim);
     ty.is_unsigned = unsigned;
+    ty.is_signed_char = char && signed;
     Some(ty)
 }
 
@@ -2975,6 +2984,7 @@ impl Builder<'_> {
             return_type,
             params,
             has_variadic,
+            typed_variadic,
             body,
             is_static,
             is_inline,
@@ -2985,6 +2995,20 @@ impl Builder<'_> {
         else {
             return;
         };
+        if typed_variadic.is_some() && (self.emit_c || *async_marker || *has_variadic) {
+            self.error(
+                decl.line,
+                decl.col,
+                if self.emit_c {
+                    "typed named variadic functions are not supported by the TUIR C adapter"
+                } else if *async_marker {
+                    "typed named variadic functions cannot be async in the current TUIR slice"
+                } else {
+                    "typed named variadic functions cannot be combined with C variadic parameters"
+                },
+            );
+            return;
+        }
         let Some(result) = self.type_id(return_type.as_deref(), decl.line, decl.col) else {
             return;
         };
@@ -2995,7 +3019,25 @@ impl Builder<'_> {
             };
             types.push(id);
         }
+        let typed_tail_element = if let Some(tail) = typed_variadic {
+            let Some(element) = self.param_type_id(&tail.par_type, decl.line, decl.col) else {
+                return;
+            };
+            if matches!(self.module.types[element], Type::Void | Type::Array { .. } | Type::Struct { .. } | Type::Function(_) | Type::Block(_)) {
+                self.error(decl.line, decl.col, "TUIR typed named variadic functions currently require a scalar element type");
+                return;
+            }
+            types.push(self.pointer_type(element));
+            types.push(self.intern_type(Type::CULong));
+            Some(element)
+        } else {
+            None
+        };
         let source_name = decl.name.as_deref().unwrap_or("<anonymous>");
+        if let Some(element) = typed_tail_element {
+            self.typed_function_tails
+                .insert(source_name.to_owned(), (types.len() - 2, element));
+        }
         let link_name = self.function_symbol(source_name).to_owned();
         let mut attributes = decl.attributes.clone();
         let mut lifecycle = [None; 2];
@@ -3293,6 +3335,7 @@ impl Builder<'_> {
             params,
             body: Some(body),
             has_variadic,
+            typed_variadic,
             param_array_bounds,
             ..
         } = &decl.data
@@ -3343,6 +3386,32 @@ impl Builder<'_> {
             }
             parameter_values.push(value_id);
         }
+        let typed_tail_params = typed_variadic.as_ref().map(|tail| {
+            let element = self.param_type_id(&tail.par_type, decl.line, decl.col).unwrap();
+            let pointer_ty = self.pointer_type(element);
+            let count_ty = self.intern_type(Type::CULong);
+            let pointer_id = self.module.add_value(Value {
+                ty: pointer_ty,
+                kind: ValueKind::Parameter {
+                    function: function_id,
+                    index: parameter_values.len(),
+                    noalias: false,
+                },
+                origin: Some(self.node_origin(decl.line, decl.col, decl.end_line, decl.end_col)),
+            });
+            let count_id = self.module.add_value(Value {
+                ty: count_ty,
+                kind: ValueKind::Parameter {
+                    function: function_id,
+                    index: parameter_values.len() + 1,
+                    noalias: false,
+                },
+                origin: Some(self.node_origin(decl.line, decl.col, decl.end_line, decl.end_col)),
+            });
+            parameter_values.push(pointer_id);
+            parameter_values.push(count_id);
+            (tail.name.clone(), pointer_id, count_id)
+        });
 
         let name = self.module.functions[function_id].name.clone();
         let linkage = self.module.functions[function_id].linkage;
@@ -3364,6 +3433,10 @@ impl Builder<'_> {
         };
 
         let mut locals = HashMap::new();
+        if let Some((tail_name, pointer, count)) = typed_tail_params {
+            names.insert(tail_name.clone(), pointer);
+            names.insert(format!("__tuzo_tail_count_{tail_name}"), count);
+        }
         self.current_block = 0;
         self.control_targets.clear();
         self.label_blocks.clear();
@@ -9451,8 +9524,7 @@ impl Builder<'_> {
             Type::I8 | Type::CSChar | Type::CShort | Type::CInt => true,
             Type::I32 | Type::I64 | Type::CLong | Type::CLongLong => true,
             Type::BitInt { unsigned, .. } => !unsigned,
-            // Plain `char` is signed on the LP64 host target.
-            Type::CChar => true,
+            Type::CChar => !integer_shape(&Type::CChar)?.2,
             _ => return None,
         })
     }
@@ -17683,6 +17755,31 @@ impl Builder<'_> {
                 discard,
             );
         }
+        // Clang SemaChecking.cpp, Sema::BuiltinComplex: require matching real float operands.
+        if name == "__builtin_complex" && !self.emit_c {
+            let [real, imaginary] = args else {
+                self.error(expr.line, expr.col, "`__builtin_complex` requires exactly two arguments");
+                return None;
+            };
+            let real_ty = self.unevaluated_operand_type(real, names, locals)?;
+            let imaginary_ty = self.unevaluated_operand_type(imaginary, names, locals)?;
+            if real_ty != imaginary_ty
+                || !matches!(self.module.types.get(real_ty), Some(Type::CFloat | Type::CDouble))
+            {
+                self.error(
+                    expr.line,
+                    expr.col,
+                    "`__builtin_complex` requires two arguments of the same float or double type",
+                );
+                return None;
+            }
+            let real_value = self.build_expr(function_id, function, real, names, locals)?;
+            let imaginary_value =
+                self.build_expr(function_id, function, imaginary, names, locals)?;
+            return self
+                .complex_value(function_id, function, real_ty, real_value, imaginary_value, expr)
+                .map(|value| (!discard).then_some(value));
+        }
         if name == "__builtin_expect" {
             let [value, expected] = args else {
                 self.error(
@@ -17920,14 +18017,20 @@ impl Builder<'_> {
             return None;
         }
         let signature = self.module.functions[callee].signature.clone();
-        let fixed = signature.params.len();
-        let count_ok = if signature.variadic {
+        let typed_tail = self
+            .typed_function_tails
+            .get(symbol)
+            .copied()
+            .filter(|(fixed, _)| signature.params.len() == *fixed + 2);
+        let fixed = typed_tail.map_or(signature.params.len(), |(fixed, _)| fixed);
+        let variadic = typed_tail.is_some() || signature.variadic;
+        let count_ok = if variadic {
             args.len() >= fixed
         } else {
             args.len() == fixed
         };
         if !count_ok {
-            let expected = if signature.variadic {
+            let expected = if variadic {
                 format!("at least {fixed}")
             } else {
                 fixed.to_string()
@@ -17953,8 +18056,9 @@ impl Builder<'_> {
         let mut cleanups = Vec::new();
         let mut failures = Vec::new();
         let call_entry = self.current_block;
-        let mut operands = Vec::with_capacity(args.len());
-        for (index, arg) in args.iter().enumerate() {
+        let mut operands = Vec::with_capacity(args.len() + usize::from(typed_tail.is_some()) * 2);
+        let lowered_arg_count = if typed_tail.is_some() { fixed } else { args.len() };
+        for (index, arg) in args.iter().take(lowered_arg_count).enumerate() {
             let operand = self.build_borrowing_call_arg(
                 function_id,
                 function,
@@ -17970,6 +18074,41 @@ impl Builder<'_> {
                 None => self.promote_vararg(function_id, function, operand, arg)?,
             };
             operands.push(operand);
+        }
+        if let Some((_, element_ty)) = typed_tail {
+            let pointer_ty = signature.params[fixed];
+            let count_ty = signature.params[fixed + 1];
+            let tail_args = &args[fixed..];
+            let pointer = if tail_args.is_empty() {
+                self.emit_null_pointer(function_id, function, pointer_ty, expr)?
+            } else {
+                let array_ty = self.intern_type(Type::Array {
+                    element: element_ty,
+                    length: tail_args.len() as u64,
+                });
+                let storage = self.emit_alloca(function_id, function, array_ty, expr)?;
+                let storage = self.emit_array_decay(function_id, function, expr, storage, array_ty)?;
+                let storage_pointer_ty = self.module.operand_type(&storage)?;
+                for (index, arg) in tail_args.iter().enumerate() {
+                    let value = self.build_borrowing_call_arg(
+                        function_id, function, arg, names, locals,
+                        &mut cleanups, &mut failures,
+                    )?;
+                    self.guard_call_arg(function_id, function, arg, &cleanups, &mut failures)?;
+                    let value = self.convert(function_id, function, value, element_ty, arg)?;
+                    let address = self.emit_ptr_offset(
+                        function_id, function, arg, storage.clone(), storage_pointer_ty,
+                        Operand::I32(index as i32),
+                    )?;
+                    self.emit_store(function_id, function, address, value, arg);
+                }
+                storage
+            };
+            let count = self.convert(
+                function_id, function, Operand::I32(tail_args.len() as i32), count_ty, expr,
+            )?;
+            operands.push(pointer);
+            operands.push(count);
         }
         let origin = self.node_origin(expr.line, expr.col, expr.end_line, expr.end_col);
         let result = self.emit_call(function_id, function, callee, operands, origin);
@@ -18907,6 +19046,34 @@ impl Builder<'_> {
                     },
                 )?;
                 return Some(self.intern_type(Type::CULong));
+            }
+            AstExprData::FuncCall {
+                name,
+                callee: None,
+                args,
+                ..
+            } if name == "__builtin_complex" && !self.emit_c => {
+                let [real, imaginary] = args.as_slice() else {
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        "`__builtin_complex` requires exactly two arguments",
+                    );
+                    return None;
+                };
+                let real_ty = self.unevaluated_operand_type(real, names, locals)?;
+                let imaginary_ty = self.unevaluated_operand_type(imaginary, names, locals)?;
+                if real_ty != imaginary_ty
+                    || !matches!(self.module.types.get(real_ty), Some(Type::CFloat | Type::CDouble))
+                {
+                    self.error(
+                        expr.line,
+                        expr.col,
+                        "`__builtin_complex` requires two arguments of the same float or double type",
+                    );
+                    return None;
+                }
+                return Some(self.intern_type(Type::Complex(real_ty)));
             }
             AstExprData::FuncCall {
                 name,
@@ -21838,6 +22005,8 @@ impl Builder<'_> {
             TypePrim::Bool => Some(self.intern_type(Type::Bool)),
             TypePrim::Char => Some(self.intern_type(if ty.is_unsigned {
                 Type::CUChar
+            } else if ty.is_signed_char {
+                Type::CSChar
             } else {
                 Type::CChar
             })),
@@ -22916,6 +23085,9 @@ fn ast_type_fingerprint(ty: Option<&AstType>, out: &mut String) {
     if ty.is_unsigned {
         out.push('u');
     }
+    if ty.is_signed_char {
+        out.push('s');
+    }
     if ty.is_complex {
         out.push('C');
     }
@@ -23159,6 +23331,7 @@ mod tests {
                     params: Some(Box::new(first)),
                     body: Some(Box::new(body)),
                     has_variadic: false,
+                    typed_variadic: None,
                     is_static: false,
                     name_line: 1,
                     name_col: 5,
@@ -23678,6 +23851,7 @@ mod tests {
             header_source_map: None,
             c23: true,
             qualified_function_symbols: HashMap::new(),
+        typed_function_tails: HashMap::new(),
             module: Module::new("main.tuzo"),
             filename: "main.tuzo".into(),
             errors: Vec::new(),
@@ -23834,6 +24008,29 @@ mod tests {
         assert_eq!(enum_constant_type(&[i128::from(u32::MAX) + 1]), Type::CLong);
     }
 
+    #[test]
+    fn lowers_typed_variadic_function_with_pointer_and_count_parameters() {
+        let body = return_stmt(expr(AstExprData::Int(0), 2, 1), 2);
+        let mut unit = minimal_unit(body);
+        let AstDeclData::Function { typed_variadic, .. } = &mut unit.decls[0].data else {
+            unreachable!()
+        };
+        *typed_variadic = Some(ast::AstTypedVariadicParam {
+            par_type: Box::new(int_type()),
+            name: "values".into(),
+            span: None,
+        });
+        let module = build_module(&unit, &source_map(&unit)).expect("typed variadic lowering");
+        let function = module
+            .functions
+            .iter()
+            .find(|function| function.name == "f")
+            .expect("lowered function");
+        assert_eq!(function.signature.params.len(), 2);
+        assert!(matches!(module.types[function.signature.params[0]], Type::Pointer(_)));
+        assert_eq!(module.types[function.signature.params[1]], Type::CULong);
+    }
+
     fn minimal_unit(body: AstStmt) -> ast::AstUnit {
         ast::AstUnit {
             decls: vec![AstDecl {
@@ -23854,6 +24051,7 @@ mod tests {
                     params: None,
                     body: Some(Box::new(body)),
                     has_variadic: false,
+                    typed_variadic: None,
                     is_static: false,
                     name_line: 1,
                     name_col: 1,

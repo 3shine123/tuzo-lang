@@ -84,10 +84,25 @@ fn c1_requires_an_explicit_target() {
 
 #[test]
 fn c1_rejects_unsupported_targets() {
-    for triple in ["x86_64-unknown-linux-gnu", "i386-apple-darwin", "aarch64-unknown-linux-gnu_ilp32"] {
+    for triple in [
+        "x86_64-unknown-linux-gnu",
+        "i386-apple-darwin",
+        "aarch64-unknown-linux-gnu_ilp32",
+    ] {
         let error = emit_llvm_ir(&module(), Some(triple)).unwrap_err();
         assert!(error.contains("unsupported C1 data model"), "{triple}: {error}");
     }
+}
+
+#[test]
+fn c1_accepts_aarch64_linux_scalar_target() {
+    let ir = emit_llvm_ir(&module(), Some("aarch64-unknown-linux-gnu")).unwrap();
+    assert!(
+        ir.contains("target triple = \"aarch64-unknown-linux-gnu\""),
+        "{ir}"
+    );
+    assert!(ir.contains("uitofp i8"), "{ir}");
+    assert!(ir.contains("add i64 16, 0"), "{ir}");
 }
 
 #[test]
@@ -101,6 +116,67 @@ fn aarch64_linux_long_double_lowers_to_binary128() {
         assert!(ir.contains("fpext double %v2 to fp128"), "{ir}");
         assert!(ir.contains("bitcast i128 85065399433376081038215121361612832769 to fp128"), "{ir}");
     }
+}
+
+#[test]
+fn linux_long_double_uses_sixteen_byte_layout() {
+    let layout_only = r#"tuir 0.2
+module "ld"
+types {
+  type %t0 = void
+  type %t1 = c_longdouble
+  type %t2 = c_ulong
+}
+function @f0 "size" () -> %t2 {
+  block ^b0 {
+    %v0 = size.of %t1 to %t2
+    return %v0
+  }
+}
+"#;
+    let module = parse_text(layout_only).unwrap().module;
+    let ir = emit_llvm_ir(&module, Some("aarch64-unknown-linux-gnu")).unwrap();
+    assert!(ir.contains("add i64 16, 0"), "{ir}");
+
+    let value_use = MIX.replace(
+        "return %v4",
+        "%v22 = fp.convert %v2 to %t7\n    %v23 = float.const %t7, 0x1.0000000000000000000000001p0\n    %v24 = fadd %v22, %v23 : %t7\n    %v25 = fp.convert %v24 to %t3\n    %v26 = fp.to_bool %v24\n    return %v4",
+    );
+    let module = parse_text(&value_use).unwrap().module;
+    let ir = emit_llvm_ir(&module, Some("aarch64-unknown-linux-gnu")).unwrap();
+    let bits = (0x3fffu128 << 112) | (1 << 12);
+    assert!(ir.contains(&format!("bitcast i128 {bits} to fp128")), "{ir}");
+    assert!(ir.contains("fpext double %v2 to fp128"), "{ir}");
+    assert!(ir.contains("fadd fp128 %v22, %v23"), "{ir}");
+    assert!(ir.contains("fptrunc fp128 %v24 to double"), "{ir}");
+    assert!(ir.contains("fcmp une fp128 %v24, zeroinitializer"), "{ir}");
+
+    let ir = emit_llvm_ir(&module, Some("arm64-apple-darwin")).unwrap();
+    assert!(ir.contains("bitcast i64 4607182418800017408 to double"), "{ir}");
+    assert!(!ir.contains("fp128"), "{ir}");
+}
+
+#[test]
+fn c1_accepts_aggregate_signatures_on_aarch64_linux() {
+    let module = parse_text(
+        r#"tuir 0.2
+module "aggregate"
+types {
+  type %t0 = void
+  type %t1 = c_int
+  type %t2 = struct "Pair" { "a": %t1, "b": %t1 }
+}
+function @f0 "aggregate" (%v0: %t2) -> %t0 {
+  block ^b0 {
+    return
+  }
+}
+"#,
+    )
+    .unwrap()
+    .module;
+    let ir = emit_llvm_ir(&module, Some("aarch64-unknown-linux-gnu")).unwrap();
+    assert!(ir.contains("define void @aggregate(i64 "), "{ir}");
 }
 
 #[test]
@@ -134,7 +210,7 @@ function @f0 "size" () -> %t2 {
 }
 
 #[test]
-fn extern_bool_uses_darwin_abi() {
+fn extern_bool_uses_target_abi() {
     let mut module = tuir::Module::new("abi");
     let bool_ty = module.add_type(tuir::Type::Bool);
     module.functions.push(tuir::Function {
@@ -159,6 +235,8 @@ fn extern_bool_uses_darwin_abi() {
         let ir = emit_llvm_ir(&module, Some(triple)).unwrap();
         assert!(ir.contains("declare zeroext i1 @flag(i1 zeroext)"), "{ir}");
     }
+    let ir = emit_llvm_ir(&module, Some("aarch64-unknown-linux-gnu")).unwrap();
+    assert!(ir.contains("declare i1 @flag(i1)"), "{ir}");
     let error = emit_llvm_ir(&module, None).unwrap_err();
     assert!(error.contains("explicit target"), "{error}");
 }

@@ -359,9 +359,10 @@ fn resolve_source(
             physical: src_line,
             presumed: presumed_line,
             presumed_file: presumed_file.clone(),
-            splices: splices.iter().map(|&(byte, physical)| {
-                (byte, (i64::from(physical) + line_delta) as u32)
-            }).collect(),
+            splices: splices
+                .iter()
+                .map(|&(byte, physical)| (byte, (i64::from(physical) + line_delta) as u32))
+                .collect(),
         };
         let trimmed = line.trim();
         // `active` = all blocks (including current) are emitting code.
@@ -617,8 +618,10 @@ fn resolve_source(
                         if let Some(mut def) = def {
                             defined.insert(name.clone());
                             // Clang Basic/Features.def enables nullability; SDK fallbacks must not erase Tuzo qualifiers.
-                            if matches!(name.as_str(), "_Nullable" | "_Nonnull" | "_Null_unspecified")
-                                && def.params.is_none()
+                            if matches!(
+                                name.as_str(),
+                                "_Nullable" | "_Nonnull" | "_Null_unspecified"
+                            ) && def.params.is_none()
                                 && def.body.trim().is_empty()
                             {
                                 continue;
@@ -782,8 +785,9 @@ fn resolve_source(
                 line_map.push(source_line());
             } else if let Some((operand, expand)) = line_control(&directive[1..]) {
                 poison_top_guard(cond_stack, c_out);
-                let marker = read_line_control(operand, expand, tuzo_macros, presumed_line, &presumed_file)
-                    .map_err(|error| format!("{file_path}:{src_line}: {error}"))?;
+                let marker =
+                    read_line_control(operand, expand, tuzo_macros, presumed_line, &presumed_file)
+                        .map_err(|error| format!("{file_path}:{src_line}: {error}"))?;
                 if let Some((number, filename)) = marker {
                     line_delta = line_control_delta(number, src_line);
                     if let Some(filename) = filename {
@@ -824,18 +828,9 @@ fn resolve_source(
     Ok(())
 }
 
-/// Predefined macros (target platform/compiler). tuzoc always emits C that is
-/// compiled by clang (or gcc via zig), so `__clang__`/`__GNUC__` are defined.
-/// `_WIN32`: the preprocessor resolves `#ifdef` at flatten time, before any C
-/// compiler runs — define it when tuzoc itself runs on Windows, or when the
-/// target is forced there with `TUZOC_WINDOWS=1` (zig-cc cross builds, and
-/// local verification of Win32-only source paths).
 fn predefined_macro(name: &str) -> bool {
-    matches!(
-        name,
-        "__APPLE__" | "__MACH__" | "__LP64__" | "__x86_64__" | "__aarch64__" | "__amd64__"
-    ) || matches!(name, "__has_embed" | "__LINE__" | "__FILE__")
-        || (name == "_WIN32" && (cfg!(windows) || std::env::var_os("TUZOC_WINDOWS").is_some()))
+    matches!(name, "__has_embed" | "__LINE__" | "__FILE__")
+        || (name == "_WIN32" && std::env::var_os("TUZOC_WINDOWS").is_some())
 }
 
 /// Evaluate a `#if`/`#elif` expression. Per the standard (ISO 9899 §6.10.1p4)
@@ -919,7 +914,11 @@ fn expand_at_line(
     presumed_line: u32,
     presumed_file: &str,
 ) -> Result<String, String> {
-    let site = cpp::PresumedLine { number: presumed_line, file: presumed_file, splices: &[] };
+    let site = cpp::PresumedLine {
+        number: presumed_line,
+        file: presumed_file,
+        splices: &[],
+    };
     cpp::expand_mapped_at_sites(text, macros, &[site]).map(|(text, _)| text)
 }
 
@@ -932,7 +931,9 @@ pub(crate) fn eval_header_condition(
     presumed_file: &str,
 ) -> Result<bool, String> {
     let defined = |name: &str| {
-        matches!(name, "__LINE__" | "__FILE__") || macros.contains_key(name) || BUILTIN_OPERATORS.contains(&name)
+        matches!(name, "__LINE__" | "__FILE__")
+            || macros.contains_key(name)
+            || BUILTIN_OPERATORS.contains(&name)
     };
     let shielded = resolve_defined_in(expr, &defined);
     let expanded = expand_at_line(&shielded, macros, presumed_line, presumed_file)?;
@@ -942,7 +943,15 @@ pub(crate) fn eval_header_condition(
     // the expanded text before evaluating.
     let expanded = resolve_defined_in(&expanded, &defined);
     let expanded = crate::embed::substitute_queries(&expanded, source, dirs)?;
-    Ok(eval_const_expr(&expanded, &defined)? != 0)
+    Ok(eval_const_expr(&expanded, &defined, wchar_is_unsigned(macros))?.truthy())
+}
+
+fn wchar_is_unsigned(macros: &HashMap<String, MacroDef>) -> bool {
+    // Clang clang/lib/Lex/PPExpressions.cpp, EvaluateValue: wide literals retain target wchar_t signedness.
+    macros.contains_key("__WCHAR_UNSIGNED__")
+        || macros
+            .get("__WCHAR_TYPE__")
+            .is_some_and(|ty| ty.body.split_whitespace().any(|word| word == "unsigned"))
 }
 
 fn eval_source_condition(
@@ -956,25 +965,37 @@ fn eval_source_condition(
     dirs: &[String],
 ) -> Result<bool, String> {
     let shielded = resolve_defined(expr, defined);
-    let expanded = expand_at_line(&shielded, macros, presumed_line, presumed_file).unwrap_or(shielded);
+    let expanded =
+        expand_at_line(&shielded, macros, presumed_line, presumed_file).unwrap_or(shielded);
     if !expanded.contains("__has_embed") {
-        return Ok(eval_if_expr_inner(&expanded, defined));
+        return Ok(eval_if_expr_inner(
+            &expanded,
+            defined,
+            wchar_is_unsigned(macros),
+        ));
     }
     let expanded = resolve_defined(&expanded, defined);
     let expanded = crate::embed::substitute_queries(&expanded, Path::new(file), dirs)
         .map_err(|error| format!("{file}:{line}: {error}"))?;
-    Ok(eval_if_expr_inner(&expanded, defined))
+    Ok(eval_if_expr_inner(
+        &expanded,
+        defined,
+        wchar_is_unsigned(macros),
+    ))
 }
 
 pub(crate) fn eval_embed_limit(expr: &str) -> Result<u64, String> {
-    if if_tokenize(expr)?
+    if if_tokenize(expr, false)?
         .iter()
         .any(|token| matches!(token, IfTok::Ident(name) if name == "defined"))
     {
         return Err("'defined' is not permitted in embed limit()".into());
     }
-    let value = eval_const_expr(expr, &|_| false)?;
-    u64::try_from(value).map_err(|_| "embed limit() must be nonnegative".into())
+    let value = eval_const_expr(expr, &|_| false, false)?;
+    if !value.unsigned && (value.bits as i64) < 0 {
+        return Err("embed limit() must be nonnegative".into());
+    }
+    Ok(value.bits)
 }
 
 /// Replace `defined(X)` / `defined X` with `1` or `0`. Doing this before
@@ -1031,15 +1052,34 @@ fn resolve_defined_in(expr: &str, defined: &dyn Fn(&str) -> bool) -> String {
 /// evaluates with full C operator precedence; a malformed condition evaluates
 /// to false instead of panicking (the old char-slicing evaluator panicked on
 /// `3 > 2` and mis-evaluated every comparison as `l == r` on bools).
-fn eval_if_expr_inner(expr: &str, defined: &HashSet<String>) -> bool {
-    eval_const_expr(expr, &|name| defined.contains(name))
-        .map(|v| v != 0)
+fn eval_if_expr_inner(expr: &str, defined: &HashSet<String>, wide_unsigned: bool) -> bool {
+    eval_const_expr(expr, &|name| defined.contains(name), wide_unsigned)
+        .map(IfValue::truthy)
         .unwrap_or(false)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct IfValue {
+    bits: u64,
+    unsigned: bool,
+}
+
+impl IfValue {
+    fn signed(value: i64) -> Self {
+        Self {
+            bits: value as u64,
+            unsigned: false,
+        }
+    }
+
+    fn truthy(self) -> bool {
+        self.bits != 0
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
 enum IfTok {
-    Num(i64),
+    Num(IfValue),
     Ident(String),
     Punct(&'static str),
     End,
@@ -1048,7 +1088,7 @@ enum IfTok {
 /// Tokenize a `#if` constant expression: integer literals (decimal / hex /
 /// octal / binary, uUlL suffixes, ` digit separators), character constants,
 /// identifiers, and operators.
-fn if_tokenize(s: &str) -> Result<Vec<IfTok>, String> {
+fn if_tokenize(s: &str, wchar_unsigned: bool) -> Result<Vec<IfTok>, String> {
     let b = s.as_bytes();
     let mut toks = Vec::new();
     let mut i = 0;
@@ -1076,20 +1116,32 @@ fn if_tokenize(s: &str) -> Result<Vec<IfTok>, String> {
                 .chars()
                 .filter(|ch| *ch != '_' && *ch != '\'')
                 .collect();
-            let digits = digits.trim_end_matches(|ch| matches!(ch, 'u' | 'U' | 'l' | 'L'));
+            let magnitude = digits.trim_end_matches(|ch| matches!(ch, 'u' | 'U' | 'l' | 'L'));
+            let explicit_unsigned = digits[magnitude.len()..].contains(['u', 'U']);
+            let digits = magnitude;
             let val = if digits.is_empty() {
                 0
             } else {
-                i64::from_str_radix(digits, radix)
+                u64::from_str_radix(digits, radix)
                     .map_err(|_| format!("invalid integer literal `{}` in #if", &s[i..j]))?
             };
-            toks.push(IfTok::Num(val));
+            let unsigned = explicit_unsigned || val > i64::MAX as u64;
+            if !unsigned && val > i64::MAX as u64 {
+                return Err(format!(
+                    "signed integer literal too large in #if: {}",
+                    &s[i..j]
+                ));
+            }
+            toks.push(IfTok::Num(IfValue {
+                bits: val,
+                unsigned,
+            }));
             i = j;
             continue;
         }
-        if c == b'\'' {
-            // Character constant: 'a', '\n', ...
-            let mut j = i + 1;
+        let wide = c == b'L' && b.get(i + 1) == Some(&b'\'');
+        if c == b'\'' || wide {
+            let mut j = i + if wide { 2 } else { 1 };
             let mut val: i64 = 0;
             while j < b.len() && b[j] != b'\'' {
                 val = if b[j] == b'\\' && j + 1 < b.len() {
@@ -1112,7 +1164,10 @@ fn if_tokenize(s: &str) -> Result<Vec<IfTok>, String> {
             if j >= b.len() {
                 return Err("unterminated character constant in #if".into());
             }
-            toks.push(IfTok::Num(val));
+            toks.push(IfTok::Num(IfValue {
+                bits: val as u64,
+                unsigned: wide && wchar_unsigned,
+            }));
             i = j + 1;
             continue;
         }
@@ -1205,19 +1260,23 @@ impl<'a> IfParser<'a> {
     }
 
     /// conditional-expression (ternary, right-assoc) — lowest precedence
-    fn parse_cond(&mut self) -> Result<i64, String> {
+    fn parse_cond(&mut self) -> Result<IfValue, String> {
         let cond = self.parse_binary(1)?;
         if self.eat_punct("?") {
             let then_v = self.parse_cond()?;
             self.expect_punct(":")?;
             let else_v = self.parse_cond()?;
-            return Ok(if cond != 0 { then_v } else { else_v });
+            let chosen = if cond.truthy() { then_v } else { else_v };
+            return Ok(IfValue {
+                bits: chosen.bits,
+                unsigned: then_v.unsigned || else_v.unsigned,
+            });
         }
         Ok(cond)
     }
 
     /// precedence-climbing binary parser following the C precedence table
-    fn parse_binary(&mut self, min_prec: u8) -> Result<i64, String> {
+    fn parse_binary(&mut self, min_prec: u8) -> Result<IfValue, String> {
         let mut lhs = self.parse_unary()?;
         loop {
             let (op, prec) = match self.peek() {
@@ -1254,20 +1313,25 @@ impl<'a> IfParser<'a> {
         Ok(lhs)
     }
 
-    fn parse_unary(&mut self) -> Result<i64, String> {
+    fn parse_unary(&mut self) -> Result<IfValue, String> {
         match self.peek().clone() {
             IfTok::Punct("!") => {
                 self.pos += 1;
                 let v = self.parse_unary()?;
-                Ok((v == 0) as i64)
+                Ok(IfValue::signed(i64::from(!v.truthy())))
             }
             IfTok::Punct("~") => {
                 self.pos += 1;
-                Ok(!self.parse_unary()?)
+                let v = self.parse_unary()?;
+                Ok(IfValue { bits: !v.bits, ..v })
             }
             IfTok::Punct("-") => {
                 self.pos += 1;
-                Ok(self.parse_unary()?.wrapping_neg())
+                let v = self.parse_unary()?;
+                Ok(IfValue {
+                    bits: v.bits.wrapping_neg(),
+                    ..v
+                })
             }
             IfTok::Punct("+") => {
                 self.pos += 1;
@@ -1285,53 +1349,65 @@ impl<'a> IfParser<'a> {
             }
             IfTok::Ident(name) => {
                 self.pos += 1;
-                // Remaining identifiers: declared/predefined macro names count
-                // as 1 (platform probes like `#if __APPLE__` — tuzo records
-                // their names but not values); anything else is 0 per the
-                // standard's "replaced by 0" rule.
-                Ok(((self.defined)(&name) || predefined_macro(&name)) as i64)
+                Ok(IfValue::signed(i64::from((self.defined)(&name))))
             }
             other => Err(format!("unexpected {:?} in #if expression", other)),
         }
     }
 }
 
-fn apply_if_binop(op: &str, l: i64, r: i64) -> Result<i64, String> {
-    Ok(match op {
-        "||" => ((l != 0) || (r != 0)) as i64,
-        "&&" => ((l != 0) && (r != 0)) as i64,
-        "|" => l | r,
-        "^" => l ^ r,
-        "&" => l & r,
-        "==" => (l == r) as i64,
-        "!=" => (l != r) as i64,
-        "<" => (l < r) as i64,
-        ">" => (l > r) as i64,
-        "<=" => (l <= r) as i64,
-        ">=" => (l >= r) as i64,
-        "<<" => l.wrapping_shl(r as u32),
-        ">>" => l.wrapping_shr(r as u32),
-        "+" => l.wrapping_add(r),
-        "-" => l.wrapping_sub(r),
-        "*" => l.wrapping_mul(r),
-        "/" => {
-            if r == 0 {
-                return Err("division by zero in #if".into());
-            }
-            l.wrapping_div(r)
+fn apply_if_binop(op: &str, l: IfValue, r: IfValue) -> Result<IfValue, String> {
+    let unsigned = l.unsigned || r.unsigned;
+    let (a, b) = (l.bits, r.bits);
+    let (sa, sb) = (a as i64, b as i64);
+    let order = if unsigned { a.cmp(&b) } else { sa.cmp(&sb) };
+    let boolean = |value: bool| Ok(IfValue::signed(i64::from(value)));
+    let bits = match op {
+        "||" => return boolean(l.truthy() || r.truthy()),
+        "&&" => return boolean(l.truthy() && r.truthy()),
+        "==" => return boolean(a == b),
+        "!=" => return boolean(a != b),
+        "<" => return boolean(order.is_lt()),
+        ">" => return boolean(order.is_gt()),
+        "<=" => return boolean(!order.is_gt()),
+        ">=" => return boolean(!order.is_lt()),
+        "<<" => {
+            return Ok(IfValue {
+                bits: a.wrapping_shl(b as u32),
+                ..l
+            })
         }
-        "%" => {
-            if r == 0 {
-                return Err("modulo by zero in #if".into());
-            }
-            l.wrapping_rem(r)
+        ">>" => {
+            let bits = if l.unsigned {
+                a.wrapping_shr(b as u32)
+            } else {
+                sa.wrapping_shr(b as u32) as u64
+            };
+            return Ok(IfValue { bits, ..l });
         }
-        _ => return Err(format!("unknown #if operator `{}`", op)),
-    })
+        "|" => a | b,
+        "^" => a ^ b,
+        "&" => a & b,
+        "+" => a.wrapping_add(b),
+        "-" => a.wrapping_sub(b),
+        "*" => a.wrapping_mul(b),
+        "/" if b == 0 => return Err("division by zero in #if".into()),
+        "%" if b == 0 => return Err("modulo by zero in #if".into()),
+        "/" if unsigned => a / b,
+        "%" if unsigned => a % b,
+        "/" => sa.wrapping_div(sb) as u64,
+        "%" => sa.wrapping_rem(sb) as u64,
+        _ => return Err(format!("unknown #if operator {}", op)),
+    };
+    Ok(IfValue { bits, unsigned })
 }
 
-fn eval_const_expr(expr: &str, defined: &dyn Fn(&str) -> bool) -> Result<i64, String> {
-    let toks = if_tokenize(expr)?;
+fn eval_const_expr(
+    expr: &str,
+    defined: &dyn Fn(&str) -> bool,
+    wide_unsigned: bool,
+) -> Result<IfValue, String> {
+    let toks = if_tokenize(expr, wide_unsigned)?;
     let mut p = IfParser {
         toks: &toks,
         pos: 0,
@@ -1389,6 +1465,50 @@ fn resolve_imports(
     )
 }
 
+/// An object-like macro supplied by the compiler driver, not by source text.
+#[derive(Clone, Debug)]
+pub struct CommandLineDefine {
+    name: String,
+    value: String,
+}
+
+impl CommandLineDefine {
+    pub fn parse(operand: &str) -> Result<Self, String> {
+        // Clang clang/lib/Frontend/InitPreprocessor.cpp, DefineBuiltinMacro:
+        // split on the first '='; absent and explicitly empty bodies differ.
+        let (name, value) = operand.split_once('=').unwrap_or((operand, "1"));
+        if let Ok(identifier) = macro_name_operand(name) {
+            if name
+                .strip_prefix(identifier)
+                .is_some_and(|rest| rest.starts_with('('))
+            {
+                return Err(format!(
+                    "function-like macros are not supported by -D: {name:?}"
+                ));
+            }
+            if identifier == name && name == name.trim_start() {
+                // Like Clang, limit a command-line replacement to one line.
+                let value = value.split(['\n', '\r']).next().unwrap_or_default();
+                return Ok(Self {
+                    name: name.into(),
+                    value: value.into(),
+                });
+            }
+        }
+        Err(format!(
+            "invalid macro name for -D: {name:?} (expected an identifier)"
+        ))
+    }
+
+    pub fn flag(&self) -> String {
+        format!("-D{}={}", self.name, self.value)
+    }
+
+    pub fn directive(&self) -> String {
+        format!("#define {} {}", self.name, self.value)
+    }
+}
+
 impl Preprocessor {
     /// Process a .tuzo source file: resolve imports, collect headers.
     pub fn process_file(
@@ -1410,7 +1530,7 @@ impl Preprocessor {
         search_dirs: &[String],
         extra_macros: &[&str],
     ) -> Result<Preprocessor, String> {
-        Self::process_impl(content, file_path, search_dirs, extra_macros, None)
+        Self::process_impl(content, file_path, search_dirs, extra_macros, None, &[])
     }
 
     pub fn process_with_ordered_c_macros(
@@ -1422,6 +1542,28 @@ impl Preprocessor {
         prelude: &[String],
         expand_sdk_intrinsics: bool,
     ) -> Result<Self, String> {
+        Self::process_with_command_line_defines(
+            content,
+            file_path,
+            search_dirs,
+            extra_macros,
+            c_dirs,
+            prelude,
+            expand_sdk_intrinsics,
+            &[],
+        )
+    }
+
+    pub fn process_with_command_line_defines(
+        content: &str,
+        file_path: &str,
+        search_dirs: &[String],
+        extra_macros: &[&str],
+        c_dirs: &[String],
+        prelude: &[String],
+        expand_sdk_intrinsics: bool,
+        defines: &[CommandLineDefine],
+    ) -> Result<Self, String> {
         let ordered = OrderedMacros {
             headers: HeaderPreprocessor::new(c_dirs, extra_macros, prelude),
             columns: Vec::new(),
@@ -1429,7 +1571,14 @@ impl Preprocessor {
             line_offset: 0,
             expand_sdk_intrinsics,
         };
-        Self::process_impl(content, file_path, search_dirs, extra_macros, Some(ordered))
+        Self::process_impl(
+            content,
+            file_path,
+            search_dirs,
+            extra_macros,
+            Some(ordered),
+            defines,
+        )
     }
 
     fn process_impl(
@@ -1438,6 +1587,7 @@ impl Preprocessor {
         search_dirs: &[String],
         extra_macros: &[&str],
         mut ordered: Option<OrderedMacros<'_>>,
+        defines: &[CommandLineDefine],
     ) -> Result<Self, String> {
         let mut resolved = HashSet::new();
         resolved.insert(file_path.to_string());
@@ -1454,17 +1604,29 @@ impl Preprocessor {
         // lexing; plain C defines keep flowing to the C prelude.
         let mut tuzo_macros: HashMap<String, MacroDef> = HashMap::new();
         crate::embed::define_status_macros(&mut tuzo_macros);
+        if let Some(ordered) = &mut ordered {
+            // Clang InitPreprocessor.cpp, InitializePreprocessor: seed target macros before reading source.
+            tuzo_macros.extend(
+                ordered
+                    .headers
+                    .macros_mut()
+                    .iter()
+                    .map(|(name, def)| (name.clone(), def.clone())),
+            );
+        }
         defined.extend(tuzo_macros.keys().cloned());
-        if let Some(ordered) = ordered
-            .as_mut()
-            .filter(|ordered| ordered.expand_sdk_intrinsics)
-        {
-            // Clang InitPreprocessor.cpp, InitializePredefinedMacros: stdatomic.h uses the target's __ATOMIC_* definitions.
-            for (name, def) in ordered.headers.macros_mut() {
-                if name.starts_with("__ATOMIC_") && def.params.is_none() {
-                    defined.insert(name.clone());
-                    tuzo_macros.insert(name.clone(), def.clone());
+        // Clang clang/lib/Frontend/InitPreprocessor.cpp, InitializePreprocessor:
+        // apply driver defines after builtins, in the order supplied, before source.
+        for define in defines {
+            if let Some(def) = cpp::parse_define(&format!("{} {}", define.name, define.value)) {
+                defined.insert(def.name.clone());
+                if let Some(ordered) = &mut ordered {
+                    ordered
+                        .headers
+                        .macros_mut()
+                        .insert(def.name.clone(), def.clone());
                 }
+                tuzo_macros.insert(def.name.clone(), def);
             }
         }
         // Line map: for each emitted inline line, the (file, source line) it
@@ -1501,13 +1663,15 @@ impl Preprocessor {
         let (tuzo_out, line_map, columns) = if let Some(mut ordered) = ordered {
             ordered.flush(&mut tuzo_out, &mut line_map, &tuzo_macros)?;
             (tuzo_out, line_map, ordered.columns)
-        } else if tuzo_macros.is_empty() && !tuzo_out.contains("__LINE__") && !tuzo_out.contains("__FILE__") {
+        } else if tuzo_macros.is_empty()
+            && !tuzo_out.contains("__LINE__")
+            && !tuzo_out.contains("__FILE__")
+        {
             (tuzo_out, line_map, Vec::new())
         } else {
             let presumed: Vec<_> = line_map.iter().map(SourceLine::presumed_site).collect();
-            let (text, expanded) =
-                cpp::expand_mapped_at_sites(&tuzo_out, &tuzo_macros, &presumed)
-                    .map_err(|e| format!("Macro expansion failed:\n[cpp] {}", e))?;
+            let (text, expanded) = cpp::expand_mapped_at_sites(&tuzo_out, &tuzo_macros, &presumed)
+                .map_err(|e| format!("Macro expansion failed:\n[cpp] {}", e))?;
             let mapped = expanded
                 .iter()
                 .filter_map(|l| {
@@ -1642,6 +1806,51 @@ mod if_eval_tests {
         assert!(eval("0x10 == 16", &[], &[]));
         assert!(eval("17 / 5 + 17 % 5 == 5", &[], &[]));
         assert!(eval("-3 < 0", &[], &[]));
+    }
+
+    #[test]
+    fn if_wide_character_signedness_follows_target() {
+        let unsigned = [("__WCHAR_TYPE__", "unsigned int")];
+        let signed = [("__WCHAR_TYPE__", "int")];
+        assert!(eval(r"L'\0' - 1 > 0", &unsigned, &[]));
+        assert!(!eval(r"L'\0' - 1 > 0", &signed, &[]));
+        assert!(eval(
+            r"(L'\0' - 1) / 2 == 9223372036854775807",
+            &unsigned,
+            &[]
+        ));
+        assert!(eval(r"(-1 >> L'\0') < 0", &unsigned, &[]));
+        assert!(eval(r"(1 ? -1 : L'\0') > 0", &unsigned, &[]));
+        assert!(eval(r"(L'\0' == 0) - 2 < 0", &unsigned, &[]));
+        assert!(eval(
+            "-1 < 0 && -1 > 0U && 0xffffffffffffffff == -1",
+            &[],
+            &[]
+        ));
+    }
+
+    #[test]
+    fn wchar_min_elif_keeps_the_c_header_index() {
+        let source = r#"
+#ifdef __WCHAR_MIN__
+#error unexpected predefined minimum
+#elif L'\0' - 1 > 0
+int unsigned_wchar;
+#else
+int signed_wchar;
+#endif
+"#;
+        for (ty, expected) in [("unsigned int", "unsigned_wchar"), ("int", "signed_wchar")] {
+            let header = Preprocessor::process_c_header_with_prelude(
+                source,
+                "wchar_probe.h",
+                &[],
+                &[],
+                &[format!("#define __WCHAR_TYPE__ {ty}")],
+            )
+            .unwrap();
+            assert_eq!(header.resolved_tuzo.trim(), format!("int {expected};"));
+        }
     }
 
     #[test]
@@ -1910,6 +2119,31 @@ const char *file = __FILE__;
     fn if_expands_function_like_macro_calls() {
         let src = "#define ADD(a, b) a + b\n#if ADD(1, 2) == 3\nA\n#endif\n";
         assert_eq!(body(src), "A");
+    }
+
+    #[test]
+    fn source_platform_guards_follow_target_predefines() {
+        let source = "#if defined(__APPLE__)\n#include <sys/sysctl.h>\n#elifdef __linux__\n#include <sys/utsname.h>\n#endif\n#if __aarch64__ == 2\nint arm;\n#endif\n#undef __APPLE__\n#ifdef __APPLE__\nint incorrect;\n#endif\n";
+        for (predefine, header) in [
+            ("#define __linux__ 1", "#include <sys/utsname.h>"),
+            ("#define __APPLE__ 1", "#include <sys/sysctl.h>"),
+        ] {
+            for llvm in [false, true] {
+                let output = Preprocessor::process_with_ordered_c_macros(
+                    source,
+                    "platform.tuzo",
+                    &[],
+                    &[],
+                    &[],
+                    &[predefine.into(), "#define __aarch64__ 2".into()],
+                    llvm,
+                )
+                .unwrap();
+                assert!(output.c_headers.iter().any(|line| line == header));
+                assert_eq!(output.c_headers.iter().filter(|line| line.starts_with("#include")).count(), 1);
+                assert_eq!(output.resolved_tuzo.trim(), "int arm;");
+            }
+        }
     }
 
     #[test]

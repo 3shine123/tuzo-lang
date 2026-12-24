@@ -60,6 +60,14 @@ fn build() -> (Module, Ids) {
         false,
         Some(16),
     ));
+    let mut aligned_field = StructField::new("a", i64_ty);
+    aligned_field.align = Some(16);
+    let s16m = module.add_type(aggregate(
+        "S16m",
+        vec![aligned_field, StructField::new("b", i64_ty)],
+        false,
+        None,
+    ));
     let s24 = module.add_type(aggregate(
         "S24",
         vec![
@@ -83,12 +91,15 @@ fn build() -> (Module, Ids) {
         None,
     ));
     let ids = Ids { f2, s24 };
-    append_identity(&mut module, "identity8", s1);
-    append_identity(&mut module, "identity_f2", f2);
-    append_identity(&mut module, "identity12", s12);
-    append_identity(&mut module, "identity16a", s16a);
-    append_identity(&mut module, "identity24", s24);
-    append_identity(&mut module, "identity_p5", p5);
+    append_identity(&mut module, "identity8", s1, &[]);
+    append_identity(&mut module, "identity_f2", f2, &[]);
+    append_identity(&mut module, "identity12", s12, &[]);
+    append_identity(&mut module, "identity16a", s16a, &[]);
+    append_identity(&mut module, "identity24", s24, &[]);
+    append_identity(&mut module, "identity_p5", p5, &[]);
+    append_identity(&mut module, "prefixed16a", s16a, &[i64_ty]);
+    append_identity(&mut module, "prefixed16m", s16m, &[i64_ty]);
+    append_identity(&mut module, "spilled_f2", f2, &[f32_ty; 9]);
     let flip8 = append_extern(&mut module, "flip8", s1);
     let flip_f2 = append_extern(&mut module, "flip_f2", f2);
     let flip24 = append_extern(&mut module, "flip24", s24);
@@ -122,14 +133,34 @@ fn signature(ty: usize) -> FunctionType {
 }
 
 /// `define <abi> @name(<abi>) { %slot = alloca %t; store; load; ret }`
-fn append_identity(module: &mut Module, name: &str, ty: usize) {
+fn append_identity(module: &mut Module, name: &str, ty: usize, prefix: &[usize]) {
     let function = module.functions.len();
-    let ptr_ty = module.add_type(Type::Pointer(ty));
+    let ptr = Type::Pointer(ty);
+    let ptr_ty = module
+        .types
+        .iter()
+        .position(|existing| *existing == ptr)
+        .unwrap_or_else(|| module.add_type(ptr));
+    let mut params: Vec<_> = prefix
+        .iter()
+        .enumerate()
+        .map(|(index, &ty)| {
+            module.add_value(Value {
+                ty,
+                kind: ValueKind::Parameter {
+                    function,
+                    index,
+                    noalias: false,
+                },
+                origin: None,
+            })
+        })
+        .collect();
     let param = module.add_value(Value {
         ty,
         kind: ValueKind::Parameter {
             function,
-            index: 0,
+            index: prefix.len(),
             noalias: false,
         },
         origin: None,
@@ -152,12 +183,15 @@ fn append_identity(module: &mut Module, name: &str, ty: usize) {
         },
         origin: None,
     });
+    params.push(param);
+    let mut sig = signature(ty);
+    sig.params.splice(..0, prefix.iter().copied());
     module.functions.push(Function {
         external: None,
         linkage: Linkage::External,
         name: name.into(),
-        signature: signature(ty),
-        params: vec![param],
+        signature: sig,
+        params,
         blocks: vec![Block {
             name: "entry".into(),
             params: vec![],
@@ -334,6 +368,28 @@ fn c4b_signature_lowering_matches_arm64_clang() {
     assert!(ir.contains("declare void @flip24(ptr sret("), "{ir}");
 }
 
+const LINUX_TRIPLE: &str = "aarch64-unknown-linux-gnu";
+
+#[test]
+fn c4b_signature_lowering_matches_aapcs64() {
+    let (module, _) = build();
+    let ir = tuzo_llvm_backend::emit_llvm_ir(&module, Some(LINUX_TRIPLE)).unwrap();
+    assert!(ir.contains("define i128 @identity16a([2 x i64] "), "{ir}");
+    assert!(
+        ir.lines()
+            .any(|line| line.starts_with("define i128 @prefixed16m(i64 ")
+                && line.contains(", i128 ")),
+        "{ir}"
+    );
+    assert!(ir.contains("([2 x float] alignstack(8) "), "{ir}");
+    assert!(
+        ir.lines()
+            .any(|line| line.contains("call ")
+                && line.contains("@flip_f2([2 x float] alignstack(8) ")),
+        "{ir}"
+    );
+}
+
 #[test]
 fn c4b_rejects_aggregate_signatures_on_x86_64() {
     let (module, _) = build();
@@ -354,8 +410,15 @@ fn c4b_aggregates_execute_against_a_handwritten_clang_harness() {
     }
     assert!(available.unwrap().status.success());
 
+    let triple = if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        LINUX_TRIPLE
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        TRIPLE
+    } else {
+        return;
+    };
     let (module, _) = build();
-    let ir = tuzo_llvm_backend::emit_llvm_ir(&module, Some(TRIPLE)).unwrap();
+    let ir = tuzo_llvm_backend::emit_llvm_ir(&module, Some(triple)).unwrap();
     let dir = std::env::temp_dir().join(format!("tuir-c4b-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let module_path = dir.join("aggregates.ll");
@@ -391,6 +454,7 @@ struct S1 { int a; int b; };
 struct F2 { float x; float y; };
 struct S12 { int a; int b; int c; };
 struct __attribute__((aligned(16))) S16a { long a; long b; };
+struct S16m { _Alignas(16) long a; long b; };
 struct S24 { int a; int b; int c; int d; int e; int f; };
 struct __attribute__((packed)) P5 { char c; int i; };
 
@@ -398,6 +462,9 @@ struct S1 identity8(struct S1);
 struct F2 identity_f2(struct F2);
 struct S12 identity12(struct S12);
 struct S16a identity16a(struct S16a);
+struct S16a prefixed16a(long, struct S16a);
+struct S16m prefixed16m(long, struct S16m);
+struct F2 spilled_f2(float, float, float, float, float, float, float, float, float, struct F2);
 struct S24 identity24(struct S24);
 struct P5 identity_p5(struct P5);
 struct S1 roundtrip8(struct S1);
@@ -446,6 +513,12 @@ int main(void) {
   struct S24 i24 = indirect24(s24, flip24);
   if (i24.a != 6 || i24.f != 1) return 8;
 
+  struct S16a pa = prefixed16a(5L, s16);
+  struct S16m pm = prefixed16m(5L, (struct S16m){s16.a, s16.b});
+  struct F2 sf = spilled_f2(1, 2, 3, 4, 5, 6, 7, 8, 9, f);
+  if (pa.a != s16.a || pa.b != s16.b) return 9;
+  if (pm.a != s16.a || pm.b != s16.b) return 10;
+  if (sf.x != f.x || sf.y != f.y) return 11;
   return 0;
 }
 "#;

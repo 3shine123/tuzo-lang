@@ -291,6 +291,7 @@ int main(void) {
     for optimization in ["-O0", "-O2"] {
         let exe = dir.join(format!("clang_{optimization}"));
         let compile = Command::new("clang")
+            .args(["-I", concat!(env!("CARGO_MANIFEST_DIR"), "/../../include")])
             .args(["-std=c23", optimization, rewritten.to_str().unwrap(), "-o", exe.to_str().unwrap()])
             .output().expect("clang compiles rewritten source");
         assert!(compile.status.success(), "clang {optimization} rejected generated C:\n{}", String::from_utf8_lossy(&compile.stderr));

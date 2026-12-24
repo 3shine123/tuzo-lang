@@ -1,0 +1,47 @@
+#import <Foundation/Foundation.htu>
+#include <stdio.h>
+
+@interface TailWorker : NPObject
+- (int)process:(int)values...;
+- (int)print:(const char *)format, (int)values... const;
+- (int)sumFrom:(int)first values:(int)rest...;
+@end
+
+@implementation TailWorker
+- (int)process:(int)values... {
+    int total = 0;
+    for (int value in values) {
+        total += value;
+    }
+    return total;
+}
+
+- (int)print:(const char *)format, (int)values... const {
+    int total = format[0] == '%';
+    for (int value in values) total += value;
+    return total;
+}
+
+- (int)sumFrom:(int)first values:(int)rest... {
+    for (int value in rest) first += value;
+    return first;
+}
+@end
+
+int main(void) {
+    TailWorker worker = [[TailWorker alloc] init];
+    int empty = [worker process:];
+    int one = [worker process:7];
+    int many = [worker process:4, 0, 9];
+    int a = 2, b = 3;
+    int no_values = [worker print:"ready"];
+    int one_value = [worker print:"%d", a];
+    int two_values = [worker print:"%d %d", a, b];
+    int labeled_empty = [worker sumFrom:1 values:];
+    int labeled_many = [worker sumFrom:1 values:a, b];
+    printf("method tail: empty=%d one=%d many=%d\n", empty, one, many);
+    printf("comma tail: empty=%d one=%d many=%d\n", no_values, one_value, two_values);
+    printf("explicit selector tail: empty=%d many=%d\n", labeled_empty, labeled_many);
+    return empty != 0 || one != 7 || many != 13 || no_values != 0
+        || one_value != 3 || two_values != 6 || labeled_empty != 1 || labeled_many != 6;
+}

@@ -286,6 +286,7 @@ impl Elaborator {
         at.is_fn_ptr = ct.is_fn_ptr;
         at.is_function_type = ct.is_function_type;
         at.is_unsigned = ct.is_unsigned;
+        at.is_signed_char = ct.is_signed_char;
         at.is_complex = ct.is_complex;
         at.is_long_double = ct.is_long_double;
         at.is_tuzo_bool = ct.is_tuzo_bool;
@@ -505,7 +506,9 @@ impl Elaborator {
                     inner: Box::new(self.convert_expr(inner).unwrap_or_else(make_int_expr)),
                     cancel_exit: self.checkpoint_return_type.as_ref().map(|ret| {
                         Box::new(Self::task_cancellation_exit(
-                            ret, (line, col, ce.end_line, ce.end_col)))
+                            ret,
+                            (line, col, ce.end_line, ce.end_col),
+                        ))
                     }),
                 },
                 end_line: ce.end_line,
@@ -875,9 +878,11 @@ impl Elaborator {
                         let tag = if receiver.kind == CstExprKind::Self_ {
                             self.value_type_self.clone()
                         } else if is_class_method {
-                            receiver_class_name.as_ref().or(Some(name)).filter(|tag| {
-                                self.same_name_value_interfaces.contains_key(*tag)
-                            }).cloned()
+                            receiver_class_name
+                                .as_ref()
+                                .or(Some(name))
+                                .filter(|tag| self.same_name_value_interfaces.contains_key(*tag))
+                                .cloned()
                         } else {
                             None
                         };
@@ -897,19 +902,28 @@ impl Elaborator {
                                     func: None,
                                     name: symbol,
                                     callee: None,
-                                    args: args.iter().filter_map(|a| self.convert_expr(a)).collect(),
+                                    args: args
+                                        .iter()
+                                        .filter_map(|a| self.convert_expr(a))
+                                        .collect(),
                                 },
                                 end_line: ce.end_line,
                                 end_col: ce.end_col,
                             });
                         }
-                    } else if receiver_class_name.as_ref().or(Some(name)).is_some_and(|tag| {
-                        self.same_name_value_interfaces.contains_key(tag)
-                    }) {
+                    } else if receiver_class_name
+                        .as_ref()
+                        .or(Some(name))
+                        .is_some_and(|tag| self.same_name_value_interfaces.contains_key(tag))
+                    {
                         is_class_method = false;
                     }
                 }
-                let receiver_class_name = if is_class_method { receiver_class_name } else { None };
+                let receiver_class_name = if is_class_method {
+                    receiver_class_name
+                } else {
+                    None
+                };
                 // Handle super receiver (like C's convert_expr lines 217-222)
                 if receiver.kind == CstExprKind::Super {
                     is_super = true;
@@ -1236,7 +1250,9 @@ impl Elaborator {
                             .map(Box::new),
                         body: body
                             .as_ref()
-                            .and_then(|b| self.convert_callable_body(b, *is_async, return_type.as_deref()))
+                            .and_then(|b| {
+                                self.convert_callable_body(b, *is_async, return_type.as_deref())
+                            })
                             .map(Box::new),
                         is_async: *is_async,
                     },
@@ -1701,9 +1717,11 @@ impl Elaborator {
         let saved = self.checkpoint_return_type.take();
         let saved_cleanup = std::mem::take(&mut self.in_defer_cleanup);
         if self.task_cancellation_checkpoints && is_async {
-            self.checkpoint_return_type = Some(return_type
-                .and_then(|ty| self.convert_type(ty))
-                .unwrap_or_else(|| AstType::new(TypePrim::Void)));
+            self.checkpoint_return_type = Some(
+                return_type
+                    .and_then(|ty| self.convert_type(ty))
+                    .unwrap_or_else(|| AstType::new(TypePrim::Void)),
+            );
         }
         let body = self.convert_stmt(body);
         self.checkpoint_return_type = saved;
@@ -1716,21 +1734,30 @@ impl Elaborator {
         while let CstExprData::Paren(inner) = &expr.data {
             expr = inner;
         }
-        let CstExprData::Message { receiver, selector, args } = &expr.data else {
+        let CstExprData::Message {
+            receiver,
+            selector,
+            args,
+        } = &expr.data
+        else {
             return None;
         };
         let CstExprData::Ident(name) = &receiver.data else {
             return None;
         };
-        if name != "NPTask" || selector != "checkCancellation" || !args.is_empty()
+        if name != "NPTask"
+            || selector != "checkCancellation"
+            || !args.is_empty()
             || self.lookup_local_type(name).is_some()
         {
             return None;
         }
         let qualified = self.ns_fqn(name);
-        if qualified != *name && self.symtab.as_ref().is_some_and(|symbols| {
-            symbols.find_class(&qualified).is_some() || symbols.lookup(&qualified).is_some()
-        }) {
+        if qualified != *name
+            && self.symtab.as_ref().is_some_and(|symbols| {
+                symbols.find_class(&qualified).is_some() || symbols.lookup(&qualified).is_some()
+            })
+        {
             return None;
         }
         Some(ret)
@@ -1739,32 +1766,63 @@ impl Elaborator {
     fn convert_task_checkpoint(cs: &CstStmt, ret: &AstType, checkpoint: &str) -> AstStmt {
         let (line, col, end_line, end_col) = (cs.line, cs.column, cs.end_line, cs.end_column);
         let cond = AstExpr {
-            kind: AstExprKind::FuncCall, expr_type: None, line, col, end_line, end_col,
+            kind: AstExprKind::FuncCall,
+            expr_type: None,
+            line,
+            col,
+            end_line,
+            end_col,
             data: AstExprData::FuncCall {
-                value_type_receiver: None, func: None,
-                name: checkpoint.into(), callee: None, args: Vec::new(),
+                value_type_receiver: None,
+                func: None,
+                name: checkpoint.into(),
+                callee: None,
+                args: Vec::new(),
             },
         };
         let exit = Self::task_cancellation_exit(ret, (line, col, end_line, end_col));
         AstStmt {
-            kind: AstStmtKind::If, line, col, end_line, end_col,
-            data: AstStmtData::If { cond: Box::new(cond), then: Box::new(exit), else_: None },
+            kind: AstStmtKind::If,
+            line,
+            col,
+            end_line,
+            end_col,
+            data: AstStmtData::If {
+                cond: Box::new(cond),
+                then: Box::new(exit),
+                else_: None,
+            },
         }
     }
 
-    fn task_cancellation_exit(ret: &AstType, (line, col, end_line, end_col): (usize, usize, usize, usize)) -> AstStmt {
+    fn task_cancellation_exit(
+        ret: &AstType,
+        (line, col, end_line, end_col): (usize, usize, usize, usize),
+    ) -> AstStmt {
         let value = if ret.prim == TypePrim::Void && !ret.is_pointer {
             None
-        } else if !ret.is_pointer && !ret.is_block && !ret.is_fn_ptr && !ret.is_array
+        } else if !ret.is_pointer
+            && !ret.is_block
+            && !ret.is_fn_ptr
+            && !ret.is_array
             && (ret.prim == TypePrim::Sel || (ret.prim == TypePrim::Named && ret.name.is_some()))
         {
             Some(Box::new(AstExpr {
-                kind: AstExprKind::Cast, expr_type: None, line: 0, col: 0, end_line: 0, end_col: 0,
+                kind: AstExprKind::Cast,
+                expr_type: None,
+                line: 0,
+                col: 0,
+                end_line: 0,
+                end_col: 0,
                 data: AstExprData::Cast {
                     target_type: ret.clone(),
                     expr: Box::new(AstExpr {
-                        kind: AstExprKind::InitList, expr_type: None,
-                        line: 0, col: 0, end_line: 0, end_col: 0,
+                        kind: AstExprKind::InitList,
+                        expr_type: None,
+                        line: 0,
+                        col: 0,
+                        end_line: 0,
+                        end_col: 0,
                         data: AstExprData::InitList(vec![make_int_expr()]),
                     }),
                 },
@@ -1773,7 +1831,11 @@ impl Elaborator {
             Some(Box::new(make_int_expr()))
         };
         AstStmt {
-            kind: AstStmtKind::Return, line, col, end_line, end_col,
+            kind: AstStmtKind::Return,
+            line,
+            col,
+            end_line,
+            end_col,
             data: AstStmtData::Return(value),
         }
     }
@@ -1782,11 +1844,17 @@ impl Elaborator {
         let line = cs.line;
         let col = cs.column;
         let as_ = match &cs.data {
-            CstStmtData::Expr(ce) if self.in_defer_cleanup && self.task_checkpoint(ce).is_some() => {
+            CstStmtData::Expr(ce)
+                if self.in_defer_cleanup && self.task_checkpoint(ce).is_some() =>
+            {
                 make_compound_stmt()
             }
             CstStmtData::Expr(ce) if self.task_checkpoint(ce).is_some() => {
-                Self::convert_task_checkpoint(cs, self.task_checkpoint(ce).unwrap(), "__tuzo_task_accept_cancel")
+                Self::convert_task_checkpoint(
+                    cs,
+                    self.task_checkpoint(ce).unwrap(),
+                    "__tuzo_task_accept_cancel",
+                )
             }
             CstStmtData::Expr(ce) => AstStmt {
                 kind: AstStmtKind::Expr,
@@ -1825,9 +1893,13 @@ impl Elaborator {
                     end_col: cs.end_column,
                 };
                 if let Some(ret) = self.checkpoint_return_type.as_ref().filter(|_| {
-                    !self.in_defer_cleanup && stmts.iter().any(|s| matches!(s.data, CstStmtData::Defer(_)))
+                    !self.in_defer_cleanup
+                        && stmts
+                            .iter()
+                            .any(|s| matches!(s.data, CstStmtData::Defer(_)))
                 }) {
-                    let exit = Self::convert_task_checkpoint(cs, ret, "__tuzo_task_accept_cleanup_cancel");
+                    let exit =
+                        Self::convert_task_checkpoint(cs, ret, "__tuzo_task_accept_cleanup_cancel");
                     AstStmt {
                         kind: AstStmtKind::Compound,
                         line,
@@ -2137,8 +2209,14 @@ impl Elaborator {
                     line,
                     col,
                     data: AstStmtData::Try {
-                        try_block: Box::new(self.convert_stmt(try_block).unwrap_or_else(make_compound_stmt)),
-                        catches: catches.iter().filter_map(|c| self.convert_stmt(c)).collect(),
+                        try_block: Box::new(
+                            self.convert_stmt(try_block)
+                                .unwrap_or_else(make_compound_stmt),
+                        ),
+                        catches: catches
+                            .iter()
+                            .filter_map(|c| self.convert_stmt(c))
+                            .collect(),
                         finally_block: finally_block.as_ref().map(|f| {
                             Box::new(self.convert_stmt(f).unwrap_or_else(make_compound_stmt))
                         }),
@@ -2146,13 +2224,17 @@ impl Elaborator {
                     end_line: cs.end_line,
                     end_col: cs.end_column,
                 };
-                if let Some(ret) = self.checkpoint_return_type.as_ref().filter(|_| {
-                    finally_block.is_some() && !self.in_defer_cleanup
-                }) {
-                    let exit = Self::convert_task_checkpoint(cs, ret, "__tuzo_task_accept_cleanup_cancel");
+                if let Some(ret) = self
+                    .checkpoint_return_type
+                    .as_ref()
+                    .filter(|_| finally_block.is_some() && !self.in_defer_cleanup)
+                {
+                    let exit =
+                        Self::convert_task_checkpoint(cs, ret, "__tuzo_task_accept_cleanup_cancel");
                     AstStmt {
                         kind: AstStmtKind::Compound,
-                        line, col,
+                        line,
+                        col,
                         end_line: cs.end_line,
                         end_col: cs.end_column,
                         data: AstStmtData::Compound(vec![stmt, exit]),
@@ -2160,7 +2242,7 @@ impl Elaborator {
                 } else {
                     stmt
                 }
-            },
+            }
             CstStmtData::Catch { param, body } => {
                 let mut resolved_param = param.clone();
                 if let Some(ref mut pt) = resolved_param.par_type {
@@ -2425,6 +2507,7 @@ impl Elaborator {
                 return_type,
                 params,
                 has_variadic,
+                typed_variadic,
                 body,
                 throws,
                 async_marker,
@@ -2442,6 +2525,17 @@ impl Elaborator {
                     .map(|s| s.name.clone());
                 let mut params = params.clone();
                 self.resolve_value_param_types(&mut params);
+                let mut resolved_typed_variadic = typed_variadic.clone();
+                if let Some(tail) = resolved_typed_variadic.as_mut() {
+                    self.resolve_value_type(&mut tail.par_type);
+                }
+                let ast_typed_variadic = resolved_typed_variadic.as_ref().and_then(|tail| {
+                    self.convert_type(&tail.par_type).map(|par_type| AstTypedVariadicParam {
+                        par_type: Box::new(par_type),
+                        name: tail.name.clone(),
+                        span: tail.span.clone(),
+                    })
+                });
                 let mut param_array_bounds = Vec::new();
                 let converted_body = body.as_ref().map(|b| {
                     self.push_local_scope();
@@ -2474,6 +2568,9 @@ impl Elaborator {
                         }
                         p = param.next.as_deref();
                     }
+                    if let Some(tail) = resolved_typed_variadic.as_ref() {
+                        self.register_local_type(&tail.name, &tail.par_type);
+                    }
                     let ast = self.convert_callable_body(b, *async_marker, return_type.as_deref());
                     self.pop_local_scope();
                     ast
@@ -2493,6 +2590,7 @@ impl Elaborator {
                         body: converted_body.and_then(|b| b.map(Box::new)),
                         param_array_bounds,
                         has_variadic: *has_variadic,
+                        typed_variadic: ast_typed_variadic,
                         is_static: *is_static,
                         is_inline: *is_inline,
                         is_extern: *is_extern,
@@ -2661,6 +2759,7 @@ impl Elaborator {
                 return_type,
                 params,
                 has_variadic,
+                typed_variadic,
                 body,
                 throws,
                 async_marker,
@@ -2685,6 +2784,17 @@ impl Elaborator {
                         Self::resolve_cst_type_name(pt, &self.ns_prefix, &self.symtab);
                     }
                 }
+                let mut resolved_typed_variadic = typed_variadic.clone();
+                if let Some(ref mut tail) = resolved_typed_variadic {
+                    self.resolve_value_type(&mut tail.par_type);
+                    if !self.ns_prefix.is_empty() {
+                        Self::resolve_cst_type_name(
+                            &mut tail.par_type,
+                            &self.ns_prefix,
+                            &self.symtab,
+                        );
+                    }
+                }
                 let converted_body = body.as_ref().map(|b| {
                     self.push_local_scope();
                     let mut p = resolved_params.as_ref().map(|b| &**b);
@@ -2698,7 +2808,9 @@ impl Elaborator {
                     }
                     let saved_self = self.value_type_self.take();
                     if *is_class_method {
-                        self.value_type_self = self.current_class_sym.as_ref()
+                        self.value_type_self = self
+                            .current_class_sym
+                            .as_ref()
                             .filter(|tag| self.same_name_value_interfaces.contains_key(*tag))
                             .cloned();
                     }
@@ -2721,6 +2833,15 @@ impl Elaborator {
                             .map(Box::new),
                         params: resolved_params,
                         has_variadic: *has_variadic,
+                        typed_variadic: resolved_typed_variadic.as_ref().and_then(|tail| {
+                            self.convert_type(&tail.par_type).map(|par_type| {
+                                ast::AstTypedVariadicParam {
+                                    par_type: Box::new(par_type),
+                                    name: tail.name.clone(),
+                                    span: tail.span.clone(),
+                                }
+                            })
+                        }),
                         body: converted_body.and_then(|b| b.map(Box::new)),
                         throws: resolved_throws
                             .as_ref()
@@ -2926,8 +3047,12 @@ impl Elaborator {
                 let mut resolved_initializers = Vec::with_capacity(members.len());
                 for (index, (member, value)) in members.iter().zip(values).enumerate() {
                     resolved_values.extend(self.convert_expr(value));
-                    resolved_initializers.push(initializers.get(index).and_then(Option::as_ref)
-                        .and_then(|expr| self.convert_expr(expr)));
+                    resolved_initializers.push(
+                        initializers
+                            .get(index)
+                            .and_then(Option::as_ref)
+                            .and_then(|expr| self.convert_expr(expr)),
+                    );
                     let resolved = if in_namespace {
                         let qualified = self.decl_name(member);
                         self.enum_names.insert(qualified.clone(), qualified.clone());
@@ -3273,7 +3398,10 @@ impl Elaborator {
                     .find(|name| self.same_name_value_interfaces.contains_key(*name))
                 {
                     self.has_error = true;
-                    self.err_msg = format!("{}:{}: object forward declaration '{name}' conflicts with its value interface", decl.line, decl.col);
+                    self.err_msg = format!(
+                        "{}:{}: object forward declaration '{name}' conflicts with its value interface",
+                        decl.line, decl.col
+                    );
                 }
             }
             let mut functions = Vec::new();
@@ -3349,10 +3477,16 @@ impl Elaborator {
                             && (*async_marker
                                 || *has_variadic
                                 || throws.is_some()
-                                || method.attributes.iter().any(|a| a != "__tuzo_receiver_const")))
+                                || method
+                                    .attributes
+                                    .iter()
+                                    .any(|a| a != "__tuzo_receiver_const")))
                     {
                         self.has_error = true;
-                        self.err_msg = format!("{}:{}: unsupported modifier on value method '{selector}'", method.line, method.col);
+                        self.err_msg = format!(
+                            "{}:{}: unsupported modifier on value method '{selector}'",
+                            method.line, method.col
+                        );
                         return false;
                     }
                     let mut lowered_params = params.take();
@@ -3366,13 +3500,18 @@ impl Elaborator {
                         pointer.is_pointer = true;
                         pointer.subtype = Some(Box::new(ty));
                         lowered_params = Some(Box::new(CstParam {
-                            par_type: Some(Box::new(pointer)), name: Some("self".into()),
-                            external_name: None, is_register: false, attributes: Vec::new(),
-                            std_attributes: Vec::new(), next: lowered_params.take(),
+                            par_type: Some(Box::new(pointer)),
+                            name: Some("self".into()),
+                            external_name: None,
+                            is_register: false,
+                            attributes: Vec::new(),
+                            std_attributes: Vec::new(),
+                            next: lowered_params.take(),
                         }));
                     }
                     let symbol = Self::value_method_symbol(tag, selector, *is_class_method);
-                    let link_name = ::ast::value_method_link_name_for_kind(tag, selector, *is_class_method);
+                    let link_name =
+                        ::ast::value_method_link_name_for_kind(tag, selector, *is_class_method);
                     let mut attributes = if *is_class_method {
                         method.attributes.clone()
                     } else {
@@ -3394,6 +3533,7 @@ impl Elaborator {
                             param_array_bounds: Vec::new(),
                             body: body.take(),
                             has_variadic: *has_variadic,
+                            typed_variadic: None,
                             is_static: false,
                             is_inline: false,
                             is_extern: false,
@@ -3450,11 +3590,7 @@ impl Elaborator {
             namespaces,
             usings,
         });
-        if self.has_error {
-            -1
-        } else {
-            0
-        }
+        if self.has_error { -1 } else { 0 }
     }
 
     fn elaborate_class(st: &mut SymbolTable, cls_name: &str, verbose: bool) {

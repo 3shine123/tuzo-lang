@@ -193,7 +193,7 @@ fn constexpr_long_width_matches_clang_target() {
                 .stderr(Stdio::piped())
                 .spawn()
                 .unwrap();
-            oracle.stdin.take().unwrap().write_all(source.as_bytes()).unwrap();
+            writeln!(oracle.stdin.take().unwrap(), "{source}").unwrap();
             let oracle = oracle.wait_with_output().unwrap();
             let clang_stderr = String::from_utf8_lossy(&oracle.stderr);
             assert_eq!(oracle.status.success(), accepted, "{target}: {source}: {clang_stderr}");

@@ -76,8 +76,12 @@ fn c4c_round_trip_and_rejections() {
     assert!(printed.starts_with("tuir 0.9\n"));
     let parsed = parse_text(&printed).unwrap();
     assert_eq!(print_text(&parsed.module, Some(TARGET)).unwrap(), printed);
-    let linux_ir = emit_llvm_ir(&module, Some("aarch64-unknown-linux-gnu")).unwrap();
-    assert!(linux_ir.contains("%tuzo.va_list = type { ptr, ptr, ptr, i32, i32 }"), "{linux_ir}");
+    let linux = emit_llvm_ir(&module, Some("aarch64-unknown-linux-gnu")).unwrap();
+    assert!(
+        linux.contains("%tuzo.va_list = type { ptr, ptr, ptr, i32, i32 }"),
+        "{linux}"
+    );
+    assert!(!linux.contains("va_arg ptr"), "{linux}");
     for target in [None, Some("x86_64-apple-darwin")] {
         assert!(emit_llvm_ir(&module, target).unwrap_err().contains("C4c"));
     }
@@ -128,18 +132,51 @@ fn c4c_round_trip_and_rejections() {
         .any(|e| e.message.contains("no dominating definition")));
 }
 
-#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux")))]
 #[test]
 fn c4c_scalar_va_list_matches_handwritten_clang() {
     use std::{fs, process::Command};
 
-    let module = parse_text(IR).unwrap().module;
-    let ir = emit_llvm_ir(&module, Some(TARGET)).unwrap();
+    let source = if cfg!(target_os = "linux") {
+        IR.replace(
+            "function @f0",
+            "declare @f1 \"clang_take_one\" (%t1) -> %t0 external \"c\" \"clang_take_one\" \"c\"\nfunction @f0",
+        )
+        .replace(
+            "    return %v12",
+            r#"    va.start %v2
+    %v13 = load %v2
+    %v14 = call @f1(%v13)
+    %v15 = va.arg %v2, %t0
+    va.end %v2
+    %v16 = xor %v14, %v3 : %t0
+    %v17 = xor %v15, %v3 : %t0
+    %v18 = or %v16, %v17 : %t0
+    %v19 = xor %v12, %v18 : %t0
+    return %v19"#,
+        )
+    } else {
+        IR.to_owned()
+    };
+    let module = parse_text(&source).unwrap().module;
+    let target = if cfg!(target_os = "linux") {
+        "aarch64-unknown-linux-gnu"
+    } else {
+        TARGET
+    };
+    let ir = emit_llvm_ir(&module, Some(target)).unwrap();
+    if cfg!(target_os = "linux") {
+        assert!(ir.contains("getelementptr %tuzo.va_list"), "{ir}");
+    }
     for instruction in [
         "@llvm.va_start",
         "@llvm.va_copy",
         "@llvm.va_end",
-        "va_arg ptr",
+        if cfg!(target_os = "linux") {
+            "phi ptr"
+        } else {
+            "va_arg ptr"
+        },
     ] {
         assert!(ir.contains(instruction), "missing {instruction}");
     }
@@ -153,7 +190,85 @@ fn c4c_scalar_va_list_matches_handwritten_clang() {
     for opt in ["-O0", "-O2"] {
         let exe = dir.join(format!("probe{opt}"));
         let compile = Command::new(&clang)
-            .args(["-target", TARGET, "-Wno-override-module", opt])
+            .args(["-target", target, "-Wno-override-module", opt])
+            .arg(&llvm)
+            .arg(&c)
+            .arg("-o")
+            .arg(&exe)
+            .output()
+            .unwrap();
+        assert!(
+            compile.status.success(),
+            "{opt}: {}",
+            String::from_utf8_lossy(&compile.stderr)
+        );
+        let run = Command::new(exe).output().unwrap();
+        assert!(run.status.success(), "{opt}: {run:?}");
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(all(target_arch = "aarch64", target_os = "linux"))]
+#[test]
+fn c4c_linux_calls_clang_variadic() {
+    use std::{fmt::Write, fs, process::Command};
+
+    let mut source = String::from(
+        r#"tuir 0.9
+module "c4c-linux-caller"
+types {
+  type %t0 = c_int
+  type %t1 = c_double
+}
+declare @f0 "clang_probe" (%t0, ...) -> %t0 external "c" "clang_probe" "c"
+function @f1 "main" () -> %t0 {
+  block ^b0 {
+    %v0 = int.const %t0, 9
+"#,
+    );
+    let mut args = vec!["%v0".to_owned()];
+    for i in 1..=9 {
+        let gp = 2 * i - 1;
+        let fp = 2 * i;
+        writeln!(source, "    %v{gp} = int.const %t0, {i}").unwrap();
+        writeln!(source, "    %v{fp} = int.to_fp %v{gp} to %t1").unwrap();
+        args.extend([format!("%v{gp}"), format!("%v{fp}")]);
+    }
+    writeln!(source, "    %v19 = call @f0({})", args.join(", ")).unwrap();
+    source.push_str("    return %v19\n  }\n}\n");
+    let module = parse_text(&source).unwrap().module;
+    let target = "aarch64-unknown-linux-gnu";
+    let ir = emit_llvm_ir(&module, Some(target)).unwrap();
+
+    let clang = std::env::var("TUZO_TEST_CLANG").unwrap_or_else(|_| "clang".into());
+    let dir = std::env::temp_dir().join(format!("tuir-c4c-linux-caller-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let llvm = dir.join("caller.ll");
+    let c = dir.join("callee.c");
+    fs::write(&llvm, ir).unwrap();
+    fs::write(
+        &c,
+        r#"#include <stdarg.h>
+
+int clang_probe(int count, ...) {
+    va_list ap;
+    va_start(ap, count);
+    int bad = count != 9;
+    for (int i = 1; i <= 9; ++i) {
+        int gp = va_arg(ap, int);
+        double fp = va_arg(ap, double);
+        bad |= gp != i || fp != (double)i;
+    }
+    va_end(ap);
+    return bad;
+}
+"#,
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        let exe = dir.join(format!("probe{opt}"));
+        let compile = Command::new(&clang)
+            .args(["-target", target, "-std=c99", opt])
             .arg(&llvm)
             .arg(&c)
             .arg("-o")
@@ -448,11 +563,16 @@ int main(void) {
 }
 "#;
 
-#[cfg(all(target_arch = "aarch64", target_os = "macos"))]
+#[cfg(all(target_arch = "aarch64", any(target_os = "macos", target_os = "linux")))]
 const HARNESS: &str = r#"
 #include <stdarg.h>
-#include <stdio.h>
+
 extern int probe(int tag, ...);
+#if defined(__linux__)
+int clang_take_one(va_list ap) {
+    return va_arg(ap, int);
+}
+#endif
 static int reference(int tag, ...) {
     va_list ap, copy;
     va_start(ap, tag);
@@ -470,7 +590,6 @@ int main(void) {
     int expected = reference(1, -5, 2.75, &value);
     int actual = probe(1, -5, 2.75, &value);
     if (actual == expected && expected == 14) return 0;
-    fprintf(stderr, "actual %d, expected %d\n", actual, expected);
     return 1;
 }
 "#;

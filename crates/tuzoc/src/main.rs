@@ -164,6 +164,7 @@ fn scan_generic_instantiations(source: &str) -> Vec<String> {
 struct TuPass<'a> {
     exe: &'a str,
     include_dirs: &'a [String],
+    defines: &'a [preprocessor::CommandLineDefine],
     no_arc: bool,
     no_checker: bool,
     werror: bool,
@@ -203,6 +204,9 @@ impl TuPass<'_> {
         for d in self.include_dirs {
             cmd.push("-I".into());
             cmd.push(d.clone());
+        }
+        for define in self.defines {
+            cmd.push(define.flag());
         }
         if self.no_arc {
             cmd.push("-fno-tuzo-arc".into());
@@ -508,6 +512,8 @@ fn clap_command() -> ClapCommand {
             .help("output path (binary or .c)"))
         .arg(Arg::new("include").short('I').value_name("DIR")
             .help("add include dir").action(clap::ArgAction::Append))
+        .arg(Arg::new("define").short('D').value_name("NAME[=VALUE]")
+            .help("define an object-like macro before preprocessing").action(clap::ArgAction::Append))
         .arg(Arg::new("lib").short('L').value_name("DIR")
             .help("add lib dir").action(clap::ArgAction::Append))
         .arg(Arg::new("emit-assembly").short('S').help("Emit assembly and stop"))
@@ -1764,6 +1770,7 @@ fn compile_to_binary(
     c_code: &str,
     bin_path: &str,
     include_dirs: &[String],
+    defines: &[preprocessor::CommandLineDefine],
     lib_dirs: &[String],
     libs: &[String],
     asm_files: &[String],
@@ -1853,6 +1860,9 @@ fn compile_to_binary(
     // same dialect or reject its own input.
     if c23 {
         clang_args.push("-std=c23".to_string());
+    }
+    if !no_libc && std::env::consts::OS == "linux" {
+        clang_args.push("-D_DEFAULT_SOURCE".to_string());
     }
     if has_file_inputs {
         clang_args.push("-x".to_string());
@@ -1963,6 +1973,7 @@ fn compile_to_binary(
         clang_args.push("-I".to_string());
         clang_args.push(d.clone());
     }
+    clang_args.extend(defines.iter().map(preprocessor::CommandLineDefine::flag));
     if assembly_only {
         // Clang Driver.cpp: Driver::getFinalPhase stops -S before assembly/linking.
         clang_args.push("-S".to_string());
@@ -2391,6 +2402,7 @@ fn main() {
     let mut input = None;
     let mut output = None;
     let mut include_dirs = Vec::new();
+    let command_line_defines = &tuir_options.defines;
     let mut lib_dirs = Vec::new();
     let mut libs = Vec::new(); // -l <name> → clang -l<name>
     let mut asm_files = Vec::new();
@@ -3067,6 +3079,7 @@ fn main() {
         let pass = TuPass {
             exe: &exe,
             include_dirs: &include_dirs,
+            defines: command_line_defines,
             no_arc,
             no_checker,
             werror,
@@ -3144,6 +3157,7 @@ fn main() {
         .push(foundation_include.to_string_lossy().to_string());
     pipeline.search_dirs.push(".".to_string());
     pipeline.search_dirs.extend(include_dirs.clone());
+    pipeline.command_line_defines = command_line_defines.clone();
     pipeline.no_arc = no_arc;
     pipeline.llvm_strong_ivar_arc = tuir_options.uses_llvm();
     pipeline.llvm_constexpr_enums = tuir_options.enabled && tuir_options.uses_llvm();
@@ -3586,7 +3600,11 @@ fn main() {
                 let explicit_foundation = link_libs.iter().any(|lib| lib == "tuzofoundation");
                 if let Some(archive) = foundation_archive
                     .as_deref()
-                    .filter(|_| explicit_foundation || !foundation_impl_inlined)
+                    .filter(|_| {
+                        explicit_foundation
+                            || (!foundation_impl_inlined
+                                && (foundation_surface_imported || !cfg!(target_os = "linux")))
+                    })
                 {
                     if verbose {
                         eprintln!(
@@ -3817,6 +3835,7 @@ fn main() {
                 let pass = TuPass {
                     exe: &exe,
                     include_dirs: &include_dirs,
+                    defines: command_line_defines,
                     no_arc,
                     no_checker,
                     werror,
@@ -3928,6 +3947,7 @@ fn main() {
                 &c_code,
                 &bin_path,
                 &include_dirs,
+                command_line_defines,
                 &lib_dirs,
                 &libs,
                 &asm_files,
@@ -4001,6 +4021,7 @@ fn main() {
                 &c_code,
                 &bin_path,
                 &include_dirs,
+                command_line_defines,
                 &lib_dirs,
                 &libs,
                 &asm_files,

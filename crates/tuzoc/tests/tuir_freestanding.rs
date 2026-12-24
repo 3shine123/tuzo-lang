@@ -62,7 +62,8 @@ fn object_and_assembly_output_have_no_implicit_libc_calls() {
         String::from_utf8_lossy(&assembly.stderr)
     );
     let text = fs::read_to_string(dir.join("probe.s")).unwrap();
-    assert!(text.contains("_main"), "{text}");
+    let main_label = if cfg!(target_vendor = "apple") { "_main:" } else { "main:" };
+    assert!(text.lines().any(|line| line.trim_start().starts_with(main_label)), "{text}");
 }
 
 #[test]

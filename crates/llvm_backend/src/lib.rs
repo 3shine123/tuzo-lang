@@ -130,8 +130,13 @@ pub fn emit_llvm_ir_with_debug(
                 )
             })
         });
-    if uses_atomics && !target_triple.is_some_and(is_apple_arm64) {
-        return Err("atomic types and operations require arm64-apple-darwin (TUIR C5c)".into());
+    if uses_atomics
+        && !target_triple.is_some_and(|triple| is_apple_arm64(triple) || is_aarch64_linux(triple))
+    {
+        return Err(
+            "atomic types and operations require arm64-apple-darwin or AArch64 Linux (TUIR C5c)"
+                .into(),
+        );
     }
     let uses_cfstring = module.globals.iter().any(|g| g.cfstring_type().is_some());
     if uses_cfstring && !target_triple.is_some_and(is_apple_arm64) {
@@ -160,6 +165,11 @@ pub fn emit_llvm_ir_with_debug(
             return Err("C1 modules need an explicit target; the host default is never used".into())
         }
         (false, _) => None,
+    };
+    let integer_signedness = |ty: &Type| match ty {
+        // Clang Driver/ToolChains/Clang.cpp isSignedCharDefault: Linux AArch64 plain char is unsigned.
+        Type::CChar => Some(!target.as_ref().is_some_and(|target| target.linux_aarch64)),
+        other => other.signed_integer(),
     };
     let llvm_ty = |id: usize| ty(module, id, target.as_ref());
     let llvm_storage = |id: usize| storage_ty(module, id, target.as_ref());
@@ -736,11 +746,11 @@ pub fn emit_llvm_ir_with_debug(
                             .ok_or_else(|| format!("invalid int.const `{value}`"))?;
                         let width = integer_width(module, *const_ty)
                             .ok_or("int.const requires an integer type")?;
-                        let signed = match module.types.get(*const_ty) {
-                            Some(Type::CChar) => true,
-                            Some(ty) => ty.signed_integer().unwrap_or(false),
-                            None => false,
-                        };
+                        let signed = module
+                            .types
+                            .get(*const_ty)
+                            .and_then(integer_signedness)
+                            .unwrap_or(false);
                         let (low, high) = if width == 128 {
                             (i128::MIN, i128::MAX)
                         } else if signed {
@@ -2457,8 +2467,7 @@ fn debug_string(value: &str) -> String {
     quoted
 }
 
-/// C1 target data model. Aggregate and scalar variadic lowering cover the verified
-/// Darwin arm64 and Linux AArch64 slices.
+/// C1 data model for the supported targets, including the verified Darwin arm64 and Linux AArch64 ABI subsets.
 struct Target {
     arm64: bool,
     linux_aarch64: bool,
@@ -3848,14 +3857,6 @@ fn lower_bitfield_store(
             "  store i8 %{name}.n{byte}, ptr %{name}.p{byte}, align 1"
         )
         .unwrap();
-    }
-}
-
-/// Signedness used by target lowering. Plain `char` is signed on Darwin.
-fn integer_signedness(ty: &Type) -> Option<bool> {
-    match ty {
-        Type::CChar => Some(true),
-        other => other.signed_integer(),
     }
 }
 

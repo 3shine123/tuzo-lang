@@ -15,12 +15,17 @@
 !/tests/golden/13_foundation/39_npstdio/npstdio_input.out
 !/tests/golden/15_exceptions/try_catch.out
 !/tests/golden/12_namespace/qualified_enum_case.out
+!/tests/golden/25_freestanding/freestanding.out
+!/tests/golden/54_c23_attributes/attributes.out
+!/tests/golden/63_tuzo_c23_interop/interop.out
 !/tests/golden/64_modules/*.out
 !/tests/golden/65_llvm_methods/*.out
 !/tests/golden/30_for_in/inferred_bindings.out
 !/tests/golden/67_value_methods/value_factory.out
 !/tests/golden/67_value_methods/value_receiver.out
 !/tests/golden/67_value_methods/fixed_queue.out
+!/tests/golden/68_typed_variadic/method_tail.out
+!/tests/golden/68_typed_variadic/typed_tail.out
 *.tmp
 
 # Per-suite binaries. Only the executables are outputs: the generated `.c`/`.h`

@@ -1010,12 +1010,12 @@ C1 的 target-aware 阶段必须接收显式 target；不得使用 host 默认�
 | 指针 | 64 | 8 | |
 | `c_float` | 32 | 4 | IEEE binary32 |
 | `c_double` | 64 | 8 | IEEE binary64 |
-| `c_longdouble` (Darwin arm64) | 64 | 8 | 表示等同 binary64 |
+| `c_longdouble` (Darwin arm64) | 64 | 8 | binary64 |
 | `c_longdouble` (GNU AArch64) | 128 | 16 | IEEE binary128 / `fp128` |
 | `c_longdouble` (x86_64) | 80 | 16 | 仅布局/`sizeof`；值运算拒绝 |
 
 - LP64 下 `size_t` 的底层类型为 `c_ulong`；`ptrdiff_t` 为 `c_long`。`size.of`/`align.of` 的结果类型必须使用该 target 的 `size_t` 底层 C 类型。
-- `c_longdouble` 的**值类型、常量、load/store、算术、转换及函数签名**在 Darwin arm64 以 binary64、在 GNU AArch64 以 IEEE binary128 开放；x86_64 仍只开放布局。任何未列入目标模型的值语义都给 capability error，不得降级为 `double` 静默编译。
+- `c_longdouble` 的值类型、常量、load/store、算术、转换及函数签名在 Darwin arm64 使用 binary64，在 GNU AArch64 使用 IEEE binary128；x86_64 仅开放布局。任何未列入目标模型的值语义都给 capability error，不得静默降级为 `double`。
 - 其它 data model（LLP64、ILP32、非支持目标）在 C1 中一律拒绝，直到显式布局与 ABI 契约冻结；不得用“同宽即可”推断。
 - 文本中的 `target "..."` 若存在，target-aware 阶段必须与调用方 target 一致；不一致即编译错误。它不参与 typed 类型的身份比较。
 
@@ -1026,14 +1026,14 @@ C1 的 target-aware 阶段必须接收显式 target；不得使用 host 默认�
 
 ```text
 %v = int.const %tN, [-]DECIMAL        // tN 必须是整数类型；DECIMAL 为任意精度十进制
-%v = float.const %tN, DECIMAL_FLOAT   // tN ∈ {c_float,c_double,c_longdouble}；有限十进制
+%v = float.const %tN, FLOAT_LITERAL   // tN ∈ {c_float,c_double,c_longdouble}
 
 DECIMAL_FLOAT = digits "." [digits] [exponent]
               | digits exponent
 exponent      = ("e"|"E") ["+"|"-"] digits
 ```
 
-  `int.const` 的值必须落在 `%tN` 的 target 可表示范围内；无符号类型不接受负号（C 的 `-1u` 由前端折叠为对应的无符号值后发射）。`float.const` 只接受有限十进制，按 target 浮点格式正确舍入；若舍入结果为无穷，报 capability error；C1 不接受 NaN/Inf 常量、十六进制浮点字面量与浮点后缀。`float.const` 的十进制 payload 在 target 解析前必须原样保留（不得先降成 host `f64` 再打印），以保证 target-neutral 往返与目标格式的正确舍入；`int.const` 同理保留任意精度值。
+  `int.const` 的值必须落在 `%tN` 的 target 可表示范围内；无符号类型不接受负号（C 的 `-1u` 由前端折叠为对应的无符号值后发射）。`float.const` 对 `c_float`、`c_double` 接受有限十进制，对 `c_longdouble` 也接受带 `p`/`P` 指数的十六进制拼写；两种拼写均不带 C 浮点后缀或数字分隔符。解析时按 target 浮点格式舍入；若舍入结果为无穷，LLVM 后端报 capability error。payload 在 target 解析前必须原样保留（不得先降成 host `f64` 再打印），以保证 target-neutral 往返与目标格式的正确舍入；`int.const` 同理保留任意精度值。
 - 裸整数/浮点操作数（`Operand` 文本）只允许在上下文能唯一确定其类型时使用：C1 指令的 `: %tN` 注解、callee 签名、返回类型或 store 的 pointee 类型。上下文不能唯一确定时，builder 必须物化 `int.const`/`float.const` 并使用 value；parser/verifier 不得猜测。
 - `true`/`false` 继续作为 `bool` 常量。C1 instruction 不对操作数做隐式转换；builder 负责提升与转换。
 
@@ -1085,7 +1085,7 @@ C1 新增/扩展以下指令（`%tN` 为操作数及结果的公共类型；`cmp
 | `bool` → 浮点 | `uitofp i1`，结果为 0.0/1.0。 |
 | 浮点 → 整数 | 向零截断（`fptosi`/`fptoui` 按目标 signedness）；NaN 或超出目标范围属于 C UB，不额外插入运行期检查。 |
 | 浮点 → `bool` | 与 0.0 比较：等于 0 为 0，否则为 1；NaN 不等于 0，结果为 1。lowering 使用 `fcmp une`。 |
-| 浮点 → 浮点 | `fpext`/`fptrunc` 按显式 target 的 IEEE 表示选择；Darwin arm64 的 `c_longdouble` 与 `c_double` 同为 binary64，互转可为零开销 no-op，GNU AArch64 的 binary128 转换须保留 `fp128` 精度。 |
+| 浮点 → 浮点 | 按显式 target 的 IEEE 表示选择 `fpext`/`fptrunc`；Darwin arm64 的 `c_longdouble` 与 `c_double` 同为 binary64，互转不发射指令；GNU AArch64 的 binary128 转换保留 `fp128` 精度。 |
 
 - 所有转换必须显式出现在 IR；verifier 不插入、也不接受隐式转换。target-neutral 阶段只检查转换类别与类型合法性；宽度相关展开、plain char signedness、常量范围与 `size.of` 值在 target-aware 阶段完成。
 - C 的 implementation-defined 行为在 C1 按各首批 LP64 target 冻结：plain char 在 Darwin 为 signed；有符号右移为算术右移；超出目标 signed 范围的整数转换按二进制补码取模；浮点默认舍入为 round-to-nearest-even；`_Bool` 存储规范化为 0/1。其它 target 在契约冻结前拒绝。
@@ -1111,7 +1111,8 @@ LP64 Darwin 的冻结映射：
 | `c_long`/`c_ulong`/`c_longlong`/`c_ulonglong` | `i64` |
 | `c_float` | `float` |
 | `c_double` | `double` |
-| `c_longdouble` (arm64) | `double` |
+| `c_longdouble` (Darwin arm64) | `double` |
+| `c_longdouble` (GNU/Linux AArch64) | `fp128` |
 
 - 整数 `add`/`sub`/`mul`/`ineg`：有符号类型发射带 `nsw` 的指令（C 有符号溢出为 UB），无符号类型发射普通 wrapping 指令（无符号按模 2^N 回绕）。`sdiv`/`udiv`/`srem`/`urem`、`shl`/`ashr`/`lshr`、`and`/`or`/`xor`/`not` 直接对应 LLVM 指令；有符号 `shl` 可带 `nsw`，UB 输入不要求特定结果。
 - 浮点 `fadd`/`fsub`/`fmul`/`fdiv`/`fneg` 直接对应 LLVM 浮点指令；**不得添加 fast-math、`nnan`/`ninf` 等标志**，C1 默认也不做 FP contraction（差分 oracle 用 `-ffp-contract=off` 对齐）。`fcmp.eq/lt/le/gt/ge` 使用 ordered 谓词；`fcmp.ne` 必须使用 **unordered-or-not-equal**（`une`），以匹配 C 中 NaN != x 为真。
@@ -1165,7 +1166,7 @@ LP64 Darwin 的冻结映射：
 5. 有符号/无符号除法、余数、右移、比较使用不同指令类别；有符号溢出按 UB 降低（`nsw`），无符号按模回绕。
 6. 浮点使用独立 `f*`/`fcmp` 指令，无 fast-math；`fcmp.ne` 按 C 的 NaN 语义使用 unordered-or-not-equal。
 7. 常量携带源类型；`sizeof`/`_Alignof` 是 target-aware 折叠的显式指令；C1 不支持 hex float、NaN/Inf 常量与 `_BitInt`/128-bit。
-8. `c_longdouble` 在 arm64 等同 binary64；x86_64 仅布局，值语义拒绝。
+8. `c_longdouble` 在 Darwin arm64 使用 binary64，在 GNU/Linux AArch64 使用 binary128；x86_64 仍仅支持布局。
 9. C1 文本版本为 `tuir 0.2`，0.1 保持可读；C 源 lowering 从机器类型迁移到 C 类型会更新 golden，属于 C1 契约内变更。
 10. C1 只开放标量；header extern/variadic/聚合/ABI、`_Bool` extern ABI 与 ObjC SDK 均明确留待后续切片。
 
@@ -1321,7 +1322,7 @@ LP64 Darwin 的冻结映射：
   - 函数内的 `extern` 声明解析到同名外部对象（主 TU 或头文件）。
 - **`_Thread_local`**：`GlobalSymbol.thread_local` / `ExternGlobal.thread_local`；文本在 linkage 后写 `thread_local`，LLVM 为 `thread_local global`。对 TLS 对象的 `global.address` 由 LLVM 后端发射 `llvm.threadlocal.address.p0` 内建（并声明该内建），绝不直接对 TLS 全局做 GEP。
 - **初始化器树**：`GlobalItem` 新增 `F32(u32)` / `F64(u64)`（IEEE 位模式）与 `Aggregate(Vec<GlobalItem>)`；顶层 `init` 仍是对象自身的字段/元素列表，标量/指针/函数对象恰好 1 项，单元素 `[Zero]` 表示整体零初始化。`Aggregate` 递归匹配数组元素或 struct 字段，长度必须精确；该结构同时服务对象元数据（§O1）的既有字段列表，旧文本不变。
-- **文本 0.7**：`thread_local`；`f32 1.5` / `f64 1.5`（最短十进制往返，禁止 NaN/Inf）；聚合用嵌套 `{ ... }`。reader 继续接受 0.1–0.6，0.6 及更早文本不得出现这些项。
+- **文本 0.7**：`thread_local`；`f32 1.5` / `f64 1.5`（最短十进制往返，禁止 NaN/Inf）；`f128 3fff0000000000000000000000001448`（binary128 原始位，从最高位到最低位恰好 32 个十六进制数字，用于 binary128 目标的 `c_longdouble`）；聚合用嵌套 `{ ... }`。reader 继续接受 0.1–0.6，0.6 及更早文本不得出现这些项。
 - **静态初始化常量表达式**（全局对象与静态局部）：整数常量表达式（含枚举常量、字符/布尔、括号、cast、整数算术与移位）、浮点字面量与浮点常量算术、地址常量（字符串字面量、函数设计符/`&function`、全局对象名（数组自动退化）、`&global`）、指针目标的 `0`/`nullptr`。数值按目标 C kind 的宽度截断为位模式，verifier 做范围检查；非有限浮点与非常量表达式拒绝。
 - **聚合初始化**：数组（含 `char s[4] = "hi"`、无长度 `char s[] = "hi"` / `int a[] = {...}` 推断、嵌套数组）、struct（含嵌套、designated `.field =` / `[i] =` / 链式），未提及成员按 C 6.7.9 零填充；C23 空 `{}` 接受为零填充；**花括号省略（brace elision）不实现**，聚合用标量初始化时报具名错误。
 - **局部初始化器**：元素/字段逐项求值并 store，未提及成员运行时零填充（含函数指针字段写 null——这是初始化语义，不是 §8.18 禁止的字段访问）；局部字符串数组逐字节 store；局部无长度数组由初始化器推断长度。

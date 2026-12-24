@@ -20,6 +20,8 @@ pub struct AstType {
     /// is an incompatible-type error in C.
     pub tag: TagKind,
     pub is_unsigned: bool,
+    /// Explicit `signed char`; plain `char` remains target-dependent.
+    pub is_signed_char: bool,
     /// C99 `_Complex` (§6.2.5p13) — codegen echoes the keyword after the base
     /// type (`float _Complex`).
     pub is_complex: bool,
@@ -84,6 +86,14 @@ pub struct AstType {
     pub is_nullptr_t: bool,
 }
 
+/// Typed named tail of a Tuzo callable (`int values...`).
+#[derive(Debug, Clone)]
+pub struct AstTypedVariadicParam {
+    pub par_type: Box<AstType>,
+    pub name: String,
+    pub span: Option<cst::SourceSpan>,
+}
+
 /// Conversion selected for a `%?` placeholder. There is no runtime type
 /// query — the static type must name exactly one C conversion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,7 +149,7 @@ impl ConstexprNumber {
                         Integer { .. } => false,
                         Float32 => f64::from(n as f32) == n,
                         Float64 => true,
-                    }
+                    };
             }
         };
         match target {
@@ -148,8 +158,7 @@ impl ConstexprNumber {
                     !unsigned && magnitude <= 1u128 << (bits - 1)
                 } else {
                     let value_bits = if unsigned { bits } else { bits - 1 };
-                    bits == 128 && unsigned
-                        || u128::BITS - magnitude.leading_zeros() <= value_bits
+                    bits == 128 && unsigned || u128::BITS - magnitude.leading_zeros() <= value_bits
                 }
             }
             Float32 | Float64 => {
@@ -188,6 +197,7 @@ impl AstType {
             is_struct: false,
             tag: TagKind::None,
             is_unsigned: false,
+            is_signed_char: false,
             is_complex: false,
             is_long_double: false,
             is_tuzo_bool: false,
@@ -394,6 +404,7 @@ impl AstType {
         t.is_volatile = ct.is_volatile;
         t.is_restrict = ct.is_restrict;
         t.is_unsigned = ct.is_unsigned;
+        t.is_signed_char = ct.is_signed_char;
         t.is_complex = ct.is_complex;
         t.is_long_double = ct.is_long_double;
         t.is_tuzo_bool = ct.is_tuzo_bool;
@@ -488,6 +499,7 @@ impl AstType {
         ct.is_atomic = self.is_atomic;
         ct.is_atomic_type = self.is_atomic_type;
         ct.is_unsigned = self.is_unsigned;
+        ct.is_signed_char = self.is_signed_char;
         ct.tag = self.tag;
         ct.array_size = self.array_size;
         ct.array_size_name = self.array_size_name.clone();
@@ -1231,6 +1243,8 @@ pub enum AstDeclData {
         return_type: Option<Box<AstType>>,
         params: Option<Box<CstParam>>,
         has_variadic: bool,
+        /// Typed named method variadic tail, separate from fixed selector params.
+        typed_variadic: Option<AstTypedVariadicParam>,
         body: Option<Box<AstStmt>>,
         /// Trailing `throws` / `throws(T)` annotation from the declaration.
         /// `None` = not annotated; `Some(T)` = `throws(T)`; `Some(void)` = bare
@@ -1273,6 +1287,8 @@ pub enum AstDeclData {
         param_array_bounds: Vec<(usize, AstExpr)>,
         body: Option<Box<AstStmt>>,
         has_variadic: bool,
+        /// Typed named function variadic tail, separate from fixed parameters.
+        typed_variadic: Option<AstTypedVariadicParam>,
         is_static: bool,
         is_inline: bool,
         is_extern: bool,

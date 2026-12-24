@@ -920,6 +920,20 @@ impl<'a> Builder<'a> {
             return Some((value, None, ty));
         }
         let (real, imag, ty) = match &expr.data {
+            // Clang ExprConstant.cpp, ComplexExprEvaluator::VisitCallExpr folds both components.
+            AstExprData::FuncCall {
+                name, args, callee: None, ..
+            } if name == "__builtin_complex" && !self.emit_c => {
+                let [real, imaginary] = args.as_slice() else {
+                    return None;
+                };
+                let (real, real_ty) = self.constant_value_in(real, scope)?;
+                let (imaginary, imaginary_ty) = self.constant_value_in(imaginary, scope)?;
+                if real_ty != imaginary_ty || !self.module.types[real_ty].is_float() {
+                    return None;
+                }
+                return Some((real, Some(imaginary), real_ty));
+            }
             AstExprData::FloatRaw(raw) => {
                 let (body, suffix) = cst::imaginary_float_parts(raw)?;
                 let ty = self.intern_type(match suffix {
@@ -1861,6 +1875,31 @@ impl<'a> Builder<'a> {
         let expected = self.module.types.get(ty).cloned()?;
         match expected {
             Type::Complex(component) => {
+                if matches!(
+                    &crate::without_parens(expr).data,
+                    AstExprData::FuncCall {
+                        name,
+                        callee: None,
+                        ..
+                    } if name == "__builtin_complex" && !self.emit_c
+                ) {
+                    let Some((real, Some(imaginary), source)) =
+                        self.constexpr_complex_parts(expr, None)
+                    else {
+                        self.error(
+                            expr.line,
+                            expr.col,
+                            "complex static initializer is not a supported constant expression",
+                        );
+                        return None;
+                    };
+                    let real = self.convert_constant(real, source, component)?;
+                    let imaginary = self.convert_constant(imaginary, source, component)?;
+                    return Some(GlobalItem::Aggregate(vec![
+                        self.constexpr_item(real, component),
+                        self.constexpr_item(imaginary, component),
+                    ]));
+                }
                 let (literal, negative) = match &crate::without_parens(expr).data {
                     AstExprData::Unary { op: 5, operand, .. } => {
                         (crate::without_parens(operand), true)

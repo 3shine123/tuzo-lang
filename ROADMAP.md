@@ -59,6 +59,67 @@ Explicitly deferred (do not start without a concrete need):
 - **Package / build manifest** — `#import` + multi-TU + the `.slots` / `.templates`
   sidecars already describe a project; only the dependency list is missing.
 
+## Typed named variadic parameters
+
+**Implemented for the TUIR/LLVM path.** The name-suffix form replaces the
+provisional `, ...(Type)name` spelling from the original design. Typed-tail
+metadata remains separate from anonymous C varargs; see the [function fixture](tests/golden/68_typed_variadic/typed_tail.tuzo)
+and [method fixture](tests/golden/68_typed_variadic/method_tail.tuzo).
+
+```tuzo
+int sum(int values...);
+- (int)sum:(int)values... const throws;
+```
+
+- `...` after a parameter name is a **call-site collection marker**. A function
+  or method may have one such parameter, in the final position; it may be the
+  only parameter. Earlier fixed parameters are allowed but not required, e.g.
+  `int sumFrom(int first, int values...);`. For methods, an explicit label
+  (`values:(int)rest...`) introduces a selector part for the tail, while a comma
+  after the last fixed argument introduces a tail with no new selector part:
+  `- (int)sumFrom:(int)first, (int)rest...;`, called as
+  `[calculator sumFrom:1, 2, 3]`. The tail values continue the preceding selector
+  argument list; a selector label is added only when it is written in the declaration.
+- `sum(1, 2, 3)` and `[calculator sum:1, 2, 3]` collect all three values.
+  `sum()` and `[calculator sum:]` collect an empty sequence. The method
+  selector remains `sum:` even when the sequence is empty; `[calculator sum]`
+  names a different selector. If there are preceding selector segments, their
+  fixed arguments remain required. Existing method suffixes such as `const`,
+  `throws`, and `throws(ErrorType)` retain their usual rules.
+- Each collected expression is checked against the declared element type.
+  Inside the body, `values` is one length-aware, homogeneous sequence usable
+  with `for (int value in values)`. No sentinel, `va_list`, or C default
+  argument promotions are involved. This does not introduce a standalone
+  `int...` type or a new `int[]` slice spelling.
+- Keep traditional anonymous `, ...` and its C ABI unchanged. Do not mix the
+  two forms in one signature, or treat the typed form as a C varargs signature.
+
+**Design evidence.** The [D language specification, Typesafe Variadic
+Functions](https://dlang.org/spec/function.html#typesafe_variadic_functions),
+shows `int sum(int[] ar ...)`, including both `sum(1, 2, 3)` and `sum()`.
+D's `[]` declares the array type; its trailing `...` requests argument
+collection. They are not equivalent. The [Java Language Specification,
+§8.4.1](https://docs.oracle.com/javase/specs/jls/se25/html/jls-8.html#jls-8.4.1)
+puts `...` after the element type, yet names the resulting formal parameter
+with an array type. Together these examples show that the marker's position
+and the body-visible sequence representation are independent choices. Tuzo
+puts the marker after the name to read as `values` collects multiple inputs,
+using the same convention for functions and selector parameters. The visual
+analogy to C's `name[]` is not a claim that the two share a type or ABI.
+
+**Implementation and acceptance.** Keep typed collection metadata separate
+from the C variadic flag, including the element type, name, and source span.
+For the first runnable slice, prioritize synchronous scalar calls on the
+TUIR/LLVM path and a lightweight, call-scoped data-and-length view. Check
+signature agreement across declarations, definitions, and dispatched methods;
+reject unsupported combinations rather than dropping the marker during lowering.
+Test zero, one, and multiple elements (including a literal zero), body
+iteration, element type errors at the offending expression, rejection of the
+superseded spelling, selector identity, method suffixes, and unchanged C varargs.
+Sequence escape/ownership, forwarding an existing sequence, async capture,
+and unsupported backend or interop cases need explicit rules before support
+is claimed.
+
 ## Long-term goal: standalone C23 + Tuzo compiler
 
 `tuzoc` will compile standard C23 `.c` sources and `.tuzo` sources, including

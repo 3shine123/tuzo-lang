@@ -145,7 +145,11 @@ scene_freestanding() {
                 "$CC" -c "$assembly" -o "$d/asm.o" || exit 14
                 objects+=("$d/asm.o")
             fi
-            "$CC" "${objects[@]}" -o "$d/program" || exit 15
+            local platform_libs=()
+            if [[ $(uname -s) == Linux ]]; then
+                platform_libs=(-lBlocksRuntime)
+            fi
+            "$CC" "${objects[@]}" "${platform_libs[@]}" -lm -o "$d/program" || exit 15
         ) >"$d/build.stdout" 2>"$d/build.stderr"
         local rc=$? status="PASS"
         : > "$d.stdout"

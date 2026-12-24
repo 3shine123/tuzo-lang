@@ -142,6 +142,91 @@ fn class_protocol_and_methods_span_their_blocks() {
 }
 
 #[test]
+fn named_typed_variadic_tail_is_separate_from_selector_params() {
+    let src = "@interface Sum\n- (int)sum:(int)first values:(int)values... const throws;\n@end\n";
+    let tu = parse(src);
+    let methods = match &tu.decls[0].data {
+        CstDeclData::Class { methods, .. } => methods,
+        other => panic!("expected class interface: {other:?}"),
+    };
+    let CstDeclData::Method {
+        params,
+        has_variadic,
+        typed_variadic,
+        throws,
+        ..
+    } = &methods[0].data
+    else {
+        panic!("expected method")
+    };
+    let fixed = params.as_deref().expect("fixed selector argument");
+    assert_eq!(fixed.external_name.as_deref(), Some("sum"));
+    assert_eq!(fixed.name.as_deref(), Some("first"));
+    assert!(fixed.next.is_none());
+    assert!(!has_variadic);
+    let _ = throws;
+    let tail = typed_variadic.as_ref().expect("typed tail");
+    assert_eq!(tail.name, "values");
+    assert_eq!(tail.par_type.prim, cst::TypePrim::Int);
+    assert!(tail.span.is_none());
+}
+
+#[test]
+fn comma_typed_tail_does_not_add_a_selector_segment() {
+    let tu = parse("@interface Printer\n- (int)print:(const char *)format, (int)values... const throws;\n@end\n");
+    let CstDeclData::Class { methods, .. } = &tu.decls[0].data else {
+        panic!("expected class interface")
+    };
+    let method = &methods[0];
+    assert_eq!(method.name.as_deref(), Some("print:"));
+    let CstDeclData::Method {
+        params,
+        has_variadic,
+        typed_variadic,
+        ..
+    } = &method.data
+    else {
+        panic!("expected method")
+    };
+    let fixed = params.as_deref().expect("fixed selector argument");
+    assert_eq!(fixed.name.as_deref(), Some("format"));
+    assert!(fixed.next.is_none());
+    assert!(method
+        .attributes
+        .iter()
+        .any(|a| a == "__tuzo_receiver_const"));
+    assert!(!has_variadic);
+    let tail = typed_variadic.as_ref().expect("typed tail");
+    assert_eq!(tail.name, "values");
+    assert_eq!(tail.par_type.prim, cst::TypePrim::Int);
+}
+
+#[test]
+fn anonymous_c_variadic_method_remains_unchanged() {
+    let tu = parse("@interface Joiner\n- (int)join:(int)first, ...;\n@end\n");
+    let methods = match &tu.decls[0].data {
+        CstDeclData::Class { methods, .. } => methods,
+        other => panic!("expected class interface: {other:?}"),
+    };
+    let CstDeclData::Method {
+        params,
+        has_variadic,
+        typed_variadic,
+        ..
+    } = &methods[0].data
+    else {
+        panic!("expected method")
+    };
+    assert_eq!(
+        params.as_deref().and_then(|p| p.name.as_deref()),
+        Some("first")
+    );
+    assert!(params.as_deref().and_then(|p| p.next.as_deref()).is_none());
+    assert!(*has_variadic);
+    assert!(typed_variadic.is_none());
+}
+
+#[test]
 fn multi_line_bodies_span_lines() {
     let src = "void g(void) {\n    int y = 1;\n    int z = 2;\n}\n";
     let tu = parse(src);

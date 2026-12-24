@@ -174,10 +174,12 @@ cat > "$work/driver.tuzo" <<'EOF'
 #import "model.htu"
 int main() { Widget w = 0; if (w) { [w show]; } return 0; }
 EOF
+link_flags=()
+[[ "$platform" == Darwin ]] && link_flags=(-fno-dead-strip)
 if "$tuzoc" "${llvm[@]}" -c "$work/a.tuzo" -o "$work/a.o" > "$work/owners.log" 2>&1 &&
    "$tuzoc" "${llvm[@]}" -c "$work/b.tuzo" -o "$work/b.o" >> "$work/owners.log" 2>&1 &&
-   "$tuzoc" "${llvm[@]}" -fno-dead-strip "$work/driver.tuzo" "$work/a.o" -o "$work/one_owner" >> "$work/owners.log" 2>&1; then
-    if "$tuzoc" "${llvm[@]}" -fno-dead-strip "$work/driver.tuzo" "$work/a.o" "$work/b.o" -o "$work/two_owners" > "$work/duplicate.log" 2>&1; then
+   "$tuzoc" "${llvm[@]}" "${link_flags[@]}" "$work/driver.tuzo" "$work/a.o" -o "$work/one_owner" >> "$work/owners.log" 2>&1; then
+    if "$tuzoc" "${llvm[@]}" "${link_flags[@]}" "$work/driver.tuzo" "$work/a.o" "$work/b.o" -o "$work/two_owners" > "$work/duplicate.log" 2>&1; then
         bad "4. two TUs owning Widget linked without error"
     elif [[ "$platform" == Darwin ]] &&
         grep -Fxq "duplicate symbol '_TUZO_CLASS_\$_Widget' in:" "$work/duplicate.log" &&

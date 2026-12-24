@@ -6,6 +6,10 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
 tuzoc=${TUZOC:-$root/target/debug/tuzoc}
 clang=${CLANG:-clang}
+platform_libs=()
+if [[ $(uname -s) == Linux ]]; then
+    platform_libs=(-lBlocksRuntime)
+fi
 build=$(mktemp -d "${TMPDIR:-/tmp}/tuzo-baremetal-stress.XXXXXX")
 trap 'rm -rf -- "$build"' EXIT
 
@@ -31,7 +35,7 @@ run_case() {
             return 1
         fi
     fi
-    "$clang" "$build/test.o" "$@" -o "$build/test" || return 1
+    "$clang" "$build/test.o" "$@" "${platform_libs[@]}" -o "$build/test" || return 1
     if ! "$build/test" > "$build/output"; then
         cat "$build/output"
         printf 'FAIL %s %s: executable returned an error\n' "$name" "$optimization" >&2
@@ -41,6 +45,8 @@ run_case() {
     case $name in
         baremetal_test.tuzo)
             if grep -Eq 'FAIL|unreachable' "$build/output" ||
+                ! grep -Fxq '[A2] ext asm rotr(0xF000000F,4)=ff000000' "$build/output" ||
+                ! grep -Fxq '[A3] asm goto: taken' "$build/output" ||
                 ! grep -Fxq '[R7] weak zeroed OK' "$build/output" ||
                 ! grep -Fxq '=== baremetal stress done ===' "$build/output"; then
                 return 1

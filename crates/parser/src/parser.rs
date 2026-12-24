@@ -1860,6 +1860,8 @@ impl<'a> Parser<'a> {
         }
 
         t.is_long_double = base == Some(TypePrim::Double) && long_count != 0;
+        // clang/lib/Sema/SemaType.cpp, ConvertDeclSpecToType: explicit signed char differs from plain char.
+        t.is_signed_char = saw_signed && base == Some(TypePrim::Char) && !t.is_unsigned;
 
         if let Some(kw) = bitint_kw {
             self.validate_bitint_width(&kw, &t);
@@ -2342,7 +2344,9 @@ impl<'a> Parser<'a> {
                     tn));
             } else {
                 if star_count == 1
-                    && t.subtype.as_ref().is_some_and(|base| base.resolve_object_reference)
+                    && t.subtype
+                        .as_ref()
+                        .is_some_and(|base| base.resolve_object_reference)
                 {
                     t.nullability_prefix_position = prefix_position;
                 }
@@ -2875,6 +2879,8 @@ impl<'a> Parser<'a> {
         let mut s = String::new();
         match t.prim {
             TypePrim::Void => s.push_str("void"),
+            TypePrim::Char if t.is_signed_char => s.push_str("signed char"),
+            TypePrim::Char if t.is_unsigned => s.push_str("unsigned char"),
             TypePrim::Char => s.push_str("char"),
             TypePrim::Short => s.push_str("short"),
             TypePrim::Int => s.push_str("int"),
@@ -4315,9 +4321,8 @@ impl<'a> Parser<'a> {
                     if let Some(a) = arg {
                         args.push(a);
                     }
-                    // ObjC variadic call: `sel:a, b, c` — collect the
-                    // comma-separated arguments that belong to this same
-                    // selector part (terminated by `]`).
+                    // Comma-separated arguments after a selector remain attached to
+                    // that selector; they do not introduce another selector part.
                     while self.current.kind == TokenKind::Comma {
                         self.advance();
                         if self.current.kind == TokenKind::RBracket {
@@ -4345,9 +4350,7 @@ impl<'a> Parser<'a> {
 
             // Variadic Foundation collection constructor:
             //   [NPArray arrayWithObjects:a, b, c, nil]  →  @[a, b, c]
-            // ObjC variadic methods don't exist in Tuzo; the array literal
-            // already lowers to the `tuzo_array_create` runtime helper, so
-            // desugar to it (dropping the trailing `nil` terminator).
+            // The array literal lowers to the same constructor semantics without the nil sentinel.
             let colon_count = selector.matches(':').count();
             if colon_count > 0 && args.len() > colon_count && selector == "arrayWithObjects:" {
                 let mut elems = args;
@@ -7970,6 +7973,7 @@ impl<'a> Parser<'a> {
     ) -> Option<CstDecl> {
         let mut params = Vec::new();
         let mut has_variadic = false;
+        let mut typed_variadic = None;
         self.shadow_type_name(&name);
         self.scoped_type_names.push(Default::default());
 
@@ -8032,6 +8036,30 @@ impl<'a> Parser<'a> {
                     } else {
                         String::new()
                     };
+                    let variadic_start = (self.current.line, self.current.column);
+                    let is_typed_variadic = self.match_token(TokenKind::Ellipsis);
+                    if is_typed_variadic {
+                        if self.pure_c {
+                            self.error("typed variadic parameters require Tuzo mode");
+                        }
+                        let span = self.span_from_positions(
+                            variadic_start.0,
+                            variadic_start.1,
+                            self.previous.end_line,
+                            self.previous.end_col,
+                        );
+                        if typed_variadic.is_some() || has_variadic {
+                            self.error("a function may have only one variadic tail");
+                        }
+                        if !self.check(TokenKind::Comma) && !self.check(TokenKind::RParen) {
+                            self.error("typed variadic parameter must be final");
+                        }
+                        typed_variadic = Some(cst::CstTypedVariadicParam {
+                            par_type: Box::new(pt.clone()),
+                            name: pname.clone(),
+                            span,
+                        });
+                    }
                     // C99 6.7.5.2 array parameter declarator: `int a[restrict]`.
                     if self.check(TokenKind::LBracket) {
                         pt = self.parse_proto_array_suffixes(pt);
@@ -8044,15 +8072,17 @@ impl<'a> Parser<'a> {
                     if !pname.is_empty() {
                         self.shadow_type_name(&pname);
                     }
-                    params.push(CstParam {
-                        par_type: Some(Box::new(pt)),
-                        name: if pname.is_empty() { None } else { Some(pname) },
-                        external_name: None,
-                        is_register: param_is_register,
-                        attributes: param_attrs,
-                        std_attributes: param_std_attrs,
-                        next: None,
-                    });
+                    if !is_typed_variadic {
+                        params.push(CstParam {
+                            par_type: Some(Box::new(pt)),
+                            name: if pname.is_empty() { None } else { Some(pname) },
+                            external_name: None,
+                            is_register: param_is_register,
+                            attributes: param_attrs,
+                            std_attributes: param_std_attrs,
+                            next: None,
+                        });
+                    }
                 } else {
                     self.advance();
                 }
@@ -8156,6 +8186,7 @@ impl<'a> Parser<'a> {
                 return_type: Some(Box::new(return_type)),
                 params: head,
                 has_variadic,
+                typed_variadic,
                 body,
                 is_static,
                 is_inline,
@@ -8761,7 +8792,11 @@ impl<'a> Parser<'a> {
             self.previous.end_line,
             self.previous.end_col,
         );
-        Some(CstAttributeGroup { items, span, function_suffix: false })
+        Some(CstAttributeGroup {
+            items,
+            span,
+            function_suffix: false,
+        })
     }
 
     /// `( balanced-token-seq_opt )`: the parentheses are implied by the
@@ -9208,6 +9243,7 @@ impl<'a> Parser<'a> {
                     is_block_qual: false,
                     is_weak_qual: false,
                     is_unsigned: false,
+                    is_signed_char: false,
                     block_name: None,
                     protocols: Vec::new(),
                     type_args: Vec::new(),
@@ -9551,7 +9587,9 @@ impl<'a> Parser<'a> {
                     // The unique source offset identifies this anonymous enum;
                     // the definition keeps its original source coordinates.
                     enumeration.name = Some(format!("__tuzo_anon_enum_{origin}"));
-                    enumeration.attributes.push("__tuzo_synthetic_enum_tag".into());
+                    enumeration
+                        .attributes
+                        .push("__tuzo_synthetic_enum_tag".into());
                 }
                 let mut base = CstType::new(TypePrim::Named);
                 base.is_struct = true;
@@ -9559,10 +9597,17 @@ impl<'a> Parser<'a> {
                 base.name = enumeration.name.clone();
                 base.is_const = qualifiers.2;
                 let ty = self.parse_type_declarator_tail(base)?;
-                enumeration.next = self.parse_declaration_after_type(
-                    ty, qualifiers, pre_type_attrs, top_level_async,
-                    (decl_line, decl_col), false, false,
-                ).map(Box::new);
+                enumeration.next = self
+                    .parse_declaration_after_type(
+                        ty,
+                        qualifiers,
+                        pre_type_attrs,
+                        top_level_async,
+                        (decl_line, decl_col),
+                        false,
+                        false,
+                    )
+                    .map(Box::new);
                 return Some(enumeration);
             }
         }
@@ -9611,8 +9656,13 @@ impl<'a> Parser<'a> {
             }
         };
         self.parse_declaration_after_type(
-            return_type, qualifiers, pre_type_attrs, top_level_async,
-            (decl_line, decl_col), inferred, gnu_inferred,
+            return_type,
+            qualifiers,
+            pre_type_attrs,
+            top_level_async,
+            (decl_line, decl_col),
+            inferred,
+            gnu_inferred,
         )
     }
 
@@ -11878,7 +11928,9 @@ impl<'a> Parser<'a> {
         let receiver = self.value_struct_name(name);
         let declared = self.value_struct_tags.contains(&receiver);
         if self.check_keyword(KeywordKind::For) {
-            self.error("'for' is no longer supported here; write 'struct' before the receiver name");
+            self.error(
+                "'for' is no longer supported here; write 'struct' before the receiver name",
+            );
             self.advance();
             if self.current.kind == TokenKind::Identifier {
                 self.parse_qualified_name();
@@ -12536,9 +12588,9 @@ impl<'a> Parser<'a> {
         }
         let value_receiver = self.parse_value_receiver(&name, struct_target);
         // Clang SemaDeclObjC.cpp, CheckImplementationIvars: warns on this suffix when ivars are present.
-        if let Some(separator) = superclass_separator.filter(|_| {
-            superclass.is_some() && value_receiver.is_none() && category_name.is_none()
-        }) {
+        if let Some(separator) = superclass_separator
+            .filter(|_| superclass.is_some() && value_receiver.is_none() && category_name.is_none())
+        {
             let (file, line) = self.file_of_line_mapped(separator.line);
             self.diagnostics.push(
                 Diagnostic::new(
@@ -12919,8 +12971,7 @@ impl<'a> Parser<'a> {
         };
 
         // Method modifiers precede the parenthesized return type.
-        let is_final = self.current.kind == TokenKind::Identifier
-            && self.current_text() == "final";
+        let is_final = self.current.kind == TokenKind::Identifier && self.current_text() == "final";
         if is_final {
             self.advance();
         }
@@ -12972,6 +13023,7 @@ impl<'a> Parser<'a> {
         let mut tail: &mut Option<Box<CstParam>> = &mut params;
         let mut has_keyword = false;
         let mut has_variadic = false;
+        let mut typed_variadic = None;
         let mut method_name = String::new();
 
         // First keyword/param
@@ -13052,14 +13104,109 @@ impl<'a> Parser<'a> {
                     p.name = Some(self.current_text().to_string());
                     self.advance();
                 }
-                tail = &mut tail.insert(Box::new(p)).next;
+                let suffix_start = (self.current.line, self.current.column);
+                if self.match_token(TokenKind::Ellipsis) {
+                    if self.pure_c {
+                        self.error("typed variadic parameters require Tuzo mode");
+                    }
+                    let span = self.span_from_positions(
+                        suffix_start.0,
+                        suffix_start.1,
+                        self.previous.end_line,
+                        self.previous.end_col,
+                    );
+                    if typed_variadic.is_some() || has_variadic {
+                        self.error("a method may have only one variadic tail");
+                    }
+                    typed_variadic = p.name.as_ref().map(|name| cst::CstTypedVariadicParam {
+                        par_type: p
+                            .par_type
+                            .clone()
+                            .unwrap_or_else(|| Box::new(CstType::new(TypePrim::Int))),
+                        name: name.clone(),
+                        span,
+                    });
+                    if typed_variadic.is_none() {
+                        self.error("typed variadic parameter requires a name");
+                    }
+                } else {
+                    tail = &mut tail.insert(Box::new(p)).next;
+                }
 
                 // More keyword:param pairs
                 loop {
-                    // ObjC 2.0 variadic methods: `- (void)log:(const char *)fmt, ...;`
+                    // A final selector segment has no fixed argument when its
+                    // typed collection may be empty: `sum:` / `... a:1 sum:`.
+                    if self.current.kind == TokenKind::Identifier
+                        || self.current.kind == TokenKind::Keyword
+                    {
+                        let saved_lex = self.lexer.save_pos();
+                        let saved_cur = self.current.clone();
+                        let saved_prev = self.previous.clone();
+                        let seg = self.current_text().to_string();
+                        self.advance();
+                        let is_empty_final = self.match_token(TokenKind::Colon)
+                            && (self.check(TokenKind::Semicolon)
+                                || self.check(TokenKind::LBrace)
+                                || (self.current.kind == TokenKind::Identifier
+                                    && self.current_text() == "throws"));
+                        self.lexer.restore_pos(saved_lex);
+                        self.current = saved_cur;
+                        self.previous = saved_prev;
+                        if is_empty_final {
+                            self.advance();
+                            self.consume(TokenKind::Colon, "expected ':'");
+                            method_name.push_str(&seg);
+                            method_name.push(':');
+                            break;
+                        }
+                    }
+                    // A comma tail does not contribute a selector segment.
                     if self.match_token(TokenKind::Comma) {
+                        if typed_variadic.is_some() {
+                            self.error("a method may have only one variadic tail");
+                        }
                         if self.match_token(TokenKind::Ellipsis) {
                             has_variadic = true;
+                        } else if self.match_token(TokenKind::LParen) {
+                            if self.pure_c {
+                                self.error("typed variadic parameters require Tuzo mode");
+                            }
+                            let start_line = self.previous.line;
+                            let start_col = self.previous.column;
+                            let par_type = self.parse_type_annotated();
+                            self.consume(TokenKind::RParen, i18n::expected_token("')'"));
+                            let name = if self.is_name_token() {
+                                let name = self.current_text().to_string();
+                                self.advance();
+                                Some(name)
+                            } else {
+                                self.error("expected name for typed variadic tail");
+                                None
+                            };
+                            if !self.match_token(TokenKind::Ellipsis) {
+                                self.error("expected '...' after typed variadic parameter name");
+                            }
+                            if !self.check(TokenKind::Semicolon)
+                                && !self.check(TokenKind::LBrace)
+                                && !self.check_keyword(KeywordKind::Const)
+                                && !self.check_keyword(KeywordKind::AtThrows)
+                                && !(self.current.kind == TokenKind::Identifier
+                                    && matches!(self.current_text(), "throws" | "async"))
+                            {
+                                self.error("typed variadic parameter must be final");
+                            }
+                            if let (Some(name), Some(par_type)) = (name, par_type) {
+                                let end_line = self.previous.end_line;
+                                let end_col = self.previous.end_col;
+                                typed_variadic = Some(cst::CstTypedVariadicParam {
+                                    par_type: Box::new(par_type),
+                                    name,
+                                    span: self.span_from_positions(
+                                        start_line, start_col, end_line, end_col,
+                                    ),
+                                });
+                            }
                         }
                         break;
                     }
@@ -13153,7 +13300,36 @@ impl<'a> Parser<'a> {
                                 next_p.name = Some(self.current_text().to_string());
                                 self.advance();
                             }
-                            tail = &mut tail.insert(Box::new(next_p)).next;
+                            // The typed-tail suffix belongs to the named parameter
+                            // just parsed, including selector segments after the first.
+                            let suffix_start = (self.current.line, self.current.column);
+                            if self.match_token(TokenKind::Ellipsis) {
+                                if self.pure_c {
+                                    self.error("typed variadic parameters require Tuzo mode");
+                                }
+                                let span = self.span_from_positions(
+                                    suffix_start.0,
+                                    suffix_start.1,
+                                    self.previous.end_line,
+                                    self.previous.end_col,
+                                );
+                                if typed_variadic.is_some() || has_variadic {
+                                    self.error("a method may have only one variadic tail");
+                                }
+                                typed_variadic =
+                                    next_p.name.as_ref().map(|name| cst::CstTypedVariadicParam {
+                                        par_type: next_p.par_type.clone().unwrap_or_else(|| {
+                                            Box::new(CstType::new(TypePrim::Int))
+                                        }),
+                                        name: name.clone(),
+                                        span,
+                                    });
+                                if typed_variadic.is_none() {
+                                    self.error("typed variadic parameter requires a name");
+                                }
+                            } else {
+                                tail = &mut tail.insert(Box::new(next_p)).next;
+                            }
                         } else {
                             break;
                         }
@@ -13304,6 +13480,7 @@ impl<'a> Parser<'a> {
                 return_type: return_type.map(Box::new),
                 params,
                 has_variadic,
+                typed_variadic,
                 body,
                 throws,
                 async_marker,
@@ -14088,11 +14265,18 @@ mod tests {
 
     #[test]
     fn task_outcome_payload_is_a_type_argument() {
-        for (source, prim) in [("NPTaskOutcome<void>", TypePrim::Void), ("NPTaskOutcome<Payload>", TypePrim::Named)] {
+        for (source, prim) in [
+            ("NPTaskOutcome<void>", TypePrim::Void),
+            ("NPTaskOutcome<Payload>", TypePrim::Named),
+        ] {
             let mut parser = Parser::new(source);
             parser.add_type_name("Payload");
             let ty = parser.parse_type_full().unwrap();
-            assert!(parser.diagnostics().is_empty(), "{:?}", parser.diagnostics());
+            assert!(
+                parser.diagnostics().is_empty(),
+                "{:?}",
+                parser.diagnostics()
+            );
             assert_eq!(ty.name.as_deref(), Some("NPTaskOutcome"));
             assert!(!ty.is_pointer);
             assert!(ty.protocols.is_empty());
@@ -14108,7 +14292,11 @@ mod tests {
         assert!(!parser.is_type_name("NPTaskOutcome"));
         assert!(!parser.is_generic_class("NPTaskOutcome"));
         assert!(parser.parse_translation_unit().is_some());
-        assert!(parser.diagnostics().is_empty(), "{:?}", parser.diagnostics());
+        assert!(
+            parser.diagnostics().is_empty(),
+            "{:?}",
+            parser.diagnostics()
+        );
     }
 
     #[test]
@@ -14116,7 +14304,11 @@ mod tests {
         let source = "struct Ring { int count; };\n@interface struct Ring\n@end\n@implementation struct Ring\n@end\n";
         let mut parser = Parser::new(source);
         assert!(parser.parse_translation_unit().is_some());
-        assert!(parser.diagnostics().is_empty(), "{:?}", parser.diagnostics());
+        assert!(
+            parser.diagnostics().is_empty(),
+            "{:?}",
+            parser.diagnostics()
+        );
     }
 
     #[test]

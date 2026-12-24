@@ -1,0 +1,15 @@
+=== freestanding golden test ===
+[1] @namespace + @interface (implicit root):
+    class method [BareMetal::Calculator compute:21] = 43
+    instance: add:7=7 add:35=42 value=42
+[2] alloc+init (bump allocator):
+    [c add:10]=10 [c add:20]=30 [c value]=30
+[3] @try/@catch/@finally:
+    try body, throwing...
+    caught [e errorCode] = 42
+    finally always runs
+    after-try continues
+[4] inline asm: no-op barrier OK
+[5] @selector: name=compute: hash=0xe951a1c0
+[6] C-style cast: (int *)p OK
+PASS

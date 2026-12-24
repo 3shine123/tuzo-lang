@@ -64,7 +64,14 @@ if ! grep -Eq 'call void @__asan_report_(load|store)' "$asan_ir"; then
     exit 1
 fi
 "${CLANG:-clang}" -c "$asan_ir" -o "$asan_object"
-"${CLANG:-clang}" -fsanitize=address -g -O0 -fblocks -I include "$asan_object" include/tuzo/runtime.c -o "$bin" > "$work/link.log" 2>&1 || {
+platform_libs=()
+if [[ "$(uname -s)" == Linux ]]; then
+    platform_libs=(-lBlocksRuntime -lm)
+    if [[ "$(uname -m)" == aarch64 ]]; then
+        platform_libs+=(-latomic)
+    fi
+fi
+"${CLANG:-clang}" -fsanitize=address -g -O0 -fblocks -I include "$asan_object" include/tuzo/runtime.c ${platform_libs[@]+"${platform_libs[@]}"} -o "$bin" > "$work/link.log" 2>&1 || {
     echo "FAIL: ASan link failed"; sed 's/^/  /' "$work/link.log" | tail -20; exit 1;
 }
 

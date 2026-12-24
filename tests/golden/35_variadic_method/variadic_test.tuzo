@@ -80,6 +80,38 @@
 }
 @end
 
+// Tuzo typed named variadic tails: Java-inspired iteration, plus a variadic-only function.
+int typedSum(int first, int rest...) {
+    int total = first;
+    for (int value in rest) total += value;
+    return total;
+}
+
+int typedSumOnly(int values...) {
+    int total = 0;
+    for (int value in values) total += value;
+    return total;
+}
+
+@interface TypedSummer : NPObject
+- (int)sum:(int)values...;
+- (int)sumFrom:(int)first values:(int)rest...;
+@end
+
+@implementation TypedSummer
+- (int)sum:(int)values... {
+    int total = 0;
+    for (int value in values) total += value;
+    return total;
+}
+
+- (int)sumFrom:(int)first values:(int)rest... {
+    int total = first;
+    for (int value in rest) total += value;
+    return total;
+}
+@end
+
 int main() {
     Summer s = [[Summer alloc] init];
 
@@ -108,6 +140,15 @@ int main() {
     Joiner j = [[Joiner alloc] init];
     NPString joined = [j join:"alpha", "-", "beta", "-", "gamma", (const char *)0];
     printf("joined=%s\n", [joined UTF8String]);
+
+    TypedSummer typed = [[TypedSummer alloc] init];
+    printf("typed function: empty=%d one=%d many=%d\n", typedSumOnly(),
+           typedSumOnly(7), typedSumOnly(1, 0, 2, 3));
+    printf("typed function with first: empty=%d many=%d\n", typedSum(1), typedSum(1, 2, 3));
+    printf("typed method: empty=%d one=%d many=%d\n", [typed sum:],
+           [typed sum:7], [typed sum:1, 0, 2, 3]);
+    printf("typed method with first: empty=%d many=%d\n", [typed sumFrom:1 values:],
+           [typed sumFrom:1 values:2, 3]);
 
     return 0;
 }

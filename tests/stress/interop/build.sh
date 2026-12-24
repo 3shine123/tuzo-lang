@@ -21,8 +21,12 @@ clang -c asm_lib.s -o "$BUILD/asm.o"
 clang -I"$INCLUDE" -Wno-deprecated-declarations -c "$INCLUDE/tuzo/runtime.c" -o "$BUILD/runtime.o"
 
 echo "== link interop objects =="
+platform_libs=()
+if [ "$(uname -s)" = Linux ]; then
+    platform_libs=(-lBlocksRuntime -lm -latomic)
+fi
 clang "$BUILD/lib.o" "$BUILD/caller.o" "$BUILD/helper.o" "$BUILD/asm.o" \
-    "$BUILD/runtime.o" -o "$BUILD/interop_test"
+    "$BUILD/runtime.o" ${platform_libs[@]+"${platform_libs[@]}"} -o "$BUILD/interop_test"
 
 echo "== run =="
 "$BUILD/interop_test"

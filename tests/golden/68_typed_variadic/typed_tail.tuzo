@@ -1,0 +1,20 @@
+int count(int values...) {
+    int total = 0;
+    for (int value in values) {
+        total += value;
+    }
+    return total;
+}
+
+int first(int values...) {
+    if (values[0] == 0) return 0;
+    return values[0];
+}
+
+int main(void) {
+    if (count() != 0) return 1;
+    if (count(7) != 7) return 2;
+    if (count(4, 0, 9) != 13) return 3;
+    if (first(0) != 0) return 4;
+    return 0;
+}

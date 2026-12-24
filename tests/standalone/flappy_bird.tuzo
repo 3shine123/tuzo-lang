@@ -117,11 +117,13 @@ static int kbhit() {
     int _height;
     int _score;
     BOOL _gameOver;
+    BOOL _quitRequested;
     Bird _bird;
     Pipe _pipe;
 }
 - (id)initWithWidth:(int)w height:(int)h;
 - (BOOL)gameOver;
+- (BOOL)quitRequested;
 - (void)processInfut:(char)ch;
 - (void)update;
 - (void)renderWithScoreBlock:(int (^)(int))scoreBlock;
@@ -136,6 +138,7 @@ static int kbhit() {
         _height = h;
         _score = 0;
         _gameOver = NO;
+        _quitRequested = NO;
         
         _bird = [[Bird alloc] init];
         _pipe = [[Pipe alloc] init];
@@ -145,11 +148,13 @@ static int kbhit() {
 }
 
 - (BOOL)gameOver { return _gameOver; }
+- (BOOL)quitRequested { return _quitRequested; }
 
 - (void)processInfut:(char)ch {
     if (ch == ' ' || ch == 'w' || ch == 'W') {
         [_bird flap]; // 按空格或者 W 向上飞
     } else if (ch == 'q' || ch == 'Q') {
+        _quitRequested = YES;
         _gameOver = YES;
     }
 }
@@ -263,11 +268,13 @@ int main() {
         
         disableRawMode();
         
-        printf("\n===================================================\n");
-        printf("                    GAME OVER                      \n");
-        printf("===================================================\n");
-        printf(" 💀 提示：小鸟完美坠毁，但编译器类型和 ARC 链路运行极度完美！\n");
-        printf("===================================================\n");
+        if (![engine quitRequested]) {
+            printf("\n===================================================\n");
+            printf("                    GAME OVER                      \n");
+            printf("===================================================\n");
+            printf(" 💀 提示：小鸟完美坠毁，但编译器类型和 ARC 链路运行极度完美！\n");
+            printf("===================================================\n");
+        }
         
         if (engine) NPObject_release(engine);
     }

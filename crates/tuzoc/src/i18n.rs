@@ -412,6 +412,7 @@ are linked as-is. Example: tuzoc main.tuzo lib.tuzo -I include -o app
 Transpilation Options:
   -o <path>                            Output path (binary or .c)
   -I <dir>                             Add include directory
+  -D NAME[=VALUE], -DNAME[=VALUE]       Define an object-like macro
   -L <dir>                             Add lib directory
   -l <lib>                             Link a library (e.g. -l gmp)
                                        (-I/-L/-l also accept joined -I<path> form)
@@ -509,6 +510,7 @@ const HELP_ZH: &str = r#"用法：tuzoc [命令] [选项] <源文件.tuzo> [其�
   -std=<标准>                  选择 C 方言（默认 c23，例如 c17、c99 或 c89）
   -o <路径>                    设置输出路径
   -I <目录>                    添加头文件搜索目录
+  -D NAME[=VALUE], -DNAME[=VALUE] 定义对象式宏
   -L <目录>                    添加库搜索目录
   -l <库>                      链接指定的库（例如 -lgmp）
   -asm <文件.s>                链接汇编文件，可重复指定

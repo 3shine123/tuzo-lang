@@ -3581,6 +3581,49 @@ fn async_main_signature_rejections_are_source_located() {
 }
 
 #[test]
+fn async_variadic_methods_are_rejected_in_both_pipelines() {
+    let dir = temp_dir();
+    for pipeline in [
+        vec!["-tuir-backend", "llvm"],
+        vec!["-pipeline", "legacy"],
+    ] {
+        for source in [
+            "@interface Probe\n- async (int)run:(int)value, ...;\n+ async (int)make:(int)value, ...;\n@end\n",
+            "@implementation Probe\n- async (int)run:(int)value, ... { return value; }\n+ async (int)make:(int)value, ... { return value; }\n@end\n",
+        ] {
+            let input = write_source(&dir, source);
+            let mut args = pipeline.clone();
+            args.extend([input, "-o", "probe"]);
+            let output = tuzoc(&dir, &args);
+            assert!(!output.status.success(), "unexpected success: {source}");
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                stderr.contains("variadic async methods are not supported"),
+                "missing diagnostic:\n{stderr}"
+            );
+            assert!(stderr.contains("probe.tuzo:"), "not source-located:\n{stderr}");
+        }
+    }
+}
+
+#[test]
+fn async_variadic_interface_implementation_mismatch_is_rejected() {
+    let dir = temp_dir();
+    let source = "\\
+@interface Probe\n- async (int)run:(int)value, ...;\n@end\n\n@implementation Probe\n- (int)run:(int)value, ... { return value; }\n@end\n";
+    let input = write_source(&dir, source);
+    let output = tuzoc(&dir, &[input, "-o", "probe"]);
+    assert!(!output.status.success(), "unexpected success");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("variadic async methods are not supported")
+            || stderr.contains("async") && stderr.contains("mismatch"),
+        "missing useful async/variadic mismatch diagnostic:\\n{stderr}"
+    );
+    assert!(stderr.contains("probe.tuzo:"), "not source-located:\\n{stderr}");
+}
+
+#[test]
 fn async_main_forwards_argc_and_argv_to_the_root_task() {
     let dir = temp_dir();
     let source = r#"

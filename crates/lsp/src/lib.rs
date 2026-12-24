@@ -864,7 +864,7 @@ impl Server {
                                     "function", "variable", "property", "macro", "enumMember",
                                     "keyword",
                                 ],
-                                "tokenModifiers": ["static", "defaultLibrary"],
+                                "tokenModifiers": ["static", "defaultLibrary", "tuzoAsyncAnnotation"],
                             },
                             "full": true,
                             // The server re-pushes this request after every
@@ -2758,6 +2758,9 @@ fn async_method_modifier(line: &str, start: usize) -> bool {
 }
 
 pub(crate) fn method_modifier(line: &str, start: usize, word: &str) -> bool {
+    if word == "async" {
+        return async_method_modifier(line, start);
+    }
     if !matches!(word, "direct" | "final") {
         return false;
     }
@@ -5647,7 +5650,7 @@ int main(void) { return 0; }
             value.contains("→ int") && value.contains("Parameters:"),
             "{value}"
         );
-        assert!(value.contains("const char *restrict"), "{value}");
+        assert!(value.contains("const char *") && value.contains("..."), "{value}");
 
         // A passthrough binding — the *use* in `ticks + errno`, not the
         // `#include <errno.h>` line. macOS spells errno as a macro, Linux as
@@ -6139,6 +6142,7 @@ People :: Person outside;
     #[test]
     fn semantic_tokens_classify_c23_keywords_and_tuzo_spellings() {
         let src = "\
+async int work(void) { return await [NPTask spawn:async ^ int (void) { return 1; }]; }
 @interface Foo
 - (void)bar:(int)x other:(id)y;
 - async (int)load:(int)uid throws(int);
@@ -6163,10 +6167,7 @@ People :: Person outside;
             token_for(src, &tokens, "constexpr int n", "constexpr"),
             Some((9, 0))
         );
-        assert_eq!(
-            token_for(src, &tokens, "throws(int)", "throws"),
-            Some((9, 0))
-        );
+        assert_eq!(token_for(src, &tokens, "throws(int)", "throws"), None);
         // Tuzo's type spellings read as types, like any other type name.
         assert_eq!(token_for(src, &tokens, "auto m", "auto"), Some((2, 0)));
         assert_eq!(
@@ -6178,7 +6179,9 @@ People :: Person outside;
             token_for(src, &tokens, "spawn:async", "spawn"),
             Some((4, 1))
         );
-        assert_eq!(token_for(src, &tokens, "async ^", "async"), Some((9, 0)));
+        assert_eq!(token_for(src, &tokens, "async int work", "async"), Some((9, 4)));
+        assert_eq!(token_for(src, &tokens, "async ^", "async"), Some((9, 4)));
+        assert_eq!(token_for(src, &tokens, "await [", "await"), Some((9, 0)));
         // Declaration-site parameters (the `@implementation` half) are variables.
         assert_eq!(
             token_for(src, &tokens, "- (void)bar:(int)x other:(id)y {", "x"),
@@ -7554,6 +7557,43 @@ int main(void) {
                 "{line}:{col} is an identifier: {tokens:?}"
             );
         }
+    }
+
+    #[test]
+    fn method_async_and_throws_leave_keyword_styling_to_textmate() {
+        let src = include_str!("../../../tests/golden/48_async_throws_await/async_throws_await.tuzo");
+        let options = AnalysisOptions {
+            search_dirs: vec![concat!(env!("CARGO_MANIFEST_DIR"), "/../../include").into()],
+            ..Default::default()
+        };
+        let analyzed = analyze_for_editor("/tmp/tuzo_lsp_unit/async_throws_await.tuzo", src, &options, &no_open_files());
+        let tokens = semantic_token_triples(&analyzed.index.semantic_tokens(src));
+        for (line, col, word) in [
+            (16, 2, "async"), (16, 27, "throws"),
+            (17, 2, "async"), (17, 28, "throws"),
+            (26, 2, "async"), (26, 27, "throws"),
+            (34, 2, "async"), (34, 28, "throws"),
+        ] {
+            let source_line = src.lines().nth(line - 1).unwrap();
+            assert_eq!(&source_line[col..col + word.len()], word);
+            assert!(!tokens.iter().any(|&(l, c, len, _, _)| {
+                l == (line - 1) as u32 && c < (col + word.len()) as u32 && c + len > col as u32
+            }), "semantic token overlaps {word} at {line}:{col}");
+        }
+        assert!(tokens.contains(&(25, 34, 6, 1, 0))); // NetErr
+        assert!(tokens.contains(&(30, 17, 6, 4, 0))); // decode
+
+        let src = "int throws(int n) { return n; }\n\
+                   @interface Api\n\
+                   - (int)work:(int)throws;\n\
+                   @end\n\
+                   @implementation Api\n\
+                   - (int)work:(int)throws { return throws; }\n\
+                   @end\n\
+                   int run(void) { return throws(1); }\n";
+        let tokens = semantic_token_triples(&analyze(src).index.semantic_tokens(src));
+        assert!(tokens.contains(&(5, 17, 6, 5, 0))); // parameter
+        assert!(tokens.contains(&(7, 23, 6, 4, 0))); // function call
     }
 
     #[test]
