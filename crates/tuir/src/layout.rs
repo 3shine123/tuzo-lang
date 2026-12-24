@@ -24,7 +24,8 @@ impl DataModel {
         long_double_size: 8,
         aapcs64: false,
     };
-    pub const AARCH64_LINUX: Self = Self {
+    pub const AARCH64_LINUX: Self = Self::AARCH64_ELF;
+    pub const AARCH64_ELF: Self = Self {
         long_double_size: 16,
         aapcs64: true,
     };

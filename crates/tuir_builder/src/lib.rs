@@ -326,6 +326,7 @@ pub fn build_specialized_module_with_bridge(
         static_local_seq: 0,
         static_initializer_locals: HashMap::new(),
         local_arc: options.local_arc,
+        data_model: options.data_model.unwrap_or_else(tuir::DataModel::host),
         noarc_region: false,
         emit_c: options.emit_c,
         freestanding: options.freestanding,
@@ -984,14 +985,10 @@ fn block_capture_size_align(ty: &Type) -> Option<(usize, usize)> {
 
 /// `(rank, width in bits, unsigned)` for native LP64 C integers.
 /// Standard types outrank bit-precise types of the same width.
-fn integer_shape(ty: &Type) -> Option<(u8, u32, bool)> {
+fn integer_shape(ty: &Type, model: tuir::DataModel) -> Option<(u8, u32, bool)> {
     Some(match ty {
-        // Clang Driver/ToolChains/Clang.cpp isSignedCharDefault makes Linux AArch64 plain char unsigned.
-        Type::CChar => (
-            8 * 3 + 1,
-            8,
-            cfg!(all(target_arch = "aarch64", target_os = "linux")),
-        ),
+        // Clang Driver/ToolChains/Clang.cpp:isSignedCharDefault uses unsigned char on non-Darwin AArch64.
+        Type::CChar => (8 * 3 + 1, 8, model.aapcs64),
         Type::CSChar => (8 * 3 + 1, 8, false),
         Type::CUChar => (8 * 3 + 1, 8, true),
         Type::CShort => (16 * 3 + 1, 16, false),
@@ -1009,19 +1006,19 @@ fn integer_shape(ty: &Type) -> Option<(u8, u32, bool)> {
 
 /// A `case` constant converted to the promoted switch control type, as the
 /// wrapped bit pattern used for duplicate detection (C 6.8.4.2p3).
-fn case_key(control: &Type, value: i128) -> u128 {
-    let bits = integer_shape(control).map_or(64, |(_, bits, _)| bits);
+fn case_key(control: &Type, value: i128, model: tuir::DataModel) -> u128 {
+    let bits = integer_shape(control, model).map_or(64, |(_, bits, _)| bits);
     (value as u128) & (u128::MAX >> (128 - bits))
 }
 
 /// The same converted constant printed for `int.const`; a negative value on an
 /// unsigned control type prints its wrapped magnitude.
-fn case_text(control: &Type, value: i128) -> String {
-    let key = case_key(control, value);
+fn case_text(control: &Type, value: i128, model: tuir::DataModel) -> String {
+    let key = case_key(control, value, model);
     if control.is_unsigned_integer_kind() {
         key.to_string()
     } else {
-        let bits = integer_shape(control).map_or(64, |(_, bits, _)| bits);
+        let bits = integer_shape(control, model).map_or(64, |(_, bits, _)| bits);
         if bits == 128 {
             (key as i128).to_string()
         } else {
@@ -1033,8 +1030,8 @@ fn case_text(control: &Type, value: i128) -> String {
 /// `value` converted to integer type `ty` exactly as a C cast does (modulo
 /// 2^bits, then read back in the target's signedness), printed for
 /// `int.const`. `None` for non-integer types.
-fn integer_constant_text(ty: &Type, value: i128) -> Option<String> {
-    let (_, bits, unsigned) = integer_shape(ty)?;
+fn integer_constant_text(ty: &Type, value: i128, model: tuir::DataModel) -> Option<String> {
+    let (_, bits, unsigned) = integer_shape(ty, model)?;
     let mask = if bits == 128 {
         u128::MAX
     } else {
@@ -1140,6 +1137,7 @@ struct Builder<'a> {
     /// object has a `module.globals` index.
     pending_global_inits: Vec<PendingGlobalInit>,
     local_constants: HashMap<tuir::ValueId, ConstantValue>,
+    data_model: tuir::DataModel,
     volatile_locals: HashSet<tuir::ValueId>,
     volatile_bitfields: HashMap<tuir::ValueId, (usize, u32)>,
     volatile_bitfield_results: HashMap<tuir::ValueId, (usize, u32, bool)>,
@@ -3817,7 +3815,7 @@ impl Builder<'_> {
                 let fits = if *base == Type::Bool {
                     (0..=1).contains(&numeric)
                 } else {
-                    integer_shape(base).is_some_and(|(_, bits, unsigned)| {
+                    integer_shape(base, self.data_model).is_some_and(|(_, bits, unsigned)| {
                         let limit = 1i128 << (if unsigned { bits } else { bits - 1 }).min(65);
                         let min = if unsigned { 0 } else { -limit };
                         (min..limit).contains(&numeric)
@@ -5010,7 +5008,7 @@ impl Builder<'_> {
         if arguments.peek().is_none() {
             return Some(None);
         }
-        let (_, natural) = tuir::type_size_align(&self.module, ty, tuir::DataModel::host())?;
+        let (_, natural) = tuir::type_size_align(&self.module, ty, self.data_model)?;
         let is_alignas = decl.attributes.iter().any(|attr| attr == "__tuzo_alignas");
         let mut requested = 0;
         let type_names = self
@@ -5543,7 +5541,7 @@ impl Builder<'_> {
                     self.module.types[element],
                     Type::Atomic(_) | Type::VaList | Type::Block(_)
                 )
-                || tuir::type_size_align(&self.module, element, tuir::DataModel::host())
+                || tuir::type_size_align(&self.module, element, self.data_model)
                     .is_none_or(|(size, _)| size == 0))
         {
             self.error(
@@ -8015,7 +8013,7 @@ impl Builder<'_> {
         for label in &labels {
             match label.value {
                 Some(raw) => {
-                    let key = case_key(&promoted_ty, raw);
+                    let key = case_key(&promoted_ty, raw, self.data_model);
                     if seen.insert(key, ()).is_some() {
                         self.error(
                             label.line,
@@ -8048,7 +8046,7 @@ impl Builder<'_> {
                 function_id,
                 function,
                 promoted,
-                case_text(&promoted_ty, raw),
+                case_text(&promoted_ty, raw, self.data_model),
                 expr,
             ) else {
                 return false;
@@ -8230,7 +8228,7 @@ impl Builder<'_> {
                 };
                 // clang/lib/CodeGen/CGExprComplex.cpp, EmitComplexBinOpLibCall: compiler-rt handles exceptional inputs.
                 let long_double = self.module.types[component] == Type::CLongDouble;
-                let quad = long_double && tuir::DataModel::host().aapcs64;
+                let quad = long_double && self.data_model.aapcs64;
                 let name = match (op, &self.module.types[component], quad) {
                     (1, _, true) => "__multc3",
                     (2, _, true) => "__divtc3",
@@ -9349,7 +9347,7 @@ impl Builder<'_> {
                 });
             };
             let layout =
-                tuir::aggregate_layout(&self.module, current_struct, tuir::DataModel::host())?;
+                tuir::aggregate_layout(&self.module, current_struct, self.data_model)?;
             let Some(entry) = layout.fields.get(*field_index) else {
                 self.error(expr.line, expr.col, cst::i18n::tuir_bit_field_layout());
                 return None;
@@ -9406,7 +9404,7 @@ impl Builder<'_> {
         )) {
             return None;
         }
-        let layout = tuir::aggregate_layout(&self.module, owner, tuir::DataModel::host())?;
+        let layout = tuir::aggregate_layout(&self.module, owner, self.data_model)?;
         let mut first = index;
         while first > 0 && fields[first - 1].bit_width.is_some_and(|width| width > 0) {
             first -= 1;
@@ -9524,7 +9522,7 @@ impl Builder<'_> {
             Type::I8 | Type::CSChar | Type::CShort | Type::CInt => true,
             Type::I32 | Type::I64 | Type::CLong | Type::CLongLong => true,
             Type::BitInt { unsigned, .. } => !unsigned,
-            Type::CChar => !integer_shape(&Type::CChar)?.2,
+            Type::CChar => !self.data_model.aapcs64,
             _ => return None,
         })
     }
@@ -9934,7 +9932,7 @@ impl Builder<'_> {
         if left != right || matches!(self.module.types[left], Type::Function(_)) {
             return None;
         }
-        let (size, _) = tuir::type_size_align(&self.module, left, tuir::DataModel::host())?;
+        let (size, _) = tuir::type_size_align(&self.module, left, self.data_model)?;
         (size != 0).then_some(left)
     }
 
@@ -10513,7 +10511,7 @@ impl Builder<'_> {
         let strong = !weak && self.is_strong_byref_type(ty);
         let managed = weak || strong;
         let cell_ty = self.block_byref_type(ty, byte_ptr, managed);
-        let (size, _) = tuir::type_size_align(&self.module, cell_ty, tuir::DataModel::host())?;
+        let (size, _) = tuir::type_size_align(&self.module, cell_ty, self.data_model)?;
         let Ok(size) = i32::try_from(size) else {
             self.error(
                 expr.line,
@@ -12752,7 +12750,7 @@ impl Builder<'_> {
                             .module
                             .types
                             .get(ty)
-                            .and_then(integer_shape)
+                            .and_then(|ty| integer_shape(ty, self.data_model))
                             .map(|(_, bits, _)| bits);
                         if count < 0 || bits.is_some_and(|bits| count as u64 >= bits as u64) {
                             self.error(
@@ -14103,7 +14101,7 @@ impl Builder<'_> {
                             .module
                             .types
                             .get(promoted)
-                            .and_then(integer_shape)
+                            .and_then(|ty| integer_shape(ty, self.data_model))
                             .map(|(_, bits, _)| bits);
                         if count < 0 || bits.is_some_and(|bits| count as u64 >= bits as u64) {
                             self.error(
@@ -14202,7 +14200,7 @@ impl Builder<'_> {
         };
         match self.module.types.get(element).cloned()? {
             Type::Pointer(pointee) => {
-                if !tuir::type_size_align(&self.module, pointee, tuir::DataModel::host())
+                if !tuir::type_size_align(&self.module, pointee, self.data_model)
                     .is_some_and(|(size, _)| size != 0)
                 {
                     self.error(expr.line, expr.col, "`_Atomic` pointer increment and decrement require a complete nonzero-sized pointee");
@@ -15497,7 +15495,7 @@ impl Builder<'_> {
                             if !tuir::type_size_align(
                                 &self.module,
                                 pointee,
-                                tuir::DataModel::host(),
+                                self.data_model,
                             )
                             .is_some_and(|(size, _)| size != 0)
                             {
@@ -17251,7 +17249,7 @@ impl Builder<'_> {
                             let layout = tuir::aggregate_layout(
                                 &builder.module,
                                 ty,
-                                tuir::DataModel::host(),
+                                builder.data_model,
                             )?;
                             let offset = layout.fields[index].bit_offset;
                             let signed = builder.integer_type_signed(field.ty)?;
@@ -17324,7 +17322,7 @@ impl Builder<'_> {
                     return Err("`__builtin_offsetof` subscript requires an array member".into());
                 };
                 let (size, _) =
-                    tuir::type_size_align(&self.module, element, tuir::DataModel::host())
+                    tuir::type_size_align(&self.module, element, self.data_model)
                         .ok_or("`__builtin_offsetof` array member has incomplete element type")?;
                 indices.push((key, size));
                 return Ok(element);
@@ -17337,7 +17335,7 @@ impl Builder<'_> {
         let mut member_ty = owner;
         // Clang SemaExpr.cpp BuildBuiltinOffsetOf rejects bit-fields before CGExprScalar.cpp VisitOffsetOfExpr adds layout offsets.
         for (record, index) in path {
-            let layout = tuir::aggregate_layout(&self.module, record, tuir::DataModel::host())
+            let layout = tuir::aggregate_layout(&self.module, record, self.data_model)
                 .ok_or("`__builtin_offsetof` requires a complete record type")?;
             let field = layout.fields[index];
             if field.bit_width.is_some() {
@@ -17544,7 +17542,7 @@ impl Builder<'_> {
     ) -> Option<(u64, u64)> {
         let expr = without_parens(expr);
         let size_of = |builder: &Self, ty| {
-            tuir::type_size_align(&builder.module, ty, tuir::DataModel::host())
+            tuir::type_size_align(&builder.module, ty, builder.data_model)
                 .map(|(size, _)| size)
         };
         match &expr.data {
@@ -17587,7 +17585,7 @@ impl Builder<'_> {
                 let mut ty = owner;
                 for (record, index) in path {
                     let layout =
-                        tuir::aggregate_layout(&self.module, record, tuir::DataModel::host())?;
+                        tuir::aggregate_layout(&self.module, record, self.data_model)?;
                     let field = layout.fields[index];
                     if field.bit_width.is_some() {
                         return None;
@@ -19378,7 +19376,7 @@ impl Builder<'_> {
         {
             return Some(value);
         }
-        let int_bits = integer_shape(&Type::CInt)?.1;
+        let int_bits = integer_shape(&Type::CInt, self.data_model)?.1;
         let promoted = match bit_width.cmp(&int_bits) {
             std::cmp::Ordering::Less => Type::CInt,
             std::cmp::Ordering::Equal if signed => Type::CInt,
@@ -19447,8 +19445,8 @@ impl Builder<'_> {
         }
         let lhs_ty = self.module.types.get(lhs).cloned()?;
         let rhs_ty = self.module.types.get(rhs).cloned()?;
-        let (lhs_rank, lhs_bits, lhs_unsigned) = integer_shape(&lhs_ty)?;
-        let (rhs_rank, rhs_bits, rhs_unsigned) = integer_shape(&rhs_ty)?;
+        let (lhs_rank, lhs_bits, lhs_unsigned) = integer_shape(&lhs_ty, self.data_model)?;
+        let (rhs_rank, rhs_bits, rhs_unsigned) = integer_shape(&rhs_ty, self.data_model)?;
         if lhs_unsigned == rhs_unsigned {
             return Some(if lhs_rank >= rhs_rank { lhs } else { rhs });
         }
@@ -19847,7 +19845,7 @@ impl Builder<'_> {
         let Some(resolved) = self.module.types.get(ty).cloned() else {
             return None;
         };
-        let Some(text) = integer_constant_text(&resolved, value) else {
+        let Some(text) = integer_constant_text(&resolved, value, self.data_model) else {
             self.error(
                 expr.line,
                 expr.col,
@@ -21696,7 +21694,7 @@ impl Builder<'_> {
             let supported = match &self.module.types[payload_id] {
                 Type::Void | Type::Pointer(_) => true,
                 value if value.is_integer() || *value == Type::Bool => {
-                    tuir::type_size_align(&self.module, payload_id, tuir::DataModel::host())
+                    tuir::type_size_align(&self.module, payload_id, self.data_model)
                         .is_some_and(|(size, _)| size <= std::mem::size_of::<usize>() as u64)
                 }
                 _ => false,
@@ -22034,7 +22032,7 @@ impl Builder<'_> {
             })),
             TypePrim::Float => Some(self.intern_type(Type::CFloat)),
             TypePrim::Double
-                if ty.is_long_double && cfg!(all(target_arch = "aarch64", target_os = "linux")) =>
+                if ty.is_long_double && self.data_model.aapcs64 =>
             {
                 Some(self.intern_type(Type::CLongDouble))
             }

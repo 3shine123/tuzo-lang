@@ -113,19 +113,19 @@ fn integer_mask(bits: u32) -> u128 {
     }
 }
 
-fn integer_bits(value: i128, ty: &Type) -> Option<u128> {
+fn integer_bits(value: i128, ty: &Type, model: tuir::DataModel) -> Option<u128> {
     if *ty == Type::Bool {
         return Some(value as u128 & 1);
     }
-    let (_, bits, _) = integer_shape(ty)?;
+    let (_, bits, _) = integer_shape(ty, model)?;
     Some(value as u128 & integer_mask(bits))
 }
 
-fn integer_from_bits(value: u128, ty: &Type) -> Option<i128> {
+fn integer_from_bits(value: u128, ty: &Type, model: tuir::DataModel) -> Option<i128> {
     if *ty == Type::Bool {
         return Some((value & 1) as i128);
     }
-    let (_, bits, unsigned) = integer_shape(ty)?;
+    let (_, bits, unsigned) = integer_shape(ty, model)?;
     let value = value & integer_mask(bits);
     Some(if unsigned {
         value as i128
@@ -874,7 +874,7 @@ impl<'a> Builder<'a> {
                                     );
                                     return None;
                                 }
-                                let unsigned = integer_shape(&self.module.types[field.ty])
+                                let unsigned = integer_shape(&self.module.types[field.ty], self.data_model)
                                     .is_some_and(|(_, _, unsigned)| unsigned)
                                     || self.module.types[field.ty] == Type::Bool;
                                 let shift = 128 - width;
@@ -942,7 +942,7 @@ impl<'a> Builder<'a> {
                     _ => Type::CDouble,
                 });
                 if suffix.is_some_and(|suffix| matches!(suffix, b'l' | b'L'))
-                    && tuir::DataModel::host().aapcs64
+                    && self.data_model.aapcs64
                 {
                     let value: Quad = body.parse().ok()?;
                     (ConstantValue::Quad(Quad::ZERO), Some(ConstantValue::Quad(value)), ty)
@@ -1003,7 +1003,7 @@ impl<'a> Builder<'a> {
                 let (a, b, lhs) = self.constexpr_complex_parts(left, scope)?;
                 let (c, d, rhs) = self.constexpr_complex_parts(right, scope)?;
                 let ty = self.constant_arithmetic_type(lhs, rhs)?;
-                if self.module.types[ty] == Type::CLongDouble && tuir::DataModel::host().aapcs64 {
+                if self.module.types[ty] == Type::CLongDouble && self.data_model.aapcs64 {
                     let part = |value, source| match self.convert_constant(value, source, ty)? {
                         ConstantValue::Quad(value) => Some(value),
                         _ => None,
@@ -1908,7 +1908,7 @@ impl<'a> Builder<'a> {
                 };
                 if let AstExprData::FloatRaw(raw) = &literal.data {
                     let (_, suffix) = cst::imaginary_float_parts(raw)?;
-                    if tuir::DataModel::host().aapcs64
+                    if self.data_model.aapcs64
                         && (self.module.types[component] == Type::CLongDouble
                             || matches!(suffix, Some(b'l' | b'L')))
                     {
@@ -2013,7 +2013,7 @@ impl<'a> Builder<'a> {
                 }
                 Some(GlobalItem::F32(value.to_bits()))
             }
-            Type::CLongDouble if tuir::DataModel::host().aapcs64 => {
+            Type::CLongDouble if self.data_model.aapcs64 => {
                 let (value, source) = self.constant_value(expr)?;
                 let ConstantValue::Quad(value) = self.convert_constant(value, source, ty)? else {
                     return None;
@@ -2059,7 +2059,7 @@ impl<'a> Builder<'a> {
                     );
                     return None;
                 };
-                Some(integer_item(value, &other))
+                Some(integer_item(value, &other, self.data_model))
             }
             _ => {
                 self.error(
@@ -2472,7 +2472,7 @@ impl<'a> Builder<'a> {
         if matches!(value, ConstantValue::Null) && *ty != Type::Bool {
             return None;
         }
-        if *ty == Type::CLongDouble && tuir::DataModel::host().aapcs64 {
+        if *ty == Type::CLongDouble && self.data_model.aapcs64 {
             let quad = match value {
                 ConstantValue::Quad(value) => value,
                 ConstantValue::Float(value) => Double::from_bits(value.to_bits().into()).convert(&mut false).value,
@@ -2504,17 +2504,17 @@ impl<'a> Builder<'a> {
                 !value.is_zero(),
             )));
         }
-        let (_, bits, unsigned) = integer_shape(ty)?;
+        let (_, bits, unsigned) = integer_shape(ty, self.data_model)?;
         let value = match value {
             ConstantValue::Integer(value) => {
                 let source_ty = &self.module.types[source];
-                let source_bits = integer_bits(value, source_ty)?;
+                let source_bits = integer_bits(value, source_ty, self.data_model)?;
                 let numeric = if source_ty.is_unsigned_integer_kind() {
                     source_bits
                 } else {
-                    integer_from_bits(source_bits, source_ty)? as u128
+                    integer_from_bits(source_bits, source_ty, self.data_model)? as u128
                 };
-                integer_from_bits(numeric & integer_mask(bits), ty)?
+                integer_from_bits(numeric & integer_mask(bits), ty, self.data_model)?
             }
             ConstantValue::Null => return None,
             ConstantValue::Quad(value) => {
@@ -2527,7 +2527,7 @@ impl<'a> Builder<'a> {
                 if result.status.contains(Status::INVALID_OP) {
                     return None;
                 }
-                integer_from_bits(result.value & integer_mask(bits), ty)?
+                integer_from_bits(result.value & integer_mask(bits), ty, self.data_model)?
             }
             ConstantValue::Float(value) => {
                 let truncated = value.trunc();
@@ -2543,7 +2543,7 @@ impl<'a> Builder<'a> {
                 } else {
                     truncated as i128 as u128
                 };
-                integer_from_bits(raw, ty)?
+                integer_from_bits(raw, ty, self.data_model)?
             }
         };
         Some(ConstantValue::Integer(value))
@@ -2609,9 +2609,9 @@ impl<'a> Builder<'a> {
             ConstantValue::Integer(value) => {
                 let kind = &self.module.types[ty];
                 let text = if kind.is_unsigned_integer_kind() {
-                    integer_bits(value, kind)?.to_string()
+                    integer_bits(value, kind, self.data_model)?.to_string()
                 } else {
-                    integer_from_bits(integer_bits(value, kind)?, kind)?.to_string()
+                    integer_from_bits(integer_bits(value, kind, self.data_model)?, kind, self.data_model)?.to_string()
                 };
                 self.emit_int_const(function_id, function, ty, text, expr)
             }
@@ -2657,7 +2657,7 @@ impl<'a> Builder<'a> {
         match value {
             ConstantValue::Null => GlobalItem::Zero,
             ConstantValue::Integer(value) if *kind == Type::Bool => GlobalItem::I32(value as i32),
-            ConstantValue::Integer(value) => integer_item(value, kind),
+            ConstantValue::Integer(value) => integer_item(value, kind, self.data_model),
             ConstantValue::Float(value) if *kind == Type::CFloat => {
                 GlobalItem::F32((value as f32).to_bits())
             }
@@ -2832,11 +2832,11 @@ impl<'a> Builder<'a> {
                 }
                 let number = match value {
                     ConstantValue::Integer(n) => {
-                        let bits = integer_bits(n, src)?;
+                        let bits = integer_bits(n, src, self.data_model)?;
                         if src.is_unsigned_integer_kind() {
                             Number::Unsigned(bits)
                         } else {
-                            Number::Signed(integer_from_bits(bits, src)?)
+                            Number::Signed(integer_from_bits(bits, src, self.data_model)?)
                         }
                     }
                     ConstantValue::Float(n) => Number::Float(n),
@@ -2850,7 +2850,7 @@ impl<'a> Builder<'a> {
                         unsigned: true,
                     },
                     _ => {
-                        let (_, bits, unsigned) = integer_shape(dst)?;
+                        let (_, bits, unsigned) = integer_shape(dst, self.data_model)?;
                         NumericType::Integer { bits, unsigned }
                     }
                 };
@@ -3372,7 +3372,7 @@ impl<'a> Builder<'a> {
             AstExprData::FloatRaw(raw) if cst::imaginary_float_parts(raw).is_none() => {
                 let text = raw.strip_suffix(['l', 'L'])?;
                 let ty = self.intern_type(Type::CLongDouble);
-                let value = if tuir::DataModel::host().aapcs64 {
+                let value = if self.data_model.aapcs64 {
                     ConstantValue::Quad(text.parse().ok()?)
                 } else {
                     let value: Double = text.parse().ok()?;
@@ -3415,7 +3415,7 @@ impl<'a> Builder<'a> {
                     return None;
                 }
                 let (size, _) =
-                    tuir::type_size_align(&self.module, source, tuir::DataModel::host())?;
+                    tuir::type_size_align(&self.module, source, self.data_model)?;
                 (
                     ConstantValue::Integer(i128::from(size)),
                     self.intern_type(Type::CULong),
@@ -3431,7 +3431,7 @@ impl<'a> Builder<'a> {
                 });
                 let source = self.alignment_type_id(type_expr, expr.line, expr.col, scope)?;
                 let (_, align) =
-                    tuir::type_size_align(&self.module, source, tuir::DataModel::host())?;
+                    tuir::type_size_align(&self.module, source, self.data_model)?;
                 (
                     ConstantValue::Integer(i128::from(align)),
                     self.intern_type(Type::CULong),
@@ -3549,7 +3549,7 @@ impl<'a> Builder<'a> {
                             ConstantValue::Integer(value.wrapping_neg())
                         } else {
                             let value = value.checked_neg()?;
-                            let (_, bits, _) = integer_shape(&self.module.types[ty])?;
+                            let (_, bits, _) = integer_shape(&self.module.types[ty], self.data_model)?;
                             let (minimum, maximum) = signed_bounds(bits);
                             if !(minimum..=maximum).contains(&value) {
                                 return None;
@@ -3639,13 +3639,13 @@ impl<'a> Builder<'a> {
                         }
                     }
                     (ConstantValue::Integer(a), ConstantValue::Integer(b)) => {
-                        let (_, bits, unsigned) = integer_shape(&self.module.types[ty])?;
-                        let a_bits = integer_bits(a, &self.module.types[ty])?;
+                        let (_, bits, unsigned) = integer_shape(&self.module.types[ty], self.data_model)?;
+                        let a_bits = integer_bits(a, &self.module.types[ty], self.data_model)?;
                         let rhs_ty = &self.module.types[rhs_target];
-                        let (_, _, rhs_unsigned) = integer_shape(rhs_ty)?;
-                        let b_bits = integer_bits(b, rhs_ty)?;
-                        let a_signed = integer_from_bits(a_bits, &self.module.types[ty])?;
-                        let b_signed = integer_from_bits(b_bits, rhs_ty)?;
+                        let (_, _, rhs_unsigned) = integer_shape(rhs_ty, self.data_model)?;
+                        let b_bits = integer_bits(b, rhs_ty, self.data_model)?;
+                        let a_signed = integer_from_bits(a_bits, &self.module.types[ty], self.data_model)?;
+                        let b_signed = integer_from_bits(b_bits, rhs_ty, self.data_model)?;
                         let shift = if matches!(*op, 6 | 7) {
                             let count = if rhs_unsigned {
                                 b_bits
@@ -3755,7 +3755,7 @@ impl<'a> Builder<'a> {
                                 return None;
                             }
                         }
-                        ConstantValue::Integer(integer_from_bits(result, &self.module.types[ty])?)
+                        ConstantValue::Integer(integer_from_bits(result, &self.module.types[ty], self.data_model)?)
                     }
                     _ => return None,
                 };
@@ -4631,7 +4631,7 @@ impl<'a> Builder<'a> {
             };
         }
         if let Some(width) = field.bit_width {
-            let Some(entry) = tuir::aggregate_layout(&self.module, owner, tuir::DataModel::host())
+            let Some(entry) = tuir::aggregate_layout(&self.module, owner, self.data_model)
                 .and_then(|layout| layout.fields.get(index).copied())
             else {
                 self.error(expr.line, expr.col, cst::i18n::tuir_bit_field_layout());
@@ -4729,7 +4729,7 @@ impl<'a> Builder<'a> {
         ty: usize,
         expr: &AstExpr,
     ) -> bool {
-        let Some((size, _)) = tuir::type_size_align(&self.module, ty, tuir::DataModel::host())
+        let Some((size, _)) = tuir::type_size_align(&self.module, ty, self.data_model)
         else {
             self.error(
                 expr.line,
@@ -4792,11 +4792,11 @@ impl<'a> Builder<'a> {
     }
 }
 
-fn integer_item(value: i128, ty: &Type) -> GlobalItem {
+fn integer_item(value: i128, ty: &Type, model: tuir::DataModel) -> GlobalItem {
     let width = match ty {
         Type::I8 => 8,
         Type::Bool => 8,
-        _ => integer_shape(ty).map(|(_, width, _)| width).unwrap_or(64),
+        _ => integer_shape(ty, model).map(|(_, width, _)| width).unwrap_or(64),
     };
     let mask = u128::MAX >> (128 - width);
     let bits = value as u128 & mask;

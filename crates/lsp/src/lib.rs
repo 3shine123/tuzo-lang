@@ -434,6 +434,7 @@ pub fn analyze_for_editor(
                     local_arc: !options.no_arc && backend == "llvm",
                     emit_c: backend == "c",
                     freestanding: options.freestanding,
+                    data_model: None,
                     slots: None,
                     public_methods: tuzoc::pipeline::collect_public_methods(ast, path, map),
                     owned_classes: tuzoc::pipeline::collect_owned_classes(ast, path, map),

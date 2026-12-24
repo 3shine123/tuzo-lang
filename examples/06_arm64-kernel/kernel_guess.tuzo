@@ -1,5 +1,4 @@
 #define KERNEL_REFS 1
-#define KERNEL_LEGACY 1
 #define KERNEL_NO_MAIN 1
 #import "../../tests/stress/baremetal/kernel_semantics.tuzo"
 

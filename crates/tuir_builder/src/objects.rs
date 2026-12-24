@@ -60,6 +60,7 @@ pub struct ObjectOptions {
     pub local_arc: bool,
     pub emit_c: bool,
     pub freestanding: bool,
+    pub data_model: Option<tuir::DataModel>,
     /// Frozen slot manifest (precompiled library layout); `None` means no
     /// manifest, i.e. the alphabetical/public-first order.
     pub slots: Option<Vec<String>>,

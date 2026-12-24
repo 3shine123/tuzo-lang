@@ -2969,6 +2969,14 @@ fn main() {
         }
     }
 
+    if tuir_options.targets_aarch64_elf()
+        && (mode != "compile" || !tuir_options.uses_llvm() || !no_libc
+            || tuir_options.action.as_deref() != Some("c") || tuir_options.ir_input.is_some())
+    {
+        i18n::error("aarch64-none-elf requires LLVM source compilation with -ffreestanding -c");
+        std::process::exit(1);
+    }
+
     if !extra_inputs.is_empty()
         && (mode == "tuir" || tuir_options.enabled)
         && !(mode == "compile" && tuir_options.uses_llvm() && tuir_options.action.is_none())
@@ -3220,6 +3228,9 @@ fn main() {
     });
     if native_macos.is_none() {
         pipeline.c_cc = cc.clone();
+        if tuir_options.targets_aarch64_elf() {
+            pipeline.c_cc.push("--target=aarch64-none-elf".into());
+        }
     }
     pipeline.c_arch = arch.clone();
     // C23 source dialect (the default since 2026-11-14; `-std=c17` opts out).
@@ -3381,6 +3392,7 @@ fn main() {
                 local_arc: !no_arc && tuir_options.uses_llvm(),
                 emit_c: mode != "tuir" && !tuir_options.uses_llvm(),
                 freestanding: no_libc,
+                data_model: tuir_options.targets_aarch64_elf().then_some(tuir::DataModel::AARCH64_ELF),
                 slots: slots.clone(),
                 public_methods: tuzoc::pipeline::collect_public_methods(
                     ast,

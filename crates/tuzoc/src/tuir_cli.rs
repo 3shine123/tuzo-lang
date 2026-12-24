@@ -728,6 +728,10 @@ impl Options {
         self.backend.as_deref() == Some("llvm")
     }
 
+    pub fn targets_aarch64_elf(&self) -> bool {
+        self.target.as_deref() == Some("aarch64-none-elf")
+    }
+
     pub fn uses_host_llvm(&self) -> bool {
         self.enabled && self.uses_llvm() && self.target.is_none()
     }
@@ -782,6 +786,10 @@ impl Options {
         )) && llvm
             && !text_only;
         let standalone = in_process && (object_only || assembly_only);
+        let bare_elf = self.targets_aarch64_elf();
+        if bare_elf && (!freestanding || !llvm || !object_only || self.ir_input.is_some()) {
+            return Err("aarch64-none-elf requires LLVM source compilation with -ffreestanding -c".into());
+        }
         if native_link.is_some()
             && objects.iter().any(|path| {
                 !matches!(
@@ -815,13 +823,14 @@ impl Options {
         )))]
         let native = query_compiler_target(cc)?;
         let optimization = optimization.unwrap_or("-O0");
-        let effective = if llvm && !in_process && native_macos.is_none() {
+        let effective = if llvm && !bare_elf && !in_process && native_macos.is_none() {
             Some(query_llvm_target(cc, optimization)?)
         } else {
             None
         };
         if let Some(requested) = self.target.as_deref() {
             if self.ir_input.is_none()
+                && !bare_elf
                 && !standalone
                 && requested != native
                 && effective.as_deref() != Some(requested)
@@ -845,7 +854,8 @@ impl Options {
                 || target.starts_with("x86_64-apple-macosx")
                 || target.starts_with("x86_64-unknown-linux-gnu")
                 || target.starts_with("x86_64-pc-linux-gnu")
-                || target.starts_with("aarch64-unknown-linux-gnu"))
+                || target.starts_with("aarch64-unknown-linux-gnu")
+                || bare_elf)
         {
             return Err(i18n::unsupported_tuir_target(target));
         }
@@ -1066,6 +1076,9 @@ impl Options {
                 };
                 if target.ends_with("-linux-gnu") && !freestanding {
                     command.arg("-D_DEFAULT_SOURCE");
+                }
+                if bare_elf {
+                    command.args(["--target=aarch64-none-elf", "-mstrict-align", "-mgeneral-regs-only"]);
                 }
                 command.args(&toolchain_inputs);
                 if !llvm && native_link.is_none() {

@@ -49,8 +49,8 @@ macOS arm64 上，启用进程内 LLVM 的 `tuzoc` 默认直接调用 Apple `ld`
 - 编译与链接参数对齐 legacy：`-ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie -fno-asynchronous-unwind-tables`；x86_64 目标追加 `-mno-sse -mno-mmx -mno-red-zone`。`-nostdlib` **只在链接可执行文件时**加入，`-c`/`-S` 对象/汇编输出不加。
 - 跳过 Foundation 与 `libtuzo` 的自动链接（用户自备运行时），显式 `-L`/`-l` 仍原样传递。
 - `-c` 对象与 `-S` 汇编可直接产出；实测纯 Tuzo 程序的对象 `nm -u` 为空，引用 `extern` 函数时只留该用户的未定义符号；macOS arm64 上用 `ld -static -e _start start.o probe.o` 可完成**零库**真实链接。macOS 拒绝**运行**静态可执行文件（OS 限制），Linux 可执行链接与运行未在本机验证。
-- 明确拒绝：`-ffreestanding` + TUIR C 适配器（`-emit-c` / `-tuir-backend c`）——适配器不保证无 libc；`-ffreestanding` 下异步入口（见 §1.1）；`-arch` 仍未进入 TUIR，跨目标裸机暂用 legacy。
-- **目标限制**：TUIR 只为工具链的 **host target** 生成代码——`-target` 必须与 `cc`/clang 查询到的目标一致，否则在 IR 生成前拒绝；已验证的 IR 目标模型包括 Darwin LP64（arm64/x86_64）和 GNU AArch64 LP64（`aarch64-unknown-linux-gnu` / `aarch64-linux-gnu`）。Linux AArch64 使用 IEEE binary128 `long double` 与 AAPCS64；Darwin arm64 保持 binary64 long double。这里不是通用交叉编译接口，i386、`*-none-elf` 和其它交叉 ABI 仍不支持；i386 裸机内核（如 `examples/04_soma-kernel`）仍走 legacy 生成 C 管线，不得用 host ABI 近似其他目标。host target 的 freestanding 对象已验证 `nm -u` 为空（无 hosted 依赖）。
+- 明确拒绝：`-ffreestanding` + TUIR C 适配器（`-emit-c` / `-tuir-backend c`）——适配器不保证无 libc；`-ffreestanding` 下异步入口（见 §1.1）；`-arch` 仍未进入 TUIR。
+- **目标限制**：原生宿主目标仍包括 Darwin LP64 和 GNU AArch64 LP64。显式 `-target aarch64-none-elf -ffreestanding -c` 支持单源 LLVM ELF 对象；采用 AAPCS64 布局和通用寄存器，不支持浮点运算或浮点 ABI。不进行自动链接、运行或回退至生成 C；启动代码、链接脚本和运行时由调用方提供。ARM64 QEMU 示例使用该目标；其它交叉目标（包括 i386 裸机）不在此支持范围。
 
 ## 2. `.htu` / `.tuzo` 语义
 

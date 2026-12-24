@@ -88,6 +88,7 @@ extern "C" {
 }
 
 const RETURN_STATUS: c_uint = 2; // LLVMReturnStatusAction
+const RELOC_STATIC: c_uint = 1;
 const RELOC_PIC: c_uint = 2; // LLVMRelocPIC
 const CODE_MODEL_DEFAULT: c_uint = 0; // LLVMCodeModelDefault
 const ASSEMBLY_FILE: c_uint = 0; // LLVMAssemblyFile (llvm-c/TargetMachine.h)
@@ -286,7 +287,8 @@ pub fn emit_ir(
     preserve_target: bool,
     requested_target: Option<&str>,
 ) -> Result<Vec<u8>, String> {
-    if !is_macos_arm64(target) {
+    let bare_elf = target == "aarch64-none-elf" && !preserve_target;
+    if !is_macos_arm64(target) && !bare_elf {
         return Err(format!(
             "in-process LLVM requires an arm64 Apple target, got {target}"
         ));
@@ -358,9 +360,10 @@ pub fn emit_ir(
             target,
             triple.as_ptr(),
             c"generic".as_ptr(),
-            c"".as_ptr(),
+            // Clang Driver/ToolChains/Arch/AArch64.cpp:getAArch64TargetFeatures disables FP/NEON for -mgeneral-regs-only.
+            if bare_elf { c"+strict-align,-fp-armv8,-neon" } else { c"" }.as_ptr(),
             level,
-            RELOC_PIC,
+            if bare_elf { RELOC_STATIC } else { RELOC_PIC },
             CODE_MODEL_DEFAULT,
         );
         if machine.is_null() {

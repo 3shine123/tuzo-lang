@@ -504,3 +504,33 @@ fn freestanding_rejects_the_tuir_c_adapter() {
         assert!(stderr.contains("`-tuir-backend llvm`"), "{stderr}");
     }
 }
+
+#[test]
+fn aarch64_bare_metal_emits_elf_only_in_freestanding_object_mode() {
+    let dir = temp_dir();
+    fs::write(
+        dir.join("probe.tuzo"),
+        "#ifndef __ELF__\n#error expected ELF predefines\n#endif\nint probe(char c) { return c; }\n",
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        let result = tuzoc(
+            &dir,
+            &["-target", "aarch64-none-elf", "-ffreestanding", opt, "-c", "probe.tuzo", "-o", "probe.o"],
+        );
+        assert!(result.status.success(), "{opt}: {result:?}");
+        let object = fs::read(dir.join("probe.o")).unwrap();
+        assert_eq!(&object[..6], b"\x7fELF\x02\x01");
+        assert_eq!(u16::from_le_bytes(object[16..18].try_into().unwrap()), 1);
+        assert_eq!(u16::from_le_bytes(object[18..20].try_into().unwrap()), 183);
+    }
+    for flags in [&["-c"][..], &["-ffreestanding"][..], &["-ffreestanding", "-S"][..]] {
+        let result = tuzoc(
+            &dir,
+            &[&["-target", "aarch64-none-elf"][..], flags, &["probe.tuzo", "-o", "rejected"][..]].concat(),
+        );
+        assert!(!result.status.success(), "{result:?}");
+        assert!(String::from_utf8_lossy(&result.stderr).contains("requires LLVM source compilation with -ffreestanding -c"));
+        assert!(!dir.join("rejected").exists());
+    }
+}

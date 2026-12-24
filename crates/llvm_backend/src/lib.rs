@@ -69,6 +69,24 @@ pub fn emit_llvm_ir_with_debug(
             .collect::<Vec<_>>()
             .join("; ")
     })?;
+    if target_triple == Some("aarch64-none-elf") {
+        fn floating_storage(module: &Module, id: usize) -> bool {
+            match &module.types[id] {
+                Type::CFloat | Type::CDouble | Type::CLongDouble | Type::Complex(_) => true,
+                Type::Array { element, .. } | Type::Atomic(element) => floating_storage(module, *element),
+                Type::Struct { fields, .. } => fields.iter().any(|field| floating_storage(module, field.ty)),
+                _ => false,
+            }
+        }
+        let floating = |id| floating_storage(module, id);
+        if module.values.iter().any(|value| floating(value.ty))
+            || module.functions.iter().any(|function| {
+                floating(function.signature.result) || function.signature.params.iter().copied().any(floating)
+            })
+        {
+            return Err("aarch64-none-elf currently supports only general-purpose registers; floating-point values are unsupported".into());
+        }
+    }
     let c1 = module.uses_c1();
     let variadic_definition = module
         .functions
@@ -167,8 +185,8 @@ pub fn emit_llvm_ir_with_debug(
         (false, _) => None,
     };
     let integer_signedness = |ty: &Type| match ty {
-        // Clang Driver/ToolChains/Clang.cpp isSignedCharDefault: Linux AArch64 plain char is unsigned.
-        Type::CChar => Some(!target.as_ref().is_some_and(|target| target.linux_aarch64)),
+        // Clang Driver/ToolChains/Clang.cpp:isSignedCharDefault uses unsigned char on non-Darwin AArch64.
+        Type::CChar => Some(!target.as_ref().is_some_and(|target| target.aapcs64)),
         other => other.signed_integer(),
     };
     let llvm_ty = |id: usize| ty(module, id, target.as_ref());
@@ -181,7 +199,7 @@ pub fn emit_llvm_ir_with_debug(
     // by-value aggregate signature instead of approximating it.
     let abi_enabled = target
         .as_ref()
-        .is_some_and(|target| target.arm64 || target.linux_aarch64);
+        .is_some_and(|target| target.arm64 || target.aapcs64);
     if module
         .functions
         .iter()
@@ -1522,7 +1540,7 @@ pub fn emit_llvm_ir_with_debug(
                         let address = operand(address);
                         let value_ty = llvm_ty(*element)?;
                         if module.types.get(*element) == Some(&Type::VaList)
-                            && target.as_ref().is_some_and(|target| target.linux_aarch64)
+                            && target.as_ref().is_some_and(|target| target.aapcs64)
                         {
                             writeln!(out, "  %v{result} = load{qualifier} %tuzo.va_list, ptr {address}{align}").unwrap();
                         } else if let Some((storage, _)) = bitint_storage(module, *element) {
@@ -2470,7 +2488,7 @@ fn debug_string(value: &str) -> String {
 /// C1 data model for the supported targets, including the verified Darwin arm64 and Linux AArch64 ABI subsets.
 struct Target {
     arm64: bool,
-    linux_aarch64: bool,
+    aapcs64: bool,
     long_double_is_double: bool,
 }
 
@@ -2479,13 +2497,13 @@ impl Target {
         if is_apple_arm64(triple) {
             Ok(Self {
                 arm64: true,
-                linux_aarch64: false,
+                aapcs64: false,
                 long_double_is_double: true,
             })
-        } else if is_aarch64_linux(triple) {
+        } else if is_aarch64_linux(triple) || triple == "aarch64-none-elf" {
             Ok(Self {
                 arm64: false,
-                linux_aarch64: true,
+                aapcs64: true,
                 long_double_is_double: false,
             })
         } else if triple.starts_with("x86_64-apple-darwin")
@@ -2493,7 +2511,7 @@ impl Target {
         {
             Ok(Self {
                 arm64: false,
-                linux_aarch64: false,
+                aapcs64: false,
                 long_double_is_double: false,
             })
         } else {
@@ -2502,8 +2520,8 @@ impl Target {
     }
 
     fn data_model(&self) -> DataModel {
-        if self.linux_aarch64 {
-            DataModel::AARCH64_LINUX
+        if self.aapcs64 {
+            DataModel::AARCH64_ELF
         } else if self.long_double_is_double {
             DataModel::AARCH64
         } else {
@@ -2736,7 +2754,7 @@ fn aggregate_contains_flexible_array(module: &Module, id: usize) -> bool {
 /// skipped; any other bit-field, FAM or mixed base fails the classification.
 fn long_double_hfa_base(target: Option<&Target>) -> Option<HfaBase> {
     match target {
-        Some(target) if target.linux_aarch64 => Some(HfaBase::Quad),
+        Some(target) if target.aapcs64 => Some(HfaBase::Quad),
         Some(target) if !target.long_double_is_double => None,
         _ => Some(HfaBase::Double),
     }
@@ -2815,7 +2833,7 @@ struct SignatureAbi {
 
 fn scalar_abi_extension(module: &Module, id: usize, target: Option<&Target>) -> &'static str {
     // Clang CodeGen/Targets/AArch64.cpp classifyArgumentType/classifyReturnType omit scalar extension attributes under AAPCS64.
-    if target.is_some_and(|target| target.linux_aarch64) {
+    if target.is_some_and(|target| target.aapcs64) {
         return "";
     }
     match module.types.get(id) {
@@ -2868,7 +2886,7 @@ fn signature_abi(
             )
         {
             let mut info = classify_aggregate_shape(module, *id, model, long_double_base)?;
-            if target.is_some_and(|target| target.linux_aarch64) {
+            if target.is_some_and(|target| target.aapcs64) {
                 // Clang AArch64.cpp classifyArgumentType uses member alignment before the record-level override.
                 let member_align = match &module.types[*id] {
                     Type::Struct { fields, packed, .. } => fields
@@ -3968,7 +3986,7 @@ fn emit_aapcs64_va_arg(
 
 fn storage_ty(module: &Module, id: usize, target: Option<&Target>) -> Result<String, String> {
     if module.types.get(id) == Some(&Type::VaList)
-        && target.is_some_and(|target| target.linux_aarch64)
+        && target.is_some_and(|target| target.aapcs64)
     {
         return Ok("%tuzo.va_list".into());
     }
@@ -3996,7 +4014,7 @@ fn ty(module: &Module, id: usize, target: Option<&Target>) -> Result<String, Str
         Some(Type::CLongDouble) => match target {
             Some(target) if target.long_double_is_double => Ok("double".into()),
             // clang/lib/Basic/Targets/AArch64.cpp, AArch64TargetInfo: AAPCS64 uses IEEE quad.
-            Some(target) if target.linux_aarch64 => Ok("fp128".into()),
+            Some(target) if target.aapcs64 => Ok("fp128".into()),
             _ => Err("c_longdouble has no value semantics on this target".into()),
         },
         Some(Type::VaList) => Ok("ptr".into()),
@@ -4012,7 +4030,7 @@ fn ty(module: &Module, id: usize, target: Option<&Target>) -> Result<String, Str
         Some(Type::Struct { .. }) => Ok(format!("%t{id}")),
         Some(Type::Complex(element)) => {
             // Clang CodeGen/ABIInfo.cpp ABIInfo::isHomogeneousAggregate counts complex values as two elements.
-            if !target.is_some_and(|target| target.arm64 || target.linux_aarch64) {
+            if !target.is_some_and(|target| target.arm64 || target.aapcs64) {
                 return Err("C complex values require AArch64".into());
             }
             let component = ty(module, *element, target)?;
@@ -4061,7 +4079,7 @@ fn zero_literal(ty: &Type, target: Option<&Target>) -> Result<String, String> {
     Ok(match ty {
         Type::Bool => "i1 false".into(),
         Type::CFloat => "float 0.0".into(),
-        Type::CLongDouble if target.is_some_and(|t| t.linux_aarch64) => "fp128 zeroinitializer".into(),
+        Type::CLongDouble if target.is_some_and(|t| t.aapcs64) => "fp128 zeroinitializer".into(),
         Type::CDouble | Type::CLongDouble => "double 0.0".into(),
         Type::Pointer(_) | Type::Function(_) | Type::Block(_) | Type::Nullptr => "ptr null".into(),
         other => match int_width(other) {
@@ -4375,13 +4393,13 @@ fn bare_global_value(module: &Module, item: &GlobalItem, id: usize, target: Opti
             if !matches!(expected, Type::CDouble | Type::CLongDouble) {
                 return Err("f64 initializer requires a c_double field".into());
             }
-            if *expected == Type::CLongDouble && target.is_some_and(|t| t.linux_aarch64) {
+            if *expected == Type::CLongDouble && target.is_some_and(|t| t.aapcs64) {
                 return Err("binary128 storage requires an f128 initializer".into());
             }
             Ok(llvm_float(f64::from_bits(*bits)))
         }
         GlobalItem::F128(bits) => {
-            if *expected != Type::CLongDouble || !target.is_some_and(|t| t.linux_aarch64) {
+            if *expected != Type::CLongDouble || !target.is_some_and(|t| t.aapcs64) {
                 return Err("f128 initializer requires binary128 long double storage".into());
             }
             Ok(llvm_quad(*bits))
