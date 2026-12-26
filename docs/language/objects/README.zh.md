@@ -118,6 +118,48 @@ int sum(int values...) {
 tuzoc run tests/golden/68_typed_variadic/method_tail.tuzo
 ```
 
+### 对象成员的模块可见性
+
+如果只想让定义模块里的代码访问某个对象实例字段（ivar）、实例方法（`-`）或类方法（`+`），就用 `@internal`。它不像 `@private` 那样限于声明类：同模块的无关类和普通函数也能访问；它也不像方法级 `@package` 那样开放给同包的其他模块。继承不授予模块访问权限。
+
+例如，在项目根目录的 `module.tuzomodmap` 中声明归属：
+
+```text
+package Acme {
+    module Cache {
+        header "Engine/Cache.htu"
+        source "Engine/Cache.tuzo"
+    }
+    module Tools {
+        source "Tools/Inspect.tuzo"
+        use Cache
+    }
+}
+```
+
+共享的 `Engine/Cache.htu` 中写接口：
+
+```tuzo
+#import <Foundation/Foundation.htu>
+
+@interface Cache : NPObject {
+    @internal
+    int count;
+}
+@internal
+- (void)reset;
++ (int)defaultCapacity;
+@package
+- (void)flush;
+@public
+- (int)size;
+@end
+```
+
+`Engine.Cache` 中的普通函数拿到 `Cache cache` 引用后，可以读取 `cache->count`，发送 `[cache reset]` 和 `[Cache defaultCapacity]`。同一 `Acme` 包中的另一个模块导入 `Engine.Cache` 后，可以发送 `[cache flush]` 和 `[cache size]`，但不能进行上述三种 `@internal` 访问。包外消费者只能发送 `[cache size]`。导入让声明可见，不授予访问权限。
+
+访问标签持续到下一个标签或所在区段结束；ivar 区和方法区独立。未被 `.tuzomodmap` 分配的源文件自成一个访问域，`#import` 内联的文本不能声明或借用这个域。映射中的实现源从清单获得模块和包身份；编译其中一个 source 时，也会编译清单列出的该模块其他实现源，但不会混入兄弟模块。`@internal` 不会从对象布局中隐藏字段，也不会改变方法的虚表槽位。现有 ivar 的 `@package` 语义不变。参见[对象成员访问契约](../../plans/method_visibility_contract.md#41-模块与包边界)。
+
 ### 方法修饰符
 
 从左到右读方法签名：`-` 或 `+` → 可选的 `final`、`async`（按此顺序）→ `(Result)` → 完整选择子及参数 → 可选的接收者 `const` → 可选的 `throws` 或 `throws(Type)`。下列是独立声明，不是重载：

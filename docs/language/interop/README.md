@@ -4,7 +4,25 @@
 
 ## Namespaces, modules, and C linkage
 
-Use `@namespace Name` with `@endns` and qualify names as `Name::member`. `@using` can bring namespace names into scope. In `.tuzom` modules, `@module Support.Values;` declares a dotted module name, `@import Support.Values;` imports it, and `@export` publishes a supported declaration or namespace. Modules and namespaces serve separate purposes. See the [module tests](../../../crates/tuzoc/tests/modules.rs) for resolution and export examples.
+Use `@namespace Name` with `@endns` and qualify names as `Name::member`. `@using` can bring namespace names into scope. A `.tuzomodmap` assigns headers and implementation sources to dotted modules; source code keeps `@import Support.Values;` to import a module.
+
+```text
+package Acme {
+    module Core {
+        header "Core/Core.htu"
+        source "Core/Core.tuzo"
+        export *
+    }
+    module Tools {
+        header "Tools/Tools.htu"
+        source "Tools/Inspect.tuzo"
+        use Core
+        export Core
+    }
+}
+```
+
+Paths are relative to the map file. `header` files provide an importable interface; `source` files are implementation inputs. `private header`, `textual header`, `umbrella header`, and `exclude header` refine header handling. `use` declares a dependency for the module itself; `export *` re-exports all used modules, while `export Core` re-exports one used module. A package name is explicit identity and does not make sibling modules depend on each other. When a mapped source is compiled, `tuzoc` adds the same module's other implementation sources and avoids adding a physical source twice; sources from sibling modules are not mixed in, so a final build target explicitly combines the modules it needs. Namespace names remain source-level names. See the [module map contract](../../plans/package_identity_design.md) for validation rules and the [module tests](../../../crates/tuzoc/tests/modules.rs) for examples.
 
 `extern "C"` controls linkage independently of module visibility. Include C declarations and link `.o` or `.a` inputs as needed. The source-to-C pipeline can generate C-facing wrappers with `-emit-bridge-header`. Generated headers and libraries should be rebuilt together when the compiler ABI changes.
 

@@ -135,6 +135,9 @@ tuzoc app.tuzo -I include -L target/foundation -ltuzofoundation -o app
 
 - **R1**（字段顺序）：公共段内任意方法的槽位偏移在所有 TU 中一致；私有段只影响自己 TU 的尾部。
 - **私有方法**只能在 owner TU 内派发（跨 TU 没有槽位）——把要跨 TU 调的方法写进共享 `.htu`。
+- 对象方法的 `@private` / `@protected` / `@public` / `@internal` / `@package` 访问控制，以及 `@internal` ivar 检查，遵循[成员访问契约](method_visibility_contract.md)。访问级别是编译期权限，不改变公共/私有 vtable 段、槽位或跨 TU ABI；`.htu` 声明仍决定跨 TU 可见性。
+- `.tuzomodmap` 是 package/module 身份、接口归属、依赖/重导出边和同模块 source 构建输入的事实来源；它不定义库产物或自动链接。完整语法与模块图不变量见[包身份与模块映射契约](package_identity_design.md)。
+- `[[tuzo::arc_cleanup]]` 仅用于启用 ARC 的 TUIR → LLVM 主对象接口；它在现有 `dealloc` 调用链返回后按继承层级与字段逆序释放本类强引用字段。该属性不继承，生成 C 与关闭 ARC 的构建拒绝它；用户语义见[ARC 清理指南](../language/objects/README.md#arc-cleanup-after-a-custom-dealloc)。
 - **R3**（`__sig` 校验）：启动期签名校验只覆盖**公共段**（本 TU 见到的声明集），允许尾部私有段差异。签名不一致（例如某 TU 的 `.htu` 过期）会大声 abort 并打印双方方法集，而不是静默读错槽位。类别新增协议通过 category TU 的幂等注册合并进 owner 的 `NPClass`；类别方法声明仍必须出现在共享 `.htu`。
 - **R4**（`__layout_sig` 校验，ivar 段）：每个类的 vtable 实例额外携带该类的 ivar 段指纹与原始拼写（`. __layout_sig` / `.__layout_text`，结构体里紧跟在 `__sig` 后）。`struct <Class>` 是**扁平** C 结构体（祖先 ivar 按声明顺序内联），所以某个 TU 用过期 `.htu` 编译时，同一个字段在两边偏移不同、读出来是垃圾值。启动期校验把"链接胜出的实例指纹"与"本 TU 编译时的指纹"逐类比较，不一致即 abort 并打印两边的 ivar 列表（如 `Widget < NPObject | int _a | int _b` vs `... | short _a | int _b | int _c`）。
   - 该检查刻意是**运行期**而非链接期：Tuzo 允许"只声明、无任何 `@implementation`"的纯数据类（`tests/golden/01_basics/hello.tuzo` 的 `Student`），链接期无法区分"链接里没有 owner"与"头过期"，会误报；逐类比较只发生在同一个类被两个 TU 同时链接时，因此零误报。

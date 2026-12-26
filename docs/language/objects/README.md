@@ -118,6 +118,48 @@ Run it with the default TUIR/LLVM backend from the repository root:
 tuzoc run tests/golden/68_typed_variadic/method_tail.tuzo
 ```
 
+### Module visibility for object members
+
+Use `@internal` when code in the defining module needs access to an object ivar or to an instance (`-`) or class (`+`) method, but other modules do not. Unlike `@private`, it allows access from unrelated code in the same module. Unlike method-level `@package`, it does not allow access from another module in the same named package. Subclassing does not grant module access.
+
+For example, put the ownership in `module.tuzomodmap` at the project root:
+
+```text
+package Acme {
+    module Cache {
+        header "Engine/Cache.htu"
+        source "Engine/Cache.tuzo"
+    }
+    module Tools {
+        source "Tools/Inspect.tuzo"
+        use Cache
+    }
+}
+```
+
+The shared `Engine/Cache.htu` contains the interface:
+
+```tuzo
+#import <Foundation/Foundation.htu>
+
+@interface Cache : NPObject {
+    @internal
+    int count;
+}
+@internal
+- (void)reset;
++ (int)defaultCapacity;
+@package
+- (void)flush;
+@public
+- (int)size;
+@end
+```
+
+Once an ordinary function in `Engine.Cache` has a `Cache cache` reference, it can read `cache->count`, send `[cache reset]`, and send `[Cache defaultCapacity]`. A different module in package `Acme` that imports `Engine.Cache` can send `[cache flush]` and `[cache size]`, but cannot make any of those three `@internal` accesses. A consumer outside `Acme.Runtime` can send `[cache size]` only. Imports make declarations visible; they do not grant access rights.
+
+Each label applies until the next label or the end of its section. The ivar block and method section are separate. A source file with no `.tuzomodmap` assignment is its own access domain; text brought in by `#import` cannot declare or borrow that domain. A mapped implementation source receives its module and package identity from the map, and compiling it also compiles the same module's other listed sources, but not sibling modules. `@internal` does not hide an ivar from the object layout or change a method's vtable slot. The existing ivar meaning of `@package` is unchanged. See the [object member access contract](../../plans/method_visibility_contract.md#41-模块与包边界).
+
 ### Method modifiers
 
 Read a method signature from left to right: `-` or `+` → optional `final` then optional `async` → `(Result)` → complete selector and parameters → optional receiver `const` → optional `throws` or `throws(Type)`. These are independent declarations, not overloads:

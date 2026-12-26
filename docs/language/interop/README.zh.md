@@ -4,7 +4,25 @@
 
 ## 命名空间、模块与 C 链接
 
-用 `@namespace Name` 和 `@endns` 定义命名空间，用 `Name::member` 引用成员，或用 `@using` 把命名空间中的名字引入作用域。`.tuzom` 模块用 `@module Support.Values;` 声明点分模块名，用 `@import Support.Values;` 导入，用 `@export` 公开受支持的声明或命名空间。模块与命名空间彼此独立。解析和导出示例见[模块测试](../../../crates/tuzoc/tests/modules.rs)。
+用 `@namespace Name` 和 `@endns` 定义命名空间，用 `Name::member` 引用成员，或用 `@using` 把命名空间中的名字引入作用域。`.tuzomodmap` 负责把头文件和实现源归入点分模块；源码继续用 `@import Support.Values;` 导入模块。
+
+```text
+package Acme {
+    module Core {
+        header "Core/Core.htu"
+        source "Core/Core.tuzo"
+        export *
+    }
+    module Tools {
+        header "Tools/Tools.htu"
+        source "Tools/Inspect.tuzo"
+        use Core
+        export Core
+    }
+}
+```
+
+路径相对于清单文件。`header` 提供可导入接口，`source` 是实现编译输入；`private header`、`textual header`、`umbrella header` 和 `exclude header` 用于细分头文件处理。`use` 声明当前模块的依赖；`export *` 重导出所有依赖，`export Core` 只重导出指定依赖。包名是显式身份，同包兄弟模块不会因此自动互相依赖。编译已映射 source 时，`tuzoc` 会加入同一模块的其他实现源并按物理文件去重，不会混入兄弟模块；最终构建目标应显式组合所需模块。命名空间仍由源码控制。校验规则见[模块映射契约](../../plans/package_identity_design.md)，解析与导出示例见[模块测试](../../../crates/tuzoc/tests/modules.rs)。
 
 `extern "C"` 控制链接方式，与模块可见性无关。可以引入 C 声明，并按需传入 `.o` 或 `.a`。生成 C 的路径可用 `-emit-bridge-header` 生成供 C 调用的包装。编译器 ABI 变化时，应一起重建生成的头文件和库。
 
