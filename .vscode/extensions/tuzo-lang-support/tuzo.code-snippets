@@ -1,0 +1,205 @@
+{
+  "If statement": {
+    "prefix": ["if", "ifb"],
+    "body": [
+      "if (${1:condition}) {",
+      "    ${2:statements}",
+      "}"
+    ],
+    "description": "if (expression) { statements }"
+  },
+  "Else branch": {
+    "prefix": "else",
+    "body": [
+      "else {",
+      "    ${1:statements}",
+      "}"
+    ],
+    "description": "else { statements }"
+  },
+  "Else-if branch": {
+    "prefix": ["elif", "elseif"],
+    "body": [
+      "else if (${1:condition}) {",
+      "    ${2:statements}",
+      "}"
+    ],
+    "description": "else if (expression) { statements }"
+  },
+  "For loop": {
+    "prefix": ["for", "forb"],
+    "body": [
+      "for (${1:int i = 0}; ${2:i < count}; ${3:i++}) {",
+      "    ${4:statements}",
+      "}"
+    ],
+    "description": "for (init; condition; step) { statements }"
+  },
+  "For-in loop": {
+    "prefix": ["forin", "foreach"],
+    "body": [
+      "for (${1:auto item} in ${2:collection}) {",
+      "    ${3:statements}",
+      "}"
+    ],
+    "description": "for (auto item in collection) { statements }"
+  },
+  "While loop": {
+    "prefix": ["while", "whileb"],
+    "body": [
+      "while (${1:condition}) {",
+      "    ${2:statements}",
+      "}"
+    ],
+    "description": "while (condition) { statements }"
+  },
+  "Switch statement": {
+    "prefix": ["switch", "switchb"],
+    "body": [
+      "switch (${1:expression}) {",
+      "    case ${2:value}: {",
+      "        ${3:statements}",
+      "        break;",
+      "    }",
+      "    default: {",
+      "        ${4:statements}",
+      "    }",
+      "}"
+    ],
+    "description": "switch with case and default blocks"
+  },
+  "Function definition": {
+    "prefix": "fn",
+    "body": [
+      "${1:void} ${2:function_name}(${3:void}) {",
+      "    ${4:statements}",
+      "}"
+    ],
+    "description": "function definition with body"
+  },
+  "Try-catch-finally": {
+    "prefix": ["@try", "tryb"],
+    "body": [
+      "@try {",
+      "    ${1:statements}",
+      "} @catch (${2:id error}) {",
+      "    ${3:handle_error}",
+      "} @finally {",
+      "    ${4:cleanup}",
+      "}"
+    ],
+    "description": "@try { statements } @catch (exception) { handler } @finally { cleanup }"
+  },
+  "Try-catch": {
+    "prefix": ["@try", "tryc"],
+    "body": [
+      "@try {",
+      "    ${1:statements}",
+      "} @catch (${2:id error}) {",
+      "    ${3:handle_error}",
+      "}"
+    ],
+    "description": "@try { statements } @catch (exception) { handler }"
+  },
+  "No-ARC block": {
+    "prefix": ["noarc", "@noarc"],
+    "body": [
+      "@noarc {",
+      "    ${1:manual_retain_release_code}",
+      "}"
+    ],
+    "description": "@noarc { statement }"
+  },
+  "Autorelease pool": {
+    "prefix": ["arpool", "autoreleasepool", "@autoreleasepool"],
+    "body": [
+      "@autoreleasepool {",
+      "    ${1:statements}",
+      "}"
+    ],
+    "description": "@autoreleasepool { statements }"
+  },
+  "Defer cleanup": {
+    "prefix": ["deferb", "@defer"],
+    "body": [
+      "@defer {",
+      "    ${1:cleanup}",
+      "}"
+    ],
+    "description": "@defer { cleanup }"
+  },
+  "Synchronized block": {
+    "prefix": ["syncb", "@synchronized"],
+    "body": [
+      "@synchronized (${1:lock}) {",
+      "    ${2:statements}",
+      "}"
+    ],
+    "description": "@synchronized (lock) { statements }"
+  },
+  "Namespace block": {
+    "prefix": ["@namespace", "namespace", "ns"],
+    "body": [
+      "@namespace ${1:Name}",
+      "    ${2:declarations}",
+      "@endns"
+    ],
+    "description": "@namespace Name … @endns"
+  },
+  "Class interface": {
+    "prefix": "interface",
+    "body": [
+      "@interface ${1:ClassName} : ${2:tuzo_root} {",
+      "    ${3:ivars}",
+      "}",
+      "${4:- (void)method;}",
+      "@end"
+    ],
+    "description": "@interface class declaration with ivars and method"
+  },
+  "Class implementation": {
+    "prefix": "implementation",
+    "body": [
+      "@implementation ${1:ClassName}",
+      "- (${2:void})${3:method} {",
+      "    ${4:statements}",
+      "}",
+      "@end"
+    ],
+    "description": "@implementation class with a method body"
+  },
+  "Method declaration": {
+    "prefix": ["methoddecl", "-mdecl"],
+    "body": ["- (${1:void})${2:method};"],
+    "description": "Objective-C-style instance method declaration"
+  },
+  "Method implementation": {
+    "prefix": ["method", "-m"],
+    "body": [
+      "- (${1:void})${2:method} {",
+      "    ${3:statements}",
+      "}"
+    ],
+    "description": "Objective-C-style instance method implementation"
+  },
+  "Property declaration": {
+    "prefix": "property",
+    "body": ["@property ${1:id} ${2:name};"],
+    "description": "@property type name;"
+  },
+  "Try throw": {
+    "prefix": "throw",
+    "body": ["@throw ${1:exception};"],
+    "description": "throw an exception"
+  },
+  "Main function": {
+    "prefix": "main",
+    "body": [
+      "int main(void) {",
+      "    ${1:statements}",
+      "    return ${2:0};",
+      "}"
+    ],
+    "description": "int main(void) function"
+  }
+}

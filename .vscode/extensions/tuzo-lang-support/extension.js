@@ -21,6 +21,7 @@ const { TuzoLanguageClient } = require('./lsp-client');
 
 const LANGUAGE_ID = 'tuzo';
 const TUZO_EXTENSIONS = ['.tuzo', '.htu', '.tuzomodmap'];
+const SNIPPETS = Object.entries(JSON.parse(fs.readFileSync(path.join(__dirname, 'tuzo.code-snippets'), 'utf8')));
 
 /** LSP severity numbers → VS Code's enum. */
 const SEVERITY = new Map([
@@ -230,6 +231,34 @@ function toInlayHints(hints) {
   });
 }
 
+function snippetCompletionItems(document, position) {
+  if (/\.tuzomodmap$/i.test(document.uri.path)) return [];
+  const line = document.lineAt(position.line).text;
+  const beforeCursor = line.slice(0, position.character);
+  const match = beforeCursor.match(/(?:^\s*|[{};]\s*)(@|[@-]?[A-Za-z_0-9]+)$/);
+  if (!match) return [];
+  const prefix = match[1];
+  const start = position.character - prefix.length;
+  const afterCursor = line.slice(position.character);
+  const suffix = afterCursor.match(/^[A-Za-z_0-9]*/)[0];
+  if (/^\s*[(\{]/.test(afterCursor.slice(suffix.length))) return [];
+  return SNIPPETS.flatMap(([name, snippet]) => {
+    const prefixes = [snippet.prefix].flat();
+    const candidate = prefixes.find((value) => value === prefix) ??
+      prefixes.find((value) => value.startsWith(prefix));
+    if (!candidate) return [];
+    const item = new vscode.CompletionItem(snippet.description, vscode.CompletionItemKind.Snippet);
+    item.detail = name;
+    item.filterText = candidate;
+    item.insertText = new vscode.SnippetString(snippet.body.join('\n'));
+    item.range = {
+      inserting: new vscode.Range(position.line, start, position.line, position.character),
+      replacing: new vscode.Range(position.line, start, position.line, position.character + suffix.length),
+    };
+    return [item];
+  });
+}
+
 /** LSP `CompletionItem[]` → VS Code's `CompletionItem[]`. */
 function toCompletionItems(items) {
   return (items || []).map((item) => {
@@ -387,16 +416,17 @@ function restart() {
     }),
     vscode.languages.registerCompletionItemProvider(LANGUAGE_ID, {
       provideCompletionItems: async (document, position) => {
-        if (!client) return undefined;
+        const snippets = snippetCompletionItems(document, position);
+        if (!client) return snippets;
         const items = await client.completion(document.uri.toString(), {
           line: position.line,
           character: position.character,
         });
-        return toCompletionItems(items);
+        return [...snippets, ...toCompletionItems(items)];
       },
     // VS Code invokes providers for word characters without listing them here.
     // Keep only punctuation that needs to replace the editor's default trigger.
-    }, ':', '(', ',', '-', '['),
+    }, ':', '(', ',', '-', '[', '@'),
     vscode.languages.registerSignatureHelpProvider(
       LANGUAGE_ID,
       {

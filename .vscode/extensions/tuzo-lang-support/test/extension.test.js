@@ -84,6 +84,11 @@ const vscode = {
       this.detail = undefined;
     }
   },
+  SnippetString: class SnippetString {
+    constructor(value) {
+      this.value = value;
+    }
+  },
   ParameterInformation: class ParameterInformation {
     constructor(label) {
       this.label = label;
@@ -298,6 +303,7 @@ function documentFor(file, text) {
     uri: { fsPath: file, toString: () => pathToFileURL(file).toString() },
     languageId: 'tuzo',
     getText: () => state.text,
+    lineAt: (line) => ({ text: state.text.split(/\r?\n/)[line] }),
     offsetAt: (position) => positionToIndex(state.text, position),
     // Apply the editor's content changes to the buffer (in reverse, so the
     // earlier positions stay valid), as VS Code does before notifying.
@@ -610,7 +616,7 @@ async function main() {
     // Completion carries the VS Code completion kind and the detail line.
     const completionProvider = providers.get('completion');
     assert.ok(completionProvider, 'expected a completion provider');
-    assert.deepStrictEqual(completionProvider.triggerCharacters, [':', '(', ',', '-', '[']);
+    assert.deepStrictEqual(completionProvider.triggerCharacters, [':', '(', ',', '-', '[', '@']);
     const prefixPosition = positionOf(program, 'NPString s');
     prefixPosition.character += 3; // `NPS` typed
     const completions = await completionProvider.provideCompletionItems(programDocument, prefixPosition);
@@ -655,6 +661,26 @@ async function main() {
     assert.strictEqual(include.range.start.character, 0);
     assert.strictEqual(include.range.end.character, directive.length);
     console.log('ok  completion provider → C/Tuzo keywords and preprocessor directives');
+
+    for (const [typed, label, expected] of [
+      ['if', 'if (expression) { statements }', 'if (${1:condition}) {\n    ${2:statements}\n}'],
+      ['ifb', 'if (expression) { statements }', 'if (${1:condition}) {\n    ${2:statements}\n}'],
+      ['@noarc', '@noarc { statement }', '@noarc {\n    ${1:manual_retain_release_code}\n}'],
+      ['@try', '@try { statements } @catch (exception) { handler }', '@try {\n    ${1:statements}\n} @catch (${2:id error}) {\n    ${3:handle_error}\n}'],
+      ['@namespace', '@namespace Name … @endns', '@namespace ${1:Name}\n    ${2:declarations}\n@endns'],
+    ]) {
+      const source = `int main(void) {\n    ${typed}\n}`;
+      const document = documentFor(path.join(dir, `completion-snippet-${typed.replace('@', '')}.tuzo`), source);
+      const items = await completionProvider.provideCompletionItems(document, positionOf(source, typed, typed.length));
+      const snippet = items.find((item) => item.kind === vscode.CompletionItemKind.Snippet && item.label === label);
+      assert.ok(snippet, `${typed}: ${items.map((item) => item.label)}`);
+      assert.ok(snippet.insertText instanceof vscode.SnippetString);
+      assert.strictEqual(snippet.insertText.value, expected);
+      assert.strictEqual(snippet.range.inserting.start.character, positionOf(source, typed).character);
+      assert.strictEqual(snippet.filterText, typed);
+      assert.strictEqual(snippet.range.replacing.end.character, positionOf(source, typed, typed.length).character);
+    }
+    console.log('ok  completion provider → block snippets with previews, indentation, and tab stops');
 
     const attributeSource = '[[no]] int f(void);\nstruct [[gnu::pa]] S;';
     const attributeDocument = documentFor(path.join(dir, 'completion-attributes.tuzo'), attributeSource);
