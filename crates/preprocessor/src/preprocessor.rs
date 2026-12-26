@@ -144,25 +144,21 @@ fn is_directive(line: &str) -> Option<(bool, String)> {
 fn foundation_module_header(dir: &str, search_dirs: &[String]) -> Option<String> {
     let module = std::iter::once(dir)
         .chain(search_dirs.iter().map(String::as_str))
-        .map(|root| Path::new(root).join("Foundation.tuzom"))
+        .map(|root| Path::new(root).join("Foundation.tuzomodmap"))
         .find(|path| path.is_file())?;
     let source = fs::read_to_string(&module).ok()?;
-    let mut lines = source
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty());
-    if lines.next() != Some("@module Foundation;")
-        || lines.next() != Some("#import <Foundation/Foundation.htu>")
-        || lines.next().is_some()
-    {
-        return None;
-    }
-    let root = fs::canonicalize(module.parent()?).ok()?;
-    Some(
-        root.join("Foundation/Foundation.htu")
-            .to_string_lossy()
-            .into_owned(),
-    )
+    let map = cst::parse_module_map(&module, &source).ok()?;
+    let root = module.parent()?;
+    let header = map
+        .modules
+        .iter()
+        .find(|entry| entry.full_name == "Foundation.Foundation")?
+        .files
+        .iter()
+        .find(|file| matches!(file.kind, cst::HeaderKind::Public | cst::HeaderKind::Umbrella))?;
+    fs::canonicalize(root.join(&header.path))
+        .ok()
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 fn is_foundation_import(line: &str) -> bool {

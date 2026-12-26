@@ -1,0 +1,16 @@
+package GameRules {
+    module Core {
+        header "GameRules/ScoringRules.htu"
+        source "GameRules/ScoringRules.tuzo"
+        export *
+    }
+}
+
+package GameEngine {
+    module Gameplay {
+        header "GameEngine/Gameplay.htu"
+        source "GameEngine/Gameplay.tuzo"
+        use GameRules.Core
+        export GameRules.Core
+    }
+}

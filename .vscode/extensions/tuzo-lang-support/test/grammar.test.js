@@ -57,8 +57,22 @@ async function checkTextMate(modules) {
       if (excluded) assert(!token.scopes.includes(excluded), label);
     }
   }
+  check([
+    '@interface WeakHolder : NPObject {',
+    '    @public',
+    '    __weak id _target;',
+    '}',
+    '@end',
+  ].join('\\n'), [
+    [3, 4, '__weak', 'storage.modifier.ownership.weak.tuzo'],
+  ]);
   const asyncScope = 'keyword.control.async.annotation.tuzo';
+  const weakScope = 'storage.modifier.ownership.weak.tuzo';
   const awaitWhenScope = 'keyword.control.async';
+  check('__weak id target;\\n@interface Watcher { @public __weak id _target; }', [
+    [1, 0, '__weak', weakScope],
+    [2, 29, '__weak', weakScope],
+  ]);
   check([
     'async int work(void) throws;',
     'use(async ^{ return 1; });',
@@ -122,6 +136,30 @@ async function checkTextMate(modules) {
     [12, 4, 'return', 'keyword.control.return', methodScope],
     [12, 11, 'throws', 'entity.name.function.objc', asyncScope],
     [14, 2, 'async', asyncScope],
+  ]);
+  check([
+    '@package Acme.Runtime;',
+    '@module Components;',
+    '@interface Widget : tuzo_root {',
+    '@internal',
+    '    int hidden;',
+    '}',
+    '@package',
+    '- (int)shared;',
+    '@internal',
+    '+ (int)local;',
+    '@end',
+  ].join('\n'), [
+    [1, 0, '@package', 'storage.type.objc'],
+    [1, 9, 'Acme', 'entity.name.type.namespace'],
+    [1, 13, '.', 'punctuation.separator.namespace'],
+    [1, 14, 'Runtime', 'entity.name.type.namespace'],
+    [2, 8, 'Components', 'entity.name.type.namespace'],
+    [4, 0, '@internal', 'storage.type.objc'],
+    [7, 0, '@package', 'storage.type.objc', 'meta.module.tuzo'],
+    [8, 7, 'shared', 'entity.name.function.objc'],
+    [9, 0, '@internal', 'storage.type.objc'],
+    [10, 7, 'local', 'entity.name.function.objc'],
   ]);
   registry.dispose();
   console.log('TextMate method scopes: ALL OK');
@@ -225,19 +263,24 @@ for (const directive of ['#ifdef KERNEL_LEGACY', '  #ifndef KERNEL_LEGACY', '#el
   assert(new RegExp(conditional.match).test(directive), `${directive} must use the directive scope`);
 }
 
-const [moduleDirective, moduleExport] = rules('module-directives');
-const moduleBegin = new RegExp(moduleDirective.begin);
-const moduleEnd = new RegExp(moduleDirective.end);
-const moduleName = moduleDirective.patterns.find((rule) => rule.name === 'entity.name.type.namespace');
-const moduleDot = moduleDirective.patterns.find((rule) => rule.name === 'punctuation.separator.namespace');
-for (const directive of ['@module', '@import']) {
-  const tail = `${directive} GameEngine.Gameplay; int unrelated;`.split(moduleBegin).at(-1);
-  const name = tail.split(moduleEnd)[0];
-  assert.deepStrictEqual(name.match(new RegExp(moduleName.match, 'g')), ['GameEngine', 'Gameplay']);
-  assert.deepStrictEqual(name.match(new RegExp(moduleDot.match, 'g')), ['.']);
+const [moduleImport, moduleMapKeywords] = rules('module-directives');
+const importBegin = new RegExp(moduleImport.begin);
+const importEnd = new RegExp(moduleImport.end);
+const importName = moduleImport.patterns.find((rule) => rule.name === 'entity.name.type.namespace');
+const importDot = moduleImport.patterns.find((rule) => rule.name === 'punctuation.separator.namespace');
+const importTail = '@import GameEngine.Gameplay; int unrelated;'.split(importBegin).at(-1);
+const importNameText = importTail.split(importEnd)[0];
+assert.deepStrictEqual(importNameText.match(new RegExp(importName.match, 'g')), ['GameEngine', 'Gameplay']);
+assert.deepStrictEqual(importNameText.match(new RegExp(importDot.match, 'g')), ['.']);
+assert(!importBegin.test('@namespace GameEngine'));
+assert(!importBegin.test('@module GameEngine'));
+assert(!importBegin.test('@package GameEngine'));
+assert(!importBegin.test('@export GameEngine'));
+const moduleMapKeyword = new RegExp(moduleMapKeywords.match);
+for (const keyword of ['package', 'module', 'header', 'private', 'textual', 'umbrella', 'exclude', 'source', 'use', 'export']) {
+  assert.strictEqual(moduleMapKeyword.exec(`${keyword} Name`)[0], keyword);
 }
-assert(!moduleBegin.test('@namespace GameEngine'));
-assert(new RegExp(moduleExport.match).test('@export @namespace Game'));
+assert.strictEqual(moduleMapKeywords.name, 'keyword.other.module-map.tuzo');
 const ownershipAttribute = new RegExp(rules('ownership-attributes')[0].begin);
 const forInPattern = rules('for-in')[0];
 const forInBegin = new RegExp(forInPattern.begin);

@@ -86,6 +86,59 @@ fn position_in(text: &str, needle: &str, extra: usize) -> Value {
     json!({ "line": line, "character": character })
 }
 
+#[test]
+fn module_import_navigation_uses_the_game_module_map() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/golden/64_modules")
+        .canonicalize()
+        .unwrap();
+    let uri = format!("file://{}", fixture.join("modules.tuzo").display());
+    let target = format!("file://{}", fixture.join("GameRules.tuzomodmap").display());
+    let text = "// @import GameRules.Core;\n/* \u{1f680} */ @import GameEngine.Gameplay; @import\n    GameRules.Core;\n";
+    let include = fixture.join("../../../include").canonicalize().unwrap();
+    let (mut child, mut stdin, mut stdout) = spawn(&["-I", include.to_str().unwrap()]);
+    let mut send = |message: Value| {
+        stdin.write_all(frame(&message).as_bytes()).unwrap();
+        stdin.flush().unwrap();
+    };
+    send(json!({"jsonrpc":"2.0", "id":1, "method":"initialize", "params":{}}));
+    read_frame(&mut stdout);
+    send(json!({"jsonrpc":"2.0", "method":"textDocument/didOpen", "params":{
+        "textDocument":{"uri":uri, "text":text, "version":1, "languageId":"tuzo"}
+    }}));
+    let diagnostics = read_frame(&mut stdout);
+    assert_eq!(diagnostics["params"]["diagnostics"], json!([]));
+
+    for (name, positions, row, end, header, source) in [
+        ("GameEngine.Gameplay", [(1, 17), (1, 28)], 9, 19,
+            "GameEngine/Gameplay.htu", "GameEngine/Gameplay.tuzo"),
+        ("GameRules.Core", [(2, 4), (2, 14)], 1, 15,
+            "GameRules/ScoringRules.htu", "GameRules/ScoringRules.tuzo"),
+    ] {
+        for (line, character) in positions {
+            let params = json!({"textDocument":{"uri":uri}, "position":{"line":line, "character":character}});
+            send(json!({"jsonrpc":"2.0", "id":2, "method":"textDocument/definition", "params":params}));
+            assert_eq!(read_frame(&mut stdout)["result"], json!([{"uri":target,"range":{
+                "start":{"line":row,"character":11}, "end":{"line":row,"character":end}
+            }}]));
+            send(json!({"jsonrpc":"2.0", "id":3, "method":"textDocument/hover", "params":params}));
+            let hover = read_frame(&mut stdout);
+            let markdown = hover["result"]["contents"]["value"].as_str().unwrap();
+            assert!(markdown.contains(name) && markdown.contains(header) && markdown.contains(source), "{hover}");
+        }
+    }
+    send(json!({"jsonrpc":"2.0", "id":4, "method":"textDocument/documentLink", "params":{"textDocument":{"uri":uri}}}));
+    assert_eq!(read_frame(&mut stdout)["result"], json!([
+        {"target":target,"range":{"start":{"line":1,"character":17},"end":{"line":1,"character":36}}},
+        {"target":target,"range":{"start":{"line":2,"character":4},"end":{"line":2,"character":18}}},
+    ]));
+    send(json!({"jsonrpc":"2.0", "id":5, "method":"shutdown"}));
+    read_frame(&mut stdout);
+    send(json!({"jsonrpc":"2.0", "method":"exit"}));
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+}
+
 /// The flag a project that builds MRC passes: the analysis then matches the
 /// build, so legacy `dealloc` code is not reported as an ARC error.
 #[test]
@@ -196,6 +249,7 @@ int accumulate(int x) {
     stdin
         .write_all(frame(&json!({"jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint", "params": {
             "textDocument": {"uri": uri},
+            "options": {"variableTypes": true},
             "range": {"start": {"line": 0, "character": 0}, "end": {"line": 9, "character": 0}}
         }})).as_bytes())
         .unwrap();
@@ -512,6 +566,43 @@ int main(void) {
     return 0;
 }
 ";
+
+#[test]
+fn references_include_unopened_translation_units_in_workspace() {
+    let root = std::env::temp_dir().join(format!("tuzo_lsp_workspace_refs_{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("workspace directory");
+    let header = "#import <Foundation/Foundation.htu>\n@interface Shared : NPObject\n@end\n";
+    let owner = "#import \"Shared.htu\"\n@implementation Shared\n@end\n";
+    let client = "#import \"Shared.htu\"\nint use(void) { Shared value; return 0; }\n";
+    std::fs::write(root.join("Shared.htu"), header).expect("write header");
+    std::fs::write(root.join("Owner.tuzo"), owner).expect("write owner");
+    std::fs::write(root.join("Client.tuzo"), client).expect("write client");
+
+    let include = repo_include_dir().to_string_lossy().to_string();
+    let (mut child, mut stdin, mut stdout) = spawn(&["--include", &include]);
+    stdin.write_all(frame(&json!({
+        "jsonrpc":"2.0", "id":1, "method":"initialize",
+        "params":{"rootUri": format!("file://{}", root.display()), "capabilities":{}}
+    })).as_bytes()).unwrap();
+    stdin.flush().unwrap();
+    read_frame(&mut stdout);
+    let owner_uri = format!("file://{}", root.join("Owner.tuzo").display());
+    stdin.write_all(frame(&json!({
+        "jsonrpc":"2.0", "method":"textDocument/didOpen",
+        "params":{"textDocument":{"uri":owner_uri,"text":owner,"version":1,"languageId":"tuzo"}}
+    })).as_bytes()).unwrap();
+    read_frame(&mut stdout);
+    stdin.write_all(frame(&json!({
+        "jsonrpc":"2.0", "id":2, "method":"textDocument/references",
+        "params":{"textDocument":{"uri":owner_uri},"position":position_in(owner,"@implementation Shared",16),
+                  "context":{"includeDeclaration":true}}
+    })).as_bytes()).unwrap();
+    stdin.flush().unwrap();
+    let response = read_frame(&mut stdout);
+    let locations = response["result"].as_array().expect("reference locations");
+    assert!(locations.iter().any(|location| location["uri"].as_str().unwrap().ends_with("Client.tuzo")), "{response}");
+    let _ = child.kill();
+}
 
 #[test]
 fn server_answers_editors_requests_end_to_end() {

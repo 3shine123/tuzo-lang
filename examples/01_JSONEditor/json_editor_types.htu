@@ -101,7 +101,8 @@
 @end
 
 @interface Watcher : NPObject {
-    @public (weak) id _target;
+    @public
+    __weak id _target;
 }
     - (instancetype)initWithTarget:(id)t;
     @property (weak) id target;

@@ -168,6 +168,7 @@ const vscode = {
     },
     registerDocumentSymbolProvider: (selector, provider) => registerProvider('documentSymbol', provider),
     registerDefinitionProvider: (selector, provider) => registerProvider('definition', provider),
+    registerReferenceProvider: (selector, provider) => registerProvider('references', provider),
     registerHoverProvider: (selector, provider) => registerProvider('hover', provider),
     registerCompletionItemProvider: (selector, provider, ...triggerCharacters) => {
       provider.triggerCharacters = triggerCharacters;
@@ -239,6 +240,13 @@ const defaults = {
   searchPaths: ['include', '.'],
   arc: true,
   inlayHints: true,
+  "inlayHints.blockEnd": true,
+  "inlayHints.designators": true,
+  "inlayHints.postfixTypes": true,
+  "inlayHints.memberTypes": true,
+  "inlayHints.variableTypes": true,
+  "inlayHints.inferredTypes": true,
+  "inlayHints.parameterNames": 'all',
   arguments: [],
 };
 const overrides = {};
@@ -474,20 +482,27 @@ async function main() {
     assert.ok(!collection().has('file:///tmp/other.txt'), 'non-tuzo documents must not be sent');
     console.log('ok  non-tuzo document ignored');
 
-    const moduleFile = path.join(path.dirname(file), 'Demo.tuzom');
+    const moduleMap = path.join(path.dirname(file), 'module.tuzomodmap');
+    const moduleFile = path.join(path.dirname(file), 'Demo.tuzo');
     const moduleUri = documentFor(moduleFile, '').uri.toString();
-    const moduleSource = '@module Demo;\n@import DefinitelyMissingModule;\n';
+    const moduleSource = '@import DefinitelyMissingModule;\n';
+    fs.writeFileSync(moduleMap, 'package Acme { module Demo { source "Demo.tuzo" } }');
     const moduleDocument = { ...documentFor(moduleFile, moduleSource), languageId: 'plaintext' };
     fire('open', moduleDocument);
     await waitUntil(() => collection().has(moduleUri), 'module diagnostics publication');
     assert.match(collection().get(moduleUri).map((diagnostic) => diagnostic.message).join('\n'),
       /Cannot find module 'DefinitelyMissingModule'/);
+    const clientSource = '@import Acme.Demo;\n';
+    const clientFile = path.join(path.dirname(file), 'DemoClient.tuzo');
+    const clientDocument = { ...documentFor(clientFile, clientSource), languageId: 'plaintext' };
+    fire('open', clientDocument);
     const moduleHover = await providers.get('hover').provideHover(
-      moduleDocument, positionOf(moduleSource, 'Demo;'),
+      clientDocument, positionOf(clientSource, 'Demo;'),
     );
-    assert.match(moduleHover.contents.value, /\*\*module\*\* `Demo`/);
+    assert.match(moduleHover.contents.value, /\*\*module\*\* `Acme\.Demo`/);
+    fire('close', clientDocument);
     fire('close', moduleDocument);
-    console.log('ok  .tuzom documents receive module hover and compiler diagnostics');
+    console.log('ok  .tuzomodmap documents receive module hover and compiler diagnostics');
 
     // A syntax error and a type error on the *same* expression both reach VS
     // Code. The server reports both; the editor's hover shows one marker at a
@@ -563,6 +578,22 @@ async function main() {
     const missing = await definitionProvider.provideDefinition(programDocument, new vscode.Position(1, 0));
     assert.strictEqual(missing, undefined, 'a miss must stay a miss');
     console.log('ok  definition provider → local, imported header, and misses');
+
+    const referencesProvider = providers.get('references');
+    assert.ok(referencesProvider, 'expected a references provider');
+    const references = await referencesProvider.provideReferences(
+      programDocument,
+      positionOf(program, '@interface Greeter', 11),
+      { includeDeclaration: true },
+    );
+    const referenceLines = references
+      .filter((location) => location.uri.toString() === uri)
+      .map((location) => location.range.start.line);
+    assert.deepStrictEqual(referenceLines, [
+      positionOf(program, '@interface Greeter').line,
+      positionOf(program, '@implementation Greeter').line,
+    ]);
+    console.log('ok  references provider → workspace results include class declaration and implementation');
 
     // Hover renders the server's markdown as a MarkdownString; a symbol the
     // server knows nothing about yields no hover at all.

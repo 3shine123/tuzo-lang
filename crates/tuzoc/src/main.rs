@@ -2296,7 +2296,7 @@ fn split_flag_value(arg: &str) -> (&str, Option<&str>) {
 fn is_tuzo_source(path: &str) -> bool {
     matches!(
         Path::new(path).extension().and_then(|ext| ext.to_str()),
-        Some("tuzo" | "tuzom")
+        Some("tuzo")
     )
 }
 
@@ -2999,6 +2999,45 @@ fn main() {
         }
     };
 
+    if is_tuzo_source(&input_path)
+        && matches!(mode, "compile" | "run")
+        && tuir_options.action.is_none()
+        && !trace_refcount
+        && !instantiate_only
+        && (!tuir_options.enabled || tuir_options.uses_llvm())
+        && tuir_options.ir_input.is_none()
+    {
+        let mapped_inputs: Vec<_> = std::iter::once(input_path.as_str())
+            .chain(extra_inputs.iter().map(String::as_str))
+            .filter(|path| is_tuzo_source(path))
+            .map(str::to_owned)
+            .collect();
+        let mut explicit = std::collections::HashSet::new();
+        explicit.extend(
+            mapped_inputs
+                .iter()
+                .filter_map(|path| fs::canonicalize(path).ok()),
+        );
+        for mapped_input in mapped_inputs {
+            match tuzoc::pipeline::module_map_sources(&mapped_input, &include_dirs) {
+                Ok(sources) => {
+                    for source in sources {
+                        if let Ok(canonical) = fs::canonicalize(&source) {
+                            if explicit.insert(canonical) {
+                                extra_inputs.push(source);
+                            }
+                        }
+                    }
+                }
+                Err(diagnostics) => {
+                    let mut diagnostics = diagnostics;
+                    eprintln!("{}", tuzoc::pipeline::render_cli_diagnostics(&mut diagnostics));
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+
     if let Some(kind) = tuir_options.ir_input {
         if !tuir_options.enabled
             || mode != "compile"
@@ -3178,7 +3217,6 @@ fn main() {
     pipeline.no_comments = no_comments;
     pipeline.werror = werror;
     pipeline.wall = wall;
-    pipeline.bridge_header = bridge_header.clone();
     pipeline.verbose = verbose;
     pipeline.trace_refcount = trace_refcount;
     pipeline.trace_max_iters = trace_max_iters;

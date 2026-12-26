@@ -22592,7 +22592,8 @@ static int destroyed;
 @end
 @interface Holder : NPObject {
     Payload _value;
-    @public (weak) Payload _weakValue;
+    @public
+    __weak Payload _weakValue;
 }
 @property (nonatomic, retain) Payload value;
 @property (nonatomic, weak) Payload weakValue;
@@ -23554,7 +23555,8 @@ static int destroyed, observed;
 - (void)dealloc { ++destroyed; [super dealloc]; }
 @end
 @interface Holder : NPObject {
-    @public (weak) Payload _value;
+    @public
+    __weak Payload _value;
 }
 @property (nonatomic, weak) Payload value;
 @end
@@ -24212,7 +24214,8 @@ fn llvm_category_dispatch_and_weak_ivar_lifetime_across_translation_units() {
         r#"
 #import <Foundation/Foundation.htu>
 @interface Observer : NPObject {
-    @public (weak) NPObject _target;
+    @public
+    __weak NPObject _target;
 }
 @property (weak) NPObject target;
 @end

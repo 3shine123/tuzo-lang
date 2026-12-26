@@ -124,6 +124,7 @@ pub enum KeywordKind {
     AtAutoreleasepool,
     AtPublic,
     AtPackage,
+    AtInternal,
     AtProtected,
     AtPrivate,
     AtDefs,

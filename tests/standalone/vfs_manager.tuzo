@@ -27,7 +27,8 @@
     
     // 💥 弱引用父目录：防止父子节点相互持有产生 Retain Cycle 内存泄漏！
     // 同时也测试父节点销毁后，此弱指针自动抹零为 nil
-    @public (weak) DirectoryNode _parent;
+    @public
+    __weak DirectoryNode _parent;
 }
 @property char *name;
 @property (weak) DirectoryNode parent;

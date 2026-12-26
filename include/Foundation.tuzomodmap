@@ -1,0 +1,7 @@
+package Foundation {
+    module Foundation {
+        header "Foundation/Foundation.htu"
+        source "Foundation/Foundation.tuzo"
+        export *
+    }
+}

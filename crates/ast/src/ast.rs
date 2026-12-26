@@ -1240,6 +1240,8 @@ pub enum AstDeclData {
     Method {
         method_sym: Option<String>,
         is_class_method: bool,
+        access: Option<cst::MethodAccess>,
+        origin: Option<cst::DeclarationOrigin>,
         return_type: Option<Box<AstType>>,
         params: Option<Box<CstParam>>,
         has_variadic: bool,
@@ -1262,6 +1264,8 @@ pub enum AstDeclData {
         /// editor's `*` inlay needs the name, not the declaration's start.
         name_span: Option<cst::SourceSpan>,
         ivar_type: Option<Box<AstType>>,
+        access: Option<cst::MethodAccess>,
+        origin: Option<cst::DeclarationOrigin>,
         is_weak: bool,
         /// Default-value expression from the declaration (`autotype _value = 41;`).
         /// Codegen runs it on the freshly allocated zeroed instance.
@@ -1389,6 +1393,8 @@ pub enum AstDeclData {
 pub struct AstUnit {
     pub decls: Vec<AstDecl>,
     pub filename: String,
+    pub unit_id: Option<cst::UnitId>,
+    pub unit_packages: std::collections::HashMap<cst::UnitId, Option<String>>,
     /// Every `@namespace` block of the translation unit, in source order.
     ///
     /// The declarations inside one are lifted into [`AstUnit::decls`] under

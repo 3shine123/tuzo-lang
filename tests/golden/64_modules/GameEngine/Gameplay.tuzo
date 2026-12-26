@@ -1,0 +1,25 @@
+#import <Foundation/Foundation.htu>
+#import "Gameplay.htu"
+#import "../GameRules/ScoringRules.htu"
+
+@namespace Game
+    @implementation Player
+    - (int)healthValue { return health; }
+    @end
+
+    @namespace Scoring
+        int bonus(void) { return [Rules::ScoringRules bonus]; }
+    @endns
+
+    static int normalize(int score) { return score < 0 ? 0 : score; }
+
+    int calculateScore(int score) {
+        return normalize(score) + Game::Scoring::bonus();
+    }
+
+    int startingHealth(void) { return 40; }
+
+    extern "C" int golden_game_score(int score) {
+        return Game::calculateScore(score);
+    }
+@endns

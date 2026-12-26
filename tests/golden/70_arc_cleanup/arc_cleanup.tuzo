@@ -1,0 +1,41 @@
+#include <stdio.h>
+#import <Foundation/Foundation.htu>
+
+@interface CleanupToken : NPObject {
+@public
+    int number;
+}
+- (void)dealloc;
+@end
+
+[[tuzo::arc_cleanup]]
+@interface CleanupHolder : NPObject {
+@public
+    CleanupToken first;
+    CleanupToken second;
+}
+- (void)dealloc;
+@end
+
+@implementation CleanupToken
+- (void)dealloc {
+    printf("token %d dealloc\n", number);
+    [super dealloc];
+}
+@end
+
+@implementation CleanupHolder
+- (void)dealloc {
+    puts("holder dealloc");
+    [super dealloc];
+}
+@end
+
+int main(void) {
+    CleanupHolder holder = [[CleanupHolder alloc] init];
+    holder->first = [[CleanupToken alloc] init];
+    holder->first->number = 1;
+    holder->second = [[CleanupToken alloc] init];
+    holder->second->number = 2;
+    return 0;
+}

@@ -3502,6 +3502,8 @@ mod tests {
         let mut unit = AstUnit {
             decls: vec![func],
             filename: "probe.tuzo".into(),
+            unit_id: None,
+            unit_packages: Default::default(),
             namespaces: Vec::new(),
             usings: Vec::new(),
         };
@@ -3733,6 +3735,8 @@ mod tests {
         AstUnit {
             decls: vec![func],
             filename: "probe.tuzo".into(),
+            unit_id: None,
+            unit_packages: Default::default(),
             namespaces: Vec::new(),
             usings: Vec::new(),
         }

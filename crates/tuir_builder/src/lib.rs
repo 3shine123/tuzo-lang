@@ -23339,6 +23339,8 @@ mod tests {
                 },
             }],
             filename: "add.tuzo".into(),
+            unit_id: None,
+            unit_packages: Default::default(),
             namespaces: Vec::new(),
             usings: Vec::new(),
         };
@@ -23508,6 +23510,8 @@ mod tests {
             attributes: Vec::new(),
             std_attributes: Vec::new(),
             data: AstDeclData::Ivar {
+                access: None,
+                origin: None,
                 ivar_sym: None,
                 name_span: None,
                 ivar_type: Some(Box::new(ty)),
@@ -24060,6 +24064,8 @@ mod tests {
                 },
             }],
             filename: "test.tuzo".into(),
+            unit_id: None,
+            unit_packages: Default::default(),
             namespaces: Vec::new(),
             usings: Vec::new(),
         }

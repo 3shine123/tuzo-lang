@@ -54,17 +54,37 @@ ASSEMBLY_FIXTURES = {
 }
 
 # ── Collect test binary names from .tuzo files ──
+def _is_module_source(path: Path) -> bool:
+    """Module-map sources are implementation inputs, not standalone programs."""
+    for parent in (path.parent, *path.parent.parents):
+        for map_path in parent.glob("*.tuzomodmap"):
+            try:
+                text = map_path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            for line in text.splitlines():
+                stripped = line.strip()
+                if not stripped.startswith("source ") or '"' not in stripped:
+                    continue
+                relative = stripped.split('"', 2)[1]
+                if (map_path.parent / relative).resolve() == path.resolve():
+                    return True
+    return False
+
+
 def _gm_suite_files() -> list[Path]:
     """All host-run .tuzo tests, excluding out-of-band suites (QEMU kernel, cross-arch,
-    freestanding) and the cross-TU suite.
+    freestanding), cross-TU files, and module-map implementation sources.
 
     tests/multi_tu is driven by its own runner (run_multi_tu.sh), which transpiles
     each .tuzo in a case to a SEPARATE translation unit and links them together.
     test_all.py compiles every .tuzo standalone, so it would report each lib.tuzo as
-    "no main entry" and each main.tuzo as a lone file — 18 phantom failures."""
+    "no main entry" and each main.tuzo as a lone file. A module-map source has the
+    same role: tuzoc adds it to the owning build and it is not a standalone test."""
     return sorted(
         p for p in PROJECT.glob("tests/**/*.tuzo")
-        if "soma-kernel" not in p.parts
+        if not (_is_module_source(p) and not _has_main(p))
+        and "soma-kernel" not in p.parts
         and "25_freestanding" not in p.parts
         and "26_baremetal_stress" not in p.parts
         and "multi_tu" not in p.parts

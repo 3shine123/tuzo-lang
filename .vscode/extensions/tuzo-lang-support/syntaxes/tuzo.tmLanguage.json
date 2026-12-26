@@ -4,7 +4,7 @@
   "fileTypes": [
     "tuzo",
     "htu",
-    "tuzom",
+    "tuzomodmap",
     "hot",
     "np",
     "nh"
@@ -50,6 +50,9 @@
       "include": "#objc-at-class-protocol"
     },
     {
+      "include": "#module-directives"
+    },
+    {
       "include": "#objc-at-access-control"
     },
     {
@@ -57,6 +60,9 @@
     },
     {
       "include": "#tuzo-at-defer"
+    },
+    {
+      "include": "#tuzo-weak"
     },
     {
       "include": "#tuzo-soft-keywords"
@@ -78,9 +84,6 @@
     },
     {
       "include": "#objc-at-defs-encode"
-    },
-    {
-      "include": "#module-directives"
     },
     {
       "include": "#ownership-attributes"
@@ -411,7 +414,13 @@
               "include": "#objc-at-access-control"
             },
             {
+              "include": "#memory-management"
+            },
+            {
               "include": "#method-signature"
+            },
+            {
+              "include": "#tuzo-weak"
             },
             {
               "include": "#c-types"
@@ -519,6 +528,9 @@
               "include": "#tuzo-noarc"
             },
             {
+              "include": "#tuzo-weak"
+            },
+            {
               "include": "#c-types"
             },
             {
@@ -586,6 +598,9 @@
               "include": "#punctuation"
             },
             {
+              "include": "#tuzo-weak"
+            },
+            {
               "include": "#c-types"
             },
             {
@@ -647,7 +662,7 @@
         {
           "comment": "The visibility directives carry the same scope as @interface / @implementation / @end / @class / @protocol: one family, one color. `storage.modifier` is what plain C's static/const/volatile use (see #c-storage-modifiers) and themes color it as a C storage class, which left @public looking unlike every other @-directive in the file.",
           "name": "storage.type.objc",
-          "match": "@(?:public|package|protected|private)\\b"
+          "match": "@(?:public|internal|package|protected|private)\\b"
         }
       ]
     },
@@ -664,6 +679,14 @@
         {
           "name": "storage.type.objc",
           "match": "@defer\\b"
+        }
+      ]
+    },
+    "tuzo-weak": {
+      "patterns": [
+        {
+          "name": "storage.modifier.ownership.weak.tuzo",
+          "match": "\\b__weak\\b"
         }
       ]
     },
@@ -748,8 +771,8 @@
     "module-directives": {
       "patterns": [
         {
-          "name": "meta.module.tuzo",
-          "begin": "(@(?:module|import))\\b",
+          "name": "meta.module.import.tuzo",
+          "begin": "(@import)\\b",
           "beginCaptures": {
             "1": {
               "name": "storage.type.objc"
@@ -771,8 +794,8 @@
           ]
         },
         {
-          "name": "storage.type.objc",
-          "match": "@export\\b"
+          "name": "keyword.other.module-map.tuzo",
+          "match": "\\b(?:package|module|header|private|textual|umbrella|exclude|source|use|export)\\b"
         }
       ]
     },

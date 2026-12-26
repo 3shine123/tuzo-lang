@@ -9,7 +9,8 @@
 @end
 
 @interface Watcher : NPObject {
-    @public (weak) id _target;
+    @public
+    __weak id _target;
 }
 @property (weak) id target;
 @end
@@ -23,8 +24,10 @@ int main() {
         id obj = [[MyObject alloc] init];
         Watcher w = [[Watcher alloc] init];
         w->_target = obj;  // weak assign, no retain
-        [obj release];
-        [w release];
+        @noarc {
+            [obj release];
+            [w release];
+        }
     }
     return 0;
 }

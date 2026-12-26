@@ -28,7 +28,7 @@
         "extensions": [
           ".tuzo",
           ".htu",
-          ".tuzom"
+          ".tuzomodmap"
         ],
         "configuration": "./language-configuration.json",
         "icon": {
@@ -127,8 +127,15 @@
         "tuzo.inlayHints": {
           "type": "boolean",
           "default": true,
-          "markdownDescription": "Show inline parameter names, types, and names after `@end` and `@endns`. Turn this off to stop asking the server for hints in this editor. A project-wide switch also exists: write `-fno-inlay-hints` in `compile_flags.txt` (or pass it via `tuzo.arguments`) — the server then answers every hint request with an empty set, for all clients."
+          "markdownDescription": "Show inline hints. Category settings below control which hints are requested."
         },
+        "tuzo.inlayHints.parameterNames": { "type": "string", "enum": ["none", "literals", "all"], "default": "literals", "markdownDescription": "Parameter labels for none, literal arguments, or all arguments." },
+        "tuzo.inlayHints.inferredTypes": { "type": "boolean", "default": true },
+        "tuzo.inlayHints.variableTypes": { "type": "boolean", "default": false },
+        "tuzo.inlayHints.memberTypes": { "type": "boolean", "default": false },
+        "tuzo.inlayHints.postfixTypes": { "type": "boolean", "default": false },
+        "tuzo.inlayHints.designators": { "type": "boolean", "default": false },
+        "tuzo.inlayHints.blockEnd": { "type": "boolean", "default": true },
         "tuzo.arguments": {
           "type": "array",
           "items": {

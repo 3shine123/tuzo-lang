@@ -1,0 +1,5 @@
+package Golden {
+    module Visibility {
+        source "internal_and_package.tuzo"
+    }
+}

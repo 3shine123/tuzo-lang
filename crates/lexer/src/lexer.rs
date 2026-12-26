@@ -47,6 +47,7 @@ const KW_TABLE: &[(&str, KeywordKind)] = &[
     ("@autoreleasepool", KeywordKind::AtAutoreleasepool),
     ("@public", KeywordKind::AtPublic),
     ("@package", KeywordKind::AtPackage),
+    ("@internal", KeywordKind::AtInternal),
     ("@protected", KeywordKind::AtProtected),
     ("@private", KeywordKind::AtPrivate),
     ("@defs", KeywordKind::AtDefs),

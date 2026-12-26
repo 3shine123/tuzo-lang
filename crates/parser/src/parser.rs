@@ -186,6 +186,7 @@ pub struct Parser<'a> {
     bitint_max_width: u32,
     long_width: u32,
     module_name: Option<String>,
+    package_name: Option<String>,
     primary_filename: Option<String>,
     linkage_depth: usize,
     module_imports: Vec<CstModuleImport>,
@@ -327,6 +328,7 @@ impl<'a> Parser<'a> {
             bitint_max_width: 128,
             long_width: 64,
             module_name: None,
+            package_name: None,
             primary_filename: None,
             linkage_depth: 0,
             module_imports: Vec::new(),
@@ -417,6 +419,14 @@ impl<'a> Parser<'a> {
         self.primary_filename
             .as_ref()
             .is_none_or(|filename| self.file_of_line(line) == *filename)
+    }
+
+    fn is_written_in_primary_file(&self, token: &Token) -> bool {
+        self.is_primary_file(token.line) && self.source_map.as_ref().is_none_or(|map| {
+            let start = self.source[..token.start].rfind('\n').map_or(0, |offset| offset + 1);
+            map.adjust_col(token.line, (token.start - start + 1) as u32).1
+                == ::cst::source_map::SpanOrigin::Source
+        })
     }
 
     /// The file the given inlined-buffer line came from, or `""` when unknown.
@@ -3857,6 +3867,7 @@ impl<'a> Parser<'a> {
                             | KeywordKind::AtNoArc
                             | KeywordKind::AtPublic
                             | KeywordKind::AtPackage
+                            | KeywordKind::AtInternal
                             | KeywordKind::AtProtected
                             | KeywordKind::AtPrivate
                             | KeywordKind::AtDefs
@@ -4283,7 +4294,7 @@ impl<'a> Parser<'a> {
                       KeywordKind::AtTry | KeywordKind::AtCatch | KeywordKind::AtFinally |
                       KeywordKind::AtThrow | KeywordKind::AtThrows | KeywordKind::AtSynchronized | KeywordKind::AtAutoreleasepool | KeywordKind::AtDefer |
                        KeywordKind::AtNoArc |
-                      KeywordKind::AtPublic | KeywordKind::AtPackage | KeywordKind::AtProtected |
+                      KeywordKind::AtPublic | KeywordKind::AtPackage | KeywordKind::AtInternal | KeywordKind::AtProtected |
                       KeywordKind::AtPrivate | KeywordKind::AtDefs | KeywordKind::AtNamespace |
                       KeywordKind::AtEndNs |
                       KeywordKind::AtUsing |
@@ -8385,7 +8396,7 @@ impl<'a> Parser<'a> {
             let decl = self.parse_declaration()?;
             return Some(self.mark_extern_c_decl(decl, &token));
         }
-        if self.check_keyword(KeywordKind::AtModule) || self.check_keyword(KeywordKind::AtImport) {
+        if self.check_keyword(KeywordKind::AtImport) {
             let line = self.current.line;
             let column = self.current.column;
             self.parse_module_directive();
@@ -8402,42 +8413,19 @@ impl<'a> Parser<'a> {
                 std_attributes: Vec::new(),
             });
         }
-        if self.check_keyword(KeywordKind::AtExport) {
+        if self.check_keyword(KeywordKind::AtModule)
+            || self.check_keyword(KeywordKind::AtPackage)
+            || self.check_keyword(KeywordKind::AtExport)
+        {
             let token = self.current.clone();
             self.advance();
-            let target = self.current.keyword;
-            if matches!(
-                target,
-                KeywordKind::AtModule | KeywordKind::AtImport | KeywordKind::AtExport
-            ) {
-                self.error_at(&token, i18n::expected_export_declaration());
-                return None;
-            }
-            let Some(mut decl) = self.parse_declaration() else {
-                self.error_at(&token, i18n::expected_export_declaration());
-                return None;
-            };
-            let exportable = matches!(
-                decl.data,
-                CstDeclData::Function {
-                    is_static: false,
-                    ..
-                }
-            ) || matches!(
-                decl.kind,
-                CstDeclKind::Namespace | CstDeclKind::ClassInterface
-            );
-            if !exportable || self.block_depth != 0 {
-                self.error_at(&token, "'@export' applies to namespaces, class interfaces, and non-static functions at file or namespace scope");
-            } else if self.module_name.is_none()
-                || !self.is_primary_file(token.line)
-                || !self.is_primary_file(decl.line)
-            {
-                self.error_at(&token, "'@export' requires a named module interface");
-            } else {
-                decl.attributes.push("__tuzo_export".into());
-            }
-            return Some(decl);
+            self.error_at(&token, match token.keyword {
+                KeywordKind::AtModule => "'@module' was removed; declare module ownership in a .tuzomodmap",
+                KeywordKind::AtPackage => "file-level '@package' was removed; declare package ownership in a .tuzomodmap",
+                KeywordKind::AtExport => "'@export' was removed; use export edges in a .tuzomodmap",
+                _ => unreachable!(),
+            });
+            return None;
         }
         if self.namespace_depth == 0
             && self.block_depth == 0
@@ -11421,6 +11409,7 @@ impl<'a> Parser<'a> {
                         next: None,
                         data: CstDeclData::Ivar {
                             ivar_type: Some(Box::new(field_type)),
+                            access: None,
                             name_span: None,
                             iboutlet: false,
                             is_weak: false,
@@ -11511,6 +11500,7 @@ impl<'a> Parser<'a> {
                             next: None,
                             data: CstDeclData::Ivar {
                                 ivar_type: Some(Box::new(this_type)),
+                                access: None,
                                 name_span: None,
                                 iboutlet: false,
                                 is_weak: false,
@@ -12140,6 +12130,7 @@ impl<'a> Parser<'a> {
         // Properties and methods
         let mut properties = Vec::new();
         let mut methods = Vec::new();
+        let mut method_access = None;
         while !self.match_block_end(
             KeywordKind::AtEnd,
             &name,
@@ -12194,6 +12185,7 @@ impl<'a> Parser<'a> {
                                 | KeywordKind::AtNoArc
                                 | KeywordKind::AtPublic
                                 | KeywordKind::AtPackage
+                                | KeywordKind::AtInternal
                                 | KeywordKind::AtProtected
                                 | KeywordKind::AtPrivate
                                 | KeywordKind::AtDefs
@@ -12256,13 +12248,8 @@ impl<'a> Parser<'a> {
                     TokenKind::Semicolon,
                     i18n::expected_property_directive_semicolon(),
                 );
-            } else if self.current.kind == TokenKind::Keyword
-                && (self.current.keyword == KeywordKind::AtPublic
-                    || self.current.keyword == KeywordKind::AtProtected
-                    || self.current.keyword == KeywordKind::AtPrivate
-                    || self.current.keyword == KeywordKind::AtPackage)
-            {
-                self.advance();
+            } else if self.parse_method_access_label(&mut method_access, value_receiver.is_none()) {
+                continue;
             } else {
                 // Method (+/-)
                 if self.current.kind == TokenKind::Keyword
@@ -12275,7 +12262,7 @@ impl<'a> Parser<'a> {
                     self.advance();
                     continue;
                 }
-                if let Some(method) = self.parse_method(false, category_name.is_none()) {
+                if let Some(method) = self.parse_method(false, category_name.is_none(), method_access) {
                     methods.push(method);
                 } else {
                     self.advance();
@@ -12325,32 +12312,13 @@ impl<'a> Parser<'a> {
 
     fn parse_ivar_block(&mut self) -> Vec<CstDecl> {
         let mut ivars = Vec::new();
+        let mut access = None;
         if self.match_token(TokenKind::LBrace) {
             while !self.check(TokenKind::RBrace) && !self.check(TokenKind::Eof) {
-                // ivar qualifiers: @public, @protected, @private, @package
-                if self.match_keyword(KeywordKind::AtPublic)
-                    || self.match_keyword(KeywordKind::AtProtected)
-                    || self.match_keyword(KeywordKind::AtPrivate)
-                    || self.match_keyword(KeywordKind::AtPackage)
-                {
+                if self.parse_member_access_label(&mut access, true, false) {
                     continue;
                 }
                 self.match_keyword(KeywordKind::Extension); // __extension__ prefix
-                                                            // ivar attribute parens: `@public (weak) DirectoryNode *_parent;`
-                                                            // Parse the qualifier list to detect `weak`.
-                let mut is_weak = false;
-                if self.match_token(TokenKind::LParen) {
-                    while !self.check(TokenKind::RParen) && !self.check(TokenKind::Eof) {
-                        if (self.current.kind == TokenKind::Identifier
-                            || self.current.kind == TokenKind::Keyword)
-                            && self.current_text() == "weak"
-                        {
-                            is_weak = true;
-                        }
-                        self.advance();
-                    }
-                    self.consume(TokenKind::RParen, i18n::expected_token("')'"));
-                }
                 // IBOutlet qualifier
                 let iboutlet = false;
                 // C23 attribute specifiers and alignment specifiers may lead an
@@ -12396,11 +12364,10 @@ impl<'a> Parser<'a> {
                 }
                 if let Some(ivar_type) = ivar_type {
                     // Clang SemaType.cpp, handleObjCOwnershipTypeAttr: ownership qualifies the retainable object pointer.
-                    let is_weak = is_weak
-                        || std::iter::successors(Some(&ivar_type), |ty| {
-                            ty.is_pointer.then_some(ty.subtype.as_deref()).flatten()
-                        })
-                        .any(|ty| ty.is_weak_qual);
+                    let is_weak = std::iter::successors(Some(&ivar_type), |ty| {
+                        ty.is_pointer.then_some(ty.subtype.as_deref()).flatten()
+                    })
+                    .any(|ty| ty.is_weak_qual);
                     // Block / function-pointer ivars carry their name INSIDE
                     // the declarator — `void (^_body)(void);`,
                     // `int (*cb)(int);` — so no separate name token follows
@@ -12424,6 +12391,7 @@ impl<'a> Parser<'a> {
                             next: None,
                             data: CstDeclData::Ivar {
                                 ivar_type: Some(Box::new(ivar_type.clone())),
+                                access,
                                 name_span: None,
                                 iboutlet,
                                 is_weak,
@@ -12468,6 +12436,7 @@ impl<'a> Parser<'a> {
                                 next: None,
                                 data: CstDeclData::Ivar {
                                     ivar_type: Some(Box::new(final_type)),
+                                    access,
                                     name_span: ivar_name_span,
                                     iboutlet,
                                     is_weak,
@@ -12607,6 +12576,7 @@ impl<'a> Parser<'a> {
             // Clang SemaDeclObjC.cpp, ActOnStartClassImplementation: an implementation can introduce its class.
             self.add_type_name(&name);
         }
+        let mut method_access = None;
         // Clang ParseObjc.cpp, ParseObjCClassInstanceVariables: both class forms share ivar parsing.
         let ivars = if category_name.is_none() {
             self.parse_ivar_block()
@@ -12671,13 +12641,16 @@ impl<'a> Parser<'a> {
                 }
                 continue;
             }
+            if self.parse_method_access_label(&mut method_access, value_receiver.is_none()) {
+                continue;
+            }
             // Check for variable declarations inside @implementation
             // (e.g., static globals used by categories).
             // But if the current token is + or - (method type indicators),
             // try parse_method first to avoid confusing method return types
             // (like int, void, BOOL) with declaration starts.
             if self.current.kind == TokenKind::Plus || self.current.kind == TokenKind::Minus {
-                if let Some(method) = self.parse_method(category_name.is_none(), false) {
+                if let Some(method) = self.parse_method(category_name.is_none(), false, method_access) {
                     methods.push(method);
                     continue;
                 }
@@ -12687,7 +12660,7 @@ impl<'a> Parser<'a> {
                     continue;
                 }
             }
-            if let Some(method) = self.parse_method(false, false) {
+            if let Some(method) = self.parse_method(false, false, method_access) {
                 methods.push(method);
             } else {
                 // Skip to next @end or method
@@ -12960,7 +12933,47 @@ impl<'a> Parser<'a> {
             || next.kind == TokenKind::Keyword && next.keyword != KeywordKind::Atomic
     }
 
-    fn parse_method(&mut self, allow_direct: bool, allow_final: bool) -> Option<CstDecl> {
+    fn parse_method_access_label(&mut self, access: &mut Option<MethodAccess>, object: bool) -> bool {
+        self.parse_member_access_label(access, object, true)
+    }
+
+    fn parse_member_access_label(&mut self, access: &mut Option<MethodAccess>, object: bool, method: bool) -> bool {
+        if self.current.kind != TokenKind::Keyword {
+            return false;
+        }
+        let label = match self.current.keyword {
+            KeywordKind::AtPublic => MethodAccess::Public,
+            KeywordKind::AtProtected => MethodAccess::Protected,
+            KeywordKind::AtPrivate => MethodAccess::Private,
+            KeywordKind::AtPackage => MethodAccess::Package,
+            KeywordKind::AtInternal => MethodAccess::Internal,
+            _ => return false,
+        };
+        let requires_primary = label == MethodAccess::Internal || (method && label == MethodAccess::Package);
+        let error = if !object {
+            Some("method access labels are only permitted on object classes")
+        } else if requires_primary && !self.is_written_in_primary_file(&self.current) {
+            Some("module-scoped member access labels must be written in the primary source file")
+        } else {
+            *access = Some(label);
+            None
+        };
+        if let Some(message) = error {
+            let token = self.current.clone();
+            let recovering = self.panic_mode;
+            self.error_at(&token, message);
+            self.panic_mode = recovering;
+        }
+        self.advance();
+        true
+    }
+
+    fn parse_method(
+        &mut self,
+        allow_direct: bool,
+        allow_final: bool,
+        access: Option<MethodAccess>,
+    ) -> Option<CstDecl> {
         let (m_line, m_col) = (self.current.line, self.current.column);
         let is_class_method = if self.match_token(TokenKind::Plus) {
             true
@@ -13477,6 +13490,7 @@ impl<'a> Parser<'a> {
             next: None,
             data: CstDeclData::Method {
                 is_class_method,
+                access,
                 return_type: return_type.map(Box::new),
                 params,
                 has_variadic,
@@ -13542,7 +13556,10 @@ impl<'a> Parser<'a> {
                 is_optional = false;
                 continue;
             }
-            if let Some(method) = self.parse_method(false, false) {
+            if self.parse_method_access_label(&mut None, false) {
+                continue;
+            }
+            if let Some(method) = self.parse_method(false, false, None) {
                 methods.push(method);
             } else {
                 self.advance();
@@ -13605,25 +13622,37 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn parse_module_name(&mut self, directive: &Token) -> Option<String> {
+    fn parse_module_name(&mut self, directive: &Token) -> Option<(String, Option<SourceSpan>)> {
+        let package = directive.keyword == KeywordKind::AtPackage;
+        let mut physical = !package || self.is_written_in_primary_file(directive);
         let mut parts = Vec::new();
+        let mut valid = true;
+        let start = self.current_token_span();
+        let mut end = start;
         if self.current.kind != TokenKind::Identifier {
             self.error_at(directive, i18n::expected_module_name());
         } else {
+            physical &= !package || self.is_written_in_primary_file(&self.current);
             parts.push(self.current_text().to_string());
             self.advance();
             loop {
-                if self.match_token(TokenKind::Dot) {
+                if self.check(TokenKind::Dot) {
+                    physical &= !package || self.is_written_in_primary_file(&self.current);
+                    self.advance();
                     if self.current.kind != TokenKind::Identifier {
                         self.error(i18n::expected_module_component());
+                        valid = false;
                         break;
                     }
+                    physical &= !package || self.is_written_in_primary_file(&self.current);
                     parts.push(self.current_text().to_string());
+                    end = self.current_token_span();
                     self.advance();
                     continue;
                 }
                 if self.match_token(TokenKind::ColonColon) {
                     self.error("module names use '.' separators, not '::'");
+                    valid = false;
                     while self.current.kind == TokenKind::Identifier {
                         self.advance();
                         if !self.match_token(TokenKind::ColonColon) {
@@ -13634,16 +13663,32 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
+        valid &= self.check(TokenKind::Semicolon);
+        physical &= !package || !self.check(TokenKind::Semicolon)
+            || self.is_written_in_primary_file(&self.current);
         self.consume(TokenKind::Semicolon, i18n::expected_module_semicolon());
-        if parts.is_empty() {
+        if !physical {
+            self.error_at(directive, "'@package' must be written directly in the primary source file");
+        }
+        if parts.is_empty() || !physical || (package && !valid) {
             None
         } else {
-            Some(parts.join("."))
+            let span = start.zip(end).and_then(|(mut start, end)| {
+                if !valid || start.file != end.file || start.is_synthetic() || end.is_synthetic() {
+                    return None;
+                }
+                start.end_line = end.end_line;
+                start.end_col = end.end_col;
+                start.end_byte = end.end_byte;
+                Some(start)
+            });
+            Some((parts.join("."), span))
         }
     }
 
     fn parse_module_directive(&mut self) {
         let directive = self.current.clone();
+        let directive_span = self.current_token_span();
         let is_module = directive.keyword == KeywordKind::AtModule;
         self.advance();
         let name = self.parse_module_name(&directive);
@@ -13655,28 +13700,17 @@ impl<'a> Parser<'a> {
             return;
         }
         if is_module {
-            if !self.is_primary_file(directive.line)
-                || self
-                    .primary_filename
-                    .as_ref()
-                    .is_some_and(|file| !file.ends_with(".tuzom"))
-            {
-                self.error_at(&directive, "'@module' requires the primary .tuzom file");
-            } else if self.module_name.is_some() {
-                self.error_at(&directive, "a translation unit may declare only one module");
-            } else if !self.module_imports.is_empty() || self.saw_non_module_declaration {
-                self.error_at(
-                    &directive,
-                    "'@module' must appear before imports and other declarations",
-                );
-            } else if let Some(name) = name {
-                self.module_name = Some(name);
-            }
-        } else if let Some(name) = name {
+            self.error_at(
+                &directive,
+                "'@module' was removed; declare module ownership in a .tuzomodmap",
+            );
+        } else if let Some((name, name_span)) = name {
             self.module_imports.push(CstModuleImport {
                 name,
                 line: directive.line,
                 column: directive.column,
+                name_span,
+                directive_span,
             });
         }
     }
@@ -13898,6 +13932,7 @@ impl<'a> Parser<'a> {
             decls,
             filename: String::new(),
             module_name: self.module_name.clone(),
+            package_name: self.package_name.clone(),
             imports: self.module_imports.clone(),
         })
     }

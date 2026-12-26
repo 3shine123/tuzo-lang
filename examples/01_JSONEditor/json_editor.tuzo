@@ -930,7 +930,7 @@ int main(int argc, const char *argv[]) {
         printf("  Match: %s\n\n", a.hash == b.hash ? "YES" : "NO");
 
         // ── Part 2: Weak ref ──
-        printf("─── 2. @public (weak) ───\n");
+        printf("─── 2. @public __weak ───\n");
         JSON::Object wo = [[JSON::Object alloc] init];
         Watcher wt = [[Watcher alloc] initWithTarget:wo];
         printf("  target before release: %p\n", (void *)wt->_target);

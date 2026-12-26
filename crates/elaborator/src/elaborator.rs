@@ -27,6 +27,7 @@ pub struct Elaborator {
     /// [`AstUsing`]). Recorded for the same reason and the same way: the binder
     /// has already resolved them and no AST declaration represents them.
     pub usings: Vec<AstUsing>,
+    current_origin: Option<DeclarationOrigin>,
     pub verbose: bool,
     /// Scope stack of locally-declared variable types. Function/method bodies
     /// push a scope; `convert_dot_expr` uses this to resolve `obj.field` even
@@ -55,6 +56,7 @@ impl Elaborator {
             in_defer_cleanup: false,
             namespaces: Vec::new(),
             usings: Vec::new(),
+            current_origin: None,
             verbose: false,
             local_types: Vec::new(),
         }
@@ -801,11 +803,11 @@ impl Elaborator {
                 AstExpr {
                     kind: ast::AstExprKind::Paren,
                     expr_type: inner.expr_type.clone(),
-                    line: e.line,
-                    col: e.col,
+                    line,
+                    col,
                     data: AstExprData::Paren(Box::new(inner)),
-                    end_line: e.end_line,
-                    end_col: e.end_col,
+                    end_line: ce.end_line,
+                    end_col: ce.end_col,
                 }
             }
             CstExprData::Generic { control, assocs } => {
@@ -1318,7 +1320,7 @@ impl Elaborator {
                                 col,
                                 data: AstExprData::IvarRef {
                                     ivar: Some(name.to_string()),
-                                    cls: Some(cls_name.clone()),
+                                    cls: Some(csym.name.clone()),
                                     obj: Box::new(AstExpr {
                                         kind: AstExprKind::Self_,
                                         expr_type: None,
@@ -2756,6 +2758,7 @@ impl Elaborator {
             }
             CstDeclData::Method {
                 is_class_method,
+                access,
                 return_type,
                 params,
                 has_variadic,
@@ -2827,6 +2830,8 @@ impl Elaborator {
                     data: AstDeclData::Method {
                         method_sym: None,
                         is_class_method: *is_class_method,
+                        access: *access,
+                        origin: self.current_origin,
                         return_type: return_type
                             .as_ref()
                             .and_then(|t| self.convert_type(t))
@@ -2858,6 +2863,7 @@ impl Elaborator {
             CstDeclData::Ivar {
                 ivar_type,
                 name_span,
+                access,
                 is_weak,
                 initializer,
                 ..
@@ -2887,6 +2893,8 @@ impl Elaborator {
                                 self.convert_type(&ty)
                             })
                             .map(Box::new),
+                        access: *access,
+                        origin: self.current_origin,
                         is_weak: *is_weak,
                         initializer: converted_init,
                     },
@@ -3560,6 +3568,46 @@ impl Elaborator {
     }
 
     pub fn run(&mut self, unit: &TranslationUnit) -> i32 {
+        self.run_with_interfaces(
+            &unit.filename,
+            &unit.decls,
+            std::iter::empty(),
+            None,
+            std::collections::HashMap::new(),
+        )
+    }
+
+    pub fn run_module(&mut self, graph: &ModuleGraph, id: UnitId) -> i32 {
+        let unit = graph.unit(id);
+        let unit_packages = graph
+            .units()
+            .map(|(id, unit)| (id, unit.identity.package_name.clone()))
+            .collect();
+        let interfaces = self.symtab.iter()
+            .flat_map(SymbolTable::imported_declarations)
+            .map(|export| {
+                let origin = graph.declaration_origin(export);
+                let (prefix, interface) = graph.export_interface(export);
+                (prefix, interface, origin)
+            })
+            .collect::<Vec<_>>();
+        self.run_with_interfaces(
+            &unit.filename,
+            &unit.decls,
+            interfaces.into_iter(),
+            Some(id),
+            unit_packages,
+        )
+    }
+
+    fn run_with_interfaces(
+        &mut self,
+        filename: &str,
+        decls: &[CstDecl],
+        interfaces: impl Iterator<Item = (String, CstDecl, DeclarationOrigin)>,
+        unit_id: Option<UnitId>,
+        unit_packages: std::collections::HashMap<UnitId, Option<String>>,
+    ) -> i32 {
         // Step 1: @property elaboration on symbol table (like C's elaborator_run lines 1001-1008)
         if let Some(ref mut st) = self.symtab {
             let class_names: Vec<String> = st
@@ -3576,17 +3624,29 @@ impl Elaborator {
 
         // Step 2: CST → AST conversion with namespace flattening
         self.same_name_value_interfaces.clear();
-        self.collect_same_name_value_interfaces(&unit.decls);
+        self.collect_same_name_value_interfaces(decls);
         let mut ast_decls = Vec::new();
-        for decl in &unit.decls {
+        // Downstream passes still consume a linear AST. Project only direct
+        // interfaces here, after binding the separate declaration scopes.
+        for (prefix, interface, origin) in interfaces {
+            self.ns_prefix = prefix;
+            self.current_origin = Some(origin);
+            self.flatten_decls(&interface, &mut ast_decls);
+        }
+        self.ns_prefix.clear();
+        self.current_origin = unit_id.map(|defining_unit| DeclarationOrigin { defining_unit });
+        for decl in decls {
             self.flatten_decls(decl, &mut ast_decls);
         }
+        self.current_origin = None;
         self.lower_value_methods(&mut ast_decls);
         let namespaces = std::mem::take(&mut self.namespaces);
         let usings = std::mem::take(&mut self.usings);
         self.result = Some(AstUnit {
             decls: ast_decls,
-            filename: unit.filename.clone(),
+            filename: filename.to_owned(),
+            unit_id,
+            unit_packages,
             namespaces,
             usings,
         });

@@ -235,6 +235,24 @@ pub struct InlayHint {
     /// (`show_type_hints` / `show_parameter_hints`), which is how they vanish.
     pub kind: Option<u8>,
     pub padding: Option<(bool, bool)>,
+    category: HintCategory,
+}
+
+#[derive(Debug, Clone, Copy)]
+enum HintCategory { Inferred, Variable, Member, Postfix, Designator, Parameter, BlockEnd }
+
+impl HintCategory {
+    fn enabled(self, options: InlayHintOptions) -> bool {
+        match self {
+            Self::Inferred => options.inferred_types,
+            Self::Variable => options.variable_types,
+            Self::Member => options.member_types,
+            Self::Postfix => options.postfix_types,
+            Self::Designator => options.designators,
+            Self::Parameter => options.parameter_names != ParameterNameHints::None,
+            Self::BlockEnd => options.block_end,
+        }
+    }
 }
 
 /// A member access *use* in a body (`r.lo`, `self->_handle`) whose host
@@ -321,6 +339,7 @@ pub struct Scope {
     pub owner: String,
     /// `self`'s class, inside a method.
     pub self_type: Option<String>,
+    is_class_method: bool,
     /// Visible names and what their declared types resolve to.
     pub locals: Vec<ScopeLocal>,
     /// Every visible name with its spelled type — the hover surface. `locals`
@@ -416,12 +435,63 @@ struct CallSite {
     call: LspRange,
     name: String,
     args: Vec<LspRange>,
+    hint_args: Vec<Option<(LspPosition, bool)>>,
     static_c_format: Option<LspRange>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct InlayHintOptions {
+    pub enabled: bool,
+    pub parameter_names: ParameterNameHints,
+    pub inferred_types: bool,
+    pub variable_types: bool,
+    pub member_types: bool,
+    pub postfix_types: bool,
+    pub designators: bool,
+    pub block_end: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParameterNameHints { None, Literals, All }
+
+impl ParameterNameHints {
+    pub fn from_setting(value: &str) -> Option<Self> {
+        match value {
+            "none" => Some(Self::None),
+            "literals" => Some(Self::Literals),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+}
+
+impl InlayHintOptions {
+    #[cfg(test)]
+    fn all() -> Self {
+        Self { enabled: true, parameter_names: ParameterNameHints::All, inferred_types: true,
+            variable_types: true, member_types: true, postfix_types: true, designators: true, block_end: true }
+    }
+}
+
+impl Default for InlayHintOptions {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            parameter_names: ParameterNameHints::Literals,
+            inferred_types: true,
+            variable_types: false,
+            member_types: false,
+            postfix_types: false,
+            designators: false,
+            block_end: true,
+        }
+    }
 }
 
 /// The declaration index of one analysis run.
 #[derive(Debug, Default)]
 pub struct SymbolIndex {
+    method_access: checker::ObjectMethodAccess,
     value_methods: HashMap<String, ValueMethod>,
     /// Top-level declarations in source order, members nested inside.
     pub roots: Vec<Symbol>,
@@ -447,6 +517,7 @@ pub struct SymbolIndex {
     for_in_completion: Vec<LspRange>,
     for_in_bindings: Vec<SourceSpan>,
     pub(crate) module_search_root: Option<std::path::PathBuf>,
+    pub(super) module_imports: Vec<super::ModuleImportLink>,
     /// Aggregates' computed layout (C17 6.7.2.1) keyed by the name as
     /// written, and the typedef alias → aliased-type map. Built during
     /// `build()` from the same AST every other answer derives from; the
@@ -559,6 +630,7 @@ impl SymbolIndex {
                 .clone()
         };
         let mut index = SymbolIndex::default();
+        index.method_access = checker::ObjectMethodAccess::from_unit(ast);
         index.document = document.to_string();
         index.for_in_bindings = for_in_bindings.to_vec();
         index.line_offsets =
@@ -1080,15 +1152,9 @@ impl SymbolIndex {
     /// punctuation; this adds what only the compiler knows — types, classes,
     /// fields, enum members, macros.
     pub fn semantic_tokens(&self, text: &str) -> Vec<u32> {
-        const T_NAMESPACE: u8 = 0;
-        const T_CLASS: u8 = 1;
         const T_TYPE: u8 = 2;
-        const T_ENUM: u8 = 3;
         const T_FUNCTION: u8 = 4;
-        const T_VARIABLE: u8 = 5;
-        const T_PROPERTY: u8 = 6;
         const T_MACRO: u8 = 7;
-        const T_ENUM_MEMBER: u8 = 8;
 
         // `#define`d names: the definition site colors as macro, and so does
         // every later use (clangd does the same from its macro table).
@@ -1287,7 +1353,7 @@ impl SymbolIndex {
         access: bool,
         before: &str,
     ) -> Option<(u8, u8)> {
-        if ["@module", "@import"].iter().any(|directive| {
+        if ["@import", "@package"].iter().any(|directive| {
             before
                 .trim_start()
                 .strip_prefix(directive)
@@ -1424,6 +1490,7 @@ impl SymbolIndex {
                 "@public",
                 "@protected",
                 "@private",
+                "@internal",
                 "@package",
             ];
             let mut head = prefix.trim_end();
@@ -1769,8 +1836,12 @@ impl SymbolIndex {
         let Some(Resolved::Symbol(target)) = self.resolve_at(text, position) else {
             return Vec::new();
         };
+        self.find_references_for_target(text, &target)
+    }
+
+    pub(crate) fn find_references_for_target(&self, text: &str, target: &str) -> Vec<Location> {
         let ranges = self
-            .scan_target_tokens(text, &target)
+            .scan_target_tokens(text, target)
             .into_iter()
             .map(|(_, start, end)| LspRange {
                 start: offset_to_position(text, start),
@@ -1799,7 +1870,7 @@ impl SymbolIndex {
             });
             if !duplicate {
                 locations.push(Location {
-                    name: target.clone(),
+                    name: target.to_string(),
                     kind: 1,
                     detail: String::new(),
                     container: None,
@@ -2371,6 +2442,7 @@ impl SymbolIndex {
                     range: None,
                     owner: "<file>".to_string(),
                     self_type: None,
+                    is_class_method: false,
                     locals: vec![ScopeLocal {
                         value_receiver: match &decl.data {
                             AstDeclData::Variable { var_type, .. } => var_type
@@ -2404,6 +2476,7 @@ impl SymbolIndex {
             range: Some(source_map.to_lsp_range(&span, &text)),
             owner: decl.name.clone().unwrap_or_default(),
             self_type: self_type.map(str::to_string),
+            is_class_method: matches!(decl.data, AstDeclData::Method { is_class_method: true, .. }),
             locals: Vec::new(),
             hover_locals: Vec::new(),
         };
@@ -2496,6 +2569,7 @@ impl SymbolIndex {
                 line_offsets: self.line_offsets.clone(),
                 layouts: &self.layouts,
                 source_map,
+                document: &path,
                 text: &text,
                 chain_bases: HashSet::new(),
             };
@@ -2595,6 +2669,9 @@ impl SymbolIndex {
                 // selectors carry no parameter list.
                 return None;
             };
+            if !self.can_use_method(&class, &site.selector, receiver.is_class_receiver, Some(position)) {
+                return None;
+            }
             let signature = self.method_signature_in(&class, &site.selector)?;
             // Several declarations of one selector can differ (a category
             // overriding it); the first is the one to show, and every candidate
@@ -2644,35 +2721,26 @@ impl SymbolIndex {
         })
     }
 
-    /// Record the `*` inlays of the `auto` declarations whose deduced type
-    /// is a pointer (`Analysis::autotype_pointer_spans`). [`Self::build`] only
-    /// sees the deduced type: `resolve_autotype` has already replaced the
-    /// marker, so "was this spelled `auto`?" has no answer in the AST.
-    ///
-    /// A span in another file is skipped: an imported header's declaration
-    /// belongs to that header's own editor tab (and its text may not be open,
-    /// so the position could not be projected honestly anyway).
-    pub fn attach_autotype_pointer_hints(
+    /// Use the deductions captured before the compiler replaced the `auto` marker.
+    pub fn attach_autotype_hints(
         &mut self,
-        spans: &[SourceSpan],
+        declarations: &[(SourceSpan, AstType)],
         source_map: &SourceMap,
         text: &str,
         document: &str,
     ) {
-        for span in spans {
-            if span.is_synthetic() || !same_file(source_map.registry().path_of(span.file), document)
-            {
-                continue;
-            }
-            if self.bare_reference_names.contains(span) {
+        for (span, ty) in declarations {
+            if span.is_synthetic() || !same_file(source_map.registry().path_of(span.file), document) {
                 continue;
             }
             let range = source_map.to_lsp_range(span, text);
+            let star = ty.is_pointer && !ty.is_block && !self.bare_reference_names.contains(span);
             self.type_hints.push(InlayHint {
-                position: range.start,
-                label: "*".to_string(),
+                position: if star { range.start } else { range.end },
+                label: if star { "*".into() } else { format!(" -> {}", ast_type_spell(ty, &self.reference_classes)) },
                 kind: Some(1),
-                padding: Some((false, false)),
+                padding: star.then_some((false, false)),
+                category: HintCategory::Inferred,
             });
         }
     }
@@ -2732,6 +2800,7 @@ impl SymbolIndex {
                 label,
                 kind: None,
                 padding: Some((true, false)),
+                category: HintCategory::BlockEnd,
             });
         }
     }
@@ -2746,6 +2815,11 @@ impl SymbolIndex {
     /// system-header table) gets none: a missing hint is acceptable, a wrong
     /// label is not.
     pub fn inlay_hints(&self, c_table: &crate::cheader::CSignatures) -> Vec<InlayHint> {
+        self.inlay_hints_with_options(c_table, InlayHintOptions::default())
+    }
+
+    pub fn inlay_hints_with_options(&self, c_table: &crate::cheader::CSignatures, options: InlayHintOptions) -> Vec<InlayHint> {
+        if !options.enabled { return Vec::new(); }
         let mut hints: Vec<InlayHint> = Vec::new();
         for call in &self.calls {
             // A label is a parameter NAME: that is what the hint means. The C
@@ -2775,14 +2849,17 @@ impl SymbolIndex {
                     _ => continue,
                 },
             };
-            for (arg, label) in call.args.iter().zip(&parameter_labels) {
-                if let Some(name) = label {
-                    hints.push(InlayHint {
-                        position: arg.start,
-                        label: format!("{name}:"),
-                        kind: Some(2),
-                        padding: None,
-                    });
+            for (arg, label) in call.hint_args.iter().zip(&parameter_labels) {
+                let Some((position, is_literal)) = *arg else { continue };
+                let show = match options.parameter_names {
+                    ParameterNameHints::None => false,
+                    ParameterNameHints::Literals => is_literal,
+                    ParameterNameHints::All => true,
+                };
+                if show {
+                    if let Some(name) = label {
+                        hints.push(InlayHint { position, label: format!("{name}:"), kind: Some(2), padding: None, category: HintCategory::Parameter });
+                    }
                 }
             }
         }
@@ -2790,6 +2867,7 @@ impl SymbolIndex {
         // so the array reads the way the file does.
         hints.extend(self.type_hints.iter().cloned());
         hints.extend(self.block_end_hints.iter().cloned());
+        hints.retain(|hint| hint.category.enabled(options));
         hints.sort_by_key(|hint| (hint.position.line, hint.position.character));
         let mut for_headers = self.inlay_for_headers.iter().peekable();
         let mut subscripts = self.inlay_subscripts.iter().peekable();
@@ -2963,10 +3041,12 @@ impl SymbolIndex {
     /// scopes or, failing that, through the classes themselves.
     pub fn receiver_class(&self, name: &str, position: LspPosition) -> Option<ReceiverInfo> {
         let scope = self.scope_at(position);
-        if name == "self" {
-            let Some(class) = scope.and_then(|scope| scope.self_type.clone()) else {
-                return None;
-            };
+        if matches!(name, "self" | "super") {
+            let scope = scope?;
+            let mut class = scope.self_type.clone()?;
+            if name == "super" {
+                class = self.classes.get(&class)?.super_name.clone()?;
+            }
             // `self` is the generic class itself: its "arguments" are the
             // declared parameters, so the substitution is the identity.
             let type_args = self
@@ -2978,7 +3058,7 @@ impl SymbolIndex {
                 value_receiver: None,
                 class: Some(class),
                 protocols: Vec::new(),
-                is_class_receiver: false,
+                is_class_receiver: scope.is_class_method,
                 type_args,
             });
         }
@@ -3028,7 +3108,21 @@ impl SymbolIndex {
         })
     }
 
-    pub fn receiver_completion(&self, receiver: &ReceiverInfo, prefix: &str) -> Vec<Completion> {
+    fn can_use_method(&self, class: &str, selector: &str, is_class: bool, position: Option<LspPosition>) -> bool {
+        self.method_access.resolve(class, selector, is_class).is_none_or(|(owner, access)| {
+            let caller = position.and_then(|pos| self.scope_at(pos)).and_then(|scope| scope.self_type.as_deref());
+            self.method_access.permits(caller, owner, access, true)
+        })
+    }
+
+    pub(crate) fn method_access_at(&self, position: LspPosition) -> Option<cst::MethodAccess> {
+        let site = self.innermost_send(position)?;
+        let receiver = self.send_receiver(position)?;
+        self.method_access.resolve(receiver.class.as_deref()?, &site.selector, receiver.is_class_receiver)
+            .map(|(_, (access, _))| access)
+    }
+
+    pub fn receiver_completion(&self, receiver: &ReceiverInfo, prefix: &str, position: LspPosition) -> Vec<Completion> {
         let is_type_receiver = receiver.is_class_receiver;
         if let Some(receiver) = &receiver.value_receiver {
             let mut methods: Vec<_> = self
@@ -3052,11 +3146,12 @@ impl SymbolIndex {
             methods.sort_by(|a, b| a.label.cmp(&b.label));
             return methods;
         }
-        self.member_completion(
+        self.member_completion_at(
             receiver.class.as_deref(),
             &receiver.protocols,
             receiver.is_class_receiver,
             prefix,
+            Some(position),
         )
     }
 
@@ -3085,6 +3180,17 @@ impl SymbolIndex {
         protocols: &[String],
         class_receiver: bool,
         prefix: &str,
+    ) -> Vec<Completion> {
+        self.member_completion_at(class, protocols, class_receiver, prefix, None)
+    }
+
+    fn member_completion_at(
+        &self,
+        class: Option<&str>,
+        protocols: &[String],
+        class_receiver: bool,
+        prefix: &str,
+        position: Option<LspPosition>,
     ) -> Vec<Completion> {
         let mut members: Vec<MemberEntry> = Vec::new();
         let mut current = class.map(str::to_string);
@@ -3123,6 +3229,15 @@ impl SymbolIndex {
                     }
                 }
             }
+        }
+        if let Some(class) = class {
+            members.retain(|member| match member.kind {
+                kind::METHOD => self.can_use_method(class, &member.label, class_receiver, position),
+                kind::FIELD => self.method_access.resolve_ivar(class, &member.label)
+                    .is_none_or(|(owner, access)| access.0 != cst::MethodAccess::Internal
+                        || self.method_access.permits(None, owner, access, true)),
+                _ => true,
+            });
         }
         members.sort_by(|a, b| a.label.cmp(&b.label));
         members
@@ -3192,7 +3307,7 @@ impl SymbolIndex {
             return (replace, Vec::new());
         };
         let mut completions: Vec<Completion> = Vec::new();
-        for member in self.receiver_completion(&receiver, "") {
+        for member in self.receiver_completion(&receiver, "", position) {
             let spelled = member.label.trim_end_matches(':');
             let spelled_parts: Vec<&str> = if spelled.is_empty() {
                 Vec::new()
@@ -4278,6 +4393,7 @@ struct BodyWalk<'a> {
     /// Struct/union layouts, for the field names a designator inlay spells.
     layouts: &'a HashMap<String, layout::StructLayout>,
     source_map: &'a SourceMap,
+    document: &'a str,
     text: &'a str,
     /// Expressions that must stay hint-free: the direct base of a member
     /// access (`r.hi`), a subscript (`arr[i]`) or a prefix operator (`*p`). A
@@ -4286,12 +4402,43 @@ struct BodyWalk<'a> {
     chain_bases: HashSet<(usize, usize)>,
 }
 
+/// Check the original token as well as the AST shape. An expanded macro may
+/// have a literal AST node whose source span starts at the macro name.
+fn is_source_literal(expr: &AstExpr, source_map: &SourceMap) -> bool {
+    use lexer::TokenKind as T;
+    let span = source_map.span_from_node(
+        (expr.line as u32, expr.col as u32),
+        (expr.end_line as u32, expr.end_col as u32),
+    );
+    let Some(text) = span.source_text(source_map) else { return false };
+    let token = lexer::Lexer::new(text).next_token().kind;
+    match &expr.data {
+        AstExprData::Int(_) | AstExprData::Float(_) | AstExprData::FloatRaw(_) => matches!(token, T::Integer | T::Float),
+        AstExprData::Char(_) => token == T::Char,
+        AstExprData::String(_) => token == T::String,
+        AstExprData::AtString(_) => token == T::AtString,
+        AstExprData::Bool(_) => token == T::Bool,
+        AstExprData::Paren(inner) => is_source_literal(inner, source_map),
+        AstExprData::Unary { operand, is_postfix: false, .. } => {
+            let mut numeric = operand.as_ref();
+            while let AstExprData::Paren(inner) = &numeric.data {
+                numeric = inner;
+            }
+            matches!(token, T::Plus | T::Minus)
+                && matches!(numeric.data, AstExprData::Int(_) | AstExprData::Float(_) | AstExprData::FloatRaw(_))
+                && is_source_literal(operand, source_map)
+        }
+        _ => false,
+    }
+}
+
 impl BodyWalk<'_> {
     fn range(&self, line: usize, col: usize, end_line: usize, end_col: usize) -> Option<LspRange> {
         let span = self
             .source_map
             .span_from_node((line as u32, col as u32), (end_line as u32, end_col as u32));
-        (!span.is_synthetic()).then(|| self.source_map.to_lsp_range(&span, self.text))
+        (!span.is_synthetic() && same_file(self.source_map.registry().path_of(span.file), self.document))
+            .then(|| self.source_map.to_lsp_range(&span, self.text))
     }
 
     fn expr_range(&self, expr: &AstExpr) -> Option<LspRange> {
@@ -4347,6 +4494,7 @@ impl BodyWalk<'_> {
                 label: format!(" -> {spelling}"),
                 kind: Some(1),
                 padding: None,
+                category: HintCategory::Member,
             });
         }
     }
@@ -4496,6 +4644,7 @@ impl BodyWalk<'_> {
                         ),
                         kind: Some(1),
                         padding: None,
+                        category: HintCategory::Inferred,
                     });
                 }
                 if class.is_some() || !protocols.is_empty() {
@@ -4545,6 +4694,7 @@ impl BodyWalk<'_> {
                                     label,
                                     kind: Some(1),
                                     padding: None,
+                                    category: HintCategory::Designator,
                                 });
                             }
                         }
@@ -4600,6 +4750,7 @@ impl BodyWalk<'_> {
                                 label: designator,
                                 kind: Some(1),
                                 padding: None,
+                                category: HintCategory::Designator,
                             });
                         }
                         cursor = Some(i + 1);
@@ -4963,6 +5114,9 @@ impl BodyWalk<'_> {
                             name.clone()
                         },
                         args: args.iter().filter_map(|arg| self.expr_range(arg)).collect(),
+                        hint_args: args.iter().map(|arg| {
+                            self.expr_range(arg).map(|range| (range.start, is_source_literal(arg, self.source_map)))
+                        }).collect(),
                         static_c_format,
                     });
                 }
@@ -5019,6 +5173,7 @@ impl BodyWalk<'_> {
                                 label: format!(" -> {spelling}"),
                                 kind: Some(1),
                                 padding: None,
+                                category: HintCategory::Postfix,
                             });
                         }
                     }
@@ -5125,6 +5280,7 @@ impl BodyWalk<'_> {
                                 label: format!(" -> {}", local.type_spelling),
                                 kind: Some(1),
                                 padding: None,
+                                category: HintCategory::Variable,
                             });
                         }
                     }
@@ -5876,7 +6032,7 @@ fn name_tokens(text: &str, mask: &[bool]) -> Vec<(String, usize, usize)> {
 /// A byte offset as an `LspPosition`: the one crossing from raw offsets to
 /// LSP's line + UTF-16 character coordinates (the same conversion
 /// `SourceSpan::to_lsp_range` makes on the way out).
-fn offset_to_position(text: &str, offset: usize) -> LspPosition {
+pub(crate) fn offset_to_position(text: &str, offset: usize) -> LspPosition {
     let offset = offset.min(text.len());
     let line = text[..offset].matches('\n').count();
     let line_start = text[..offset].rfind('\n').map(|i| i + 1).unwrap_or(0);
@@ -6094,7 +6250,9 @@ fn send_identifier_runs(bytes: &[u8], open: usize) -> Vec<(usize, usize, bool)> 
                 while i < bytes.len() && is_ident_byte(bytes[i]) {
                     i += 1;
                 }
-                let keyword = i < bytes.len() && bytes[i] == b':';
+                let keyword = i < bytes.len()
+                    && bytes[i] == b':'
+                    && bytes.get(i + 1) != Some(&b':');
                 runs.push((start, i, keyword));
             }
             _ => i += 1,
@@ -6597,7 +6755,7 @@ int f(int *p, int i, int j) {
             "/tmp/y.tuzo",
         );
         let hints: Vec<(u32, u32, String)> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .filter(|h| h.kind == Some(1))
             .map(|h| (h.position.line, h.position.character, h.label))
@@ -6643,7 +6801,7 @@ int f(int *p, int i, int j) {
             "/tmp/y.tuzo",
         );
         let labels: Vec<String> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .filter(|h| h.kind == Some(1))
             .map(|h| h.label)
@@ -6705,7 +6863,7 @@ int f(void) {
             "/tmp/y.tuzo",
         );
         let hints: Vec<InlayHint> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .filter(|h| h.kind == Some(1))
             .collect();
@@ -6737,7 +6895,7 @@ int f(void) {
             "/tmp/y.tuzo",
         );
         let hints: Vec<InlayHint> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .filter(|h| h.kind == Some(1))
             .collect();
@@ -6765,7 +6923,7 @@ int f(void) {
             "/tmp/y.tuzo",
         );
         let hints: Vec<InlayHint> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .filter(|h| h.kind == Some(1))
             .collect();
@@ -6794,7 +6952,7 @@ int use(void) {
             "/tmp/y.tuzo",
         );
         let labels: Vec<String> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .map(|h| h.label)
             .filter(|l| l.ends_with('='))
@@ -6818,7 +6976,7 @@ int use(void) {
             "/tmp/y.tuzo",
         );
         let hints: Vec<_> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .filter(|h| h.label.ends_with('='))
             .collect();
@@ -6859,7 +7017,7 @@ int use(void) {
             "/tmp/y.tuzo",
         );
         let labels: Vec<String> = index
-            .inlay_hints(&crate::cheader::CSignatures::default())
+            .inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all())
             .into_iter()
             .map(|h| h.label)
             .filter(|l| l.ends_with('='))
@@ -6881,7 +7039,7 @@ int use(void) {
             &|_| Some(src.to_string()),
             "/tmp/y.tuzo",
         );
-        let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
+        let hints = parameter_hints(index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all()));
         assert_eq!(hints.len(), 2, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "add(1", 4));
         assert_eq!(hints[0].label, "a:");
@@ -6914,7 +7072,7 @@ int main() {
             &|_| Some(src.to_string()),
             "/tmp/y.tuzo",
         );
-        let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
+        let hints = parameter_hints(index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all()));
         // Multi-line document, so the line is computed, not assumed.
         let pos_of = |needle: &str, inside: usize| -> LspPosition {
             let offset = src.find(needle).expect("needle") + inside;
@@ -6947,7 +7105,7 @@ int main() {
             &|_| Some(src.to_string()),
             "/tmp/y.tuzo",
         );
-        let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
+        let hints = parameter_hints(index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all()));
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "known(1)", 6));
         assert_eq!(hints[0].label, "x:");
@@ -6962,7 +7120,7 @@ int main() {
             &|_| Some(src.to_string()),
             "/tmp/y.tuzo",
         );
-        let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
+        let hints = parameter_hints(index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all()));
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "known(3)", 6));
         assert_eq!(hints[0].label, "x:");
@@ -7027,7 +7185,7 @@ int main() {
             &|_| Some(src.to_string()),
             "/tmp/y.tuzo",
         );
-        let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
+        let hints = parameter_hints(index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all()));
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].position, at(src, "logv(\"", 5));
         assert_eq!(hints[0].label, "fmt:");
@@ -7059,7 +7217,7 @@ int main() {
             &|_| Some(src.to_string()),
             "/tmp/member.tuzo",
         );
-        let hints = index.inlay_hints(&crate::cheader::CSignatures::default());
+        let hints = index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all());
         let pos_of = |needle: &str, inside: usize| -> LspPosition {
             let offset = src.find(needle).expect("needle") + inside;
             let before = &src[..offset];
@@ -7230,9 +7388,216 @@ int use(void) {
             &|_| Some(src.to_string()),
             "/tmp/y.tuzo",
         );
-        let hints = parameter_hints(index.inlay_hints(&crate::cheader::CSignatures::default()));
+        let hints = parameter_hints(index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all()));
         assert_eq!(hints.len(), 1, "{hints:?}");
         assert_eq!(hints[0].label, "x:");
+    }
+
+    #[test]
+    fn method_visibility_is_consistent_across_lsp_surfaces() {
+        let src = r#"@interface Base : tuzo_root
+@private
+- (int)secret:(int)value;
+@protected
+- (int)guarded:(int)value;
+@public
+- (int)open:(int)value;
+@end
+
+@interface Child : Base
+@end
+
+@interface Other : tuzo_root
+@end
+
+@implementation Base
+- (int)secret:(int)value { return [self secret:value]; }
+- (int)guarded:(int)value { return value; }
+- (int)open:(int)value { return value; }
+@end
+
+@implementation Child
+- (int)run:(Base)base {
+    [self secret:1];
+    [self guarded:1];
+    return [base secret:1];
+}
+@end
+
+@implementation Other
+- (int)run:(Base)base {
+    [base secret:1];
+    return [base guarded:1];
+}
+@end
+
+int main(void) {
+    Base base;
+    [base secret:1];
+    [base guarded:1];
+    return [base open:1];
+}
+"#;
+        let path = "/tmp/method-visibility-lsp.tuzo";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, path);
+        let ast = analysis.ast.as_ref().expect("visibility probe parses");
+        let index = SymbolIndex::build(ast, &analysis.source_map, &|_| Some(src.to_string()), path);
+
+        let position = |needle: &str| {
+            let offset = src.find(needle).expect("visibility probe needle");
+            let line = src[..offset].matches('\n').count() as u32;
+            let start = src[..offset].rfind('\n').map_or(0, |at| at + 1);
+            LspPosition { line, character: (offset - start) as u32 }
+        };
+        let last_position = |needle: &str| {
+            let offset = src.rfind(needle).expect("visibility probe needle");
+            let line = src[..offset].matches('\n').count() as u32;
+            let start = src[..offset].rfind('\n').map_or(0, |at| at + 1);
+            LspPosition { line, character: (offset - start) as u32 }
+        };
+        let labels = |needle: &str| {
+            let pos = position(needle);
+            let receiver = index.receiver_class("self", pos).expect("self receiver");
+            index
+                .receiver_completion(&receiver, "", pos)
+                .into_iter()
+                .map(|item| item.label)
+                .collect::<Vec<_>>()
+        };
+
+        // The declaring class may use its private method; a subclass may use
+        // protected methods but not private methods.
+        let base_labels = labels("[self secret:value]");
+        assert!(base_labels.contains(&"secret:".to_string()), "{base_labels:?}");
+        let child_labels = {
+            let pos = last_position("[self secret:1];");
+            let receiver = index.receiver_class("self", pos).expect("child self receiver");
+            index
+                .receiver_completion(&receiver, "", pos)
+                .into_iter()
+                .map(|item| item.label)
+                .collect::<Vec<_>>()
+        };
+        assert!(child_labels.contains(&"guarded:".to_string()), "{child_labels:?}");
+        assert!(!child_labels.contains(&"secret:".to_string()), "{child_labels:?}");
+
+        // Free code and an unrelated class see neither protected nor private
+        // methods, while public methods remain available.
+        let free_pos = last_position("[base secret:1];");
+        let free_receiver = index.receiver_class("base", free_pos).expect("free receiver");
+        let free_labels = index
+            .receiver_completion(&free_receiver, "", free_pos)
+            .into_iter()
+            .map(|item| item.label)
+            .collect::<Vec<_>>();
+        assert_eq!(free_labels, vec!["open:"], "{free_labels:?}");
+
+        let inaccessible = index
+            .signature_help(position("[base secret:1];") )
+            .is_none();
+        assert!(inaccessible, "private signature help must be hidden");
+
+        // Definition remains available even when the call is inaccessible, and
+        // hover exposes the declaration's access level.
+        let secret_use = {
+            let start = position("[base secret:1];");
+            LspPosition { line: start.line, character: start.character + 6 }
+        };
+        let definition = index.definitions_at(src, secret_use);
+        assert!(!definition.is_empty(), "definition must remain available");
+        assert!(definition.iter().any(|location| location.name == "secret:"));
+        assert_eq!(
+            index.method_access_at(secret_use),
+            Some(cst::MethodAccess::Private)
+        );
+
+        let visibility_errors: Vec<_> = analysis
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.message.contains("cannot call"))
+            .map(|diagnostic| diagnostic.message.as_str())
+            .collect();
+        assert!(
+            visibility_errors.iter().any(|message| message.contains("private method")),
+            "missing private visibility diagnostic: {visibility_errors:?}"
+        );
+        assert!(
+            visibility_errors.iter().any(|message| message.contains("protected method")),
+            "missing protected visibility diagnostic: {visibility_errors:?}"
+        );
+    }
+
+    #[test]
+    fn module_member_visibility_uses_the_analyzed_package() {
+        let dir = std::env::temp_dir().join(format!("tuzo-lsp-member-access-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("module.tuzomodmap"),
+            "package Acme { module Components { header \"Components.htu\" } module Client { source \"client.tuzo\" } } package Other { module Client { source \"other-client.tuzo\" } }",
+        ).unwrap();
+        std::fs::write(dir.join("Components.htu"), r#"@interface Widget : tuzo_root {
+@internal
+    int hidden;
+@public
+    int shown;
+}
+@internal
+- (int)local:(int)n;
++ (int)localClass:(int)n;
+@package
+- (int)shared:(int)n with:(int)m;
++ (int)sharedClass:(int)n;
+@end
+"#).unwrap();
+        for (path, _source, allowed) in [
+            (dir.join("client.tuzo"), "Acme", true),
+            (dir.join("other-client.tuzo"), "Other", false),
+        ] {
+            let document = path.to_str().unwrap();
+            let src = "@import Acme.Components;\nint use(Widget widget) {\n    [widget shared:1 with:2];\n    [Widget sharedClass:1];\n    return 0;\n}\n";
+            std::fs::write(&path, src).unwrap();
+            let analysis = tuzoc::pipeline::Pipeline::new().analyze_document(src, document);
+            let index = SymbolIndex::build(
+                analysis.ast.as_ref().unwrap(),
+                &analysis.source_map,
+                &|path| {
+                    if path == document { Some(src.to_string()) } else { std::fs::read_to_string(path).ok() }
+                },
+                document,
+            );
+            for (line, name, shared, local) in [
+                (3, "widget", "shared:with:", "local:"),
+                (4, "Widget", "sharedClass:", "localClass:"),
+            ] {
+                let position = LspPosition { line, character: 20 };
+                let receiver = index.receiver_class(name, position).unwrap();
+                let members = index.receiver_completion(&receiver, "", position);
+                assert_eq!(members.iter().any(|item| item.label == shared), allowed, "{members:?}");
+                assert!(!members.iter().any(|item| item.label == local), "{members:?}");
+                if name == "widget" {
+                    assert!(members.iter().any(|item| item.label == "shown"), "{members:?}");
+                    assert!(!members.iter().any(|item| item.label == "hidden"), "{members:?}");
+                }
+            }
+            assert_eq!(analysis.diagnostics.iter().filter(|diag| diag.message.contains("@package method")).count(), if allowed { 0 } else { 2 });
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn protected_method_is_allowed_from_a_subclass_but_private_is_not() {
+        let src = "@interface Base : tuzo_root @private - (void)secret; @protected - (void)guarded; @end @interface Child : Base @end @implementation Child - (void)run { [self secret]; [self guarded]; } @end";
+        let mut pipeline = tuzoc::pipeline::Pipeline::new();
+        let analysis = pipeline.analyze_document(src, "/tmp/method-visibility-subclass.tuzo");
+        let messages: Vec<_> = analysis
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.message.as_str())
+            .filter(|message| message.contains("cannot call"))
+            .collect();
+        assert!(messages.iter().any(|message| message.contains("private method")), "{messages:?}");
+        assert!(!messages.iter().any(|message| message.contains("protected method")), "{messages:?}");
     }
 
     fn at(text: &str, needle: &str, inside: usize) -> LspPosition {
@@ -7489,7 +7854,7 @@ mod inlay_anchors {
             },
             real_path,
         );
-        let hints = index.inlay_hints(&crate::cheader::CSignatures::default());
+        let hints = index.inlay_hints_with_options(&crate::cheader::CSignatures::default(), InlayHintOptions::all());
         assert!(
             hints.len() > 500,
             "the real file yields a full hint set, got {}",

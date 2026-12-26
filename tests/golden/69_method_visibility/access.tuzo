@@ -1,0 +1,41 @@
+#include <stdio.h>
+#import <Foundation/Foundation.htu>
+
+@interface VisibilityBase : NPObject
+@private
+- (int)secret;
++ (int)classSecret;
+@protected
+- (int)guarded;
++ (int)classGuarded;
+@public
+- (int)total;
++ (int)classTotal;
+@end
+
+@implementation VisibilityBase
+- (int)secret { return 1; }
++ (int)classSecret { return 2; }
+- (int)guarded { return 4; }
++ (int)classGuarded { return 8; }
+- (int)total { return [self secret] + [self guarded]; }
++ (int)classTotal { return [self classSecret] + [self classGuarded]; }
+@end
+
+@interface VisibilityChild : VisibilityBase
+- (int)childTotal;
++ (int)childClassTotal;
+@end
+
+@implementation VisibilityChild
+- (int)childTotal { return [super guarded] + [self total]; }
++ (int)childClassTotal { return [VisibilityChild classGuarded] + [VisibilityBase classTotal]; }
+@end
+
+int main(void) {
+    VisibilityChild child = [[VisibilityChild alloc] init];
+    int instanceTotal = [child childTotal];
+    int classTotal = [VisibilityChild childClassTotal];
+    printf("instance=%d class=%d\n", instanceTotal, classTotal);
+    return instanceTotal != 9 || classTotal != 18;
+}

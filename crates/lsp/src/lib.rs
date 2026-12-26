@@ -20,13 +20,13 @@
 //!   place byte columns become LSP UTF-16 code units (plan §32). Nothing here
 //!   re-derives a position in its own unit system.
 //!
-//! Not here yet (tracked in the plan): completion/hover/definition,
-//! incremental sync, workspace folders, and ARC-only diagnostics (`analyze`
-//! stops before the ARC pass).
+//! The server also derives completion, hover, definition, signature help, and
+//! inlay hints from the same analyzed document and shared symbol index. ARC-only
+//! diagnostics remain outside this front-end analysis entry point.
 
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cst::diagnostic::{Diagnostic, Severity};
@@ -34,7 +34,7 @@ use cst::source_map::{LspPosition, LspRange, SourceFile, SourceMap};
 use serde_json::{Value, json};
 use tuzoc::pipeline::{Pipeline, SourceDialect};
 
-use crate::index::{Resolved, typed_name_at, typed_name_range};
+use crate::index::{InlayHintOptions, ParameterNameHints, Resolved, typed_name_at, typed_name_range};
 
 pub mod cheader;
 pub mod config;
@@ -107,6 +107,41 @@ pub fn path_to_uri(path: &str) -> String {
     uri
 }
 
+#[derive(Debug, Clone)]
+struct ModuleImportLink {
+    name: String,
+    range: LspRange,
+    directive: Option<LspRange>,
+    path: String,
+    declaration: LspRange,
+    headers: Vec<PathBuf>,
+    sources: Vec<PathBuf>,
+}
+
+impl ModuleImportLink {
+    fn contains(&self, position: LspPosition) -> bool {
+        (self.range.start..self.range.end).contains(&position)
+            || self.directive.is_some_and(|range| (range.start..range.end).contains(&position))
+    }
+}
+
+fn module_import_hover(server: &Server, uri: &str, position: LspPosition) -> Option<String> {
+    let link = server.module_import_at(uri, position)?;
+    let filename = Path::new(&link.path).file_name()?.to_string_lossy();
+    let mut markdown = format!(
+        "**module** `{}`\n\n**public interface** declared in [`{filename}`]({}).",
+        link.name,
+        server.uri_for(&link.path),
+    );
+    for (label, paths) in [("Public headers", &link.headers), ("Sources", &link.sources)] {
+        if !paths.is_empty() {
+            let list = paths.iter().map(|path| format!("`{}`", path.display())).collect::<Vec<_>>();
+            markdown.push_str(&format!("\n\n**{label}:** {}", list.join(", ")));
+        }
+    }
+    Some(markdown)
+}
+
 /// `file:` URI for a path the compiler reported as the home of a declaration.
 ///
 /// Import paths come back relative when a search directory was relative, and a
@@ -169,6 +204,22 @@ pub(crate) fn same_file(a: &str, b: &str) -> bool {
     }
 }
 
+fn collect_tuzo_sources(directory: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(directory) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            if !entry.file_name().to_string_lossy().starts_with('.')
+                && entry.file_name() != "target"
+            {
+                collect_tuzo_sources(&path, files);
+            }
+        } else if path.extension().is_some_and(|extension| extension == "tuzo") {
+            files.push(path);
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Diagnostics
 // ---------------------------------------------------------------------------
@@ -190,6 +241,7 @@ pub struct AnalysisOptions {
     pub no_checker: bool,
     /// `-fno-inlay-hints`: the inlayHint handler answers with an empty set.
     pub no_inlay_hints: bool,
+    pub inlay_hints: InlayHintOptions,
     /// `-eh checked` (the default) vs `-eh legacy`/`-eh sjlj`.
     pub eh_checked: bool,
     /// C23 dialect (`_BitInt`, view attributes) — on by default, matching
@@ -209,6 +261,7 @@ impl Default for AnalysisOptions {
             no_arc: false,
             no_checker: false,
             no_inlay_hints: false,
+            inlay_hints: InlayHintOptions::default(),
             eh_checked: tuzoc::pipeline::DEFAULT_EH_CHECKED,
             c23: true,
             source_dialect: SourceDialect::C23,
@@ -388,6 +441,38 @@ pub fn analyze_for_editor(
     options: &AnalysisOptions,
     text_of: &dyn Fn(&str) -> Option<String>,
 ) -> AnalyzedDocument {
+    if Path::new(path).extension().and_then(|ext| ext.to_str()) == Some("tuzomodmap") {
+        let diagnostics = cst::parse_module_map(path, text)
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|diagnostic| {
+                let span = cst::source_map::SourceSpan {
+                    file: cst::source_map::SourceId::default(),
+                    start_line: diagnostic.line as u32,
+                    start_col: diagnostic.col as u32,
+                    end_line: diagnostic.line as u32,
+                    end_col: diagnostic.end_col.unwrap_or(diagnostic.col) as u32,
+                    start_byte: None,
+                    end_byte: None,
+                    origin: cst::source_map::SpanOrigin::Source,
+                };
+                let range = span.to_lsp_range(text);
+                json!({
+                    "range": range_json(range),
+                    "severity": severity_code(diagnostic.severity),
+                    "source": "tuzo",
+                    "message": sentence_case(&diagnostic.message),
+                })
+            })
+            .collect();
+        return AnalyzedDocument {
+            diagnostics,
+            index: SymbolIndex::default(),
+            deps: Vec::new(),
+        };
+    }
+
     let mut pipeline = Pipeline::new();
     pipeline.search_dirs = search_dirs_for(path, &options.search_dirs);
     let backend = match options.tuir_backend.as_deref() {
@@ -488,6 +573,29 @@ pub fn analyze_for_editor(
         None => SymbolIndex::default(),
     };
     index.module_search_root = analysis.module_search_root;
+    let module_map = analysis.module_navigation.map.as_ref();
+    if let Some(map) = module_map {
+        let project = |span: cst::SourceSpan| {
+            same_file(analysis.source_map.registry().path_of(span.file), path)
+                .then(|| analysis.source_map.to_lsp_range(&span, text))
+                .filter(|range| range.start < range.end)
+        };
+        let map_path = map.filename.to_string_lossy();
+        index.module_imports = analysis.module_navigation.imports.iter().filter_map(|import| {
+            let module = &map.modules[import.module_index];
+            Some(ModuleImportLink {
+                name: module.full_name.clone(),
+                range: project(import.name_span)?,
+                directive: import.directive_span.and_then(project),
+                path: map_path.to_string(),
+                declaration: module.name_span.to_lsp_range(&map.text),
+                headers: module.files.iter()
+                    .filter(|file| matches!(file.kind, cst::HeaderKind::Public | cst::HeaderKind::Umbrella))
+                    .map(|file| file.path.clone()).collect(),
+                sources: module.sources.iter().map(|file| file.path.clone()).collect(),
+            })
+        }).collect();
+    }
     index.attach_block_end_hints(analysis.block_ends, &analysis.source_map, text, path);
     index.attach_inlay_suppression(
         &analysis.inlay_suppression.for_headers,
@@ -498,15 +606,7 @@ pub fn analyze_for_editor(
         text,
         path,
     );
-    // `auto` leaves no trace in the AST (the marker is replaced by the
-    // deduced type), so the resolution pass' name spans are the only record of
-    // which declarators get the editor's `*` inlay.
-    index.attach_autotype_pointer_hints(
-        &analysis.autotype_pointer_spans,
-        &analysis.source_map,
-        text,
-        path,
-    );
+    index.attach_autotype_hints(&analysis.autotype_declarations, &analysis.source_map, text, path);
     // Deprecation is presentation, not a front-end stage: the AST already
     // settled which declarations carry `[[deprecated]]`, and the editor draws
     // LSP's `Deprecated` tag (2) as a strikethrough — clangd's rendering of a
@@ -543,6 +643,7 @@ pub fn analyze_for_editor(
         .files
         .iter()
         .map(|file| file.path.clone())
+        .chain(module_map.map(|map| map.filename.to_string_lossy().into_owned()))
         .filter(|dep| !same_file(dep, path))
         .collect();
     AnalyzedDocument {
@@ -554,6 +655,31 @@ pub fn analyze_for_editor(
 
 /// Search path for `#import`: the document's own directory first — a sibling
 /// import is the natural spelling — then the configured dirs.
+fn merge_inlay_request_options(mut base: InlayHintOptions, value: &Value) -> InlayHintOptions {
+    let Some(object) = value.as_object() else { return base };
+    base.enabled &= object.get("enabled").and_then(Value::as_bool) != Some(false);
+    if let Some(mode) = object
+        .get("parameterNames")
+        .and_then(Value::as_str)
+        .and_then(ParameterNameHints::from_setting)
+    {
+        base.parameter_names = mode;
+    }
+    for (key, target) in [
+        ("inferredTypes", &mut base.inferred_types),
+        ("variableTypes", &mut base.variable_types),
+        ("memberTypes", &mut base.member_types),
+        ("postfixTypes", &mut base.postfix_types),
+        ("designators", &mut base.designators),
+        ("blockEnd", &mut base.block_end),
+    ] {
+        if let Some(enabled) = object.get(key).and_then(Value::as_bool) {
+            *target = enabled;
+        }
+    }
+    base
+}
+
 fn search_dirs_for(path: &str, search_dirs: &[String]) -> Vec<String> {
     let mut dirs: Vec<String> = Vec::new();
     if let Some(parent) = Path::new(path).parent() {
@@ -999,7 +1125,10 @@ impl Server {
             "textDocument/definition" => {
                 let uri = request_uri(message);
                 let position = request_position(message);
-                let locations = self.definitions(uri, position);
+                let locations = self
+                    .module_import_definition(uri, position)
+                    .or_else(|| Some(self.definitions(uri, position)))
+                    .unwrap_or_default();
                 let result = if locations.is_empty() {
                     Value::Null
                 } else {
@@ -1013,7 +1142,11 @@ impl Server {
             "textDocument/references" => {
                 let uri = request_uri(message);
                 let position = request_position(message);
-                let locations = self.references(uri, position);
+                let include_declaration = message
+                    .pointer("/params/context/includeDeclaration")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
+                let locations = self.references(uri, position, include_declaration);
                 vec![response(id, Value::Array(locations))]
             }
             // What a rename should preselect: the name's range, or `null` for
@@ -1042,6 +1175,11 @@ impl Server {
             "textDocument/hover" => {
                 let position = request_position(message);
                 let uri = request_uri(message);
+                if let Some(markdown) = module_import_hover(self, uri, position) {
+                    vec![response(id, json!({
+                        "contents": { "kind": "markdown", "value": markdown },
+                    }))]
+                } else {
                 let mut hover = Value::Null;
                 let options = self.docs.get(uri).map(|doc| doc.path.clone())
                     .map(|path| self.effective_options(&path));
@@ -1052,7 +1190,8 @@ impl Server {
                     let resolve = |path: &str| text_or_disk(&text_of, path);
                     // An include path under the cursor: not a symbol and not a
                     // field — the header card is the only answer.
-                    if let Some(markdown) = header_hover_markdown(&doc.text, position) {
+                    if let Some(markdown) = header_hover_markdown(&doc.text, position)
+                    {
                         hover = json!({
                             "contents": { "kind": "markdown", "value": markdown },
                         });
@@ -1150,10 +1289,14 @@ impl Server {
                                     let signature = index
                                         .free_function(&name)
                                         .or_else(|| index.free_function(first.name.as_str()));
+                                    let mut card = hover_markdown(first, locations.len(), signature, &resolve);
+                                    if let Some(access) = index.method_access_at(position) {
+                                        card.push_str(&format!("\n\nAccess: `{}`", access.spelling()));
+                                    }
                                     hover = json!({
                                         "contents": {
                                             "kind": "markdown",
-                                            "value": hover_markdown(first, locations.len(), signature, &resolve),
+                                            "value": card,
                                         },
                                     });
                                 }
@@ -1209,6 +1352,7 @@ impl Server {
                     }
                 }
                 vec![response(id, hover)]
+                }
             }
             // Include paths become links: clangd-parity underline, a whole-path
             // hover highlight, and cmd+click to the resolved file.
@@ -1309,7 +1453,7 @@ impl Server {
                             let range = replace.unwrap_or(LspRange { start: position, end: position });
                             let mut items: Vec<Value> = Vec::new();
                             if let Some(receiver) = index.receiver_class(receiver_name, position) {
-                                items.extend(index.receiver_completion(&receiver, "")
+                                items.extend(index.receiver_completion(&receiver, "", position)
                                     .into_iter()
                                     .map(|member| completion_item(member.label, member.kind, &member.detail, Some(range))));
                             } else {
@@ -1336,7 +1480,7 @@ impl Server {
                         let value_receiver = receiver.as_ref().is_some_and(index::ReceiverInfo::is_value);
                         let items: Vec<Value> = receiver
                             .as_ref()
-                            .map(|receiver| index.receiver_completion(receiver, written))
+                            .map(|receiver| index.receiver_completion(receiver, written, position))
                             .unwrap_or_default()
                             .into_iter()
                             .map(|member| {
@@ -1393,7 +1537,7 @@ impl Server {
                         let send = index.send_receiver(position)
                             .or_else(|| index.incomplete_value_receiver(&text, position));
                         if let Some(receiver) = send.as_ref().filter(|receiver| receiver.is_value()) {
-                            let items: Vec<Value> = index.receiver_completion(receiver, &prefix)
+                            let items: Vec<Value> = index.receiver_completion(receiver, &prefix, position)
                                 .into_iter().map(|member| completion_item(member.label, member.kind, &member.detail, replace))
                                 .collect();
                             return vec![response(id, json!({ "isIncomplete": false, "items": items }))];
@@ -1403,12 +1547,7 @@ impl Server {
                                 .and_then(|name| index.receiver_class(&name, position))
                         });
                         if let Some(receiver) = receiver {
-                            for member in index.member_completion(
-                                receiver.class.as_deref(),
-                                &receiver.protocols,
-                                receiver.is_class_receiver,
-                                &prefix,
-                            ) {
+                            for member in index.receiver_completion(&receiver, &prefix, position) {
                                 entries.push((member.label, member.kind, member.detail));
                             }
                         }
@@ -1516,6 +1655,11 @@ impl Server {
             // document; every position is an argument's own start.
             "textDocument/inlayHint" => {
                 let uri = request_uri(message);
+                let request_options = message.get("params").and_then(|p| p.get("options"));
+                let mut hint_options = self.options.inlay_hints;
+                if let Some(options) = request_options {
+                    hint_options = merge_inlay_request_options(hint_options, options);
+                }
                 // Clone path/text out first: `effective_options` borrows the
                 // server mutably, and the runtime surface (`"tuzo/runtime.h"`)
                 // is reachable only through the document's own `-I` dirs.
@@ -1525,17 +1669,21 @@ impl Server {
                         // is decided at initialize time, before any document is
                         // known), so the handler simply answers with an empty
                         // set — the client renders nothing.
-                        if self.effective_options(&path).no_inlay_hints {
+                        if let Some(options) = self.config.inlay_hints_for(&path, self.root.as_deref()) {
+                            hint_options = merge_inlay_request_options(hint_options, &options);
+                        }
+                        let effective = self.effective_options(&path);
+                        if effective.no_inlay_hints || !hint_options.enabled {
                             json!([])
                         } else {
-                        let dirs = self.effective_options(&path).search_dirs;
+                        let dirs = effective.search_dirs;
                         let c_table = crate::cheader::signatures_for(
                             &self.c_headers_for(uri, &text),
                             &dirs,
                         );
                         let hints: Vec<Value> = match self.indexes.get(uri) {
                             Some(index) => index
-                                .inlay_hints(&c_table)
+                                .inlay_hints_with_options(&c_table, hint_options)
                                 .into_iter()
                                 .map(|hint| {
                                     let mut wire = json!({
@@ -1837,6 +1985,18 @@ impl Server {
         file_uri(path)
     }
 
+    fn module_import_at(&self, uri: &str, position: LspPosition) -> Option<&ModuleImportLink> {
+        self.indexes.get(uri)?.module_imports.iter().find(|link| link.contains(position))
+    }
+
+    fn module_import_definition(&self, uri: &str, position: LspPosition) -> Option<Vec<Value>> {
+        let link = self.module_import_at(uri, position)?;
+        Some(vec![json!({
+            "uri": self.uri_for(&link.path),
+            "range": range_json(link.declaration),
+        })])
+    }
+
     /// Declarations of the symbol at `position` in `uri`.
     fn definitions(&self, uri: &str, position: LspPosition) -> Vec<Value> {
         let (Some(doc), Some(index)) = (self.docs.get(uri), self.indexes.get(uri)) else {
@@ -1865,7 +2025,10 @@ impl Server {
                 .parent()
                 .map(|p| p.to_string_lossy().to_string())
         });
-        let mut links = Vec::new();
+        let mut links: Vec<Value> = self.indexes.get(uri).into_iter()
+            .flat_map(|index| &index.module_imports)
+            .map(|link| json!({ "range": range_json(link.range), "target": self.uri_for(&link.path) }))
+            .collect();
         for (i, line) in text.lines().enumerate() {
             let Some((open, end, raw)) = include_span(line) else {
                 continue;
@@ -1910,20 +2073,50 @@ impl Server {
         None
     }
 
-    fn references(&self, uri: &str, position: LspPosition) -> Vec<Value> {
+    fn references(&mut self, uri: &str, position: LspPosition, include_declaration: bool) -> Vec<Value> {
         let (Some(doc), Some(index)) = (self.docs.get(uri), self.indexes.get(uri)) else {
             return Vec::new();
         };
-        index
-            .find_references(&doc.text, position)
-            .iter()
-            .map(|location| {
-                json!({
-                    "uri": self.uri_for(&location.path),
-                    "range": range_json(location.range),
-                })
-            })
-            .collect()
+        let path = doc.path.clone();
+        let text = doc.text.clone();
+        let Some(Resolved::Symbol(target)) = index.resolve_at(&text, position) else {
+            return Vec::new();
+        };
+        let Some(root) = self.root.clone().or_else(|| Path::new(&path).parent().map(|p| p.to_string_lossy().into_owned())) else {
+            return Vec::new();
+        };
+        let mut files = Vec::new();
+        collect_tuzo_sources(Path::new(&root), &mut files);
+        if !files.iter().any(|file| same_file(&file.to_string_lossy(), &path)) {
+            files.push(PathBuf::from(&path));
+        }
+        let open_docs: Vec<(String, String)> = self.docs.values().map(|d| (d.path.clone(), d.text.clone())).collect();
+        let mut locations = Vec::new();
+        let mut declarations = Vec::new();
+        for path in files {
+            let path = path.to_string_lossy().into_owned();
+            let Some(text) = open_docs.iter().find(|(open_path, _)| same_file(open_path, &path)).map(|(_, text)| text.clone())
+                .or_else(|| std::fs::read_to_string(&path).ok()) else { continue };
+            let options = self.effective_options(&path);
+            let text_of = |other: &str| {
+                open_docs.iter().find(|(open_path, _)| same_file(open_path, other)).map(|(_, text)| text.clone())
+                    .or_else(|| std::fs::read_to_string(other).ok())
+            };
+            let analyzed = analyze_for_editor(&path, &text, &options, &text_of);
+            declarations.extend(analyzed.index.definitions(&target));
+            locations.extend(analyzed.index.find_references_for_target(&text, &target));
+        }
+        locations.sort_by(|a, b| (&a.path, a.range.start).cmp(&(&b.path, b.range.start)));
+        locations.dedup_by(|a, b| same_file(&a.path, &b.path) && a.range.start == b.range.start);
+        if !include_declaration {
+            locations.retain(|location| !declarations.iter().any(|declaration| {
+                same_file(&declaration.path, &location.path) && declaration.range == location.range
+            }));
+        }
+        locations.iter().map(|location| json!({
+            "uri": self.uri_for(&location.path),
+            "range": range_json(location.range),
+        })).collect()
     }
 
     fn rename_range(&self, uri: &str, position: LspPosition) -> Option<LspRange> {
@@ -2514,29 +2707,41 @@ fn module_import_completion<'a>(
     let directory = qualifier.replace('.', "/");
     let mut candidates = std::collections::BTreeMap::new();
     for root in roots {
+        let map_paths = std::fs::read_dir(root)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("tuzomodmap") && path.is_file())
+            .collect::<std::collections::BTreeSet<_>>();
+        for path in map_paths {
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(map) = cst::parse_module_map(&path, &text) else { continue };
+            for module in map.modules {
+                let visible = if qualifier.is_empty() {
+                    module.full_name
+                } else if module.full_name.starts_with(&format!("{qualifier}.")) {
+                    module.full_name
+                } else {
+                    continue;
+                };
+                let candidate = visible.rsplit('.').next().unwrap_or(visible.as_str());
+                if valid_segment(candidate) && candidate.starts_with(partial) {
+                    candidates.entry(visible).or_insert((9, "Tuzo module"));
+                }
+            }
+        }
         let Ok(entries) = std::fs::read_dir(root.join(&directory)) else {
             continue;
         };
         for entry in entries.flatten() {
             let path = entry.path();
-            let is_module = path.extension().is_some_and(|ext| ext == "tuzom") && path.is_file();
-            let (name, kind, detail) = if is_module {
-                (path.file_stem(), 9, "Tuzo module")
-            } else if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                (path.file_name(), 19, "Module directory")
-            } else {
-                continue;
-            };
-            let Some(name) = name.and_then(|name| name.to_str()) else {
-                continue;
-            };
-            if valid_segment(name) && name.starts_with(partial) {
-                let label = if qualifier.is_empty() {
-                    name.to_owned()
-                } else {
-                    format!("{qualifier}.{name}")
-                };
-                candidates.entry(label).or_insert((kind, detail));
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                let Some(name) = path.file_name().and_then(|name| name.to_str()) else { continue };
+                if valid_segment(name) && name.starts_with(partial) {
+                    let label = if qualifier.is_empty() { name.to_owned() } else { format!("{qualifier}.{name}") };
+                    candidates.entry(label).or_insert((19, "Module directory"));
+                }
             }
         }
     }
@@ -2672,12 +2877,13 @@ fn recent_syntax_hover(text: &str, position: LspPosition, c23: bool) -> Option<S
             return Some("**`async`**\n\nDeclares a function whose result is obtained with `await`. Use `NPTask blockOn:` to enter async code from a synchronous function.".into());
         }
     }
-    if matches!(head.text(line), "@module" | "@import" | "@export")
+    let directive = head.text(line);
+    if matches!(directive, "@import" | "@package" | "@internal")
         && (head.start..end(&head)).contains(&column)
     {
-        return tuzo_keyword_markdown(head.text(line));
+        return tuzo_keyword_markdown(directive);
     }
-    if matches!(head.text(line), "@module" | "@import") {
+    if directive == "@import" {
         let first = lexer.next_token();
         if first.kind == TokenKind::Identifier {
             let mut last_end = end(&first);
@@ -2692,9 +2898,11 @@ fn recent_syntax_hover(text: &str, position: LspPosition, c23: bool) -> Option<S
                 last_end = end(&part);
             }
             if (first.start..last_end).contains(&column) {
+                if directive == "@package" {
+                    return Some(format!("**package** `{name}`\n\nPackage names are case-sensitive."));
+                }
                 return Some(format!(
-                    "**module** `{name}`\n\nModule source: `{}.tuzom`",
-                    name.replace('.', "/")
+                    "**module** `{name}`\n\nModule interface is declared by a `.tuzomodmap`; the symbol namespace remains the source file's own `namespace` declaration."
                 ));
             }
         }
@@ -2873,17 +3081,9 @@ fn tuzo_keyword_markdown(word: &str) -> Option<String> {
         "@selector" => ("@selector", "compiles a message name into a SEL"),
         "@autoreleasepool" => ("@autoreleasepool", "autoreleasepool scope"),
         "@synchronized" => ("@synchronized", "mutex scope"),
-        "@module" => (
-            "@module",
-            "Declares the dotted name of this `.tuzom` module. Place it before imports and declarations.",
-        ),
         "@import" => (
             "@import",
-            "Makes a named module's exported declarations available. Link the implementation separately and use the declarations' own namespaces to qualify their names.",
-        ),
-        "@export" => (
-            "@export",
-            "Exposes a non-static function or class interface to importers. On a namespace block it also exports eligible declarations within that block.",
+            "Makes a named module's public interface available. The module and package boundaries come from a `.tuzomodmap`; the imported declarations keep their source namespaces.",
         ),
         "@namespace" => (
             "@namespace",
@@ -2894,6 +3094,14 @@ fn tuzo_keyword_markdown(word: &str) -> Option<String> {
             "imports a fully-qualified name under a short name",
         ),
         "@public" => ("@public", "ivar visibility: accessible from anywhere"),
+        "@internal" => (
+            "@internal",
+            "Object ivars and instance or class methods are visible across source files in the same module only. Module identity comes from the `.tuzomodmap` that assigns each file."
+        ),
+        "@package" => (
+            "@package",
+            "As an ivar or method access label, `@package` permits callers from modules assigned to the same case-sensitive package by a `.tuzomodmap`. Package identity is not declared in the source file."
+        ),
         "@private" => ("@private", "ivar visibility: this class only"),
         "@protected" => ("@protected", "ivar visibility: this class and subclasses"),
         "auto" => (
@@ -3386,6 +3594,18 @@ mod tests {
     }
 
     #[test]
+    fn module_map_diagnostics_use_module_map_syntax() {
+        let path = "/tmp/tuzo_lsp_unit/Game.tuzomodmap";
+        let text = "package Game {\n    module Core {\n        header \"Core.htu\"\n        source \"Core.tuzo\"\n        export *\n    }\n}\n";
+        assert!(diagnostics_for(path, text, &[], &no_open_files()).is_empty());
+
+        let invalid = "package Game { module Core { header \"Core.htu\"; } }\n";
+        let diagnostics = diagnostics_for(path, invalid, &[], &no_open_files());
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(diagnostics[0]["message"].as_str().unwrap().contains("Unknown module-map declaration"));
+    }
+
+    #[test]
     fn a_parse_error_becomes_a_diagnostic_with_a_position() {
         // Same program the CLI test uses: the missing `;` belongs between `0`
         // and `}`, and the caret sits at the INSERTION POINT (previous's
@@ -3813,6 +4033,108 @@ int use(void) { return add(1, 2); }
     }
 
     #[test]
+    fn inlay_modes_filter_source_arguments_and_keep_inferred_declarations() {
+        let mut server = Server::new(AnalysisOptions::default());
+        server.quiet_period = Duration::ZERO;
+        let uri = path_to_uri("/tmp/tuzo_lsp_unit/inlay_modes.tuzo");
+        let text = r#"#define LIMIT 7
+int take(int count);
+int next(void);
+int use(int n) {
+    auto inferred = take(3);
+    __auto_type other = take(((-2)));
+    int explicit = take(+4);
+    take(LIMIT);
+    take(n);
+    take(n + 1);
+    take((int)3);
+    take(next());
+    n++;
+    return inferred + other + explicit + n;
+}
+"#;
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": { "uri": uri, "languageId": "tuzo", "version": 1, "text": text } },
+        }));
+        let mut hints_for = |options: Value| {
+            let response = server.handle(&json!({
+                "jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint",
+                "params": { "textDocument": { "uri": uri }, "options": options },
+            }));
+            response[0]["result"].as_array().expect("inlay array").clone()
+        };
+        let lines_for = |hints: &[Value], label: &str| -> Vec<u64> {
+            hints.iter().filter(|hint| hint["label"] == label)
+                .map(|hint| hint["position"]["line"].as_u64().unwrap()).collect()
+        };
+        let defaults = hints_for(Value::Null);
+        assert_eq!(lines_for(&defaults, "count:"), [4, 5, 6], "{defaults:?}");
+        let grouped_argument_column = text.lines().nth(5).unwrap().find("((-2))").unwrap();
+        assert!(defaults.iter().any(|hint| {
+            hint["label"] == "count:"
+                && hint["position"] == json!({"line": 5, "character": grouped_argument_column})
+        }), "{defaults:?}");
+        assert_eq!(lines_for(&defaults, " -> int"), [4, 5]);
+        assert_eq!(defaults.len(), 5, "{defaults:?}");
+        assert_eq!(hints_for(json!({"parameterNames": "literals"})), defaults);
+        assert_eq!(
+            lines_for(&hints_for(json!({"parameterNames": "all", "inferredTypes": false})), "count:"),
+            [4, 5, 6, 7, 8, 9, 10, 11],
+        );
+        let none = hints_for(json!({"parameterNames": "none"}));
+        assert_eq!(none.len(), 2, "{none:?}");
+        assert_eq!(lines_for(&none, " -> int"), [4, 5]);
+        assert!(hints_for(json!({"enabled": false, "parameterNames": "all"})).is_empty());
+    }
+
+    #[test]
+    fn directory_inlay_config_overrides_request_options_for_categories() {
+        let root = std::env::temp_dir().join(format!(
+            "tuzo_lsp_inlay_config_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let document_path = root.join("src/configured.tuzo");
+        std::fs::create_dir_all(document_path.parent().unwrap()).expect("create source directory");
+        std::fs::write(
+            root.join("tuzo.inlay.json"),
+            r#"{"parameterNames":"none","variableTypes":true,"blockEnd":true}"#,
+        )
+        .expect("write inlay config");
+
+        let mut server = Server::new(AnalysisOptions::default());
+        server.quiet_period = Duration::ZERO;
+        let root_uri = path_to_uri(&root.to_string_lossy());
+        let uri = path_to_uri(&document_path.to_string_lossy());
+        server.handle(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": { "rootUri": root_uri },
+        }));
+        let text = "int take(int count) { return count; }\n@interface Item : tuzo_root\n@end\nint main(void) { int value = 1; take(3); return value; }\n";
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "languageId": "tuzo", "version": 1, "text": text,
+            }},
+        }));
+
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint",
+            "params": {
+                "textDocument": { "uri": uri },
+                "options": { "parameterNames": "all", "variableTypes": false, "blockEnd": false },
+            },
+        }));
+        let hints = out[0]["result"].as_array().expect("inlay array");
+        assert!(hints.iter().all(|hint| hint["kind"] != 2), "{hints:?}");
+        assert!(hints.iter().any(|hint| hint["kind"] == 1), "{hints:?}");
+        assert!(hints.iter().any(|hint| hint["label"] == "Item"), "{hints:?}");
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn inlays_stay_out_of_loop_headers_and_subscripts() {
         let mut server = Server::new(AnalysisOptions::default());
         server.quiet_period = Duration::ZERO;
@@ -3834,7 +4156,7 @@ int use(void) { return add(1, 2); }
         }));
         let out = server.handle(&json!({
             "jsonrpc": "2.0", "id": 1, "method": "textDocument/inlayHint",
-            "params": { "textDocument": { "uri": uri } },
+            "params": { "textDocument": { "uri": uri }, "options": { "parameterNames": "all", "variableTypes": true, "postfixTypes": true } },
         }));
         let hints = out[0]["result"].as_array().expect("inlay array");
         let on_line = |line| {
@@ -3956,10 +4278,9 @@ int use(void) { return add(1, 2); }
         server.quiet_period = Duration::ZERO;
         let uri = path_to_uri("/tmp/tuzo_lsp_unit/block_ends.tuzo");
         let text = concat!(
-            "@module Example;\n",
             "@protocol Runnable\n",
             "/* \u{1f680} */ @end // @endns\n",
-            "@export @namespace Engine\n",
+            "@namespace Engine\n",
             "@interface Box<T> : tuzo_root\n",
             "@end\n",
             "@implementation Box<T>\n",
@@ -3976,7 +4297,7 @@ int use(void) { return add(1, 2); }
         }));
         let out = server.handle(&json!({
             "jsonrpc": "2.0", "id": 2, "method": "textDocument/inlayHint",
-            "params": { "textDocument": { "uri": uri } },
+            "params": { "textDocument": { "uri": uri }, "options": { "blockEnd": true } },
         }));
         let actual: Vec<_> = out[0]["result"]
             .as_array()
@@ -3988,10 +4309,10 @@ int use(void) { return add(1, 2); }
         assert_eq!(
             actual,
             vec![
-                (&json!("Runnable"), &json!({"line": 2, "character": 13})),
-                (&json!("Box<T>"), &json!({"line": 5, "character": 4})),
-                (&json!("Box<T>"), &json!({"line": 7, "character": 4})),
-                (&json!("Engine"), &json!({"line": 8, "character": 6})),
+                (&json!("Runnable"), &json!({"line": 1, "character": 13})),
+                (&json!("Box<T>"), &json!({"line": 4, "character": 4})),
+                (&json!("Box<T>"), &json!({"line": 6, "character": 4})),
+                (&json!("Engine"), &json!({"line": 7, "character": 6})),
             ]
         );
     }
@@ -4019,7 +4340,7 @@ int use(void) { return add(1, 2); }
         let out = server.handle(&json!({
             "jsonrpc": "2.0", "id": 2,
             "method": "textDocument/inlayHint",
-            "params": { "textDocument": { "uri": uri } },
+            "params": { "textDocument": { "uri": uri }, "options": { "enabled": true, "parameterNames": "all" } },
         }));
         assert_eq!(out.len(), 1, "{out:?}");
         assert_eq!(out[0]["result"], json!([]), "{:?}", out[0]["result"]);
@@ -4047,7 +4368,7 @@ int use(void) { return add(1, 2); }
         }));
         let out = server.handle(&json!({
             "jsonrpc": "2.0", "id": 7, "method": "textDocument/inlayHint",
-            "params": { "textDocument": { "uri": uri } },
+            "params": { "textDocument": { "uri": uri }, "options": { "parameterNames": "all" } },
         }));
         let hints = out[0]["result"].as_array().expect("inlay array");
         assert!(
@@ -5962,6 +6283,51 @@ int main(void) { return 0; }
         assert!(unresolved.get("target").is_none(), "{unresolved:?}");
     }
 
+    #[test]
+    fn module_imports_link_hover_and_navigate_to_the_map_declaration() {
+        let directory = std::env::temp_dir().join(format!("tuzo_lsp_module_links_{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let map_path = directory.join("Game.tuzomodmap");
+        let map_text = "package Acme {\n    module Tools {\n        module Math { header \"Math.htu\" }\n    }\n}\n";
+        std::fs::write(&map_path, map_text).unwrap();
+        std::fs::write(directory.join("Math.htu"), "// module header\n").unwrap();
+        let source = "@import Acme.Tools.Math;\n";
+        let uri = path_to_uri(&directory.join("client.tuzo").to_string_lossy());
+        let mut server = Server::new(AnalysisOptions::default());
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": { "uri": uri, "text": source, "version": 1, "languageId": "tuzo" } },
+        }));
+
+        let position = position(source, "Acme.Tools.Math", "Acme.Tools.".len());
+        let definition = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 1, "method": "textDocument/definition",
+            "params": { "textDocument": { "uri": uri }, "position": position_json(position) },
+        }));
+        let location = &definition[0]["result"][0];
+        assert_eq!(location["uri"], file_uri(&map_path.to_string_lossy()));
+        assert_eq!(location["range"]["start"], json!({ "line": 2, "character": 15 }));
+        assert_eq!(location["range"]["end"], json!({ "line": 2, "character": 19 }));
+
+        let hover = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 2, "method": "textDocument/hover",
+            "params": { "textDocument": { "uri": uri }, "position": position_json(position) },
+        }));
+        let markdown = hover[0]["result"]["contents"]["value"].as_str().unwrap();
+        assert!(markdown.contains("Acme.Tools.Math"), "{markdown}");
+        assert!(markdown.contains("Game.tuzomodmap"), "{markdown}");
+
+        let links = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 3, "method": "textDocument/documentLink",
+            "params": { "textDocument": { "uri": uri } },
+        }));
+        let link = &links[0]["result"][0];
+        assert_eq!(link["range"]["start"], json!({ "line": 0, "character": 8 }));
+        assert_eq!(link["range"]["end"], json!({ "line": 0, "character": 23 }));
+        assert_eq!(link["target"], file_uri(&map_path.to_string_lossy()));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     /// The project's `compile_flags.txt` reaches the link resolver, not just
     /// the diagnostics: a header found only through the flags file's `-I` dir
     /// still gets a target (the LibUI-demo regression — the import analyzed
@@ -6233,12 +6599,13 @@ async int work(void) { return await [NPTask spawn:async ^ int (void) { return 1;
     fn module_hover_and_open_buffer_exports() {
         let directory =
             std::env::temp_dir().join(format!("tuzo-lsp-modules-{}", std::process::id()));
-        let module = directory.join("Tools/Math.tuzom");
-        std::fs::create_dir_all(module.parent().unwrap()).unwrap();
-        std::fs::write(&module, "@module Tools.Math;\n").unwrap();
-        let source =
-            "@module Tools.Math;\n@export @namespace Demo\nextern \"C\" int add(void);\n@endns\n";
-        let client = "@import Tools.Math;\nint main(void) { return Demo::add(); }\n";
+        let map = directory.join("module.tuzomodmap");
+        std::fs::create_dir_all(directory.join("Tools")).unwrap();
+        std::fs::write(&map, "package Acme { module Tools { module Math { header \"Tools/Math.htu\" } } }").unwrap();
+        let module = directory.join("Tools/Math.htu");
+        let source = "@namespace Demo\nextern \"C\" int add(void);\n@endns\n";
+        std::fs::write(&module, source).unwrap();
+        let client = "@import Acme.Tools.Math;\nint main(void) { return Demo::add(); }\n";
         let mut server = Server::new(AnalysisOptions::default());
         let module_uri = path_to_uri(module.to_str().unwrap());
         let client_uri = path_to_uri(directory.join("client.tuzo").to_str().unwrap());
@@ -6255,13 +6622,11 @@ async int work(void) { return await [NPTask spawn:async ^ int (void) { return 1;
             );
         }
         for (uri, text, needle, expected) in [
-            (&module_uri, source, "@module", "dotted name"),
-            (&module_uri, source, "@export", "namespace block"),
             (&module_uri, source, "extern", "C language linkage"),
             (&module_uri, source, "C\"", "C language linkage"),
-            (&client_uri, client, "@import", "exported declarations"),
-            (&client_uri, client, "Math", "Tools/Math.tuzom"),
-            (&client_uri, client, "add()", "Math.tuzom"),
+            (&client_uri, client, "@import", "public interface"),
+            (&client_uri, client, "Math", "Acme.Tools.Math"),
+            (&client_uri, client, "add()", "**function** `Demo::add`"),
         ] {
             let result = server.handle(&json!({
                 "jsonrpc": "2.0", "id": 1, "method": "textDocument/hover",
@@ -6274,15 +6639,15 @@ async int work(void) { return await [NPTask spawn:async ^ int (void) { return 1;
                 "{needle}: {result:?}"
             );
         }
-        for (uri, text, directive) in [
-            (&module_uri, source, "@module"),
-            (&client_uri, client, "@import"),
+        for (uri, text, directive, parts) in [
+            (&client_uri, client, "@import", ["Acme", "Tools", "Math"]),
         ] {
             let tokens = semantic_token_triples(&server.indexes[uri].semantic_tokens(text));
-            assert_eq!(token_for(text, &tokens, directive, "Tools"), Some((0, 0)));
-            assert_eq!(token_for(text, &tokens, directive, "Math"), Some((0, 0)));
+            for part in parts {
+                assert_eq!(token_for(text, &tokens, directive, part), Some((0, 0)));
+            }
         }
-        let end = position(client, "Tools.Math", "Tools.Ma".len());
+        let end = position(client, "Acme.Tools.Math", "Acme.Tools.Ma".len());
         let result = server.handle(&json!({
             "jsonrpc": "2.0", "id": 2, "method": "textDocument/completion",
             "params": { "textDocument": { "uri": client_uri }, "position": position_json(end) },
@@ -6290,14 +6655,14 @@ async int work(void) { return await [NPTask spawn:async ^ int (void) { return 1;
         let items = result[0]["result"]["items"].as_array().unwrap();
         let module_item = items
             .iter()
-            .find(|item| item["label"] == "Tools.Math")
+            .find(|item| item["label"] == "Acme.Tools.Math")
             .unwrap();
-        let end = position(client, "Tools.Math", "Tools.Math".len());
+        let end = position(client, "Acme.Tools.Math", "Acme.Tools.Math".len());
         assert_eq!(
             module_item["textEdit"],
             json!({
-                "range": range_json(LspRange { start: position(client, "Tools.Math", 0), end }),
-                "newText": "Tools.Math",
+                "range": range_json(LspRange { start: position(client, "Acme.Tools.Math", 0), end }),
+                "newText": "Acme.Tools.Math",
             })
         );
         std::fs::remove_dir_all(directory).unwrap();
@@ -7743,6 +8108,29 @@ int main(void) {
         }));
         let value = out[0]["result"]["contents"]["value"].as_str().unwrap();
         assert!(value.starts_with("**class** `A::Inner::Player`"), "{value}");
+
+        let generic = "\\
+@namespace TestGeneric
+@interface Max<T> : tuzo_root
++ (T)max:(T)a b:(T)b;
+@end
+@endns
+int main(void) { [TestGeneric::Max<int> max:1 b:2]; return 0; }
+";
+        let generic_uri = path_to_uri("/tmp/tuzo_lsp_unit/generic_namespaces.tuzo");
+        server.handle(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": generic_uri, "languageId": "tuzo", "version": 1, "text": generic,
+            }},
+        }));
+        let out = server.handle(&json!({
+            "jsonrpc": "2.0", "id": 25, "method": "textDocument/hover",
+            "params": { "textDocument": { "uri": generic_uri },
+                        "position": position_json(position(generic, "TestGeneric::Max", 3)) },
+        }));
+        let value = out[0]["result"]["contents"]["value"].as_str().unwrap();
+        assert!(value.starts_with("**namespace** `TestGeneric`"), "{value}");
 
         // Definition on the class is one place, not one per same-named class.
         let out = server.handle(&json!({

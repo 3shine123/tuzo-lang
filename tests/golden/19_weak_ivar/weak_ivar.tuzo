@@ -11,7 +11,8 @@
 @end
 
 @interface Holder : NPObject {
-    @public (weak) Widget _widget;
+    @public
+    __weak Widget _widget;
 }
 - (instancetype)initWithWidget:(Widget)w;
 - (void)dealloc;

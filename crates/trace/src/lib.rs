@@ -1589,6 +1589,8 @@ mod tests {
         let unit = AstUnit {
             decls: vec![function(stmts)],
             filename: "test.tuzo".to_string(),
+            unit_id: None,
+            unit_packages: Default::default(),
             namespaces: Vec::new(),
             usings: Vec::new(),
         };

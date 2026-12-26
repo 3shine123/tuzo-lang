@@ -20,7 +20,7 @@ const vscode = require('vscode');
 const { TuzoLanguageClient } = require('./lsp-client');
 
 const LANGUAGE_ID = 'tuzo';
-const TUZO_EXTENSIONS = ['.tuzo', '.htu', '.tuzom'];
+const TUZO_EXTENSIONS = ['.tuzo', '.htu', '.tuzomodmap'];
 
 /** LSP severity numbers → VS Code's enum. */
 const SEVERITY = new Map([
@@ -366,6 +366,16 @@ function restart() {
         return toLocations(locations);
       },
     }),
+    vscode.languages.registerReferenceProvider(LANGUAGE_ID, {
+      provideReferences: async (document, position, context) => {
+        if (!client) return undefined;
+        const locations = await client.references(document.uri.toString(), {
+          line: position.line,
+          character: position.character,
+        }, context.includeDeclaration);
+        return toLocations(locations);
+      },
+    }),
     vscode.languages.registerHoverProvider(LANGUAGE_ID, {
       provideHover: async (document, position) => {
         if (!client) return undefined;
@@ -421,9 +431,19 @@ function restart() {
         // `-fno-inlay-hints` flag (compile_flags.txt / tuzo.arguments) is the
         // project-wide switch that answers every client with an empty set.
         if (!client || !vscode.workspace.getConfiguration("tuzo").get("inlayHints", true)) return [];
+        const config = vscode.workspace.getConfiguration("tuzo");
         const hints = await client.inlayHints(document.uri.toString(), {
           start: { line: range.start.line, character: range.start.character },
           end: { line: range.end.line, character: range.end.character },
+        }, {
+          enabled: true,
+          parameterNames: config.get("inlayHints.parameterNames", "literals"),
+          inferredTypes: config.get("inlayHints.inferredTypes", true),
+          variableTypes: config.get("inlayHints.variableTypes", false),
+          memberTypes: config.get("inlayHints.memberTypes", false),
+          postfixTypes: config.get("inlayHints.postfixTypes", false),
+          designators: config.get("inlayHints.designators", false),
+          blockEnd: config.get("inlayHints.blockEnd", true),
         });
         return toInlayHints(hints);
       },

@@ -96,8 +96,20 @@ pub struct ConfigCache {
 }
 
 impl ConfigCache {
-    /// The flags that apply to `document`, from the nearest configuration file,
-    /// or `None` when the project has none.
+    /// Read the nearest JSON object on demand so edits need no server restart.
+    pub(crate) fn inlay_hints_for(&self, document: &str, root: Option<&str>) -> Option<Value> {
+        let document = canonical(document);
+        let start = document.parent()?;
+        let root = root.map(canonical);
+        for directory in ancestors(start, root.as_deref()) {
+            let path = directory.join("tuzo.inlay.json");
+            let Ok(text) = std::fs::read_to_string(path) else { continue };
+            let Ok(value) = serde_json::from_str::<Value>(&text) else { continue };
+            return Some(value);
+        }
+        None
+    }
+
     pub fn flags_for(&mut self, document: &str, root: Option<&str>) -> Option<ConfigFlags> {
         let document = canonical(document);
         let start = document.parent()?;
@@ -232,6 +244,7 @@ impl ConfigCache {
         })
     }
 }
+
 
 /// Whether a command line states a dialect — the joined spelling is the only
 /// one [`crate::apply_flags`] understands.
@@ -374,6 +387,26 @@ mod tests {
             std::fs::create_dir_all(parent).expect("create dir");
         }
         std::fs::write(path, text).expect("write");
+    }
+
+    #[test]
+    fn an_inlay_json_file_controls_hint_categories() {
+        let root = test_root("inlay");
+        let _ = std::fs::remove_dir_all(&root);
+        write(&root.join("tuzo.inlay.json"), r#"{
+            "parameterNames": "all",
+            "variableTypes": false,
+            "blockEnd": false
+        }"#);
+        let document = root.join("src/a.tuzo");
+        write(&document, "");
+        let cache = ConfigCache::default();
+        let value = cache.inlay_hints_for(&document.to_string_lossy(), None).expect("hint config");
+        assert_eq!(value["parameterNames"], "all");
+        assert_eq!(value["variableTypes"], false);
+        assert_eq!(value["blockEnd"], false);
+        assert!(value.get("inferredTypes").is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

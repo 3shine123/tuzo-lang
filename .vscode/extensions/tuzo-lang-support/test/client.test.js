@@ -158,7 +158,7 @@ async function main() {
     });
     const matrixHints = await client.inlayHints(matrixUri, {
       start: { line: 0, character: 0 }, end: { line: 5, character: 0 },
-    });
+    }, { designators: true });
     const labels = matrixHints.filter((hint) => hint.label.endsWith('='));
     assert.deepStrictEqual(labels.map((hint) => hint.label), ['[0][0]=', '[0][1]=', '[0][2]=', '[0][3]=', '[1][0]=']);
     assert.deepStrictEqual(labels[4].position, { line: 2, character: 16 });
@@ -217,6 +217,72 @@ async function main() {
     assert.ok(struck.every((d) => d.severity === 4), JSON.stringify(struck));
     console.log('ok  deprecated declaration and use → Deprecated tag (strikethrough)');
 
+    const moduleMap = path.join(dir, 'module.tuzomodmap');
+    const moduleFile = path.join(dir, 'Components.htu');
+    fs.writeFileSync(moduleMap, `package Acme {
+  module Components { header "Components.htu" }
+  module Runtime { source "member.tuzo" use Components }
+}
+package acme { module Runtime { source "other-member.tuzo" use Acme.Components } }
+`);
+    const moduleSource = `@interface Widget : tuzo_root {
+@internal
+    int hidden;
+}
+@internal
+- (int)local:(int)n;
+@package
+- (int)shared:(int)n;
+@end
+`;
+    fs.writeFileSync(moduleFile, moduleSource);
+    const moduleUri = pathToFileURL(moduleFile).toString();
+    client.openDocument(moduleUri, moduleSource);
+    await feed.waitFor(moduleUri, (diagnostics) => !diagnostics.some((d) => d.severity === 1));
+    for (const [line, character, description] of [
+      [2, 8, /\*\*field\*\* `hidden`/],
+      [4, 2, /same module only/],
+      [6, 2, /same case-sensitive package/],
+    ]) {
+      const hover = await client.hover(moduleUri, { line, character });
+      assert.match(hover?.contents?.value, description);
+    }
+    client.closeDocument(moduleUri);
+    const memberSource = `@import Acme.Components;
+int use(Widget widget) {
+    return [widget shared:1];
+}
+`;
+    const openMember = (name) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, memberSource);
+      const uri = pathToFileURL(file).toString();
+      client.openDocument(uri, memberSource);
+      return uri;
+    };
+    const memberUri = openMember('member.tuzo');
+    const memberDiagnostics = await feed.waitFor(memberUri, () => true);
+    assert.ok(!memberDiagnostics.some((d) => d.severity === 1), JSON.stringify(memberDiagnostics));
+    const moduleHover = await client.hover(memberUri, { line: 0, character: 16 });
+    assert.match(moduleHover?.contents?.value, /\*\*module\*\* `Acme\.Components`/);
+    const sharedMethod = await client.hover(memberUri, { line: 2, character: 20 });
+    assert.match(sharedMethod?.contents?.value, /Access: `@package`/);
+    const completeMembers = (uri) => client.completion(uri, { line: 2, character: 19 });
+    const members = await completeMembers(memberUri);
+    assert.ok(members.some((item) => item.label === 'shared:'));
+    assert.ok(!members.some((item) => item.label === 'local:'));
+    const signaturePosition = { line: 2, character: 26 };
+    const signature = await client.signatureHelp(memberUri, signaturePosition);
+    assert.match(signature?.signatures[0]?.label, /shared:/);
+    const otherUri = openMember('other-member.tuzo');
+    const otherDiagnostics = await feed.waitFor(otherUri, () => true);
+    assert.ok(otherDiagnostics.some((d) => /@package method/.test(d.message)), JSON.stringify(otherDiagnostics));
+    assert.strictEqual(await client.signatureHelp(otherUri, signaturePosition), null);
+    assert.ok(!(await completeMembers(otherUri)).some((item) => item.label === 'shared:'));
+    client.closeDocument(otherUri);
+    client.closeDocument(memberUri);
+    console.log('ok  package visibility → hover, completion, signature help, and case-sensitive diagnostics');
+
     // didClose clears the entry as well and must not resurrect it.
     client.closeDocument(uri);
     await feed.waitFor(uri, (diagnostics) => diagnostics.length === 0);
@@ -227,7 +293,7 @@ async function main() {
     console.log('ok  shutdown/exit → exit code 0');
   } catch (error) {
     process.exitCode = 1;
-    console.error(`FAIL: ${error.message}`);
+    console.error(`FAIL: ${error.stack || error.message}`);
     if (logs.length) console.error(`server log:\n${logs.join('')}`);
     client.kill();
   } finally {

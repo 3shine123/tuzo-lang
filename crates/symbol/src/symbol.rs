@@ -1,4 +1,4 @@
-use cst::{CstType, TypePrim};
+use cst::{CstType, DeclId, TypePrim};
 
 // ─── Symbol kinds ───────────────────────────────────────────────────────────
 
@@ -291,6 +291,9 @@ pub struct SymbolTable {
     pub current: Scope,
     pub selectors: Vec<Symbol>,
     pub using_list: Vec<UsingEntry>,
+    /// Symbols made visible by direct module imports. They are deliberately
+    /// separate from `global`: imported declarations are not local ownership.
+    imported: Vec<(DeclId, Symbol)>,
     stack: Vec<Scope>,
 }
 
@@ -301,6 +304,7 @@ impl SymbolTable {
             current: Scope::new(None),
             selectors: Vec::new(),
             using_list: Vec::new(),
+            imported: Vec::new(),
             stack: Vec::new(),
         }
     }
@@ -333,6 +337,17 @@ impl SymbolTable {
         self.current
             .lookup(name)
             .or_else(|| self.global.lookup(name))
+            .or_else(|| self.imported.iter().map(|(_, symbol)| symbol).find(|symbol| symbol.name == name))
+    }
+
+    pub fn import_symbol(&mut self, declaration: DeclId, symbol: Symbol) {
+        if !self.imported.iter().any(|(_, existing)| existing.name == symbol.name && existing.kind == symbol.kind) {
+            self.imported.push((declaration, symbol));
+        }
+    }
+
+    pub fn imported_declarations(&self) -> impl Iterator<Item = &DeclId> {
+        self.imported.iter().map(|(declaration, _)| declaration)
     }
 
     pub fn lookup_local(&self, name: &str) -> Option<&Symbol> {
@@ -343,6 +358,7 @@ impl SymbolTable {
         self.global
             .symbols
             .iter()
+            .chain(self.imported.iter().map(|(_, symbol)| symbol))
             .find(|s| s.name == name && s.kind == SymbolKind::Class)
     }
 
@@ -350,6 +366,7 @@ impl SymbolTable {
         self.global
             .symbols
             .iter()
+            .chain(self.imported.iter().map(|(_, symbol)| symbol))
             .find(|s| s.name == name && s.kind == SymbolKind::Protocol)
     }
 
@@ -357,6 +374,7 @@ impl SymbolTable {
         self.global
             .symbols
             .iter()
+            .chain(self.imported.iter().map(|(_, symbol)| symbol))
             .find(|s| s.name == name && s.kind == SymbolKind::Type)
     }
 

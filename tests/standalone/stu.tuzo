@@ -146,7 +146,7 @@
 int main(int argc, const char* argv[])
 {
     @autoreleasepool {
-        printf(">>> 开始 NPFoundation 工具类测试 <<<\n");
+        printf(">>> 开始 Foundation 工具类测试 <<<\n");
 
         // 1. 初始化工具管理类
         NPDataCollector collector = [[NPDataCollector alloc] initWithClassName:"宇宙航天一班"];

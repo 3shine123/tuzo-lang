@@ -899,7 +899,10 @@ fn scan_defines(text: &str, header: &str, table: &mut CSignatures) {
             .chars()
             .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
             .collect();
-        if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+        if name.is_empty()
+            || name.starts_with(|c: char| c.is_ascii_digit())
+            || name == "__weak"
+        {
             continue;
         }
         let after = &rest[name.len()..];
@@ -986,10 +989,11 @@ extern char *fsc_copy(char *, const char *);
         let mut table = CSignatures::default();
         scan_declarations("# 1 \"/usr/include/stdio.h\"\n", "stdio.h", &mut table);
         scan_defines(
-            "#define EOF (-1)\n#define BUFSIZ 8192\n#define FMT(a, b) ((a) > (b) ? (a) : (b))\n#define WIDE(x) \\\n    do { (void)(x); } while (0)\n",
+            "#define __weak __attribute__((objc_gc(weak)))\n#define EOF (-1)\n#define BUFSIZ 8192\n#define FMT(a, b) ((a) > (b) ? (a) : (b))\n#define WIDE(x) \\\n    do { (void)(x); } while (0)\n",
             "stdio.h",
             &mut table,
         );
+        assert_eq!(table.macro_name("__weak"), None);
         assert_eq!(table.macro_name("EOF"), Some("stdio.h"));
         // The definition is real: object-like keeps its body, function-like
         // keeps its parameter names, and a backslash continuation joins.
@@ -1004,6 +1008,19 @@ extern char *fsc_copy(char *, const char *);
         let wide = table.macro_def("WIDE").expect("WIDE");
         assert_eq!(wide.params, vec!["x"]);
         assert_eq!(wide.body, "do { (void)(x); } while (0)");
+    }
+
+    #[test]
+    fn header_macro_scan_keeps_tuzo_weak_as_a_keyword() {
+        let mut table = CSignatures::default();
+        scan_defines(
+            "#define __weak __attribute__((objc_gc(weak)))\n#define __weak_control 1\n#define EOF (-1)\n",
+            "stdio.h",
+            &mut table,
+        );
+        assert!(table.macro_def("__weak").is_none());
+        assert_eq!(table.macro_name("__weak_control"), Some("stdio.h"));
+        assert_eq!(table.macro_name("EOF"), Some("stdio.h"));
     }
 
     #[test]

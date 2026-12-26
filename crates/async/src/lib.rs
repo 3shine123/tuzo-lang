@@ -2487,6 +2487,8 @@ fn desugar_method_m2(
                 ivar_sym: None,
                 name_span: None,
                 ivar_type: Some(Box::new(t.clone())),
+                access: None,
+                origin: None,
                 is_weak: false,
                 initializer: None,
             },

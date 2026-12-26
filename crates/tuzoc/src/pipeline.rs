@@ -9,13 +9,16 @@ use cfg::cfg_build;
 use checker::Checker;
 use codegen::emit_unit_with_headers_provenance;
 use cst::diagnostic::{Diagnostic, Severity};
-use cst::{CstDecl, CstDeclData, CstDeclKind, CstType, SourceMap, TranslationUnit, TypePrim};
+use cst::{
+    CstDecl, CstDeclData, CstDeclKind, CstType, ModuleGraph, ModuleMap, SourceMap, TypePrim,
+    UnitId,
+};
 use elaborator::Elaborator;
 use parser::{InlaySuppression, Parser};
 use preprocessor::{CommandLineDefine, Preprocessor};
 use std::fs;
 use std::io::IsTerminal;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use symbol::SymbolTable;
 use trace::{trace_refcounts, TraceOptions};
 
@@ -63,7 +66,125 @@ fn elaborate_header_unit(unit: Option<cst::TranslationUnit>) -> Option<AstUnit> 
 }
 
 fn module_relative_path(name: &str) -> std::path::PathBuf {
-    Path::new(&name.replace('.', "/")).with_extension("tuzom")
+    Path::new(&name.replace('.', "/")).with_extension("htu")
+}
+
+fn read_module_map_text(path: &Path, text_of: &dyn Fn(&str) -> Option<String>) -> Result<String, Vec<Diagnostic>> {
+    let name = path.to_string_lossy();
+    text_of(&name).map_or_else(|| fs::read_to_string(path), Ok).map_err(|error| {
+        vec![Diagnostic::error(name, 1, 1, format!("cannot read module map: {error}"))]
+    })
+}
+
+fn find_module_map(filename: &str, search_dirs: &[String], text_of: &dyn Fn(&str) -> Option<String>) -> Result<Option<ModuleMap>, Vec<Diagnostic>> {
+    let source = Path::new(filename);
+    let mut roots = Vec::new();
+    if let Some(parent) = source.parent() {
+        roots.extend(parent.ancestors().map(Path::to_path_buf));
+    }
+    roots.extend(search_dirs.iter().map(PathBuf::from));
+    for root in roots {
+        let candidate = root.join("module.tuzomodmap");
+        if candidate.is_file() {
+            let text = read_module_map_text(&candidate, text_of)?;
+            return cst::parse_module_map(&candidate, &text).map(Some);
+        }
+        if let Ok(entries) = fs::read_dir(&root) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|ext| ext.to_str()) != Some("tuzomodmap") {
+                    continue;
+                }
+                let text = read_module_map_text(&path, text_of)?;
+                return cst::parse_module_map(&path, &text).map(Some);
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn find_module_map_for_source(filename: &str, search_dirs: &[String], text_of: &dyn Fn(&str) -> Option<String>) -> Result<Option<ModuleMap>, Vec<Diagnostic>> {
+    let source = Path::new(filename);
+    let mut roots = Vec::new();
+    if let Some(parent) = source.parent() {
+        roots.extend(parent.ancestors().map(Path::to_path_buf));
+    }
+    roots.extend(search_dirs.iter().map(PathBuf::from));
+    for root in roots {
+        let mut candidates = Vec::new();
+        let conventional = root.join("module.tuzomodmap");
+        if conventional.is_file() {
+            candidates.push(conventional);
+        }
+        if let Ok(entries) = fs::read_dir(&root) {
+            candidates.extend(entries.flatten().map(|entry| entry.path()).filter(|path| {
+                path.extension().and_then(|ext| ext.to_str()) == Some("tuzomodmap")
+                    && path.file_name().and_then(|name| name.to_str()) != Some("module.tuzomodmap")
+            }));
+        }
+        for path in candidates {
+            let text = read_module_map_text(&path, text_of)?;
+            let map = cst::parse_module_map(&path, &text)?;
+            if module_map_identity(&map, filename).is_some() {
+                return Ok(Some(map));
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn module_map_identity(map: &ModuleMap, filename: &str) -> Option<(String, String)> {
+    let path = fs::canonicalize(filename).ok()?;
+    let map_dir = map.filename.parent().unwrap_or(Path::new("."));
+    for module in &map.modules {
+        for file in module.files.iter().chain(module.sources.iter()) {
+            if matches!(file.kind, cst::HeaderKind::Textual | cst::HeaderKind::Excluded) { continue; }
+            if fs::canonicalize(map_dir.join(&file.path)).ok().as_ref() == Some(&path) {
+                return Some((module.full_name.clone(), module.package.clone()));
+            }
+        }
+    }
+    None
+}
+
+pub fn module_map_sources(
+    filename: &str,
+    search_dirs: &[String],
+) -> Result<Vec<String>, Vec<Diagnostic>> {
+    let Some(map) = find_module_map_for_source(filename, search_dirs, &|_| None)? else {
+        return Ok(Vec::new());
+    };
+    let Some((module_name, _)) = module_map_identity(&map, filename) else {
+        return Ok(Vec::new());
+    };
+    let mut sources = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    let map_dir = map.filename.parent().unwrap_or(Path::new("."));
+    for module in map.modules.iter().filter(|module| module.full_name == module_name) {
+        for source in &module.sources {
+            let path = map_dir.join(&source.path);
+            let canonical = fs::canonicalize(&path).map_err(|error| {
+                vec![Diagnostic::error(
+                    map.filename.to_string_lossy(),
+                    source.line,
+                    1,
+                    format!("cannot read module source '{}': {error}", path.display()),
+                )]
+            })?;
+            if !canonical.is_file() {
+                return Err(vec![Diagnostic::error(
+                    map.filename.to_string_lossy(),
+                    source.line,
+                    1,
+                    format!("module source '{}' is not a regular file", path.display()),
+                )]);
+            }
+            if seen.insert(canonical.clone()) {
+                sources.push(canonical.to_string_lossy().into_owned());
+            }
+        }
+    }
+    Ok(sources)
 }
 
 fn module_search_root<'a>(filename: &'a Path, module_name: Option<&str>) -> &'a Path {
@@ -100,6 +221,57 @@ fn module_signature_type_is_visible(ty: &CstType) -> bool {
     .flatten()
     .chain(ty.type_args.iter())
     .all(module_signature_type_is_visible)
+}
+
+fn validate_module_unit(
+    graph: &mut ModuleGraph,
+    unit: UnitId,
+    map: &SourceMap,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let unit = graph.unit_mut(unit);
+    for decl in &unit.decls {
+        validate_module_function(decl, map, diagnostics);
+        validate_member_origins(decl, &unit.filename, unit.identity.package_name.is_some(), map, diagnostics);
+    }
+    resolve_function_linkage(&mut unit.decls, map, diagnostics);
+}
+
+fn validate_member_origins(
+    decl: &CstDecl,
+    filename: &str,
+    has_package: bool,
+    map: &SourceMap,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    match &decl.data {
+        CstDeclData::Namespace(children) => {
+            for child in children {
+                validate_member_origins(child, filename, has_package, map, diagnostics);
+            }
+        }
+        CstDeclData::Class { methods, ivars, .. } => {
+            for member in methods.iter().chain(ivars) {
+                let requires_package = matches!(member.data, CstDeclData::Method { access: Some(cst::MethodAccess::Package), .. });
+                let internal = matches!(member.data,
+                    CstDeclData::Method { access: Some(cst::MethodAccess::Internal), .. }
+                    | CstDeclData::Ivar { access: Some(cst::MethodAccess::Internal), .. });
+                if !requires_package && !internal {
+                    continue;
+                }
+                let (file, line) = map.locate(member.line);
+                let message = if file != filename || map.locate(decl.line).0 != filename {
+                    "module-scoped members must be declared in the primary source file"
+                } else if requires_package && !has_package {
+                    "@package methods require an explicit package declaration"
+                } else {
+                    continue;
+                };
+                diagnostics.push(Diagnostic::error(&file, line as usize, member.column, message));
+            }
+        }
+        _ => {}
+    }
 }
 
 fn validate_module_function(decl: &CstDecl, map: &SourceMap, diagnostics: &mut Vec<Diagnostic>) {
@@ -164,37 +336,6 @@ fn mark_module_exports(decls: &mut [CstDecl], inherited: bool, filename: &str, m
     }
 }
 
-fn retain_module_export(decl: &mut CstDecl) -> bool {
-    if let CstDeclData::Namespace(children) = &mut decl.data {
-        children.retain_mut(retain_module_export);
-        return !children.is_empty();
-    }
-    if !decl.attributes.iter().any(|attr| attr == "__tuzo_export") {
-        return false;
-    }
-    match &mut decl.data {
-        CstDeclData::Function { body, .. } => *body = None,
-        CstDeclData::Class { methods, ivars, .. } if decl.kind == CstDeclKind::ClassInterface => {
-            for method in methods {
-                if let CstDeclData::Method { body, .. } = &mut method.data {
-                    *body = None;
-                }
-            }
-            for ivar in ivars {
-                let mut field = Some(ivar);
-                while let Some(decl) = field {
-                    if let CstDeclData::Ivar { initializer, .. } = &mut decl.data {
-                        *initializer = None;
-                    }
-                    field = decl.next.as_deref_mut();
-                }
-            }
-        }
-        _ => return false,
-    }
-    true
-}
-
 fn visit_cst_functions(
     decls: &mut [CstDecl],
     namespace: &str,
@@ -257,12 +398,25 @@ fn resolve_function_linkage(
     });
 }
 
+pub struct ResolvedModuleImport {
+    pub name_span: cst::SourceSpan,
+    pub directive_span: Option<cst::SourceSpan>,
+    pub module_index: usize,
+}
+
+#[derive(Default)]
+pub struct ModuleNavigation {
+    pub map: Option<ModuleMap>,
+    pub imports: Vec<ResolvedModuleImport>,
+}
+
 /// Preprocess + parse result, shared by `transpile` and `analyze`.
 pub struct Prepared {
     /// Preprocessor state: the inlined buffer, the line map and the columns.
     pub pre: Preprocessor,
     /// The parsed CST (`None` when the parser could not build one at all).
-    pub cst: Option<cst::TranslationUnit>,
+    pub graph: Option<ModuleGraph>,
+    pub module_navigation: ModuleNavigation,
     pub block_ends: Vec<(cst::SourceSpan, String)>,
     pub inlay_suppression: InlaySuppression,
     /// Parser diagnostics, already remapped to source positions.
@@ -304,15 +458,13 @@ pub struct Analysis {
     /// Line/column map of the run: the single resolver for that AST's node
     /// positions (`SourceMap::span_from_node`).
     pub source_map: cst::source_map::SourceMap,
-    /// Declared-name spans of `autotype` declarations whose deduced type is a
-    /// pointer. The marker is replaced by the real type before any consumer
-    /// sees the AST, so this is the only record that a declarator was spelled
-    /// `autotype` (the editor draws its implied `*`).
-    pub autotype_pointer_spans: Vec<cst::SourceSpan>,
+    /// Source names and deduced types of declarations whose inference marker was replaced.
+    pub autotype_declarations: Vec<(cst::SourceSpan, ast::AstType)>,
     /// Matched closing keyword spans with their block names, even in a recovered parse.
     pub block_ends: Vec<(cst::SourceSpan, String)>,
     pub inlay_suppression: InlaySuppression,
     pub module_search_root: Option<std::path::PathBuf>,
+    pub module_navigation: ModuleNavigation,
     /// Included C headers, elaborated once for consumers that need the
     /// declarations themselves (the TUIR builder). Same run as the name lists
     /// handed to the checker; never a second parse.
@@ -663,52 +815,67 @@ impl Pipeline {
         if collect_inlays {
             parser.collect_inlay_suppression();
         }
-        let mut cst = parser.parse_translation_unit();
+        let cst = parser.parse_translation_unit();
         let block_ends = parser.take_block_ends();
         let inlay_suppression = parser.take_inlay_suppression();
         let mut parser_diags = parser.diagnostics().to_vec();
         let mut parser_has_error = parser.has_error();
         drop(parser);
-        if let Some(unit) = &mut cst {
+        let mut module_navigation = ModuleNavigation::default();
+        let graph = cst.map(|mut unit| {
+            let mut graph = ModuleGraph::default();
             let mut modules = std::collections::HashMap::new();
             let mut active = Vec::new();
-            if filename.ends_with(".tuzom") {
-                if let Ok(path) = fs::canonicalize(filename) {
-                    active.push(path);
+            let module_map = match find_module_map_for_source(filename, &self.search_dirs, module_source) {
+                Ok(Some(map)) => Some(map),
+                Ok(None) => match find_module_map(filename, &self.search_dirs, module_source) {
+                    Ok(map) => map,
+                    Err(errors) => {
+                        parser_diags.extend(errors);
+                        None
+                    }
+                },
+                Err(errors) => {
+                    parser_diags.extend(errors);
+                    None
                 }
-                if unit.module_name.is_none() {
-                    parser_diags.push(Diagnostic::error(
-                        filename,
-                        1,
-                        1,
-                        "module interface requires a leading '@module' declaration",
-                    ));
-                } else {
-                    mark_module_exports(&mut unit.decls, false, filename, &pre.source_map);
+            };
+            if let Some(map) = &module_map {
+                if let Some((module, package)) = module_map_identity(map, filename) {
+                    unit.module_name = Some(module);
+                    unit.package_name = Some(package);
                 }
             }
-            for decl in &unit.decls {
-                validate_module_function(decl, &pre.source_map, &mut parser_diags);
+            if unit.module_name.is_some() {
+                mark_module_exports(&mut unit.decls, false, filename, &pre.source_map);
             }
-            let imported = self.load_module_imports(
-                unit,
-                filename,
+            unit.filename = filename.to_owned();
+            let imports = std::mem::take(&mut unit.imports);
+            let root = graph.add_unit(unit);
+            self.load_module_graph(
+                root,
+                imports,
                 extra_macros,
                 &mut pre.source_map,
+                &mut graph,
                 &mut modules,
                 &mut active,
                 &mut parser_diags,
                 module_source,
+                module_map.as_ref(),
+                &mut module_navigation.imports,
             );
-            unit.decls.splice(..0, imported);
-            resolve_function_linkage(&mut unit.decls, &pre.source_map, &mut parser_diags);
+            module_navigation.map = module_map;
+            validate_module_unit(&mut graph, root, &pre.source_map, &mut parser_diags);
             parser_has_error |= parser_diags
                 .iter()
                 .any(|diag| diag.severity == Severity::Error);
-        }
+            graph
+        });
         Ok(Prepared {
             pre,
-            cst,
+            graph,
+            module_navigation,
             block_ends,
             inlay_suppression,
             parser_diags,
@@ -739,123 +906,129 @@ impl Pipeline {
         )
     }
 
-    fn load_module_imports(
+    /// Parse modules into an explicit graph. The only declarations handed to
+    /// the caller are direct export interfaces; dependency exports stay in the
+    /// dependency's own scope and are not propagated through this edge.
+    fn load_module_graph(
         &self,
-        unit: &TranslationUnit,
-        filename: &str,
+        owner: UnitId,
+        mut imports: Vec<cst::CstModuleImport>,
         macros: &[&str],
         map: &mut SourceMap,
-        cache: &mut std::collections::HashMap<std::path::PathBuf, (Option<String>, Vec<CstDecl>)>,
+        graph: &mut ModuleGraph,
+        cache: &mut std::collections::HashMap<std::path::PathBuf, UnitId>,
         active: &mut Vec<std::path::PathBuf>,
         diagnostics: &mut Vec<Diagnostic>,
         module_source: &dyn Fn(&str) -> Option<String>,
-    ) -> Vec<CstDecl> {
-        let module_root = module_search_root(Path::new(filename), unit.module_name.as_deref());
-        let mut declarations = Vec::new();
-        let mut imported = std::collections::HashSet::new();
-        for import in &unit.imports {
-            if !imported.insert(&import.name) {
-                continue;
+        module_map: Option<&ModuleMap>,
+        resolved_imports: &mut Vec<ResolvedModuleImport>,
+    ) {
+        let unit = graph.unit(owner);
+        let filename = unit.filename.clone();
+        if let (Some(module_map), Some(module_name)) = (module_map, unit.identity.module_name.as_deref()) {
+            if let Some(mapped_module) = module_map.modules.iter().find(|module| module.full_name == module_name) {
+                let mut existing = imports
+                    .iter()
+                    .map(|import| import.name.clone())
+                    .collect::<std::collections::HashSet<_>>();
+                for dependency in mapped_module.resolved_uses() {
+                    if existing.insert(dependency.clone()) {
+                        imports.push(cst::CstModuleImport { name: dependency, line: 1, column: 1, name_span: None, directive_span: None });
+                    }
+                }
             }
+        }
+        for import in imports {
             let (file, line) = map.locate(import.line);
-            let file = if file.is_empty() { filename } else { &file };
+            let file = if file.is_empty() { &filename } else { &file };
             let error = |message| Diagnostic::error(file, line as usize, import.column, message);
-            let relative = module_relative_path(&import.name);
-            let path = Path::new(file)
-                .parent()
-                .into_iter()
-                .chain(std::iter::once(module_root))
-                .chain(self.search_dirs.iter().map(Path::new))
-                .find_map(|root| {
-                    fs::canonicalize(root.join(&relative))
-                        .ok()
-                        .filter(|p| p.is_file())
-                });
-            let Some(path) = path else {
-                diagnostics.push(error(format!(
-                    "cannot find module '{}' ({})",
-                    import.name,
-                    relative.display()
-                )));
+            let Some((module_map, module_index, mapped)) = module_map.and_then(|map| {
+                map.modules.iter().enumerate().find(|(_, module)| module.full_name == import.name)
+                    .map(|(index, module)| (map, index, module))
+            }) else {
+                diagnostics.push(error(format!("cannot find module '{}'", import.name)));
                 continue;
             };
+            if let Some(name_span) = import.name_span {
+                resolved_imports.push(ResolvedModuleImport {
+                    name_span,
+                    directive_span: import.directive_span,
+                    module_index,
+                });
+            }
+            let Some(header) = mapped.files.iter().find(|file| matches!(file.kind, cst::HeaderKind::Public | cst::HeaderKind::Umbrella)) else {
+                diagnostics.push(error(format!("module '{}' has no public header", import.name)));
+                continue;
+            };
+            let path = fs::canonicalize(module_map.filename.parent().unwrap_or(Path::new(".")).join(&header.path)).unwrap_or_else(|_| module_map.filename.parent().unwrap_or(Path::new(".")).join(&header.path));
             if active.contains(&path) {
                 diagnostics.push(error(format!("cyclic import of module '{}'", import.name)));
                 continue;
             }
-            if !cache.contains_key(&path) {
+            let target = if let Some(id) = cache.get(&path).copied() {
+                id
+            } else {
                 let module_file = path.to_string_lossy();
-                let source = module_source(&module_file)
-                    .map_or_else(
-                        || fs::read_to_string(&path).map_err(|err| err.to_string()),
-                        Ok,
-                    )
-                    .and_then(|source| self.preprocess(&source, &module_file, macros));
-                let module_pre = match source {
-                    Ok(pre) => pre,
-                    Err(err) => {
-                        diagnostics.push(error(format!(
-                            "cannot read module '{}': {err}",
-                            import.name
-                        )));
-                        continue;
-                    }
-                };
-                let (types, complete, ..) =
-                    self.c_type_names(&module_pre.c_headers, macros, &module_file);
-                let first_line = map.append(module_pre.source_map);
-                let mut parser = Parser::with_c_type_names_at_line(
-                    &module_pre.resolved_tuzo,
-                    &types,
-                    complete,
-                    first_line,
-                );
-                self.configure_parser(&mut parser, map);
-                parser.set_primary_filename(&module_file);
-                let module = parser.parse_translation_unit();
-                diagnostics.extend_from_slice(parser.diagnostics());
-                let Some(mut module) = module.filter(|_| !parser.has_error()) else {
-                    continue;
-                };
-                if module.module_name.as_deref() == Some(import.name.as_str()) {
-                    active.push(path.clone());
-                    let dependencies = self.load_module_imports(
-                        &module,
-                        &module_file,
-                        macros,
-                        map,
-                        cache,
-                        active,
-                        diagnostics,
-                        module_source,
-                    );
-                    active.pop();
-                    mark_module_exports(&mut module.decls, false, &module_file, map);
-                    for decl in &module.decls {
-                        validate_module_function(decl, map, diagnostics);
-                    }
-                    let dependency_count = dependencies.len();
-                    module.decls.splice(..0, dependencies);
-                    resolve_function_linkage(&mut module.decls, map, diagnostics);
-                    module.decls.drain(..dependency_count);
-                    module.decls.retain_mut(retain_module_export);
+                let mut declarations = Vec::new();
+                let mut imports_from_headers = Vec::new();
+                for header in mapped.files.iter().filter(|file| matches!(file.kind, cst::HeaderKind::Public | cst::HeaderKind::Umbrella)) {
+                    let header_path = fs::canonicalize(module_map.filename.parent().unwrap_or(Path::new(".")).join(&header.path)).unwrap_or_else(|_| module_map.filename.parent().unwrap_or(Path::new(".")).join(&header.path));
+                    let header_name = header_path.to_string_lossy();
+                    let source = module_source(&header_name)
+                        .map_or_else(|| fs::read_to_string(&header_path).map_err(|err| err.to_string()), Ok)
+                        .and_then(|source| self.preprocess(&source, &header_name, macros));
+                    let module_pre = match source {
+                        Ok(pre) => pre,
+                        Err(err) => {
+                            diagnostics.push(error(format!("cannot read module header '{}': {err}", header_path.display())));
+                            continue;
+                        }
+                    };
+                    let (types, complete, ..) = self.c_type_names(&module_pre.c_headers, macros, &header_name);
+                    let first_line = map.append(module_pre.source_map);
+                    let mut parser = Parser::with_c_type_names_at_line(&module_pre.resolved_tuzo, &types, complete, first_line);
+                    self.configure_parser(&mut parser, map);
+                    parser.set_primary_filename(&header_name);
+                    let parsed = parser.parse_translation_unit();
+                    diagnostics.extend_from_slice(parser.diagnostics());
+                    let Some(mut unit) = parsed.filter(|_| !parser.has_error()) else { continue };
+                    mark_module_exports(&mut unit.decls, true, &header_name, map);
+                    declarations.append(&mut unit.decls);
+                    imports_from_headers.extend(unit.imports);
                 }
-                cache.insert(path.clone(), (module.module_name, module.decls));
-            }
-            let (name, exports) = &cache[&path];
-            if name.as_deref() != Some(import.name.as_str()) {
-                let found = name.as_deref().unwrap_or("<missing>");
-                diagnostics.push(error(format!(
-                    "module '{}' declares '{}' in {}",
-                    import.name,
-                    found,
-                    path.display()
-                )));
+                let mut module = cst::TranslationUnit {
+                    decls: declarations,
+                    filename: module_file.into_owned(),
+                    module_name: Some(mapped.full_name.clone()),
+                    package_name: Some(mapped.package.clone()),
+                    imports: imports_from_headers,
+                };
+                let imports = std::mem::take(&mut module.imports);
+                let id = graph.add_unit(module);
+                cache.insert(path.clone(), id);
+                active.push(path.clone());
+                self.load_module_graph(id, imports, macros, map, graph, cache, active, diagnostics, module_source, Some(module_map), resolved_imports);
+                active.pop();
+                validate_module_unit(graph, id, map, diagnostics);
+                id
+            };
+            let name = graph.unit(target).identity.module_name.as_deref();
+            if name != Some(import.name.as_str()) {
+                let found = name.unwrap_or("<missing>");
+                diagnostics.push(error(format!("module '{}' declares '{}' in {}", import.name, found, path.display())));
                 continue;
             }
-            declarations.extend(exports.iter().cloned());
+            let position = (import.line as u32, import.column as u32);
+            let span = map.span_from_node(position, position);
+            let reexport = graph.unit(owner).identity.module_name.as_deref()
+                .and_then(|name| module_map.modules.iter().find(|module| module.full_name == name))
+                .is_some_and(|module| {
+                    module.resolved_exports().iter().any(|name| {
+                        name == graph.unit(target).identity.module_name.as_deref().unwrap_or_default()
+                    })
+                });
+            graph.unit_mut(owner).imports.push(cst::ImportEdge { target, span, reexport });
         }
-        declarations
     }
 
     fn supports_task_cancellation(&self) -> bool {
@@ -963,7 +1136,8 @@ impl Pipeline {
     ) -> Analysis {
         let Prepared {
             pre,
-            cst,
+            graph,
+            module_navigation,
             parser_diags,
             block_ends,
             inlay_suppression,
@@ -980,10 +1154,11 @@ impl Pipeline {
                     block_ends: Vec::new(),
                     inlay_suppression: InlaySuppression::default(),
                     module_search_root: None,
+                    module_navigation: ModuleNavigation::default(),
                     diagnostics: vec![Diagnostic::error(filename, 0, 0, msg)],
                     ast: None,
                     source_map: Default::default(),
-                    autotype_pointer_spans: Vec::new(),
+                    autotype_declarations: Vec::new(),
                     header_ast: None,
                     header_macros: Vec::new(),
                     header_source_map: None,
@@ -992,12 +1167,12 @@ impl Pipeline {
         };
         let module_root = module_search_root(
             Path::new(filename),
-            cst.as_ref().and_then(|unit| unit.module_name.as_deref()),
+            graph.as_ref().and_then(|graph| graph.unit(ModuleGraph::ROOT).identity.module_name.as_deref()),
         )
         .to_path_buf();
         let mut analysis = self.finish_analysis(
             &pre,
-            cst,
+            graph,
             parser_diags,
             filename,
             &header_externs,
@@ -1008,6 +1183,7 @@ impl Pipeline {
         analysis.block_ends = block_ends;
         analysis.inlay_suppression = inlay_suppression;
         analysis.module_search_root = Some(module_root);
+        analysis.module_navigation = module_navigation;
         analysis
     }
 
@@ -1027,7 +1203,7 @@ impl Pipeline {
     fn finish_analysis(
         &mut self,
         pre: &Preprocessor,
-        cst: Option<cst::TranslationUnit>,
+        graph: Option<ModuleGraph>,
         mut diags: Vec<Diagnostic>,
         filename: &str,
         header_externs: &[String],
@@ -1036,14 +1212,13 @@ impl Pipeline {
         header_source_map: Option<cst::source_map::SourceMap>,
     ) -> Analysis {
         let sm = pre.source_map.clone();
-        let Some(mut cst) = cst else {
+        let Some(mut graph) = graph else {
             return Self::stopped(diags, sm);
         };
-        cst.filename = filename.to_string();
 
         // Step 2: Bind names
         let mut binder = Binder::new(SymbolTable::new());
-        let bind_result = binder.bind(&mut cst);
+        let bind_result = binder.bind_module(&mut graph, ModuleGraph::ROOT);
         diags.extend(binding_diagnostics(&binder, &sm, filename));
         if bind_result != 0 {
             return Self::stopped(diags, sm);
@@ -1052,7 +1227,7 @@ impl Pipeline {
         let symtab_for_checker = binder.symtab.clone();
         let mut elaborator = Elaborator::new(Some(binder.symtab));
         elaborator.task_cancellation_checkpoints = self.supports_task_cancellation();
-        if elaborator.run(&cst) != 0 {
+        if elaborator.run_module(&graph, ModuleGraph::ROOT) != 0 {
             diags.extend(parse_stage_string_diags(
                 &elaborator.last_error(),
                 filename,
@@ -1070,7 +1245,7 @@ impl Pipeline {
         // `autotype` deduction runs before the async pre-pass and the checker,
         // matching `transpile`'s order: every later consumer reads the real
         // deduced type, never the marker.
-        let mut autotype_pointer_spans = Vec::new();
+        let mut autotype_declarations = Vec::new();
         if binder.has_for_in || pre.resolved_tuzo.contains("auto") {
             let mut autotype_checker = Checker::new(Some(symtab_for_checker.clone()));
             autotype_checker.no_arc = self.no_arc;
@@ -1084,7 +1259,7 @@ impl Pipeline {
                 diags.extend(autotype_checker.errors_as_diagnostics());
                 return Self::stopped(diags, sm);
             }
-            autotype_pointer_spans = std::mem::take(&mut autotype_checker.autotype_pointer_spans);
+            autotype_declarations = std::mem::take(&mut autotype_checker.autotype_declarations);
         }
 
         // The desugar passes the checker consumes in `transpile` (checked EH,
@@ -1237,10 +1412,11 @@ impl Pipeline {
             block_ends: Vec::new(),
             inlay_suppression: InlaySuppression::default(),
             module_search_root: None,
+            module_navigation: ModuleNavigation::default(),
             diagnostics: diags,
             ast: Some(ast),
             source_map: sm,
-            autotype_pointer_spans,
+            autotype_declarations,
             header_ast,
             header_macros,
             header_source_map,
@@ -1258,10 +1434,11 @@ impl Pipeline {
             block_ends: Vec::new(),
             inlay_suppression: InlaySuppression::default(),
             module_search_root: None,
+            module_navigation: ModuleNavigation::default(),
             diagnostics,
             ast: None,
             source_map,
-            autotype_pointer_spans: Vec::new(),
+            autotype_declarations: Vec::new(),
             header_ast: None,
             header_macros: Vec::new(),
             header_source_map: None,
@@ -1313,9 +1490,10 @@ impl Pipeline {
         self.last_source_contents.clear();
         let Prepared {
             mut pre,
-            cst,
+            graph,
             block_ends: _,
             inlay_suppression: _,
+            module_navigation: _,
             parser_diags,
             parser_has_error,
             header_externs,
@@ -1335,10 +1513,10 @@ impl Pipeline {
         // parse diagnostics plus whatever the recovered CST lets the later stages
         // decide. Hiding every error below the syntax mistake made the CLI and the
         // editor disagree about the same file. See `finish_analysis`.
-        if parser_has_error || cst.is_none() {
+        if parser_has_error || graph.is_none() {
             let analysis = self.finish_analysis(
                 &pre,
-                cst,
+                graph,
                 parser_diags,
                 filename,
                 &header_externs,
@@ -1350,8 +1528,7 @@ impl Pipeline {
             return Err("Parse failed:".into());
         }
         diagnostics.extend(parser_diags);
-        let mut cst = cst.expect("checked for `None` just above");
-        cst.filename = filename.to_string();
+        let mut graph = graph.expect("checked for `None` just above");
 
         // Step 2: Bind names
         if self.verbose {
@@ -1359,7 +1536,7 @@ impl Pipeline {
         }
         let symtab = SymbolTable::new();
         let mut binder = Binder::new(symtab);
-        let bind_result = binder.bind(&mut cst);
+        let bind_result = binder.bind_module(&mut graph, ModuleGraph::ROOT);
         diagnostics.extend(binding_diagnostics(&binder, &pre.source_map, filename));
         if bind_result != 0 {
             return Err("Binding failed:".into());
@@ -1373,7 +1550,7 @@ impl Pipeline {
         let mut elaborator = Elaborator::new(Some(binder.symtab));
         elaborator.task_cancellation_checkpoints = self.supports_task_cancellation();
         elaborator.verbose = self.verbose;
-        if elaborator.run(&cst) != 0 {
+        if elaborator.run_module(&graph, ModuleGraph::ROOT) != 0 {
             diagnostics.extend(parse_stage_string_diags(
                 &translate_lines(elaborator.last_error(), &pre.source_map),
                 filename,

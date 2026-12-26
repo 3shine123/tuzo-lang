@@ -146,6 +146,22 @@ class TuzoLanguageClient {
   }
 
   /**
+   * `textDocument/references` → every reference to the symbol at `position`.
+   *
+   * @param {string} uri
+   * @param {{line: number, character: number}} position
+   * @param {boolean} [includeDeclaration=true]
+   * @returns {Promise<object[]>}
+   */
+  references(uri, position, includeDeclaration = true) {
+    return this.request('textDocument/references', {
+      textDocument: { uri },
+      position,
+      context: { includeDeclaration },
+    }).then((locations) => locations || []);
+  }
+
+  /**
    * `textDocument/hover` → the markdown hover for the symbol at `position`, or
    * `null` when there is nothing to say about it.
    *
@@ -213,8 +229,8 @@ class TuzoLanguageClient {
    * @param {{start: object, end: object}} range
    * @returns {Promise<object[]>}
    */
-  inlayHints(uri, range) {
-    return this.request('textDocument/inlayHint', { textDocument: { uri }, range }).then((hints) => hints || []);
+  inlayHints(uri, range, options) {
+    return this.request('textDocument/inlayHint', { textDocument: { uri }, range, options }).then((hints) => hints || []);
   }
 
   /** `shutdown` + `exit`, then resolve with the server's exit code. */

@@ -672,7 +672,7 @@ impl Binder {
                     CstDeclData::Class { ref protocols, .. } => protocols.clone(),
                     _ => Vec::new(),
                 };
-                if self.symtab.find_class(&cls_name).is_none() {
+                if !self.symtab.global.symbols.iter().any(|sym| sym.name == cls_name && sym.kind == SymbolKind::Class) {
                     self.symtab
                         .declare(Symbol::new(SymbolKind::Class, &cls_name));
                 }
@@ -1164,7 +1164,7 @@ impl Binder {
                 }
                 if let Some(ref name) = d.name {
                     let fqn = self.decl_name(name);
-                    if self.symtab.lookup(&fqn).is_none() {
+                    if self.symtab.global.lookup(&fqn).is_none() {
                         self.symtab.declare(Symbol::new(SymbolKind::Function, &fqn));
                     }
                 }
@@ -1432,10 +1432,69 @@ impl Binder {
         }
     }
 
+    /// Bind the reachable graph in dependency order. Each unit has its own
+    /// symbol table. Only symbols from its export table cross an import edge.
+    pub fn bind_module(&mut self, graph: &mut ModuleGraph, unit: UnitId) -> i32 {
+        self.bind_module_inner(graph, unit, &mut Default::default())
+    }
+
+    fn bind_module_inner(
+        &mut self,
+        graph: &mut ModuleGraph,
+        unit: UnitId,
+        exports: &mut std::collections::HashMap<UnitId, Vec<(cst::DeclId, Symbol)>>,
+    ) -> i32 {
+        let targets: Vec<_> = graph.direct_imports(unit).collect();
+        for target in targets {
+            if !exports.contains_key(&target) {
+                let mut owner = Self::new(SymbolTable::new());
+                let result = owner.bind_module_inner(graph, target, exports);
+                self.diagnostics.extend(owner.diagnostics);
+                if result != 0 {
+                    self.has_error = true;
+                }
+            }
+            for (declaration, symbol) in &exports[&target] {
+                self.symtab.import_symbol(declaration.clone(), symbol.clone());
+            }
+            for id in graph.visible_exports(target) {
+                let (prefix, decl) = graph.declaration(&id);
+                self.collect_reference_classes(std::slice::from_ref(decl), &prefix);
+                if decl.kind == CstDeclKind::ClassInterface {
+                    let value = decl.attributes.iter().any(|attr| attr.starts_with("__tuzo_value_receiver="));
+                    if let Some(name) = &decl.name {
+                        self.seen_interfaces.insert((format!("{prefix}{name}"), value));
+                    }
+                }
+            }
+        }
+        let result = self.bind_declarations(&mut graph.unit_mut(unit).decls);
+        // Build the public scope from the exported interfaces alone. A class's
+        // implementation or another declaration with the same name can add
+        // metadata to the owner's symbols, so those symbols are not reused.
+        let mut bindings = Vec::new();
+        for id in graph.visible_exports(unit) {
+            let (prefix, mut interface) = graph.export_interface(&id);
+            let mut surface = Self::new(SymbolTable::new());
+            surface.ns_prefix = prefix;
+            surface.bind_decl(&mut interface);
+            bindings.extend(surface.symtab.global.symbols.into_iter()
+                .filter(|symbol| matches!(symbol.kind, SymbolKind::Class | SymbolKind::Function)
+                    && symbol.name != "tuzo_root")
+                .map(|symbol| (id.clone(), symbol)));
+        }
+        exports.insert(unit, bindings);
+        result
+    }
+
     pub fn bind(&mut self, unit: &mut TranslationUnit) -> i32 {
+        self.bind_declarations(&mut unit.decls)
+    }
+
+    fn bind_declarations(&mut self, decls: &mut [CstDecl]) -> i32 {
         self.reference_classes.insert("NPTask".into());
-        self.collect_reference_classes(&unit.decls, "");
-        for decl in unit.decls.iter_mut() {
+        self.collect_reference_classes(decls, "");
+        for decl in decls.iter_mut() {
             self.bind_decl(decl);
         }
         if self.has_error {
@@ -1444,7 +1503,6 @@ impl Binder {
         // Protocol requirements must reach the class regardless of declaration
         // order (`@protocol` after the `@interface`, or in a different file), so
         // this runs as a post-pass over the finished tree.
-        let decls = &mut unit.decls;
         self.propagate_protocol_methods(decls, "");
         if self.has_error { -1 } else { 0 }
     }

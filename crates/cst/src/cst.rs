@@ -822,6 +822,28 @@ pub struct CstDecl {
     pub std_attributes: Vec<CstAttributeGroup>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MethodAccess {
+    #[default]
+    Public,
+    Protected,
+    Private,
+    Package,
+    Internal,
+}
+
+impl MethodAccess {
+    pub fn spelling(self) -> &'static str {
+        match self {
+            Self::Public => "@public",
+            Self::Protected => "@protected",
+            Self::Private => "@private",
+            Self::Package => "@package",
+            Self::Internal => "@internal",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum CstDeclData {
     Function {
@@ -926,6 +948,7 @@ pub enum CstDeclData {
     },
     Ivar {
         ivar_type: Option<Box<CstType>>,
+        access: Option<MethodAccess>,
         /// The declared name's own span (see [`CstDeclData::Variable`]). An
         /// ivar's name rides the type for block/function-pointer declarators,
         /// so that shape leaves it `None`.
@@ -939,6 +962,7 @@ pub enum CstDeclData {
     },
     Method {
         is_class_method: bool,
+        access: Option<MethodAccess>,
         return_type: Option<Box<CstType>>,
         params: Option<Box<CstParam>>,
         has_variadic: bool,
@@ -980,15 +1004,223 @@ pub struct CstModuleImport {
     pub name: String,
     pub line: usize,
     pub column: usize,
+    // Map-injected `use` edges have no source spelling at the import site.
+    pub name_span: Option<crate::SourceSpan>,
+    pub directive_span: Option<crate::SourceSpan>,
 }
 
 // Translation unit
 #[derive(Debug, Clone)]
 pub struct TranslationUnit {
+    /// Declarations physically owned by this unit.
     pub decls: Vec<CstDecl>,
     pub filename: String,
     pub module_name: Option<String>,
+    pub package_name: Option<String>,
     pub imports: Vec<CstModuleImport>,
+}
+
+/// Identities and declaration paths are valid only within one front-end run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct UnitId(usize);
+
+#[derive(Debug, Clone)]
+pub struct UnitIdentity {
+    pub module_name: Option<String>,
+    pub package_name: Option<String>,
+}
+
+/// The indices lead from the owning unit's top-level declarations through
+/// namespace children. Binding must not reorder those lists.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DeclId {
+    pub defining_unit: UnitId,
+    indices: Vec<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DeclarationOrigin {
+    pub defining_unit: UnitId,
+}
+
+impl From<&DeclId> for DeclarationOrigin {
+    fn from(id: &DeclId) -> Self {
+        Self {
+            defining_unit: id.defining_unit,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ImportEdge {
+    pub target: UnitId,
+    pub span: SourceSpan,
+    pub reexport: bool,
+}
+
+#[derive(Debug)]
+pub struct ModuleUnit {
+    pub identity: UnitIdentity,
+    pub filename: String,
+    pub decls: Vec<CstDecl>,
+    pub imports: Vec<ImportEdge>,
+    pub exports: Vec<DeclId>,
+}
+
+#[derive(Debug, Default)]
+pub struct ModuleGraph {
+    units: Vec<ModuleUnit>,
+}
+
+impl ModuleGraph {
+    pub const ROOT: UnitId = UnitId(0);
+
+    pub fn add_unit(&mut self, unit: TranslationUnit) -> UnitId {
+        let id = UnitId(self.units.len());
+        let mut exports = Vec::new();
+        collect_exports(id, &unit.decls, &mut Vec::new(), &mut exports);
+        self.units.push(ModuleUnit {
+            identity: UnitIdentity {
+                module_name: unit.module_name,
+                package_name: unit.package_name,
+            },
+            filename: unit.filename,
+            decls: unit.decls,
+            imports: Vec::new(),
+            exports,
+        });
+        id
+    }
+
+    pub fn unit(&self, id: UnitId) -> &ModuleUnit {
+        &self.units[id.0]
+    }
+
+    pub fn units(&self) -> impl Iterator<Item = (UnitId, &ModuleUnit)> {
+        self.units.iter().enumerate().map(|(index, unit)| (UnitId(index), unit))
+    }
+
+    pub fn unit_mut(&mut self, id: UnitId) -> &mut ModuleUnit {
+        &mut self.units[id.0]
+    }
+
+    pub fn direct_imports(&self, id: UnitId) -> impl Iterator<Item = UnitId> + '_ {
+        let mut seen = std::collections::HashSet::new();
+        self.unit(id)
+            .imports
+            .iter()
+            .map(|edge| edge.target)
+            .filter(move |target| seen.insert(*target))
+    }
+
+    /// Return declarations exposed by this unit, including declarations from
+    /// mapped dependencies connected by an `export` edge. Each declaration keeps
+    /// the `DeclId` of its defining unit, so re-exporting never changes origin.
+    pub fn visible_exports(&self, id: UnitId) -> Vec<DeclId> {
+        fn visit(
+            graph: &ModuleGraph,
+            id: UnitId,
+            visiting: &mut std::collections::HashSet<UnitId>,
+            seen: &mut std::collections::HashSet<DeclId>,
+            output: &mut Vec<DeclId>,
+        ) {
+            if !visiting.insert(id) {
+                return;
+            }
+            for declaration in &graph.unit(id).exports {
+                if seen.insert(declaration.clone()) {
+                    output.push(declaration.clone());
+                }
+            }
+            for edge in &graph.unit(id).imports {
+                if edge.reexport {
+                    visit(graph, edge.target, visiting, seen, output);
+                }
+            }
+            visiting.remove(&id);
+        }
+
+        let mut visiting = std::collections::HashSet::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut output = Vec::new();
+        visit(self, id, &mut visiting, &mut seen, &mut output);
+        output
+    }
+
+    /// Resolve a declaration together with its lexical namespace, without
+    /// copying the containing namespace or any of its unexported siblings.
+    pub fn declaration_origin(&self, id: &DeclId) -> DeclarationOrigin {
+        id.into()
+    }
+
+    pub fn declaration(&self, id: &DeclId) -> (String, &CstDecl) {
+        let (last, parents) = id.indices.split_last().expect("nonempty declaration path");
+        let mut decls = &self.unit(id.defining_unit).decls;
+        let mut prefix = String::new();
+        for &index in parents {
+            let parent = &decls[index];
+            prefix.push_str(parent.name.as_deref().expect("named namespace"));
+            prefix.push_str("::");
+            let CstDeclData::Namespace(children) = &parent.data else {
+                unreachable!("declaration path must traverse namespaces");
+            };
+            decls = children;
+        }
+        (prefix, &decls[*last])
+    }
+
+    /// A declaration-only view for binding exported symbols and handing
+    /// interfaces to later passes. The original, including bodies, stays in
+    /// its owner. No namespace or declaration is inserted into the importer.
+    pub fn export_interface(&self, id: &DeclId) -> (String, CstDecl) {
+        let (prefix, decl) = self.declaration(id);
+        let mut interface = decl.clone();
+        interface.next = None;
+        match &mut interface.data {
+            CstDeclData::Function { body, .. } => *body = None,
+            CstDeclData::Class { methods, ivars, .. } => {
+                for method in methods {
+                    if let CstDeclData::Method { body, .. } = &mut method.data {
+                        *body = None;
+                    }
+                }
+                for ivar in ivars {
+                    let mut field = Some(ivar);
+                    while let Some(decl) = field {
+                        if let CstDeclData::Ivar { initializer, .. } = &mut decl.data {
+                            *initializer = None;
+                        }
+                        field = decl.next.as_deref_mut();
+                    }
+                }
+            }
+            _ => unreachable!("only functions and class interfaces are exportable"),
+        }
+        (prefix, interface)
+    }
+}
+
+fn collect_exports(
+    unit: UnitId,
+    decls: &[CstDecl],
+    path: &mut Vec<usize>,
+    exports: &mut Vec<DeclId>,
+) {
+    for (index, decl) in decls.iter().enumerate() {
+        path.push(index);
+        if let CstDeclData::Namespace(children) = &decl.data {
+            collect_exports(unit, children, path, exports);
+        } else if (decl.kind == CstDeclKind::ClassInterface
+            || matches!(decl.data, CstDeclData::Function { .. }))
+            && decl.attributes.iter().any(|attr| attr == "__tuzo_export")
+        {
+            exports.push(DeclId {
+                defining_unit: unit,
+                indices: path.clone(),
+            });
+        }
+        path.pop();
+    }
 }
 
 #[derive(Debug, Clone)]

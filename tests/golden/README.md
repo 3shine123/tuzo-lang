@@ -65,11 +65,13 @@
 61_async_spawn/     async block 与任务启动
 62_c23_constexpr/   C23 constexpr 常量
 63_tuzo_c23_interop/ Tuzo 与 C23 共享声明
-64_modules/         模块声明、点分导入、命名空间导出与 C 互操作
+64_modules/         `.tuzomodmap` 模块映射、点分导入、source 编译与 C 互操作
 65_llvm_methods/    对象方法 direct 派发和返回值所有权
 66_final_methods/   final 类方法与实例方法
 67_value_methods/   值语义 struct 工厂与接收者消息
 68_typed_variadic/  类型化具名尾参（函数与方法 zero/one/many、逗号尾参无新选择子、显式选择子尾参、for-in）
+69_method_visibility/ 对象方法访问级别与模块/包边界
+70_arc_cleanup/     TUIR/LLVM ARC 自动释放强引用字段
 ```
 
 ### 新语法示例
@@ -81,8 +83,10 @@
 | struct 接收者 | [value_receiver.tuzo](67_value_methods/value_receiver.tuzo) | `@interface struct` 与 `@implementation struct`、只读 `const` 方法、原地修改和快照复制 |
 | 固定容量队列 | [fixed_queue.tuzo](67_value_methods/fixed_queue.tuzo) | 导入 `VLFixedQueue`，验证 FIFO 回绕和副本独立性 |
 | `for-in` 遍历 | [for_in_test.tuzo](30_for_in/for_in_test.tuzo)、[inferred_bindings.tuzo](30_for_in/inferred_bindings.tuzo) | 显式类型、已有变量和 `auto` 绑定，覆盖 `...`、`..<`、`NPStride` 和集合 |
-| 模块 | [modules.tuzo](64_modules/modules.tuzo)、[Gameplay.tuzom](64_modules/GameEngine/Gameplay.tuzom) | `@module`、`@export`、点分 `@import`、命名空间访问及 C 互操作 |
+| 模块 | [modules.tuzo](64_modules/modules.tuzo)、[Gameplay.tuzomodmap](64_modules/GameRules.tuzomodmap)、[Gameplay.tuzo](64_modules/GameEngine/Gameplay.tuzo) | `package`、`module`、`header`、`source`、`use`、`export`、点分 `@import` 及 C 互操作 |
 | 对象方法修饰符 | [methods.tuzo](65_llvm_methods/methods.tuzo)、[final_class.tuzo](66_final_methods/final_class.tuzo) | `direct` 方法、`final` 类方法与实例方法 |
+| 对象成员访问 | [internal_and_package.tuzo](69_method_visibility/internal_and_package.tuzo) | `@internal` 与方法级 `@package` 的模块/包访问边界 |
+| ARC 字段清理 | [arc_cleanup.tuzo](70_arc_cleanup/arc_cleanup.tuzo) | `[[tuzo::arc_cleanup]]` 在 `dealloc` 调用链返回后释放强引用字段 |
 
 > 需要其它 tuzoc 选项的目录放一个 `tuzoc.flags`（空白分隔，例如 `-eh checked`）；
 > `test_all.py` 在 `run` 时附加这些选项。C23 自 2026-11-14 起是默认方言，

@@ -1,0 +1,28 @@
+#include <stdio.h>
+#import <Foundation/Foundation.htu>
+
+@interface VisibilityCounter : NPObject {
+@internal
+    int count;
+}
+@internal
+- (int)readCount;
++ (int)initialCount;
+@package
+- (int)nextCount;
+@end
+
+@implementation VisibilityCounter
+- (int)readCount { return count; }
++ (int)initialCount { return 41; }
+- (int)nextCount { return [self readCount] + 1; }
+@end
+
+int main(void) {
+    VisibilityCounter counter = [[VisibilityCounter alloc] init];
+    counter->count = [VisibilityCounter initialCount];
+    int *address = &counter->count;
+    int next = [counter nextCount];
+    printf("count=%d next=%d\n", *address, next);
+    return *address != 41 || next != 42;
+}

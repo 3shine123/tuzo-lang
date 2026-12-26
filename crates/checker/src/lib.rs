@@ -5,8 +5,119 @@
 #![deny(dead_code)]
 use ::ast::*;
 use ::symbol::*;
-use cst::{CstParam, Diagnostic, Nullability, Severity, TagKind, TypePrim};
+use cst::{CstParam, Diagnostic, MethodAccess, Nullability, Severity, TagKind, TypePrim};
 use std::collections::HashMap;
+
+#[derive(Debug, Default)]
+pub struct ObjectMethodAccess {
+    classes: HashMap<String, AccessClass>,
+    caller_unit: Option<cst::UnitId>,
+    unit_packages: HashMap<cst::UnitId, Option<String>>,
+}
+
+#[derive(Debug, Default)]
+struct AccessClass {
+    parent: Option<String>,
+    methods: HashMap<(String, bool), AccessDeclarations>,
+    ivars: HashMap<String, MemberAccess>,
+}
+
+#[derive(Debug, Default)]
+struct AccessDeclarations {
+    declaration: Option<MemberAccess>,
+    implementation: Option<MemberAccess>,
+}
+
+type MemberAccess = (MethodAccess, Option<cst::DeclarationOrigin>);
+
+impl ObjectMethodAccess {
+    pub fn from_decls(decls: &[AstDecl]) -> Self {
+        let mut index = Self::default();
+        index.collect(decls);
+        index
+    }
+
+    pub fn from_unit(unit: &AstUnit) -> Self {
+        let mut index = Self::from_decls(&unit.decls);
+        index.caller_unit = unit.unit_id;
+        index.unit_packages = unit.unit_packages.clone();
+        index
+    }
+
+    fn collect(&mut self, decls: &[AstDecl]) {
+        for decl in decls {
+            if let AstDeclData::Namespace(nested) = &decl.data {
+                self.collect(nested);
+            }
+            let (Some(name), AstDeclData::Class { super_name, methods, ivars, is_implementation, .. }) =
+                (&decl.name, &decl.data)
+            else {
+                continue;
+            };
+            let class = self.classes.entry(name.clone()).or_default();
+            if let Some(parent) = super_name {
+                if class.parent.is_none() || parent != "tuzo_root" {
+                    class.parent = Some(parent.clone());
+                }
+            }
+            for field in ivars {
+                if let (Some(name), AstDeclData::Ivar { access, origin, .. }) = (&field.name, &field.data) {
+                    class.ivars.entry(name.clone()).or_insert((access.unwrap_or_default(), *origin));
+                }
+            }
+            for method in methods {
+                let (Some(selector), AstDeclData::Method { access, origin, is_class_method, body, .. }) =
+                    (&method.name, &method.data)
+                else {
+                    continue;
+                };
+                let entries = class.methods.entry((selector.clone(), *is_class_method)).or_default();
+                if !is_implementation || body.is_none() {
+                    entries.declaration.get_or_insert((access.unwrap_or_default(), *origin));
+                } else if let Some(access) = access {
+                    entries.implementation = Some((*access, *origin));
+                }
+            }
+        }
+    }
+
+    fn ancestors<'a>(&'a self, class: &'a str) -> impl Iterator<Item = &'a str> + 'a {
+        let mut seen = std::collections::HashSet::new();
+        std::iter::successors(Some(class.split('<').next().unwrap_or(class)), |name| {
+            self.classes.get(*name)?.parent.as_deref()
+        }).take_while(move |name| seen.insert(*name))
+    }
+
+    pub fn resolve<'a>(&'a self, class: &'a str, selector: &str, is_class: bool) -> Option<(&'a str, MemberAccess)> {
+        let key = (selector.to_owned(), is_class);
+        self.ancestors(class).find_map(|owner| {
+            let methods = &self.classes.get(owner)?.methods;
+            let access = methods.get(&key)?;
+            Some((owner, access.declaration.or(access.implementation).unwrap_or_default()))
+        })
+    }
+
+    pub fn resolve_ivar<'a>(&'a self, class: &'a str, field: &str) -> Option<(&'a str, MemberAccess)> {
+        self.ancestors(class).find_map(|owner| Some((owner, *self.classes.get(owner)?.ivars.get(field)?)))
+    }
+
+    pub fn permits(&self, caller: Option<&str>, owner: &str, (access, origin): MemberAccess, caller_unit: bool) -> bool {
+        match access {
+            MethodAccess::Public => true,
+            MethodAccess::Private => caller.and_then(|name| name.split('<').next()) == Some(owner),
+            MethodAccess::Protected => caller.is_some_and(|name| self.ancestors(name).any(|ancestor| ancestor == owner)),
+            MethodAccess::Internal => caller_unit && origin.is_some_and(|origin| {
+                self.caller_unit == Some(origin.defining_unit)
+            }),
+            MethodAccess::Package => caller_unit && self.caller_unit
+                .and_then(|caller| self.unit_packages.get(&caller)?.as_ref())
+                .is_some_and(|caller_package| {
+                    origin.and_then(|origin| self.unit_packages.get(&origin.defining_unit)?.as_ref())
+                        == Some(caller_package)
+                }),
+        }
+    }
+}
 
 /// What kind of value a printf-style conversion consumes. Module-level so
 /// the `Checker` format helpers can return it.
@@ -99,6 +210,7 @@ type ScopeBinding = (
 pub struct Checker {
     pub symtab: Option<SymbolTable>,
     pub current_class: Option<String>,
+    object_method_access: ObjectMethodAccess,
     pub current_method: Option<String>,
     /// True while checking the body of a class method (`+`). In a class method
     /// `self` is the class object (NPClass *), so instance ivars can't be used.
@@ -197,6 +309,7 @@ pub struct Checker {
     pub method_returns: HashMap<String, Option<AstType>>,
     /// Translates flattened inline-buffer lines back to (file, source line).
     pub source_map: Option<cst::source_map::SourceMap>,
+    primary_filename: String,
     /// Function name → param types (from AST function declarations).
     pub function_params: HashMap<String, Vec<Option<AstType>>>,
     value_methods: HashMap<(String, String), (String, bool)>,
@@ -377,13 +490,8 @@ pub struct Checker {
     /// into the user-visible stream; `resolve_autotype` moves them over once
     /// the walk is done.
     autotype_diags: Vec<Diagnostic>,
-    /// Declared-name spans of the `autotype` declarations whose deduced type
-    /// is a pointer. After `resolve_autotype` the AST holds only the deduced
-    /// type, so "was this spelled `autotype`?" is unanswerable later; the
-    /// editor uses these spans to draw the `*` the declarator would need
-    /// (`autotype *p = …`). A block's declarator marker is `^`, never `*`, so
-    /// block deductions are not recorded.
-    pub autotype_pointer_spans: Vec<cst::SourceSpan>,
+    /// Source names and deduced types, captured before replacing the inference marker.
+    pub autotype_declarations: Vec<(cst::SourceSpan, AstType)>,
 }
 
 /// The C17 library function surface, curated from the library clause (clang
@@ -986,6 +1094,7 @@ impl Checker {
         Checker {
             symtab,
             current_class: None,
+            object_method_access: ObjectMethodAccess::default(),
             current_method: None,
             current_method_is_class: false,
             current_method_receiver_const: false,
@@ -1064,8 +1173,9 @@ impl Checker {
             eh_checked: false,
             task_cancellation: false,
             source_map: None,
+            primary_filename: String::new(),
             autotype_diags: Vec::new(),
-            autotype_pointer_spans: Vec::new(),
+            autotype_declarations: Vec::new(),
         }
     }
 
@@ -1525,6 +1635,22 @@ impl Checker {
         }
     }
 
+    fn register_assignment_target_reads(&mut self, e: &AstExpr) {
+        match &e.data {
+            AstExprData::VarRef { .. } => {}
+            AstExprData::IvarRef { obj, .. } | AstExprData::PropRef { obj, .. } => {
+                self.register_callee_reads(obj)
+            }
+            AstExprData::Subscript { object, key } => {
+                self.register_callee_reads(object);
+                self.register_callee_reads(key);
+            }
+            AstExprData::Unary { operand, .. } => self.register_callee_reads(operand),
+            AstExprData::Paren(inner) => self.register_assignment_target_reads(inner),
+            _ => {}
+        }
+    }
+
     /// An assignment target: a write. An otherwise-unread variable with a
     /// write is clang's `set but not used`, not `unused variable`.
     fn mark_local_written(&mut self, name: &str) {
@@ -1938,6 +2064,20 @@ impl Checker {
             None
         } else {
             Some(kinds)
+        }
+    }
+
+    fn is_member_use_in_unit(&self, line: usize) -> bool {
+        self.source_map.as_ref().is_none_or(|map| map.locate(line).0 == self.primary_filename)
+    }
+
+    fn check_ivar_access(&mut self, class: &str, name: &str, location: (usize, usize, usize, usize)) {
+        let (line, col, end_line, end_col) = location;
+        if let Some((owner, access @ (MethodAccess::Internal, _))) = self.object_method_access.resolve_ivar(class, name) {
+            if !self.object_method_access.permits(None, owner, access, self.is_member_use_in_unit(line)) {
+                let message = format!("cannot access @internal instance variable '{owner}.{name}' outside its defining module");
+                self.check_error_over(line, col, end_line, end_col, message);
+            }
         }
     }
 
@@ -7737,6 +7877,7 @@ impl Checker {
                 // identifiers, ivar-in-class-method); the family reads the
                 // target type from the scope frames instead — snapshots of
                 // the loose chain are not trustworthy for conversions.
+                self.register_assignment_target_reads(&tclone);
                 let was_target = std::mem::replace(&mut self.in_assign_target, true);
                 self.check_expr(&mut tclone);
                 self.in_assign_target = was_target;
@@ -8969,6 +9110,50 @@ impl Checker {
                 // name the other kind. The `+`/`-` kind belongs to the class
                 // that declares it, not to the selector name.
                 let recv_kind_class = self.receiver_static_class(receiver, *is_class_method);
+                let implicit_self = matches!(&receiver.data, AstExprData::VarRef { name, .. }
+                    if name == "self" && !self.shadowed_locals.iter().any(|local| local == name));
+                let access_class = if *is_super {
+                    super_name.as_deref()
+                } else if implicit_self {
+                    self.current_class.as_deref()
+                } else if *is_class_method {
+                    match &receiver.data {
+                        AstExprData::VarRef { name, .. } => Some(name.as_str()),
+                        _ => recv_kind_class.as_deref(),
+                    }
+                } else {
+                    recv_kind_class.as_deref()
+                };
+                let access_class_method = *is_class_method
+                    || ((*is_super || implicit_self) && self.current_method_is_class);
+                if let Some((owner, access)) = access_class.and_then(|class| {
+                    self.object_method_access.resolve(class, selector, access_class_method)
+                }) {
+                    let caller = self.current_class.as_deref().filter(|_| self.current_method.is_some());
+                    if !self.object_method_access.permits(caller, owner, access, self.is_member_use_in_unit(e.line)) {
+                        let context = caller.map_or_else(|| "outside a class method body".to_owned(),
+                            |caller| format!("from a method of '{caller}'"));
+                        let label = access.0.spelling();
+                        let kind = if access_class_method { '+' } else { '-' };
+                        let message = format!("cannot call {label} method '{kind}[{owner} {selector}]' {context}");
+                        self.check_error_over(e.line, e.col, e.end_line, e.end_col, message);
+                    }
+                } else if access_class.is_none() && !access_class_method {
+                    let key = (selector.clone(), false);
+                    let in_unit = self.is_member_use_in_unit(e.line);
+                    let needs_typed_receiver = self.object_method_access.classes.iter().any(|(owner, class)| {
+                        class.methods.get(&key).is_some_and(|entry| {
+                            let access = entry.declaration.or(entry.implementation).unwrap_or_default();
+                            matches!(access.0, MethodAccess::Internal | MethodAccess::Package)
+                                && !self.object_method_access.permits(None, owner, access, in_unit)
+                        })
+                    });
+                    if needs_typed_receiver {
+                        self.check_error_over(e.line, e.col, e.end_line, e.end_col, format!(
+                            "cannot send '{selector}' through an erased receiver: a module- or package-restricted declaration requires a typed receiver"
+                        ));
+                    }
+                }
                 let receiver_kinds: Option<Vec<bool>> = match &recv_kind_class {
                     // Class known but its chain never declares the selector:
                     // stay silent here — the "no visible method" check below
@@ -9951,6 +10136,9 @@ impl Checker {
                         "instance variable '{}' accessed in class method (self is the class, not an instance)", ivn));
                 }
                 if let Some(ivar_name) = ivar.as_deref() {
+                    if let Some(class) = cls.as_deref() {
+                        self.check_ivar_access(class, ivar_name, (e.line, e.col, e.end_line, e.end_col));
+                    }
                     let mut ty = cls
                         .as_ref()
                         .and_then(|name| {
@@ -9980,6 +10168,9 @@ impl Checker {
                 let object_type = self.check_expr(&mut *obj);
                 if prop.is_some() {
                     return Some(AstType::new(TypePrim::Int));
+                }
+                if let Some(class) = self.receiver_static_class(obj, false) {
+                    self.check_ivar_access(&class, name, (e.line, e.col, e.end_line, e.end_col));
                 }
                 // SemaExprMember.cpp (BuildFieldReferenceExpr) derives the type from the field declaration.
                 let field_type = object_type.as_ref().and_then(|ty| {
@@ -13980,7 +14171,42 @@ impl Checker {
         }
     }
 
+    fn check_method_access_labels(&mut self, decl: &AstDecl) {
+        if let AstDeclData::Namespace(nested) = &decl.data {
+            for decl in nested {
+                self.check_method_access_labels(decl);
+            }
+        }
+        let (Some(class), AstDeclData::Class { methods, is_implementation: true, .. }) =
+            (&decl.name, &decl.data)
+        else {
+            return;
+        };
+        for method in methods {
+            let (Some(selector), AstDeclData::Method {
+                body: Some(_), access: Some(access), is_class_method, ..
+            }) = (&method.name, &method.data) else {
+                continue;
+            };
+            let declaration = self.object_method_access.classes.get(class)
+                .and_then(|class| class.methods.get(&(selector.clone(), *is_class_method)))
+                .and_then(|entry| entry.declaration.map(|(access, _)| access));
+            if let Some(declared) = declaration.filter(|declared| declared != access) {
+                let kind = if *is_class_method { '+' } else { '-' };
+                self.check_error(method.line, method.col, format!(
+                    "method '{kind}[{class} {selector}]' is defined as {} but declared as {}",
+                    access.spelling(), declared.spelling(),
+                ));
+            }
+        }
+    }
+
     pub fn check(&mut self, unit: &mut AstUnit) -> i32 {
+        self.primary_filename.clone_from(&unit.filename);
+        self.object_method_access = ObjectMethodAccess::from_unit(unit);
+        for decl in &unit.decls {
+            self.check_method_access_labels(decl);
+        }
         // First pass: collect method/function signatures from the AST.
         for decl in &unit.decls {
             self.collect_signatures(decl, false);
@@ -15516,10 +15742,8 @@ impl Checker {
                         {
                             t.block_name = d.name.clone();
                         }
-                        if t.is_pointer && !t.is_block {
-                            if let Some(span) = name_span.as_ref() {
-                                self.autotype_pointer_spans.push(span.clone());
-                            }
+                        if let Some(span) = name_span {
+                            self.autotype_declarations.push((*span, t.clone()));
                         }
                         *var_type = Some(Box::new(t));
                     }
@@ -15579,10 +15803,8 @@ impl Checker {
                         if t.is_block || t.is_fn_ptr {
                             t.block_name = d.name.clone();
                         }
-                        if t.is_pointer && !t.is_block {
-                            if let Some(span) = name_span.as_ref() {
-                                self.autotype_pointer_spans.push(span.clone());
-                            }
+                        if let Some(span) = name_span {
+                            self.autotype_declarations.push((*span, t.clone()));
                         }
                         *ivar_type = Some(Box::new(t.clone()));
                         // The ivar tables were collected before deduction and
@@ -16586,6 +16808,104 @@ impl Checker {
 mod tests {
     use super::*;
 
+    fn access_method(name: &str, is_class_method: bool, access: MethodAccess, body: bool) -> AstDecl {
+        AstDecl {
+            kind: AstDeclKind::Method,
+            name: Some(name.to_string()),
+            line: 1,
+            col: 1,
+            data: AstDeclData::Method {
+                method_sym: None,
+                is_class_method,
+                access: Some(access),
+                origin: None,
+                return_type: None,
+                params: None,
+                has_variadic: false,
+                typed_variadic: None,
+                body: body.then(|| Box::new(AstStmt {
+                    kind: AstStmtKind::Compound,
+                    line: 1,
+                    col: 1,
+                    data: AstStmtData::Compound(Vec::new()),
+                    end_line: 1,
+                    end_col: 1,
+                })),
+                throws: None,
+                async_marker: false,
+            },
+            attributes: Vec::new(),
+            std_attributes: Vec::new(),
+            end_line: 1,
+            end_col: 1,
+        }
+    }
+
+    fn access_class(name: &str, parent: Option<&str>, methods: Vec<AstDecl>, implementation: bool) -> AstDecl {
+        AstDecl {
+            kind: AstDeclKind::Class,
+            name: Some(name.to_string()),
+            line: 1,
+            col: 1,
+            data: AstDeclData::Class {
+                cls_sym: None,
+                super_name: parent.map(str::to_string),
+                protocols: Vec::new(),
+                type_params: Vec::new(),
+                type_bounds: Vec::new(),
+                methods,
+                ivars: Vec::new(),
+                properties: Vec::new(),
+                impl_vars: Vec::new(),
+                is_implementation: implementation,
+                is_category: false,
+            },
+            attributes: Vec::new(),
+            std_attributes: Vec::new(),
+            end_line: 1,
+            end_col: 1,
+        }
+    }
+
+    #[test]
+    fn object_method_access_resolves_inherited_instance_and_class_methods() {
+        let declarations = vec![
+            access_class(
+                "Base",
+                Some("tuzo_root"),
+                vec![
+                    access_method("secret", false, MethodAccess::Private, false),
+                    access_method("guarded", false, MethodAccess::Protected, false),
+                    access_method("classSecret", true, MethodAccess::Private, false),
+                    access_method("classGuarded", true, MethodAccess::Protected, false),
+                ],
+                false,
+            ),
+            access_class("Child", Some("Base"), Vec::new(), false),
+            access_class("Child", Some("tuzo_root"), Vec::new(), true),
+        ];
+        let access = ObjectMethodAccess::from_decls(&declarations);
+        assert_eq!(access.resolve("Child", "secret", false), Some(("Base", (MethodAccess::Private, None))));
+        assert_eq!(access.resolve("Child", "classGuarded", true), Some(("Base", (MethodAccess::Protected, None))));
+        assert!(!access.permits(Some("Child"), "Base", (MethodAccess::Private, None), true));
+        assert!(access.permits(Some("Child"), "Base", (MethodAccess::Protected, None), true));
+        assert!(!access.permits(Some("Other"), "Base", (MethodAccess::Protected, None), true));
+        assert!(access.permits(Some("Base"), "Base", (MethodAccess::Private, None), true));
+    }
+
+    #[test]
+    fn object_method_access_defaults_missing_label_to_public() {
+        let declaration = access_class(
+            "Widget",
+            Some("tuzo_root"),
+            vec![access_method("draw", false, MethodAccess::Public, false)],
+            false,
+        );
+        let access = ObjectMethodAccess::from_decls(&[declaration]);
+        assert_eq!(access.resolve("Widget", "draw", false), Some(("Widget", (MethodAccess::Public, None))));
+        assert!(access.permits(None, "Widget", (MethodAccess::Public, None), true));
+    }
+
     /// Build `self->_x` (an instance-ivar access via self).
     fn self_ivar_expr() -> AstExpr {
         AstExpr {
@@ -16631,6 +16951,8 @@ mod tests {
             col: 1,
             data: AstDeclData::Method {
                 method_sym: None,
+                access: None,
+                origin: None,
                 is_class_method,
                 return_type: None,
                 params: None,
@@ -16648,6 +16970,8 @@ mod tests {
         let mut unit = AstUnit {
             decls: vec![method],
             filename: String::new(),
+            unit_id: None,
+            unit_packages: Default::default(),
             namespaces: Vec::new(),
             usings: Vec::new(),
         };
@@ -17116,6 +17440,8 @@ mod tests {
             col: 1,
             data: AstDeclData::Method {
                 method_sym: None,
+                access: None,
+                origin: None,
                 is_class_method: false,
                 return_type: None,
                 params: None,
@@ -17133,6 +17459,8 @@ mod tests {
         let mut unit = AstUnit {
             decls: vec![method],
             filename: String::new(),
+            unit_id: None,
+            unit_packages: Default::default(),
             namespaces: Vec::new(),
             usings: Vec::new(),
         };
