@@ -2911,6 +2911,11 @@ fn main() {
         }
     }
 
+    if bridge_header.is_some() && (!tuir_options.enabled || !tuir_options.uses_llvm() || mode == "tuir") {
+        i18n::error("-emit-bridge-header requires LLVM object or executable generation");
+        std::process::exit(1);
+    }
+
     if tuir_options.enabled {
         if args.iter().any(|arg| {
             matches!(
@@ -2929,10 +2934,6 @@ fn main() {
         }
         if mode == "run" && !tuir_options.uses_llvm() {
             i18n::error(i18n::llvm_run());
-            std::process::exit(1);
-        }
-        if bridge_header.is_some() && (!tuir_options.uses_llvm() || mode == "tuir") {
-            i18n::error("-emit-bridge-header requires LLVM code generation or the legacy pipeline");
             std::process::exit(1);
         }
         if mode == "rewrite"

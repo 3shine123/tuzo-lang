@@ -7,7 +7,7 @@ use attrs::{disposition, AttrDisposition, Backend};
 use binder::Binder;
 use cfg::cfg_build;
 use checker::Checker;
-use codegen::{emit_bridge_definitions, emit_bridge_header, emit_unit_with_headers_provenance};
+use codegen::emit_unit_with_headers_provenance;
 use cst::diagnostic::{Diagnostic, Severity};
 use cst::{CstDecl, CstDeclData, CstDeclKind, CstType, SourceMap, TranslationUnit, TypePrim};
 use elaborator::Elaborator;
@@ -385,7 +385,6 @@ pub struct Pipeline {
     pub trace_color: bool,
     pub backend: Backend,
     pub werror: bool,
-    pub bridge_header: Option<String>,
     pub no_comments: bool,
     /// `-eh checked` (DEFAULT since the flip): explicit flag + guard exception
     /// lowering (crates/eh), unwind-safe ARC. `-eh legacy` / `-eh sjlj`
@@ -478,7 +477,6 @@ impl Pipeline {
             trace_color: true,
             backend: Backend::Clang,
             werror: false,
-            bridge_header: None,
             no_comments: false,
             eh_checked: DEFAULT_EH_CHECKED,
             slots_manifest: None,
@@ -1838,11 +1836,6 @@ impl Pipeline {
         cg.owned_classes = owned_classes;
         cg.local_interfaces = collect_main_file_classes(&ast, filename, &pre.source_map, false);
         cg.instantiate_only = self.instantiate_only;
-        if self.bridge_header.is_some() {
-            if let Err(message) = codegen::validate_bridge_symbols(&cg) {
-                return Err(message);
-            }
-        }
         // 阶段 2: `-line-directives` emits `#line` at user-statement positions
         // (mapped through the preprocessor's SourceMap) so clang diagnostics
         // point back at the .tuzo/.htu. Off by default; -rewrite-tuzo output
@@ -1875,10 +1868,7 @@ impl Pipeline {
             Some(&pre.source_map),
             self.line_directives,
         );
-        let mut c_code = emitted.code;
-        if self.bridge_header.is_some() {
-            emit_bridge_definitions(&mut c_code, &cg);
-        }
+        let c_code = emitted.code;
 
         // 阶段 4: `-np-map` extracts the sidecar source map from the FINAL
         // generated text — after every emission-time buffer surgery — so all
@@ -1907,16 +1897,6 @@ impl Pipeline {
             if let Err(e) = fs::write(path, manifest + "\n") {
                 return Err(format!("cannot write slots manifest {}: {}", path, e));
             }
-        }
-
-        // Step 6.5: Generate bridge header (if requested)
-        if let Some(ref path) = self.bridge_header {
-            if self.verbose {
-                eprintln!("[tuzoc] writing bridge header: {}", path);
-            }
-            let bridge = emit_bridge_header(&cg);
-            fs::write(path, &bridge)
-                .map_err(|e| format!("cannot write bridge header {}: {}", path, e))?;
         }
 
         Ok(c_code)
